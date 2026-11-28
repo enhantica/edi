@@ -579,6 +579,10 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 3000);
         QVERIFY2(!connectionDropped && assistant->connected(),
                  "The account must stay connected through the tool reply");
+        // misnamed-tool: edi's tools called several times, then one without its prefix, which the runtime refuses.
+        QVERIFY2(std::none_of(errors.cbegin(), errors.cend(), [](const QString& failure) {
+                     return failure.contains("turn was stopped");
+                 }), qPrintable("An offered tool must never stop the turn: " + errors.join(u'\n')));
         if (provider == "claude") {
             QVERIFY2(QMetaObject::invokeMethod(assistant, "switchAccount", Q_ARG(QString, provider), Q_ARG(QString, otherId)),
                      "Switch account must reach the view model's normal account action");

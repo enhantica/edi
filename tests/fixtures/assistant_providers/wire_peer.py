@@ -136,6 +136,93 @@ def mcp_config(argv, flag):
     return servers['edi']
 
 
+def claude_tool_turn(session, name, call_id, result, *, is_error=False):
+    write({
+        'type': 'assistant',
+        'session_id': session,
+        'parent_tool_use_id': None,
+        'message': {
+            'id': f'msg_{call_id}',
+            'type': 'message',
+            'role': 'assistant',
+            'model': 'sonnet',
+            'content': [
+                {
+                    'type': 'tool_use',
+                    'id': call_id,
+                    'name': name,
+                    'input': {'purpose': 'Fixture call'},
+                }
+            ],
+            'stop_reason': 'tool_use',
+            'stop_sequence': None,
+            'usage': {'input_tokens': 16, 'output_tokens': 8},
+        },
+    })
+    reply = {'type': 'tool_result', 'tool_use_id': call_id, 'content': result}
+    if is_error:
+        reply['is_error'] = True
+    write({
+        'type': 'user',
+        'session_id': session,
+        'parent_tool_use_id': None,
+        'message': {'role': 'user', 'content': [reply]},
+    })
+
+
+def claude_misnamed_calls(session):
+    # As the pinned CLI streams it: edi's tool called three times, then once without the
+    # server prefix, which the CLI itself refuses, then once more by its full name.
+    for index in range(3):
+        claude_tool_turn(
+            session,
+            f'mcp__edi__{TOOL}',
+            f'toolu_fixture_{index}',
+            [{'type': 'text', 'text': '{}'}],
+        )
+    claude_tool_turn(
+        session,
+        TOOL,
+        'toolu_fixture_bare',
+        f'<tool_use_error>Error: No such tool available: {TOOL}</tool_use_error>',
+        is_error=True,
+    )
+    claude_tool_turn(
+        session, f'mcp__edi__{TOOL}', 'toolu_fixture_after', [{'type': 'text', 'text': '{}'}]
+    )
+    observe('claude-misnamed-tool', session=session)
+
+
+def copilot_misnamed_calls(session):
+    # edi's tool called three times by the CLI's `edi-<tool>` name, then once without the
+    # prefix, which the closed tool list refuses.
+    for index in range(3):
+        call = {
+            'toolCallId': f'fixture-call-{index}',
+            'title': f'edi-{TOOL}',
+            'name': f'edi-{TOOL}',
+            'kind': 'other',
+        }
+        acp_update(session, sessionUpdate='tool_call', status='pending', **call)
+        acp_update(
+            session,
+            sessionUpdate='tool_call_update',
+            status='completed',
+            rawInput={'purpose': 'Fixture'},
+            **call,
+        )
+    acp_update(
+        session,
+        sessionUpdate='tool_call',
+        toolCallId='fixture-call-bare',
+        title=TOOL,
+        name=TOOL,
+        kind='other',
+        status='failed',
+    )
+    observe('copilot-misnamed-tool', session=session)
+
+
 def claude(argv, identity, skills, tools, request):
     # Offline readback from the pinned Claude CLI: both controls precede the first user message.
     session = option(argv, '--resume' if '--resume' in argv else '--session-id')
@@ -217,6 +304,8 @@ def claude(argv, identity, skills, tools, request):
                 'cwd': str(Path.cwd()),
             })
         leaf = call_tool(request, prompt)
+        if os.environ.get('EDI_PROVIDER_TEST_SCENARIO') == 'misnamed-tool':
+            claude_misnamed_calls(session)
         write({
             'type': 'assistant',
             'session_id': session,
@@ -294,6 +383,8 @@ def copilot_prompt(session, identity, mcp_request, prompt, scenario):
         observe('copilot-foreign-tool', session=session)
         acp_update(session, sessionUpdate='tool_call', **{**call, 'status': 'in_progress'})
         return
+    if scenario == 'misnamed-tool':
+        copilot_misnamed_calls(session)
     acp_update(
         session,
         sessionUpdate='agent_message_chunk',
