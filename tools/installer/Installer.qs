@@ -14,28 +14,74 @@ function clearQuarantine() {
 // (maintenancescript.qs), which comes with the release being installed and so runs inside an older tool too; this
 // script is the running tool's own and may be older than the fix (edi ADR-0109).
 
+// Windows: the Maintenance Tool's handoff files, the update's record and the run's lock (edi ADR-0109 decision 9).
+var HANDOFF_NAMES = ["MaintenanceTool.update.exe", "MaintenanceTool.verified.part", "MaintenanceTool.verified*.exe",
+                     "MaintenanceTool.exe.repair", "MaintenanceTool.exe.new", "MaintenanceTool.exe.tmp.*",
+                     "MaintenanceTool.expected", "MaintenanceTool.expected.part", "MaintenanceTool.handoff",
+                     "MaintenanceTool.handoff.app"];
+var REMOVING = "MaintenanceTool.handoff.removing";
+
+// Windows: whether this removal took the installation, and whether that needed rights it gained.
+var removalOwns = false;
+var removalRights = false;
+
+// Windows: cmd.exe with `words` after /c in the installation folder; true when it exits 0.
+function inTarget(words) {
+    return installer.performOperation("Execute", ["cmd.exe", "/c"].concat(words,
+                                                  ["workingdirectory=" + installer.value("TargetDir")]));
+}
+
+// Windows (decision 9, ownership): a removal takes the installation before it changes anything: the run's lock must
+// be free, then it goes and the marker that stops every later run is made. Free but not writable means the folder
+// is protected, so it asks for the rights the Framework would ask for next anyway. While a run holds the lock the
+// removal goes on, as the Framework cannot be stopped here, but removes nothing of the handoff.
+function takeInstallationForRemoval() {
+    var target = installer.value("TargetDir");
+    if (systemInfo.kernelType !== "winnt" || !installer.isUninstaller() || target === "" || !installer.fileExists(target))
+        return;
+    var take = ["((type", "nul", ">>MaintenanceTool.handoff)", "2>nul", "||", "exit", "1)", "&", "del", "/f", "/q",
+                "MaintenanceTool.handoff", "&", "(echo", "removing)", ">" + REMOVING];
+    if (inTarget(take)) {
+        removalOwns = true;
+        return;
+    }
+    // Held by a run: an open without sharing fails, and it needs no rights.
+    var held = !inTarget(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                          "[IO.File]::Open('MaintenanceTool.handoff', 'Open', 'Read', 'None').Close()"]);
+    if (held || installer.hasAdminRights() || !installer.gainAdminRights()) {
+        console.log("Another installer or Maintenance Tool holds this installation; its files stay");
+        return;
+    }
+    removalRights = true;
+    removalOwns = inTarget(take);
+}
+
 // Purge: the Framework removes what its operations wrote, but the tool's own files reached their place through the
 // swap, not an operation, so they are removed here: the Linux Qt runtime, any kept copy of the tool, the staging
-// folder and the lock file; on Windows the handoff's files. The running tool has already loaded its libraries. After a failed removal the tool may
-// still be needed, so nothing goes then (edi ADR-0109).
+// folder and the lock file; on Windows the handoff's files. The running tool has already loaded its libraries. After a
+// failed removal the tool may still be needed, so nothing goes then but a Windows removal's marker (edi ADR-0109).
 function removeToolFiles() {
-    if (!installer.isUninstaller() || installer.status !== QInstaller.Success)
+    if (!installer.isUninstaller())
         return;
     var target = installer.value("TargetDir");
     if (target === "")
         return;
     var lock = ".MaintenanceTool.lock";
     if (systemInfo.kernelType === "winnt") {
-        // The lock and every file of the tool's handoff (edi ADR-0109 decision 9), by name in the installation folder,
-        // so the Framework finds it empty and removes it. Step 4's undo has removed them already where it has rights;
-        // the running tool itself is the Framework's to remove.
-        installer.performOperation("Execute", ["cmd.exe", "/c", "del", "/f", "/q", lock, "MaintenanceTool.update.exe",
-                                               "MaintenanceTool.verified.part", "MaintenanceTool.verified*.exe",
-                                               "MaintenanceTool.exe.repair", "MaintenanceTool.exe.new",
-                                               "MaintenanceTool.exe.tmp.*", "MaintenanceTool.expected", "2>nul", "&",
-                                               "exit", "0", "workingdirectory=" + target]);
+        if (!removalOwns)
+            return;
+        // The Framework dropped the rights before this signal; its helper still runs, so taking them asks nothing.
+        var again = removalRights && !installer.hasAdminRights();
+        if (again)
+            installer.gainAdminRights();
+        var names = installer.status === QInstaller.Success ? [lock].concat(HANDOFF_NAMES, [REMOVING]) : [REMOVING];
+        inTarget(["del", "/f", "/q"].concat(names, ["2>nul", "&", "exit", "0"]));
+        if (again)
+            installer.dropAdminRights();
         return;
     }
+    if (installer.status !== QInstaller.Success)
+        return;
     var item = systemInfo.kernelType === "darwin" ? "MaintenanceTool.app" : "installer-runtime";
     var paths = [item + ".old", item + ".old-token", "maintenance-update", lock];
     // A folder an update before this release staged into. On a case-insensitive Linux disk that name is the tool
@@ -358,6 +404,7 @@ function Controller() {
     });
     installer.installationFinished.connect(clearQuarantine);
     installer.updateFinished.connect(clearQuarantine);
+    installer.uninstallationStarted.connect(takeInstallationForRemoval);
     installer.uninstallationFinished.connect(removeToolFiles);
     // When the work is done the Framework moves on to the last page by itself; should it stay on the progress page,
     // Next is pressed for it, so the tool always ends by saying what it did.

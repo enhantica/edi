@@ -160,45 +160,63 @@ update replaces while the tool runs. So the runtime takes the bundle's design ra
 9. **The Windows handoff, step by step.** One file is handed over: the signed tool. It is staged in the installation
    folder `<target>` itself, under fixed names at its top level, so it inherits the installation's permissions: in a
    folder only administrators can write, such as Program Files, no process of the user can change the file between
-   its check and the Framework reading it, which the user's temporary folder could not prevent (the user can rename a
-   folder there whatever its own permissions). `<D>` is the signed tool's SHA-256, which packaging writes into the
-   tool component's script. The files:
+   its check and the Framework reading it, which the user's temporary folder could not prevent. `<D>` is the signed
+   tool's SHA-256, which packaging writes into the tool component's script. The files:
 
    | Name in `<target>` | What it is | Who removes it |
    |---|---|---|
-   | `MaintenanceTool.update.exe` (A) | The unpacked tool | The script once the run has ended; the unpack's undo |
-   | `MaintenanceTool.verified.part` | A copy being checked | Step 4 itself; the retire command |
-   | `MaintenanceTool.verified.exe`, `MaintenanceTool.verified-<k>.exe` (B) | The checked copy the Framework reads | The Framework once it has written the tool; the retire command |
-   | `MaintenanceTool.exe.repair` | A copy put in place in 5a′ | Step 5a′ itself; the retire command |
-   | `MaintenanceTool.exe.new`, `MaintenanceTool.exe.tmp.<suffix>.<n>` | The Framework's final write and the tool it moved aside | The Framework; the app's recovery; the retire command |
-   | `MaintenanceTool.expected` | Two lines: `<D>`, then the SHA-256 of the tool it replaces, `<P>` | Rewritten by each update; the retire command at removal |
+   | `MaintenanceTool.update.exe` (A) | The unpacked tool; after an update also the copy the app puts in place if the final write failed | A failed run (step 6); the next run's step 1; a fresh installation once it has ended; the app when it puts it in place; the purge |
+   | `MaintenanceTool.verified.part` | A copy being checked | Step 4 itself; steps 1 and 6; the purge |
+   | `MaintenanceTool.verified.exe`, `MaintenanceTool.verified-<k>-<n>.exe` (B) | The checked copy the Framework reads | The Framework once it has written the tool; steps 1 and 6; the purge |
+   | `MaintenanceTool.exe.repair` | A copy put in place in 5a′ | Step 5a′ itself; steps 1 and 6; the purge |
+   | `MaintenanceTool.exe.new`, `MaintenanceTool.exe.tmp.<suffix>.<n>` | The Framework's final write and the tool it moved aside | The Framework; the app's recovery; steps 1 and 6 (non-strict); the purge |
+   | `MaintenanceTool.expected`, `MaintenanceTool.expected.part` | Two lines: `<D>`, then the SHA-256 of the tool it replaces, `<P>` (`none` after a first installation); written whole to the part, then moved over | Rewritten by each successful run; the purge. A failed run keeps it |
+   | `MaintenanceTool.handoff` | The run's lock (below) | The removal |
 
-   The **retire command** removes all of these by name, never anything else. It is the undo of step 4's operation, so
-   it runs with the run's rights on a rollback, at the start of every later update before its unpack (when the
-   Maintenance Tool running is the installed `MaintenanceTool.exe` and no earlier run is open), and at removal, before
-   the Framework removes the then empty installation folder. Every command runs `cmd.exe` in `<target>` and names only
-   these files, never a path.
+   **Ownership.** One writer works on these files at a time, whoever runs it and from whatever session; the
+   Framework's own run-once lock is per user temporary folder, so it cannot give this. A run (installation or update)
+   takes the installation in `beginInstallation`, before step 1:
 
-   The tool component answers the Framework's dialog for a failed unpack or operation (`installationErrorWithCancel`)
-   with Cancel, so on Windows such a failure always rolls the run back: no Ignore lets a run go on without the signed
-   tool, and no Retry is offered either.
+   1. It waits up to five seconds for an app's claim `MaintenanceTool.handoff.app` to go, and deletes one that stays:
+      an app holds it only for two renames. A removal's marker `MaintenanceTool.handoff.removing` stops the run.
+   2. It writes a token of its own to `MaintenanceTool.handoff`, which fails while another run holds the file.
+   3. It starts a holder, the system's PowerShell in `<target>`, which opens the lock for reading without sharing
+      write or delete and keeps it open until the run's process has exited, the final write and rename included; the
+      system closes the file however the run ends, even killed, so no lock outlives its run.
+   4. Once a write to the lock fails (the holder has it, within twenty seconds) it reads its own token back. Two runs
+      that wrote at the same time both see the holder's file, which no one can write any more; only the last writer
+      reads its token, and the other stops before anything changes. It then waits for an app's claim once more.
 
-   Step 2, the sweep of earlier runs' folders in the temporary folder, went with that folder. In an update the
-   Framework undoes the installed release's step 4 after `beginInstallation` and before the unpack, which retires the
-   files once more, the record included; 5b writes the new record.
+   Every later step of this table, and the retire command, runs only in a run that took the installation. The app
+   claims it for its renames by renaming the lock to `MaintenanceTool.handoff.app`, which fails while a holder has it,
+   or by making that file when there is no lock, and gives it back after. A removal takes it with the run's rights:
+   the lock must be free, then it goes and the marker is made; the purge removes the marker with everything else, and
+   a failed removal removes the marker alone. A removal started while a run holds the lock removes nothing of the
+   handoff.
+
+   The **retire command** deletes the files above by name, never anything else, with the run's rights; with `strict`
+   it fails when A, the part, a B or the repair copy is still there. Every command runs `cmd.exe` in `<target>` and
+   names only these files, never a path. The tool component answers the Framework's dialog for a failed unpack or
+   operation (`installationErrorWithCancel`) with Cancel, so such a failure rolls the run back: no Ignore lets a run
+   go on without the signed tool, and no Retry is offered either.
 
    | Step | Who | What happens | Settled before it | When it fails |
    |---|---|---|---|---|
-   | 1. `beginInstallation` | script | The retire command without the record; registers B (`setInstallerBaseBinary`) | The run holds the rights it gained for a protected folder | A, the part, a B or the repair copy still there stops the run before anything changes; a `.new` or `.tmp.*` left is never read and stays |
+   | 1. `beginInstallation` | script | Takes the installation, then the strict retire command without the record; registers B (`setInstallerBaseBinary`) | The run holds the rights it gained for a protected folder | Busy, or one of those files still there: the run stops before anything changes |
    | 3. Unpack | Framework | Writes A | — | Cancel: rollback (step 6) |
-   | 4. Check, an operation | script | A's SHA-256 must be `<D>`; A is copied to the part, whose SHA-256 must be `<D>` too, which is then renamed to B | The Framework reads only B | No B; Cancel: rollback |
+   | 4. Check, an operation without undo | script | A's SHA-256 must be `<D>`; A is copied to the part, whose SHA-256 must be `<D>` too, which is then renamed to B | The Framework reads only B, and only this run writes in `<target>` until it has exited | No B; Cancel: rollback. With no undo, a later update or removal replays nothing that deletes the record |
    | 5a. A successful installation | Framework | Writes `MaintenanceTool.exe` from B byte for byte (nothing is appended on Windows) and deletes B | Step 4 | A failed write builds the tool from the Framework's own bytes (5a′) |
-   | 5a′. Its `installationFinished` | script | With the installation's rights again: the installed tool must be `<D>`; if not, A is copied to the repair copy, which must be `<D>`, and only then moved over `MaintenanceTool.exe`; writes the record; removes A | A was proved in step 4 | The installed tool is left as it was, the repair copy goes, and the user is told to install again |
-   | 5b. A successful update, `installationFinished` | script | With the update's rights again: if B is `<D>`, writes the record (`<D>`, and `<P>` from the installed tool) and removes A. Otherwise it registers a name no file has, removes the rejected B, unpacks the archives again and, only if that succeeded, publishes into a fresh `MaintenanceTool.verified-<k>.exe` and registers it | The Framework reads the registered file only as it quits | Nothing at the registered name: the Framework keeps the installed signed tool, and the user is told |
-   | 5c. Final write, as the updating tool quits | Framework | Writes `MaintenanceTool.exe.new` from B, then deletes B | Steps 4 and 5b | The Framework logs it and keeps the installed tool, `<P>`, while the update is recorded. The app, at start, finds the installed tool is not the record's `<D>` and no recovery file for it, and says the Maintenance Tool was not updated and the installer of this release repairs it |
-   | 5d. Final rename | Framework | Renames `MaintenanceTool.exe` to `MaintenanceTool.exe.tmp.<suffix>.<n>`, then `.new` to `MaintenanceTool.exe`; checks neither | Step 5c wrote `.new` whole | The app recovers by the record: a `.new` of `<D>` goes into place, moving a tool of `<P>` aside first when the first rename failed; with neither, a `.tmp.*` of `<P>` goes back. It renames nothing whose SHA-256 the record does not name, and with no record nothing at all. In a folder the user cannot write it asks for the rights only when the user opens Update or Maintenance, through `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`, without holding up the window, and opens the tool only if it is then in place. A refusal, a failed start, a failed restore and no answer within two minutes each end with their own message |
-   | 6. A run that did not succeed | script | The unpack's undo removes A and step 4's undo retires the rest; `installationFinished` runs the retire command again with the run's rights, for a run that stopped before step 4 was recorded | — | A file still held stays until the next update's retire command |
-   | 7. Removal | Framework, control script | Undoes step 4's operation: the retire command with the record. The control script's purge deletes the same names once more, so the Framework finds the folder empty | — | A file still held stays, with the folder |
+   | 5a′. Its `installationFinished` | script | With the installation's rights again: the installed tool must be `<D>`; if not, A is copied to the repair copy, which must be `<D>`, and only then moved over `MaintenanceTool.exe`; writes the record (`<D>`, `none`); removes A | A was proved in step 4 | The installed tool is left as it was, the repair copy goes, and the user is told. Its SHA-256 is neither `<D>` nor the record's `none`, so the app never opens it (below) |
+   | 5b. A successful update, `installationFinished` | script | With the update's rights again, `<P>` read from the installed tool. If B is `<D>` it stays registered. Otherwise `<target>\MaintenanceTool.exe\none` is registered, a path no file can have while the tool runs from `MaintenanceTool.exe`; the rejected B is deleted; the archives are unpacked again; only when each unpack worked is a copy published under a fresh name no file has and registered. Either way the record is written, and A stays | The Framework reads the registered file only as it quits | No candidate: the Framework keeps the installed signed tool, and the user is told; the record says `<D>`, so the app knows (5c). A record that cannot be written is reported |
+   | 5c. Final write, as the updating tool quits | Framework | Writes `MaintenanceTool.exe.new` from B, then deletes B | Steps 4 and 5b | The Framework logs it and keeps the installed tool, `<P>`, though the update is committed. The app, at its next start, puts A in place when A is `<D>`, moving the tool of `<P>` aside first. Without that, its status says, whatever later checks report, that the Maintenance Tool was not updated, that the previous one still works and that the next update, or removing EasyDiffraction and installing this release, replaces it |
+   | 5d. Final rename | Framework | Renames `MaintenanceTool.exe` to `MaintenanceTool.exe.tmp.<suffix>.<n>`, then `.new` to `MaintenanceTool.exe`; checks neither | Step 5c wrote `.new` whole | The app recovers by the record, under its claim: with no tool in place, a `.new`, then a `.tmp.*`, then A, each of `<D>`, else a `.tmp.*` of `<P>`, goes into place; with a tool of `<P>` in place, a `.new` or A of `<D>` goes in and the tool of `<P>` moves aside first. It moves aside nothing but a tool of `<P>`, renames nothing whose SHA-256 the record does not name, and with no record nothing at all. In a folder the user cannot write it asks for the rights only when the user opens Update or Maintenance, through `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`, without holding up the window, and opens the tool only if it is then `<D>` or `<P>`. A refusal, a failed start, a failed restore and no answer within two minutes each end with their own message. An elevated app still running after the two minutes renames only under the claim, so it and any later attempt never write at the same time |
+   | 6. A run that did not succeed | script | In `installationFinished`, with the run's rights again, the retire command without the record, only in a run that took the installation | — | A file still held stays until the next run's step 1 |
+   | 7. Removal | control script | Takes the installation as above; after a successful removal the purge deletes every name above, the lock and the marker, so the Framework finds the folder empty | — | Busy: nothing of the handoff is removed. A file still held stays, with the folder |
+
+   **Opening the tool.** With a record, the app opens `MaintenanceTool.exe` only when its SHA-256 is `<D>`, or `<P>`
+   (a signed tool an update could not replace). Any other tool, such as the Framework's own bytes after a failed
+   first installation, is refused with a message to remove EasyDiffraction in the system's settings and install it
+   again.
 
 ## How CI proves it
 
@@ -217,9 +235,10 @@ update replaces while the tool runs. So the runtime takes the bundle's design ra
     copy the Framework is to read, which must be the 26.18 tool's, and the folder's listing; after the rollback none
     of the handoff's files is left (step 6). Each successful installation and update passes step 4 against the digest
     packaging wrote in, which `check_packaging.py` checks is written, and the Framework writes the tool from the checked
-    copy; afterwards no handoff file but the record is there. The app's tests
-    `windowsToolGoesBackInPlaceAfterAStoppedRename` and `windowsToolIsReplacedWhenTheFirstRenameFailed` cover step 5d's
-    recovery by the record, and step 5c's detection, in a writable folder. Before the first update the check plants the
+    copy; afterwards an installation leaves no handoff file, an update only A of `<D>`, and the record names `<D>`. The
+    app's tests `windowsToolGoesBackInPlaceAfterAStoppedRename` and `windowsToolIsReplacedWhenTheFirstRenameFailed`
+    cover the recovery by the record under the app's claim, the kept copy, step 5c's detection and the opening rule,
+    in a writable folder. Before the first update the check plants the
     empty `maintenancetool\` an earlier update left; after each successful update, once the tool has been replaced with
     the app never started, it is gone. The app's test shows the app leaves it alone.
   - Linux: a failed update leaves `installer-runtime/` intact, its `dependencies.json` matching the libraries, the

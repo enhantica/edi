@@ -791,8 +791,9 @@ def test_installed_linux_tool_needs_its_whole_runtime(tmp_path, monkeypatch, dam
             PACKAGE.verify_installed_maintenance_tool(tmp_path, {})
 
 
-# Windows stages the tool as one file and moves it to the temporary folder before the Framework
-# writes the tool from it, so neither an installation nor an update leaves it (edi ADR-0109).
+# Windows stages the tool as one file in the installation folder. An installation leaves none of
+# it; an update keeps the unpacked tool, which must be the shipped one, for the app to put in place
+# if the final write failed; and the record names the shipped tool (edi ADR-0109 decision 9).
 @pytest.mark.parametrize(
     ('updated', 'staged', 'refused'),
     [
@@ -800,8 +801,10 @@ def test_installed_linux_tool_needs_its_whole_runtime(tmp_path, monkeypatch, dam
         (False, 'installed', True),
         (False, 'other', True),
         (True, None, False),
-        (True, 'installed', True),
+        (True, 'installed', False),
         (True, 'other', True),
+        (False, 'no record', True),
+        (True, 'wrong record', True),
         # The folder releases before staged into; the update removes it as it ends.
         (False, 'legacy', False),
         (True, 'legacy', True),
@@ -813,12 +816,19 @@ def test_windows_staged_tool_is_gone_after_an_update(
     monkeypatch.setattr(PACKAGE, 'SYSTEM', 'windows')
     monkeypatch.delenv('EDI_CODESIGN', raising=False)
     bundle = signed_bundle(tmp_path)
+    digest = PACKAGE.sha256(bundle)
+    record = tmp_path / PACKAGE.WINDOWS_RECORD
+    record.write_text(f'{digest}\r\nnone\r\n', encoding='ascii')
     if staged == 'legacy':
         (tmp_path / 'maintenancetool').mkdir()
+    elif staged == 'no record':
+        record.unlink()
+    elif staged == 'wrong record':
+        record.write_text(f'{"0" * 64}\r\n{digest}\r\n', encoding='ascii')
     elif staged:
         copy = tmp_path / PACKAGE.WINDOWS_STAGED_TOOL
         copy.write_bytes(bundle.read_bytes() if staged == 'installed' else b'older tool')
-    metadata = {'maintenance_tool_sha256': PACKAGE.sha256(bundle)}
+    metadata = {'maintenance_tool_sha256': digest}
     if refused:
         with pytest.raises(RuntimeError, match='maintenance tool'):
             PACKAGE.verify_installed_maintenance_tool(tmp_path, metadata, updated=updated)

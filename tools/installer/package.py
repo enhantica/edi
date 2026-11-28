@@ -45,12 +45,14 @@ MAINTENANCE_COMPONENT = 'org.easydiffraction.app.maintenancetool'
 MAINTENANCE_STAGING = 'maintenance-update'
 WINDOWS_STAGED_TOOL = 'MaintenanceTool.update.exe'
 # Every file of the Windows handoff besides the checked copies MaintenanceTool.verified*.exe
-# (ADR-0109 decision 9); none may stay after a run.
+# (ADR-0109 decision 9); none may stay after a failed run or an installation, and after an update
+# only the unpacked tool, as the copy the app puts in place if the final write failed.
 WINDOWS_HANDOFF_NAMES = (
     WINDOWS_STAGED_TOOL,
     'MaintenanceTool.verified.part',
     'MaintenanceTool.exe.repair',
     'MaintenanceTool.exe.new',
+    'MaintenanceTool.expected.part',
 )
 # What the update records for the app's recovery of the tool (ADR-0109 decision 9).
 WINDOWS_RECORD = 'MaintenanceTool.expected'
@@ -902,9 +904,9 @@ def verify_installed_maintenance_tool(
     """Before running it, require the installed tool to be the shipped one (edi ADR-0091).
 
     Linux has no signed tool: its runtime must be complete instead. No staging folder and no
-    backup may be left (ADR-0109). On Windows neither an installation nor an update leaves any file
-    of the handoff (decision 9), and an update leaves no maintenancetool folder from releases
-    before.
+    backup may be left (ADR-0109). On Windows an installation leaves no file of the handoff and an
+    update only the unpacked tool, which must be the shipped one; the record names the shipped
+    tool (decision 9); and an update leaves no maintenancetool folder from releases before.
     """
     if SYSTEM == 'linux':
         check_maintenance_runtime(target)
@@ -917,11 +919,27 @@ def verify_installed_maintenance_tool(
                 'The installer wrote its own maintenance tool instead of the signed one'
             )
     if SYSTEM == 'windows':
-        # The handoff stays in the installation only while the run lasts (ADR-0109 decision 9).
-        left = [name for name in WINDOWS_HANDOFF_NAMES if (target / name).exists()]
+        # The handoff stays in the installation only while the run lasts, but for the copy an
+        # update keeps for the app (ADR-0109 decision 9).
+        expected = metadata.get('maintenance_tool_sha256')
+        kept = (WINDOWS_STAGED_TOOL,) if updated else ()
+        left = [
+            name for name in WINDOWS_HANDOFF_NAMES if name not in kept and (target / name).exists()
+        ]
         left += sorted(path.name for path in target.glob('MaintenanceTool.verified*.exe'))
         if left:
             raise RuntimeError(f'The installer left a staged maintenance tool behind: {left}')
+        staged = target / WINDOWS_STAGED_TOOL
+        if expected and staged.exists() and sha256(staged) != expected:
+            raise RuntimeError(
+                'The update kept a copy of the maintenance tool that is not the shipped one'
+            )
+        record = target / WINDOWS_RECORD
+        lines = record.read_text(encoding='ascii').split() if record.exists() else []
+        if expected and lines[:1] != [expected]:
+            raise RuntimeError(
+                f'The record of the maintenance tool does not name the shipped one: {lines}'
+            )
         # The folder releases before staged into; the update removes it as it ends.
         if updated and (target / 'maintenancetool').exists():
             raise RuntimeError(
