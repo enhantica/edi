@@ -18,6 +18,7 @@ from tools.installer import package
 ROOT = Path(__file__).resolve().parents[3]
 WINDOWS_JOURNEY = ROOT / 'tests/fixtures/maintenance_update/windows_rollback.mjs'
 WINDOWS_STAGED = 'MaintenanceTool.update.exe'
+WINDOWS_VERIFIED = 'MaintenanceTool.verified.exe'
 RUN_FOLDER = 'EasyDiffraction-MaintenanceTool-200-200'
 RELEASES = {
     'offline': b'original maintenance executable',
@@ -276,7 +277,14 @@ def test_windows_rollback_requires_the_observed_new_tool_to_be_undone(
 
 
 @pytest.mark.parametrize(
-    'phase', ['before-cleanup-recorded', 'after-ordinary-operations', 'partial-tool-rejected']
+    'phase',
+    [
+        'before-cleanup-recorded',
+        'after-ordinary-operations',
+        'unpack-canceled',
+        'partial-tool-rejected',
+        'corrupt-copy-rejected',
+    ],
 )
 def test_windows_rollback_cleans_the_run_handoff_at_both_failure_points(
     tmp_path, windows_protocol, phase
@@ -291,9 +299,12 @@ def test_windows_rollback_cleans_the_run_handoff_at_both_failure_points(
     temporary.mkdir()
     prior_tool = temporary / WINDOWS_STAGED
     prior_tool.write_bytes(RELEASES['failing-26.18'])
-    empty_handoff = temporary / RUN_FOLDER
-    empty_handoff.mkdir()
-    active_handoff = temporary / 'EasyDiffraction-MaintenanceTool-300-300'
+    now = 1_800_000_000_000
+    two_days_ms = 2 * 24 * 60 * 60 * 1000
+    old_handoff = temporary / f'EasyDiffraction-MaintenanceTool-{now - two_days_ms}-100'
+    old_handoff.mkdir()
+    (old_handoff / WINDOWS_STAGED).write_bytes(b'an abandoned update')
+    active_handoff = temporary / f'EasyDiffraction-MaintenanceTool-{now - 1000}-300'
     active_handoff.mkdir()
     active_tool = active_handoff / WINDOWS_STAGED
     active_tool.write_bytes(b'another active update')
@@ -304,7 +315,7 @@ def test_windows_rollback_cleans_the_run_handoff_at_both_failure_points(
     package.write_staged_tool_digest(script, digest)
 
     result = subprocess.run(
-        ['node', WINDOWS_JOURNEY, script, target, temporary, incoming, evidence, phase],
+        ['node', WINDOWS_JOURNEY, script, target, temporary, incoming, evidence, phase, str(now)],
         capture_output=True,
         text=True,
         check=False,
@@ -329,13 +340,13 @@ def test_windows_rollback_cleans_the_run_handoff_at_both_failure_points(
     assert prior_tool.read_bytes() == RELEASES['failing-26.18'], (
         'Rollback leaves the pre-existing shared handoff untouched'
     )
-    assert not empty_handoff.exists(), 'The updater sweeps empty directories from earlier runs'
+    assert not old_handoff.exists(), 'The updater sweeps a run directory older than one day'
     assert active_tool.read_bytes() == b'another active update', (
         'The sweep and rollback preserve a different active run and its staging bytes'
     )
-    assert (
-        installed.read_bytes() == RELEASES['online'] and not (target / WINDOWS_STAGED).exists()
-    ), 'Rollback preserves the installed tool and leaves no replacement in the installation'
+    assert installed.read_bytes() == RELEASES['online'] and not any(
+        (target / name).exists() for name in (WINDOWS_STAGED, WINDOWS_VERIFIED)
+    ), 'Rollback preserves the installed tool and leaves neither staged file in the installation'
 
 
 def write_runtime(root, runtime_bytes):
