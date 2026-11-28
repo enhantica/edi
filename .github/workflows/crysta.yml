@@ -549,6 +549,11 @@ jobs:
     steps:
       - *marker
       - *checkout
+      # Ubuntu 22.04's own Python is 3.10, and edi's tools read TOML with tomllib.
+      - name: Set up Python for edi's tools
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - *source
       - *subject
       - *pixi-cpp
