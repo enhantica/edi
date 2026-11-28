@@ -192,6 +192,34 @@ bool restore_kept_maintenance_tool(const QString& executable) {
     QDir(drop).removeRecursively();
     return true;
 }
+namespace {
+#if defined(Q_OS_WIN)
+// Windows: asks Windows to run the app elevated with --restore-maintenance-tool, which makes step 5d's rename and
+// nothing else (ADR-0109 decision 9), and waits for it a while. Only when the user opens Update or Maintenance.
+// PowerShell's Start-Process asks for the rights; the app's path reaches it in an environment variable, never in the
+// command's text.
+void restore_elevated() {
+    QProcess shell;
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("EDI_RESTORE_APP"), QDir::toNativeSeparators(QCoreApplication::applicationFilePath()));
+    shell.setProcessEnvironment(environment);
+    shell.start(QStringLiteral("powershell.exe"),
+                {QStringLiteral("-NoProfile"), QStringLiteral("-NonInteractive"), QStringLiteral("-WindowStyle"),
+                 QStringLiteral("Hidden"), QStringLiteral("-Command"),
+                 QStringLiteral("Start-Process -Verb RunAs -WindowStyle Hidden -Wait -FilePath $env:EDI_RESTORE_APP "
+                                "-ArgumentList '--restore-maintenance-tool'")});
+    if (!shell.waitForFinished(60000)) shell.kill();
+}
+#endif
+// Before Update or Maintenance opens the tool: put a kept tool back, on Windows with the rights a protected folder
+// needs, asking for them only then.
+void restore_for_launch(const QString& executable) {
+    restore_kept_maintenance_tool(executable);
+#if defined(Q_OS_WIN)
+    if (!windows_tool_in_waiting(executable).isEmpty()) restore_elevated();
+#endif
+}
+}  // namespace
 bool remove_maintenance_tool_leftovers(const QString& executable) {
     // Windows: the update itself leaves no staging (ADR-0109), and the app cannot tell from here whether an update in
     // another session needs it, so it touches none.
@@ -316,6 +344,16 @@ QVariantList release_changes(const QByteArray& content, const QString& current, 
     return result;
 }
 
+int restore_maintenance_tool_command() {
+#ifdef __EMSCRIPTEN__
+    return 1;
+#else
+    const QString tool = maintenance_path();
+    restore_kept_maintenance_tool(tool);
+    return QFileInfo::exists(tool) ? 0 : 1;
+#endif
+}
+
 DesktopUpdates::DesktopUpdates(QObject* parent)
     : DesktopUpdates(QString::fromUtf8(app_version()), maintenance_path(), feed_urls(), true, parent) {}
 DesktopUpdates::DesktopUpdates(QString version, QString maintenance, QList<QUrl> feeds, bool automatic, QObject* parent)
@@ -430,7 +468,7 @@ void DesktopUpdates::fetchNext() {
 bool DesktopUpdates::startMaintenance() {
 #ifndef __EMSCRIPTEN__
     // The tool may have been left aside since the app started (see restore_kept_maintenance_tool).
-    if (managed_) restore_kept_maintenance_tool(maintenance_);
+    if (managed_) restore_for_launch(maintenance_);
     if (managed_ && QProcess::startDetached(maintenance_, {}, QFileInfo(maintenance_).absolutePath())) return true;
 #endif
     status_ = tr("The Maintenance Tool could not be opened.");
@@ -442,7 +480,7 @@ bool DesktopUpdates::startMaintenance() {
 bool DesktopUpdates::startUpdate() {
 #ifndef __EMSCRIPTEN__
     // The tool may have been left aside since the app started (see restore_kept_maintenance_tool).
-    if (managed_) restore_kept_maintenance_tool(maintenance_);
+    if (managed_) restore_for_launch(maintenance_);
     if (managed_ && available() && QProcess::startDetached(maintenance_, {QStringLiteral("--start-updater")}, QFileInfo(maintenance_).absolutePath())) return true;
 #endif
     status_ = tr("The updater could not be opened. Your project is still open.");

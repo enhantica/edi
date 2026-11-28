@@ -27,6 +27,9 @@ std::optional<ReleaseKey> release_version_key(const QString& value);
 /// else the newest tool moved aside, into its place (ADR-0109 decision 9). Returns whether it did; anything else, or
 /// an update holding the tool lock, changes nothing.
 bool restore_kept_maintenance_tool(const QString& executable);
+/// The app run with --restore-maintenance-tool, elevated on Windows when the user opens Update or Maintenance in a
+/// protected folder: restore_kept_maintenance_tool for the installed tool and nothing else. 0 once the tool is there.
+int restore_maintenance_tool_command();
 /// Remove what a finished update left behind (ADR-0109). macOS and Linux, only while the item is usable and the tool
 /// lock is free: `<item>.old` and its mark unless the tool named in the mark still runs, and the staging folder
 /// `maintenance-update` unless the tool named in its claim still runs. Nothing on Windows, where the update itself
