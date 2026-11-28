@@ -2267,6 +2267,9 @@ struct AssistantViewModel::State {
     }
     // A failed startup reopen keeps its saved association: a later Open or Create does not forget it.
     bool startup_reopen_kept=false;
+    // The conversation a failed startup reopen was for: the next Connect or Try again reopens it instead of starting a
+    // new one (switching account forgets it).
+    QString startup_retry_target;
     void retire_startup_restore() {restore_last_target.clear();restore_last_metadata_unavailable=false;restore_last_attempted=true;}
     // The automatic reopen of the last conversation at startup failed. It is retired, so Connect no longer repeats it;
     // the saved association is kept; the reason is shown in plain words; and the ordinary Connect offer,
@@ -2277,6 +2280,7 @@ struct AssistantViewModel::State {
         try {
             // Nothing of the failed reopen may continue behind Connect: no resume of it, no pending selection.
             const auto target=restore_last_target;
+            if(!target.isEmpty())startup_retry_target=target;
             if(resume_checkpoint && (target.isEmpty() || resume_checkpoint->thread==target)){resume_checkpoint.reset();generic_resuming=false;}
             if(session_restore_target==target)session_restore_target.clear();
             if(session_selection_target==target)session_selection_target.clear();
@@ -2284,7 +2288,11 @@ struct AssistantViewModel::State {
             sessions_loading=false;
             retire_startup_restore();
             startup_restore_observation["reopen_failure"]=reason;
-            const auto message=QObject::tr("Your last conversation could not be reopened: %1").arg(reason);
+            // One sentence: the reason continues it in lower case unless it starts with a name ("ChatGPT ...").
+            auto clause=reason.trimmed();
+            while(clause.endsWith(QLatin1Char('.')))clause.chop(1);
+            if(clause.size()>1 && clause.at(0).isUpper() && clause.at(1).isLower())clause[0]=clause.at(0).toLower();
+            const auto message=QObject::tr("Your last conversation could not be reopened: %1.").arg(clause);
             error=sessions_error=message;
             // A connection the failed reopen had started is retired too, so the ordinary Connect offer is what remains.
             startup_reopen_kept=true;
@@ -15161,6 +15169,11 @@ struct AssistantViewModel::State {
                 notify();
                 return;
             }
+            // Reading the conversation back before it is reopened.
+            if (method == "thread/read" && generic_resuming) {
+                generic_fail(QObject::tr("%1 could not read the conversation.").arg(provider_label()));
+                return;
+            }
             if (const auto* stage = generic_bootstrap_stage(method)) {
                 generic_fail(QObject::tr("%2 could not connect while %1.")
                     .arg(QString::fromLatin1(stage), provider_label()));
@@ -15298,6 +15311,13 @@ struct AssistantViewModel::State {
                 }
                 const char* reason = "UNEXPECTED_PROCESSING";
                 try { generic_response(id, method, reply, reason, publication, settingsObservation); }
+                catch (const std::exception& failure) {
+                    // What edi could not accept in the reply goes to the session log with the failure.
+                    if (publication.input_current()) {
+                        if(method=="thread/settings/update")settings_observe_receipt(settingsObservation,id,"validation_failure_stage",reason);
+                        generic_response_failure(method, reason, QString::fromUtf8(failure.what()));
+                    }
+                }
                 catch (...) { if (publication.input_current()) {
                     if(method=="thread/settings/update")settings_observe_receipt(settingsObservation,id,"validation_failure_stage",reason);
                     generic_response_failure(method, reason);
@@ -15705,7 +15725,8 @@ struct AssistantViewModel::State {
             if(!owned_session(thread) || thread.value("id")!=resume_checkpoint->thread || !resume_identity_current() || !resume_checkpoint)
                 throw std::runtime_error("The original runtime conversation identity could not be confirmed");
             const auto status=thread.value("status").toObject().value("type").toString();
-            if(status!="idle" && status!="notLoaded")throw std::runtime_error("The original conversation still has active work; no action was replayed");
+            // Only running work stops a reopen; a conversation whose last turn failed (systemError) reopens too.
+            if(status=="active")throw std::runtime_error("The original conversation still has active work; no action was replayed");
             resume_metadata_thread=resume_checkpoint->thread;session_metadata[resume_metadata_thread]=thread;
             generic_start_thread();return;
         }
@@ -21415,6 +21436,12 @@ void AssistantViewModel::signIn() {
     auto publication = state_->file_projection();
     if (!state_->controller) return;
 #ifndef __EMSCRIPTEN__
+    // After a failed startup reopen, Connect and Try again reopen that conversation; they never start a new one.
+    if(!state_->startup_retry_target.isEmpty() && state_->session_selection_target.isEmpty() && !state_->session_preparation &&
+       !state_->startup_restore_pending()) {
+        state_->restore_last_target=std::exchange(state_->startup_retry_target,{});
+        state_->restore_last_metadata_unavailable=false;state_->restore_last_attempted=false;state_->restore_last_requested=true;
+    }
     if(state_->startup_restore_pending() && !state_->session_preparation) {
         const QPointer<AssistantViewModel> receiver(this);auto* const original=state_.get();
         // The automatic attempt is once-only. This explicit Connect retries only
@@ -21848,6 +21875,7 @@ void AssistantViewModel::switchAccount(const QString& provider, const QString& i
     }
     const auto& active = state_->active_provider_account;
     if (record->provider == active.provider && record->id == active.id) return;
+    state_->startup_retry_target.clear();
     // Switching waits for an open trial or a running turn, as Clear does (edi ADR-0055).
     if ((state_->project && state_->project->fit()->trialOpen()) || state_->generic_busy) {
         state_->error = tr("The assistant is trying a change. Let it finish or press Stop before switching accounts.");
