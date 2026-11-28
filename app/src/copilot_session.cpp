@@ -939,6 +939,13 @@ void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
         emit toolUse(session, turn, call.name.mid(edi_prefix.size()), call.arguments, id);
         return;
     }
+    if (!call.name.isEmpty() && available_tools_.contains(edi_prefix + call.name)) {
+        // One of edi's tools named without its server prefix: the closed list has no tool by that name, so the CLI
+        // refuses it and nothing runs.
+        call.reported = true;
+        qWarning().noquote() << "copilot: the model called" << call.name << "without edi's prefix; Copilot refused it";
+        return;
+    }
     if (!call.name.isEmpty() || running) {
         // A tool that is not edi's, or one that runs without a name to show it is edi's.
         call.reported = true;

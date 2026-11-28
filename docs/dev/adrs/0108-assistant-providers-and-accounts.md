@@ -194,6 +194,9 @@ starts the server as its own child, so the server is a small bridge to the app:
   the schema; Claude's MCP client does not, so an option may arrive as its label alone or without a description, and
   the card takes it the same.
 - **Names.** The server is called `edi`; the models see `mcp__edi__<tool>` (Claude) and `edi-<tool>` (Copilot).
+  A model sometimes calls one of edi's tools by its bare name (`run_fit`). Neither runtime has a tool by that name,
+  so it refuses the call itself and nothing runs (Claude 2.1.326 answers `No such tool available`); edi logs it and
+  the turn goes on. Only a tool that is neither edi's nor the skill loader stops a turn.
 - **Timeouts.** A fit or a question can outlast a runtime's default MCP call timeout. Each runtime's config gives edi's
   server one fixed number, one day plus a minute, since edi sets no total limit on a fit or a question (section 4:
   `MCP_TOOL_TIMEOUT`; section 5: the entry's `timeout`), and while native work runs the server sends

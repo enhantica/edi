@@ -990,6 +990,10 @@ void ClaudeSession::assistantMessage(const QJsonObject& record) {
             if (allowed_tool(name))
                 emit toolUse(session_id_, turn_id_, name, block.value(QStringLiteral("input")).toObject(),
                              block.value(QStringLiteral("id")).toString());
+            else if (tools_.contains(edi_tool_prefix + name))
+                // One of edi's tools named without its server prefix: Claude has no tool by that name, so it refuses
+                // the call itself and nothing runs.
+                qWarning().noquote() << "claude: the model called" << name << "without edi's prefix; Claude refused it";
             else
                 emit foreignTool(session_id_, turn_id_, name);
         } else if (type.endsWith(QStringLiteral("tool_use"))) {
