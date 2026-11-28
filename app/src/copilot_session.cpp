@@ -488,13 +488,9 @@ void CopilotSession::runCommand(const QString& session, const QString& command,
 
 void CopilotSession::checkIdentity(const QString& session, const std::function<void(const QString&)>& pass,
                                    std::function<void(const QString&, bool)> refused) {
-    // The login lives in the system keychain and the home does not choose it, so the CLI's own account command
-    // selects the record's login and reads it back in the session that takes the input. Without `/user` over ACP
-    // there is no proof, and `ready` says so; the caller sends no input on that route.
-    if (!commands_.contains(QStringLiteral("user"))) {
-        pass({});
-        return;
-    }
+    // The login lives in the system keychain and the home does not choose it, so an account's login comes from edi's
+    // own sign-in in its home, and the CLI's account command, when ACP offers it, selects that login and reads it back
+    // in the session that takes the input.
     if (!refused) {
         refused = [this](const QString& reason, bool signedOut) {
             const auto generation = process_.generation();
@@ -503,7 +499,25 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
         };
     }
     const auto expected = normalizedHost(launch_.account.host);
-    const auto email = launch_.account.email;
+    // The account's login: the saved one, or the one edi's own sign-in in this home just named.
+    const auto email = launch_.account.email.isEmpty() ? signed_in_login_ : launch_.account.email;
+    // An account without a login has never signed in through edi: the CLI may be using a login of the user's own
+    // from the system keychain, so it signs in first (the device code and GitHub's page), never connecting silently.
+    if (email.isEmpty() && !signed_in_) {
+        refused(QStringLiteral("Sign in to GitHub to use this account."), true);
+        return;
+    }
+    const bool canRead = commands_.contains(QStringLiteral("user"));
+    if (email.isEmpty() && !canRead) {
+        refused(QStringLiteral("GitHub Copilot did not say which account signed in."), false);
+        return;
+    }
+    if (!canRead) {
+        // Without `/user` over ACP the session cannot read its login back; the login edi's sign-in confirmed stands.
+        qWarning().noquote() << "copilot: /user is not offered over ACP; using the login the sign-in confirmed";
+        pass(email);
+        return;
+    }
     const auto compare = [pass, refused, expected, email](const QJsonObject& error, const QString& text) {
         if (!error.isEmpty()) {
             const bool signedOut = error.value(QStringLiteral("code")).toInt() == auth_required;
@@ -535,7 +549,7 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
         pass(user.login);
     };
     const auto show = [this, session, compare] { runCommand(session, QStringLiteral("/user show"), compare); };
-    // A record without a login is a first sign-in: there is nothing to select yet, and the readback names it.
+    // The sign-in finished without naming its login: the readback names it.
     if (email.isEmpty()) {
         show();
         return;
@@ -574,7 +588,7 @@ void CopilotSession::finishStart(const QString& login) {
                            {"host", normalizedHost(launch_.account.host)},
                            {"login", login},
                            {"accountsDistinguishable", distinguishable},
-                           {"identityProven", distinguishable && !login.isEmpty()}},
+                           {"identityProven", !login.isEmpty()}},
                QStringList{}, launch_.skills);
 }
 
@@ -972,6 +986,7 @@ void CopilotSession::signIn(const AssistantRuntimeLaunch& launch) {
     login_url_.clear();
     login_code_.clear();
     login_last_line_.clear();
+    signed_in_login_.clear();
     login_asked_ = false;
     login_host_ = normalizedHost(launch.account.host);
     auto* process = new QProcess(this);
@@ -998,7 +1013,8 @@ void CopilotSession::signIn(const AssistantRuntimeLaunch& launch) {
 }
 
 void CopilotSession::loginOutput() {
-    login_buffer_ += stripTerminal(QString::fromUtf8(login_->readAll()));
+    const auto output = stripTerminal(QString::fromUtf8(login_->readAll()));
+    login_buffer_ += output;
     static const QRegularExpression urlPattern(QStringLiteral("https?://[^\\s'\"<>]+"));
     static const QRegularExpression codePattern(QStringLiteral("\\b[A-Z0-9]{4}-[A-Z0-9]{4}\\b"));
     const auto scan = [this](const QString& line) {
@@ -1060,7 +1076,13 @@ void CopilotSession::answerSignIn(const QString& input) {
 void CopilotSession::loginFinished(int exitCode, QProcess::ExitStatus status) {
     loginOutput();
     if (!login_buffer_.trimmed().isEmpty()) login_last_line_ = login_buffer_.trimmed();
-    if (status == QProcess::NormalExit && exitCode == 0) endSignIn(true, login_last_line_);
+    if (status == QProcess::NormalExit && exitCode == 0) {
+        // The CLI's last line names the account it signed in; that login is the one this account's sessions use.
+        const auto user = parseUser(login_last_line_);
+        signed_in_login_ = user.signedOut ? QString() : user.login;
+        signed_in_ = true;
+        endSignIn(true, login_last_line_);
+    }
     else endSignIn(false, login_last_line_.isEmpty() ? QStringLiteral("The GitHub sign-in did not finish.")
                                                      : login_last_line_);
 }

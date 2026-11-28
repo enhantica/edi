@@ -620,8 +620,10 @@ void AssistantRuntimeTranslator::openThread(const QString& id, const QString& me
         if (host.startsWith(QStringLiteral("https://"))) host = host.mid(8);
         while (host.endsWith(QLatin1Char('/'))) host.chop(1);
         if (host.isEmpty()) host = QStringLiteral("github.com");
-        if (!identity_.value(QLatin1StringView("identityProven")).toBool() ||
-            string_field(identity_, "login") != launch_.account.email || string_field(identity_, "host") != host) {
+        // The saved login, or for a first sign-in the one the session confirmed (edi's own sign-in named it).
+        const auto login = launch_.account.email.isEmpty() ? string_field(identity_, "login") : launch_.account.email;
+        if (!identity_.value(QLatin1StringView("identityProven")).toBool() || login.isEmpty() ||
+            string_field(identity_, "login").compare(login, Qt::CaseInsensitive) != 0 || string_field(identity_, "host") != host) {
             refuse(id, method, kInvalidRequest,
                    tr("GitHub Copilot did not confirm that it uses this account on this host."));
             return;

@@ -236,7 +236,8 @@ AppDialog {
                 width: parent.width
                 visible: (dialog.choiceShown || dialog.hostShown) && dialog.providerAccounts.length > 0
                 enabled: dialog.assistant.state !== "connecting"
-                model: dialog.providerAccounts.map(entry => entry.email || entry.host || qsTr("Account email unavailable")).concat([qsTr("New account")])
+                // As the Account dialog names an account: the e-mail, or login · host for Copilot.
+                model: dialog.providerAccounts.map(entry => entry.provider === "copilot" ? [entry.email, entry.host || "github.com"].join(" · ") : entry.email || entry.host || qsTr("Account email unavailable")).concat([qsTr("New account")])
                 currentIndex: dialog.addingAccount ? dialog.providerAccounts.length : dialog.providerAccounts.findIndex(entry => entry.active)
                 onActivated: index => dialog.chooseAccount(index)
                 Accessible.name: qsTr("Account")

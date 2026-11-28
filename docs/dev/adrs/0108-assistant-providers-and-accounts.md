@@ -373,7 +373,10 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
 - **Sign-in** runs `copilot login [--host https://<name>.ghe.com]` with the account's `COPILOT_HOME` and the empty
   `GH_CONFIG_DIR`. edi shows the lines the CLI prints (the URL and the device code) with an Open button, offered only
   for `https://github.com/login/device` or the account's own `https://<name>.ghe.com` host; exit code 0 is success. If the CLI asks to keep the token in a plain file because no system keychain exists, edi shows the
-  question with Yes and No, No by default.
+  question with Yes and No, No by default. An account's login comes from this sign-in: the CLI's last line names it
+  ("Signed in successfully as <login>") and edi records it. An account without a recorded login always signs in
+  first, so a login the user already has in the keychain never connects silently; Add account always signs in, and a
+  record without a login is not listed.
 - **Identity readback, before any input.** The login lives in the OS keychain, not in `COPILOT_HOME`, and choosing a
   home does not choose which keychain identity the CLI uses. The provider observation is the CLI's account command,
   `/user` ("Manage signed-in accounts"): when `available_commands_update` advertises it, edi selects the record's
@@ -382,8 +385,10 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
   require a positive match of both the login and the host (`github.com`, or the account's `<name>.ghe.com`); a failed
   switch, an absent, unreadable or different login or host stops Send with the reason shown. The pinned CLI (1.0.116)
   documents `/user` for its interactive interface but does not promise it over ACP, and an unauthenticated session
-  does not show the advertised commands, so whether it qualifies is checked in the owner's trial. Without an
-  advertised `/user` there is no selection and no identity proof, and Copilot sessions never receive input or resume.
+  does not show the advertised commands. Without an advertised `/user` the login edi's own sign-in in that home
+  confirmed stands (the CLI makes the login it has just signed in the current one), edi logs that it had no
+  readback, and the host must still match; with `/user` the selection and readback above apply. (The owner's trial
+  on 2026-11-29 refused every session of an account recorded without a login, whichever of the two applied.)
 - **No seat, organisation policy, signed out.** `-32000` on `session/new` means signed out. Any other refusal shows
   the CLI's message as it is, plus any `notice` update. A server whose `tools/list` never arrives shows that the
   organisation's policy may block edi's tools.

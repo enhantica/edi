@@ -1849,8 +1849,9 @@ struct AssistantViewModel::State {
                 logout_before_failure = record->provider == AssistantProviderId::ChatGpt && !record->home.isEmpty();
                 throw std::runtime_error("This account's sign-in now belongs to someone else; sign in again with the right account");
             }
-            if (record->email != email || record->plan != plan_type) {
-                record->email = email;
+            // A readback that names no login never clears the one already saved.
+            if ((!email.isEmpty() && record->email != email) || record->plan != plan_type) {
+                if (!email.isEmpty()) record->email = email;
                 record->plan = plan_type;
                 store.save(*record);
             }
@@ -21826,6 +21827,8 @@ QList<AssistantAccountEntry> AssistantViewModel::accounts() const {
         try { records = state_->account_store().accounts(id); } catch (...) { continue; }
         const bool installed = assistant_provider_available(id);
         for (const auto& record : records) {
+            // A Copilot account without a login never finished edi's sign-in: it is not an account yet.
+            if (id == AssistantProviderId::Copilot && record.email.isEmpty()) continue;
             // The default ChatGPT login's record is made before its first read when the user picks it, so until then
             // it shows the e-mail its saved conversations carry.
             const auto email = record.email.isEmpty() && id == AssistantProviderId::ChatGpt && record.home.isEmpty()

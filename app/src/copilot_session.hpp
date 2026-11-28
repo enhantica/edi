@@ -147,6 +147,9 @@ private:
     QPointer<QProcess> login_;
     QTimer login_timer_, login_answer_timer_;
     QString login_buffer_, login_url_, login_code_, login_last_line_, login_host_;
+    // The login the last sign-in in this home named on success.
+    QString signed_in_login_;
+    bool signed_in_ = false;  // a sign-in in this home finished in this session
     bool login_asked_ = false;
 };
 
