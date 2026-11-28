@@ -75,10 +75,16 @@ struct AssistantAccountEntry {
     Q_PROPERTY(QString host MEMBER host CONSTANT)
     Q_PROPERTY(bool active MEMBER active CONSTANT)
     Q_PROPERTY(bool installed MEMBER installed CONSTANT)
+    // Seconds since the epoch of the account's newest saved conversation; 0 when it has none.
+    Q_PROPERTY(double lastUsed MEMBER lastUsed CONSTANT)
+    // Whether edi can sign this account out while another is active: not the user's own default ChatGPT login.
+    Q_PROPERTY(bool signOutWhileInactive MEMBER signOutWhileInactive CONSTANT)
 
    public:
     QString provider, providerName, id, email, plan, host;
     bool active = false, installed = false;
+    double lastUsed = 0;
+    bool signOutWhileInactive = false;
     bool operator==(const AssistantAccountEntry&) const = default;
 };
 
@@ -321,6 +327,9 @@ class AssistantViewModel : public QObject {
     Q_INVOKABLE void signIn();
     Q_INVOKABLE QString acceptConnectionOffer(const QString& identity);
     Q_INVOKABLE void signOut();
+    /// Sign out one recorded account: the active one as signOut() does; another without switching to it (Claude by
+    /// its one-shot sign-out, Copilot and an added ChatGPT account by removing it and its config home).
+    Q_INVOKABLE void signOutAccount(const QString& provider, const QString& id);
     /// Make another recorded account the active one: the current runtime stops without signing out and a new,
     /// empty conversation starts with the other account. Refused while a turn or trial runs.
     Q_INVOKABLE void switchAccount(const QString& provider, const QString& id);

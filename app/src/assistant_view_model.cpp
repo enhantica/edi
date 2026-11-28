@@ -21519,6 +21519,74 @@ void AssistantViewModel::signOut() {
 #endif
     retireConnection(true);
 }
+void AssistantViewModel::signOutAccount(const QString& provider, const QString& id) {
+#ifndef __EMSCRIPTEN__
+    const auto which = assistant_provider_from_key(provider);
+    const auto& active = state_->active_provider_account;
+    if (which && *which == active.provider && id == active.id) {
+        signOut();
+        return;
+    }
+    std::optional<AssistantAccountRecord> record;
+    try { if (which && !id.isEmpty()) record = state_->account_store().find(*which, id); } catch (...) {}
+    if (!record) { state_->error = tr("That account is no longer saved on this computer."); state_->notify(); return; }
+    // The user's own default ChatGPT login lives in their profile, which edi never touches; it signs out while active.
+    if (record->home.isEmpty()) {
+        state_->error = tr("Switch to this account to sign it out.");
+        state_->notify();
+        return;
+    }
+    const QPointer<AssistantViewModel> receiver(this);
+    // Forget the account and the config home edi made for it, where its runtime kept the sign-in.
+    const auto forget = [this, receiver, record = *record](const QString& notice) {
+        if (!receiver) return;
+        try {
+            auto store = state_->account_store();
+            if (!store.removeHome(record.home)) {
+                state_->error = tr("The %1 account folder could not be removed.").arg(assistant_provider_name(record.provider));
+                state_->notify();
+                return;
+            }
+            store.remove(record.provider, record.id);
+        } catch (const std::exception& failure) {
+            state_->error = QString::fromUtf8(failure.what());
+            state_->notify();
+            return;
+        }
+        state_->error = notice;
+        emit accountsChanged();
+        state_->notify();
+    };
+    if (record->provider != AssistantProviderId::Claude) {
+        forget(record->provider == AssistantProviderId::Copilot ? State::copilot_removed_notice() : QString());
+        return;
+    }
+    // Claude signs out by its one-shot `auth logout` in the account's home, with no runtime running.
+    AssistantRuntimeLaunch launch;
+    launch.executable = assistant_provider_executable(AssistantProviderId::Claude);
+    launch.account = record->ref();
+    launch.environment = QProcessEnvironment::systemEnvironment();
+    auto* session = new ClaudeSession(this);
+    const auto done = [session, forget, receiver, this](bool success, const QString& message) {
+        session->disconnect(this);
+        session->deleteLater();
+        if (!receiver) return;
+        if (success) {
+            forget({});
+            return;
+        }
+        state_->error = message.isEmpty() ? tr("Claude could not sign out.") : message;
+        state_->notify();
+    };
+    connect(session, &AssistantRuntimeSession::signedOut, this, [done] { done(true, {}); });
+    connect(session, &AssistantRuntimeSession::failed, this,
+            [done](const QString& explanation, AssistantProvider::FailureKind) { done(false, explanation); });
+    session->signOut(launch);
+#else
+    Q_UNUSED(provider);
+    Q_UNUSED(id);
+#endif
+}
 void AssistantViewModel::retireConnection(bool logout) {
 #ifndef __EMSCRIPTEN__
     // Disconnecting ends this session's trial: its candidate goes back to the accepted fit first (edi ADR-0055).
@@ -21703,6 +21771,23 @@ QString legacy_chatgpt_email(const QString& defaultId = {}) {
     }
     return email;
 }
+// When an account was last used: its newest saved conversation. The default ChatGPT login also owns the
+// conversations saved before accounts were recorded (no account field).
+double account_last_used(AssistantProviderId provider, const QString& id, bool defaultLogin) {
+    const auto path = edi_app::settings_file_path();
+    if (path.isEmpty()) return 0;
+    QSettings settings(path, QSettings::IniFormat);
+    const auto key = QStringLiteral("Assistant/Providers/%1/sessions").arg(assistant_provider_key(provider));
+    const auto document = QJsonDocument::fromJson(settings.value(key).toByteArray());
+    double newest = 0;
+    for (const auto& value : document.object().value(QStringLiteral("threads")).toObject()) {
+        const auto record = value.toObject();
+        const auto account = record.value(QStringLiteral("account")).toString();
+        const bool owned = (!id.isEmpty() && account == id) || (defaultLogin && !record.contains(QStringLiteral("account")));
+        if (owned) newest = std::max(newest, record.value(QStringLiteral("updatedAt")).toDouble(0));
+    }
+    return newest;
+}
 }  // namespace
 #endif
 QList<AssistantAccountEntry> AssistantViewModel::accounts() const {
@@ -21718,15 +21803,20 @@ QList<AssistantAccountEntry> AssistantViewModel::accounts() const {
             // it shows the e-mail its saved conversations carry.
             const auto email = record.email.isEmpty() && id == AssistantProviderId::ChatGpt && record.home.isEmpty()
                 ? legacy_chatgpt_email(record.id) : record.email;
+            const bool defaultLogin = id == AssistantProviderId::ChatGpt && record.home.isEmpty();
             result.append({assistant_provider_key(id), assistant_provider_name(id), record.id, email, record.plan,
-                           record.host, record.provider == active.provider && record.id == active.id, installed});
+                           record.host, record.provider == active.provider && record.id == active.id, installed,
+                           account_last_used(id, record.id, defaultLogin), !defaultLogin});
         }
         // The ChatGPT sign-in from before accounts were recorded is the default login; its record is written only
-        // when it is first read, so until then it is listed by the e-mail its saved conversations carry.
-        if (id == AssistantProviderId::ChatGpt && installed &&
+        // when it is first read, so until then it is listed by the e-mail its saved conversations carry. Without such
+        // a conversation nothing shows it was ever signed in, so it is not listed unless it is the active account.
+        const bool defaultActive = active.provider == id && active.home.isEmpty();
+        const auto legacyEmail = id == AssistantProviderId::ChatGpt ? legacy_chatgpt_email() : QString();
+        if (id == AssistantProviderId::ChatGpt && installed && (defaultActive || !legacyEmail.isEmpty()) &&
             std::none_of(records.cbegin(), records.cend(), [](const auto& record) { return record.home.isEmpty(); }))
-            result.append({assistant_provider_key(id), assistant_provider_name(id), QString(), legacy_chatgpt_email(), QString(),
-                           QString(), active.provider == id && active.home.isEmpty(), installed});
+            result.append({assistant_provider_key(id), assistant_provider_name(id), QString(), legacyEmail, QString(),
+                           QString(), defaultActive, installed, account_last_used(id, QString(), true), false});
     }
 #endif
     return result;
