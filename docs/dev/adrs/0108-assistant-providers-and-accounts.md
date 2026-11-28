@@ -459,27 +459,25 @@ edi keeps the account list; a runtime only says who is signed in.
 
 ### 9. The Account dialog
 
-The account button (`connectionButton`) keeps its place, size and states, and keeps opening the Account dialog
-(`accountDialog`, ADR-0057's account card); it stays the one account surface, as wide as the connect dialog. It lists
-one group per provider, each account once: a header with the provider's name, one row per account with the active one
-checked and its e-mail, plan and, only when it applies, one short credential line ("Using your ANTHROPIC_API_KEY"), a
-Switch action on the others, Sign out (for Copilot, Remove from edi) on the active account, and "Add account" per
-installed provider (disabled when the runtime is not installed, with a tooltip naming the Maintenance Tool, or saying
-the provider is not included when this release leaves it out). The ChatGPT sign-in from before accounts were recorded
-is listed as ChatGPT's default login, by the e-mail its saved conversations carry, until its record is written. In the
-header the account is a pill naming the provider, like Sessions and Usage. After a failure the panel shows one short
-line with Try again; Sign out (Remove from edi) stays beside it while the account is disconnected, so an account whose
-sign-in turned out to be someone else can be reset. A connection that already had a conversation open stays connected
-when the runtime refuses to open the next one: the line asks to send again, and Send opens a conversation again.
-While signing in, the panel shows the provider's page as a link, Copilot's device code with Copy and its plain-file
-question with Yes and No (No by default), and for Claude a field for a code the page may show. E-mail, plan and usage show for the
-active account where the provider has them. Every element copies the closest existing one in the panel and its
-dialogs. The connect dialog before the first sign-in (`AssistantConnectionDialog.qml`, "Connect assistant") has the
-provider choice and one sentence naming where the chosen provider signs in and which company receives the data
-(OpenAI, Anthropic, GitHub), plus one line when managed Claude settings are found; Copilot's adds a host field,
-`github.com` by default. Until an account is chosen the panel names no provider ("Connect", "No assistant
-connected"; owner decision of 2026-11-28).
-Account states: not installed, signed out, signing in, signed in, needs attention, no seat.
+The account button (`connectionButton`) keeps its place, size and states, and keeps opening the Account dialog (`accountDialog`,
+ADR-0057's account card); it stays the one account surface, as wide as the connect dialog. It lists one group per provider, each
+account once: a header with the provider's name, one row per account with the active one checked and its e-mail, plan and, only
+when it applies, one short credential line ("Using your ANTHROPIC_API_KEY"), a Switch action on the others, Sign out (for Copilot,
+Remove from edi) on the active account, and "Add account" per installed provider (disabled when the runtime is not installed, with
+a tooltip naming the Maintenance Tool, or saying the provider is not included when this release leaves it out). The ChatGPT
+sign-in from before accounts were recorded is listed as ChatGPT's default login, by the e-mail its saved conversations carry,
+until its record is written. In the header the account is a pill naming the provider, like Sessions and Usage. After a failure the
+panel shows one short line with Try again; Sign out (Remove from edi) stays beside it while the account is disconnected, so an
+account whose sign-in turned out to be someone else can be reset. A connection that already had a conversation open stays
+connected when the runtime refuses to open the next one: the line asks to send again, and Send opens a conversation again. While
+signing in, the panel shows the provider's page as a link, Copilot's device code with Copy and its plain-file question with Yes
+and No (No by default), and for Claude a field for a code the page may show. E-mail, plan and usage show for the active account
+where the provider has them. Every element copies the closest existing one in the panel and its dialogs. The connect dialog before
+the first sign-in (`AssistantConnectionDialog.qml`, "Connect assistant") has the provider choice, the account choice and, for
+Copilot, a host field (`github.com` by default), each full width with no label of its own; then where the chosen provider signs in
+and which company receives the data (OpenAI, Anthropic, GitHub), in two short sentences, plus one line when managed Claude
+settings are found. Until an account is chosen the panel names no provider ("Connect", "No assistant connected"). Account states:
+not installed, signed out, signing in, signed in, needs attention, no seat.
 
 ### 10. Packaging
 
