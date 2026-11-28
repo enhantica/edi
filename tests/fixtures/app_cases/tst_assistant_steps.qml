@@ -2,6 +2,8 @@
 import QtQuick
 import QtTest
 
+import EasyApplication.Gui.Style as EaStyle
+
 import edi.app
 
 // The finished steps between two replies of the assistant as one line (edi ADR-0057): it names their number and draws
@@ -54,6 +56,13 @@ TestCase {
         const made = line(4, false, ["success", "success", "failed", "success"]);
         compare(made.icons, ["success", "failed"]);
         compare(findChild(made, "assistant.steps.toggle").text, "4 steps");
+    }
+    function test_f_a_finished_icon_is_grey_like_the_text() {
+        const made = line(2, false, ["success", "failed"]);
+        const segments = findChild(made, "assistant.steps.icons").segments;
+        compare(String(segments[0].color), String(EaStyle.Colors.themeForegroundMinor));
+        compare(String(segments[1].color), String(FitOutcomes.color("failed")));
+        verify(String(segments[1].color) !== String(EaStyle.Colors.themeForegroundMinor));
     }
     function test_b_a_click_asks_for_the_other_state() {
         const data = [[false, true], [true, false]];

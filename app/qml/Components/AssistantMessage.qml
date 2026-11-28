@@ -224,7 +224,8 @@ Rectangle {
                         // The size of the folded steps' icons (IconLine), so a step reads the same open or folded.
                         font.pixelSize: EaStyle.Sizes.fontPixelSize
                         font.family: EaStyle.Fonts.iconsFamily
-                        color: row.compactPresentation.state === "in_progress" ? EaStyle.Colors.themeAccent : FitOutcomes.color(row.compactPresentation.outcomeKey)
+                        // A finished step is grey like its text; colour is kept for a step that needs attention.
+                        color: row.compactPresentation.state === "in_progress" ? EaStyle.Colors.themeAccent : row.compactPresentation.outcomeKey === "success" ? EaStyle.Colors.themeForegroundMinor : FitOutcomes.color(row.compactPresentation.outcomeKey)
                         Accessible.ignored: true
                     }
                     EaElements.Label {

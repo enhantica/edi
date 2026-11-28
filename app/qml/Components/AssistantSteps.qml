@@ -8,6 +8,7 @@ import edi.app
 
 // The finished steps between two replies of the assistant as one line: each kind's icon once and how many there are. A
 // click shows or hides the steps; the model holds which are shown, so a reused row shows the right ones (edi ADR-0057).
+// A finished step's icon is grey like the text, so only a step that needs attention is coloured.
 Item {
     id: steps
 
@@ -31,13 +32,14 @@ Item {
             implicitHeight: line.implicitHeight
             IconLine {
                 id: line
+                objectName: "assistant.steps.icons"
                 anchors.verticalCenter: parent.verticalCenter
                 maximumWidth: parent.width
                 minimumTextWidth: parent.width
                 textColor: EaStyle.Colors.themeForegroundMinor
                 segments: steps.icons.map(key => ({
                             "icon": FitOutcomes.icon(key),
-                            "color": FitOutcomes.color(key)
+                            "color": key === "success" ? EaStyle.Colors.themeForegroundMinor : FitOutcomes.color(key)
                         })).concat([
                     {
                         "text": toggle.text,
