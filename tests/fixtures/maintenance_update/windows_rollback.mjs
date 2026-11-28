@@ -242,13 +242,19 @@ function run() {
         if (kind !== "Execute") throw new Error(`Unexpected ordinary operation: ${kind}`);
         if (args.includes(evidence)) {
             if (config.failure !== "receipt") throw new Error("Unexpected injected failure in a success scenario");
-            receiptFile = args[args.indexOf("-hashfile") + 1];
+            const hash = args.indexOf("-hashfile");
+            receiptFile = args[hash + 1];
+            const publish = args.indexOf("published");
+            const published = args.indexOf("published-end");
             handoffAtReceipt = digest(child(receiptFile));
             if (registered.at(-1) !== child(receiptFile) || !handoffAtReceipt
+                || publish === -1 || publish >= hash || args[publish + 1] !== receiptFile
+                || hash >= published || published >= args.indexOf("dir")
                 || args[args.lastIndexOf("exit") + 1] !== "1")
                 throw new Error("The injected failure must emit the registered candidate's hash after publication");
             writeFileSync(evidence, [
-                `SHA256 hash of ${receiptFile}:`, handoffAtReceipt, child(receiptFile),
+                `published ${receiptFile}`, `SHA256 hash of ${receiptFile}:`, handoffAtReceipt,
+                "published-end", child(receiptFile),
             ].join("\n") + "\n");
             if (config.holdAtReceipt) held.add(receiptFile);
             rollback();

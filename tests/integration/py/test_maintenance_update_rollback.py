@@ -287,8 +287,8 @@ def test_windows_rollback_cleans_the_run_handoff_at_both_failure_points(
     )
     if failure == 'receipt':
         found = windows_protocol.failure_evidence(evidence, target)
-        expected = hashlib.sha256(RELEASES['failing-26.18']).hexdigest()
-        assert result['receiptFile'] == WINDOWS_VERIFIED and expected in found['paths'], (
+        expected = (WINDOWS_VERIFIED, hashlib.sha256(RELEASES['failing-26.18']).hexdigest())
+        assert result['receiptFile'] == WINDOWS_VERIFIED and found['published'] == expected, (
             'The native failure receipt hashes the verified candidate after it is registered'
         )
     else:
@@ -485,24 +485,42 @@ def test_windows_native_rollback_checks_the_published_candidate_receipt(
     target, evidence, run, qualify = windows_interrupted_update
     result = run(mode='update', protection='internal', failure='receipt')
     found = windows_protocol.failure_evidence(evidence, target)
-    assert result['receiptFile'] == WINDOWS_VERIFIED and WINDOWS_VERIFIED in found['paths'], (
+    expected = (WINDOWS_VERIFIED, hashlib.sha256(RELEASES['failing-26.18']).hexdigest())
+    assert result['receiptFile'] == WINDOWS_VERIFIED and found['published'] == expected, (
         'After verification the failure receipt identifies the published copy'
     )
     qualify()
 
 
-@pytest.mark.parametrize('receipt', ['wrong-digest', 'unpublished-candidate'])
+@pytest.mark.parametrize(
+    'receipt',
+    [
+        'wrong-digest',
+        'unpublished-candidate',
+        'digest-outside-block',
+        'missing-completion',
+        'second-candidate',
+    ],
+)
 def test_windows_native_rollback_rejects_unproved_publication(windows_interrupted_update, receipt):
     target, evidence, _run, qualify = windows_interrupted_update
     name = WINDOWS_STAGED if receipt == 'unpublished-candidate' else WINDOWS_VERIFIED
-    released = 'online' if receipt == 'wrong-digest' else 'failing-26.18'
+    released = 'online' if receipt in {'wrong-digest', 'digest-outside-block'} else 'failing-26.18'
     digest = hashlib.sha256(RELEASES[released]).hexdigest()
-    evidence.write_text(f'SHA256 hash of {name}:\n{digest}\n{target / name}\n', encoding='utf-8')
+    lines = [f'published {name}']
+    if receipt == 'second-candidate':
+        lines.append(f'published {WINDOWS_STAGED}')
+    lines.extend([f'SHA256 hash of {name}:', digest])
+    if receipt != 'missing-completion':
+        lines.append('published-end')
+    if receipt == 'digest-outside-block':
+        lines.append(hashlib.sha256(RELEASES['failing-26.18']).hexdigest())
+    evidence.write_text('\n'.join([*lines, str(target / name)]) + '\n', encoding='utf-8')
     with pytest.raises(RuntimeError, match=r'(?i)unpacked|published|evidence|checked copy'):
         qualify()
 
 
-@pytest.mark.parametrize('artifact', WINDOWS_HANDOFF_FILES)
+@pytest.mark.parametrize('artifact', WINDOWS_RETIRED_FILES)
 def test_windows_native_rollback_rejects_surviving_handoff_files(
     windows_interrupted_update, artifact
 ):

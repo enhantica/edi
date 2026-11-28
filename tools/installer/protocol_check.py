@@ -7,6 +7,7 @@ import contextlib
 import functools
 import json
 import os
+import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET  # noqa: S405 - binarycreator's and our own XML only
@@ -79,6 +80,7 @@ exit 1
 
 # Where that operation writes, in the protocol output folder.
 FAILURE_EVIDENCE_NAME = 'failed update evidence.txt'
+WINDOWS_VERIFIED_TOOL = 'MaintenanceTool.verified.exe'
 
 # The folder the tool component unpacks into on macOS and Linux, the one releases before it used,
 # the Linux tool's runtime and the lock every writer of the tool's files takes (edi ADR-0109).
@@ -163,11 +165,13 @@ def failing_operation(evidence: Path, marker: Path) -> str:
     if SYSTEM == 'windows':
         # Separate words: the tool quotes only the ones with spaces, and cmd.exe keeps a command
         # line that starts unquoted as it is. It runs in the installation folder after step 4 of
-        # edi ADR-0109 decision 9 and hashes the checked copy the Framework is to read, then lists
-        # the folder.
+        # edi ADR-0109 decision 9. Bracket certutil's output with the candidate name and a
+        # completion marker so its digest is separate from the directory listing.
         command = [
-            'cmd.exe', '/c', 'certutil', '-hashfile', 'MaintenanceTool.verified.exe', 'SHA256',
-            '>', str(evidence), '&', 'dir', '/b', '/s', '>>', str(evidence), '&', 'exit', '1',
+            'cmd.exe', '/c', 'echo', 'published', WINDOWS_VERIFIED_TOOL, '>', str(evidence),
+            '&&', 'certutil', '-hashfile', WINDOWS_VERIFIED_TOOL, 'SHA256', '>>', str(evidence),
+            '&&', 'echo', 'published-end', '>>', str(evidence),
+            '&', 'dir', '/b', '/s', '>>', str(evidence), '&', 'exit', '1',
             'workingdirectory=@TargetDir@',
         ]  # fmt: skip
         return FAILING_OPERATION % ', '.join(json.dumps(part) for part in command)
@@ -195,12 +199,30 @@ def failing_app_resource(
 def failure_evidence(path: Path, target: Path) -> dict:
     """Read what the failing operation found: paths below `target`, the marker and the mark.
 
-    POSIX writes tagged lines; Windows writes the checked copy's hash and the full paths dir /s
-    lists, made relative here.
+    POSIX writes tagged lines. Windows writes a named digest block followed by the dir /s listing.
     """
     found = {'paths': set(), 'marker': None, 'token': None}
     prefix = str(target).replace('\\', '/').casefold() + '/'
-    for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
+    lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
+    if SYSTEM == 'windows':
+        found['published'] = None
+        if lines and lines[0].startswith('published '):
+            end = next(
+                (i for i, line in enumerate(lines[1:], 1) if line.strip() == 'published-end'),
+                len(lines),
+            )
+            if end < len(lines):
+                hashes = [
+                    digest
+                    for line in lines[1:end]
+                    if re.fullmatch(r'[0-9a-f]{64}', digest := ''.join(line.split()).casefold())
+                ]
+                if len(hashes) == 1 and not any(
+                    line.startswith('published ') for line in lines[1:end]
+                ):
+                    found['published'] = (lines[0].removeprefix('published ').strip(), hashes[0])
+                lines = lines[end + 1 :]
+    for line in lines:
         tag, _, value = line.partition(' ')
         if tag in {'marker', 'token'}:
             found[tag] = value.strip()
@@ -578,12 +600,11 @@ def rolled_back(target: Path, found: dict, output: Path) -> None:
         if not found_path(found, 'MaintenanceTool.app.old-token') or found['token'] is None:
             raise RuntimeError('The update failed before the macOS swap kept the installed tool')
     elif SYSTEM == 'windows':
-        # The tool component, which fails, comes after the app it depends on, and published this
-        # update's checked copy: certutil printed its hash.
+        # Only the digest recorded for the published replacement proves the handoff.
         failing = json.loads((output / 'failing-26.18/installer.json').read_text())
-        hashes = {path.replace(' ', '').casefold() for path in found['paths']}
-        if failing['maintenance_tool_sha256'].casefold() not in hashes:
-            raise RuntimeError('The update failed before it unpacked the 26.18 maintenance tool')
+        expected = (WINDOWS_VERIFIED_TOOL, failing['maintenance_tool_sha256'].casefold())
+        if found.get('published') != expected:
+            raise RuntimeError('The failure receipt did not verify the published maintenance tool')
         windows_staging_rolled_back(target, found)
         return
     else:
@@ -605,7 +626,11 @@ def windows_staging_rolled_back(target: Path, found: dict) -> None:
     """
     del found
     left = sorted(path.name for path in target.iterdir() if path.name in WINDOWS_HANDOFF_NAMES)
-    left += sorted(path.name for path in target.glob('MaintenanceTool.verified*.exe'))
+    left += sorted(
+        path.name
+        for pattern in ('MaintenanceTool.verified*.exe', 'MaintenanceTool.exe.tmp.*')
+        for path in target.glob(pattern)
+    )
     print(f'protocol check: after the rollback the handoff left {left or "nothing"}', flush=True)
     if left:
         raise RuntimeError(f'The failed update left {left} in the installation')
