@@ -172,20 +172,23 @@ update replaces while the tool runs. So the runtime takes the bundle's design ra
    | Step | Who | What happens | Settled before it | When it fails |
    |---|---|---|---|---|
    | 1. A run starts, installation or update | script | Makes `<H>` and points `setInstallerBaseBinary` at B; nothing is on disk yet | — | — |
-   | 2. `beginInstallation` | script | Removes every `EasyDiffraction-MaintenanceTool-*` folder in `<T>` whose name is more than a day older than this run's, with what it holds | No run lasts a day, so none of them is in use | Exit 0: nothing depends on it |
+   | 2. `beginInstallation` | script | Removes the empty `EasyDiffraction-MaintenanceTool-*` folders in `<T>` whose name is more than a day older than this run's (`rmdir` without `/s`) | An empty folder holds nothing any run needs, and a run's folder is empty only between the Framework creating it and writing A, never for a day; a folder still holding a file is left, however old, as its run may still be open | Exit 0: nothing depends on it |
    | 3. Unpack | Framework | `Extract` creates `<T>\<H>` and writes A | — | Cancel: the run rolls back (step 6) |
    | 4. Check, an operation after the unpack | script | A's SHA-256 (`certutil -hashfile`) must be `<D>`; A is copied to `MaintenanceTool.verified.part`, whose SHA-256 must be `<D>` too, which is then renamed to B | The Framework reads only B, and B exists only after both checks | No B; the part goes; Cancel: the run rolls back. A rejected A, even one that cannot be deleted, is never read |
-   | 5a. A successful installation | Framework | Writes the installed tool from B, and deletes B | Step 4 | Write failures as in 5c |
-   | 5b. A successful update, `installationFinished` | script | Checks that B is `<D>`; if B is missing, unpacks `component.archives` into `<T>\<H>` again and runs step 4's command again; if B is still missing, tells the user the Maintenance Tool was not updated | The Framework reads B only as it quits, after this | No B: the Framework keeps the installed signed tool |
+   | 5a. A successful installation | Framework | Writes `<target>\MaintenanceTool.exe` from B byte for byte (nothing is appended on Windows), and deletes B | Step 4 | The Framework logs a failed write and builds the tool from its own bytes, which are not the signed tool (5a′) |
+   | 5a′. Its `installationFinished` | script | The installed tool's SHA-256 must be `<D>`; if it is not, IFW's Copy operation puts A, proved in step 4, over it and the check runs again; if it still is not, the user is told to install again. Then A goes | The installation's own folder; the installer holds the rights it ran with | The message; the tool still opens |
+   | 5b. A successful update, `installationFinished` | script | Checks that B is `<D>`; then A goes. If B is missing or not `<D>`, it is never registered again: the script registers a new name, `MaintenanceTool.verified-2.exe`, unpacks `component.archives` into `<T>\<H>` again and runs step 4 into that name; if that copy is not made, tells the user the Maintenance Tool was not updated | The Framework reads the registered file only as it quits, after this | No file at the registered name: the Framework keeps the installed signed tool |
    | 5c. Final write, as the updating tool quits | Framework | Writes `MaintenanceTool.exe.new` from B, then deletes B | Steps 4 and 5b | The Framework logs it, deletes B and renames nothing: the installed signed tool stays and works. A B it cannot delete stays in `<T>` |
-   | 5d. Final rename | Framework | Renames the running `MaintenanceTool.exe` to `MaintenanceTool.exe.tmp.<suffix>.<n>`, then `MaintenanceTool.exe.new` to `MaintenanceTool.exe`, and starts it to delete the first | Step 5c wrote `.new` whole | The Framework checks neither rename. With no `MaintenanceTool.exe`, the app at start and before Update or Maintenance renames `MaintenanceTool.exe.new` into place, or, without it, the newest `MaintenanceTool.exe.tmp.*`, the previous tool, back. It does so only while `MaintenanceTool.exe` is missing, which is the rename the Framework makes itself, so the two end the same whichever comes first |
+   | 5d. Final rename | Framework | Renames the running `MaintenanceTool.exe` to `MaintenanceTool.exe.tmp.<suffix>.<n>`, then `MaintenanceTool.exe.new` to `MaintenanceTool.exe`, and starts it to delete the first | Step 5c wrote `.new` whole | The Framework checks neither rename. With no `MaintenanceTool.exe`, the app at start and before Update or Maintenance renames `MaintenanceTool.exe.new` into place, or, without it, the newest `MaintenanceTool.exe.tmp.*`, the previous tool, back. It does so only while `MaintenanceTool.exe` is missing, which is the rename the Framework makes itself, so the two end the same whichever comes first. In a folder the user cannot write, such as Program Files, the start only tries; when the user opens Update or Maintenance the app asks Windows to run itself elevated with `--restore-maintenance-tool`, which makes the same rename and nothing else |
    | 6. A run that did not succeed, `installationFinished` | script | Removes `<T>\<H>` with `rmdir /s /q`, retrying for ten seconds while something holds a file, then checks it is gone | `<H>` is this run's: its name was made in step 1 | A folder still held is logged; step 2 of a run a day later removes it |
-   | 7. Removal of the installation | Framework | Undoes the tool component's saved operations: the unpack's undo removes A if it is still there, the check has no undo | — | Nothing there to fail or ask |
+   | 7. Removal of the installation | Framework | Undoes the tool component's saved operations: the unpack's undo removes A if it is still there, the check has no undo, and B was the Framework's to delete in 5a or 5c | — | Nothing there to fail or ask |
 
-   Steps 2 and 6 never touch a folder another run uses: step 6 removes only this run's, step 2 only folders a day old.
+   Steps 2 and 6 never touch a folder another run uses: step 6 removes only this run's, step 2 only empty folders a day
+   old, so an installer left open on its last page, which writes its tool only when it closes, keeps its folder.
    The unpack's own undo cannot be relied on for the folder: a run can fail before any operation of the tool component
    was recorded, so step 6 is the script's, in `installationFinished`, which follows every rollback and cancel. A run
-   whose process is killed may leave its folder in `<T>`; step 2 of a later run removes it once it is a day old.
+   whose process is killed may leave its folder in `<T>` with what it holds; no later run can tell it from an open one,
+   so it is left to the system's cleanup of temporary files.
 
 ## How CI proves it
 
@@ -200,15 +203,15 @@ update replaces while the tool runs. So the runtime takes the bundle's design ra
   - macOS: an interrupted update rolls back through the same run's undo and leaves the old tool's checksum; after the
     update driven by the released control script and after the second update, no `.old`, `.old-token`,
     `maintenance-update/` or `maintenancetool/` is left, though the fixture planted a `.DS_Store` in both.
-  - Windows: the failing operation runs after step 4 in the update's own folder in the temporary folder and writes
-    that folder's name, never its path, and the staged tool's hash there, which must be the 26.18 tool's; the check
-    joins the name to the tool's own temporary folder and requires that folder gone after the rollback (step 6) and no
-    staged tool in the installation. Each successful installation and update passes step 4 against the digest
-    packaging wrote in, which `check_packaging.py` checks is written, and the Framework writes the tool from the
-    verified copy. The app's test `windowsToolGoesBackInPlaceAfterAStoppedRename` covers step 5d's recovery. Before the first update the check
-    plants the empty `maintenancetool\` an earlier update left; after each successful update, once the tool has been
-    replaced with the app never started, neither it nor the staged file is there. The app's test shows the app leaves
-    both alone.
+  - Windows: the failing operation runs after step 4 in the update's own folder in the temporary folder and writes that
+    folder's name, never its path, and the staged tool's hash there, which must be the 26.18 tool's; the check joins the
+    name to the tool's own temporary folder and requires that folder gone after the rollback (step 6) and no staged tool
+    in the installation. Each successful installation and update passes step 4 against the digest packaging wrote in,
+    which `check_packaging.py` checks is written, and the Framework writes the tool from the verified copy. The app's
+    test `windowsToolGoesBackInPlaceAfterAStoppedRename` covers step 5d's recovery in a writable folder. Before the
+    first update the check plants the empty `maintenancetool\` an earlier update left; after each successful update,
+    once the tool has been replaced with the app never started, neither it nor the staged file is there. The app's test
+    shows the app leaves both alone.
   - Linux: a failed update leaves `installer-runtime/` intact, its `dependencies.json` matching the libraries, the
     tool still answers an update check, and the purge removes the runtime and the lock file. The old exception that
     let a rolled-back Linux tool fail to start is gone.
