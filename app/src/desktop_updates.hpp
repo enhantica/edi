@@ -22,8 +22,10 @@ using ReleaseKey = std::array<quint64, 4>;
 std::optional<ReleaseKey> release_version_key(const QString& value);
 /// An update stopped between moving the installed Maintenance Tool's files aside and moving the new ones in leaves the
 /// only usable copy as `<item>.old` (ADR-0109): the bundle holding `executable` on macOS, `installer-runtime` beside
-/// it on Linux. When the item is not usable and the kept one is, put the kept one back and drop its mark. Returns
-/// whether it did; anything else, a Windows tool, or an update holding the tool lock, changes nothing.
+/// it on Linux. When the item is not usable and the kept one is, put the kept one back and drop its mark. On Windows,
+/// when `executable` is missing after the Framework's last renames stopped half way, rename the written new tool, or
+/// else the newest tool moved aside, into its place (ADR-0109 decision 9). Returns whether it did; anything else, or
+/// an update holding the tool lock, changes nothing.
 bool restore_kept_maintenance_tool(const QString& executable);
 /// Remove what a finished update left behind (ADR-0109). macOS and Linux, only while the item is usable and the tool
 /// lock is free: `<item>.old` and its mark unless the tool named in the mark still runs, and the staging folder

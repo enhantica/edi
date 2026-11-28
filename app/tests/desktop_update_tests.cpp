@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <QtTest/QtTest>
+#include <QDateTime>
 #include <QFile>
 #include <QJsonArray>
 #include <QProcess>
@@ -205,6 +206,39 @@ private slots:
         QVERIFY(!edi_app::remove_maintenance_tool_leftovers(executable));
         QVERIFY(QFileInfo::exists(staged));
         QVERIFY(QFileInfo::exists(legacy));
+    }
+    void windowsToolGoesBackInPlaceAfterAStoppedRename() {
+        // The Framework renames the running tool aside, then MaintenanceTool.exe.new into place, and checks neither
+        // (ADR-0109 decision 9, step 5d). With no tool in place the app makes the rename left undone.
+        QTemporaryDir temp;
+        const QString executable = temp.filePath("MaintenanceTool.exe");
+        const auto write = [](const QString& path, const QByteArray& bytes) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+        };
+        const auto read = [](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        QVERIFY(write(executable + ".tmp.abc.1", "previous tool"));
+        QVERIFY(write(executable + ".new", "new tool"));
+        QVERIFY(edi_app::restore_kept_maintenance_tool(executable));
+        QCOMPARE(read(executable), QByteArray("new tool"));
+        QVERIFY(!QFileInfo::exists(executable + ".new"));
+        // A tool in place is left alone, whatever else is there.
+        QVERIFY(write(executable + ".new", "another"));
+        QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
+        QCOMPARE(read(executable), QByteArray("new tool"));
+        // Without the new tool, the newest one moved aside goes back.
+        QVERIFY(QFile::remove(executable));
+        QVERIFY(QFile::remove(executable + ".new"));
+        QFile older(executable + ".tmp.abc.1");
+        QVERIFY(older.open(QIODevice::ReadWrite));
+        QVERIFY(older.setFileTime(QDateTime::currentDateTime().addSecs(-60), QFileDevice::FileModificationTime));
+        older.close();
+        QVERIFY(write(executable + ".tmp.def.1", "newer tool"));
+        QVERIFY(edi_app::restore_kept_maintenance_tool(executable));
+        QCOMPARE(read(executable), QByteArray("newer tool"));
     }
 #ifndef Q_OS_WIN
     void stagingFolderStaysWhileItsUpdateRuns() {

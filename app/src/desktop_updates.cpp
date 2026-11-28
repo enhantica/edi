@@ -140,15 +140,34 @@ bool marked_tool_running(const QString& mark_file) {
     return false;
 #endif
 }
+// Windows: what the Framework's last renames of an update can leave instead of `executable` (ADR-0109 decision 9, step
+// 5d): the written new tool, `MaintenanceTool.exe.new`, else the newest of the tools it moved aside,
+// `MaintenanceTool.exe.tmp.<suffix>.<n>`. Empty when `executable` is there or nothing can stand in for it.
+QString windows_tool_in_waiting(const QString& executable) {
+    if (!executable.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive) || present(executable)) return {};
+    const QString written = executable + QStringLiteral(".new");
+    if (QFileInfo(written).isFile()) return written;
+    const QFileInfo tool(executable);
+    const auto aside = tool.absoluteDir().entryInfoList({tool.fileName() + QStringLiteral(".tmp.*")}, QDir::Files,
+                                                         QDir::Time);
+    return aside.isEmpty() ? QString() : aside.constFirst().absoluteFilePath();
+}
 }  // namespace
 #ifndef __EMSCRIPTEN__
-// A kept tool beside the one holding `executable`: a swap is running or stopped, and the installation is managed.
+// A kept tool beside the one holding `executable`: a swap is running or stopped, or on Windows the Framework's last
+// renames stopped half way, and the installation is managed.
 static bool kept_maintenance_tool(const QString& executable) {
+    if (!windows_tool_in_waiting(executable).isEmpty()) return true;
     const QString item = swapped_item(executable);
     return !item.isEmpty() && usable_item(item + QStringLiteral(".old"), item, executable);
 }
 #endif
 bool restore_kept_maintenance_tool(const QString& executable) {
+    // Windows: the Framework checks neither of its last two renames. With no tool in place the app makes the rename it
+    // left undone; it is the same rename the Framework makes, so if both try, whichever comes second finds the tool in
+    // place and the result is the same.
+    if (const QString waiting = windows_tool_in_waiting(executable); !waiting.isEmpty())
+        return QFile::rename(waiting, executable);
     const QString item = swapped_item(executable);
     if (item.isEmpty()) return false;
     const QString kept = item + QStringLiteral(".old");
