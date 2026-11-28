@@ -2,6 +2,8 @@
 #include "desktop_updates.hpp"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDateTime>
 #include <QDate>
 #include <QDir>
 #include <QFile>
@@ -140,34 +142,82 @@ bool marked_tool_running(const QString& mark_file) {
     return false;
 #endif
 }
-// Windows: what the Framework's last renames of an update can leave instead of `executable` (ADR-0109 decision 9, step
-// 5d): the written new tool, `MaintenanceTool.exe.new`, else the newest of the tools it moved aside,
-// `MaintenanceTool.exe.tmp.<suffix>.<n>`. Empty when `executable` is there or nothing can stand in for it.
-QString windows_tool_in_waiting(const QString& executable) {
-    if (!executable.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive) || present(executable)) return {};
+// Windows (ADR-0109 decision 9): the record the update writes beside the tool, `MaintenanceTool.expected`: the
+// signed tool's SHA-256, then the one of the tool it replaced ("none" after a first installation).
+struct ToolRecord {
+    QByteArray signed_tool;
+    QByteArray previous;
+};
+std::optional<ToolRecord> tool_record(const QString& executable) {
+    if (!executable.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive)) return std::nullopt;
+    QFile file(QFileInfo(executable).absolutePath() + QStringLiteral("/MaintenanceTool.expected"));
+    if (!file.open(QIODevice::ReadOnly)) return std::nullopt;
+    const QList<QByteArray> lines = file.read(1024).split('\n');
+    const auto digest = [&lines](qsizetype line) {
+        const QByteArray value = lines.value(line).trimmed().toLower();
+        return value.size() == 64 && QByteArray::fromHex(value).size() == 32 ? value : QByteArray();
+    };
+    ToolRecord record{digest(0), digest(1)};
+    if (record.signed_tool.isEmpty()) return std::nullopt;
+    return record;
+}
+QByteArray file_sha256(const QString& path) {
+    QFile file(path);
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file)) return {};
+    return hash.result().toHex();
+}
+// Windows, step 5d: the Framework renames the running tool to `MaintenanceTool.exe.tmp.<suffix>.<n>`, then the
+// written `MaintenanceTool.exe.new` into place, and checks neither. What puts the tool back is a file the record
+// names: a `.new` of the signed tool, with the tool in place moved aside first when that is not the signed tool (the
+// first rename failed); with no tool in place and no such `.new`, a tool moved aside, the signed one before the one it
+// replaced. Nothing without a record.
+struct ToolRecovery {
+    QString source;
+    bool aside = false;
+};
+std::optional<ToolRecovery> windows_tool_recovery(const QString& executable) {
+    const auto record = tool_record(executable);
+    if (!record) return std::nullopt;
     const QString written = executable + QStringLiteral(".new");
-    if (QFileInfo(written).isFile()) return written;
+    const bool missing = !present(executable);
+    if (QFileInfo(written).isFile() && file_sha256(written) == record->signed_tool &&
+        (missing || file_sha256(executable) != record->signed_tool))
+        return ToolRecovery{written, !missing};
+    if (!missing) return std::nullopt;
     const QFileInfo tool(executable);
     const auto aside = tool.absoluteDir().entryInfoList({tool.fileName() + QStringLiteral(".tmp.*")}, QDir::Files,
                                                          QDir::Time);
-    return aside.isEmpty() ? QString() : aside.constFirst().absoluteFilePath();
+    for (const QByteArray& wanted : {record->signed_tool, record->previous}) {
+        if (wanted.isEmpty()) continue;
+        for (const QFileInfo& info : aside) {
+            if (file_sha256(info.absoluteFilePath()) == wanted) return ToolRecovery{info.absoluteFilePath(), false};
+        }
+    }
+    return std::nullopt;
 }
 }  // namespace
 #ifndef __EMSCRIPTEN__
 // A kept tool beside the one holding `executable`: a swap is running or stopped, or on Windows the Framework's last
 // renames stopped half way, and the installation is managed.
 static bool kept_maintenance_tool(const QString& executable) {
-    if (!windows_tool_in_waiting(executable).isEmpty()) return true;
+    if (windows_tool_recovery(executable)) return true;
     const QString item = swapped_item(executable);
     return !item.isEmpty() && usable_item(item + QStringLiteral(".old"), item, executable);
 }
 #endif
 bool restore_kept_maintenance_tool(const QString& executable) {
-    // Windows: the Framework checks neither of its last two renames. With no tool in place the app makes the rename it
-    // left undone; it is the same rename the Framework makes, so if both try, whichever comes second finds the tool in
-    // place and the result is the same.
-    if (const QString waiting = windows_tool_in_waiting(executable); !waiting.isEmpty())
-        return QFile::rename(waiting, executable);
+    // Windows: the renames the Framework left undone (step 5d), only for files the record names. A tool in place that
+    // is moved aside keeps a name the next update's retire command removes, and goes back if the rename after fails.
+    if (const auto recovery = windows_tool_recovery(executable)) {
+        if (!recovery->aside) return QFile::rename(recovery->source, executable);
+        const QString moved =
+            executable + QStringLiteral(".tmp.edi.") + QString::number(QDateTime::currentMSecsSinceEpoch());
+        if (!QFile::rename(executable, moved)) return false;
+        if (QFile::rename(recovery->source, executable)) return true;
+        QFile::rename(moved, executable);
+        return false;
+    }
     const QString item = swapped_item(executable);
     if (item.isEmpty()) return false;
     const QString kept = item + QStringLiteral(".old");
@@ -192,34 +242,11 @@ bool restore_kept_maintenance_tool(const QString& executable) {
     QDir(drop).removeRecursively();
     return true;
 }
-namespace {
-#if defined(Q_OS_WIN)
-// Windows: asks Windows to run the app elevated with --restore-maintenance-tool, which makes step 5d's rename and
-// nothing else (ADR-0109 decision 9), and waits for it a while. Only when the user opens Update or Maintenance.
-// PowerShell's Start-Process asks for the rights; the app's path reaches it in an environment variable, never in the
-// command's text.
-void restore_elevated() {
-    QProcess shell;
-    auto environment = QProcessEnvironment::systemEnvironment();
-    environment.insert(QStringLiteral("EDI_RESTORE_APP"), QDir::toNativeSeparators(QCoreApplication::applicationFilePath()));
-    shell.setProcessEnvironment(environment);
-    shell.start(QStringLiteral("powershell.exe"),
-                {QStringLiteral("-NoProfile"), QStringLiteral("-NonInteractive"), QStringLiteral("-WindowStyle"),
-                 QStringLiteral("Hidden"), QStringLiteral("-Command"),
-                 QStringLiteral("Start-Process -Verb RunAs -WindowStyle Hidden -Wait -FilePath $env:EDI_RESTORE_APP "
-                                "-ArgumentList '--restore-maintenance-tool'")});
-    if (!shell.waitForFinished(60000)) shell.kill();
+bool windows_tool_not_updated(const QString& executable) {
+    const auto record = tool_record(executable);
+    return record && present(executable) && !windows_tool_recovery(executable) &&
+           file_sha256(executable) != record->signed_tool;
 }
-#endif
-// Before Update or Maintenance opens the tool: put a kept tool back, on Windows with the rights a protected folder
-// needs, asking for them only then.
-void restore_for_launch(const QString& executable) {
-    restore_kept_maintenance_tool(executable);
-#if defined(Q_OS_WIN)
-    if (!windows_tool_in_waiting(executable).isEmpty()) restore_elevated();
-#endif
-}
-}  // namespace
 bool remove_maintenance_tool_leftovers(const QString& executable) {
     // Windows: the update itself leaves no staging (ADR-0109), and the app cannot tell from here whether an update in
     // another session needs it, so it touches none.
@@ -350,7 +377,7 @@ int restore_maintenance_tool_command() {
 #else
     const QString tool = maintenance_path();
     restore_kept_maintenance_tool(tool);
-    return QFileInfo::exists(tool) ? 0 : 1;
+    return QFileInfo::exists(tool) && !windows_tool_recovery(tool) ? 0 : 1;
 #endif
 }
 
@@ -368,6 +395,11 @@ DesktopUpdates::DesktopUpdates(QString version, QString maintenance, QList<QUrl>
     managed_ = release && (QFileInfo(maintenance_).isExecutable() || kept_maintenance_tool(maintenance_));
 #endif
     status_ = managed_ ? tr("Updates have not been checked yet.") : tr("Updates are available for installed desktop releases.");
+#ifndef __EMSCRIPTEN__
+    // Windows, step 5c: the update was recorded but its final write of the tool failed, so the older signed tool runs.
+    if (managed_ && windows_tool_not_updated(maintenance_))
+        status_ = tr("The Maintenance Tool was not updated. Install this release again to repair it.");
+#endif
     if (managed_ && automatic && !QCoreApplication::arguments().contains(QStringLiteral("--testmode")) &&
         !QCoreApplication::arguments().contains(QStringLiteral("--test-observer"))) {
         QTimer::singleShot(2000, this, [this] { checkNow(); });
@@ -466,26 +498,107 @@ void DesktopUpdates::fetchNext() {
     });
 }
 bool DesktopUpdates::startMaintenance() {
+    return launchTool({}, true, tr("The Maintenance Tool could not be opened."));
+}
+
+bool DesktopUpdates::startUpdate() {
+    return launchTool({QStringLiteral("--start-updater")}, available(),
+                      tr("The updater could not be opened. Your project is still open."));
+}
+
+// Opens the tool, first putting back a tool an update left aside since the app started (see
+// restore_kept_maintenance_tool). On Windows, when that needs the rights of a protected folder, it asks for them and
+// opens the tool once they have put it back, without holding up the window: false then, with `launching` set, and
+// launchFinished tells the outcome.
+bool DesktopUpdates::launchTool(const QStringList& arguments, bool allowed, const QString& failure) {
 #ifndef __EMSCRIPTEN__
-    // The tool may have been left aside since the app started (see restore_kept_maintenance_tool).
-    if (managed_) restore_for_launch(maintenance_);
-    if (managed_ && QProcess::startDetached(maintenance_, {}, QFileInfo(maintenance_).absolutePath())) return true;
+    if (launching_) return false;
+    if (managed_ && allowed) {
+        restore_kept_maintenance_tool(maintenance_);
+#if defined(Q_OS_WIN)
+        if (windows_tool_recovery(maintenance_)) {
+            restoreElevated(arguments, failure);
+            return false;
+        }
 #endif
-    status_ = tr("The Maintenance Tool could not be opened.");
+        if (QProcess::startDetached(maintenance_, arguments, QFileInfo(maintenance_).absolutePath())) return true;
+    }
+#else
+    Q_UNUSED(arguments);
+    Q_UNUSED(allowed);
+#endif
+    status_ = failure;
     emit statusChanged();
     emit changed();
     return false;
 }
 
-bool DesktopUpdates::startUpdate() {
-#ifndef __EMSCRIPTEN__
-    // The tool may have been left aside since the app started (see restore_kept_maintenance_tool).
-    if (managed_) restore_for_launch(maintenance_);
-    if (managed_ && available() && QProcess::startDetached(maintenance_, {QStringLiteral("--start-updater")}, QFileInfo(maintenance_).absolutePath())) return true;
-#endif
-    status_ = tr("The updater could not be opened. Your project is still open.");
+#if defined(Q_OS_WIN)
+// Windows: runs the app elevated with --restore-maintenance-tool, which puts the tool back as step 5d says and nothing
+// else (ADR-0109 decision 9). The system's own PowerShell asks for the rights; the app's path reaches it in an
+// environment variable, never in the command's text. A refusal, a failed start, a failed restore and no answer within
+// two minutes each end with their own message.
+void DesktopUpdates::restoreElevated(const QStringList& arguments, const QString& failure) {
+    enum Outcome { Restored = 0, NotRestored = 1, Refused = 3, Stopped = 4, NotStarted = 5, TimedOut = 6 };
+    auto* shell = new QProcess(this);
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("EDI_RESTORE_APP"), QDir::toNativeSeparators(QCoreApplication::applicationFilePath()));
+    shell->setProcessEnvironment(environment);
+    shell->setProgram(qEnvironmentVariable("SystemRoot", QStringLiteral("C:\\Windows")) +
+                      QStringLiteral("\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"));
+    shell->setArguments({QStringLiteral("-NoProfile"), QStringLiteral("-NonInteractive"), QStringLiteral("-WindowStyle"),
+                         QStringLiteral("Hidden"), QStringLiteral("-Command"),
+                         QStringLiteral("try { $p = Start-Process -Verb RunAs -WindowStyle Hidden -Wait -PassThru "
+                                        "-FilePath $env:EDI_RESTORE_APP -ArgumentList '--restore-maintenance-tool' } "
+                                        "catch { exit 3 }; exit $p.ExitCode")});
+    const auto done = [this, shell, arguments, failure](int outcome) {
+        if (shell->property("done").toBool()) return;
+        shell->setProperty("done", true);
+        shell->deleteLater();
+        launching_ = false;
+        bool launched = false;
+        if (outcome == Restored && QFileInfo::exists(maintenance_) && !windows_tool_recovery(maintenance_))
+            launched = QProcess::startDetached(maintenance_, arguments, QFileInfo(maintenance_).absolutePath());
+        if (!launched) {
+            switch (outcome) {
+            case Refused:
+                status_ = tr("Administrator rights are needed to put the Maintenance Tool back in place.");
+                break;
+            case NotStarted:
+                status_ = tr("Windows could not be asked for the rights to put the Maintenance Tool back in place.");
+                break;
+            case TimedOut:
+                status_ = tr("Putting the Maintenance Tool back in place did not finish in time.");
+                break;
+            case Restored:
+                status_ = failure;
+                break;
+            default:
+                status_ = tr("The Maintenance Tool could not be put back in place. Install this release again to repair "
+                             "it.");
+            }
+        }
+        emit launchingChanged();
+        emit statusChanged();
+        emit changed();
+        emit launchFinished(launched);
+    };
+    connect(shell, &QProcess::finished, this, [done](int code, QProcess::ExitStatus status) {
+        done(status == QProcess::NormalExit ? code : Stopped);
+    });
+    connect(shell, &QProcess::errorOccurred, this, [done](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) done(NotStarted);
+    });
+    QTimer::singleShot(120000, shell, [shell, done] {
+        done(TimedOut);
+        shell->kill();
+    });
+    launching_ = true;
+    status_ = tr("Waiting for the rights to put the Maintenance Tool back in place…");
+    emit launchingChanged();
     emit statusChanged();
     emit changed();
-    return false;
+    shell->start();
 }
+#endif
 }  // namespace edi_app
