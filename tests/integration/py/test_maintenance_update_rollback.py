@@ -275,7 +275,9 @@ def test_windows_rollback_requires_the_observed_new_tool_to_be_undone(
         )
 
 
-@pytest.mark.parametrize('phase', ['before-cleanup-recorded', 'after-ordinary-operations'])
+@pytest.mark.parametrize(
+    'phase', ['before-cleanup-recorded', 'after-ordinary-operations', 'partial-tool-rejected']
+)
 def test_windows_rollback_cleans_the_run_handoff_at_both_failure_points(
     tmp_path, windows_protocol, phase
 ):
@@ -289,26 +291,47 @@ def test_windows_rollback_cleans_the_run_handoff_at_both_failure_points(
     temporary.mkdir()
     prior_tool = temporary / WINDOWS_STAGED
     prior_tool.write_bytes(RELEASES['failing-26.18'])
+    empty_handoff = temporary / RUN_FOLDER
+    empty_handoff.mkdir()
+    active_handoff = temporary / 'EasyDiffraction-MaintenanceTool-300-300'
+    active_handoff.mkdir()
+    active_tool = active_handoff / WINDOWS_STAGED
+    active_tool.write_bytes(b'another active update')
     script = tmp_path / 'maintenancescript.qs'
     evidence = tmp_path / windows_protocol.FAILURE_EVIDENCE_NAME
     script.write_text(windows_protocol.failing_tool_script(evidence, APP), encoding='utf-8')
+    digest = hashlib.sha256(RELEASES['failing-26.18']).hexdigest()
+    package.write_staged_tool_digest(script, digest)
 
     result = subprocess.run(
-        ['node', WINDOWS_JOURNEY, script, target, temporary, incoming, phase],
+        ['node', WINDOWS_JOURNEY, script, target, temporary, incoming, evidence, phase],
         capture_output=True,
         text=True,
         check=False,
         timeout=4,
     )
     assert result.returncode == 0, (
-        'The update reaches the injected failure with the registered replacement in the handoff: '
+        'The update reaches the expected failure point for the registered replacement: '
         + result.stderr
     )
+    if phase == 'after-ordinary-operations':
+        found = windows_protocol.failure_evidence(evidence, target)
+        assert found['handoff'] == Path(result.stdout).name and digest in found['paths'], (
+            'The failure receipt identifies the run folder and verified staged bytes'
+        )
+    else:
+        assert not evidence.exists(), (
+            'An earlier failure never runs the injected receipt operation'
+        )
     assert not Path(result.stdout).exists(), (
         'Rollback removes the current handoff even when failure precedes the cleanup operation'
     )
     assert prior_tool.read_bytes() == RELEASES['failing-26.18'], (
         'Rollback leaves the pre-existing shared handoff untouched'
+    )
+    assert not empty_handoff.exists(), 'The updater sweeps empty directories from earlier runs'
+    assert active_tool.read_bytes() == b'another active update', (
+        'The sweep and rollback preserve a different active run and its staging bytes'
     )
     assert (
         installed.read_bytes() == RELEASES['online'] and not (target / WINDOWS_STAGED).exists()
