@@ -826,6 +826,17 @@ def test_windows_staged_tool_is_gone_after_an_update(
         PACKAGE.verify_installed_maintenance_tool(tmp_path, metadata, updated=updated)
 
 
+def test_windows_script_carries_the_signed_tool_digest(tmp_path):
+    # The tool component's script checks the staged tool against it before the Framework reads it.
+    script = tmp_path / 'maintenancescript.qs'
+    script.write_text(PACKAGE.maintenance_script(), encoding='utf-8')
+    digest = 'ab' * 32
+    PACKAGE.write_staged_tool_digest(script, digest)
+    assert f'var STAGED_TOOL_SHA256 = "{digest}";' in script.read_text(encoding='utf-8')
+    with pytest.raises(RuntimeError, match='STAGED_TOOL_SHA256'):
+        PACKAGE.write_staged_tool_digest(script, digest)
+
+
 # The installed app's smoke run: two minutes, one more try after a timeout, never after a failure.
 @pytest.mark.parametrize(
     ('outcomes', 'calls', 'raised'),

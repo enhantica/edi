@@ -89,23 +89,8 @@ update replaces while the tool runs. So the runtime takes the bundle's design ra
    the staged tool and the Framework replaces the installed tool once it quits. The Framework writes
    `MaintenanceTool.exe.new` from the staged tool as the update's tool quits, deletes it, and renames the new tool into
    place once the tool has exited (`writeMaintenanceTool` in Qt Installer Framework 4.11), but goes on when it cannot
-   delete it. So the component's script unpacks its archive, one file `MaintenanceTool.update.exe`, into a folder of
-   this run's own, `EasyDiffraction-MaintenanceTool-<time>-<random>`, in the user's temporary folder (`%TEMP%`, or
-   `%LOCALAPPDATA%\Temp`; without either the update stops) and points the Framework there. Neither an installation nor
-   an update puts it in the installation folder, a copy the Framework fails to delete stays in the temporary folder,
-   and no tool an earlier run left can stand in for this run's. No operation of ours handles it, so none can be saved
-   and replayed by a later update or a removal. The component's script settles it itself:
-   - `beginInstallation`, before anything is unpacked, removes every `EasyDiffraction-MaintenanceTool-*` folder earlier
-     runs left: emptied by the Framework, or left by a run that stopped.
-   - After any run that did not succeed (`installer.installationFinished` with another status than success), it
-     removes this run's folder, trying for ten seconds while something holds the file, and logs it if the folder stays.
-     The unpack's own undo cannot: it leaves out the file the Framework is to write from (`ExtractArchiveOperation` in
-     4.11), and a run can fail before any operation of this component was recorded.
-   - After a successful update, if the file is missing because the unpack failed and the user ignored it, it unpacks
-     the component's archives again, which the Framework keeps for the whole run, before the Framework reads the file;
-     if that fails too, it tells the user the Maintenance Tool was not updated.
-
-   Each command runs `cmd.exe` in the temporary folder and names only the run's folder, never a path.
+   delete it. So the staged tool never goes into the installation folder: the component's script hands it to the
+   Framework through a folder of this run's own in the user's temporary folder, as decision 9 sets out.
 
 4. **The app puts a kept item back.** On start, and before Maintenance or Update opens the tool, the app takes the
    lock; when it finds no usable `<item>` but a usable `<item>.old`, it moves the kept item back and removes its mark,
@@ -173,6 +158,34 @@ update replaces while the tool runs. So the runtime takes the bundle's design ra
    component: the Framework adds a missing dependency of a component it updates, and the first update installs the
    tool's component with the new runtime.
 
+9. **The Windows handoff, step by step.** One file is handed over: the signed tool `MaintenanceTool.update.exe`. `<T>`
+   is the tool's `%TEMP%`, or `%LOCALAPPDATA%\Temp` when that is empty; without either the run stops before it
+   unpacks. `<H>` is `EasyDiffraction-MaintenanceTool-<milliseconds>-<random>`, a name the tool component's script
+   makes once per run and keeps only in memory, so `<T>\<H>` belongs to this run alone. `<D>` is the signed tool's
+   SHA-256, which packaging writes into that script. Every command runs `cmd.exe` in `<T>` or `<T>\<H>` and names only
+   `<H>` or the file, never a path, and the installation folder never holds the file.
+
+   | Step | Who | What happens | Settled before it | When it fails |
+   |---|---|---|---|---|
+   | 1. A run starts, installation or update | script | Makes `<H>` and points `setInstallerBaseBinary` at `<T>\<H>\MaintenanceTool.update.exe`; nothing is on disk yet | — | — |
+   | 2. `beginInstallation` | script | Removes every empty `EasyDiffraction-MaintenanceTool-*` folder in `<T>` (`rmdir` without `/s`) | An empty folder holds nothing; another run's folder holding its tool is never empty, so it stays | Exit 0: nothing depends on it |
+   | 3. Unpack | Framework | `Extract` creates `<T>\<H>` and writes the file | — | Retry, Ignore or Cancel; after Ignore the file is missing or partial |
+   | 4. Check, an operation after the unpack | script | `certutil -hashfile` in `<T>\<H>` must print `<D>`; otherwise it deletes the file and fails | The Framework has not read the file yet | Retry, Ignore or Cancel; after Ignore there is no file |
+   | 5a. A successful installation | Framework | Writes the installed tool from the file step 4 proved, and deletes it | Step 4 | Only after the user ignored step 4 does the Framework fall back to its own bytes |
+   | 5b. A successful update, `installationFinished` | script | Checks `<D>` again; if the file is missing or wrong, unpacks `component.archives` into `<T>\<H>` again and checks once more; if it is still not `<D>`, deletes it and tells the user the Maintenance Tool was not updated | The Framework reads the file only as it quits, after this | No file: the Framework keeps the installed signed tool |
+   | 5c. The updating tool quits | Framework | Writes the installed tool from the file, deletes it, `<T>\<H>` is left empty | Step 5b | A copy it cannot delete stays in `<T>`, never the installation |
+   | 6. A run that did not succeed, `installationFinished` | script | Removes `<T>\<H>` with `rmdir /s /q`, retrying for ten seconds while something holds the file, then checks it is gone | `<H>` is this run's: its name was made in step 1 | A folder still held is logged; it is not empty, so no later step 2 removes it |
+   | 7. Removal of the installation | Framework | Undoes the tool component's saved operations; none of them refers to `<T>` | — | — |
+
+   Steps 2 and 6 never touch a folder another run owns: step 2 removes only empty folders, step 6 only this run's. An
+   installer and an updating tool of the same user running together use different names; the one instant in which
+   another run's folder is empty, between `Extract` creating it and writing the file, is the only one in which step 2
+   could remove it, and that unpack then fails and IFW's Retry creates it again. The unpack's own undo is no help: it
+   leaves out the file the Framework is to write from (`ExtractArchiveOperation` in 4.11), and a run can fail before
+   any operation of the tool component was recorded, so step 6 is the script's, in `installationFinished`, which
+   follows every rollback and cancel. A run whose process is killed may leave its folder with the file in `<T>`; no run
+   removes a folder it does not own that is not empty, so it is left to the system's cleanup of temporary files.
+
 ## How CI proves it
 
 - `tests/fixtures/installer/check_maintenance_swap.py` runs the real scripts in the macOS and Linux installer jobs, for
@@ -186,10 +199,11 @@ update replaces while the tool runs. So the runtime takes the bundle's design ra
   - macOS: an interrupted update rolls back through the same run's undo and leaves the old tool's checksum; after the
     update driven by the released control script and after the second update, no `.old`, `.old-token`,
     `maintenance-update/` or `maintenancetool/` is left, though the fixture planted a `.DS_Store` in both.
-  - Windows: the failing operation runs in the update's own folder in the temporary folder and writes that folder's
-    name, never its path, and the staged tool's hash there, which must be the 26.18 tool's; the check joins the name to
-    the tool's own temporary folder and requires that folder gone after the rollback and no staged tool in the
-    installation. Before the first update the check
+  - Windows: the failing operation runs after step 4 in the update's own folder in the temporary folder and writes
+    that folder's name, never its path, and the staged tool's hash there, which must be the 26.18 tool's; the check
+    joins the name to the tool's own temporary folder and requires that folder gone after the rollback (step 6) and no
+    staged tool in the installation. Each successful installation and update passes step 4 against the digest
+    packaging wrote in, which `check_packaging.py` checks is written. Before the first update the check
     plants the empty `maintenancetool\` an earlier update left; after each successful update, once the tool has been
     replaced with the app never started, neither it nor the staged file is there. The app's test shows the app leaves
     both alone.

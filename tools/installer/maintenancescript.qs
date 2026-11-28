@@ -15,8 +15,13 @@ function stagedTool() {
     return "";
 }
 
-// Windows: this run's folder in the temporary folder, so a tool an earlier run left there can never stand in for this
-// update's.
+// Windows: the handoff of the staged tool to the Framework follows edi ADR-0109 decision 9, step by step.
+
+// Windows: the signed tool's SHA-256, written in by package.py.
+var STAGED_TOOL_SHA256 = "";
+
+// Windows: this run's folder in the temporary folder (step 1), so a tool an earlier run left there can never stand in
+// for this update's.
 var handoffName = "";
 
 function handoffFolder() {
@@ -91,11 +96,11 @@ function withUpdateRights(run) {
 // stops here, before anything has changed.
 Component.prototype.beginInstallation = function () {
     updateRights = installer.hasAdminRights();
-    // Windows: what earlier runs left in the temporary folder, before this run unpacks into a folder of its own: a
-    // folder the Framework emptied, or one a run that stopped left. No other run uses them (the Framework runs once).
+    // Windows, step 2: the empty folders earlier runs left. Another run's folder holding its tool is not empty, so it
+    // stays.
     if (systemInfo.kernelType === "winnt" && windowsStaging() !== "")
-        inTemporaryFolder(["for", "/d", "%d", "in", "(EasyDiffraction-MaintenanceTool-*)", "do", "@rmdir", "/s", "/q",
-                           "%d", "2>nul", "&", "exit", "0"]);
+        inTemporaryFolder(["for", "/d", "%d", "in", "(EasyDiffraction-MaintenanceTool-*)", "do", "@rmdir", "%d", "2>nul",
+                           "&", "exit", "0"]);
     var swap = swapped();
     if (swap === null || !installer.isUpdater() || installer.value("TargetDir") === "")
         return;
@@ -129,9 +134,22 @@ Component.prototype.createOperations = function () {
                                swap.item, swap.probe);
         return;
     }
+    if (systemInfo.kernelType === "winnt" && windowsStaging() !== "") {
+        // Step 4: before the Framework reads the staged tool, it must be the signed tool, whole. An unpack that failed
+        // part way and was ignored leaves part of it, which must not become the installed tool.
+        component.addOperation("Execute", stagedToolCheck());
+    }
     if (installer.isUpdater() && stagedTool() !== "")
         installer.setInstallerBaseBinary(stagedTool());
 };
+
+// Windows: the command that passes when this run's staged tool has the signed tool's SHA-256 and otherwise deletes it
+// and fails. It runs in this run's folder and names only the file.
+function stagedToolCheck() {
+    return ["cmd.exe", "/c", "(certutil", "-hashfile", "MaintenanceTool.update.exe", "SHA256", "|", "findstr", "/i", "/x",
+            STAGED_TOOL_SHA256, ">nul)", "||", "(del", "/f", "/q", "MaintenanceTool.update.exe", "2>nul", "&", "exit",
+            "1)", "workingdirectory=" + windowsStaging() + "\\" + handoffFolder()];
+}
 
 // Windows: runs cmd.exe in the temporary folder with `words` after /c, so it names only this run's folder and never reads
 // a path; true when it exits 0.
@@ -139,7 +157,7 @@ function inTemporaryFolder(words) {
     return installer.performOperation("Execute", ["cmd.exe", "/c"].concat(words, ["workingdirectory=" + windowsStaging()]));
 }
 
-// Windows: the unpack leaves the tool the Framework is to write from out of what its undo removes (IFW 4.11
+// Windows, step 6: the unpack leaves the tool the Framework is to write from out of what its undo removes (IFW 4.11
 // ExtractArchiveOperation), and a run can fail before any operation of this component was recorded. So after any run
 // that did not succeed this removes the run's folder, trying for ten seconds while something still holds the file.
 function removeHandoff() {
@@ -150,19 +168,20 @@ function removeHandoff() {
         console.log("The Maintenance Tool's update folder " + name + " could not be removed from the temporary folder");
 }
 
-// Windows, after a successful update: the Framework writes the installed tool from this run's staged tool as it quits.
-// If the unpack failed and was ignored the file is missing and the Framework would keep the installed tool, so it is
-// unpacked again from the component's archives, which the Framework keeps for the whole run; if that fails too the
+// Windows, step 5b, after a successful update: the Framework writes the installed tool from this run's staged tool
+// only as it quits. The staged tool must be the signed tool, whole; if the check of step 4 failed and was ignored it is
+// missing, so it is unpacked again from the component's archives, which the Framework keeps for the whole run, and
+// checked again. If it still is not, the check has deleted it, the Framework keeps the installed signed tool, and the
 // user is told the Maintenance Tool was not updated.
 function handOff() {
-    if (installer.fileExists(stagedTool()))
+    if (installer.performOperation("Execute", stagedToolCheck()))
         return;
     var archives = component.archives;
     for (var i = 0; i < archives.length; ++i) {
         if (!/\.sha1$/.test(archives[i]))
             installer.performOperation("Extract", [archives[i], windowsStaging() + "\\" + handoffFolder()]);
     }
-    if (!installer.fileExists(stagedTool()))
+    if (!installer.performOperation("Execute", stagedToolCheck()))
         QMessageBox.warning("maintenanceToolNotUpdated", "Maintenance Tool",
                             "The Maintenance Tool could not be updated. Run Update again to update it.",
                             QMessageBox.Ok);

@@ -815,7 +815,25 @@ def add_maintenance_tool(
         run(['ditto', bundle, target])
     else:
         shutil.copy2(bundle, target)
-    return sha256(maintenance_tool_executable(target))
+    digest = sha256(maintenance_tool_executable(target))
+    if SYSTEM == 'windows':
+        write_staged_tool_digest(meta / 'maintenancescript.qs', digest)
+    return digest
+
+
+def write_staged_tool_digest(script: Path, digest: str) -> None:
+    """Windows: give the tool component's script the signed tool's SHA-256 to check.
+
+    The script checks the staged tool against it before the Framework reads it (ADR-0109
+    decision 9).
+    """
+    text = script.read_text(encoding='utf-8')
+    unnamed = 'var STAGED_TOOL_SHA256 = "";'
+    if text.count(unnamed) != 1 or not re.fullmatch(r'[0-9a-f]{64}', digest):
+        raise RuntimeError(f'{script.name} must hold {unnamed} once, for a SHA-256')
+    script.write_text(
+        text.replace(unnamed, f'var STAGED_TOOL_SHA256 = "{digest}";'), encoding='utf-8'
+    )
 
 
 def add_maintenance_runtime(packages: Path, runtime: Path, version: str) -> None:
