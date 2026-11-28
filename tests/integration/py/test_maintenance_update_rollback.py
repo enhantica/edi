@@ -16,6 +16,9 @@ import pytest
 from tools.installer import package
 
 ROOT = Path(__file__).resolve().parents[3]
+WINDOWS_JOURNEY = ROOT / 'tests/fixtures/maintenance_update/windows_rollback.mjs'
+WINDOWS_STAGED = 'MaintenanceTool.update.exe'
+RUN_FOLDER = 'EasyDiffraction-MaintenanceTool-200-200'
 RELEASES = {
     'offline': b'original maintenance executable',
     'online': b'installed maintenance executable',
@@ -165,21 +168,20 @@ def windows_protocol(monkeypatch):
     monkeypatch.delenv('EDI_CODESIGN', raising=False)
     monkeypatch.setattr(protocol, 'maintenance_pages', lambda *_args, **_kwargs: None)
     monkeypatch.setattr(protocol, 'nothing_offered', lambda *_args: None)
-    # Qualification requires a clean installation. The rollback proof also has to cover
-    # installations that already held a staged file before the failed update.
-    monkeypatch.setattr(protocol, 'verify_installed_maintenance_tool', lambda *_args: None)
     return protocol
 
 
 @pytest.mark.parametrize(
-    ('observation', 'staged_before', 'staged_after', 'error'),
+    ('observation', 'shared_before', 'leftover', 'error'),
     [
         ('current', None, None, None),
-        ('current', 'online', 'online', None),
+        ('current', 'online', None, None),
         ('legacy', None, None, r'(?i)before it unpacked|handoff'),
         ('current', None, 'installed', r'left .*MaintenanceTool\.update\.exe.*installation'),
-        ('stale', 'failing-26.18', None, r'(?i)before it unpacked|stale|handoff'),
-        ('current', None, 'failing-26.18', r'left .*26\.18.*MaintenanceTool\.update\.exe'),
+        ('stale', 'failing-26.18', None, r'(?i)own folder|stale|handoff'),
+        ('current', None, 'handoff', r'(?i)left .*folder|left .*handoff'),
+        ('outside', None, None, r'(?i)own folder|temporary|handoff'),
+        ('legacy-code-page', None, 'handoff', r'(?i)folder|temporary|handoff'),
     ],
     ids=[
         'removed',
@@ -188,6 +190,8 @@ def windows_protocol(monkeypatch):
         'new-tool-left-behind',
         'stale-handoff',
         'current-handoff-left-behind',
+        'handoff-outside-temporary-root',
+        'handoff-receipt-from-windows-code-page',
     ],
 )
 def test_windows_rollback_requires_the_observed_new_tool_to_be_undone(
@@ -195,19 +199,19 @@ def test_windows_rollback_requires_the_observed_new_tool_to_be_undone(
     tmp_path,
     monkeypatch,
     observation,
-    staged_before,
-    staged_after,
+    shared_before,
+    leftover,
     error,
 ):
     target = tmp_path / 'Program Files' / 'EasyDiffraction'
     target.mkdir(parents=True)
     tool = target / 'MaintenanceTool.exe'
     tool.write_bytes(RELEASES['online'])
-    temporary = tmp_path / 'isolated home' / 'tmp'
+    temporary = tmp_path / 'isolated home caf\N{LATIN SMALL LETTER E WITH ACUTE}' / 'tmp'
     temporary.mkdir(parents=True)
-    staged = temporary / 'MaintenanceTool.update.exe'
-    if staged_before:
-        staged.write_bytes(RELEASES[staged_before])
+    shared = temporary / WINDOWS_STAGED
+    if shared_before:
+        shared.write_bytes(RELEASES[shared_before])
     for release, content in RELEASES.items():
         (tmp_path / release).mkdir()
         (tmp_path / release / 'installer.json').write_text(
@@ -223,26 +227,31 @@ def test_windows_rollback_requires_the_observed_new_tool_to_be_undone(
 
     def run_update(command, **_kwargs):
         paths = [str(app)]
+        folder = temporary / RUN_FOLDER
         if observation == 'legacy':
             paths.append(str(target / 'maintenancetool' / tool.name))
-        if observation == 'current':
+        elif observation == 'stale':
+            folder = temporary
+        elif observation == 'outside':
+            folder = tmp_path / 'unrelated' / RUN_FOLDER
+        staged = folder / WINDOWS_STAGED
+        if observation not in {'legacy', 'stale'}:
+            folder.mkdir(parents=True)
             staged.write_bytes(RELEASES['failing-26.18'])
         if staged.is_file():
+            reported = folder if observation in {'outside', 'legacy-code-page'} else folder.name
             paths.extend([
-                f'SHA256 hash of {staged.name}:',
+                f'handoff {reported}',
+                f'SHA256 hash of {WINDOWS_STAGED}:',
                 hashlib.sha256(staged.read_bytes()).hexdigest(),
                 'CertUtil: -hashfile command completed successfully.',
             ])
-        evidence.write_text(
-            '\n'.join(path.replace('/', '\\') for path in paths) + '\n', encoding='utf-8'
-        )
-        if staged_after == 'installed':
-            (target / staged.name).write_bytes(RELEASES['failing-26.18'])
-            staged.unlink()
-        elif staged_after:
-            staged.write_bytes(RELEASES[staged_after])
-        elif observation != 'stale':
-            staged.unlink(missing_ok=True)
+        encoding = 'cp1252' if observation == 'legacy-code-page' else 'utf-8'
+        evidence.write_text('\n'.join(paths) + '\n', encoding=encoding, errors='replace')
+        if leftover == 'installed':
+            (target / WINDOWS_STAGED).write_bytes(RELEASES['failing-26.18'])
+        if leftover != 'handoff' and folder != temporary and folder.exists():
+            shutil.rmtree(folder)
         return subprocess.CompletedProcess(command, 1, stdout=windows_protocol.ROLLBACK_TEXT)
 
     monkeypatch.setattr(windows_protocol.subprocess, 'run', run_update)
@@ -260,6 +269,50 @@ def test_windows_rollback_requires_the_observed_new_tool_to_be_undone(
         assert tool.read_bytes() == RELEASES['online'], (
             'Rollback preserves the previously installed Windows Maintenance Tool bytes'
         )
+    if shared_before:
+        assert shared.read_bytes() == RELEASES[shared_before], (
+            'Qualification of the new run leaves a pre-existing shared handoff untouched'
+        )
+
+
+@pytest.mark.parametrize('phase', ['before-cleanup-recorded', 'after-ordinary-operations'])
+def test_windows_rollback_cleans_the_run_handoff_at_both_failure_points(
+    tmp_path, windows_protocol, phase
+):
+    target = tmp_path / 'Program Files' / 'EasyDiffraction'
+    target.mkdir(parents=True)
+    installed = target / 'MaintenanceTool.exe'
+    installed.write_bytes(RELEASES['online'])
+    incoming = tmp_path / WINDOWS_STAGED
+    incoming.write_bytes(RELEASES['failing-26.18'])
+    temporary = tmp_path / 'installer temp'
+    temporary.mkdir()
+    prior_tool = temporary / WINDOWS_STAGED
+    prior_tool.write_bytes(RELEASES['failing-26.18'])
+    script = tmp_path / 'maintenancescript.qs'
+    evidence = tmp_path / windows_protocol.FAILURE_EVIDENCE_NAME
+    script.write_text(windows_protocol.failing_tool_script(evidence, APP), encoding='utf-8')
+
+    result = subprocess.run(
+        ['node', WINDOWS_JOURNEY, script, target, temporary, incoming, phase],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=4,
+    )
+    assert result.returncode == 0, (
+        'The update reaches the injected failure with the registered replacement in the handoff: '
+        + result.stderr
+    )
+    assert not Path(result.stdout).exists(), (
+        'Rollback removes the current handoff even when failure precedes the cleanup operation'
+    )
+    assert prior_tool.read_bytes() == RELEASES['failing-26.18'], (
+        'Rollback leaves the pre-existing shared handoff untouched'
+    )
+    assert (
+        installed.read_bytes() == RELEASES['online'] and not (target / WINDOWS_STAGED).exists()
+    ), 'Rollback preserves the installed tool and leaves no replacement in the installation'
 
 
 def write_runtime(root, runtime_bytes):
