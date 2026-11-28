@@ -23,16 +23,20 @@ std::optional<ReleaseKey> release_version_key(const QString& value);
 /// An update stopped between moving the installed Maintenance Tool's files aside and moving the new ones in leaves the
 /// only usable copy as `<item>.old` (ADR-0109): the bundle holding `executable` on macOS, `installer-runtime` beside
 /// it on Linux. When the item is not usable and the kept one is, put the kept one back and drop its mark. On Windows,
-/// make the renames the Framework's last step left undone, only with files whose SHA-256 the update's record
-/// `MaintenanceTool.expected` names (ADR-0109 decision 9, step 5d). Returns whether it did; anything else, or an
-/// update holding the tool lock, changes nothing.
+/// put the signed tool in place when the Framework's final write or rename failed, only with files whose SHA-256 the
+/// update's record `MaintenanceTool.expected` names, and only under the app's claim on the installation (ADR-0109
+/// decision 9, steps 5c and 5d). Returns whether it did; anything else, or a run holding the installation, changes
+/// nothing.
 bool restore_kept_maintenance_tool(const QString& executable);
 /// The app run with --restore-maintenance-tool, elevated on Windows when the user opens Update or Maintenance in a
 /// protected folder: restore_kept_maintenance_tool for the installed tool and nothing else. 0 once the tool is there.
 int restore_maintenance_tool_command();
-/// Windows: the update recorded a new signed tool, but the tool in place is another and nothing can put the new one
-/// there: the Framework's final write failed (ADR-0109 decision 9, step 5c).
+/// Windows: the update recorded a new signed tool, but the tool in place is still the one it replaced and nothing can
+/// put the new one there: the final write failed and no checked copy is left (ADR-0109 decision 9, step 5c).
 bool windows_tool_not_updated(const QString& executable);
+/// Windows: whether the app may open `executable`: with the update's record, only the signed tool or the one it
+/// replaced; without one, any (ADR-0109 decision 9).
+bool windows_tool_recorded(const QString& executable);
 /// Remove what a finished update left behind (ADR-0109). macOS and Linux, only while the item is usable and the tool
 /// lock is free: `<item>.old` and its mark unless the tool named in the mark still runs, and the staging folder
 /// `maintenance-update` unless the tool named in its claim still runs. Nothing on Windows, where the update itself
@@ -68,7 +72,7 @@ public:
     QString availableVersion() const { return available_version_; }
     /// The latest human-readable check or launch result.
     QList<ChangeDay> availableChanges() const { return available_changes_; }
-    QString status() const { return status_; }
+    QString status() const;
     bool launching() const { return launching_; }
     /// Check metadata independently of optional notification preferences; ignore overlapping requests.
     Q_INVOKABLE void checkNow(bool manual = false);
@@ -95,6 +99,8 @@ signals:
 
 private:
     bool launchTool(const QStringList& arguments, bool allowed, const QString& failure);
+    QString tool_not_updated_note() const;
+    QString tool_not_recorded_message() const;
 #if defined(Q_OS_WIN)
     void restoreElevated(const QStringList& arguments, const QString& failure);
 #endif
@@ -111,6 +117,8 @@ private:
     QList<ChangeDay> available_changes_;
     QString available_version_;
     QString status_;
+    // Windows: a Maintenance Tool an update could not replace, said whatever later checks report.
+    QString tool_note_;
 };
 
 /// Read validated notes through current, or all releases when current is empty; invalid input sets validity false.

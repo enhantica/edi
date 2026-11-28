@@ -255,8 +255,27 @@ private slots:
         QVERIFY(edi_app::restore_kept_maintenance_tool(executable));
         QCOMPARE(read(executable), QByteArray("previous tool"));
         QVERIFY(QFileInfo::exists(executable + ".tmp.def.1"));
-        // The installed tool is not the one recorded and nothing can replace it: the final write failed (step 5c).
+        // The installed tool is the one the update replaced and nothing can replace it: the final write failed (5c).
         QVERIFY(edi_app::windows_tool_not_updated(executable));
+        QVERIFY(edi_app::windows_tool_recorded(executable));
+        // The copy the update kept puts the signed tool in place, the replaced one moving aside, but never while a
+        // run, another app or a removal holds the installation.
+        const QString kept = temp.filePath("MaintenanceTool.update.exe");
+        QVERIFY(write(kept, "new tool"));
+        for (const char* claim : {"MaintenanceTool.handoff.app", "MaintenanceTool.handoff.removing"}) {
+            QVERIFY(write(temp.filePath(claim), ""));
+            QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
+            QCOMPARE(read(executable), QByteArray("previous tool"));
+            QVERIFY(QFile::remove(temp.filePath(claim)));
+        }
+        const QString lock = temp.filePath("MaintenanceTool.handoff");
+        QVERIFY(write(lock, "token"));
+        QVERIFY(edi_app::restore_kept_maintenance_tool(executable));
+        QCOMPARE(read(executable), QByteArray("new tool"));
+        QVERIFY(!QFileInfo::exists(kept));
+        QCOMPARE(read(lock), QByteArray("token"));
+        QVERIFY(!QFileInfo::exists(temp.filePath("MaintenanceTool.handoff.app")));
+        QVERIFY(!edi_app::windows_tool_not_updated(executable));
     }
     void windowsToolIsReplacedWhenTheFirstRenameFailed() {
         // Step 5d with the first rename failed: the previous tool is still in place beside the written new one. The
@@ -287,6 +306,16 @@ private slots:
         QCOMPARE(aside.size(), 1);
         QCOMPARE(read(temp.filePath(aside.constFirst())), QByteArray("previous tool"));
         QVERIFY(!edi_app::windows_tool_not_updated(executable));
+        QVERIFY(!QFileInfo::exists(temp.filePath("MaintenanceTool.handoff.app")));
+        // A tool in place that the record names as neither tool never moves aside, and the app does not open it.
+        QVERIFY(write(executable, "the installer's own bytes"));
+        QVERIFY(write(executable + ".new", "new tool"));
+        QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
+        QCOMPARE(read(executable), QByteArray("the installer's own bytes"));
+        QVERIFY(!edi_app::windows_tool_recorded(executable));
+        QVERIFY(!edi_app::windows_tool_not_updated(executable));
+        QVERIFY(QFile::remove(temp.filePath("MaintenanceTool.expected")));
+        QVERIFY(edi_app::windows_tool_recorded(executable));
     }
 #ifndef Q_OS_WIN
     void stagingFolderStaysWhileItsUpdateRuns() {

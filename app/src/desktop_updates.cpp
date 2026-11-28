@@ -167,11 +167,11 @@ QByteArray file_sha256(const QString& path) {
     if (!file.open(QIODevice::ReadOnly) || !hash.addData(&file)) return {};
     return hash.result().toHex();
 }
-// Windows, step 5d: the Framework renames the running tool to `MaintenanceTool.exe.tmp.<suffix>.<n>`, then the
-// written `MaintenanceTool.exe.new` into place, and checks neither. What puts the tool back is a file the record
-// names: a `.new` of the signed tool, with the tool in place moved aside first when that is not the signed tool (the
-// first rename failed); with no tool in place and no such `.new`, a tool moved aside, the signed one before the one it
-// replaced. Nothing without a record.
+// Windows, steps 5c and 5d: what puts the tool back is a file the record names. With no tool in place: a `.new`, a
+// tool the Framework moved aside, or the copy the update kept, `MaintenanceTool.update.exe`, each of the signed tool,
+// else a tool moved aside that is the one it replaced. With the replaced tool in place (the final write or the first
+// rename failed): a `.new` or the kept copy of the signed tool, the replaced tool moving aside first. Nothing moves
+// aside but the replaced tool, and nothing happens without a record.
 struct ToolRecovery {
     QString source;
     bool aside = false;
@@ -179,22 +179,68 @@ struct ToolRecovery {
 std::optional<ToolRecovery> windows_tool_recovery(const QString& executable) {
     const auto record = tool_record(executable);
     if (!record) return std::nullopt;
-    const QString written = executable + QStringLiteral(".new");
-    const bool missing = !present(executable);
-    if (QFileInfo(written).isFile() && file_sha256(written) == record->signed_tool &&
-        (missing || file_sha256(executable) != record->signed_tool))
-        return ToolRecovery{written, !missing};
-    if (!missing) return std::nullopt;
     const QFileInfo tool(executable);
+    const QString written = executable + QStringLiteral(".new");
+    const QString kept = tool.absolutePath() + QStringLiteral("/MaintenanceTool.update.exe");
+    const auto is = [](const QString& path, const QByteArray& digest) {
+        return !digest.isEmpty() && QFileInfo(path).isFile() && file_sha256(path) == digest;
+    };
     const auto aside = tool.absoluteDir().entryInfoList({tool.fileName() + QStringLiteral(".tmp.*")}, QDir::Files,
                                                          QDir::Time);
-    for (const QByteArray& wanted : {record->signed_tool, record->previous}) {
-        if (wanted.isEmpty()) continue;
+    if (!present(executable)) {
+        if (is(written, record->signed_tool)) return ToolRecovery{written};
         for (const QFileInfo& info : aside) {
-            if (file_sha256(info.absoluteFilePath()) == wanted) return ToolRecovery{info.absoluteFilePath(), false};
+            if (is(info.absoluteFilePath(), record->signed_tool)) return ToolRecovery{info.absoluteFilePath()};
+        }
+        if (is(kept, record->signed_tool)) return ToolRecovery{kept};
+        for (const QFileInfo& info : aside) {
+            if (is(info.absoluteFilePath(), record->previous)) return ToolRecovery{info.absoluteFilePath()};
+        }
+        return std::nullopt;
+    }
+    if (record->previous == record->signed_tool || !is(executable, record->previous)) return std::nullopt;
+    if (is(written, record->signed_tool)) return ToolRecovery{written, true};
+    if (is(kept, record->signed_tool)) return ToolRecovery{kept, true};
+    return std::nullopt;
+}
+// Windows (ADR-0109 decision 9, ownership): the app's claim on the installation for its renames. The run's lock is
+// renamed to `MaintenanceTool.handoff.app`, which fails while a run's holder has it open; with no lock the claim is
+// made fresh. A run waits for the claim to go before it touches anything. QDir::rename never copies, unlike
+// QFile::rename's fallback, so a held lock is never read into a claim.
+class InstallationClaim {
+public:
+    explicit InstallationClaim(const QString& folder)
+        : lock_(folder + QStringLiteral("/MaintenanceTool.handoff")),
+          claim_(folder + QStringLiteral("/MaintenanceTool.handoff.app")) {
+        if (present(folder + QStringLiteral("/MaintenanceTool.handoff.removing")) || present(claim_)) return;
+        if (present(lock_)) {
+            held_ = QDir().rename(lock_, claim_);
+        } else {
+            QFile file(claim_);
+            held_ = created_ = file.open(QIODevice::WriteOnly | QIODevice::NewOnly);
         }
     }
-    return std::nullopt;
+    ~InstallationClaim() {
+        if (!held_) return;
+        if (created_ || !QDir().rename(claim_, lock_)) QFile::remove(claim_);
+    }
+    InstallationClaim(const InstallationClaim&) = delete;
+    InstallationClaim& operator=(const InstallationClaim&) = delete;
+    bool held() const { return held_; }
+
+private:
+    QString lock_;
+    QString claim_;
+    bool held_ = false;
+    bool created_ = false;
+};
+// Windows: whether the app may open `executable`: without a record any tool, with one only the signed tool or the one
+// it replaced (decision 9, opening the tool).
+bool recorded_tool(const QString& executable) {
+    const auto record = tool_record(executable);
+    if (!record) return true;
+    const QByteArray digest = file_sha256(executable);
+    return !digest.isEmpty() && (digest == record->signed_tool || digest == record->previous);
 }
 }  // namespace
 #ifndef __EMSCRIPTEN__
@@ -207,15 +253,19 @@ static bool kept_maintenance_tool(const QString& executable) {
 }
 #endif
 bool restore_kept_maintenance_tool(const QString& executable) {
-    // Windows: the renames the Framework left undone (step 5d), only for files the record names. A tool in place that
-    // is moved aside keeps a name the next update's retire command removes, and goes back if the rename after fails.
-    if (const auto recovery = windows_tool_recovery(executable)) {
-        if (!recovery->aside) return QFile::rename(recovery->source, executable);
+    // Windows: the renames the Framework left undone (steps 5c and 5d), only for files the record names and only under
+    // the claim, so no run and no other app writes meanwhile; read again once claimed. A replaced tool moved aside keeps
+    // a name the next run's step 1 removes, and goes back if the rename after fails.
+    if (windows_tool_recovery(executable)) {
+        const InstallationClaim claim(QFileInfo(executable).absolutePath());
+        const auto recovery = claim.held() ? windows_tool_recovery(executable) : std::nullopt;
+        if (!recovery) return false;
+        if (!recovery->aside) return QDir().rename(recovery->source, executable);
         const QString moved =
             executable + QStringLiteral(".tmp.edi.") + QString::number(QDateTime::currentMSecsSinceEpoch());
-        if (!QFile::rename(executable, moved)) return false;
-        if (QFile::rename(recovery->source, executable)) return true;
-        QFile::rename(moved, executable);
+        if (!QDir().rename(executable, moved)) return false;
+        if (QDir().rename(recovery->source, executable)) return true;
+        QDir().rename(moved, executable);
         return false;
     }
     const QString item = swapped_item(executable);
@@ -242,10 +292,11 @@ bool restore_kept_maintenance_tool(const QString& executable) {
     QDir(drop).removeRecursively();
     return true;
 }
+bool windows_tool_recorded(const QString& executable) { return recorded_tool(executable); }
 bool windows_tool_not_updated(const QString& executable) {
     const auto record = tool_record(executable);
-    return record && present(executable) && !windows_tool_recovery(executable) &&
-           file_sha256(executable) != record->signed_tool;
+    return record && !record->previous.isEmpty() && record->previous != record->signed_tool && present(executable) &&
+           !windows_tool_recovery(executable) && file_sha256(executable) == record->previous;
 }
 bool remove_maintenance_tool_leftovers(const QString& executable) {
     // Windows: the update itself leaves no staging (ADR-0109), and the app cannot tell from here whether an update in
@@ -398,7 +449,7 @@ DesktopUpdates::DesktopUpdates(QString version, QString maintenance, QList<QUrl>
 #ifndef __EMSCRIPTEN__
     // Windows, step 5c: the update was recorded but its final write of the tool failed, so the older signed tool runs.
     if (managed_ && windows_tool_not_updated(maintenance_))
-        status_ = tr("The Maintenance Tool was not updated. Install this release again to repair it.");
+        tool_note_ = tool_not_updated_note();
 #endif
     if (managed_ && automatic && !QCoreApplication::arguments().contains(QStringLiteral("--testmode")) &&
         !QCoreApplication::arguments().contains(QStringLiteral("--test-observer"))) {
@@ -497,6 +548,20 @@ void DesktopUpdates::fetchNext() {
         emit checkFinished(manual);
     });
 }
+QString DesktopUpdates::status() const {
+    return tool_note_.isEmpty() ? status_ : status_ + QLatin1Char('\n') + tool_note_;
+}
+
+QString DesktopUpdates::tool_not_updated_note() const {
+    return tr("The Maintenance Tool was not updated; the previous one still works. The next update replaces it, as does "
+              "removing EasyDiffraction and installing this release again.");
+}
+
+QString DesktopUpdates::tool_not_recorded_message() const {
+    return tr("The Maintenance Tool is not the one EasyDiffraction installed, so it was not opened. Remove "
+              "EasyDiffraction in the system's settings and install it again.");
+}
+
 bool DesktopUpdates::startMaintenance() {
     return launchTool({}, true, tr("The Maintenance Tool could not be opened."));
 }
@@ -521,6 +586,12 @@ bool DesktopUpdates::launchTool(const QStringList& arguments, bool allowed, cons
             return false;
         }
 #endif
+        if (!windows_tool_recorded(maintenance_)) {
+            status_ = tool_not_recorded_message();
+            emit statusChanged();
+            emit changed();
+            return false;
+        }
         if (QProcess::startDetached(maintenance_, arguments, QFileInfo(maintenance_).absolutePath())) return true;
     }
 #else
@@ -557,9 +628,13 @@ void DesktopUpdates::restoreElevated(const QStringList& arguments, const QString
         shell->deleteLater();
         launching_ = false;
         bool launched = false;
-        if (outcome == Restored && QFileInfo::exists(maintenance_) && !windows_tool_recovery(maintenance_))
+        const bool recorded = windows_tool_recorded(maintenance_);
+        if (outcome == Restored && QFileInfo::exists(maintenance_) && !windows_tool_recovery(maintenance_) && recorded)
             launched = QProcess::startDetached(maintenance_, arguments, QFileInfo(maintenance_).absolutePath());
-        if (!launched) {
+        tool_note_ = windows_tool_not_updated(maintenance_) ? tool_not_updated_note() : QString();
+        if (!launched && outcome == Restored && !recorded) {
+            status_ = tool_not_recorded_message();
+        } else if (!launched) {
             switch (outcome) {
             case Refused:
                 status_ = tr("Administrator rights are needed to put the Maintenance Tool back in place.");
