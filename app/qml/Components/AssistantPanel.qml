@@ -947,7 +947,8 @@ Popup {
                     onClicked: {
                         accountDialog.close();
                         panel.assistant.addAccount(panel.assistant.activeProvider.provider, "");
-                        Qt.callLater(ApplicationInfo.panelConnectionActivated);
+                        // In this handler, so the connect action reads the panel's controls from the panel's own scope.
+                        ApplicationInfo.panelConnectionActivated();
                     }
                 }
                 EaElements.Button {

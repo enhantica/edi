@@ -1890,14 +1890,18 @@ struct AssistantViewModel::State {
         std::optional<AssistantAccountRecord> record;
         try { if (!account.id.isEmpty()) record = account_store().find(account.provider, account.id); } catch (...) {}
         if (!record) { error = QObject::tr("That account is no longer saved on this computer."); notify(); return; }
-        if (account.provider == AssistantProviderId::Copilot) {
+        // Copilot's account is removed from edi; so is an added ChatGPT account, whose runtime signs out only while
+        // connected, with the home it kept its sign-in in.
+        const bool addedChatGpt = account.provider == AssistantProviderId::ChatGpt && !record->home.isEmpty();
+        if (account.provider == AssistantProviderId::Copilot || addedChatGpt) {
             auto store = account_store();
             if (!record->home.isEmpty() && !store.removeHome(record->home)) {
-                error = QObject::tr("The GitHub Copilot account folder could not be removed."); notify(); return;
+                error = QObject::tr("The %1 account folder could not be removed.").arg(assistant_provider_name(account.provider));
+                notify(); return;
             }
-            try { store.remove(AssistantProviderId::Copilot, record->id); }
+            try { store.remove(account.provider, record->id); }
             catch (const std::exception& failure) { error = bounded_error(QString::fromUtf8(failure.what())); notify(); return; }
-            error = copilot_removed_notice();
+            error = addedChatGpt ? QString() : copilot_removed_notice();
             activate_another_account();
             rebuild_provider_later();
             emit owner.accountsChanged();

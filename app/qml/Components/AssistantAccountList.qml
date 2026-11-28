@@ -12,7 +12,7 @@ import edi.app
 // its tags (provider, plan, usage) and a grey line saying how it is used; each row signs its own account out.
 Item {
     id: list
-    required property AssistantViewModel assistant
+    property AssistantViewModel assistant: null
     // What the connected account reports about itself, shown on the active row.
     property string activeEmail: ""
     property string activePlan: ""
@@ -20,7 +20,8 @@ Item {
     property string activeCredential: ""
     signal signOutRequested(string provider, string id)
 
-    readonly property var accounts: assistant.accounts
+    // The view model's accounts; a test gives its own list of the same fields.
+    property var accounts: assistant ? assistant.accounts : []
     readonly property real signOutWidth: Math.ceil(Math.max(signOutMetrics.advanceWidth, removeMetrics.advanceWidth) + EaStyle.Sizes.fontPixelSize * 3)
 
     // Each provider's tag colour, light and dark.
@@ -29,7 +30,11 @@ Item {
             "claude": ["#b0561b", "#e8955f"],
             "copilot": ["#6b46b0", "#a98be0"]
         })
-    readonly property var usageInk: ["#1279a8", "#4ec1ef"]
+    // The Examples and Tutorials tags' tones (app/examples/tags.json): neutral for the plan, technique for the usage.
+    readonly property var neutralInk: ["#424242", "#dedede"]
+    readonly property var usageInk: ["#0084c7", "#4fc3f7"]
+    // A turn is running ("agent_active"), as the panel shows with Stop.
+    readonly property bool turnRunning: list.assistant ? list.assistant.state === "agent_active" : false
 
     // The plan as the provider names it, without the provider ("Ultra", "Pro", "Business").
     function planLabel(provider, plan) {
@@ -61,7 +66,7 @@ Item {
     }
     function detail(account) {
         if (account.active)
-            return [list.activeCredential || qsTr("%1 subscription").arg(account.providerName), qsTr("in use")].join(" · ");
+            return [list.activeCredential || qsTr("%1 subscription").arg(account.providerName), list.assistant && list.assistant.connected ? qsTr("in use") : qsTr("not connected")].join(" · ");
         return [qsTr("Signed in"), list.lastUsedText(account.lastUsed)].filter(part => part).join(" · ");
     }
     function tags(account) {
@@ -76,8 +81,8 @@ Item {
         if (plan)
             result.push({
                 "label": plan,
-                "light": String(EaStyle.Colors.themeForegroundMinor),
-                "dark": String(EaStyle.Colors.themeForegroundMinor)
+                "light": list.neutralInk[0],
+                "dark": list.neutralInk[1]
             });
         // Usage is reported by the connected runtime only.
         if (account.active && list.activeUsage)
@@ -187,7 +192,7 @@ Item {
                 }
                 background: null
                 onClicked: {
-                    if (!row.account.active)
+                    if (!row.account.active && list.assistant)
                         list.assistant.switchAccount(row.account.provider, row.account.id);
                 }
             }
@@ -210,13 +215,16 @@ Item {
                 objectName: "assistant.signOut"
                 height: row.height
                 padding: EaStyle.Sizes.fontPixelSize * 0.5
-                enabled: row.account.active ? list.assistant.connected : row.account.signOutWhileInactive
+                // The active account signs out unless a turn is running; the user's own default ChatGPT login needs
+                // its connection, since edi never touches the profile it lives in.
+                readonly property bool connected: list.assistant ? list.assistant.connected : false
+                enabled: row.account.active ? !list.turnRunning && (signOut.connected || row.account.signOutWhileInactive) : row.account.signOutWhileInactive
                 hoverEnabled: true
                 text: row.account.provider === "copilot" ? qsTr("Remove from edi") : qsTr("Sign out")
                 Accessible.role: Accessible.Button
                 Accessible.name: qsTr("%1: %2").arg(text).arg(list.title(row.account))
-                ToolTip.visible: hovered && !enabled && !row.account.active
-                ToolTip.text: qsTr("Switch to this account to sign it out.")
+                ToolTip.visible: hovered && !enabled
+                ToolTip.text: !row.account.active ? qsTr("Switch to this account to sign it out.") : list.turnRunning ? qsTr("Stop the assistant before signing out.") : qsTr("Connect this account to sign it out.")
                 HoverHandler {
                     cursorShape: signOut.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                 }
