@@ -53,7 +53,6 @@ endif()
 set(EDI_APP_VOICE ${EDI_APP_ASSISTANT})
 if(EDI_APP_VOICE)
     include(${PROJECT_SOURCE_DIR}/cmake/EdiWhisper.cmake)
-    find_package(Qt6 REQUIRED COMPONENTS Multimedia)
     set(EDI_APP_VOICE_SOURCES
         src/speech_recogniser.hpp src/speech_recogniser.cpp
         src/audio_capture.hpp src/audio_capture.cpp

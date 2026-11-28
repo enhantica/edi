@@ -75,6 +75,11 @@ if(EDI_BUILD_APP)
     if(EMSCRIPTEN)
         find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
     endif()
+    # Voice input records with Qt Multimedia (ADR-0107), in the desktop app with the assistant (app/CMakeLists.txt).
+    # Found here rather than in app/, so every directory linking the app's module sees the imported target.
+    if(NOT EMSCRIPTEN AND (NOT DEFINED EDI_APP_ASSISTANT OR EDI_APP_ASSISTANT))
+        find_package(Qt6 REQUIRED COMPONENTS Multimedia)
+    endif()
     qt_standard_project_setup(REQUIRES 6.8)
     qt_policy(SET QTP0004 NEW)  # a qmldir per QML subdirectory, so tooling resolves pages in subfolders
     add_subdirectory(app)
