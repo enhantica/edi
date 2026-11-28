@@ -930,22 +930,46 @@ Popup {
             id: accountDialog
             objectName: "assistant.accountDialog"
             title: qsTr("Account")
-            standardButtons: Dialog.Close
-            // The connection dialog's buttons, so Close ends at the content's right edge as Connect does there.
-            footer: EaElements.DialogButtonBox {
-                id: accountButtons
-                visible: count > 0
-                delegate: EaElements.Button {
+            // Add account on the left, Close on the right, as the connection dialog's buttons sit (its box's padding
+            // and its buttons' own), so Close ends at the content's right edge as Connect does there.
+            footer: Item {
+                implicitHeight: closeAccounts.implicitHeight + EaStyle.Sizes.fontPixelSize + 2
+                EaElements.Button {
+                    objectName: "assistant.addAccount"
+                    x: EaStyle.Sizes.fontPixelSize * 1.5
+                    y: 2
                     highlighted: true
                     padding: EaStyle.Sizes.fontPixelSize * 0.5
-                    fontIcon: accountButtons.roleIcon(DialogButtonBox.buttonRole)
+                    fontIcon: "plus-circle"
+                    text: qsTr("Add account")
+                    Accessible.name: text
+                    // A new account of the active provider, then the Connect dialog, where the provider can change.
+                    onClicked: {
+                        accountDialog.close();
+                        panel.assistant.addAccount(panel.assistant.activeProvider.provider, "");
+                        Qt.callLater(ApplicationInfo.panelConnectionActivated);
+                    }
+                }
+                EaElements.Button {
+                    id: closeAccounts
+                    objectName: "assistant.closeAccounts"
+                    x: parent.width - width - EaStyle.Sizes.fontPixelSize * 1.5
+                    y: 2
+                    highlighted: true
+                    padding: EaStyle.Sizes.fontPixelSize * 0.5
+                    fontIcon: "times"
+                    text: qsTr("Close")
+                    Accessible.name: text
+                    onClicked: accountDialog.close()
                 }
             }
             readonly property real viewportHeight: Math.max(0, parent.height - AppSizes.unit * 2)
-            // The connection dialog's width, so the two read as one family.
-            width: connectionDialog.width
+            // The Tutorials dialog's metrics: at least its width, as wide as the widest account row, at most about 80 %
+            // of the window, read as the dialog opens (the dialog's size feeds the window's overlay).
+            property real widthCap: AppSizes.messagesDialogContentWidth
+            onAboutToShow: accountDialog.widthCap = Math.max(AppSizes.messagesDialogContentWidth, (Overlay.overlay ? Overlay.overlay.width : 0) * 0.8)
             height: Math.min(implicitHeight, viewportHeight)
-            contentWidth: Math.max(0, width - leftPadding - rightPadding)
+            contentWidth: Math.min(Math.max(AppSizes.messagesDialogContentWidth, accountList.neededWidth), accountDialog.widthCap)
             contentHeight: Math.min(accountContent.implicitHeight, Math.max(0, viewportHeight - topPadding - bottomPadding - (implicitHeaderHeight > 0 ? implicitHeaderHeight + spacing : 0) - (implicitFooterHeight > 0 ? implicitFooterHeight + spacing : 0)))
             Connections {
                 target: panel.assistant
@@ -981,6 +1005,7 @@ Popup {
                         onClicked: panel.assistant.acknowledgeManagedSettings()
                     }
                     AssistantAccountList {
+                        id: accountList
                         objectName: "assistant.accountList"
                         width: parent.width
                         assistant: panel.assistant
@@ -988,13 +1013,7 @@ Popup {
                         activePlan: panel.accountPlanLabel
                         activeUsage: panel.usageWindow ? qsTr("%1% used").arg(panel.usageWindow.usedPercent) : ""
                         activeCredential: panel.credentialLine()
-                        // A new account of the active provider, then the Connect dialog, where the provider can change.
-                        onAddRequested: {
-                            accountDialog.close();
-                            panel.assistant.addAccount(panel.assistant.activeProvider.provider, "");
-                            Qt.callLater(ApplicationInfo.panelConnectionActivated);
-                        }
-                        onSignOutRequested: panel.assistant.signOut()
+                        onSignOutRequested: (provider, id) => panel.assistant.signOutAccount(provider, id)
                     }
                 }
             }
