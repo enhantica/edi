@@ -426,7 +426,12 @@ def copilot(argv, identity, skills, resources):
                 session,
                 sessionUpdate='available_commands_update',
                 availableCommands=[
-                    {'name': 'user', 'description': 'Account actions'},
+                    # copilot-sign-in-no-user: a CLI that offers no account command over ACP.
+                    *(
+                        []
+                        if scenario == 'copilot-sign-in-no-user'
+                        else [{'name': 'user', 'description': 'Account actions'}]
+                    ),
                     *({'name': skill, 'description': 'Bundled skill'} for skill in skills),
                 ],
             )
@@ -493,6 +498,14 @@ def main():
             raise ValueError('The original Claude login must receive the fixture callback')
         observe('claude-login-completed', pid=os.getpid())
     elif argv[:1] == ['login']:
+        # GitHub's device sign-in as the CLI prints it: the page and one-time code, then the login.
+        if os.environ.get('EDI_PROVIDER_TEST_SCENARIO', '').startswith('copilot-sign-in'):
+            observe('copilot-login-opened', pid=os.getpid())
+            print(
+                'To authenticate, visit https://github.com/login/device and enter code FIXT-0001',
+                flush=True,
+            )
+            print(f'Signed in successfully as {identity}.', flush=True)
         return
     else:
         with ExitStack() as resources:

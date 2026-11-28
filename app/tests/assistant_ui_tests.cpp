@@ -8,6 +8,7 @@
 #include <QScopeGuard>
 #include <QStandardItemModel>
 #include <QStandardPaths>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -274,6 +275,15 @@ private:
 };
 
 #ifndef __EMSCRIPTEN__
+// Catches the pages the app opens in the browser (QDesktopServices), so a sign-in's page is checked, not opened.
+class SignInUrlCatcher : public QObject {
+    Q_OBJECT
+public:
+    QList<QUrl> urls;
+public slots:
+    void openUrl(const QUrl& url) { urls.append(url); }
+};
+
 class AssistantProviderProbe : public QObject {
     Q_OBJECT
 private slots:
@@ -424,6 +434,13 @@ private slots:
         const auto consent = assistant->contextConsentIdentity();
         QVERIFY2(!consent.isEmpty() && (attachLater || assistant->contextConsentRequired()),
                  "The newly attached sample must be covered by the user's outgoing context approval");
+        // copilot-sign-in: an account without a login signs in through GitHub's device page before it connects.
+        const bool copilotSignIn = scenario.startsWith("copilot-sign-in");
+        SignInUrlCatcher signInPages;
+        if (copilotSignIn) QDesktopServices::setUrlHandler("https", &signInPages, "openUrl");
+        const auto restoreUrlHandler = qScopeGuard([copilotSignIn] {
+            if (copilotSignIn) QDesktopServices::unsetUrlHandler("https");
+        });
         const auto approval = assistant->acceptConnectionOffer(consent);
         QVERIFY2(approval == "submitted", qPrintable(assistant->lastError() + " Approval: " + approval));
         if (test.value("mismatch").toBool()) {
@@ -579,6 +596,14 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 3000);
         QVERIFY2(!connectionDropped && assistant->connected(),
                  "The account must stay connected through the tool reply");
+        if (copilotSignIn) {
+            QVERIFY2(signInPages.urls.contains(QUrl("https://github.com/login/device")),
+                     "A Copilot account without a login must open GitHub's device sign-in page");
+            const auto accounts = assistant->accounts();
+            QVERIFY2(std::any_of(accounts.cbegin(), accounts.cend(), [&](const auto& entry) {
+                         return entry.provider == "copilot" && entry.email == test.value("runtimeEmail").toString();
+                     }), "The sign-in's login must be recorded on the account");
+        }
         // misnamed-tool: edi's tools called several times, then one without its prefix, which the runtime refuses.
         QVERIFY2(std::none_of(errors.cbegin(), errors.cend(), [](const QString& failure) {
                      return failure.contains("turn was stopped");
