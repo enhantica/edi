@@ -26,6 +26,7 @@ from package import (
     VOICE_COMPONENT,
     VOICE_MODEL,
     WINDOWS_HANDOFF_NAMES,
+    WINDOWS_RECORD,
     add_maintenance_resource,
     build_maintenance_tool,
     clean_environment,
@@ -399,12 +400,24 @@ def exercise(
 
 
 def purged(target: Path, installed: Path) -> None:
-    """Require the purge to take the app, the lock and the Linux runtime nothing else owns."""
+    """Require the purge to take the app, the lock and the Linux runtime nothing else owns.
+
+    On Windows it also takes every file of the tool's handoff and the update's record (edi
+    ADR-0109 decision 9, step 7).
+    """
     if installed.exists():
         raise RuntimeError('Maintenance tool left the component installed')
     for name in (LOCK_NAME, RUNTIME):
         if (target / name).exists():
             raise RuntimeError(f'The purge left {name} in the installation')
+    if SYSTEM == 'windows' and target.is_dir():
+        patterns = ('MaintenanceTool.verified*.exe', 'MaintenanceTool.exe.tmp.*')
+        left = [
+            name for name in (*WINDOWS_HANDOFF_NAMES, WINDOWS_RECORD) if (target / name).exists()
+        ]
+        left += sorted(path.name for pattern in patterns for path in target.glob(pattern))
+        if left:
+            raise RuntimeError(f'The purge left {left} in the installation')
 
 
 def add_and_remove(

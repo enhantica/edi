@@ -52,6 +52,8 @@ WINDOWS_HANDOFF_NAMES = (
     'MaintenanceTool.exe.repair',
     'MaintenanceTool.exe.new',
 )
+# What the update records for the app's recovery of the tool (ADR-0109 decision 9).
+WINDOWS_RECORD = 'MaintenanceTool.expected'
 # The id each component replaced, so an install made before edi ADR-0091 updates in place.
 REPLACED_COMPONENTS = {
     APP_COMPONENT: 'org.easyscience.edi',
