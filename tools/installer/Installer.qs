@@ -16,7 +16,7 @@ function clearQuarantine() {
 
 // Purge: the Framework removes what its operations wrote, but the tool's own files reached their place through the
 // swap, not an operation, so they are removed here: the Linux Qt runtime, any kept copy of the tool, the staging
-// folder and the lock file. The running tool has already loaded its libraries. After a failed removal the tool may
+// folder and the lock file; on Windows the handoff's files. The running tool has already loaded its libraries. After a failed removal the tool may
 // still be needed, so nothing goes then (edi ADR-0109).
 function removeToolFiles() {
     if (!installer.isUninstaller() || installer.status !== QInstaller.Success)
@@ -26,8 +26,14 @@ function removeToolFiles() {
         return;
     var lock = ".MaintenanceTool.lock";
     if (systemInfo.kernelType === "winnt") {
-        if (installer.fileExists(target + "/" + lock))
-            installer.performOperation("Delete", [target + "/" + lock]);
+        // The lock and every file of the tool's handoff (edi ADR-0109 decision 9), by name in the installation folder,
+        // so the Framework finds it empty and removes it. Step 4's undo has removed them already where it has rights;
+        // the running tool itself is the Framework's to remove.
+        installer.performOperation("Execute", ["cmd.exe", "/c", "del", "/f", "/q", lock, "MaintenanceTool.update.exe",
+                                               "MaintenanceTool.verified.part", "MaintenanceTool.verified*.exe",
+                                               "MaintenanceTool.exe.repair", "MaintenanceTool.exe.new",
+                                               "MaintenanceTool.exe.tmp.*", "MaintenanceTool.expected", "2>nul", "&",
+                                               "exit", "0", "workingdirectory=" + target]);
         return;
     }
     var item = systemInfo.kernelType === "darwin" ? "MaintenanceTool.app" : "installer-runtime";

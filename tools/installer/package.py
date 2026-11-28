@@ -44,6 +44,14 @@ MAINTENANCE_COMPONENT = 'org.easydiffraction.app.maintenancetool'
 # Framework deletes once it has written the installed tool from it.
 MAINTENANCE_STAGING = 'maintenance-update'
 WINDOWS_STAGED_TOOL = 'MaintenanceTool.update.exe'
+# Every file of the Windows handoff besides the checked copies MaintenanceTool.verified*.exe
+# (ADR-0109 decision 9); none may stay after a run.
+WINDOWS_HANDOFF_NAMES = (
+    WINDOWS_STAGED_TOOL,
+    'MaintenanceTool.verified.part',
+    'MaintenanceTool.exe.repair',
+    'MaintenanceTool.exe.new',
+)
 # The id each component replaced, so an install made before edi ADR-0091 updates in place.
 REPLACED_COMPONENTS = {
     APP_COMPONENT: 'org.easyscience.edi',
@@ -892,9 +900,9 @@ def verify_installed_maintenance_tool(
     """Before running it, require the installed tool to be the shipped one (edi ADR-0091).
 
     Linux has no signed tool: its runtime must be complete instead. No staging folder and no
-    backup may be left (ADR-0109). On Windows neither an installation nor an update leaves the
-    staged tool, which moves to the temporary folder first, and an update leaves no maintenancetool
-    folder from releases before.
+    backup may be left (ADR-0109). On Windows neither an installation nor an update leaves any file
+    of the handoff (decision 9), and an update leaves no maintenancetool folder from releases
+    before.
     """
     if SYSTEM == 'linux':
         check_maintenance_runtime(target)
@@ -906,11 +914,12 @@ def verify_installed_maintenance_tool(
             raise RuntimeError(
                 'The installer wrote its own maintenance tool instead of the signed one'
             )
-    staged = target / WINDOWS_STAGED_TOOL
     if SYSTEM == 'windows':
-        # It moves to the temporary folder before the Framework writes the tool from it.
-        if staged.exists():
-            raise RuntimeError('The installer left a staged maintenance tool behind')
+        # The handoff stays in the installation only while the run lasts (ADR-0109 decision 9).
+        left = [name for name in WINDOWS_HANDOFF_NAMES if (target / name).exists()]
+        left += sorted(path.name for path in target.glob('MaintenanceTool.verified*.exe'))
+        if left:
+            raise RuntimeError(f'The installer left a staged maintenance tool behind: {left}')
         # The folder releases before staged into; the update removes it as it ends.
         if updated and (target / 'maintenancetool').exists():
             raise RuntimeError(

@@ -2,59 +2,65 @@
 
 // macOS and Windows: install the separately signed maintenance tool shipped in this component. Without this the
 // installer writes the tool from its own binary, which breaks a real signature (edi ADR-0091). On macOS the
-// installer moves the bundle to the installation root and removes this folder. On Windows the component unpacks the
-// tool into a folder of this run's own in the user's temporary folder, never the installation folder
-// (createOperationsForArchive below). On Linux
-// the component carries only the tool's Qt runtime; the installer writes the tool itself. The staging folder's name
-// differs from the tool's even on a case-insensitive disk.
+// installer moves the bundle to the installation root and removes this folder. On Windows the tool is handed to the
+// Framework in the installation folder, step by step as edi ADR-0109 decision 9 sets out. On Linux the component
+// carries only the tool's Qt runtime; the installer writes the tool itself. The staging folder's name differs from the
+// tool's even on a case-insensitive disk.
 function stagedTool() {
     if (systemInfo.kernelType === "darwin")
         return "@TargetDir@/maintenance-update/MaintenanceTool.app";
-    if (systemInfo.kernelType === "winnt" && windowsStaging() !== "")
-        return handoffFile("MaintenanceTool.verified.exe");
+    if (systemInfo.kernelType === "winnt")
+        return "@TargetDir@/" + registeredName;
     return "";
 }
 
-// Windows: `name` in this run's folder.
-function handoffFile(name) {
-    return windowsStaging() + "\\" + handoffFolder() + "\\" + name;
-}
-
-// Windows: the handoff of the staged tool to the Framework follows edi ADR-0109 decision 9, step by step.
-
-// Windows: the signed tool's SHA-256, written in by package.py.
+// Windows (decision 9): the signed tool's SHA-256, written in by package.py.
 var STAGED_TOOL_SHA256 = "";
 
-// Windows: this run's folder in the temporary folder (step 1), so a tool an earlier run left there can never stand in
-// for this update's.
-var handoffName = "";
+// Windows: the checked copy the Framework is to read. Step 5b moves it to a fresh name rather than reuse a rejected one.
+var registeredName = "MaintenanceTool.verified.exe";
 
-function handoffFolder() {
-    if (handoffName === "")
-        handoffName = "EasyDiffraction-MaintenanceTool-" + String(Date.now()) + "-"
-            + String(Math.floor(Math.random() * 1e9));
-    return handoffName;
+// Windows: every file of the handoff, by name in the installation folder, and the record the app reads.
+var HANDOFF_FILES = ["MaintenanceTool.update.exe", "MaintenanceTool.verified.part", "MaintenanceTool.verified*.exe",
+                     "MaintenanceTool.exe.repair", "MaintenanceTool.exe.new", "MaintenanceTool.exe.tmp.*"];
+var RECORD = "MaintenanceTool.expected";
+
+// Windows: cmd.exe with `words` after /c, run in the installation folder so it names only the files there, never a
+// path; true when it exits 0. Run with the rights the run holds.
+function inInstallation(words) {
+    return installer.performOperation("Execute", ["cmd.exe", "/c"].concat(words,
+                                                  ["workingdirectory=" + installer.value("TargetDir")]));
 }
 
-// Windows: the user's temporary folder, where the staged tool is unpacked (edi ADR-0109).
-function windowsStaging() {
-    var temp = installer.environmentVariable("TEMP");
-    if (temp === "" && installer.environmentVariable("LOCALAPPDATA") !== "")
-        temp = installer.environmentVariable("LOCALAPPDATA") + "\\Temp";
-    return temp;
+// Windows: the retire command, which removes the handoff's files by name (and, `withRecord`, the record); with
+// `strict` it fails when a file this run reads or writes is still there: the first four. A `.new` or `.tmp.*` file
+// left is never read, and a tool moved aside may still be closing. Each `if` is in parentheses: without them cmd.exe
+// makes the rest of the line the `if`'s command.
+function retireWords(withRecord, strict) {
+    var files = HANDOFF_FILES.concat(withRecord ? [RECORD] : []);
+    var words = ["del", "/f", "/q"].concat(files, ["2>nul"]);
+    if (strict) {
+        for (var i = 0; i < 4; ++i)
+            words = words.concat(["&", "(if", "exist", HANDOFF_FILES[i], "exit", "1)"]);
+    }
+    return words.concat(["&", "exit", "0"]);
 }
 
-// Windows: the Framework writes the installed tool from the staged one only as it quits, after every script, and then
-// deletes it but goes on if it cannot (IFW 4.11). Unpacked into this run's folder in the temporary folder, the staged
-// tool is never in the installation folder, so no operation has to move or remove it there.
-Component.prototype.createOperationsForArchive = function (archive) {
-    if (systemInfo.kernelType !== "winnt")
-        return undefined;
-    if (windowsStaging() === "")
-        throw new Error("The update found no temporary folder for the Maintenance Tool.");
-    component.addOperation("Extract", archive, windowsStaging() + "\\" + handoffFolder());
-    return true;
-};
+// Windows: certutil's SHA-256 of `file` in the installation folder is the signed tool's.
+function signedDigest(file) {
+    return ["(certutil", "-hashfile", file, "SHA256", "|", "findstr", "/i", "/x", STAGED_TOOL_SHA256, ">nul)"];
+}
+
+// Windows, step 4: the unpacked tool is the signed tool; a copy of it is too; only then does the copy get `verified`,
+// the name the Framework reads. Any failure leaves no file of that name, so a rejected file is never read, even one
+// that cannot be deleted.
+function checkWords(verified) {
+    return signedDigest("MaintenanceTool.update.exe").concat(
+        ["&&", "copy", "/y", "/b", "MaintenanceTool.update.exe", "MaintenanceTool.verified.part", ">nul", "&&"],
+        signedDigest("MaintenanceTool.verified.part"),
+        ["&&", "ren", "MaintenanceTool.verified.part", verified, "||", "(del", "/f", "/q",
+         "MaintenanceTool.verified.part", "2>nul", "&", "exit", "1)"]);
+}
 
 // The folder the swap puts in place, and the file inside it that shows it is usable (edi ADR-0109).
 function swapped() {
@@ -105,15 +111,12 @@ function withUpdateRights(run) {
 // stops here, before anything has changed.
 Component.prototype.beginInstallation = function () {
     updateRights = installer.hasAdminRights();
-    // Windows, step 2: the empty folders earlier runs left, once their names say they are a day older than this run's.
-    // An empty folder holds nothing any run needs, and a run's folder is empty only for the moment before its unpack; a
-    // folder still holding a file stays, as its run may still be open. The names hold the time in milliseconds, all
-    // with the same number of digits, so cmd.exe's comparison of the names orders them by time.
-    if (systemInfo.kernelType === "winnt" && windowsStaging() !== "") {
-        var dayOld = "EasyDiffraction-MaintenanceTool-" + String(Date.now() - 24 * 60 * 60 * 1000);
-        inTemporaryFolder(["for", "/d", "%d", "in", "(EasyDiffraction-MaintenanceTool-*)", "do", "@if", "%d", "LSS",
-                           dayOld, "rmdir", "%d", "2>nul", "&", "exit", "0"]);
-    }
+    // Windows, step 1: what an earlier run left of the handoff goes, with the rights this run holds, or the run stops
+    // before anything changes. The record stays: it describes the tool installed now.
+    var target = installer.value("TargetDir");
+    if (systemInfo.kernelType === "winnt" && target !== "" && installer.fileExists(target)
+            && !inInstallation(retireWords(false, true)))
+        throw new Error("The update could not remove what an earlier update left of the Maintenance Tool.");
     var swap = swapped();
     if (swap === null || !installer.isUpdater() || installer.value("TargetDir") === "")
         return;
@@ -147,113 +150,116 @@ Component.prototype.createOperations = function () {
                                swap.item, swap.probe);
         return;
     }
-    if (systemInfo.kernelType === "winnt" && windowsStaging() !== "") {
-        // Step 4: the Framework reads only the verified copy, which exists once the unpacked tool and the copy have
-        // both proved to be the signed tool, whole.
-        component.addOperation("Execute", stagedToolCheck("MaintenanceTool.verified.exe"));
+    if (systemInfo.kernelType === "winnt") {
+        // Step 4, whose undo is the retire command: it runs on a rollback, at the start of every later update and at
+        // removal, with the rights of that run.
+        var folder = "workingdirectory=@TargetDir@";
+        component.addOperation("Execute", ["cmd.exe", "/c"].concat(checkWords(registeredName), [folder, "UNDOEXECUTE",
+                               "cmd.exe", "/c"], retireWords(true, false), [folder]));
     }
     if (installer.isUpdater() && stagedTool() !== "")
         installer.setInstallerBaseBinary(stagedTool());
 };
 
-// Windows: certutil's SHA-256 of `file` in this run's folder is the signed tool's.
-function signedDigest(file) {
-    return ["(certutil", "-hashfile", file, "SHA256", "|", "findstr", "/i", "/x", STAGED_TOOL_SHA256, ">nul)"];
+// Windows: the SHA-256 certutil gives for `file` in the installation folder, or "". certutil is no shell: the path
+// reaches it as given.
+function digestOf(file) {
+    var path = (installer.value("TargetDir") + "/" + file).replace(/\//g, "\\");
+    var result = installer.execute("certutil.exe", ["-hashfile", path, "SHA256"]);
+    if (result.length !== 2 || result[1] !== 0)
+        return "";
+    var lines = String(result[0]).split(/\r?\n/);
+    return lines.length > 1 && /^[0-9a-fA-F]{64}$/.test(lines[1].trim()) ? lines[1].trim().toLowerCase() : "";
 }
 
-// Windows, step 4: the unpacked tool is the signed tool; a copy of it is too; only then does the copy get `verified`,
-// the name the Framework reads. Any failure leaves no file of that name, so a rejected file is never read, even one
-// that cannot be deleted. It runs in this run's folder and names only the files.
-function stagedToolCheck(verified) {
-    return ["cmd.exe", "/c"].concat(signedDigest("MaintenanceTool.update.exe"),
-        ["&&", "copy", "/y", "/b", "MaintenanceTool.update.exe", "MaintenanceTool.verified.part", ">nul", "&&"],
-        signedDigest("MaintenanceTool.verified.part"),
-        ["&&", "ren", "MaintenanceTool.verified.part", verified, "||", "(del", "/f", "/q",
-         "MaintenanceTool.verified.part", "2>nul", "&", "exit", "1)",
-         "workingdirectory=" + windowsStaging() + "\\" + handoffFolder()]);
-}
-
-// Windows: `verified` is there and still the signed tool.
-function verifiedTool(verified) {
-    return ["cmd.exe", "/c"].concat(signedDigest(verified),
-        ["workingdirectory=" + windowsStaging() + "\\" + handoffFolder()]);
-}
-
-// Windows: A, the unpacked tool, once the run no longer needs it.
-function removeUnpacked() {
-    installer.performOperation("Execute", ["cmd.exe", "/c", "del", "/f", "/q", "MaintenanceTool.update.exe", "2>nul",
-                                           "&", "exit", "0",
-                                           "workingdirectory=" + windowsStaging() + "\\" + handoffFolder()]);
-}
-
-// Windows: runs cmd.exe in the temporary folder with `words` after /c, so it names only this run's folder and never reads
-// a path; true when it exits 0.
-function inTemporaryFolder(words) {
-    return installer.performOperation("Execute", ["cmd.exe", "/c"].concat(words, ["workingdirectory=" + windowsStaging()]));
-}
-
-// Windows, step 6: the unpack leaves the tool the Framework is to write from out of what its undo removes (IFW 4.11
-// ExtractArchiveOperation), and a run can fail before any operation of this component was recorded. So after any run
-// that did not succeed this removes the run's folder, trying for ten seconds while something still holds the file.
-function removeHandoff() {
-    var name = handoffFolder();
-    inTemporaryFolder(["for", "/l", "%i", "in", "(1,1,10)", "do", "@(rmdir", "/s", "/q", name, "2>nul", "&", "if", "not",
-                       "exist", name, "exit", "0", "&", "ping", "-n", "2", "127.0.0.1", ">nul)", "&", "exit", "1"]);
-    if (installer.fileExists(windowsStaging() + "\\" + name))
-        console.log("The Maintenance Tool's update folder " + name + " could not be removed from the temporary folder");
+// Windows: the record the app reads to recover a final write or rename (step 5c, 5d): the signed tool's SHA-256, then
+// the one of the tool it replaces.
+function writeRecord(previous) {
+    inInstallation(["(echo", STAGED_TOOL_SHA256 + "&", "echo", (previous === "" ? "none" : previous) + ")", ">" + RECORD]);
 }
 
 // Windows, step 5b, after a successful update: the Framework writes the installed tool from the registered file only
-// as it quits. If the verified copy is missing or no longer the signed tool, it is never registered again: a new name
-// is, the tool is unpacked again from the component's archives, which the Framework keeps for the whole run, and step
-// 4 runs into that name. Without a file at the registered name the Framework keeps the installed signed tool, and the
-// user is told.
+// as it quits. If that file is missing or no longer the signed tool, a name no file has is registered first, so a
+// rejected copy is never read; the rejected copy goes, the archives are unpacked again, and only when that worked is
+// a fresh copy published under the new name. Without one the Framework keeps the installed signed tool, and the user is
+// told.
 function handOff() {
-    if (!installer.performOperation("Execute", verifiedTool("MaintenanceTool.verified.exe"))) {
-        var again = "MaintenanceTool.verified-2.exe";
-        installer.setInstallerBaseBinary(handoffFile(again));
-        var archives = component.archives;
-        for (var i = 0; i < archives.length; ++i) {
-            if (!/\.sha1$/.test(archives[i]))
-                installer.performOperation("Extract", [archives[i], windowsStaging() + "\\" + handoffFolder()]);
+    if (!inInstallation(signedDigest(registeredName))) {
+        var fresh = "";
+        for (var k = 2; k < 10 && fresh === ""; ++k) {
+            if (!installer.fileExists(installer.value("TargetDir") + "/MaintenanceTool.verified-" + k + ".exe"))
+                fresh = "MaintenanceTool.verified-" + k + ".exe";
         }
-        if (!installer.performOperation("Execute", stagedToolCheck(again)))
+        var rejected = registeredName;
+        registeredName = fresh !== "" ? fresh : "MaintenanceTool.verified-none.exe";
+        installer.setInstallerBaseBinary(stagedTool());
+        if (!inInstallation(gone(rejected)))
+            console.log("The rejected copy " + rejected + " stays until the next update's retire command");
+        var unpacked = fresh !== "";
+        var archives = component.archives;
+        for (var i = 0; i < archives.length && unpacked; ++i) {
+            if (!/\.sha1$/.test(archives[i]))
+                unpacked = installer.performOperation("Extract", [archives[i], installer.value("TargetDir")]);
+        }
+        if (!unpacked || !inInstallation(checkWords(registeredName))) {
             QMessageBox.warning("maintenanceToolNotUpdated", "Maintenance Tool",
                                 "The Maintenance Tool could not be updated. Run Update again to update it.",
                                 QMessageBox.Ok);
+            removeUnpacked();
+            return;
+        }
     }
+    writeRecord(digestOf("MaintenanceTool.exe"));
     removeUnpacked();
 }
 
 // Windows, step 5a', after a successful installation: the Framework has written the installed tool from the verified
 // copy byte for byte, unless that write failed and it built the tool from its own bytes, which are not the signed tool.
-// Then A, proved in step 4, is copied over it and checked again; if that fails too, the user is told.
+// Then A, proved in step 4, is copied to a repair copy, which is checked and only then moved over the tool; on any
+// failure the tool is left as it was and the user is told.
 function checkInstalledTool() {
-    var target = installer.value("TargetDir");
-    var check = ["cmd.exe", "/c"].concat(signedDigest("MaintenanceTool.exe"), ["workingdirectory=" + target]);
-    if (!installer.performOperation("Execute", check)) {
-        installer.performOperation("Copy", [handoffFile("MaintenanceTool.update.exe"),
-                                            target + "/MaintenanceTool.exe"]);
-        if (!installer.performOperation("Execute", check))
+    if (!inInstallation(signedDigest("MaintenanceTool.exe"))) {
+        var repaired = inInstallation(signedDigest("MaintenanceTool.update.exe").concat(
+            ["&&", "copy", "/y", "/b", "MaintenanceTool.update.exe", "MaintenanceTool.exe.repair", ">nul", "&&"],
+            signedDigest("MaintenanceTool.exe.repair"),
+            ["&&", "move", "/y", "MaintenanceTool.exe.repair", "MaintenanceTool.exe", ">nul", "||", "(del", "/f", "/q",
+             "MaintenanceTool.exe.repair", "2>nul", "&", "exit", "1)"]));
+        if (!repaired || !inInstallation(signedDigest("MaintenanceTool.exe")))
             QMessageBox.warning("maintenanceToolNotInstalled", "Maintenance Tool",
                                 "The Maintenance Tool was not installed as shipped. Install EasyDiffraction again.",
                                 QMessageBox.Ok);
     }
+    writeRecord("");
     removeUnpacked();
+}
+
+// Windows: deletes `file` and exits 0 only when it is gone.
+function gone(file) {
+    return ["del", "/f", "/q", file, "2>nul", "&", "(if", "exist", file, "(exit", "1)", "else", "(exit", "0))"];
+}
+
+// Windows: A once the run has ended; one that stays goes with the next update's retire command.
+function removeUnpacked() {
+    if (!inInstallation(gone("MaintenanceTool.update.exe")))
+        console.log("MaintenanceTool.update.exe stays until the next update's retire command");
 }
 
 // After a successful update nothing of the swap is left: no backup and no staging folder, whichever tool drove the
 // update (edi ADR-0109). After a rollback the undo has put the kept item back, and only this run's claim on the
-// staging folder goes. On Windows a run that did not succeed leaves no folder of its own in the temporary folder, and
-// a successful update hands the Framework this run's tool.
+// staging folder goes. On Windows this settles the handoff (decision 9).
 Component.prototype.removeLeftovers = function () {
-    if (systemInfo.kernelType === "winnt" && windowsStaging() !== "") {
-        if (installer.status !== QInstaller.Success)
-            removeHandoff();
-        else if (installer.isUpdater())
-            handOff();
-        else if (installer.isInstaller())
-            checkInstalledTool();
+    if (systemInfo.kernelType === "winnt") {
+        // With the rights the run held: the Framework dropped them before this signal (decision 9).
+        withUpdateRights(function () {
+            if (installer.value("TargetDir") === "" || !installer.fileExists(installer.value("TargetDir")))
+                return;
+            if (installer.status !== QInstaller.Success)
+                inInstallation(retireWords(false, false));  // step 6
+            else if (installer.isUpdater())
+                handOff();  // step 5b
+            else if (installer.isInstaller())
+                checkInstalledTool();  // step 5a'
+        });
         return;
     }
     var swap = swapped();

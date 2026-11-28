@@ -7,7 +7,6 @@ import contextlib
 import functools
 import json
 import os
-import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET  # noqa: S405 - binarycreator's and our own XML only
@@ -26,7 +25,7 @@ from package import (
     SYSTEM,
     VOICE_COMPONENT,
     VOICE_MODEL,
-    WINDOWS_STAGED_TOOL,
+    WINDOWS_HANDOFF_NAMES,
     add_maintenance_resource,
     build_maintenance_tool,
     clean_environment,
@@ -162,22 +161,15 @@ def failing_operation(evidence: Path, marker: Path) -> str:
     """
     if SYSTEM == 'windows':
         # Separate words: the tool quotes only the ones with spaces, and cmd.exe keeps a command
-        # line that starts unquoted as it is. cd accepts the target's forward slashes, and a path
-        # with spaces unquoted. It runs in this run's own folder in the temporary folder, where the
-        # component unpacked the staged tool (maintenancescript.qs), and writes the folder's name,
-        # which is ASCII, never its path, which cmd.exe would write in its code page: the name and
-        # the tool's hash tie the evidence to this update.
-        before = ['cmd.exe', '/c', 'echo', 'handoff']
-        after = [
-            '>', str(evidence), '&', 'certutil', '-hashfile', WINDOWS_STAGED_TOOL, 'SHA256',
-            '>>', str(evidence), '&', 'cd', '/d', '@TargetDir@', '&&', 'dir', '/b', '/s',
-            '>>', str(evidence), '&', 'exit', '1',
+        # line that starts unquoted as it is. It runs in the installation folder after step 4 of
+        # edi ADR-0109 decision 9 and hashes the checked copy the Framework is to read, then lists
+        # the folder.
+        command = [
+            'cmd.exe', '/c', 'certutil', '-hashfile', 'MaintenanceTool.verified.exe', 'SHA256',
+            '>', str(evidence), '&', 'dir', '/b', '/s', '>>', str(evidence), '&', 'exit', '1',
+            'workingdirectory=@TargetDir@',
         ]  # fmt: skip
-        parts = [json.dumps(part) for part in before]
-        parts.append('handoffFolder()')
-        parts += [json.dumps(part) for part in after]
-        parts.append('"workingdirectory=" + windowsStaging() + "\\\\" + handoffFolder()')
-        return FAILING_OPERATION % ', '.join(parts)
+        return FAILING_OPERATION % ', '.join(json.dumps(part) for part in command)
     command = ['/bin/sh', '-c', FAILURE_EVIDENCE, 'sh', '@TargetDir@', str(evidence)]
     command.append(marker.as_posix())
     return FAILING_OPERATION % ', '.join(json.dumps(part) for part in command)
@@ -202,14 +194,14 @@ def failing_app_resource(
 def failure_evidence(path: Path, target: Path) -> dict:
     """Read what the failing operation found: paths below `target`, the marker and the mark.
 
-    POSIX writes tagged lines; Windows writes the folder it ran in (tagged handoff), the staged
-    tool's hash and the full paths dir /s lists, made relative here.
+    POSIX writes tagged lines; Windows writes the checked copy's hash and the full paths dir /s
+    lists, made relative here.
     """
-    found = {'paths': set(), 'marker': None, 'token': None, 'handoff': None}
+    found = {'paths': set(), 'marker': None, 'token': None}
     prefix = str(target).replace('\\', '/').casefold() + '/'
     for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
         tag, _, value = line.partition(' ')
-        if tag in {'marker', 'token', 'handoff'}:
+        if tag in {'marker', 'token'}:
             found[tag] = value.strip()
         elif tag in {'name', 'exists'}:
             found['paths'].add(value)
@@ -558,9 +550,6 @@ def failed_update(target: Path, maintenance: Path, output: Path, options: dict) 
         raise RuntimeError('The update failed before its failing operation ran')
     found = failure_evidence(evidence, target)
     print(f'protocol check: the failing operation found {sorted(found["paths"])}', flush=True)
-    # Where the tool unpacks on Windows, as the component's script finds it in this environment.
-    temp = options['env'].get('TEMP') or str(Path(options['env'].get('LOCALAPPDATA', '')) / 'Temp')
-    found['temporary'] = Path(temp)
     return found
 
 
@@ -576,8 +565,8 @@ def rolled_back(target: Path, found: dict, output: Path) -> None:
         if not found_path(found, 'MaintenanceTool.app.old-token') or found['token'] is None:
             raise RuntimeError('The update failed before the macOS swap kept the installed tool')
     elif SYSTEM == 'windows':
-        # The tool component, which fails, comes after the app it depends on, and unpacked this
-        # update's tool into its own folder: certutil printed its hash there.
+        # The tool component, which fails, comes after the app it depends on, and published this
+        # update's checked copy: certutil printed its hash.
         failing = json.loads((output / 'failing-26.18/installer.json').read_text())
         hashes = {path.replace(' ', '').casefold() for path in found['paths']}
         if failing['maintenance_tool_sha256'].casefold() not in hashes:
@@ -596,24 +585,17 @@ def rolled_back(target: Path, found: dict, output: Path) -> None:
 
 
 def windows_staging_rolled_back(target: Path, found: dict) -> None:
-    """Require the rollback to remove this run's folder with the tool it unpacked, and none here.
+    """Require the rollback to leave none of the handoff's files in the installation.
 
-    The Framework's undo of the unpack leaves the tool it is to write from (IFW 4.11), so the tool
-    component's script removes the folder once the run has ended without success. The evidence
-    names the folder; its path is the tool's temporary folder joined here, never one read back
-    from cmd.exe.
+    The unpack's undo removes the unpacked tool and step 4's undo, the retire command, removes the
+    rest (edi ADR-0109 decision 9).
     """
-    name = found['handoff'] or ''
-    if not re.fullmatch(r'EasyDiffraction-MaintenanceTool-[0-9]+-[0-9]+', name):
-        raise RuntimeError(
-            f"The failing operation did not run in the update's own folder: {name!r}"
-        )
-    handoff = found['temporary'] / name
-    print(f'protocol check: after the rollback the update unpacked into {handoff}', flush=True)
-    if handoff.exists():
-        raise RuntimeError(f'The failed update left its folder {handoff} and what it holds')
-    if (target / WINDOWS_STAGED_TOOL).exists():
-        raise RuntimeError(f'The failed update left {WINDOWS_STAGED_TOOL} in the installation')
+    del found
+    left = sorted(path.name for path in target.iterdir() if path.name in WINDOWS_HANDOFF_NAMES)
+    left += sorted(path.name for path in target.glob('MaintenanceTool.verified*.exe'))
+    print(f'protocol check: after the rollback the handoff left {left or "nothing"}', flush=True)
+    if left:
+        raise RuntimeError(f'The failed update left {left} in the installation')
 
 
 def held(folder: Path) -> str:
