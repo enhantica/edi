@@ -130,8 +130,8 @@ assistant runtime, and shows its choices as rows on the folder page instead of a
    8:1 was heard only up to 9.0 s of its 11.3 s, so the silence stop would cut its last words. The level meter still
    shows the loudness of each frame. The button is always shown (the owner,
    2026-11-27). Without the component, or on a processor without AVX2, a press opens the same note as the assistant's
-   button without the assistant (ADR-0071): what is missing and, in an installation Maintenance Tool manages, a link to
-   Updates in Preferences to add voice input.
+   button without the assistant (ADR-0071): what is missing and, while only the offline installer carries the
+   component (§3), that it comes with the offline installer, with no link to Updates.
 
 ## Speed
 

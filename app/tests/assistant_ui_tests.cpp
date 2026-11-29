@@ -41,7 +41,6 @@
 #include "project_view_model.hpp"
 #include "run_log.hpp"
 #include "online_search.hpp"
-#include "desktop_updates.hpp"
 #include "speech_recogniser.hpp"
 #include "voice_input.hpp"
 #include "parameter_item.hpp"
@@ -1715,12 +1714,12 @@ private slots:
             auto* updates = root->findChild<QObject*>("assistant.voiceMissing.updates");
             QVERIFY(message);
             QVERIFY(updates);
-            QCOMPARE(message->property("text").toString(), QString("The voice input component is not installed."));
-            QCOMPARE(updates->property("text").toString(), QString("Open Updates in Preferences to add voice input"));
-            QCOMPARE(updates->property("fontIcon").toString(), QString("cog"));
-            auto* updatesService = engine.singletonInstance<edi_app::DesktopUpdates*>("edi.app", "DesktopUpdates");
-            QVERIFY(updatesService);
-            QCOMPARE(updates->property("visible").toBool(), updatesService->managed());
+            // Maintenance Tool cannot add voice input yet, so the note names the offline installer and has no link
+            // to Updates (ADR-0107).
+            QCOMPARE(message->property("text").toString(),
+                     QString("The voice input component is not installed. For now it comes only with the offline "
+                             "installer: tick Voice input when you install EasyDiffraction with it."));
+            QVERIFY(!updates->property("visible").toBool());
             QCOMPARE(voice->state(), edi_app::VoiceInput::State::Idle);
             QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
             QTRY_VERIFY(!dialog->property("visible").toBool());
