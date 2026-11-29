@@ -72,13 +72,27 @@ QString status_text(edi::FitStatus status) {
     return FitViewModel::tr("Failed");
 }
 
-// A Le Bail fit that ended at the lowest state it passed says so (crysta's `best_state` stop), whatever its status.
-QString outcome_key(edi::FitStatus status, std::string_view stopping_rule) {
-    return stopping_rule == "best_state" ? QStringLiteral("bestState") : outcome_key(status);
+// How a fit ended as the app shows it: its status, unless a Le Bail fit ended at the lowest state it passed
+// (crysta's `best_state` stop), which says so whatever its status.
+struct ShownStatus {
+    edi::FitStatus status;
+    bool best_state;
+};
+
+ShownStatus shown_status(edi::FitStatus status, std::string_view stopping_rule) {
+    return {status, stopping_rule == "best_state"};
 }
 
-QString status_text(edi::FitStatus status, std::string_view stopping_rule) {
-    return stopping_rule == "best_state" ? FitViewModel::tr("Best state kept") : status_text(status);
+ShownStatus shown_status(const edi::FitResultRecord& result) {
+    return shown_status(status_of(result), result.stopping_rule);
+}
+
+QString outcome_key(ShownStatus shown) {
+    return shown.best_state ? QStringLiteral("bestState") : outcome_key(shown.status);
+}
+
+QString status_text(ShownStatus shown) {
+    return shown.best_state ? FitViewModel::tr("Best state kept") : status_text(shown.status);
 }
 
 // A fit's time as the status bar shows it: two significant digits, never fewer than the whole seconds (0.41s, 3.2s,
@@ -90,7 +104,7 @@ QString seconds(double value) { return QString::fromStdString(edi::duration_text
 }  // namespace
 
 QString recorded_outcome(const edi::FitResultRecord& result) {
-    return result.held() ? outcome_key(status_of(result), result.stopping_rule) : QString();
+    return result.held() ? outcome_key(shown_status(result)) : QString();
 }
 
 // ---- FitResultListModel --------------------------------------------------------------------------
@@ -114,9 +128,8 @@ void FitResultListModel::setRecord(const edi::Project& project) {
         rows.append(
             {reinterpret_cast<const void*>(static_cast<std::uintptr_t>(++key)), {icon, metric, value, outcome}});
     };
-    const edi::FitStatus status = status_of(result);
-    row(QString(), tr("Overall status"), status_text(status, result.stopping_rule),
-        outcome_key(status, result.stopping_rule));
+    const ShownStatus status = shown_status(result);
+    row(QString(), tr("Overall status"), status_text(status), outcome_key(status));
     row(QStringLiteral("stopwatch"), tr("Fitting time"), seconds(result.fitting_time));
     row(QStringLiteral("redo"), tr("Iterations"), QString::number(result.iterations));
     // The extracted intensities, apart from the parameters: Pawley's fitted, Le Bail's shared out from the data (edi
@@ -497,7 +510,7 @@ void FitViewModel::showRecord() {
     }
     // A reopened project knows its last fit's χ², not the one before it.
     setProgress(QString::number(result.iterations), chi(result.reduced_chi_square),
-                status_text(status_of(result), result.stopping_rule), recorded_outcome(result));
+                status_text(shown_status(result)), recorded_outcome(result));
     setElapsed(duration(result.fitting_time));
     results_->setRecord(project_);
 }
@@ -1445,7 +1458,8 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
         const edi::FitResultBase& result = *report.result;
         setProgress(QString::number(result.iterations),
                     QStringLiteral("%1 → %2").arg(chi(result.pre_fit.reduced_chi_square), chi(result.reduced_chi_square)),
-                    status_text(report.status, result.stopping_rule), outcome_key(report.status, result.stopping_rule));
+                    status_text(shown_status(report.status, result.stopping_rule)),
+                    outcome_key(shown_status(report.status, result.stopping_rule)));
         if (owner_.retired_) return;
         setElapsed(duration(project_.fit_result.fitting_time));
         if (owner_.retired_) return;
