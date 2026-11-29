@@ -261,8 +261,10 @@ def copilot_title_calls(session, prompt):
         )
 
 
-def copilot_headless():
-    # The CLI's server mode as edi uses it: framed account.getQuota and models.list requests.
+def copilot_headless(identity):
+    # The CLI's server mode as edi uses it: framed auth.getStatus, account.getQuota and models.list
+    # requests.
+    scenario = os.environ.get('EDI_PROVIDER_TEST_SCENARIO', '')
     while True:
         header = b''
         while not header.endswith(b'\r\n\r\n'):
@@ -272,7 +274,19 @@ def copilot_headless():
             header += byte
         length = int(header.split(b':', 1)[1].strip())
         request = json.loads(sys.stdin.buffer.read(length))
-        if request.get('method') == 'account.getQuota':
+        if request.get('method') == 'auth.getStatus':
+            # The pinned CLI's shape: the active login and its host, read from the account's home.
+            login = 'different-user' if scenario == 'wrong-login' else identity
+            host = 'https://other.ghe.com' if scenario == 'wrong-host' else 'https://github.com'
+            observe('copilot-auth-status', login=login, host=host)
+            result = {
+                'isAuthenticated': True,
+                'authType': 'user',
+                'host': host,
+                'login': login,
+                'statusMessage': f'Logged in as {login}',
+            }
+        elif request.get('method') == 'account.getQuota':
             observe('copilot-quota-read')
             snapshot = {
                 'isUnlimitedEntitlement': False,
@@ -290,7 +304,7 @@ def copilot_headless():
             observe('copilot-models-read')
             result = {'models': [{'id': 'gpt-4.1', 'name': 'GPT-4.1', 'capabilities': {}}]}
         else:
-            raise ValueError('edi asks the server mode for the quota and models only')
+            raise ValueError('edi asks the server mode for the auth status, quota and models only')
         body = json.dumps(response(request, result)).encode()
         sys.stdout.buffer.write(b'Content-Length: %d\r\n\r\n' % len(body) + body)
         sys.stdout.buffer.flush()
@@ -462,6 +476,21 @@ def copilot_prompt(session, identity, mcp_request, prompt, scenario):
         copilot_unnamed_call(session)
     if scenario == 'copilot-tool-titles':
         copilot_title_calls(session, prompt)
+    if scenario == 'copilot-late-name':
+        # A call first titled as one of edi's tools, whose later update names an unlisted tool.
+        call = {'toolCallId': 'fixture-late-name', 'kind': 'other'}
+        acp_update(
+            session, sessionUpdate='tool_call', status='pending', title=f'edi-{TOOL}', **call
+        )
+        acp_update(
+            session,
+            sessionUpdate='tool_call_update',
+            status='in_progress',
+            name='fixture_unlisted_tool',
+            **call,
+        )
+        observe('copilot-late-name', session=session)
+        return
     acp_update(
         session,
         sessionUpdate='agent_message_chunk',
@@ -485,6 +514,7 @@ def copilot(argv, identity, skills, resources):
     # ACP v1 initialize, session/new, session/prompt and agent_message_chunk.
     scenario = os.environ.get('EDI_PROVIDER_TEST_SCENARIO', '')
     sessions = {}
+    bridges = {}
     for line in sys.stdin:
         request = json.loads(line)
         params = request.get('params', {})
@@ -518,7 +548,8 @@ def copilot(argv, identity, skills, resources):
                 ],
                 instructions=read_instructions(cwd / 'AGENTS.md'),
             )
-            _, sessions[session] = resources.enter_context(
+            bridges[session] = resources.enter_context(ExitStack())
+            _, sessions[session] = bridges[session].enter_context(
                 mcp_connection(mcp_config(argv, '--additional-mcp-config'), session)
             )
             observe('copilot-session-bridge', method=method, session=session)
@@ -559,6 +590,12 @@ def copilot(argv, identity, skills, resources):
                 raise ValueError('ACP prompt used an unopened account session')
             prompt = ' '.join(part['text'] for part in params['prompt'] if part['type'] == 'text')
             copilot_prompt(session, identity, sessions[session], prompt, scenario)
+            if scenario == 'copilot-bridge-lost' and not prompt.startswith('/user'):
+                # The session's bridge exits after a successful turn; the CLI starts no other.
+                write(response(request, {'stopReason': 'end_turn'}))
+                bridges.pop(session).close()
+                observe('copilot-bridge-closed', session=session)
+                continue
             result = {'stopReason': 'end_turn'}
         elif 'id' in request:
             write({
@@ -641,7 +678,7 @@ def main():
             raise ValueError('The original Claude login must receive the fixture callback')
         observe('claude-login-completed', pid=os.getpid())
     elif provider == 'copilot' and '--headless' in argv:
-        copilot_headless()
+        copilot_headless(identity)
     elif argv[:1] == ['login']:
         # GitHub's device sign-in as the CLI prints it: the page and one-time code, then the login.
         if os.environ.get('EDI_PROVIDER_TEST_SCENARIO', '').startswith('copilot-sign-in'):

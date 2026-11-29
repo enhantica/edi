@@ -139,6 +139,9 @@ private:
     void onSignedOut();
     void onModelsListed(const QJsonArray& models);
     void onThreadOpened(const QString& thread);
+    void onSettingsApplied(const QString& thread, const QString& model, const QString& effort, const QString& error);
+    // Asks the runtime for the thread's model and effort; GitHub Copilot's answer settles them (onSettingsApplied).
+    void applySettings();
     void onTurnStarted(const QString& thread, const QString& turn);
     void onTextDelta(const QString& thread, const QString& turn, const QString& item, const QString& delta);
     void onItemCompleted(const QString& thread, const QString& turn, const QJsonObject& item);
@@ -198,6 +201,11 @@ private:
     QString opened_thread_;     // opened by the session, answered once edi's tools are listed
     bool tools_listed_ = false;  // the current runtime process listed edi's tools
     QString model_, effort_;
+    // A change GitHub Copilot has not answered yet: the update requests waiting for it, and the turn's messages held
+    // until it is applied, so no message reaches the runtime ahead of its model and effort.
+    int settings_outstanding_ = 0;
+    QStringList settings_rpcs_;
+    QList<std::pair<QString, QString>> held_messages_;  // {client message id, text}
 
     QString turn_, session_turn_;  // edi's turn id, and the runtime's turn currently serving it
     bool interrupting_ = false, held_ = false;

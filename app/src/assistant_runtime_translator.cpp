@@ -108,6 +108,22 @@ AssistantRuntimeTranslator::AssistantRuntimeTranslator(AssistantProviderId provi
     connect(runtime, &AssistantRuntimeSession::signedOut, this, &AssistantRuntimeTranslator::onSignedOut);
     connect(runtime, &AssistantRuntimeSession::removedOnly, this, &AssistantRuntimeTranslator::onSignedOut);
     connect(runtime, &AssistantRuntimeSession::modelsListed, this, &AssistantRuntimeTranslator::onModelsListed);
+    connect(runtime, &AssistantRuntimeSession::settingsApplied, this, &AssistantRuntimeTranslator::onSettingsApplied);
+    connect(runtime, &AssistantRuntimeSession::policyObserved, this, [this](const QString& managed, bool hooksRan) {
+        // A policy a later process found joins the account's identity, and the view model reads the account again,
+        // so its acknowledgement note covers this process too (ADR-0108 §4).
+        if (!live_ || failed_ || account_ != Account::Ready) return;
+        bool changed = false;
+        if (!managed.isEmpty() && string_field(identity_, "managedSettings") != managed) {
+            identity_["managedSettings"] = managed;
+            changed = true;
+        }
+        if (hooksRan && !identity_.value(QLatin1StringView("hooksRan")).toBool()) {
+            identity_["hooksRan"] = true;
+            changed = true;
+        }
+        if (changed) notify(QStringLiteral("account/updated"), {{"authMode", accountKind()}});
+    });
     connect(runtime, &AssistantRuntimeSession::threadOpened, this, &AssistantRuntimeTranslator::onThreadOpened);
     connect(runtime, &AssistantRuntimeSession::turnStarted, this, &AssistantRuntimeTranslator::onTurnStarted);
     connect(runtime, &AssistantRuntimeSession::textDelta, this, &AssistantRuntimeTranslator::onTextDelta);
@@ -356,8 +372,21 @@ void AssistantRuntimeTranslator::onToolsListed() {
 }
 
 void AssistantRuntimeTranslator::onToolsDisconnected() {
+    if (!live_ || failed_) return;
+    // Copilot starts one bridge per session and never reconnects it, so a conversation that lost its bridge (or one
+    // being opened) would go on without edi's tools: it ends here, and Try again opens it with a new bridge.
+    if (provider_ == AssistantProviderId::Copilot && (!thread_.isEmpty() || !thread_rpc_.isEmpty())) {
+        const auto message = tr("edi's tools disconnected from the GitHub Copilot conversation.");
+        if (!turn_.isEmpty()) finishTurn(QStringLiteral("failed"), {{"message", message}});
+        try {
+            session_->retire();
+        } catch (...) {
+        }
+        post([this, message] { fail(message); });
+        return;
+    }
     // The runtime process behind the bridge ended; the next one (a new thread, a restart) must be able to connect.
-    if (live_ && !failed_) bindTools();
+    bindTools();
 }
 
 // ---- Requests ----
@@ -450,6 +479,12 @@ void AssistantRuntimeTranslator::handle(const QString& id, const QString& method
         }
         model_ = model;
         effort_ = string_field(params, "effort");
+        if (provider_ == AssistantProviderId::Copilot) {
+            // Confirmed only once Copilot has applied it (onSettingsApplied).
+            settings_rpcs_.append(id);
+            applySettings();
+            return;
+        }
         session_->selectModel(thread_, model_, effort_);
         respond(id, method, {});
         notify(QStringLiteral("thread/settings/updated"), {{"threadId", thread_}, {"threadSettings", readback(QStringLiteral("effort"))}});
@@ -735,6 +770,9 @@ void AssistantRuntimeTranslator::openThread(const QString& id, const QString& me
     effort_ = params.value(QLatin1StringView("config")).toObject().value(QLatin1StringView("model_reasoning_effort")).toString();
     thread_.clear();
     opened_thread_.clear();
+    settings_outstanding_ = 0;
+    settings_rpcs_.clear();
+    held_messages_.clear();
     thread_rpc_ = id;
     thread_method_ = method;
     thread_target_ = target;
@@ -1118,7 +1156,7 @@ void AssistantRuntimeTranslator::startTurn(const QString& id, const QJsonObject&
     if (!model.isEmpty() && (model != model_ || effort != effort_)) {
         model_ = model;
         effort_ = effort;
-        session_->selectModel(thread_, model_, effort_);
+        applySettings();
     }
     // Acknowledged at admission, as the app-server does, with edi's own turn id; the runtime's turn id is matched
     // to it when the session announces the turn.
@@ -1134,7 +1172,39 @@ void AssistantRuntimeTranslator::startTurn(const QString& id, const QJsonObject&
     respond(id, method, {{"turn", QJsonObject{{"id", turn_}, {"status", "inProgress"}, {"items", QJsonArray{}}, {"error", QJsonValue::Null}}}});
     notify(QStringLiteral("turn/started"),
            {{"threadId", thread_}, {"turn", QJsonObject{{"id", turn_}, {"status", "inProgress"}, {"items", QJsonArray{}}}}});
-    session_->sendMessage(thread_, string_field(params, "clientUserMessageId"), text);
+    if (settings_outstanding_ > 0) held_messages_.append({string_field(params, "clientUserMessageId"), text});
+    else session_->sendMessage(thread_, string_field(params, "clientUserMessageId"), text);
+}
+
+void AssistantRuntimeTranslator::applySettings() {
+    if (provider_ == AssistantProviderId::Copilot) ++settings_outstanding_;
+    session_->selectModel(thread_, model_, effort_);
+}
+
+void AssistantRuntimeTranslator::onSettingsApplied(const QString& thread, const QString& model, const QString& effort,
+                                                   const QString& error) {
+    Q_UNUSED(model);
+    Q_UNUSED(effort);  // the session has compared them with what was asked
+    if (!live_ || failed_ || settings_outstanding_ <= 0 || thread.isEmpty() || thread != thread_) return;
+    // Only the answer to the newest change settles the thread.
+    if (--settings_outstanding_ > 0 && error.isEmpty()) return;
+    settings_outstanding_ = 0;
+    const auto method = QStringLiteral("thread/settings/update");
+    const auto rpcs = std::exchange(settings_rpcs_, {});
+    if (!error.isEmpty()) {
+        held_messages_.clear();
+        for (const auto& rpc : rpcs) refuse(rpc, method, kRefused, error);
+        if (!turn_.isEmpty()) finishTurn(QStringLiteral("failed"), {{"message", error}});
+        return;
+    }
+    for (const auto& rpc : rpcs) respond(rpc, method, {});
+    if (!rpcs.isEmpty())
+        notify(QStringLiteral("thread/settings/updated"), {{"threadId", thread_}, {"threadSettings", readback(QStringLiteral("effort"))}});
+    if (turn_.isEmpty() || interrupting_) {
+        held_messages_.clear();
+        return;
+    }
+    for (const auto& [client, text] : std::exchange(held_messages_, {})) session_->sendMessage(thread_, client, text);
 }
 
 void AssistantRuntimeTranslator::steerTurn(const QString& id, const QJsonObject& params) {
@@ -1164,7 +1234,8 @@ void AssistantRuntimeTranslator::steerTurn(const QString& id, const QJsonObject&
     const auto turn = turn_;
     ++follow_ups_;
     respond(id, method, {{"turnId", turn}});
-    session_->sendMessage(thread_, string_field(params, "clientUserMessageId"), text);
+    if (settings_outstanding_ > 0) held_messages_.append({string_field(params, "clientUserMessageId"), text});
+    else session_->sendMessage(thread_, string_field(params, "clientUserMessageId"), text);
 }
 
 void AssistantRuntimeTranslator::interruptTurn(const QString& id, const QJsonObject& params) {
@@ -1279,6 +1350,7 @@ void AssistantRuntimeTranslator::onTurnFinished(const QString& thread, const QSt
 
 void AssistantRuntimeTranslator::finishTurn(QString status, QJsonObject error) {
     if (turn_.isEmpty()) return;
+    held_messages_.clear();
     hold_.stop();
     held_ = false;
     // Every item the turn declared is final before its end (the view model checks this for a completed turn).

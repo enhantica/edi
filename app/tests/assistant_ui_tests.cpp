@@ -583,7 +583,8 @@ private slots:
                 if (rows->text(row, "kind") == "assistant" && rows->text(row, "text").contains("visible")) return true;
             return false;
         };
-        if (scenario == "foreign-tool") {
+        // copilot-late-name: the unlisted tool is named only in a later update of a call titled as one of edi's.
+        if (scenario == "foreign-tool" || scenario == "copilot-late-name") {
             QTRY_VERIFY2_WITH_TIMEOUT(
                 std::any_of(errors.cbegin(), errors.cend(), [](const QString& failure) {
                     return failure.contains("fixture_unlisted_tool") && failure.contains("turn was stopped");
@@ -605,6 +606,13 @@ private slots:
             QVERIFY2(assistant->connected(), "The account must stay connected through its first turn");
         }
         QTRY_VERIFY2_WITH_TIMEOUT(appearsInTranscript(), qPrintable(assistant->lastError()), 3000);
+        if (scenario == "copilot-bridge-lost") {
+            // The session's bridge exits after the turn and Copilot starts no other: the conversation must end rather
+            // than take the next message without edi's tools.
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().contains("edi's tools disconnected") && !assistant->connected(),
+                                      qPrintable(assistant->lastError()), 3000);
+            return;
+        }
         QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 3000);
         QVERIFY2(!connectionDropped && assistant->connected(),
                  "The account must stay connected through the tool reply");

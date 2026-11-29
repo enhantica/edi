@@ -357,11 +357,16 @@ bool CopilotSession::start(const AssistantRuntimeLaunch& launch) {
 }
 
 void CopilotSession::stopQuota() {
-    if (!quota_) return;
-    quota_->disconnect(this);
-    quota_->kill();
-    quota_->waitForFinished(1000);
-    quota_->deleteLater();
+    auto helpers = auth_readers_;
+    auth_readers_.clear();
+    helpers.append(quota_);
+    for (const auto& helper : helpers) {
+        if (!helper) continue;
+        helper->disconnect(this);
+        helper->kill();
+        helper->waitForFinished(1000);
+        helper->deleteLater();
+    }
 }
 
 void CopilotSession::retire() {
@@ -563,8 +568,9 @@ void CopilotSession::runCommand(const QString& session, const QString& command,
 void CopilotSession::checkIdentity(const QString& session, const std::function<void(const QString&)>& pass,
                                    std::function<void(const QString&, bool)> refused) {
     // The login lives in the system keychain and the home does not choose it, so an account's login comes from edi's
-    // own sign-in in its home, and the CLI's account command, when ACP offers it, selects that login and reads it back
-    // in the session that takes the input.
+    // own sign-in in its home. The CLI's account command, when ACP offers it, selects that login in the session that
+    // takes the input; the CLI's own auth status, read in the same home and environment, must then name that login and
+    // the account's host together (ADR-0108 §5). Anything less refuses.
     if (!refused) {
         refused = [this](const QString& reason, bool signedOut) {
             const auto generation = process_.generation();
@@ -581,18 +587,48 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
         refused(QStringLiteral("Sign in to GitHub to use this account."), true);
         return;
     }
-    const bool canRead = commands_.contains(QStringLiteral("user"));
-    if (email.isEmpty() && !canRead) {
-        refused(QStringLiteral("GitHub Copilot did not say which account signed in."), false);
+    static const QRegularExpression loginShape(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"));
+    if (!email.isEmpty() && !loginShape.match(email).hasMatch()) {
+        refused(QStringLiteral("The saved GitHub login is not valid: %1").arg(email), false);
         return;
     }
-    if (!canRead) {
-        // Without `/user` over ACP the session cannot read its login back; the login edi's sign-in confirmed stands.
-        qWarning().noquote() << "copilot: /user is not offered over ACP; using the login the sign-in confirmed";
-        pass(email);
+    const auto generation = process_.generation();
+    // The CLI's auth status: the active login and the host it signs in to, both required and both the account's.
+    const auto prove = [this, pass, refused, expected, email, generation](const QString& shown) {
+        readAuthStatus([this, pass, refused, expected, email, shown, generation](const QJsonObject& status) {
+            if (process_.generation() != generation) return;
+            if (status.isEmpty()) {
+                refused(QStringLiteral("GitHub Copilot did not report which account is signed in."), false);
+                return;
+            }
+            if (!status.value(QStringLiteral("isAuthenticated")).toBool()) {
+                refused(QStringLiteral("This GitHub account is signed out."), true);
+                return;
+            }
+            const auto login = status.value(QStringLiteral("login")).toString().trimmed();
+            const auto rawHost = status.value(QStringLiteral("host")).toString().trimmed();
+            if (login.isEmpty() || rawHost.isEmpty()) {
+                refused(QStringLiteral("GitHub Copilot did not report which account is signed in."), false);
+                return;
+            }
+            const auto host = normalizedHost(rawHost);
+            if (host != expected) {
+                refused(QStringLiteral("GitHub Copilot is signed in to %1, not %2.").arg(host, expected), false);
+                return;
+            }
+            const auto wanted = email.isEmpty() ? shown : email;
+            if (!wanted.isEmpty() && wanted.compare(login, Qt::CaseInsensitive) != 0) {
+                refused(QStringLiteral("GitHub Copilot is signed in as %1, not %2.").arg(login, wanted), false);
+                return;
+            }
+            pass(login);
+        });
+    };
+    if (!commands_.contains(QStringLiteral("user"))) {
+        prove({});
         return;
     }
-    const auto compare = [pass, refused, expected, email](const QJsonObject& error, const QString& text) {
+    const auto compare = [refused, prove, expected, email](const QJsonObject& error, const QString& text) {
         if (!error.isEmpty()) {
             const bool signedOut = error.value(QStringLiteral("code")).toInt() == auth_required;
             const auto message = errorText(error);
@@ -609,10 +645,10 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
             refused(QStringLiteral("GitHub Copilot did not report which account is signed in."), false);
             return;
         }
-        const auto hosts = user.hosts.isEmpty() ? QStringList{QStringLiteral("github.com")} : user.hosts;
-        if (!hosts.contains(expected)) {
+        // A reply naming another host, or several, is not this account's; the host itself is proven by the auth status.
+        if (!user.hosts.isEmpty() && user.hosts != QStringList{expected}) {
             refused(QStringLiteral("GitHub Copilot is signed in to %1, not %2.")
-                        .arg(hosts.join(QStringLiteral(", ")), expected),
+                        .arg(user.hosts.join(QStringLiteral(", ")), expected),
                     false);
             return;
         }
@@ -620,17 +656,12 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
             refused(QStringLiteral("GitHub Copilot is signed in as %1, not %2.").arg(user.login, email), false);
             return;
         }
-        pass(user.login);
+        prove(user.login);
     };
     const auto show = [this, session, compare] { runCommand(session, QStringLiteral("/user show"), compare); };
     // The sign-in finished without naming its login: the readback names it.
     if (email.isEmpty()) {
         show();
-        return;
-    }
-    static const QRegularExpression loginShape(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"));
-    if (!loginShape.match(email).hasMatch()) {
-        refused(QStringLiteral("The saved GitHub login is not valid: %1").arg(email), false);
         return;
     }
     runCommand(session, QStringLiteral("/user switch ") + email,
@@ -645,6 +676,74 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
                    }
                    show();
                });
+}
+
+void CopilotSession::readAuthStatus(const std::function<void(const QJsonObject&)>& done) {
+    // The CLI's server mode answers `auth.getStatus` for the account's home and environment (the same ones the ACP
+    // process runs with): whether it is signed in, the login and the host. The reply carries no token.
+    const auto env = environment(launch_, nullptr);
+    if (launch_.executable.isEmpty() || !env) {
+        done({});
+        return;
+    }
+    auto* process = new QProcess(this);
+    auth_readers_.append(process);
+    try {
+        assistant_guard_prepare(*process, launch_.guard, launch_.executable,
+                                {QStringLiteral("--headless"), QStringLiteral("--stdio"), QStringLiteral("--no-auto-update"),
+                                 QStringLiteral("--disable-builtin-mcps")},
+                                launch_.account.home, &*env);
+    } catch (...) {
+        auth_readers_.removeAll(process);
+        process->deleteLater();
+        done({});
+        return;
+    }
+    auto* timer = new QTimer(process);
+    timer->setSingleShot(true);
+    // Answered once: the reply, an exit or the deadline, whichever comes first.
+    const auto finish = [this, process, timer, done](const QJsonObject& status) {
+        if (!auth_readers_.contains(process)) return;
+        auth_readers_.removeAll(process);
+        timer->stop();
+        process->disconnect(this);
+        connect(process, &QProcess::finished, process, &QObject::deleteLater);
+        if (process->state() == QProcess::NotRunning) process->deleteLater();
+        else process->kill();
+        done(status);
+    };
+    connect(process, &QProcess::started, process, [process] {
+        const auto body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", 1}, {"method", "auth.getStatus"},
+                                                    {"params", QJsonObject{}}}).toJson(QJsonDocument::Compact);
+        process->write("Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+    });
+    connect(process, &QProcess::readyReadStandardOutput, this, [process, finish] {
+        auto buffer = process->property("ediBuffer").toByteArray() + process->readAllStandardOutput();
+        while (true) {
+            const auto end = buffer.indexOf("\r\n\r\n");
+            if (end < 0) break;
+            qsizetype length = -1;
+            for (const auto& line : buffer.left(end).split('\n'))
+                if (line.trimmed().toLower().startsWith("content-length:")) length = line.mid(line.indexOf(':') + 1).trimmed().toLongLong();
+            if (length < 0 || buffer.size() < end + 4 + length) break;
+            const auto message = QJsonDocument::fromJson(buffer.mid(end + 4, length)).object();
+            buffer.remove(0, end + 4 + length);
+            if (message.value(QStringLiteral("id")).toInt() != 1) continue;
+            if (!message.value(QStringLiteral("error")).isUndefined())
+                qInfo().noquote() << "copilot: the auth status could not be read:"
+                                  << message.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString().left(200);
+            finish(message.value(QStringLiteral("result")).toObject());
+            return;
+        }
+        process->setProperty("ediBuffer", buffer);
+    });
+    connect(process, &QProcess::finished, this, [finish] { finish({}); });
+    connect(process, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) finish({});
+    });
+    connect(timer, &QTimer::timeout, this, [finish] { finish({}); });
+    timer->start(20000);
+    process->start();
 }
 
 void CopilotSession::finishStart(const QString& login) {
@@ -896,9 +995,38 @@ void CopilotSession::configure(const QString& session, const QString& model, con
     if (it == threads_.constEnd()) return;
     const auto modelOption = optionOf(it->configOptions, QStringLiteral("model"));
     const auto modelId = modelOption.value(QStringLiteral("id")).toString(QStringLiteral("model"));
+    // A change in an open conversation settles only on the CLI's own answer, which must show what was asked for;
+    // until then the translator holds the next message (settingsApplied).
+    const auto settle = [this, session, open](const QString& error) {
+        if (open) {
+            if (!error.isEmpty()) refuse({}, error);
+            return;
+        }
+        const auto found = threads_.constFind(session);
+        const auto options = found == threads_.constEnd() ? QJsonArray{} : found->configOptions;
+        emit settingsApplied(session,
+                             optionOf(options, QStringLiteral("model")).value(QStringLiteral("currentValue")).toString(),
+                             optionOf(options, QStringLiteral("thought_level")).value(QStringLiteral("currentValue")).toString(),
+                             error);
+    };
     // A new or reloaded session shows whose it is before its first prompt.
-    const auto done = [this, session, open, verify] {
-        if (!open || !threads_.contains(session)) return;
+    const auto done = [this, session, open, verify, model, effort, settle] {
+        if (!threads_.contains(session)) return;
+        const auto options = threads_.value(session).configOptions;
+        const auto shownModel = optionOf(options, QStringLiteral("model")).value(QStringLiteral("currentValue")).toString();
+        const auto shownEffort = optionOf(options, QStringLiteral("thought_level")).value(QStringLiteral("currentValue")).toString();
+        if (!model.isEmpty() && !shownModel.isEmpty() && shownModel != model) {
+            settle(QStringLiteral("GitHub Copilot kept the model %1, not %2.").arg(shownModel, model));
+            return;
+        }
+        if (!effort.isEmpty() && !shownEffort.isEmpty() && shownEffort != effort) {
+            settle(QStringLiteral("GitHub Copilot kept the reasoning effort %1, not %2.").arg(shownEffort, effort));
+            return;
+        }
+        if (!open) {
+            settle({});
+            return;
+        }
         if (!verify) {
             emit threadOpened(session);
             return;
@@ -908,24 +1036,34 @@ void CopilotSession::configure(const QString& session, const QString& model, con
         });
     };
     // Read once the model is set: the effort option belongs to the model, and Auto has none. No effort option means
-    // the model has no effort choice; the catalogue offers none either.
-    const auto setEffort = [this, session, effort, done] {
+    // the model has no effort choice; the catalogue offers none either. No effort asked for means the model's
+    // default, so an effort chosen earlier does not stay.
+    const auto setEffort = [this, session, effort, done, settle] {
         const auto found = threads_.constFind(session);
-        const auto effortId = found == threads_.constEnd()
-                                  ? QString()
-                                  : optionOf(found->configOptions, QStringLiteral("thought_level")).value(QStringLiteral("id")).toString();
-        if (effort.isEmpty() || effortId.isEmpty()) {
+        const auto option = found == threads_.constEnd() ? QJsonObject{} : optionOf(found->configOptions, QStringLiteral("thought_level"));
+        const auto effortId = option.value(QStringLiteral("id")).toString();
+        auto wanted = effort;
+        if (wanted.isEmpty() && !effortId.isEmpty()) {
+            const auto current = optionOf(found->configOptions, QStringLiteral("model")).value(QStringLiteral("currentValue")).toString();
+            const auto fallback = model_default_efforts_.value(current);
+            bool listed = false;
+            for (const auto& value : selectValues(option))
+                listed = listed || value.toObject().value(QStringLiteral("value")).toString() == fallback;
+            if (listed && option.value(QStringLiteral("currentValue")).toString() != fallback) wanted = fallback;
+        }
+        if (wanted.isEmpty() || effortId.isEmpty()) {
             done();
             return;
         }
         request(QStringLiteral("session/set_config_option"),
-                {{"sessionId", session}, {"configId", effortId}, {"value", effort}},
-                [this, session, done](const QJsonObject& result, const QJsonObject& error) {
+                {{"sessionId", session}, {"configId", effortId}, {"value", wanted}},
+                [this, session, done, settle](const QJsonObject& result, const QJsonObject& error) {
                     if (!error.isEmpty()) {
-                        refuse(error, QStringLiteral("GitHub Copilot refused the reasoning effort."));
+                        const auto reason = errorText(error);
+                        settle(reason.isEmpty() ? QStringLiteral("GitHub Copilot refused the reasoning effort.") : reason);
                         return;
                     }
-                    if (const auto t = threads_.find(session); t != threads_.end())
+                    if (const auto t = threads_.find(session); t != threads_.end() && result.contains(QStringLiteral("configOptions")))
                         t->configOptions = result.value(QStringLiteral("configOptions")).toArray();
                     done();
                 });
@@ -936,19 +1074,23 @@ void CopilotSession::configure(const QString& session, const QString& model, con
     }
     request(QStringLiteral("session/set_config_option"),
             {{"sessionId", session}, {"configId", modelId}, {"value", model}},
-            [this, session, setEffort](const QJsonObject& result, const QJsonObject& error) {
+            [this, session, setEffort, settle](const QJsonObject& result, const QJsonObject& error) {
                 if (!error.isEmpty()) {
-                    refuse(error, QStringLiteral("GitHub Copilot refused the model."));
+                    const auto reason = errorText(error);
+                    settle(reason.isEmpty() ? QStringLiteral("GitHub Copilot refused the model.") : reason);
                     return;
                 }
-                if (const auto t = threads_.find(session); t != threads_.end())
+                if (const auto t = threads_.find(session); t != threads_.end() && result.contains(QStringLiteral("configOptions")))
                     t->configOptions = result.value(QStringLiteral("configOptions")).toArray();
                 setEffort();
             });
 }
 
 void CopilotSession::selectModel(const QString& thread, const QString& model, const QString& effort) {
-    if (!threads_.contains(thread)) return;
+    if (!threads_.contains(thread)) {
+        emit settingsApplied(thread, {}, {}, QStringLiteral("This conversation is not open in GitHub Copilot."));
+        return;
+    }
     configure(thread, model, effort, false, false);
 }
 
@@ -1182,7 +1324,6 @@ void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
     const auto id = update.value(QStringLiteral("toolCallId")).toString();
     if (id.isEmpty()) return;
     auto& call = thread.tools[id];
-    if (call.reported) return;
     if (!call.seen) {
         // What the CLI sends for a call, without its arguments: ACP's `name` is optional, so this is what edi has to
         // tell edi's tools from others by.
@@ -1192,61 +1333,73 @@ void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
                           << update.keys().join(QLatin1Char(',')) << "meta"
                           << QString::fromUtf8(QJsonDocument(update.value(QStringLiteral("_meta")).toObject()).toJson(QJsonDocument::Compact)).left(300);
     }
-    if (const auto name = update.value(QStringLiteral("name")); name.isString() && !name.toString().isEmpty())
-        call.name = name.toString();
-    // ACP has no tool name field. CLI 1.0.116 sends the tool as the title, `edi-<tool>`, for most of edi's tools,
-    // but for some a sentence of its own ("Fit LBCO structure from ...", kind `edit`), with `rawInput`, no `_meta`
-    // and later updates without a title. Such a call is named by the one edi tool whose input it fits. The skill
-    // loader comes as "Using skill: <name>".
     if (const auto input = update.value(QStringLiteral("rawInput")); input.isObject())
         call.arguments = input.toObject();
-    if (call.name.isEmpty()) {
+    // ACP's optional `name` is the one exact name: it replaces any guess, at whatever update it arrives, and only a
+    // tool it names can stop the turn as not edi's.
+    if (const auto name = update.value(QStringLiteral("name")).toString(); !name.isEmpty() && (!call.named || name != call.name)) {
+        if (name != call.name) call.reported = false;
+        call.name = name;
+        call.named = true;
+    }
+    // Without it the name is a guess, for showing the step only. CLI 1.0.116 sends the tool as the title, `edi-<tool>`,
+    // for most of edi's tools, but for some a sentence of its own ("Fit LBCO structure from ...", kind `edit`), with
+    // `rawInput`, no `_meta` and later updates without a title; such a call is named by the one edi tool whose input
+    // fits, once its input has arrived, in this update or a later one. The skill loader comes as "Using skill: <name>".
+    if (!call.named) {
         const auto title = update.value(QStringLiteral("title")).toString().trimmed();
+        if (!title.isEmpty()) call.titled = true;
         if (!assistant_provider_edi_tool(AssistantProviderId::Copilot, title).isEmpty() && !title.contains(QLatin1Char(' ')))
             call.name = title;
         else if (title.startsWith(QStringLiteral("Using skill: ")))  // the skill loader, as 1.0.116 titles it
             call.name = skill_tool;
-        else if (!title.isEmpty() && !call.arguments.isEmpty())
+        else if (call.name.isEmpty() && call.titled && !call.arguments.isEmpty())
             call.name = toolForInput(call.arguments);
     }
     const auto status = update.value(QStringLiteral("status")).toString();
-    const bool running = !status.isEmpty() && status != QStringLiteral("pending");
+    const bool ended = status == QStringLiteral("completed") || status == QStringLiteral("failed");
+    const bool started = ended || status == QStringLiteral("in_progress");
     const auto session = thread.id, turn = thread.turn;
 
+    if (call.name.isEmpty()) {
+        if (started && !call.unnamedLogged) {
+            // ACP's `name` is optional and the pinned CLI may send a call with neither it nor a title; the closed tool
+            // list keeps every other tool out, so such a call is logged, not stopped, and a later update that names a
+            // foreign tool still stops the turn.
+            call.unnamedLogged = true;
+            qInfo().noquote() << "copilot: a tool call names no tool; status" << status << "kind"
+                              << update.value(QStringLiteral("kind")).toString() << "fields"
+                              << update.keys().join(QLatin1Char(',')) << "input"
+                              << call.arguments.keys().join(QLatin1Char(','));
+        }
+        return;
+    }
+    if (call.reported) return;
     if (call.name == skill_tool) {
         call.reported = true;
         return;
     }
     if (const auto tool = assistant_provider_edi_tool(AssistantProviderId::Copilot, call.name);
         !tool.isEmpty() && available_tools_.contains(call.name)) {
-        if (!running && !update.value(QStringLiteral("rawInput")).isObject()) return;  // input still streaming
+        if (!started && !update.value(QStringLiteral("rawInput")).isObject()) return;  // input still streaming
         call.reported = true;
         emit toolUse(session, turn, tool, call.arguments, id);
         return;
     }
-    if (!call.name.isEmpty() && available_tools_.contains(assistant_provider_tool_name(AssistantProviderId::Copilot, call.name))) {
+    if (available_tools_.contains(assistant_provider_tool_name(AssistantProviderId::Copilot, call.name))) {
         // One of edi's tools named without its server prefix: the closed list has no tool by that name, so the CLI
         // refuses it and nothing runs.
         call.reported = true;
         qWarning().noquote() << "copilot: the model called" << call.name << "without edi's prefix; Copilot refused it";
         return;
     }
-    if (!call.name.isEmpty()) {
+    call.reported = true;
+    if (call.named) {
         // A tool the update names that is not edi's.
-        call.reported = true;
         emit foreignTool(session, turn, call.name);
         return;
     }
-    if (running && !call.unnamedLogged) {
-        // ACP's `name` is optional and the pinned CLI may send a running call with neither it nor a title; the closed
-        // tool list keeps every other tool out, so such a call is logged, not stopped, and a later update that names
-        // a foreign tool still stops the turn.
-        call.unnamedLogged = true;
-        qInfo().noquote() << "copilot: a tool call names no tool; kind" << update.value(QStringLiteral("kind")).toString()
-                          << "title" << update.value(QStringLiteral("title")).toString().left(80) << "fields"
-                          << update.keys().join(QLatin1Char(',')) << "input"
-                          << update.value(QStringLiteral("rawInput")).toObject().keys().join(QLatin1Char(','));
-    }
+    qInfo().noquote() << "copilot: a tool call titled" << call.name.left(80) << "is not one of edi's tools by its title";
 }
 
 // Sign-in and sign-out --------------------------------------------------------------------------------------------

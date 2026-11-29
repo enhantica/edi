@@ -161,6 +161,10 @@ private:
     bool control(const QString& subtype, const QJsonObject& fields = {});
     bool writeUser(const Message& message);
     void flushQueue();
+    // Reports a policy found by a process after the start's readbacks; true when the account has not acknowledged it
+    // yet, in which case the messages waiting for this process are dropped and their turn ends unsent.
+    bool holdForPolicy();
+    bool policyAcknowledged() const;
     void startFailed(const QString& explanation,
                      AssistantProvider::FailureKind kind = AssistantProvider::FailureKind::Other);
     void loginOutput();

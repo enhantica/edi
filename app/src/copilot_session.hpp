@@ -69,7 +69,9 @@ private:
         QString name;
         QJsonObject arguments;
         bool reported = false;
-        bool unnamedLogged = false;  // a running call whose update names no tool, logged once
+        bool named = false;          // `name` came from ACP's own field, not guessed from the title or input
+        bool titled = false;         // an update carried a title
+        bool unnamedLogged = false;  // a started call whose updates name no tool, logged once
         bool seen = false;           // its first update logged
     };
     struct Thread {
@@ -110,9 +112,11 @@ private:
     void checkIdentity(const QString& session, const std::function<void(const QString&)>& pass,
                        std::function<void(const QString&, bool)> refused = {});
     void finishStart(const QString& login);
+    // The CLI's own auth status from its server mode (`auth.getStatus`); empty when it did not answer.
+    void readAuthStatus(const std::function<void(const QJsonObject&)>& done);
     // The plan's premium-request quota, read by a one-shot run of the CLI's server mode (account.getQuota).
     void readQuota();
-    // Ends the quota helper (see readQuota) and waits briefly for it to exit.
+    // Ends the quota and auth status helpers and waits briefly for them to exit.
     void stopQuota();
     void readbackExpired();
     // Copies the CLI log's MCP and policy lines to edi's log; false when the policy blocks edi's tools.
@@ -161,6 +165,7 @@ private:
     // `copilot login`.
     QPointer<QProcess> login_;
     QPointer<QProcess> quota_;
+    QList<QPointer<QProcess>> auth_readers_;  // the auth status readers still running (readAuthStatus)
     QHash<QString, qint64> cli_log_offsets_;  // how far each CLI log file was read
     bool cli_mcp_blocked_ = false;
     QHash<QString, QJsonArray> model_efforts_;  // each model's effort choices, as the CLI reported them for it

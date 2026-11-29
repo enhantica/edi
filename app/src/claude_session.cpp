@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "claude_session.hpp"
 #include "assistant_providers.hpp"
+#include "engine_setup.hpp"
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
@@ -515,10 +516,14 @@ void ClaudeSession::receive(const QJsonObject& record) {
     if (type == QStringLiteral("system")) {
         const auto subtype = record.value(QStringLiteral("subtype")).toString();
         if (subtype == QStringLiteral("init")) systemInit(record);
-        // Hooks that run before `system/init` come from settings edi cannot see beforehand (an organisation's
-        // server-managed settings); they are shown, not refused.
-        else if (!init_verified_ && subtype.startsWith(QStringLiteral("hook_")))
+        // edi's own settings define no hooks, so a hook comes from settings edi cannot see beforehand (an
+        // organisation's server-managed settings): it is shown, not refused, and the account acknowledges it once.
+        else if (subtype.startsWith(QStringLiteral("hook_")) && !hooks_ran_) {
             hooks_ran_ = true;
+            // One that runs after the readbacks, when a message has already gone: no further input goes until the
+            // account has acknowledged it, and the turn stops.
+            if (readbacks_done_ && holdForPolicy() && turn_active_) cancelTurn(session_id_);
+        }
         return;
     }
     const bool output = type == QStringLiteral("stream_event") || type == QStringLiteral("assistant") ||
@@ -801,14 +806,38 @@ void ClaudeSession::maybeReadbacksDone() {
         emit modelsListed(models_);
         emit ready(identity_, tools_, launch_.skills);
         break;
-    case Purpose::Thread:
+    case Purpose::Thread: {
+        const bool hold = holdForPolicy();
         emit threadOpened(session_id_);
-        flushQueue();
-        break;
-    case Purpose::Restart:
-        flushQueue();
+        if (!hold) flushQueue();
         break;
     }
+    case Purpose::Restart:
+        if (!holdForPolicy()) flushQueue();
+        break;
+    }
+}
+
+bool ClaudeSession::policyAcknowledged() const {
+    // The account's acknowledgement as the Account dialog records it (AssistantViewModel::acknowledgeManagedSettings).
+    const QSettings settings(settings_file_path(), QSettings::IniFormat);
+    return settings.value(QStringLiteral("Assistant/Providers/claude/acknowledgedManagedSettings")).toStringList()
+        .contains(launch_.account.id);
+}
+
+bool ClaudeSession::holdForPolicy() {
+    if (managed_settings_.isEmpty() && !hooks_ran_) return false;
+    emit policyObserved(managed_settings_, hooks_ran_);
+    if (policyAcknowledged()) return false;
+    const bool unsent = !queued_.empty();
+    queued_.clear();
+    if (turn_active_ && unsent) {
+        turn_active_ = false;
+        emit turnFinished(session_id_, turn_id_, QStringLiteral("failed"),
+                          {{QStringLiteral("message"),
+                            QStringLiteral("Read the note about your organisation's Claude settings in the Account dialog first.")}});
+    }
+    return true;
 }
 
 void ClaudeSession::openThread(const QString& resumeId, const QString& model, const QString& effort) {

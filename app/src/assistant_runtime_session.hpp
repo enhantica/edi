@@ -85,6 +85,12 @@ signals:
     /// Catalogue rows {id, displayName, efforts: [..], defaultEffort} (defaultEffort may be empty).
     void modelsListed(const QJsonArray& models);
     void threadOpened(const QString& thread);
+    /// An organisation's policy the runtime found after it reported ready (Claude: managed settings, or hooks that
+    /// ran), so the account's acknowledgement covers the process that takes the input too.
+    void policyObserved(const QString& managedSettings, bool hooksRan);
+    /// A model or effort change in an open thread, as the runtime applied it (GitHub Copilot answers later; Claude
+    /// applies it to its next message itself): the model and effort it now uses, or the reason it refused.
+    void settingsApplied(const QString& thread, const QString& model, const QString& effort, const QString& error);
     /// A new process is about to start for the open thread (an effort change); edi's tool server must accept its
     /// connection even while the old process's bridge is still closing.
     void processRestarting();
