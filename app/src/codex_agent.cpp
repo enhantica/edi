@@ -16,6 +16,8 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QScopeGuard>
+#include <QTemporaryDir>
+#include <utility>
 #include <QJsonArray>
 #include <QPointer>
 #include <QJsonParseError>
@@ -802,5 +804,52 @@ void CodexAgent::retire() {
     QTimer::singleShot(static_cast<int>(Limits::callback_ms), process.data(), [process] { if (process && process->state() != QProcess::NotRunning) process->kill(); });
     connect(process.data(), qOverload<int, QProcess::ExitStatus>(&QProcess::finished), process.data(), &QObject::deleteLater);
     if (process->state() == QProcess::NotRunning) process->deleteLater();
+}
+void codex_sign_out(QObject* context, const QString& home, std::function<void(bool, const QString&)> done) {
+    constexpr quint64 sign_out_ms = 30000;
+    auto* agent = new CodexAgent(context);
+    // The runtime needs a folder to start in; it reads nothing there.
+    auto workspace = std::make_shared<QTemporaryDir>();
+    auto finished = std::make_shared<bool>(false);
+    const auto finish = [agent, workspace, finished, done](bool success, const QString& message) {
+        if (std::exchange(*finished, true)) return;
+        // Stopped once the reply's callback has unwound.
+        QTimer::singleShot(0, agent, [agent, workspace] {
+            agent->retire();
+            agent->deleteLater();
+        });
+        done(success, message);
+    };
+    QObject::connect(agent, &AssistantProvider::started, agent, [agent, finish] {
+        agent->beginOperation(sign_out_ms, 0);
+        const QJsonObject client{{"name", "edi"}, {"title", "Edi"}, {"version", "1"}};
+        if (agent->request(QStringLiteral("initialize"),
+                           {{"clientInfo", client}, {"capabilities", QJsonObject{{"experimentalApi", true}}}}).isEmpty())
+            finish(false, QObject::tr("ChatGPT could not be started to sign out."));
+    });
+    QObject::connect(agent, &AssistantProvider::response, agent,
+                     [agent, finish](const QString&, const QString& method, const QJsonObject& envelope) {
+        if (envelope.contains(QStringLiteral("error"))) {
+            const auto reason = envelope.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString();
+            finish(false, reason.isEmpty() ? QObject::tr("ChatGPT could not sign out.") : reason.left(300));
+        } else if (method == QLatin1StringView("initialize")) {
+            if (!agent->notification(QStringLiteral("initialized")) || agent->request(QStringLiteral("account/logout"), {}).isEmpty())
+                finish(false, QObject::tr("ChatGPT could not sign out."));
+        } else if (method == QLatin1StringView("account/logout")) {
+            finish(true, {});
+        }
+    });
+    // Nothing is asked of the user during a sign-out.
+    QObject::connect(agent, &AssistantProvider::serverRequest, agent,
+                     [agent](const QJsonValue& id, const QString&, const QJsonObject&) { agent->reject(id); });
+    QObject::connect(agent, &AssistantProvider::failed, agent, [finish](const QString& explanation) { finish(false, explanation); });
+    QString executable;
+    try { executable = CodexAgent::executable(); } catch (...) {}
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("CODEX_HOME"), home);
+    // Only a folder edi made for an added account: the user's own login is never signed out from edi.
+    if (home.isEmpty() || !QFileInfo(home).isAbsolute() || !QFileInfo(home).isDir() || executable.isEmpty() ||
+        !workspace->isValid() || !agent->start(executable, workspace->path(), environment))
+        finish(false, QObject::tr("ChatGPT could not be started to sign out."));
 }
 } // namespace edi_app

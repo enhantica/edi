@@ -1857,6 +1857,7 @@ struct AssistantViewModel::State {
             }
         }
         account_chosen_explicitly = false;
+        remember_account_approval();
         emit owner.accountsChanged();
     }
     // Set by record_signed_in_account when its refusal must sign the home out first; the reason waits for the
@@ -1930,9 +1931,11 @@ struct AssistantViewModel::State {
         try {
             auto store = account_store();
             std::optional<AssistantAccountRecord> next;
+            const bool existingRemoved = store.defaultRemoved();
             for (const auto id : {removed, AssistantProviderId::ChatGpt, AssistantProviderId::Claude, AssistantProviderId::Copilot}) {
                 if (next || !assistant_provider_available(id)) continue;
-                if (const auto saved = store.accounts(id); !saved.isEmpty()) next = saved.front();
+                for (const auto& saved : store.accounts(id))
+                    if (!next && !(existingRemoved && saved.provider == AssistantProviderId::ChatGpt && saved.home.isEmpty())) next = saved;
             }
             if (next) {
                 store.setActive(next->provider, next->id);
@@ -2393,6 +2396,58 @@ struct AssistantViewModel::State {
             configuration.append(Object{{"id",row.value("id")},{"path",row.value("path")},{"enabled",row.value("enabled")},{"builtin",row.value("builtin")}});
         }
         return QCryptographicHash::hash(QJsonDocument(configuration).toJson(QJsonDocument::Compact),QCryptographicHash::Sha256).toHex();
+    }
+    // The approval an account was connected with, kept across restarts under `Assistant/accountApprovals`: the next
+    // start reconnects the last account without asking while what would be sent is unchanged (ADR-0057; ADR-0108 §9).
+    Object approval_digest(const DisclosureScope& scope) const {
+        QString location;
+        const QPointer<Session> session(qobject_cast<Session*>(owner.parent()));
+        if (scope.has_project)
+            location = session && session->project() == project && project && !session->needsSaveAs()
+                ? QFileInfo(session->projectLocation()).canonicalFilePath() : QStringLiteral("unsaved");
+        return {{"project", location}, {"inputs", QString::fromLatin1(scope.inputs.toHex())},
+                {"metadata", QString::fromLatin1(scope.metadata.toHex())},
+                {"selected", QString::fromLatin1(scope.selected.toHex())},
+                {"capabilities", QString::fromLatin1(scope.capabilities.toHex())},
+                {"skills", scope.skills ? QString::fromLatin1(scope.skills->fingerprint.toHex()) : QString()},
+                {"skillConfiguration", QString::fromLatin1(session_skill_configuration())},
+                {"sources", approved_source_locations()}};
+    }
+    QString approval_key() const {
+        return active_provider_account.id.isEmpty() ? QString()
+            : assistant_provider_key(active_provider_account.provider) + QLatin1Char('/') + active_provider_account.id;
+    }
+    void remember_account_approval() noexcept {
+        try {
+            const auto key = approval_key();
+            const auto path = settings_file_path();
+            if (key.isEmpty() || path.isEmpty() || !approved_scope) return;
+            const auto scope = current_disclosure();
+            if (!scope || !same_disclosure(approved_scope, scope)) return;
+            QSettings settings(path, QSettings::IniFormat);
+            auto approvals = QJsonDocument::fromJson(settings.value(QStringLiteral("Assistant/accountApprovals")).toByteArray()).object();
+            approvals[key] = approval_digest(*scope);
+            settings.setValue(QStringLiteral("Assistant/accountApprovals"), QJsonDocument(approvals).toJson(QJsonDocument::Compact));
+        } catch (...) {}
+    }
+    bool remembered_approval_exists() const noexcept {
+        try {
+            const auto key = approval_key();
+            const auto path = settings_file_path();
+            if (key.isEmpty() || path.isEmpty()) return false;
+            const QSettings settings(path, QSettings::IniFormat);
+            return QJsonDocument::fromJson(settings.value(QStringLiteral("Assistant/accountApprovals")).toByteArray()).object().contains(key);
+        } catch (...) { return false; }
+    }
+    // The active account's remembered approval still covers what would be sent now.
+    bool remembered_approval_current() noexcept {
+        try {
+            if (!remembered_approval_exists()) return false;
+            const QSettings settings(settings_file_path(), QSettings::IniFormat);
+            const auto saved = QJsonDocument::fromJson(settings.value(QStringLiteral("Assistant/accountApprovals")).toByteArray()).object().value(approval_key()).toObject();
+            const auto scope = current_disclosure();
+            return scope && saved == approval_digest(*scope);
+        } catch (...) { return false; }
     }
     void forget_last_session(const QString& archived={}) noexcept {
         try {
@@ -20126,11 +20181,19 @@ void AssistantViewModel::restoreLastSession() {
             }
             original->restore_last_requested=true;
             const auto id=original->restore_last_target;
-            if(id.isEmpty()){original->restore_last_attempted=true;return;}
-            emit sessionSelectionStarted(id); // Capture the original draft once, before any readiness wait.
-            if(!receiver || receiver->state_.get()!=original || original->restore_last_target!=id || original->restore_last_attempted)return;
+            // No conversation to reopen: the last account still reconnects when its approval was remembered.
+            if(id.isEmpty() && !original->remembered_approval_exists()){original->restore_last_attempted=true;return;}
+            if(!id.isEmpty()) {
+                emit sessionSelectionStarted(id); // Capture the original draft once, before any readiness wait.
+                if(!receiver || receiver->state_.get()!=original || original->restore_last_target!=id || original->restore_last_attempted)return;
+            }
         }
         if(!original->session_switch_idle())return; // Actual readiness signals continue this same intent.
+        if(original->restore_last_target.isEmpty()) {
+            original->restore_last_attempted=true;
+            if(!original->generic_authenticated && !original->generic_connecting && original->remembered_approval_current())signIn();
+            return;
+        }
         if(original->session_operation==UINT64_MAX)throw std::runtime_error("The original session operation identity is exhausted");
         ++original->session_operation;original->restore_last_attempted=true;
         const auto id=original->restore_last_target;
@@ -21553,24 +21616,38 @@ void AssistantViewModel::signOut() {
 }
 void AssistantViewModel::signOutAccount(const QString& provider, const QString& id) {
 #ifndef __EMSCRIPTEN__
+    // Sign out (an account edi added, in its own folder) and Remove from edi (a login edi shares with another tool)
+    // never go through a connection: the active account's runtime is stopped first (ADR-0108 §9).
     const auto which = assistant_provider_from_key(provider);
-    const auto& active = state_->active_provider_account;
-    if (which && *which == active.provider && id == active.id) {
-        signOut();
-        return;
-    }
+    if (!which) return;
+    const bool active = *which == state_->active_provider_account.provider && id == state_->active_provider_account.id;
     std::optional<AssistantAccountRecord> record;
-    try { if (which && !id.isEmpty()) record = state_->account_store().find(*which, id); } catch (...) {}
-    if (!record) { state_->error = tr("That account is no longer saved on this computer."); state_->notify(); return; }
-    // The user's own default ChatGPT login lives in their profile, which edi never touches; it signs out while active.
-    if (record->home.isEmpty()) {
-        state_->error = tr("Switch to this account to sign it out.");
+    try { if (!id.isEmpty()) record = state_->account_store().find(*which, id); } catch (...) {}
+    const bool existing = *which == AssistantProviderId::ChatGpt && (id.isEmpty() || (record && record->home.isEmpty()));
+    if (!record && !existing) { state_->error = tr("That account is no longer saved on this computer."); state_->notify(); return; }
+    const QPointer<AssistantViewModel> receiver(this);
+    if (active) {
+        retireConnection(false);
+        if (!receiver) return;
+    }
+    // After the active account is gone, another one becomes active and its provider runs.
+    const auto replaceActive = [this, receiver, active] {
+        if (!receiver || !active) return;
+        state_->activate_another_account();
+        state_->rebuild_provider_later();
+    };
+    if (existing) {
+        // The login stays signed in for the Codex tool; edi stops listing it until it is chosen again.
+        try { state_->account_store().setDefaultRemoved(true); }
+        catch (const std::exception& failure) { state_->error = QString::fromUtf8(failure.what()); state_->notify(); return; }
+        state_->error.clear();
+        replaceActive();
+        emit accountsChanged();
         state_->notify();
         return;
     }
-    const QPointer<AssistantViewModel> receiver(this);
-    // Forget the account and the config home edi made for it, where its runtime kept the sign-in.
-    const auto forget = [this, receiver, record = *record](const QString& notice) {
+    // Forget the account and the folder edi made for it, where its runtime kept the sign-in.
+    const auto forget = [this, receiver, record = *record, replaceActive](const QString& notice) {
         if (!receiver) return;
         try {
             auto store = state_->account_store();
@@ -21586,29 +21663,38 @@ void AssistantViewModel::signOutAccount(const QString& provider, const QString& 
             return;
         }
         state_->error = notice;
+        replaceActive();
         emit accountsChanged();
         state_->notify();
     };
-    if (record->provider != AssistantProviderId::Claude) {
-        forget(record->provider == AssistantProviderId::Copilot ? State::copilot_removed_notice() : QString());
+    const auto failed = [this, receiver, which](const QString& message) {
+        if (!receiver) return;
+        state_->error = message.isEmpty() ? tr("%1 could not sign out.").arg(assistant_provider_name(*which)) : message;
+        state_->notify();
+    };
+    // Copilot's sign-in lives in the system keychain, shared with GitHub's other tools: the account is removed.
+    if (record->provider == AssistantProviderId::Copilot) {
+        forget(State::copilot_removed_notice());
         return;
     }
-    // Claude signs out by its one-shot `auth logout` in the account's home, with no runtime running.
+    if (record->provider == AssistantProviderId::ChatGpt) {
+        codex_sign_out(this, record->home, [forget, failed](bool success, const QString& message) {
+            if (success) forget({});
+            else failed(message);
+        });
+        return;
+    }
+    // Claude signs out by its one-shot `auth logout` in the account's folder.
     AssistantRuntimeLaunch launch;
     launch.executable = assistant_provider_executable(AssistantProviderId::Claude);
     launch.account = record->ref();
     launch.environment = QProcessEnvironment::systemEnvironment();
     auto* session = new ClaudeSession(this);
-    const auto done = [session, forget, receiver, this](bool success, const QString& message) {
+    const auto done = [session, forget, failed, this](bool success, const QString& message) {
         session->disconnect(this);
         session->deleteLater();
-        if (!receiver) return;
-        if (success) {
-            forget({});
-            return;
-        }
-        state_->error = message.isEmpty() ? tr("Claude could not sign out.") : message;
-        state_->notify();
+        if (success) forget({});
+        else failed(message);
     };
     connect(session, &AssistantRuntimeSession::signedOut, this, [done] { done(true, {}); });
     connect(session, &AssistantRuntimeSession::failed, this,
@@ -21828,7 +21914,11 @@ QList<AssistantAccountEntry> AssistantViewModel::accounts() const {
     const auto& active = state_->active_provider_account;
     for (const auto id : {AssistantProviderId::ChatGpt, AssistantProviderId::Claude, AssistantProviderId::Copilot}) {
         QList<AssistantAccountRecord> records;
-        try { records = state_->account_store().accounts(id); } catch (...) { continue; }
+        bool removed = false;
+        try {
+            records = state_->account_store().accounts(id);
+            removed = id == AssistantProviderId::ChatGpt && state_->account_store().defaultRemoved();
+        } catch (...) { continue; }
         const bool installed = assistant_provider_available(id);
         for (const auto& record : records) {
             // A Copilot account without a login never finished edi's sign-in: it is not an account yet.
@@ -21840,17 +21930,18 @@ QList<AssistantAccountEntry> AssistantViewModel::accounts() const {
             const bool defaultLogin = id == AssistantProviderId::ChatGpt && record.home.isEmpty();
             result.append({assistant_provider_key(id), assistant_provider_name(id), record.id, email, record.plan,
                            record.host, record.provider == active.provider && record.id == active.id, installed,
-                           account_last_used(id, record.id, defaultLogin), !defaultLogin});
+                           account_last_used(id, record.id, defaultLogin), defaultLogin, !(defaultLogin && removed)});
         }
-        // The ChatGPT sign-in from before accounts were recorded is the default login; its record is written only
-        // when it is first read, so until then it is listed by the e-mail its saved conversations carry. Without such
-        // a conversation nothing shows it was ever signed in, so it is not listed unless it is the active account.
+        // The existing login without a record yet (its record is written when it is first read) is named by the
+        // e-mail its saved conversations carry. The Connect dialog always offers it; the Account dialog lists it only
+        // when it is the active account or such a conversation shows it was signed in.
         const bool defaultActive = active.provider == id && active.home.isEmpty();
         const auto legacyEmail = id == AssistantProviderId::ChatGpt ? legacy_chatgpt_email() : QString();
-        if (id == AssistantProviderId::ChatGpt && installed && (defaultActive || !legacyEmail.isEmpty()) &&
+        if (id == AssistantProviderId::ChatGpt && installed &&
             std::none_of(records.cbegin(), records.cend(), [](const auto& record) { return record.home.isEmpty(); }))
             result.append({assistant_provider_key(id), assistant_provider_name(id), QString(), legacyEmail, QString(),
-                           QString(), defaultActive, installed, account_last_used(id, QString(), true), false});
+                           QString(), defaultActive, installed, account_last_used(id, QString(), true), true,
+                           !removed && (defaultActive || !legacyEmail.isEmpty())});
     }
 #endif
     return result;
@@ -21933,10 +22024,9 @@ void AssistantViewModel::addAccount(const QString& provider, const QString& host
     if (!state_->generic_mode) return;
     AssistantAccountRecord record;
     try {
-        // The first ChatGPT account is the user's own Codex login, so it reuses the default home (ADR-0108 §8).
-        const auto store = state_->account_store();
-        record = *which == AssistantProviderId::ChatGpt && !store.defaultChatGpt() ? store.createDefaultChatGpt()
-                                                                                  : store.create(*which, host);
+        // A new account always gets its own folder; the user's existing ChatGPT login is chosen as its own entry
+        // (ADR-0108 §8, §9).
+        record = state_->account_store().create(*which, host);
     }
     catch (const std::exception& failure) { state_->error = QString::fromUtf8(failure.what()); state_->notify(); return; }
     const QPointer<AssistantViewModel> receiver(this);

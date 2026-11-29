@@ -77,14 +77,18 @@ struct AssistantAccountEntry {
     Q_PROPERTY(bool installed MEMBER installed CONSTANT)
     // Seconds since the epoch of the account's newest saved conversation; 0 when it has none.
     Q_PROPERTY(double lastUsed MEMBER lastUsed CONSTANT)
-    // Whether edi can sign this account out while another is active: not the user's own default ChatGPT login.
-    Q_PROPERTY(bool signOutWhileInactive MEMBER signOutWhileInactive CONSTANT)
+    // The user's existing ChatGPT login, which edi shares with the Codex tool and removes rather than signs out; every
+    // other account was added in edi. (Copilot's sign-in, kept in the system keychain, is removed too.)
+    Q_PROPERTY(bool existingLogin MEMBER existingLogin CONSTANT)
+    // Whether the Account dialog lists it. The existing login is offered by the Connect dialog even when it is not
+    // listed: after it was removed from edi, or before anything shows it was ever signed in.
+    Q_PROPERTY(bool listed MEMBER listed CONSTANT)
 
    public:
     QString provider, providerName, id, email, plan, host;
     bool active = false, installed = false;
     double lastUsed = 0;
-    bool signOutWhileInactive = false;
+    bool existingLogin = false, listed = true;
     bool operator==(const AssistantAccountEntry&) const = default;
 };
 

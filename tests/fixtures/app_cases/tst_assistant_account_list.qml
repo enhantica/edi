@@ -5,7 +5,7 @@ import QtTest
 import edi.app
 
 // The Account dialog's table (edi ADR-0108 §9): each account's tags, the usage the connected runtime reports
-// included, and a Sign out on every row, the active one's too while it is not connected.
+// included, where it comes from, and on every row an enabled Sign out, or Remove from edi for a shared login.
 TestCase {
     id: test
 
@@ -25,7 +25,8 @@ TestCase {
             "active": true,
             "installed": true,
             "lastUsed": 0,
-            "signOutWhileInactive": true
+            "existingLogin": false,
+            "listed": true
         })
     readonly property var chatgpt: ({
             "provider": "chatgpt",
@@ -37,7 +38,8 @@ TestCase {
             "active": false,
             "installed": true,
             "lastUsed": 0,
-            "signOutWhileInactive": false
+            "existingLogin": true,
+            "listed": true
         })
 
     Component {
@@ -83,11 +85,24 @@ TestCase {
         const plan = found(list, "")[1];
         verify(Qt.colorEqual(plan.ink, list.neutralInk[0]) || Qt.colorEqual(plan.ink, list.neutralInk[1]));
     }
-    function test_d_the_active_account_signs_out_while_not_connected() {
+    function test_d_every_row_signs_out_or_removes() {
         const list = made([test.claude, test.chatgpt]);
         tryVerify(() => found(list, "assistant.signOut").length === 2);
         const buttons = found(list, "assistant.signOut");
-        verify(buttons[0].enabled, "the active row's Sign out");
-        verify(!buttons[1].enabled, "the inactive default ChatGPT login signs out only while active");
+        verify(buttons[0].enabled && buttons[1].enabled, "every row's button is enabled");
+        compare(buttons[0].text, "Sign out");
+        compare(buttons[1].text, "Remove from edi");
+    }
+    function test_e_the_origin_words_match_the_connect_dialog() {
+        const list = made([test.claude, test.chatgpt]);
+        verify(list.detail(test.claude).startsWith("added in edi"));
+        verify(list.detail(test.chatgpt).startsWith("your existing login"));
+    }
+    function test_f_an_unlisted_account_stays_out_of_the_table() {
+        const hidden = Object.assign({}, test.chatgpt, {
+            "listed": false
+        });
+        const list = made([test.claude, hidden]);
+        tryVerify(() => found(list, "assistant.signOut").length === 1);
     }
 }

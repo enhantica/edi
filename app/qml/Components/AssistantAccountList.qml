@@ -7,9 +7,10 @@ import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
 import edi.app
 
-// The Account dialog's accounts (edi ADR-0108 §9) as the Tutorials list draws its rows: one row per signed-in account,
-// all providers together. A radio circle marks the active account and switches to another; the cell names the account,
-// its tags (provider, plan, usage) and a grey line saying how it is used; each row signs its own account out.
+// The Account dialog's accounts (edi ADR-0108 §9) as the Tutorials list draws its rows: one row per account, all
+// providers together. A radio circle marks the active account; a click on a row connects its account. The cell names
+// the account, its tags (provider, plan, usage) and a grey line saying where it comes from and how it is used; each row
+// signs its own account out, or removes from edi a login edi shares with another tool.
 Item {
     id: list
     property AssistantViewModel assistant: null
@@ -19,9 +20,12 @@ Item {
     property string activeUsage: ""
     property string activeCredential: ""
     signal signOutRequested(string provider, string id)
+    // A row was chosen: its account is active now and should connect.
+    signal connectRequested
 
-    // The view model's accounts; a test gives its own list of the same fields.
+    // The view model's accounts; a test gives its own list of the same fields. The table shows the listed ones.
     property var accounts: assistant ? assistant.accounts : []
+    readonly property var shownAccounts: accounts.filter(entry => entry.listed !== false)
     readonly property real signOutWidth: Math.ceil(Math.max(signOutMetrics.advanceWidth, removeMetrics.advanceWidth) + EaStyle.Sizes.fontPixelSize * 3)
 
     // Each provider's tag colour, light and dark.
@@ -33,8 +37,6 @@ Item {
     // The Examples and Tutorials tags' tones (app/examples/tags.json): neutral for the plan, technique for the usage.
     readonly property var neutralInk: ["#424242", "#dedede"]
     readonly property var usageInk: ["#0084c7", "#4fc3f7"]
-    // A turn is running ("agent_active"), as the panel shows with Stop.
-    readonly property bool turnRunning: list.assistant ? list.assistant.state === "agent_active" : false
 
     // The plan as the provider names it, without the provider ("Ultra", "Pro", "Business").
     function planLabel(provider, plan) {
@@ -64,10 +66,19 @@ Item {
             return qsTr("last used yesterday");
         return qsTr("last used %1").arg(day.toLocaleDateString(Qt.locale(), Locale.ShortFormat));
     }
+    // Where the account comes from, in the Connect dialog's words.
+    function originText(account) {
+        return account.existingLogin ? qsTr("your existing login") : qsTr("added in edi");
+    }
+    // A login edi shares with another tool (the existing ChatGPT login, Copilot's keychain sign-in) is removed from
+    // edi, never signed out.
+    function removesOnly(account) {
+        return account.existingLogin === true || account.provider === "copilot";
+    }
     function detail(account) {
         if (account.active)
-            return [list.activeCredential || qsTr("%1 subscription").arg(account.providerName), list.assistant && list.assistant.connected ? qsTr("in use") : qsTr("not connected")].join(" · ");
-        return [qsTr("Signed in"), list.lastUsedText(account.lastUsed)].filter(part => part).join(" · ");
+            return [list.originText(account), list.activeCredential, list.assistant && list.assistant.connected ? qsTr("in use") : qsTr("not connected")].filter(part => part).join(" · ");
+        return [list.originText(account), list.lastUsedText(account.lastUsed)].filter(part => part).join(" · ");
     }
     function tags(account) {
         const result = [];
@@ -97,7 +108,7 @@ Item {
     // Wide enough for the widest row on one line: radio column, the cell's margins, its longest line and Sign out.
     readonly property real neededWidth: {
         let widest = 0;
-        for (const account of list.accounts) {
+        for (const account of list.shownAccounts) {
             const tagRow = list.tags(account).reduce((sum, tag) => sum + tagMetrics.advanceWidth(tag.label) + 2 * AppSizes.fieldSpacing + AppSizes.fieldSpacing / 2, 0);
             widest = Math.max(widest, textMetrics.advanceWidth(list.title(account)), textMetrics.advanceWidth(list.detail(account)), tagRow);
         }
@@ -138,11 +149,11 @@ Item {
         width: list.width
         tableRowHeight: Math.ceil(EaStyle.Sizes.fontPixelSize * 5.5)
         maxRowCountShow: 6
-        height: table.tableRowHeight * Math.max(1, Math.min(list.accounts.length, 6) + (list.accounts.length > 6 ? 0.5 : 0))
+        height: table.tableRowHeight * Math.max(1, Math.min(list.shownAccounts.length, 6) + (list.shownAccounts.length > 6 ? 0.5 : 0))
         selectable: false
         multiSelection: false
         defaultInfoText: qsTr("No signed-in accounts")
-        model: list.accounts
+        model: list.shownAccounts
         columnWidths: [EaStyle.Sizes.fontPixelSize * 2.5, EaStyle.Sizes.tableColumnFlex, list.signOutWidth]
         delegate: TableRow {
             id: row
@@ -154,14 +165,14 @@ Item {
             highlightsHover: false
             Accessible.description: list.detail(row.account)
 
-            // The radio circle: filled in the accent for the active account; a click on another switches to it.
+            // The radio circle: filled in the accent for the active account; a click connects the row's account.
             AbstractButton {
                 id: radio
                 objectName: "assistant.switchAccount"
                 height: row.height
                 checkable: false
                 checked: row.account.active
-                enabled: row.account.active || row.account.installed
+                enabled: row.account.installed
                 hoverEnabled: true
                 Accessible.role: Accessible.RadioButton
                 Accessible.checked: checked
@@ -192,8 +203,13 @@ Item {
                 }
                 background: null
                 onClicked: {
-                    if (!row.account.active && list.assistant)
+                    if (!list.assistant)
+                        return;
+                    if (!row.account.active)
                         list.assistant.switchAccount(row.account.provider, row.account.id);
+                    // A refused switch (a running turn) leaves another account active and shows why.
+                    if (list.assistant.accounts.some(entry => entry.active && entry.provider === row.account.provider && entry.id === row.account.id))
+                        list.connectRequested();
                 }
             }
             ExampleCell {
@@ -207,24 +223,22 @@ Item {
                 detail: list.detail(row.account)
                 detailName: row.account.active ? "assistant.accountCredential" : ""
                 wrapDetail: false
+                // The whole row connects its account, as the radio circle does.
+                TapHandler {
+                    enabled: radio.enabled
+                    onTapped: radio.clicked()
+                }
             }
-            // Every account signs out from its own row; Copilot's sign-out is not yet qualified, so its account is
-            // removed from edi instead.
+            // Every row signs its own account out or removes it, whether it is active or not, with no connection.
             AbstractButton {
                 id: signOut
                 objectName: "assistant.signOut"
                 height: row.height
                 padding: EaStyle.Sizes.fontPixelSize * 0.5
-                // The active account signs out unless a turn is running; the user's own default ChatGPT login needs
-                // its connection, since edi never touches the profile it lives in.
-                readonly property bool connected: list.assistant ? list.assistant.connected : false
-                enabled: row.account.active ? !list.turnRunning && (signOut.connected || row.account.signOutWhileInactive) : row.account.signOutWhileInactive
                 hoverEnabled: true
-                text: row.account.provider === "copilot" ? qsTr("Remove from edi") : qsTr("Sign out")
+                text: list.removesOnly(row.account) ? qsTr("Remove from edi") : qsTr("Sign out")
                 Accessible.role: Accessible.Button
                 Accessible.name: qsTr("%1: %2").arg(text).arg(list.title(row.account))
-                ToolTip.visible: hovered && !enabled
-                ToolTip.text: !row.account.active ? qsTr("Switch to this account to sign it out.") : list.turnRunning ? qsTr("Stop the assistant before signing out.") : qsTr("Connect this account to sign it out.")
                 HoverHandler {
                     cursorShape: signOut.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                 }

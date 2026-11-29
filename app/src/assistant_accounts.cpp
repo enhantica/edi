@@ -19,6 +19,7 @@ QString accounts_key(AssistantProviderId provider) {
     return QStringLiteral("Assistant/Providers/%1/accounts").arg(assistant_provider_key(provider));
 }
 constexpr auto active_key = "Assistant/activeAccount";
+constexpr auto default_removed_key = "Assistant/Providers/chatgpt/existingLoginRemoved";
 
 }  // namespace
 
@@ -139,6 +140,8 @@ void AssistantAccounts::save(const AssistantAccountRecord& record) {
         }
     if (!replaced) records.append(record);
     store(record.provider, records);
+    // The existing login is saved again only once it is used, so edi lists it again.
+    if (record.provider == AssistantProviderId::ChatGpt && record.home.isEmpty()) setDefaultRemoved(false);
 }
 
 void AssistantAccounts::remove(AssistantProviderId provider, const QString& id) {
@@ -176,6 +179,20 @@ bool AssistantAccounts::ownsHome(const QString& home) const {
     // A home is <root>/<provider>/<id>.
     const QFileInfo parent(QFileInfo(actual).path());
     return parent.path() == root && assistant_provider_from_key(parent.fileName()).has_value();
+}
+
+bool AssistantAccounts::defaultRemoved() const {
+    if (settings_path_.isEmpty()) return false;
+    return QSettings(settings_path_, QSettings::IniFormat).value(QLatin1StringView(default_removed_key)).toBool();
+}
+
+void AssistantAccounts::setDefaultRemoved(bool removed) {
+    if (settings_path_.isEmpty() || defaultRemoved() == removed) return;
+    QSettings settings(settings_path_, QSettings::IniFormat);
+    if (removed) settings.setValue(QLatin1StringView(default_removed_key), true);
+    else settings.remove(QLatin1StringView(default_removed_key));
+    settings.sync();
+    if (settings.status() != QSettings::NoError) throw std::runtime_error("The assistant account could not be saved");
 }
 
 bool AssistantAccounts::removeHome(const QString& home) const {

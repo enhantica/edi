@@ -51,6 +51,11 @@ public:
     std::optional<AssistantAccountRecord> active() const;
     void setActive(AssistantProviderId provider, const QString& id);
 
+    /// Whether the user's existing ChatGPT login was removed from edi: its record and conversations stay, and it is
+    /// offered again when connecting. Saving the existing login's record clears it.
+    bool defaultRemoved() const;
+    void setDefaultRemoved(bool removed);
+
     /// True when `home` is an account home this store created, inside the accounts root.
     bool ownsHome(const QString& home) const;
     /// Delete an account home edi created. Refuses anything outside the accounts root.
