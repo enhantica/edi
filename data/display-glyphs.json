@@ -505,6 +505,7 @@
     "crysta:data/dictionary/parameters.yaml",
     "app/qml/Components/AppPreferencesDialog.qml",
     "app/qml/Components/AssistantComposer.qml",
+    "app/qml/Components/AssistantConnectionDialog.qml",
     "app/qml/Components/AssistantPanel.qml",
     "app/qml/Components/BlockSelector.qml",
     "app/qml/Components/ChartLegend.qml",

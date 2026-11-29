@@ -6269,8 +6269,15 @@ void ApplicationInfo::panelConnectionActivated() const {
         if (!consentOwner(f, component, original) || !consentFieldEquals(f, original, "state", QJSValue(QStringLiteral("connecting")))
             || !panelUsageTruth(panelUsageRead(f, original, "canCancel"))) return;
         panelUsageMemberCall(f, original, "cancel");
-    } else if (panelUsageTruth(assistantContextField(f, "connectionButton", "accountView"))) projectInvoke(f, "accountDialog", "open");
-    else {
+    } else if (panelUsageTruth(assistantContextField(f, "connectionButton", "accountView")) ||
+               panelUsageTruth(assistantContextField(f, "connectionButton", "chooseAccount")))
+        // Connected, or with accounts to choose from: the account table, where a click connects an account.
+        projectInvoke(f, "accountDialog", "open");
+    else panelConnect();
+}
+void ApplicationInfo::panelConnect() const {
+    const auto f = panelUsageEngine(this);
+    {
         const auto owner = assistantContextField(f, "panel", "assistant");
         if (panelUsageTruth(panelUsageMemberCall(f, owner, "resumeConnection"))) return;
         const auto component = panelUsageContextRead(f, "panel"); const auto original = assistantContextField(f, "panel", "assistant");

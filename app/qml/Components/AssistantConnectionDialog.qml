@@ -31,12 +31,15 @@ AppDialog {
             return "";
         return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.ghe\.com$/.test(host) ? host : null;
     }
+    // Opened from the Account dialog's Add account: a provider chosen here gets a new account, not a saved one.
+    property bool addMode: false
+    onClosed: addMode = false
     function chooseProvider(index) {
         const provider = installedProviders[index]?.provider;
         if (!provider || provider === assistant.activeProvider.provider)
             return;
         const saved = assistant.accounts.filter(entry => entry.provider === provider);
-        if (saved.length > 0)
+        if (saved.length > 0 && !addMode)
             assistant.switchAccount(provider, saved[0].id);
         else
             addAccount(provider);
@@ -125,6 +128,26 @@ AppDialog {
     // GitHub's page.
     function signInText(provider, name, company) {
         return provider === "copilot" ? qsTr("Signs in with your GitHub account and a one-time code in the browser. Messages and project data go to %1.").arg(company) : qsTr("Signs in with your %1 account in the browser. Messages and project data go to %2.").arg(name).arg(company);
+    }
+    // An account entry as the Account dialog names it, with where it comes from (edi ADR-0108 §9).
+    function entryLabel(entry) {
+        const name = entry.provider === "copilot" ? [entry.email, entry.host || "github.com"].join(" · ") : entry.email;
+        const origin = entry.existingLogin ? qsTr("your existing login") : qsTr("added in edi");
+        return name ? [name, origin].join(" · ") : entry.existingLogin ? qsTr("Your existing login") : qsTr("Account email unavailable");
+    }
+    // One sentence for the chosen entry: whose login it uses, or how a new account signs in, and where the data goes.
+    function entryText(entry) {
+        const provider = assistant.activeProvider;
+        if (!entry) {
+            if (provider.provider === "copilot")
+                return signInText(provider.provider, provider.name, provider.company);
+            return providerAccounts.length > 0 ? qsTr("Signs in with another %1 account in the browser; edi keeps it separate from other tools. Messages and project data go to %2.").arg(provider.name).arg(provider.company) : qsTr("Signs in with your %1 account in the browser; edi keeps it separate from other tools. Messages and project data go to %2.").arg(provider.name).arg(provider.company);
+        }
+        if (entry.existingLogin)
+            return qsTr("Uses the ChatGPT login already on this computer, shared with the Codex tool. Messages and project data go to %1.").arg(provider.company);
+        if (entry.provider === "copilot")
+            return qsTr("Uses this GitHub account; its sign-in stays in your system keychain. Messages and project data go to %1.").arg(provider.company);
+        return qsTr("Uses this account, kept only in edi. Messages and project data go to %1.").arg(provider.company);
     }
     // One width for every provider, from the font: the longest sign-in text (GitHub Copilot's) in two nearly full
     // lines. The slack covers the longest word a line break can push down. The choices above it share the width.
@@ -236,8 +259,8 @@ AppDialog {
                 width: parent.width
                 visible: (dialog.choiceShown || dialog.hostShown) && dialog.providerAccounts.length > 0
                 enabled: dialog.assistant.state !== "connecting"
-                // As the Account dialog names an account: the e-mail, or login · host for Copilot.
-                model: dialog.providerAccounts.map(entry => entry.provider === "copilot" ? [entry.email, entry.host || "github.com"].join(" · ") : entry.email || entry.host || qsTr("Account email unavailable")).concat([qsTr("New account")])
+                // As the Account dialog names an account, then a new one of the provider.
+                model: dialog.providerAccounts.map(entry => dialog.entryLabel(entry)).concat([qsTr("New %1 account…").arg(dialog.assistant.activeProvider.name)])
                 currentIndex: dialog.addingAccount ? dialog.providerAccounts.length : dialog.providerAccounts.findIndex(entry => entry.active)
                 onActivated: index => dialog.chooseAccount(index)
                 Accessible.name: qsTr("Account")
@@ -268,7 +291,7 @@ AppDialog {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
-                text: dialog.assistant.connected ? qsTr("Allow the assistant to use current project information and attached files for your message.") : dialog.signInText(dialog.assistant.activeProvider.provider, dialog.assistant.activeProvider.name, dialog.assistant.activeProvider.company)
+                text: dialog.assistant.connected ? qsTr("Allow the assistant to use current project information and attached files for your message.") : dialog.entryText(dialog.addingAccount ? null : dialog.providerAccounts.find(entry => entry.active))
             }
             EaElements.Label {
                 width: parent.width

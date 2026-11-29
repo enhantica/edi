@@ -381,6 +381,8 @@ Popup {
                         fontIcon: accountView ? "user" : pendingConnection ? "times" : "comment-dots"
                         readonly property bool pendingConnection: panel.assistant.state === "connecting"
                         readonly property bool accountView: !pendingConnection && panel.assistant.connected
+                        // Not connected, with accounts in the table: Connect opens the table to pick one.
+                        readonly property bool chooseAccount: !pendingConnection && !panel.assistant.connected && panel.assistant.accounts.some(entry => entry.listed)
                         text: pendingConnection ? qsTr("Cancel connection") : accountView ? qsTr("%1 account").arg(panel.assistant.activeProvider.name) : qsTr("Connect")
                         enabled: !pendingConnection || panel.assistant.canCancel
                         leftPadding: AppSizes.unit * 0.75
@@ -789,13 +791,14 @@ Popup {
                             EaElements.Button {
                                 id: disconnectedSignOut
                                 objectName: "assistant.signOutDisconnected"
-                                visible: panel.assistant.activeProvider.provider !== "chatgpt"
+                                readonly property var account: panel.assistant.accounts.find(entry => entry.active) ?? null
+                                visible: account !== null
                                 padding: EaStyle.Sizes.fontPixelSize * 0.5
                                 fontIcon: "sign-out-alt"
-                                // Copilot's sign-out is not yet qualified, so the account is removed from edi instead.
-                                text: panel.assistant.activeProvider.provider === "copilot" ? qsTr("Remove from edi") : qsTr("Sign out")
+                                // As the Account dialog's rows: a login shared with another tool is removed from edi.
+                                text: account && (account.existingLogin || account.provider === "copilot") ? qsTr("Remove from edi") : qsTr("Sign out")
                                 Accessible.name: text
-                                onClicked: panel.assistant.signOut()
+                                onClicked: panel.assistant.signOutAccount(account.provider, account.id)
                             }
                         }
                     }
@@ -950,9 +953,10 @@ Popup {
                     // A new account of the active provider, then the Connect dialog, where the provider can change.
                     onClicked: {
                         accountDialog.close();
+                        connectionDialog.addMode = true;
                         panel.assistant.addAccount(panel.assistant.activeProvider.provider, "");
                         // In this handler, so the connect action reads the panel's controls from the panel's own scope.
-                        ApplicationInfo.panelConnectionActivated();
+                        ApplicationInfo.panelConnect();
                     }
                 }
                 EaElements.Button {
@@ -1019,6 +1023,12 @@ Popup {
                         activeUsage: panel.usageWindow ? qsTr("%1% used").arg(panel.usageWindow.usedPercent) : ""
                         activeCredential: panel.credentialLine()
                         onSignOutRequested: (provider, id) => panel.assistant.signOutAccount(provider, id)
+                        // A row's account is active: connect it, unless it already is.
+                        onConnectRequested: {
+                            accountDialog.close();
+                            if (!panel.assistant.connected)
+                                ApplicationInfo.panelConnect();
+                        }
                     }
                 }
             }
@@ -1195,7 +1205,7 @@ Popup {
                         if (!panel.assistant.accounts.some(entry => entry.active && entry.id === accountId))
                             return;
                         sessionAccountSwitch.pendingThread = thread;
-                        connectionButton.clicked();
+                        ApplicationInfo.panelConnect();
                     }
                 }
                 EaElements.Button {

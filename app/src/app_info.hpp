@@ -582,6 +582,8 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE QJSValue assistantWidestSentFile() const;
 #endif
     Q_INVOKABLE void panelConnectionActivated() const;
+    // Connects the active account: reopens what can be reopened, else opens the connection offer.
+    Q_INVOKABLE void panelConnect() const;
     Q_INVOKABLE void conversationDetailsChanging() const;
     Q_INVOKABLE QJSValue connectionNaturalButtonsWidth() const;
     Q_INVOKABLE void connectionPresentationChanged(int cause) const;
