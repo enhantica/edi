@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -36,6 +37,8 @@ BUILTIN_TOOLS = {
     'web_search',
     'write',
 }
+TOOL_PREFIX = {'claude': 'mcp__edi__', 'copilot': 'edi-'}
+CODEX_ONLY_TOOLS = {'request_user_input_async', 'web_fetch', 'web_search', 'webfetch', 'websearch'}
 
 
 def stage_install(tmp_path, provider, receipt, scenario):
@@ -154,6 +157,7 @@ def run_probe(tmp_path, provider, *, mismatch=False, credential=False, scenario=
         check=False,
         timeout=12,
     )
+    (tmp_path / 'desktop.log').write_text(result.stdout + result.stderr, encoding='utf-8')
     assert result.returncode == 0, (
         f'The {provider} desktop account journey must complete ({scenario or "tool turn"}).\n'
         + result.stdout
@@ -184,18 +188,75 @@ def check_launches(rows, home, selected_home, expected_homes):
     return launches
 
 
+def check_skill_copies(turns, provider, tool_names):
+    root = ROOT / 'data/assistant/skills'
+    source = {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for declaration in root.glob('*/SKILL.md')
+        for path in declaration.parent.rglob('*')
+        if path.is_file()
+    }
+    spellings = {name.encode(): (TOOL_PREFIX[provider] + name).encode() for name in tool_names}
+    # ADR-0108 §7 spells whole edi tool names in markdown. Companion scripts are copied as bytes.
+    provider_copy = {
+        path: re.sub(rb'[\w-]+', lambda token: spellings.get(token[0], token[0]), raw)
+        if path.endswith('.md')
+        else raw
+        for path, raw in source.items()
+    }
+    assert source and provider_copy != source, (
+        'The bundled skill corpus must exercise the provider spelling with at least one edi tool'
+    )
+    expected = {
+        'chatgpt_skill_files': {path: raw.hex() for path, raw in source.items()},
+        'skill_files': {path: raw.hex() for path, raw in provider_copy.items()},
+    }
+    for turn in turns:
+        for role, files in expected.items():
+            observed = turn[role]
+            different = sorted(
+                path
+                for path in files.keys() | observed.keys()
+                if files.get(path) != observed.get(path)
+            )
+            assert not different, (
+                'ChatGPT must retain the original skill files and other providers must get '
+                f'exactly the approved files with their tool names rewritten. {role}: {different}'
+            )
+
+
+def check_instructions(instructions, provider, tool_names):
+    prefix = TOOL_PREFIX[provider]
+    instructions = re.sub(r'https?://[^\s)>]+', '', instructions)
+    tokens = set(re.findall(r'[\w-]+', instructions))
+    qualified = set(re.findall(r'(?<![\w-])(?:mcp__\w+?__|edi[-/])\w+', instructions))
+    explicit_tools = set(re.findall(r'`([\w-]+)`|\b([\w-]+) tool\b', instructions))
+    assert f'{prefix}request_user_input' in tokens, (
+        'The instructions must name the actual question card tool for this provider'
+    )
+    assert qualified <= {prefix + name for name in tool_names}, (
+        'Every qualified tool reference in runtime instructions must resolve in its MCP catalogue'
+    )
+    unavailable = sorted(tokens & (tool_names | CODEX_ONLY_TOOLS))
+    assert not unavailable, (
+        f'Runtime instructions must omit bare edi names and ChatGPT-only tools: {unavailable}'
+    )
+    assert not BUILTIN_TOOLS.intersection(
+        (quoted or described).lower() for quoted, described in explicit_tools
+    ), 'The instructions must omit built-in tools disabled for this runtime'
+    assert 'cannot search the web or open web pages' in instructions, (
+        'Runtimes with no web tools must receive the no-web instruction at conversation open'
+    )
+    assert not re.search(
+        r'questions cannot be asked here|not offered[^.]*\bstop\b', instructions, re.IGNORECASE
+    ), 'Instructions must keep the question card available without a missing-tool stop clause'
+
+
 def probe_tool_catalogue(tmp_path, provider):
     rows, launches = run_probe(tmp_path, provider)
     stream_flag = '--output-format' if provider == 'claude' else '--acp'
     turns = [row for row in launches if stream_flag in row['argv']]
     assert turns, 'The app must launch the requested runtime in its documented streaming mode'
-    skills = {
-        path.parent.name: path.read_text(encoding='utf-8')
-        for path in (ROOT / 'data/assistant/skills').glob('*/SKILL.md')
-    }
-    assert skills and all(turn['skills'] == skills for turn in turns), (
-        'The provider must discover the approved bundled skills byte for byte'
-    )
     configs = [row['names'] for row in rows if row['event'] == 'mcp-config']
     assert configs and all(names == ['edi'] for names in configs), (
         'The runtime must receive edi as its sole MCP server'
@@ -207,6 +268,10 @@ def probe_tool_catalogue(tmp_path, provider):
     assert all(
         not BUILTIN_TOOLS.intersection(name.lower() for name in names) for names in catalogues
     ), 'The tool catalogue must contain no shell, file, web or agent built-ins'
+    tool_names = set(catalogues[0])
+    assert all(set(names) == tool_names for names in catalogues), (
+        'Every MCP connection must expose the same approved edi tool catalogue'
+    )
     return rows, turns, catalogues
 
 
@@ -236,22 +301,79 @@ def test_copilot_shows_edi_tool_reply_after_account_readback(tmp_path):
     assert capabilities and all(
         not capability.get('fs') and not capability.get('terminal') for capability in capabilities
     ), 'ACP must not offer file access or a terminal to Copilot'
-    commands = [row for row in rows if row['event'] == 'account-command']
-    assert [row['text'] for row in commands] == ['/user switch selected-user', '/user show'], (
-        'Copilot must confirm the requested login and host in the same ACP session'
+    opens = [row for row in rows if row['event'] == 'copilot-session-open']
+    bridges = [row for row in rows if row['event'] == 'mcp-tools']
+    sessions = [row['session'] for row in opens]
+    assert len(set(sessions)) == len(sessions) >= 2, (
+        'Copilot must open a distinct conversation session after its initial account probe'
     )
-    assert len({row['session'] for row in commands}) == 1, (
-        'Copilot account selection and readback must share a session'
-    )
-    (identity,) = [row for row in rows if row['event'] == 'copilot-identity']
+    assert [row['session'] for row in bridges] == sessions and len({
+        row['bridge_pid'] for row in bridges
+    }) == len(sessions), 'Every Copilot session must initialize exactly one edi tool-server bridge'
+    for opened in opens:
+        assert not opened['inherited_skills'], (
+            'Copilot project discovery must not load a second copy of any bundled skill'
+        )
     (prompt,) = [row for row in rows if row['event'] == 'prompt']
+    assert prompt['session'] in sessions[1:], (
+        'The user prompt must use its own ACP session and edi tool connection'
+    )
+    commands = [
+        row['text']
+        for row in rows[: rows.index(prompt)]
+        if row['event'] == 'account-command' and row['session'] == prompt['session']
+    ]
+    assert commands == ['/user switch selected-user', '/user show'], (
+        'Copilot must switch to and read back the selected login in the conversation session'
+    )
+    (identity,) = [
+        row
+        for row in rows[: rows.index(prompt)]
+        if row['event'] == 'copilot-identity' and row['session'] == prompt['session']
+    ]
     assert (
         identity['login'] == prompt['identity'] == 'selected-user'
         and identity['host'] == 'github.com'
-        and identity['session'] == prompt['session'] == commands[0]['session']
-        and rows.index(identity) < rows.index(prompt)
     ), 'The selected login and host must be confirmed in the same session before user input'
+    assert [row['session'] for row in rows if row['event'] == 'mcp-reply'] == [
+        prompt['session']
+    ], 'The user conversation must execute the selected-file read through its own bridge'
     require_selected_file_reply(rows)
+    check_skill_copies(turns, 'copilot', set(catalogues[0]))
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='The offline CLI fixture is a shell script')
+@pytest.mark.parametrize('provider', ['claude', 'copilot'])
+def test_runtime_instructions_name_only_tools_the_provider_has(tmp_path, provider):
+    rows, turns, catalogues = probe_tool_catalogue(tmp_path, provider)
+    (prompt,) = [row for row in rows if row['event'] == 'prompt']
+    if provider == 'claude':
+        instructions = [
+            turn['instructions'] for turn in turns if prompt['session'] in turn['argv']
+        ]
+    else:
+        instructions = [
+            row['instructions']
+            for row in rows[: rows.index(prompt)]
+            if row['event'] == 'copilot-session-open' and row['session'] == prompt['session']
+        ]
+    assert instructions, 'The runtime must receive instructions before the user prompt'
+    for text in instructions:
+        check_instructions(text, provider, set(catalogues[0]))
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='The offline CLI fixture is a shell script')
+def test_copilot_recognizes_tool_and_skill_titles_without_an_acp_name(tmp_path):
+    rows, _ = run_probe(tmp_path, 'copilot', scenario='copilot-tool-titles')
+    require_selected_file_reply(rows)
+    log = (tmp_path / 'desktop.log').read_text(encoding='utf-8')
+    assert all(
+        f'title {title} fields' in log
+        for title in ('Using skill: project-assistance', 'edi-read_selected_file')
+    ), 'Both title-only ACP calls must reach tool classification during the turn'
+    assert 'a tool call names no tool' not in log, (
+        'The classifier must recognize both the edi tool and the skill loader by title'
+    )
 
 
 def require_selected_file_reply(rows):

@@ -8,6 +8,7 @@ import subprocess
 import pytest
 
 from tests.integration.app.test_provider_runtime import (
+    check_skill_copies,
     probe_tool_catalogue,
     require_selected_file_reply,
     run_probe,
@@ -17,7 +18,7 @@ from tests.integration.app.test_provider_runtime import (
 
 @pytest.mark.skipif(os.name == 'nt', reason='The offline CLI fixture is a shell script')
 def test_claude_shows_edi_tool_reply_and_switches_accounts(tmp_path):
-    rows, turns, _ = probe_tool_catalogue(tmp_path, 'claude')
+    rows, turns, catalogues = probe_tool_catalogue(tmp_path, 'claude')
     for turn in turns:
         argv = turn['argv']
         assert turn['updates_disabled'] == '1', 'Claude must run with DISABLE_UPDATES=1'
@@ -52,6 +53,7 @@ def test_claude_shows_edi_tool_reply_and_switches_accounts(tmp_path):
         'claude-init',
     ], 'The Claude turn process must read identity, tools and plan usage before input causes init'
     require_selected_file_reply(rows)
+    check_skill_copies(turns, 'claude', set(catalogues[0]))
 
 
 @pytest.mark.skipif(os.name == 'nt', reason='The offline CLI fixture is a shell script')

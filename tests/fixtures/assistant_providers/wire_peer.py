@@ -59,7 +59,7 @@ def response(request, result):
 
 
 @contextmanager
-def mcp_connection(server):
+def mcp_connection(server, session=None):
     # MCP 2025-11-25 lifecycle, stdio transport and tools examples.
     executable = Path(server['command']).resolve()
     if executable != Path(os.environ['EDI_PROVIDER_TEST_GUARD']).resolve():
@@ -100,7 +100,7 @@ def mcp_connection(server):
             write({'jsonrpc': '2.0', 'method': 'notifications/initialized'}, process.stdin)
             tools = request('tools/list', {}, 2)['tools']
             names = sorted(tool['name'] for tool in tools)
-            observe('mcp-tools', names=names)
+            observe('mcp-tools', names=names, session=session, bridge_pid=process.pid)
             yield names, request
         finally:
             process.stdin.close()
@@ -119,9 +119,9 @@ def tool_arguments(prompt):
     }
 
 
-def call_tool(request, prompt):
+def call_tool(request, prompt, session=None):
     reply = request('tools/call', {'name': TOOL, 'arguments': tool_arguments(prompt)}, 3)
-    observe('mcp-reply', result=reply)
+    observe('mcp-reply', result=reply, session=session)
     return '\n'.join(entry['text'] for entry in reply['content'] if entry['type'] == 'text')
 
 
@@ -243,6 +243,22 @@ def copilot_unnamed_call(session):
         **call,
     )
     observe('copilot-unnamed-tool', session=session)
+
+
+def copilot_title_calls(session, prompt):
+    # CLI 1.0.116 sends these titles without a name or _meta.
+    for call in (
+        {'toolCallId': 'fixture-skill-title', 'title': 'Using skill: project-assistance'},
+        {'toolCallId': 'fixture-tool-title', 'title': f'edi-{TOOL}'},
+    ):
+        acp_update(session, sessionUpdate='tool_call', status='in_progress', kind='other', **call)
+        acp_update(
+            session,
+            sessionUpdate='tool_call_update',
+            toolCallId=call['toolCallId'],
+            status='completed',
+            rawInput=tool_arguments(prompt) if call['toolCallId'] == 'fixture-tool-title' else {},
+        )
 
 
 def copilot_headless():
@@ -444,10 +460,12 @@ def copilot_prompt(session, identity, mcp_request, prompt, scenario):
         copilot_misnamed_calls(session)
     if scenario == 'copilot-unnamed-tool':
         copilot_unnamed_call(session)
+    if scenario == 'copilot-tool-titles':
+        copilot_title_calls(session, prompt)
     acp_update(
         session,
         sessionUpdate='agent_message_chunk',
-        content={'type': 'text', 'text': call_tool(mcp_request, prompt)},
+        content={'type': 'text', 'text': call_tool(mcp_request, prompt, session)},
     )
 
 
@@ -465,9 +483,8 @@ def copilot_check_skills(params, skills):
 
 def copilot(argv, identity, skills, resources):
     # ACP v1 initialize, session/new, session/prompt and agent_message_chunk.
-    session = identity + '-session'
     scenario = os.environ.get('EDI_PROVIDER_TEST_SCENARIO', '')
-    mcp_request = None
+    sessions = {}
     for line in sys.stdin:
         request = json.loads(line)
         params = request.get('params', {})
@@ -487,11 +504,24 @@ def copilot(argv, identity, skills, resources):
             # The pinned CLI starts its own bridge to each configured MCP server for every session
             # it opens or loads, and keeps the earlier sessions' bridges running; a bridge edi does
             # not admit fails the MCP initialize handshake here, as it does in the CLI's log.
-            first = mcp_request is None
-            _, mcp_request = resources.enter_context(
-                mcp_connection(mcp_config(argv, '--additional-mcp-config'))
+            first = not sessions
+            session = params.get('sessionId') or f'{identity}-session-{len(sessions) + 1}'
+            cwd = Path(params['cwd'])
+            observe(
+                'copilot-session-open',
+                method=method,
+                session=session,
+                inherited_skills=[
+                    path.parent.name
+                    for folder in (cwd, *cwd.parents)
+                    for path in (folder / '.agents/skills').glob('*/SKILL.md')
+                ],
+                instructions=read_instructions(cwd / 'AGENTS.md'),
             )
-            observe('copilot-session-bridge', method=method)
+            _, sessions[session] = resources.enter_context(
+                mcp_connection(mcp_config(argv, '--additional-mcp-config'), session)
+            )
+            observe('copilot-session-bridge', method=method, session=session)
             if first and scenario == 'copilot-mcp-blocked' and '--log-dir' in argv:
                 # The CLI's warning when the account's Copilot policy blocks third-party
                 # MCP servers (copilot help mcp), in its log line shape.
@@ -524,10 +554,11 @@ def copilot(argv, identity, skills, resources):
         elif method == 'session/set_config_option':
             result = {'configOptions': COPILOT_MODELS}
         elif method == 'session/prompt':
-            if params['sessionId'] != session:
-                raise ValueError('ACP prompt used a different account session')
+            session = params['sessionId']
+            if session not in sessions:
+                raise ValueError('ACP prompt used an unopened account session')
             prompt = ' '.join(part['text'] for part in params['prompt'] if part['type'] == 'text')
-            copilot_prompt(session, identity, mcp_request, prompt, scenario)
+            copilot_prompt(session, identity, sessions[session], prompt, scenario)
             result = {'stopReason': 'end_turn'}
         elif 'id' in request:
             write({
@@ -539,6 +570,26 @@ def copilot(argv, identity, skills, resources):
         else:
             continue
         write(response(request, result))
+
+
+def read_instructions(path):
+    return path.read_text(encoding='utf-8') if path.is_file() else ''
+
+
+def skill_bytes(root):
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes().hex()
+        for path in sorted(root.rglob('*'))
+        if path.is_file()
+    }
+
+
+def workspace_for_launch(provider, argv, skill_root):
+    if provider == 'claude' and '--plugin-dir' in argv:
+        return skill_root.parents[2]
+    if provider == 'copilot' and '--log-dir' in argv:
+        return Path(option(argv, '--log-dir')).parents[1]
+    return None
 
 
 def main():
@@ -556,6 +607,7 @@ def main():
         skill.parent.name: skill.read_text(encoding='utf-8')
         for skill in sorted(skill_root.glob('*/SKILL.md'))
     }
+    workspace = workspace_for_launch(provider, argv, skill_root)
     gh_config = os.environ.get('GH_CONFIG_DIR')
     observe(
         'launch',
@@ -567,7 +619,13 @@ def main():
         gh_config_empty=bool(
             gh_config and Path(gh_config).is_dir() and not any(Path(gh_config).iterdir())
         ),
-        skills=skills,
+        skill_files=skill_bytes(skill_root) if workspace else {},
+        chatgpt_skill_files=skill_bytes(workspace / '.agents/skills') if workspace else {},
+        instructions=(
+            read_instructions(Path(option(argv, '--append-system-prompt-file')))
+            if '--append-system-prompt-file' in argv
+            else ''
+        ),
     )
     if argv[:2] == ['auth', 'status']:
         write({
