@@ -8,7 +8,8 @@ import { createContext, runInContext } from "node:vm";
 const systemRoot = "C:\\Windows";
 const powershell = systemRoot + "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
 
-function windowsCommands(target, { mayWrite, isHeld, copyBytes }) {
+function windowsCommands(target, { mayWrite, isHeld, copyBytes, signers }) {
+    let bootstrapChecks = 0;
     const local = value => normalize(value.replaceAll("@TargetDir@", target).replaceAll("\\", sep));
     const digest = path => existsSync(path) ? createHash("sha256").update(readFileSync(path)).digest("hex") : "";
     const child = name => {
@@ -46,6 +47,28 @@ function windowsCommands(target, { mayWrite, isHeld, copyBytes }) {
         renameSync(child(from), child(to));
         return true;
     }
+    function bootstrap(words) {
+        const script = words[4];
+        if (words[3] !== "-Command" || words.slice(5).join(" ") !== "|| ver >nul)"
+            || !script.includes("Get-AuthenticodeSignature 'MaintenanceTool.exe'")
+            || !script.includes("Get-AuthenticodeSignature 'MaintenanceTool.update.exe'")
+            || !script.includes("$e.Status -eq 'Valid' -and $a.Status -eq 'Valid'")
+            || !/\$e\.SignerCertificate\.\w+ -eq \$a\.SignerCertificate\.\w+/.test(script)
+            || !script.includes("-not (Test-Path 'MaintenanceTool.expected')")
+            || !script.includes("Get-FileHash 'MaintenanceTool.exe' -Algorithm SHA256")
+            || !script.includes("$t + [char]13 + [char]10 + 'none'")
+            || !script.includes("'MaintenanceTool.expected.part' 'MaintenanceTool.expected'"))
+            throw new Error("The bootstrap must authorize both signatures and publish the predecessor's record");
+        bootstrapChecks++;
+        const [existing, staged] = signers;
+        const record = "MaintenanceTool.expected";
+        const part = record + ".part";
+        if (existing && existing === staged && mayWrite() && !existsSync(child(record)) && !isHeld(part)) {
+            writeFileSync(child(part), digest(child("MaintenanceTool.exe")) + "\r\nnone\r\n");
+            move(["move", "/y", part, record]);
+        }
+        return ["", 0];
+    }
     function command(program, args) {
         if (program === "certutil.exe") {
             const path = local(args[1]);
@@ -62,11 +85,12 @@ function windowsCommands(target, { mayWrite, isHeld, copyBytes }) {
         if (words[0] === "(") {
             const close = words.indexOf(")");
             if (close < 0 || words[close + 1] !== "&&")
-                throw new Error("Fresh installation must verify B before publishing its record");
+                throw new Error("Step 4 must verify B before publishing a record");
             const checked = command(program, ["/c", ...words.slice(1, close), working]);
             return checked[1] === 0
                 ? command(program, ["/c", ...words.slice(close + 2), working]) : checked;
         }
+        if (words[0] === "(" + powershell) return bootstrap(words);
         if (words[0] === "(echo") {
             const redirect = words.findIndex(word => word.startsWith(">"));
             const name = words[redirect].slice(1);
@@ -117,7 +141,7 @@ function windowsCommands(target, { mayWrite, isHeld, copyBytes }) {
         }
         throw new Error(`Unexpected command: ${words[0]}`);
     }
-    return { command, digest, local, child, remove };
+    return { command, digest, local, child, remove, bootstrapChecks: () => bootstrapChecks };
 }
 
 const [script, controller, targetPath, incoming, evidence, configuration] = process.argv.slice(2);
@@ -149,9 +173,10 @@ let holderToken;
 let extracted = false;
 let performedExtracts = 0;
 const mayWrite = () => !config.protection || admin;
-const { command, digest, local, child, remove } = windowsCommands(target, {
+const { command, digest, local, child, remove, bootstrapChecks } = windowsCommands(target, {
     mayWrite,
     isHeld: name => held.has(name),
+    signers: config.signers || ["release-signer", "release-signer"],
     copyBytes(name, to) {
         if (name === part && config.failure === "corrupt-copy")
             writeFileSync(to, "damaged during copying");
@@ -235,7 +260,7 @@ const tool = runInContext("new Component()", scope);
 function result(status) {
     process.stdout.write(JSON.stringify({
         status, registered, grants, performedExtracts, receiptFile, handoffAtReceipt, beforeUnpack, recordAtCommit,
-        warnings, logs,
+        warnings, logs, bootstrapChecks: bootstrapChecks(),
         replacement: registered.length ? digest(registered.at(-1)) : "",
     }));
 }

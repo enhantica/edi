@@ -403,6 +403,7 @@ def test_windows_update_hands_ifw_only_the_verified_registered_copy(
     windows_handoff, retry, occupied, message
 ):
     target, installed, _evidence, run = windows_handoff
+    previous = seed_windows_recovery(target)
     result = run(
         mode='update',
         protection='internal',
@@ -423,10 +424,14 @@ def test_windows_update_hands_ifw_only_the_verified_registered_copy(
             initial,
             target / 'MaintenanceTool.exe/none',
         ], 'The rejected registration is replaced by a path where no file can exist'
-        assert len(registrations) == (2 if message else 3), (
-            'Only successful verification registers a new candidate'
-        )
-        if message is None:
+        if message:
+            assert registrations[1:] == [installed / 'none'] * (len(registrations) - 1), (
+                'After a failed retry, IFW never regains a consumable registration'
+            )
+        else:
+            assert len(registrations) == 3, (
+                'A successful retry registers its verified candidate once'
+            )
             assert candidate.parent == target and re.fullmatch(
                 r'MaintenanceTool\.verified-\d+-\d+\.exe', candidate.name
             ), 'Each successful retry registers a fresh verified destination in the installation'
@@ -452,19 +457,22 @@ def test_windows_update_hands_ifw_only_the_verified_registered_copy(
         assert not (target / WINDOWS_NEW_RECOVERY).exists(), (
             'An unpacked tool with the wrong digest cannot become the recovery copy'
         )
+        assert {name: (target / name).read_bytes() for name in previous} == previous, (
+            'Without a viable candidate or recovery copy, every previous recovery input stays'
+        )
     else:
         assert (target / WINDOWS_NEW_RECOVERY).read_bytes() == RELEASES['failing-26.18'], (
             'The app can recover from a failed final write using the digest-named copy'
+        )
+        expected = [RELEASE_DIGESTS[key] for key in ('failing-26.18', 'online')]
+        assert (target / WINDOWS_RECORD).read_text(encoding='ascii').splitlines() == expected, (
+            'With a viable recovery copy the new record names both generations'
         )
     assert not (target / WINDOWS_STAGED).exists(), (
         'Completion settles the unpacked source after publishing the recovery inputs'
     )
     assert result['warnings'] == ([message] if message else []), (
         'The updater reports a failed retry and stays quiet when handoff is ready'
-    )
-    expected = [hashlib.sha256(RELEASES[key]).hexdigest() for key in ('failing-26.18', 'online')]
-    assert (target / WINDOWS_RECORD).read_text(encoding='ascii').splitlines() == expected, (
-        'The committed update records its digest and the installed tool it replaces'
     )
     assert not (target / 'MaintenanceTool.expected.part').exists(), (
         'The atomic move consumes the written partial record'
@@ -541,6 +549,7 @@ def test_windows_failed_update_preserves_the_committed_recovery_record(windows_h
     result = run(mode='update', protection='internal', failure=failure)
     outcome = 'canceled-after-check' if failure == 'receipt' else 'canceled-before-check'
     assert result['status'] == outcome, 'The update reaches the selected failure point'
+    assert result['bootstrapChecks'] == 0, 'A recorded installation skips predecessor bootstrap'
     assert {name: (target / name).read_bytes() for name in previous} == previous, (
         'The failed handoff preserves the prior record and every recovery candidate byte for byte'
     )
@@ -734,34 +743,84 @@ def test_windows_native_qualification_requires_recovery_material(
 
 
 @pytest.mark.parametrize(
-    ('recorded', 'expected_prior'),
+    ('recorded', 'size', 'expected_prior'),
     [
-        (None, 'online'),
-        (('online', 'none'), 'online'),
-        (('offline', 'online'), 'online'),
-        (('offline', 'none'), 'none'),
-        (('online', 'invalid'), 'none'),
+        (('online', 'none'), 256, 'online'),
+        (('online', 'none'), 257, 'none'),
+        (('online', 'none'), None, 'online'),
+        (('offline', 'online'), None, 'online'),
+        (('offline', 'none'), None, 'none'),
+        (('online', 'invalid'), None, 'none'),
     ],
-    ids=['pre-record', 'records-next', 'records-previous', 'unnamed-tool', 'invalid-record'],
+    ids=[
+        'maximum-record',
+        'overlong-record',
+        'records-next',
+        'records-previous',
+        'unnamed-tool',
+        'invalid-record',
+    ],
 )
 def test_windows_update_records_the_predecessor_only_when_authorized(
-    windows_handoff, windows_protocol, recorded, expected_prior
+    windows_handoff, windows_protocol, recorded, size, expected_prior
 ):
     target, _installed, _evidence, run = windows_handoff
     record = target / WINDOWS_RECORD
-    if recorded is not None:
-        record.write_text(
-            '\n'.join(RELEASE_DIGESTS.get(line, line) for line in recorded) + '\n',
-            encoding='ascii',
-        )
-    observed = windows_protocol.windows_previous_digest(target, RELEASE_DIGESTS['online'])
+    written = ('\n'.join(RELEASE_DIGESTS.get(line, line) for line in recorded) + '\n').encode(
+        'ascii'
+    )
+    record.write_bytes(written.ljust(size or len(written), b'\n'))
+    observed = windows_protocol.windows_previous_digest(target, RELEASE_DIGESTS['online'], None)
     expected = RELEASE_DIGESTS.get(expected_prior, expected_prior)
     assert observed == expected, 'Native qualification predicts P from the installed predecessor'
     run(mode='update', protection='internal')
     assert record.read_text(encoding='ascii').splitlines() == [
         RELEASE_DIGESTS['failing-26.18'],
         expected,
-    ], 'The new record vouches only for a predecessor recognized by the old record or step 1'
+    ], 'The new record vouches only for a predecessor recognized by the bounded old record'
+
+
+@pytest.mark.parametrize(
+    ('signers', 'authorized'),
+    [
+        (('release', 'release'), True),
+        ((None, 'release'), False),
+        (('other', 'release'), False),
+        (('release', None), False),
+    ],
+    ids=['same-signer', 'unsigned-predecessor', 'different-signer', 'unsigned-incoming'],
+)
+def test_windows_pre_record_rollback_requires_authenticode_bootstrap(
+    windows_handoff, windows_protocol, tmp_path, monkeypatch, signers, authorized
+):
+    target, installed, evidence, run = windows_handoff
+    incoming = tmp_path / WINDOWS_STAGED
+    certificates = dict(zip((installed, incoming), signers, strict=True))
+    monkeypatch.setattr(windows_protocol, 'windows_signer', certificates.__getitem__)
+    old_digest = RELEASE_DIGESTS['online']
+    expected = old_digest if authorized else 'none'
+    assert windows_protocol.windows_previous_digest(target, old_digest, incoming) == expected, (
+        'Native qualification expects a bootstrap only for matching valid signatures'
+    )
+    result = run(mode='update', protection='internal', failure='receipt', signers=signers)
+    assert result['status'] == 'canceled-after-check' and result['bootstrapChecks'] == 1, (
+        'The pre-record path reaches the late failure after testing the two signatures'
+    )
+    candidate = Path(result['registered'][0]).name
+    receipt = windows_protocol.failure_evidence(evidence, target)
+    assert receipt['published'] == (candidate, RELEASE_DIGESTS['failing-26.18']), (
+        'Whether bootstrap authorizes the old tool or refuses it, the receipt proves the new B'
+    )
+    record = target / WINDOWS_RECORD
+    if authorized:
+        assert record.read_text(encoding='ascii').splitlines() == [old_digest, 'none'], (
+            'Late rollback preserves the authorized bootstrap record for the installed tool'
+        )
+    else:
+        assert not record.exists(), 'Late rollback cannot authorize an unverified predecessor'
+    assert installed.read_bytes() == RELEASES['online'] and not result['replacement'], (
+        'Late rollback keeps the executable in place and retires the new candidate'
+    )
 
 
 @pytest.mark.parametrize('artifact', [None, *WINDOWS_HANDOFF_FILES, *WINDOWS_RECOVERY_INPUTS])
