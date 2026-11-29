@@ -2,9 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-11-28
-- **Implementation:** 🟡 Partially implemented — everything below but a scan dataset's own intensities: browsing a
-  Le Bail or Pawley scan draws each dataset with the rows the project holds, since nothing reads
-  `analysis/results_intensities.csv` yet (6.); and a magnetic Le Bail structure does not export to FullProf (9.)
+- **Implementation:** ✅ Implemented
 - **Priority:** High
 - **Forward constraint (binding on new features):** which calculation methods a structure may take, the switch and
   what a fit can free under each come from crysta (`calc_method_options`, `set_calc_method`, the fit marks of
@@ -96,10 +94,18 @@ Python, command line and importers.
    with it.
 9. **Importers and exporters.** FullProf (ADR-0096): a phase with `Jbt=2` imports as Le Bail, with its atoms when it
    gives any; an `Irf=2` intensity file is not read and is listed as a gap; `Jbt=-2` and `±3` stay refused. Export
-   writes `Jbt=2` and `Irf=0` for a Le Bail structure, with its atoms, which FullProf uses to start its first run, and
-   refuses a Pawley structure, since FullProf has no Pawley mode, and for now a magnetic Le Bail structure. cryspy (ADR-0099) refuses a Le Bail or Pawley
-   structure as well as one without atoms, since it has neither mode. GSAS-II's `LeBail` and `doPawley` stay refused
-   (ADR-0097).
+   writes `Jbt=2` and `Irf=0` for a Le Bail structure, with its atoms, which FullProf uses to start its first run,
+   and refuses a Pawley structure, since FullProf has no Pawley mode. A magnetic Le Bail structure is written as
+   `Jbt=2`, `Isy=0` and `Irf=1` in its magnetic cell, under its family space group and without atoms, with its
+   reflections in `project<n>_<pattern>.hkl`, the name FullProf reads in the multi-pattern format: FullProf's profile
+   matching generates reflections from an ordinary space group, which drops the magnetic reflections that group
+   forbids (`(0 0 1)` of the Co2SiO4 example in Pnma.1), while a reflection file is read as given (FullProf manual,
+   `Irf=1` and the `CODFILn.hkl` format). Each file lists the reflections crysta calculates for the structure in that
+   bank, one per Laue orbit with the orbit's multiplicity, so FullProf fits one total intensity per orbit, as crysta
+   does. Moments have no place in a `Jbt=2` phase, and atoms alone would start the magnetic reflections at zero, so
+   FullProf starts every intensity alike. A relation between parameters a Le Bail fit leaves idle is not exported.
+   cryspy (ADR-0099) refuses a Le Bail or Pawley structure as well as one without atoms, since it has neither mode.
+   GSAS-II's `LeBail` and `doPawley` stay refused (ADR-0097).
 10. **Labels** (ADR-0104). `structure.calc_method` "Calculation", short "Calc."; `structure.calc_method=rietveld`
     "Rietveld", `=le_bail` "Le Bail", `=pawley` "Pawley"; `extracted_intensity` "Extracted intensities";
     `refln.f_squared_meas` "F² extracted"; `refln.f_squared_meas_su` "s.u.".

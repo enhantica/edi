@@ -49,6 +49,9 @@ struct FullProfMagneticOperators {
     bool centrosymmetric = false;
 };
 FullProfMagneticOperators fullprof_magnetic_operators(const Structure& structure);
+// The size of each reflection's Laue orbit, {±hR} over the rotations of the structure's magnetic operations, counting
+// only the members crysta files under the same extracted-intensity key: FullProf's multiplicity for a reflection list.
+std::vector<int> fullprof_orbit_multiplicities(const Structure& structure, const std::vector<std::array<int, 3>>& hkls);
 crysta::MagneticGroupName fullprof_magnetic_group(const std::string& bns);
 }
 

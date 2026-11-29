@@ -10139,6 +10139,44 @@ detail::FullProfMagneticOperators detail::fullprof_magnetic_operators(const Stru
     return result;
 }
 
+std::vector<int> detail::fullprof_orbit_multiplicities(const Structure& structure,
+                                                     const std::vector<std::array<int, 3>>& hkls) {
+    std::vector<std::array<int, 9>> rotations;
+    for (const auto& row : structure.magnetic->operations) {
+        rotations.push_back(crysta::parse_magnetic_operation(row.second).rotation);
+    }
+    if (rotations.empty()) {
+        rotations.push_back({1, 0, 0, 0, 1, 0, 0, 0, 1});
+    }
+    std::vector<std::vector<std::array<int, 3>>> orbits;
+    std::vector<std::array<int, 3>> members;
+    for (const auto& hkl : hkls) {
+        std::set<std::array<int, 3>> orbit;
+        for (const auto& rotation : rotations) {
+            std::array<int, 3> image{};
+            for (std::size_t j = 0; j < 3; ++j) {
+                image[j] = hkl[0] * rotation[j] + hkl[1] * rotation[3 + j] + hkl[2] * rotation[6 + j];
+            }
+            orbit.insert(image);
+            orbit.insert({-image[0], -image[1], -image[2]});
+        }
+        orbits.emplace_back(orbit.begin(), orbit.end());
+        members.push_back(hkl);
+        members.insert(members.end(), orbit.begin(), orbit.end());
+    }
+    const std::vector<std::array<int, 3>> keys = extracted_intensity_keys(structure, members);
+    std::vector<int> multiplicities;
+    std::size_t at = 0;
+    for (const auto& orbit : orbits) {
+        const std::array<int, 3> own = keys[at];
+        multiplicities.push_back(static_cast<int>(
+            std::count(keys.begin() + static_cast<std::ptrdiff_t>(at) + 1,
+                       keys.begin() + static_cast<std::ptrdiff_t>(at + 1 + orbit.size()), own)));
+        at += 1 + orbit.size();
+    }
+    return multiplicities;
+}
+
 crysta::MagneticGroupName detail::fullprof_magnetic_group(const std::string& bns) {
     const auto& entry = crysta::magnetic_space_group(bns);
     crysta::MagneticGroupName name;
