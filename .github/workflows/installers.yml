@@ -341,6 +341,9 @@ jobs:
         run: |
           installer=$(cat build/installer/package/installer.json | sed -n 's/.*"download": "\([^"]*\)".*/\1/p')
           pixi run --manifest-path tools/installer/pixi.toml python "${{ github.workspace }}/tools/installer/package.py" test --installer "${{ github.workspace }}/build/installer/package/$installer" --output "${{ github.workspace }}/build/installer/test"
+          # Both optional components in one run: the assistant runtime and voice input's model, which only the
+          # offline installer carries (ADR-0107).
+          pixi run --manifest-path tools/installer/pixi.toml python "${{ github.workspace }}/tools/installer/package.py" test --installer "${{ github.workspace }}/build/installer/package/$installer" --output "${{ github.workspace }}/build/installer/optional-test" --with-assistant --with-voice
       - name: Create the online distribution installer
         run: pixi run --manifest-path tools/installer/pixi.toml python "${{ github.workspace }}/tools/installer/package.py" package --kind online --stage "${{ github.workspace }}/build/installer/stage" --tools "${{ github.workspace }}/build/installer/ifw/tools" --output "${{ github.workspace }}/build/installer/online" ${{ runner.os != 'Linux' && format('--maintenance-tool "{0}/build/installer/maintenance/maintenance-tool/MaintenanceTool{1}"', github.workspace, runner.os == 'macOS' && '.app' || '.exe') || '' }}
       - name: Sign the online installer and its download
@@ -369,13 +372,12 @@ jobs:
               '--repository', (package / 'repository').as_uri() + '/',
               '--output', str(root / 'build/installer/online-test'),
           ], check=True)
-          # Both optional components in one run: the assistant runtime and voice input's model (ADR-0107).
           subprocess.run([
               'python', str(root / 'tools/installer/package.py'), 'test',
               '--installer', str(package / metadata['download']),
               '--repository', (package / 'repository').as_uri() + '/',
-              '--output', str(root / 'build/installer/online-optional-test'),
-              '--with-assistant', '--with-voice',
+              '--output', str(root / 'build/installer/online-assistant-test'),
+              '--with-assistant',
           ], check=True)
           PYTHON
       - name: Prepare the tested platform repository
@@ -465,12 +467,15 @@ jobs:
             build/installer/test/*.log
             build/installer/test/*.json
             build/installer/test/smoke/**
+            build/installer/optional-test/*.log
+            build/installer/optional-test/*.json
+            build/installer/optional-test/smoke/**
             build/installer/online-test/*.log
             build/installer/online-test/*.json
             build/installer/online-test/smoke/**
-            build/installer/online-optional-test/*.log
-            build/installer/online-optional-test/*.json
-            build/installer/online-optional-test/smoke/**
+            build/installer/online-assistant-test/*.log
+            build/installer/online-assistant-test/*.json
+            build/installer/online-assistant-test/smoke/**
             build/installer/online/installer.json
             build/installer/stage/bundle-audit.json
             build/installer/protocol/*.log

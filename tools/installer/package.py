@@ -1424,6 +1424,29 @@ def installerbase_bytes(tools: Path) -> int:
     return base.stat().st_size if base.exists() else 0
 
 
+def remove_empty_voice_parents(data: Path) -> None:
+    """Where share/edi held only the model, no empty folder stays in the app's payload."""
+    for folder in [data / VOICE_MODEL.parent, data / VOICE_MODEL.parent.parent]:
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+
+
+def place_voice(data: Path, packages: Path, version: str, *, online: bool) -> None:
+    """Give the offline installer the voice component and leave voice out of the online one.
+
+    Voice input comes from build.py's stage; a marker stage without it makes an installer without
+    the component, which the qualification run with --with-voice refuses. The online repository
+    has no voice component until the model has its own download route (ADR-0107).
+    """
+    if not (data / VOICE_MODEL).exists():
+        return
+    if online:
+        shutil.rmtree(data / VOICE_MODEL)
+        remove_empty_voice_parents(data)
+    else:
+        prepare_voice_component(data, packages / VOICE_COMPONENT, version)
+
+
 def prepare_voice_component(data: Path, package: Path, version: str) -> None:
     """Move the staged model and detector from the app's payload into the voice component."""
     pin, vad = release_voice_pin(), release_vad_pin()
@@ -1433,10 +1456,7 @@ def prepare_voice_component(data: Path, package: Path, version: str) -> None:
     (package / 'meta').mkdir(parents=True)
     (voice_data / VOICE_MODEL).parent.mkdir(parents=True)
     shutil.move(data / VOICE_MODEL, voice_data / VOICE_MODEL)
-    # Where share/edi held only the model, no empty folder stays in the app's payload.
-    for folder in [data / VOICE_MODEL.parent, data / VOICE_MODEL.parent.parent]:
-        if folder.is_dir() and not any(folder.iterdir()):
-            folder.rmdir()
+    remove_empty_voice_parents(data)
     (voice_data / 'voice-payload-manifest.json').write_text(
         json.dumps(payload_manifest(voice_data), indent=2) + '\n'
     )
@@ -1473,10 +1493,7 @@ def prepare_installer_source(
         json.dumps(payload_manifest(assistant_data), indent=2) + '\n'
     )
     write_assistant_metadata(assistant_meta, version)
-    # Voice input comes from build.py's stage; a marker stage without it makes an installer
-    # without the component, which the qualification run with --with-voice refuses.
-    if (data / VOICE_MODEL).exists():
-        prepare_voice_component(data, packages / VOICE_COMPONENT, version)
+    place_voice(data, packages, version, online=repository_url is not None)
     template_args, tool_environment = [], None
     runtime = None
     if SYSTEM == 'linux':

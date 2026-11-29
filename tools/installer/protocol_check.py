@@ -255,6 +255,7 @@ def check(tools: Path, output: Path) -> None:
             build_maintenance_tool(tools, output / 'online tool', '1') if tool_builds else None
         )
         online = package_app(stage, tools, output / 'online', '26.17', repository, (), new_tool)
+        require_no_online_voice(output / 'online/repository')
         for name in ('Installer.qs', 'resources/CheckMark.png'):
             first, new = (output / kind / 'source/config' / name for kind in ('offline', 'online'))
             if first.read_bytes() == new.read_bytes():
@@ -302,6 +303,12 @@ def check(tools: Path, output: Path) -> None:
     (output / 'passed.json').write_text(
         json.dumps({'passed': True, 'transport': 'file', 'application_test': False}) + '\n'
     )
+
+
+def require_no_online_voice(repository: Path) -> None:
+    """Voice input is in the offline installer only (ADR-0107): the online repository has none."""
+    if VOICE_COMPONENT in (repository / 'Updates.xml').read_text(encoding='utf-8'):
+        raise RuntimeError('The online repository carries the voice component')
 
 
 def write_voice_marker(stage: Path) -> dict:
@@ -383,12 +390,16 @@ def exercise(
             else:
                 if kind == 'offline':
                     second_update(target, maintenance, installed, output, options)
-                optional = [
-                    (ASSISTANT_COMPONENT, installed_assistant, 'optional assistant marker\n'),
-                    (VOICE_COMPONENT, installed_voice, 'optional voice marker\n'),
-                ]
-                for component, path, text in optional:
-                    add_and_remove(maintenance, installed, component, path, text, kind, options)
+                # Voice input has no online component to add (ADR-0107).
+                add_and_remove(
+                    maintenance,
+                    installed,
+                    ASSISTANT_COMPONENT,
+                    installed_assistant,
+                    'optional assistant marker\n',
+                    kind,
+                    options,
+                )
         finally:
             run([maintenance, '--default-answer', '--confirm-command', 'purge'], **options)
         purged(target, installed)

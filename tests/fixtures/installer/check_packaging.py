@@ -858,6 +858,36 @@ def test_voice_stage_needs_the_pinned_detector_and_its_manifest_entry(tmp_path):
         PACKAGE.check_voice_model(tmp_path, pin, vad_pin)
 
 
+@pytest.mark.parametrize('online', [False, True])
+def test_voice_ships_in_the_offline_installer_only(tmp_path, online):
+    data, packages = tmp_path / 'data', tmp_path / 'packages'
+    folder = data / PACKAGE.VOICE_MODEL
+    folder.mkdir(parents=True)
+    pins = []
+    for name in ['model.bin', 'vad.bin']:
+        (folder / name).write_bytes(name.encode())
+        pins.append({
+            'file': name,
+            'bytes': (folder / name).stat().st_size,
+            'sha256': PACKAGE.sha256(folder / name),
+        })
+    (data / 'bin').mkdir()
+    with (
+        mock.patch.object(PACKAGE, 'release_voice_pin', return_value=pins[0]),
+        mock.patch.object(PACKAGE, 'release_vad_pin', return_value=pins[1]),
+    ):
+        PACKAGE.place_voice(data, packages, '26.18', online=online)
+    assert not (data / 'share').exists(), 'The model never stays in the app payload'
+    voice = packages / PACKAGE.VOICE_COMPONENT
+    if online:
+        assert not voice.exists(), 'The online repository has no voice component'
+    else:
+        assert (voice / 'data' / PACKAGE.VOICE_MODEL / 'model.bin').is_file(), (
+            'The offline installer carries the model in its voice component'
+        )
+        assert (voice / 'meta/package.xml').is_file()
+
+
 def test_voice_row_sorts_after_the_assistant(tmp_path):
     PACKAGE.write_voice_metadata(tmp_path, '26.18')
     voice = ElementTree.parse(tmp_path / 'package.xml')
