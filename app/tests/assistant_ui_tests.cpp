@@ -729,11 +729,15 @@ private slots:
                  "ask with edi-request_user_input, never plain text; then edi-run_fit");
         QCOMPARE(edi_app::assistant_provider_text(edi_app::AssistantProviderId::Copilot, "edi-run_fit and mcp__edi__run_fit"),
                  "edi-run_fit and mcp__edi__run_fit");
+        // After a slash, backtick, parenthesis or at a line start the name is still edi's; inside a word it is not.
+        QCOMPARE(edi_app::assistant_provider_text(edi_app::AssistantProviderId::Copilot,
+                                                  "create_experiment/load_data, `run_fit` (set_free)\nlist_parameters; my_run_fit run_fits"),
+                 "edi-create_experiment/edi-load_data, `edi-run_fit` (edi-set_free)\nedi-list_parameters; my_run_fit run_fits");
         QFile skill(QStringLiteral(EDI_SOURCE_DIR "/data/assistant/skills/project-assistance/SKILL.md"));
         QVERIFY(skill.open(QIODevice::ReadOnly));
         const auto text = QString::fromUtf8(skill.readAll());
         QVERIFY(text.contains("request_user_input"));
-        const QRegularExpression bare("(?<![-_])\\brequest_user_input\\b");
+        const QRegularExpression bare("(?<![\\w-])request_user_input(?![\\w-])");
         QVERIFY(!edi_app::assistant_provider_text(edi_app::AssistantProviderId::Copilot, text).contains(bare));
         QVERIFY(!edi_app::assistant_provider_text(edi_app::AssistantProviderId::Claude, text).contains(bare));
         // Every tool description names edi's tools as the provider calls them, never by the bare name.
@@ -741,7 +745,7 @@ private slots:
         for (const auto provider : {edi_app::AssistantProviderId::Claude, edi_app::AssistantProviderId::Copilot}) {
             const auto spelled = QString::fromUtf8(QJsonDocument(edi_app::assistant_provider_tools(provider, served)).toJson());
             for (const auto& tool : catalogue) {
-                const QRegularExpression bareTool(QStringLiteral("\"description\": \"[^\"]*(?<![\\w/-])%1(?![\\w-])").arg(QRegularExpression::escape(tool)));
+                const QRegularExpression bareTool(QStringLiteral("\"description\": \"[^\"]*(?<![\\w-])%1(?![\\w-])").arg(QRegularExpression::escape(tool)));
                 QVERIFY2(!spelled.contains(bareTool), qPrintable(tool));
             }
             QCOMPARE(edi_app::assistant_provider_tools(provider, served).size(), served.size());

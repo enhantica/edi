@@ -477,7 +477,7 @@ def copilot_check_skills(params, skills):
     if any((folder / '.agents' / 'skills').exists() for folder in [cwd, *cwd.parents][:4]):
         raise ValueError('The working folder sees skills written for another runtime')
     for name, text in skills.items():
-        if re.search(r'(?<![\w/-])request_user_input(?![\w-])', text):
+        if re.search(r'(?<![\w-])request_user_input(?![\w-])', text):
             raise ValueError(f'The skill {name} names a question tool Copilot does not have')
 
 

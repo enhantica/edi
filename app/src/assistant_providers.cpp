@@ -124,13 +124,14 @@ QString assistant_provider_edi_tool(AssistantProviderId provider, const QString&
 
 QString assistant_provider_text(AssistantProviderId provider, const QString& text) {
     if (provider == AssistantProviderId::ChatGpt) return text;
-    // Every edi tool name, longest first so one name inside another is never split; a name already spelled for a
+    // Every edi tool name, longest first so one name inside another is never split, after any character but a word
+    // character or a hyphen (a slash, backtick, parenthesis or line start included); a name already spelled for a
     // provider (edi-..., mcp__edi__...) or part of a longer word is left alone.
     static const QRegularExpression names = [] {
         QStringList all{QStringLiteral("request_user_input")};
         for (const auto& name : assistant_native_tool_names()) all.append(QRegularExpression::escape(name.toString()));
         std::sort(all.begin(), all.end(), [](const QString& a, const QString& b) { return a.size() > b.size(); });
-        return QRegularExpression(QStringLiteral("(?<![\\w/-])(%1)(?![\\w-])").arg(all.join(QLatin1Char('|'))));
+        return QRegularExpression(QStringLiteral("(?<![\\w-])(%1)(?![\\w-])").arg(all.join(QLatin1Char('|'))));
     }();
     // Codex's request_user_input_async has no counterpart outside ChatGPT.
     auto spelled = QString(text).replace(QStringLiteral("never request_user_input_async or plain text"), QStringLiteral("never plain text"));
