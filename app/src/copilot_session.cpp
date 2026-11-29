@@ -15,7 +15,7 @@
 #include <QUuid>
 #include <utility>
 #if defined(Q_OS_WIN)
-#include <windows.h>
+#include "../../core/src/windows_sdk.hpp"
 #include <tlhelp32.h>
 #elif defined(Q_OS_MACOS)
 #include <libproc.h>
