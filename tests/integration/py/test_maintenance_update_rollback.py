@@ -249,7 +249,8 @@ def test_windows_start_retires_old_staging_by_name_before_unpack(windows_handoff
     for name in WINDOWS_HANDOFF_FILES:
         (target / name).write_bytes(b'interrupted staging')
     record = target / WINDOWS_RECORD
-    record.write_bytes(b'previous recovery record')
+    original_record = f'{RELEASE_DIGESTS["online"]}\nnone\n'.encode('ascii')
+    record.write_bytes(original_record)
     held_rename = 'MaintenanceTool.exe.new'
     (target / held_rename).write_bytes(RELEASES['online'])
     result = run(mode='update', protection='internal', failure='before-check', held=[held_rename])
@@ -259,10 +260,9 @@ def test_windows_start_retires_old_staging_by_name_before_unpack(windows_handoff
     assert not set(WINDOWS_HANDOFF_FILES).intersection(result['beforeUnpack']), (
         'Startup retires all other handoff artifacts before extracting new bytes'
     )
-    assert (
-        record.name in result['beforeUnpack']
-        and record.read_bytes() == b'previous recovery record'
-    ), 'Startup and early cancellation preserve the committed recovery record'
+    assert record.name in result['beforeUnpack'] and record.read_bytes() == original_record, (
+        'Startup and early cancellation preserve the committed recovery record'
+    )
     assert (target / held_rename).read_bytes() == RELEASES['online'], (
         'Startup and cancel leave a previous final-write candidate intact'
     )
@@ -471,9 +471,11 @@ def test_windows_update_hands_ifw_only_the_verified_registered_copy(
     assert not (target / WINDOWS_STAGED).exists(), (
         'Completion settles the unpacked source after publishing the recovery inputs'
     )
-    assert result['warnings'] == ([message] if message else []), (
-        'The updater reports a failed retry and stays quiet when handoff is ready'
-    )
+    warnings = [message] if message else []
+    # Retry and recovery placement can each report their own failure.
+    assert result['warnings'] == warnings or (
+        retry == 'bad' and result['warnings'] == warnings * 2
+    ), 'The updater reports a failed retry and stays quiet when handoff is ready'
     assert not (target / 'MaintenanceTool.expected.part').exists(), (
         'The atomic move consumes the written partial record'
     )
@@ -484,6 +486,7 @@ def test_windows_update_hands_ifw_only_the_verified_registered_copy(
 
 def test_windows_failed_final_write_leaves_old_tool_and_repair_record(windows_handoff):
     target, installed, _evidence, run = windows_handoff
+    seed_windows_recovery(target)
     result = run(mode='update', protection='internal', finalWriteFailed=True)
     expected = [
         hashlib.sha256(RELEASES[release]).hexdigest() for release in ('failing-26.18', 'online')
@@ -496,6 +499,22 @@ def test_windows_failed_final_write_leaves_old_tool_and_repair_record(windows_ha
     )
     assert (target / WINDOWS_NEW_RECOVERY).read_bytes() == RELEASES['failing-26.18'], (
         'The app retains the signed recovery bytes after the final write fails'
+    )
+
+
+def test_windows_verified_replacement_alone_cannot_publish_a_record(windows_handoff):
+    target, installed, _evidence, run = windows_handoff
+    previous = seed_windows_recovery(target)
+    result = run(mode='update', protection='internal', held=[WINDOWS_NEW_RECOVERY])
+    initial, candidate = map(Path, result['registered'])
+    assert initial.read_bytes() == RELEASES['failing-26.18'] and candidate == installed / 'none', (
+        'A verified B cannot be handed off without a usable recovery copy'
+    )
+    assert result['warnings'] == ['maintenanceToolNotUpdated'], (
+        'A missing recovery copy produces an update warning'
+    )
+    assert {name: (target / name).read_bytes() for name in previous} == previous, (
+        'The failed publication preserves all previously committed recovery inputs'
     )
 
 
@@ -549,7 +568,9 @@ def test_windows_failed_update_preserves_the_committed_recovery_record(windows_h
     result = run(mode='update', protection='internal', failure=failure)
     outcome = 'canceled-after-check' if failure == 'receipt' else 'canceled-before-check'
     assert result['status'] == outcome, 'The update reaches the selected failure point'
-    assert result['bootstrapChecks'] == 0, 'A recorded installation skips predecessor bootstrap'
+    assert result['recordAtCommit'].encode('ascii') == previous[WINDOWS_RECORD], (
+        'A recorded update leaves the previous record in place throughout rollback'
+    )
     assert {name: (target / name).read_bytes() for name in previous} == previous, (
         'The failed handoff preserves the prior record and every recovery candidate byte for byte'
     )
@@ -563,29 +584,55 @@ def test_windows_failed_update_preserves_the_committed_recovery_record(windows_h
 
 @pytest.mark.parametrize(
     ('outcome', 'held'),
-    [('success', None), ('success', WINDOWS_VERIFIED), ('busy', None), ('failed', None)],
+    [
+        ('success', None),
+        ('success', WINDOWS_VERIFIED),
+        ('handover-failed', None),
+        ('busy', None),
+        ('failed', None),
+    ],
 )
 def test_windows_control_script_purge_retires_owned_remnants(windows_handoff, outcome, held):
     target, installed, _evidence, run = windows_handoff
     owned = [*WINDOWS_HANDOFF_FILES, *WINDOWS_RECOVERY_INPUTS, WINDOWS_NEW_RECOVERY]
+    handover_fails = outcome == 'handover-failed'
     result = run(
         mode='update',
         protection='already-elevated',
         purge=owned,
         holdAtPurge=held,
         purgeOutcome=outcome,
+        handoverFails=handover_fails,
     )
-    expected_status = {'success': 'purged', 'busy': 'purge-canceled', 'failed': 'purge-failed'}
+    expected_status = {
+        'success': 'purged',
+        'handover-failed': 'purged',
+        'busy': 'purge-canceled',
+        'failed': 'purge-failed',
+    }
     assert result['status'] == expected_status[outcome], (
         'A busy removal is cancelled at its running status callback'
     )
-    expected_left = ({held} if held else set()) if outcome == 'success' else set(owned)
+    purged = outcome in {'success', 'handover-failed'}
+    expected_left = ({held} if held else set()) if purged else set(owned)
     assert {name for name in owned if (target / name).exists()} == expected_left, (
         'A successful owner retires every free file and other removals preserve the inputs'
     )
     assert result['warnings'] == (['removalBusy'] if outcome == 'busy' else []), (
         'Only ownership refusal reports a busy removal'
     )
+    if purged:
+        assert len(result['handovers']) == 1 and set(owned) <= set(
+            result['handovers'][0]['files']
+        ), 'The successful owner attempts the deletion hand-over before purging any inputs'
+        assert result['handovers'][0]['ok'] is not handover_fails, (
+            'The fixture exercises the selected success or failure of the handle donation'
+        )
+    else:
+        assert result['handovers'] == [], 'A busy or unsuccessful removal never donates a handle'
+    assert (
+        any('deferred deletion got no handle' in line for line in result['logs']) is handover_fails
+    ), 'The control script reports a failed hand-over'
     assert installed.read_bytes() == RELEASES['online'], (
         'Control-script retirement leaves removal of the signed tool to IFW'
     )
@@ -743,83 +790,121 @@ def test_windows_native_qualification_requires_recovery_material(
 
 
 @pytest.mark.parametrize(
-    ('recorded', 'size', 'expected_prior'),
+    ('style', 'expected_prior'),
     [
-        (('online', 'none'), 256, 'online'),
-        (('online', 'none'), 257, 'none'),
-        (('online', 'none'), None, 'online'),
-        (('offline', 'online'), None, 'online'),
-        (('offline', 'none'), None, 'none'),
-        (('online', 'invalid'), None, 'none'),
-    ],
-    ids=[
-        'maximum-record',
-        'overlong-record',
-        'records-next',
-        'records-previous',
-        'unnamed-tool',
-        'invalid-record',
+        ('crlf', 'online'),
+        ('no-final-break', 'online'),
+        ('records-previous', 'online'),
+        ('unnamed-tool', 'none'),
+        ('invalid-field', 'none'),
+        ('bom', 'none'),
+        ('interior-empty-line', 'none'),
+        ('trailing-empty-line', 'none'),
+        ('overlong-record', 'none'),
     ],
 )
 def test_windows_update_records_the_predecessor_only_when_authorized(
-    windows_handoff, windows_protocol, recorded, size, expected_prior
+    windows_handoff, windows_protocol, style, expected_prior
 ):
     target, _installed, _evidence, run = windows_handoff
     record = target / WINDOWS_RECORD
-    written = ('\n'.join(RELEASE_DIGESTS.get(line, line) for line in recorded) + '\n').encode(
-        'ascii'
-    )
-    record.write_bytes(written.ljust(size or len(written), b'\n'))
-    observed = windows_protocol.windows_previous_digest(target, RELEASE_DIGESTS['online'], None)
+    online = RELEASE_DIGESTS['online'].encode('ascii')
+    offline = RELEASE_DIGESTS['offline'].encode('ascii')
+    raw = {
+        'crlf': online + b'\r\nnone\r\n',
+        'no-final-break': online + b'\nnone',
+        'records-previous': offline + b'\n' + online + b'\n',
+        'unnamed-tool': offline + b'\nnone\n',
+        'invalid-field': online + b'\ninvalid\n',
+        'bom': b'\xef\xbb\xbf' + online + b'\nnone\n',
+        'interior-empty-line': online + b'\n\nnone\n',
+        'trailing-empty-line': online + b'\nnone\n\n',
+        'overlong-record': (online + b'\nnone\n').ljust(257, b'\n'),
+    }
+    record.write_bytes(raw[style])
     expected = RELEASE_DIGESTS.get(expected_prior, expected_prior)
-    assert observed == expected, 'Native qualification predicts P from the installed predecessor'
+    observed = windows_protocol.windows_previous_digest(target, RELEASE_DIGESTS['online'])
+    assert observed == expected, 'Native qualification uses the exact bytes of the prior record'
     run(mode='update', protection='internal')
     assert record.read_text(encoding='ascii').splitlines() == [
         RELEASE_DIGESTS['failing-26.18'],
         expected,
-    ], 'The new record vouches only for a predecessor recognized by the bounded old record'
+    ], 'The new record can authorize only a predecessor recognized by a valid prior record'
 
 
 @pytest.mark.parametrize(
-    ('signers', 'authorized'),
+    ('failure', 'status'),
     [
-        (('release', 'release'), True),
-        ((None, 'release'), False),
-        (('other', 'release'), False),
-        (('release', None), False),
+        ('before-check', 'canceled-before-check'),
+        ('corrupt-recovery', 'canceled-verification'),
+        ('receipt', 'canceled-after-check'),
+        (None, 'finished'),
     ],
-    ids=['same-signer', 'unsigned-predecessor', 'different-signer', 'unsigned-incoming'],
+    ids=['before-publication', 'bad-recovery-copy', 'after-publication', 'commit'],
 )
-def test_windows_pre_record_rollback_requires_authenticode_bootstrap(
-    windows_handoff, windows_protocol, tmp_path, monkeypatch, signers, authorized
+def test_windows_unrecorded_update_publishes_and_retires_its_own_recovery_pair(
+    windows_handoff, windows_protocol, failure, status
 ):
     target, installed, evidence, run = windows_handoff
-    incoming = tmp_path / WINDOWS_STAGED
-    certificates = dict(zip((installed, incoming), signers, strict=True))
-    monkeypatch.setattr(windows_protocol, 'windows_signer', certificates.__getitem__)
+    old_recovery = target / WINDOWS_PRIOR_RECOVERY
+    old_recovery.write_bytes(RELEASES['online'])
     old_digest = RELEASE_DIGESTS['online']
-    expected = old_digest if authorized else 'none'
-    assert windows_protocol.windows_previous_digest(target, old_digest, incoming) == expected, (
-        'Native qualification expects a bootstrap only for matching valid signatures'
+    new_digest = RELEASE_DIGESTS['failing-26.18']
+    assert windows_protocol.windows_previous_digest(target, old_digest) == 'none', (
+        'An executable without a valid prior record cannot supply P'
     )
-    result = run(mode='update', protection='internal', failure='receipt', signers=signers)
-    assert result['status'] == 'canceled-after-check' and result['bootstrapChecks'] == 1, (
-        'The pre-record path reaches the late failure after testing the two signatures'
+    result = run(mode='update', protection='internal', failure=failure)
+    assert result['status'] == status, (
+        'The update reaches the selected publication or failure point'
     )
-    candidate = Path(result['registered'][0]).name
-    receipt = windows_protocol.failure_evidence(evidence, target)
-    assert receipt['published'] == (candidate, RELEASE_DIGESTS['failing-26.18']), (
-        'Whether bootstrap authorizes the old tool or refuses it, the receipt proves the new B'
-    )
-    record = target / WINDOWS_RECORD
-    if authorized:
-        assert record.read_text(encoding='ascii').splitlines() == [old_digest, 'none'], (
-            'Late rollback preserves the authorized bootstrap record for the installed tool'
+    if failure in {None, 'receipt'}:
+        assert result['recordAtCommit'].splitlines() == [new_digest, 'none'], (
+            'Step 4 records the new recovery tool before IFW can commit'
+        )
+        assert result['recoveryAtCommit'] == new_digest, (
+            'The pre-commit record is backed by the verified recovery copy'
         )
     else:
-        assert not record.exists(), 'Late rollback cannot authorize an unverified predecessor'
-    assert installed.read_bytes() == RELEASES['online'] and not result['replacement'], (
-        'Late rollback keeps the executable in place and retires the new candidate'
+        assert result['recordAtCommit'] is None, 'Cancellation before publication leaves no record'
+    if failure == 'receipt':
+        candidate = Path(result['registered'][0]).name
+        receipt = windows_protocol.failure_evidence(evidence, target)
+        assert receipt['published'] == (candidate, new_digest), (
+            "The late cancellation receipt identifies this run's verified candidate"
+        )
+    if failure is None:
+        windows_protocol.verify_windows_record(target, new_digest, 'none')
+        assert (target / WINDOWS_NEW_RECOVERY).read_bytes() == RELEASES['failing-26.18'], (
+            'The committed record has its digest-named copy'
+        )
+    else:
+        assert (
+            not (target / WINDOWS_RECORD).exists() and not (target / WINDOWS_NEW_RECOVERY).exists()
+        ), 'Rollback removes the record and recovery copy owned by the cancelled update'
+        assert old_recovery.read_bytes() == RELEASES['online'] and not result['replacement'], (
+            'Cancellation keeps the previous recovery copy and retires the new candidate'
+        )
+    assert installed.read_bytes() == RELEASES['online'], (
+        'The installer leaves the running executable in place until IFW finalizes the update'
+    )
+
+
+def test_windows_early_cancel_preserves_unreadable_preexisting_recovery_inputs(windows_handoff):
+    target, _installed, _evidence, run = windows_handoff
+    previous = seed_windows_recovery(target)
+    previous[WINDOWS_NEW_RECOVERY] = RELEASES['failing-26.18']
+    (target / WINDOWS_NEW_RECOVERY).write_bytes(previous[WINDOWS_NEW_RECOVERY])
+    result = run(
+        mode='update', protection='internal', failure='before-check', recordReadFailed=True
+    )
+    assert result['status'] == 'canceled-before-check', (
+        'The update cancels before publishing anything'
+    )
+    remaining = {
+        name: (target / name).read_bytes() for name in previous if (target / name).is_file()
+    }
+    assert remaining == previous, (
+        'A failed record read leaves pre-existing recovery files outside the cancelled run'
     )
 
 

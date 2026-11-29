@@ -8,8 +8,7 @@ import { createContext, runInContext } from "node:vm";
 const systemRoot = "C:\\Windows";
 const powershell = systemRoot + "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
 
-function windowsCommands(target, { mayWrite, isHeld, copyBytes, signers }) {
-    let bootstrapChecks = 0;
+function windowsCommands(target, { mayWrite, isHeld, copyBytes }) {
     const local = value => normalize(value.replaceAll("@TargetDir@", target).replaceAll("\\", sep));
     const digest = path => existsSync(path) ? createHash("sha256").update(readFileSync(path)).digest("hex") : "";
     const child = name => {
@@ -47,28 +46,6 @@ function windowsCommands(target, { mayWrite, isHeld, copyBytes, signers }) {
         renameSync(child(from), child(to));
         return true;
     }
-    function bootstrap(words) {
-        const script = words[4];
-        if (words[3] !== "-Command" || words.slice(5).join(" ") !== "|| ver >nul)"
-            || !script.includes("Get-AuthenticodeSignature 'MaintenanceTool.exe'")
-            || !script.includes("Get-AuthenticodeSignature 'MaintenanceTool.update.exe'")
-            || !script.includes("$e.Status -eq 'Valid' -and $a.Status -eq 'Valid'")
-            || !/\$e\.SignerCertificate\.\w+ -eq \$a\.SignerCertificate\.\w+/.test(script)
-            || !script.includes("-not (Test-Path 'MaintenanceTool.expected')")
-            || !script.includes("Get-FileHash 'MaintenanceTool.exe' -Algorithm SHA256")
-            || !script.includes("$t + [char]13 + [char]10 + 'none'")
-            || !script.includes("'MaintenanceTool.expected.part' 'MaintenanceTool.expected'"))
-            throw new Error("The bootstrap must authorize both signatures and publish the predecessor's record");
-        bootstrapChecks++;
-        const [existing, staged] = signers;
-        const record = "MaintenanceTool.expected";
-        const part = record + ".part";
-        if (existing && existing === staged && mayWrite() && !existsSync(child(record)) && !isHeld(part)) {
-            writeFileSync(child(part), digest(child("MaintenanceTool.exe")) + "\r\nnone\r\n");
-            move(["move", "/y", part, record]);
-        }
-        return ["", 0];
-    }
     function command(program, args) {
         if (program === "certutil.exe") {
             const path = local(args[1]);
@@ -90,7 +67,14 @@ function windowsCommands(target, { mayWrite, isHeld, copyBytes, signers }) {
             return checked[1] === 0
                 ? command(program, ["/c", ...words.slice(close + 2), working]) : checked;
         }
-        if (words[0] === "(" + powershell) return bootstrap(words);
+        if (words[0] === "copy") {
+            const record = words.indexOf("(echo");
+            if (record < 0 || words[record - 1] !== "&&")
+                throw new Error("Step 4 must check the copied recovery tool before publishing its record");
+            const copied = checkedFiles(words.slice(0, record - 1));
+            return copied[1] === 0
+                ? command(program, ["/c", ...words.slice(record), working]) : copied;
+        }
         if (words[0] === "(echo") {
             const redirect = words.findIndex(word => word.startsWith(">"));
             const name = words[redirect].slice(1);
@@ -113,35 +97,36 @@ function windowsCommands(target, { mayWrite, isHeld, copyBytes, signers }) {
             }
             return ["", words.some((word, index) => word === "exist" && files(words[index + 1]).length) ? 1 : 0];
         }
-        if (words[0] === "(certutil") {
-            const failure = words.indexOf("||");
-            const actions = [[]];
-            for (const word of words.slice(0, failure < 0 ? words.length : failure)) {
-                if (word === "&&") actions.push([]);
-                else actions.at(-1).push(word);
-            }
-            for (const action of actions) {
-                const verb = action[0];
-                const ok = verb === "(certutil" ? check(action)
-                    : verb === "copy" ? copy(action)
-                    : verb === "ren" || verb === "move" ? move(action)
-                    : undefined;
-                if (ok === undefined) throw new Error(`Unexpected verification action: ${verb}`);
-                if (!ok) {
-                    if (failure >= 0) {
-                        const undo = words.slice(failure + 1);
-                        if (undo[0] !== "(del") throw new Error("Unexpected failed-digest command");
-                        remove(undo.slice(1).find(word => !word.startsWith("/")));
-                        return ["", Number.parseInt(undo[undo.indexOf("exit") + 1], 10)];
-                    }
-                    return ["", 1];
-                }
-            }
-            return ["", 0];
-        }
+        if (words[0] === "(certutil") return checkedFiles(words);
         throw new Error(`Unexpected command: ${words[0]}`);
     }
-    return { command, digest, local, child, remove, bootstrapChecks: () => bootstrapChecks };
+    function checkedFiles(words) {
+        const failure = words.indexOf("||");
+        const actions = [[]];
+        for (const word of words.slice(0, failure < 0 ? words.length : failure)) {
+            if (word === "&&") actions.push([]);
+            else actions.at(-1).push(word);
+        }
+        for (const action of actions) {
+            const verb = action[0];
+            const ok = verb === "(certutil" ? check(action)
+                : verb === "copy" ? copy(action)
+                : verb === "ren" || verb === "move" ? move(action)
+                : undefined;
+            if (ok === undefined) throw new Error(`Unexpected verification action: ${verb}`);
+            if (!ok) {
+                if (failure >= 0) {
+                    const undo = words.slice(failure + 1);
+                    if (undo[0] !== "(del") throw new Error("Unexpected failed-digest command");
+                    remove(undo.slice(1).find(word => !word.startsWith("/")));
+                    return ["", Number.parseInt(undo[undo.indexOf("exit") + 1], 10)];
+                }
+                return ["", 1];
+            }
+        }
+        return ["", 0];
+    }
+    return { command, digest, local, child, remove };
 }
 
 const [script, controller, targetPath, incoming, evidence, configuration] = process.argv.slice(2);
@@ -162,6 +147,8 @@ const statusChanged = [];
 const operations = [];
 const held = new Set(config.held || []);
 const payload = readFileSync(incoming);
+const recovery = `MaintenanceTool.recovery-${createHash("sha256").update(payload).digest("hex")}.exe`;
+const handovers = [];
 let admin = Boolean(config.protection);
 let grants = 0;
 let answer;
@@ -169,21 +156,37 @@ let receiptFile;
 let handoffAtReceipt;
 let beforeUnpack;
 let recordAtCommit;
+let recoveryAtCommit;
 let holderToken;
 let extracted = false;
 let performedExtracts = 0;
 const mayWrite = () => !config.protection || admin;
-const { command, digest, local, child, remove, bootstrapChecks } = windowsCommands(target, {
+const { command, digest, local, child, remove } = windowsCommands(target, {
     mayWrite,
     isHeld: name => held.has(name),
-    signers: config.signers || ["release-signer", "release-signer"],
     copyBytes(name, to) {
         if (name === part && config.failure === "corrupt-copy")
             writeFileSync(to, "damaged during copying");
         if (name === "MaintenanceTool.exe.repair" && config.repair === "bad")
             writeFileSync(to, "damaged during repair");
+        if (name === recovery && config.failure === "corrupt-recovery")
+            writeFileSync(to, "damaged during recovery copy");
     },
 });
+
+function readRecord(script) {
+    const path = /^\$f = '((?:[^']|'')*)'; /.exec(script)?.[1];
+    if (!path || local(path.replaceAll("''", "'")) !== child(record)
+        || !script.includes("[IO.File]::ReadAllBytes($f)")
+        || !script.includes("$b.Length -gt 256")
+        || !script.includes("\\A([0-9a-f]{64})\\r?\\n([0-9a-f]{64}|none)(\\r?\\n)?\\z"))
+        throw new Error("PowerShell must read the installation's record under the raw-byte contract");
+    if (config.recordReadFailed) return ["", 1];
+    if (!existsSync(child(record))) return ["", 2];
+    const content = readFileSync(child(record));
+    const fields = /^([0-9a-f]{64})\r?\n([0-9a-f]{64}|none)(?:\r?\n)?(?![\s\S])/.exec(content.toString("latin1"));
+    return content.length <= 256 && fields ? [`${fields[1]} ${fields[2]}`, 0] : ["", 1];
+}
 
 const QMessageBox = { Cancel: "Cancel", Ok: "Ok", warning: id => warnings.push(id) };
 const installer = {
@@ -202,7 +205,6 @@ const installer = {
     environmentVariable: name => ({ SystemRoot: systemRoot, EDI_INSTALLER_CAPTURE: "mock" })[name] || "",
     value: name => name === "TargetDir" ? target : "",
     fileExists: name => existsSync(local(name)),
-    readFile: (name, encoding) => readFileSync(local(name), encoding),
     setInstallerBaseBinary(name) { registered.push(local(name)); },
     setMessageBoxAutomaticAnswer(name, value) {
         if (name === "installationErrorWithCancel") answer = value;
@@ -225,12 +227,24 @@ const installer = {
     execute(program, args) {
         if (program !== powershell) return command(program, args);
         const probe = args.at(-1);
+        if (probe.startsWith("$f = ")) return readRecord(probe);
         if (!holderToken || !probe.includes(`EasyDiffraction-Owner-${holderToken}'`)
             || !probe.includes(`EasyDiffraction-Busy-${holderToken}'`))
             throw new Error("The probe must read the detached holder's answer for this run");
         return ["", installer.isUninstaller() && config.purgeOutcome === "busy" ? 1 : 0];
     },
     performOperation(kind, args) {
+        if (kind === "Execute" && args[0] === powershell) {
+            const [program, profile, interaction, option, script, directory] = args;
+            if (!installer.isUninstaller() || installer.status !== QInstaller.Success || !holderToken
+                || profile !== "-NoProfile" || interaction !== "-NonInteractive" || option !== "-Command"
+                || directory !== "workingdirectory=" + target || !script.includes("'cscript.exe'")
+                || !script.includes("'*uninstall.vbs*'") || !script.includes("[EdiHandoff]::Give($m, $x.ProcessId)"))
+                throw new Error(`Unexpected deletion hand-over from ${program}`);
+            const ok = !config.handoverFails;
+            handovers.push({ ok, files: readdirSync(target) });
+            return ok;
+        }
         if (kind === "Execute") return command(args[0], args.slice(1))[1] === 0;
         if (kind === "Extract") {
             performedExtracts++;
@@ -260,7 +274,7 @@ const tool = runInContext("new Component()", scope);
 function result(status) {
     process.stdout.write(JSON.stringify({
         status, registered, grants, performedExtracts, receiptFile, handoffAtReceipt, beforeUnpack, recordAtCommit,
-        warnings, logs, bootstrapChecks: bootstrapChecks(),
+        warnings, logs, handovers, recoveryAtCommit,
         replacement: registered.length ? digest(registered.at(-1)) : "",
     }));
 }
@@ -275,6 +289,11 @@ function rollback() {
     if (answer !== QMessageBox.Cancel) throw new Error("Failed Windows operations must answer Cancel");
     if (extracted) remove(staged);
     finish(QInstaller.Canceled);
+}
+
+function snapshotPublication() {
+    recordAtCommit = existsSync(child(record)) ? readFileSync(child(record), "utf8") : null;
+    recoveryAtCommit = digest(child(recovery));
 }
 
 function run() {
@@ -308,6 +327,7 @@ function run() {
     extracted = true;
     if (config.failure === "before-check" || config.failure === "held-rollback") {
         if (config.failure === "held-rollback") held.add(staged);
+        snapshotPublication();
         rollback();
         result("canceled-before-check");
         return;
@@ -333,6 +353,7 @@ function run() {
                 "published-end", child(receiptFile),
             ].join("\n") + "\n");
             if (config.holdAtReceipt) held.add(receiptFile);
+            snapshotPublication();
             rollback();
             result("canceled-after-check");
             return;
@@ -340,15 +361,19 @@ function run() {
         const split = args.indexOf("UNDOEXECUTE");
         if (split !== -1) throw new Error("The new component must not save a record-erasing retirement undo");
         if (command(args[0], args.slice(1))[1] !== 0) {
-            if (existsSync(registered.at(-1)) || existsSync(child(part)))
+            if ((existsSync(registered.at(-1)) && digest(registered.at(-1)) !== digest(incoming))
+                || existsSync(child(part)))
                 throw new Error("A rejected candidate cannot become the registered replacement");
+            snapshotPublication();
             rollback();
+            if (existsSync(registered.at(-1)))
+                throw new Error("Rollback must retire B when publication fails");
             result("canceled-verification");
             return;
         }
     }
     if (digest(registered.at(-1)) !== digest(incoming)) throw new Error("The registered replacement must be verified");
-    recordAtCommit = existsSync(child(record)) ? readFileSync(child(record), "utf8") : null;
+    snapshotPublication();
     if (config.failure === "after-check") {
         rollback();
         result("canceled-after-check");

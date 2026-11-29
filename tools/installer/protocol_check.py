@@ -333,8 +333,6 @@ def check(tools: Path, output: Path) -> None:
             output,
             marker.relative_to(stage),
             assistant_marker.relative_to(stage),
-            new_tool,
-            third_tool,
         )
     (output / 'passed.json').write_text(
         json.dumps({'passed': True, 'transport': 'file', 'application_test': False}) + '\n'
@@ -368,13 +366,7 @@ def voice_stand_ins(stage: Path) -> Iterator[None]:
 
 
 def exercise(
-    kind: str,
-    bootstrap: Path,
-    output: Path,
-    marker: Path,
-    assistant_marker: Path,
-    new_tool: Path | None,
-    third_tool: Path | None,
+    kind: str, bootstrap: Path, output: Path, marker: Path, assistant_marker: Path
 ) -> None:
     env = clean_environment(output / 'isolated home' / kind)
     metadata = json.loads((bootstrap.parent / 'installer.json').read_text())
@@ -421,9 +413,9 @@ def exercise(
             )
             if first_release:
                 if SYSTEM == 'windows':
-                    # The released tool predates records. The unsigned markers exercise refusal.
+                    # The released tool predates records. Exercise publication of the new pair.
                     (target / WINDOWS_RECORD).unlink()
-                first_update(target, maintenance, installed, output, options, new_tool)
+                first_update(target, maintenance, installed, output, options)
             if kind == 'interrupted':
                 if SYSTEM == 'windows':
                     # Previous final-write candidates with the installed tool's verified bytes.
@@ -432,7 +424,7 @@ def exercise(
                 interrupted_update(target, maintenance, installed, output, options)
             else:
                 if kind == 'offline':
-                    second_update(target, maintenance, installed, output, options, third_tool)
+                    second_update(target, maintenance, installed, output, options)
                 optional = [
                     (ASSISTANT_COMPONENT, installed_assistant, 'optional assistant marker\n'),
                     (VOICE_COMPONENT, installed_voice, 'optional voice marker\n'),
@@ -485,12 +477,7 @@ def add_and_remove(
 
 
 def first_update(
-    target: Path,
-    maintenance: Path,
-    installed: Path,
-    output: Path,
-    options: dict,
-    incoming_tool: Path | None,
+    target: Path, maintenance: Path, installed: Path, output: Path, options: dict
 ) -> None:
     """Update the first release, run by the released controller, to 26.17."""
     user_file = target / 'user-project.edi'
@@ -509,9 +496,7 @@ def first_update(
     elif SYSTEM == 'windows':
         # The empty folder an earlier update left (edi ADR-0109); this update must remove it.
         (target / LEGACY_STAGING).mkdir(exist_ok=True)
-    previous = (
-        windows_previous_digest(target, old_tool, incoming_tool) if SYSTEM == 'windows' else None
-    )
+    previous = windows_previous_digest(target, old_tool) if SYSTEM == 'windows' else None
     # --verbose: the log says whether the tool component was updated.
     run([maintenance, *UPDATE], **options)
     if installed.read_text(encoding='utf-8') != 'second marker\n':
@@ -534,19 +519,12 @@ def first_update(
 
 
 def second_update(
-    target: Path,
-    maintenance: Path,
-    installed: Path,
-    output: Path,
-    options: dict,
-    incoming_tool: Path | None,
+    target: Path, maintenance: Path, installed: Path, output: Path, options: dict
 ) -> None:
     """Update 26.17, which the released controller installed, to 26.18: app and tool change."""
     third = json.loads((output / 'update-26.18/installer.json').read_text())
     previous = (
-        windows_previous_digest(target, sha256(maintenance), incoming_tool)
-        if SYSTEM == 'windows'
-        else None
+        windows_previous_digest(target, sha256(maintenance)) if SYSTEM == 'windows' else None
     )
     run([maintenance, '--set-temp-repository', third['repository_url'], *UPDATE], **options)
     if installed.read_text(encoding='utf-8') != 'third marker\n':
@@ -814,58 +792,30 @@ def tool_files_settled(target: Path) -> None:
             raise RuntimeError(f'{item}{suffix} is left in the installation')
 
 
-def windows_signer(path: Path) -> str | None:
-    """Return the signing certificate's identity only for a valid Authenticode signature."""
-    powershell = Path(os.environ.get('SYSTEMROOT', r'C:\Windows')) / (
-        'System32/WindowsPowerShell/v1.0/powershell.exe'
-    )
-    script = (
-        '$s = Get-AuthenticodeSignature -LiteralPath $env:EDI_PROTOCOL_TOOL; '
-        "if ($s.Status -eq 'Valid') { $s.SignerCertificate.Thumbprint }"
-    )
-    result = subprocess.run(
-        [powershell, '-NoProfile', '-NonInteractive', '-Command', script],
-        env={**os.environ, 'EDI_PROTOCOL_TOOL': str(path)},
-        capture_output=True,
-        encoding='ascii',
-        check=True,
-        timeout=20,
-    )
-    return result.stdout.strip().casefold() or None
-
-
-def windows_previous_digest(
-    target: Path, installed_digest: str | None, incoming_tool: Path | None
-) -> str:
-    """Predict P from the previous record or the two Authenticode signatures in step 4."""
+def read_windows_record(target: Path) -> tuple[str, str] | None:
+    """Read exactly two digest fields under ADR-0109's raw-byte grammar."""
     try:
         with (target / WINDOWS_RECORD).open('rb') as stream:
             record = stream.read(WINDOWS_RECORD_LIMIT + 1)
     except FileNotFoundError:
-        if installed_digest and incoming_tool:
-            signer = windows_signer(target / maintenance_tool_name())
-            if signer and signer == windows_signer(incoming_tool):
-                return installed_digest
-        return 'none'
-    if len(record) > WINDOWS_RECORD_LIMIT or not record.isascii():
-        return 'none'
-    lines = [line for line in record.decode('ascii').replace('\r\n', '\n').split('\n') if line]
-    if (
-        len(lines) == 2
-        and re.fullmatch(r'[0-9a-f]{64}', lines[0])
-        and re.fullmatch(r'[0-9a-f]{64}|none', lines[1])
-        and installed_digest in lines
-    ):
-        return installed_digest or 'none'
-    return 'none'
+        return None
+    if len(record) > WINDOWS_RECORD_LIMIT:
+        return None
+    match = re.fullmatch(rb'([0-9a-f]{64})\r?\n([0-9a-f]{64}|none)(?:\r?\n)?', record)
+    return (match[1].decode('ascii'), match[2].decode('ascii')) if match else None
+
+
+def windows_previous_digest(target: Path, installed_digest: str | None) -> str:
+    """Predict P solely from a valid record that names the installed tool."""
+    record = read_windows_record(target)
+    return installed_digest if record and installed_digest in record else 'none'
 
 
 def verify_windows_record(
     target: Path, installed_digest: str, previous_digest: str | None
 ) -> None:
     # The packaging verifier already requires the one digest-named recovery copy and checks it.
-    record = (target / WINDOWS_RECORD).read_text(encoding='ascii').splitlines()
-    if record != [installed_digest, previous_digest]:
+    if read_windows_record(target) != (installed_digest, previous_digest):
         raise RuntimeError('The maintenance tool record must name both release digests')
 
 
