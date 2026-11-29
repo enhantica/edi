@@ -442,7 +442,9 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
   edi gives it with `--log-dir` and already reads for its tool and policy lines), as it fetches that account's managed
   settings: `[managedSettings] self-fetch starting for account https://<host>/<login>`. edi reads that line (for up to
   15 seconds after the process starts) and requires exactly one account there, with the same login and host; none,
-  several or another refuses. edi never opens the provider's own files: not Copilot's `config.json` (where the CLI
+  several or another refuses. Only this launch's log counts: an earlier log must be gone before the process starts (a
+  start that cannot clear it refuses), and a log whose name (`process-<start time in ms>-<pid>.log`) predates this
+  launch is ignored. edi never opens the provider's own files: not Copilot's `config.json` (where the CLI
   keeps a plain-text token when no keychain exists), nor Claude's or ChatGPT's credentials.
 - **The conversation's bridge.** The CLI starts one bridge to edi's tools per session and does not start another when
   it exits, so a conversation (or one being opened) whose bridge closes ends with the reason shown; Try again opens it
@@ -574,9 +576,10 @@ e-mail as removed, so nothing reconnects or reopens it (at start, from saved his
 until the user adds it again; other identities of the same login keep their rows, history and turn as the next active
 account. The existing login stays offered in the connect dialog, so the login signed in now can be added back even
 while an older identity's row remains; like Add account, that re-add stays pending until its sign-in reads a login, so
-cancelling or a refusal leaves the saved accounts and the removal as they were. An active account's runtime is stopped first and another account becomes active. A
+cancelling, a refusal or a readback that names no one leaves the saved accounts and the removal as they were. An active account's runtime is stopped first and another account becomes active. A
 sign-out finishes later, so it settles only the account that started it: if the user picked another meanwhile, that
-choice stays. Until it finishes, the account cannot be chosen, connected or signed out again, and a runtime of that
+choice stays. The account is reserved before its connection is stopped, and until the sign-out finishes it cannot be
+chosen, connected or signed out again, and a runtime of that
 account still running is stopped before its folder goes. Sign out runs only in the folder edi made for exactly that account (`<accounts>/<provider>/<id>`),
 checked before the logout starts and again before the folder is deleted. No row is highlighted. The footer has
 Add account on the left, which adds an account of the active provider and opens the connect dialog with "New
