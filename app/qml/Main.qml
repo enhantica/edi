@@ -49,18 +49,16 @@ EaComponents.ApplicationWindow {
         const base = left.anchors.leftMargin;
         left.anchors.leftMargin = Qt.binding(() => trafficLightsLeft >= 0 ? trafficLightsLeft : base);
     }
-    // Windows: Qt already makes the system strip at the top a native caption (qwindowswindow.cpp,
-    // handleNonClientHitTest): a press there that no item takes moves the window, and a double click maximizes it.
-    // Starting our own move or maximize there as well fights the native one, so the bar's handlers leave the strip alone.
-    readonly property real nativeCaptionHeight: mergedTitleBar && Qt.platform.os === "windows" ? SafeArea.margins.top : 0
     // Dragging the empty app bar moves the window, and a double click maximizes or restores it, as a title bar does.
     // Starts on press, before any button or tab can take the press, so a drag works anywhere on the empty bar.
+    // Windows reports the empty bar as the title bar instead (windows_title_bar.cpp), so the system does all of this.
+    readonly property bool appBarMovesWindow: mergedTitleBar && Qt.platform.os !== "windows"
     PointHandler {
         parent: window.appBar
-        enabled: window.mergedTitleBar
+        enabled: window.appBarMovesWindow
         acceptedButtons: Qt.LeftButton
         grabPermissions: PointerHandler.TakeOverForbidden
-        onActiveChanged: if (active && point.position.y >= window.nativeCaptionHeight && !window.appBarControlAt(point.position))
+        onActiveChanged: if (active && !window.appBarControlAt(point.position))
             window.startSystemMove()
     }
     function appBarControlAt(position) {
@@ -73,13 +71,17 @@ EaComponents.ApplicationWindow {
     }
     TapHandler {
         parent: window.appBar
-        enabled: window.mergedTitleBar
+        enabled: window.appBarMovesWindow
         acceptedButtons: Qt.LeftButton
-        onDoubleTapped: eventPoint => {
-            if (eventPoint.position.y < window.nativeCaptionHeight)
-                return;
-            window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized();
-        }
+        onDoubleTapped: window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized()
+    }
+    // Whether a point of the window is on the empty app bar: no button, tab or open popup there. Windows asks this
+    // on every mouse move over the window (windows_title_bar.cpp).
+    function appBarCaptionAt(x: real, y: real): bool {
+        if (!mergedTitleBar || Overlay.overlay?.childAt(x, y))
+            return false;
+        const position = appBar.mapFromItem(null, x, y);
+        return appBar.contains(position) && !appBarControlAt(position);
     }
 
     // Same Create API/preferences as the ordinary current-window form. Native
