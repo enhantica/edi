@@ -30,7 +30,8 @@ Rectangle {
     readonly property string modelLabel: selectedModelRow >= 0 ? assistant.models.text(selectedModelRow, "displayName") : qsTr("Model")
     readonly property string selectedEffortLabel: ApplicationInfo.assistantSelectedEffortLabel()
     // The effort shows only when the provider offers a choice and it says something the model does not ("Auto Auto").
-    readonly property bool showsEffort: effortChoices.length > 0 && selectedEffortLabel !== modelLabel
+    readonly property bool hasEfforts: assistant ? assistant.availableEfforts.length > 0 : false
+    readonly property bool showsEffort: hasEfforts && selectedEffortLabel !== modelLabel
     function effortRank(value) {
         return ApplicationInfo.assistantEffortRank(value);
     }
@@ -208,6 +209,8 @@ Rectangle {
                     }
                 }
                 Column {
+                    // Only for a model that accepts a reasoning effort.
+                    visible: composer.hasEfforts
                     width: choicePopup.tableWidth
                     spacing: AppSizes.unit * 0.5
                     EaElements.Label {
@@ -656,7 +659,7 @@ Rectangle {
                 id: modelEffortButton
                 objectName: "assistant.modelEffort"
                 // The labels' own widths, so the effort is never cut; only the model name shortens when space runs out.
-                Layout.preferredWidth: modelPillLabel.implicitWidth + modelEffortText.spacing + effortPillLabel.implicitWidth + leftPadding + rightPadding
+                Layout.preferredWidth: modelPillLabel.implicitWidth + (effortPillLabel.visible ? modelEffortText.spacing + effortPillLabel.implicitWidth : 0) + leftPadding + rightPadding
                 Layout.maximumWidth: composerToolbar.choiceWidth
                 implicitHeight: composer.actionSize
                 leftPadding: AppSizes.unit * 0.75
