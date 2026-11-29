@@ -418,7 +418,11 @@ def validate_repository(
         raise ValueError('Component metadata must be bounded without declarations')
     root = ET.fromstring(content)  # noqa: S314 - declarations rejected above
     packages = root.findall('PackageUpdate')
-    if len(packages) != len(expected) or {p.findtext('Name') for p in packages} != expected:
+    # Publication copies the whole folder, so a held assistant's files left in it unlisted would be
+    # published all the same.
+    unlisted = {path.name for path in folder.iterdir()} - expected - {'Updates.xml'}
+    names = {p.findtext('Name') for p in packages}
+    if len(packages) != len(expected) or names != expected or unlisted:
         raise ValueError('Component repository does not match the qualified release')
     for package in packages:
         own = reused.get(package.findtext('Name'), version)
@@ -547,8 +551,26 @@ def reuse_unchanged(
     earlier = previous['platforms'].get(platform, {}) if previous else {}
     tag = f'v{previous["version"]}' if previous else ''
     updates = ET.fromstring((repository / 'Updates.xml').read_bytes())  # noqa: S314 - validated
-    record, index, listed = {}, None, None
+    record = {}
     with tempfile.TemporaryDirectory() as scratch:
+        # The earlier record must agree with that release's index for every component it names,
+        # rebuilt ones included: a record that drifted from its index is not trusted for any.
+        olds = {}
+        if earlier:
+            fetch(tag, f'repoindex-stable-{platform}.tar.gz', Path(scratch))
+            with tarfile.open(Path(scratch) / f'repoindex-stable-{platform}.tar.gz') as opened:
+                opened.extractall(Path(scratch) / 'index', filter='data')
+            index = Path(scratch) / 'index/repository' / platform
+            listed = ET.fromstring((index / 'Updates.xml').read_bytes())  # noqa: S314
+            for name, entry in earlier.items():
+                old = [p for p in listed.findall('PackageUpdate') if p.findtext('Name') == name]
+                if (
+                    len(old) != 1
+                    or old[0].findtext('Version') != entry['version']
+                    or archive_assets(platform, old[0]) != entry['archives']
+                ):
+                    raise ValueError(f'The record of {tag} disagrees with its index: {name}')
+                olds[name] = old
         for package in updates.findall('PackageUpdate'):
             name = package.findtext('Name')
             entry = earlier.get(name)
@@ -559,19 +581,7 @@ def reuse_unchanged(
                     'archives': archive_assets(platform, package),
                 }
                 continue
-            if index is None:
-                fetch(tag, f'repoindex-stable-{platform}.tar.gz', Path(scratch))
-                with tarfile.open(Path(scratch) / f'repoindex-stable-{platform}.tar.gz') as opened:
-                    opened.extractall(Path(scratch) / 'index', filter='data')
-                index = Path(scratch) / 'index/repository' / platform
-                listed = ET.fromstring((index / 'Updates.xml').read_bytes())  # noqa: S314
-            old = [p for p in listed.findall('PackageUpdate') if p.findtext('Name') == name]
-            if (
-                len(old) != 1
-                or old[0].findtext('Version') != entry['version']
-                or archive_assets(platform, old[0]) != entry['archives']
-            ):
-                raise ValueError(f'The record of {tag} disagrees with its index: {name}')
+            old = olds[name]
             shutil.rmtree(repository / name)
             (repository / name).mkdir()
             prefix = entry['version']

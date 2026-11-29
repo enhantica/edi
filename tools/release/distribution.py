@@ -181,6 +181,13 @@ def attach_components(
     earlier version is already an asset of that release (edi ADR-0111).
     """
     archives = {}
+    listed = {component for component, _, _ in downloadable_archives(repository)}
+    # Everything published sits under a component Updates.xml lists: a held assistant's files left
+    # in the folder would otherwise reach the download site unlisted.
+    for path in repository.rglob('*'):
+        top = path.relative_to(repository).parts[0]
+        if path.is_file() and top != 'Updates.xml' and top not in listed:
+            raise ValueError(f'{top} is not a component of the {platform} repository')
     for component, own, name in downloadable_archives(repository):
         if withheld(component):
             raise ValueError(f'{component} is withheld from public downloads')
