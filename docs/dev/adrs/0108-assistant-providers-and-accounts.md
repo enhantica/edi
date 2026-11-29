@@ -293,9 +293,9 @@ claude -p --input-format stream-json --output-format stream-json --verbose --inc
   skill. A difference there fails that turn and retires the process; the account stays connected and the next message
   starts a new process, checked again before its input. The readback before input is what gates Send.
   A pinned release that cannot answer both control requests before input cannot be pinned.
-- **Skills.** The same approved skill bytes as ADR-0058's `.agents/skills` are staged as a plugin,
-  `<workspace>/.edi/claude-plugin/.claude-plugin/plugin.json` naming `edi` plus `skills/<id>/SKILL.md`. Plugin skills
-  load from `--plugin-dir` independently of setting sources.
+- **Skills.** The approved skills of ADR-0058, with the question tool named as Claude calls it (section 7), are
+  staged as a plugin, `<workspace>/.edi/claude-plugin/.claude-plugin/plugin.json` naming `edi` plus
+  `skills/<id>/SKILL.md`. Plugin skills load from `--plugin-dir` independently of setting sources.
 - **Turns.** `initialize` first; a turn is one `user` message whose `uuid` is edi's client message id. Its one text
   block starts with a one-line edi header, so a user message starting with `/` reaches the model as text and never
   runs as one of the binary's commands (the binary reads a command from the last text block). A message sent during a turn is a steer. Stop sends the `interrupt` control request, with
@@ -340,7 +340,7 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
   `COPILOT_ALLOW_ALL` or the autopilot mode.
 - **Environment**, built from an allow-list rather than the app's environment: the platform's basic variables (path,
   home, temporary folder, locale, system folders) and proxy and certificate settings, plus what edi sets:
-  `COPILOT_HOME=<account home>`, `COPILOT_AUTO_UPDATE=false`, `COPILOT_SKILLS_DIRS=<workspace>/.agents/skills`,
+  `COPILOT_HOME=<account home>`, `COPILOT_AUTO_UPDATE=false`, `COPILOT_SKILLS_DIRS=<workspace>/.edi/skills` (section 7),
   `COPILOT_LARGE_OUTPUT_THRESHOLD_BYTES` at edi's outgoing result bound (the default 20 KiB would move a larger result
   to a file the model cannot open), and `GH_CONFIG_DIR` pointing at an empty edi-owned folder so the CLI finds no `gh`
   login. So the child never gets `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN`, `GH_HOST`, `COPILOT_GH_HOST`,
@@ -350,9 +350,14 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
 - **edi's tools** come through `--additional-mcp-config` as `{type: "local", command, args: ["mcp"], env,
   tools: ["*"], timeout, deferTools: "never", disableToolCache: true}`: all of edi's tools, loaded up front, from live
   discovery rather than an earlier session's snapshot, with §3's timeout; ACP's `session/new` server entry has no
-  timeout.
+  timeout. The CLI starts its own bridge to edi's server for every session it opens or loads and keeps the earlier
+  ones, while edi's server admits one connection; so edi rebinds the server before each thread's `session/new` or
+  `session/load`, and the thread waits for its own bridge's `tools/list`. Before this, only the start's probe session
+  had edi's tools and every later or reopened conversation had none (edi-feedback 138, 139; the CLI's log says "MCP
+  server process exited before completing the MCP initialize handshake").
 - **Protocol.** JSON-RPC 2.0 over stdio. `initialize` with `protocolVersion: 1` and client capabilities naming no
-  `fs` and no `terminal`; `session/new` with the workspace as `cwd`; then `session/set_config_option` for the model,
+  `fs` and no `terminal`; `session/new` with the CLI's working folder as `cwd`, one session per thread (the start's
+  probe session is not reused); then `session/set_config_option` for the model,
   and for the effort when one is chosen. `session/prompt` runs a turn and `session/update` streams it; a message sent
   during a turn waits in edi's queue. Stop sends `session/cancel` and answers every open permission request
   `cancelled`. Resume uses `session/load`; its replayed updates are not shown again, because edi's history file
@@ -371,9 +376,13 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
   edi requires it like Claude's. These are intended settings and enforcement, not an observation of the effective
   set; the owner accepted them on 2026-11-28 as Copilot's tool control in place of §1's readback, so Copilot sessions
   take input once the login and host match. A `tool_call` outside the closed list is detection, not a veto, since ACP
-  notifications cannot stop a call: edi logs it, stops the turn and retires the process. ACP's tool `name` is
-  optional and the pinned CLI sends a running call with only its id, so a call is judged by the tool an update
-  names; one that names none is logged and runs, as the closed list admits no other tool. The CLI's own notices
+  notifications cannot stop a call: edi logs it, stops the turn and retires the process. ACP's `tool_call` has no
+  tool name field. CLI 1.0.116, as observed with a real account, sends `title: "edi-<tool>"` for most of edi's
+  tools (`kind` `other`, `read` or `execute`) with `rawInput` and no `_meta`; for a tool with a `description`
+  argument (`create_project`) the title is that description (`kind: edit`); the skill loader comes as "Using skill:
+  <name>"; later updates carry no title. So a
+  call is named by its title when that spells a tool, otherwise by the one edi tool whose input schema `rawInput`
+  fits; one still unnamed is logged and runs, as the closed list admits no other tool. The CLI's own notices
   ("Info: Disabled tools: ...") arrive as agent messages and go to the log, not the conversation.
 - **MCP servers and policy.** ACP does not say whether edi's tools reached the model. The CLI's own log does: its MCP
   lifecycle and the account's Copilot policy, which can block third-party MCP servers ("Third-party MCP servers are
@@ -389,10 +398,15 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
   quota figures only, never a token. The plan shows as "<N>% used", a 30-day window named Plan; an unlimited plan, or
   a quota that cannot be read, shows no Usage pill. That process is deleted only once it has exited, and stops with
   the session.
-- **Models.** ACP reports the effort choices of the current model only, so each model keeps the ones last reported
-  for it and offers none until it has been current; the effort part shows only when the selected model has a choice.
-  A model listed in more than one group is shown once.
-- **Instructions.** edi writes its instructions to `AGENTS.md` in the workspace, the CLI's custom instructions file.
+- **Models.** ACP reports the effort choices of the current model only. The same server-mode process that reads the
+  quota also asks `models.list`, whose `supportedReasoningEfforts` and `defaultReasoningEffort` give every model's
+  levels up front; ACP's own answer stays for the current model, since ACP sets the effort. With CLI 1.0.116, Auto and
+  Claude Haiku 4.5 take no effort and the others list theirs (Claude Opus 4.8: low to max). An effort chosen with a
+  model is set after the model, from the new model's options. A model listed in more than one group is shown once.
+- **Instructions.** edi writes its instructions to `AGENTS.md`, the CLI's custom instructions file, in the CLI's
+  working folder before the thread's session opens; the CLI reads it as a session opens. That folder is `copilot`
+  beside the workspace in edi's prepared folder and holds nothing else: the CLI also reads project skills
+  (`.agents/skills`) from its working folder and every folder above it, and the workspace's are written for ChatGPT.
   Each prompt starts with the same one-line edi header as Claude's, so a message starting with `/` is never run as one
   of the CLI's commands.
 - **Sign-in** runs `copilot login [--host https://<name>.ghe.com]` with the account's `COPILOT_HOME` and the empty
@@ -425,7 +439,7 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
   (the one operation in which edi changes a runtime's files, since the CLI keeps a plain-text token there when no
   keychain exists), drops the account's record, and says plainly that the GitHub sign-in stays in the system keychain
   until it is removed there or revoked on GitHub.
-- **Usage** is not reported (`Unsupported`, an existing state).
+- **Usage** is the plan quota read by the server mode (above); only a plan without a readable quota is `Unsupported`.
 - **Version.** One pinned release, 1.0.115 or newer (1.0.105 fixed skipped permission requests; 1.0.115 sends
   questions as ACP elicitations, which edi declines in favour of `request_user_input`). Copilot on Linux needs the
   system's OpenSSL 3.
@@ -444,8 +458,19 @@ Codex configuration there, which edi does not claim to confine.
 The approved skill bytes of ADR-0058 are staged once into `<workspace>/.agents/skills` and verified against their
 manifest. Each provider's `prepareSkills` puts those same bytes where its runtime reads them and verifies discovery:
 Codex reads `.agents/skills` and confirms with `skills/list` (unchanged); Claude reads the plugin copy (section 4) and
-lists the skills in `commands`; Copilot reads `.agents/skills` through `COPILOT_SKILLS_DIRS` and lists them in
+lists the skills in `commands`; Copilot reads them through `COPILOT_SKILLS_DIRS` and lists them in
 `available_commands_update`. A skill missing from any discovery stops the start, as a failed `skills/list` does today.
+
+The instructions, skills and tool descriptions are written for ChatGPT, whose question card is Codex's native
+`request_user_input` and whose edi tools have bare names. Claude and Copilot reach the same tools, the card's
+included, through edi's tool server, so for them every edi tool name in the instructions, in the skills and in each
+served tool description is spelled as the provider calls it (`mcp__edi__<tool>`, `edi-<tool>`), through the same name
+function as the tool filters; Codex's `request_user_input_async` is not mentioned to them. The translator copies the
+staged skills, so spelled, to `<workspace>/.edi/skills`, which the runtime reads, and checks before each thread that
+the copy still matches the verified staged bytes as spelled; the staged bytes are left as they are. Neither runtime
+has web search or page reading here, so the research paragraphs written for ChatGPT give way to one sentence saying
+that this session cannot search the web. No instruction or skill tells the model to stop when it thinks the question
+tool is missing: in edi-feedback 139 Copilot read the bare name as "not offered" and stopped.
 
 ### 8. Accounts and config homes
 
