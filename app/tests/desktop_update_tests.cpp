@@ -258,24 +258,28 @@ private slots:
         // The installed tool is the one the update replaced and nothing can replace it: the final write failed (5c).
         QVERIFY(edi_app::windows_tool_not_updated(executable));
         QVERIFY(edi_app::windows_tool_recorded(executable));
-        // The copy the update kept puts the signed tool in place, the replaced one moving aside, but never while a
-        // run, another app or a removal holds the installation.
-        const QString kept = temp.filePath("MaintenanceTool.update.exe");
+        // The recovery copy the update kept puts the signed tool in place, the replaced one moving aside, but never
+        // while a run, a removal or another app holds the installation (on Windows the mutex; here its stand-in).
+        const QString kept = temp.filePath("MaintenanceTool.recovery.exe");
         QVERIFY(write(kept, "new tool"));
-        for (const char* claim : {"MaintenanceTool.handoff.app", "MaintenanceTool.handoff.removing"}) {
-            QVERIFY(write(temp.filePath(claim), ""));
-            QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
-            QCOMPARE(read(executable), QByteArray("previous tool"));
-            QVERIFY(QFile::remove(temp.filePath(claim)));
-        }
-        const QString lock = temp.filePath("MaintenanceTool.handoff");
-        QVERIFY(write(lock, "token"));
+#ifndef Q_OS_WIN
+        qputenv("EDI_TEST_INSTALLATION_BUSY", "1");
+        QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
+        QCOMPARE(read(executable), QByteArray("previous tool"));
+        QVERIFY(QFileInfo::exists(kept));
+        qunsetenv("EDI_TEST_INSTALLATION_BUSY");
+#endif
         QVERIFY(edi_app::restore_kept_maintenance_tool(executable));
         QCOMPARE(read(executable), QByteArray("new tool"));
         QVERIFY(!QFileInfo::exists(kept));
-        QCOMPARE(read(lock), QByteArray("token"));
-        QVERIFY(!QFileInfo::exists(temp.filePath("MaintenanceTool.handoff.app")));
         QVERIFY(!edi_app::windows_tool_not_updated(executable));
+        // An update's unpacked copy is no recovery copy: it is this run's, not a committed update's.
+        QVERIFY(QFile::remove(executable));
+        for (const QString& aside : QDir(temp.path()).entryList({"MaintenanceTool.exe.tmp.*"}, QDir::Files))
+            QVERIFY(QFile::remove(temp.filePath(aside)));
+        QVERIFY(write(temp.filePath("MaintenanceTool.update.exe"), "new tool"));
+        QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
+        QVERIFY(!QFileInfo::exists(executable));
     }
     void windowsToolIsReplacedWhenTheFirstRenameFailed() {
         // Step 5d with the first rename failed: the previous tool is still in place beside the written new one. The
@@ -306,7 +310,6 @@ private slots:
         QCOMPARE(aside.size(), 1);
         QCOMPARE(read(temp.filePath(aside.constFirst())), QByteArray("previous tool"));
         QVERIFY(!edi_app::windows_tool_not_updated(executable));
-        QVERIFY(!QFileInfo::exists(temp.filePath("MaintenanceTool.handoff.app")));
         // A tool in place that the record names as neither tool never moves aside, and the app does not open it.
         QVERIFY(write(executable, "the installer's own bytes"));
         QVERIFY(write(executable + ".new", "new tool"));
@@ -314,8 +317,12 @@ private slots:
         QCOMPARE(read(executable), QByteArray("the installer's own bytes"));
         QVERIFY(!edi_app::windows_tool_recorded(executable));
         QVERIFY(!edi_app::windows_tool_not_updated(executable));
-        QVERIFY(QFile::remove(temp.filePath("MaintenanceTool.expected")));
+        // Every installation of this app writes a record, so without one no tool is opened, the signed one included.
+        QVERIFY(write(executable, "new tool"));
         QVERIFY(edi_app::windows_tool_recorded(executable));
+        QVERIFY(QFile::remove(temp.filePath("MaintenanceTool.expected")));
+        QVERIFY(!edi_app::windows_tool_recorded(executable));
+        QVERIFY(edi_app::windows_tool_recorded(temp.filePath("MaintenanceTool")));
     }
 #ifndef Q_OS_WIN
     void stagingFolderStaysWhileItsUpdateRuns() {
