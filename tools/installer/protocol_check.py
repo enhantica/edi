@@ -6,6 +6,7 @@ import base64
 import contextlib
 import functools
 import json
+import ntpath
 import os
 import re
 import shutil
@@ -86,6 +87,7 @@ FAILURE_EVIDENCE_NAME = 'failed update evidence.txt'
 WINDOWS_VERIFIED_PATTERN = 'MaintenanceTool.verified*.exe'
 WINDOWS_RENAME_PATTERN = 'MaintenanceTool.exe.tmp.*'
 WINDOWS_FINAL_WRITE = 'MaintenanceTool.exe.new'
+WINDOWS_REMOVED = 'MaintenanceTool.exe.removed'
 WINDOWS_RECORD_LIMIT = 256
 
 # The folder the tool component unpacks into on macOS and Linux, the one releases before it used,
@@ -433,10 +435,11 @@ def exercise(
                     add_and_remove(maintenance, installed, component, path, text, kind, options)
         finally:
             run([maintenance, '--default-answer', '--confirm-command', 'purge'], **options)
-        purged(target, installed)
+        # The detached holder has up to 120 seconds to wait for the deletion before tidying.
+        purged(target, installed, wait=125)
 
 
-def purged(target: Path, installed: Path) -> None:
+def purged(target: Path, installed: Path, *, wait: float = 0) -> None:
     """Require the purge to take the app, the lock and the Linux runtime nothing else owns.
 
     On Windows it also takes every file of the tool's handoff and the update's record (edi
@@ -449,11 +452,71 @@ def purged(target: Path, installed: Path) -> None:
             raise RuntimeError(f'The purge left {name} in the installation')
     if SYSTEM == 'windows' and target.is_dir():
         patterns = (WINDOWS_VERIFIED_PATTERN, WINDOWS_RENAME_PATTERN, WINDOWS_RECOVERY_PATTERN)
-        names = (*WINDOWS_HANDOFF_NAMES, WINDOWS_RECORD, WINDOWS_FINAL_WRITE)
+        names = (
+            *WINDOWS_HANDOFF_NAMES,
+            WINDOWS_RECORD,
+            WINDOWS_FINAL_WRITE,
+            'MaintenanceTool.exe',
+        )
         left = [name for name in names if (target / name).exists()]
         left += sorted(path.name for pattern in patterns for path in target.glob(pattern))
+        if windows_removed_leftover(target, wait):
+            left.append(WINDOWS_REMOVED)
         if left:
             raise RuntimeError(f'The purge left {left} in the installation')
+
+
+def windows_removed_leftover(target: Path, wait: float) -> bool:
+    """Give the holder time to tidy, or require both paths queued for protected removal."""
+    removed = target / WINDOWS_REMOVED
+    deadline = time.monotonic() + wait
+    while removed.exists():
+        if {target, removed} <= windows_restart_deletions(target):
+            return False
+        if time.monotonic() >= deadline:
+            return removed.exists()
+        time.sleep(0.25)
+    return False
+
+
+def windows_restart_deletions(target: Path) -> set[Path]:
+    """Read the OS queue to prove Windows accepted both reboot deletions for this target."""
+    import ctypes  # noqa: PLC0415 - Windows only
+    import winreg  # noqa: PLC0415 - Windows only
+    from ctypes import wintypes  # noqa: PLC0415 - Windows only
+
+    query = ctypes.WinDLL('advapi32').RegQueryValueExW
+    name = 'PendingFileRenameOperations'
+    size = wintypes.DWORD()
+    kind = wintypes.DWORD()
+    with winreg.OpenKey(
+        winreg.HKEY_LOCAL_MACHINE, r'SYSTEM\CurrentControlSet\Control\Session Manager'
+    ) as key:
+        handle = wintypes.HKEY(int(key))
+        status = query(handle, name, None, ctypes.byref(kind), None, ctypes.byref(size))
+        if status == 2:  # ERROR_FILE_NOT_FOUND: no queued operations.
+            return set()
+        if status:
+            raise ctypes.WinError(status)
+        data = ctypes.create_string_buffer(size.value)
+        status = query(handle, name, None, ctypes.byref(kind), data, ctypes.byref(size))
+        if status:
+            raise ctypes.WinError(status)
+    if kind.value != winreg.REG_MULTI_SZ:
+        return set()
+    return windows_queued_deletions(target, data.raw[: size.value])
+
+
+def windows_queued_deletions(target: Path, data: bytes) -> set[Path]:
+    # Read the original NUL separators: an empty destination is the delete operation.
+    paths = {ntpath.normcase(str(path)): path for path in (target, target / WINDOWS_REMOVED)}
+    fields = data.decode('utf-16-le').split('\0')[:-1]
+    deletes = {
+        ntpath.normcase(source.removeprefix('\\??\\'))
+        for source, destination in zip(fields[::2], fields[1::2], strict=False)
+        if not destination
+    }
+    return {paths[path] for path in paths.keys() & deletes}
 
 
 def add_and_remove(
@@ -658,7 +721,8 @@ def windows_recovery_state(target: Path) -> dict[str, str]:
 
 def windows_staging_rolled_back(target: Path) -> None:
     """Require the cancelled run's unpacked and verified files to be gone (ADR-0109 step 6)."""
-    left = sorted(path.name for path in target.iterdir() if path.name in WINDOWS_HANDOFF_NAMES)
+    names = (*WINDOWS_HANDOFF_NAMES, WINDOWS_REMOVED)
+    left = sorted(path.name for path in target.iterdir() if path.name in names)
     left += sorted(path.name for path in target.glob(WINDOWS_VERIFIED_PATTERN))
     print(f'protocol check: after the rollback the handoff left {left or "nothing"}', flush=True)
     if left:
@@ -776,6 +840,8 @@ def tool_files_settled(target: Path) -> None:
     folder releases before this one staged into goes too, on every system: on a case-insensitive
     disk that name is the Linux tool itself, so only a folder counts.
     """
+    if SYSTEM == 'windows' and (target / WINDOWS_REMOVED).exists():
+        raise RuntimeError(f'The update left {WINDOWS_REMOVED} behind')
     staging = target / STAGING
     if SYSTEM != 'windows' and staging.is_dir():
         raise RuntimeError(f'{STAGING}/ is left in the installation, holding {held(staging)}')

@@ -20,6 +20,7 @@ WINDOWS_JOURNEY = ROOT / 'tests/fixtures/maintenance_update/windows_rollback.mjs
 WINDOWS_STAGED = 'MaintenanceTool.update.exe'
 WINDOWS_VERIFIED = 'MaintenanceTool.verified-1234567890000.exe'
 WINDOWS_RECORD = 'MaintenanceTool.expected'
+WINDOWS_REMOVED = 'MaintenanceTool.exe.removed'
 WINDOWS_HANDOFF_FILES = (
     WINDOWS_STAGED,
     'MaintenanceTool.verified.part',
@@ -27,6 +28,7 @@ WINDOWS_HANDOFF_FILES = (
     'MaintenanceTool.verified-2.exe',
     'MaintenanceTool.exe.repair',
     'MaintenanceTool.expected.part',
+    WINDOWS_REMOVED,
 )
 WINDOWS_FINAL_WRITE_FILES = ('MaintenanceTool.exe.new', 'MaintenanceTool.exe.tmp.abc.1')
 RELEASES = {
@@ -286,7 +288,7 @@ def test_windows_rollback_cleans_the_run_handoff_at_both_failure_points(
     windows_handoff, windows_protocol, failure, outcome
 ):
     target, installed, evidence, run = windows_handoff
-    result = run(mode='update', protection='internal', failure=failure)
+    result = run(mode='update', protection='internal', failure=failure, removedAtCancel=True)
     assert result['status'] == outcome, 'The run must reach the selected Windows failure point'
     assert not result['replacement'], 'Rollback leaves no published replacement for IFW to consume'
     assert installed.read_bytes() == RELEASES['online'], (
@@ -585,35 +587,34 @@ def test_windows_failed_update_preserves_the_committed_recovery_record(windows_h
 @pytest.mark.parametrize(
     ('outcome', 'held'),
     [
-        ('success', None),
-        ('success', WINDOWS_VERIFIED),
-        ('handover-failed', None),
+        ('writable', None),
+        ('writable', WINDOWS_VERIFIED),
+        ('protected', None),
+        ('restart-refused', None),
         ('busy', None),
         ('failed', None),
     ],
 )
-def test_windows_control_script_purge_retires_owned_remnants(windows_handoff, outcome, held):
+def test_windows_control_script_purge_retires_owned_remnants(
+    windows_handoff, windows_protocol, monkeypatch, outcome, held
+):
     target, installed, _evidence, run = windows_handoff
     owned = [*WINDOWS_HANDOFF_FILES, *WINDOWS_RECOVERY_INPUTS, WINDOWS_NEW_RECOVERY]
-    handover_fails = outcome == 'handover-failed'
+    owned.remove(WINDOWS_REMOVED)
+    protected = outcome in {'protected', 'restart-refused'}
     result = run(
         mode='update',
-        protection='already-elevated',
+        protection='internal' if protected else None,
         purge=owned,
         holdAtPurge=held,
         purgeOutcome=outcome,
-        handoverFails=handover_fails,
+        restartFails=outcome == 'restart-refused',
     )
-    expected_status = {
-        'success': 'purged',
-        'handover-failed': 'purged',
-        'busy': 'purge-canceled',
-        'failed': 'purge-failed',
-    }
-    assert result['status'] == expected_status[outcome], (
+    expected_status = {'busy': 'purge-canceled', 'failed': 'purge-failed'}.get(outcome, 'purged')
+    assert result['status'] == expected_status, (
         'A busy removal is cancelled at its running status callback'
     )
-    purged = outcome in {'success', 'handover-failed'}
+    purged = expected_status == 'purged'
     expected_left = ({held} if held else set()) if purged else set(owned)
     assert {name for name in owned if (target / name).exists()} == expected_left, (
         'A successful owner retires every free file and other removals preserve the inputs'
@@ -621,21 +622,46 @@ def test_windows_control_script_purge_retires_owned_remnants(windows_handoff, ou
     assert result['warnings'] == (['removalBusy'] if outcome == 'busy' else []), (
         'Only ownership refusal reports a busy removal'
     )
-    if purged:
-        assert len(result['handovers']) == 1 and set(owned) <= set(
-            result['handovers'][0]['files']
-        ), 'The successful owner attempts the deletion hand-over before purging any inputs'
-        assert result['handovers'][0]['ok'] is not handover_fails, (
-            'The fixture exercises the selected success or failure of the handle donation'
+    steps = result['removalSteps']
+    if not purged:
+        assert not steps and installed.read_bytes() == RELEASES['online'], (
+            'A busy or unsuccessful removal leaves the canonical tool and never starts cleanup'
         )
-    else:
-        assert result['handovers'] == [], 'A busy or unsuccessful removal never donates a handle'
-    assert (
-        any('deferred deletion got no handle' in line for line in result['logs']) is handover_fails
-    ), 'The control script reports a failed hand-over'
-    assert installed.read_bytes() == RELEASES['online'], (
-        'Control-script retirement leaves removal of the signed tool to IFW'
+        return
+    expected_order = (
+        ['rename', 'rename', 'wait', 'purge', 'schedule']
+        if protected
+        else ['rename', 'wait', 'purge']
     )
+    assert [step['action'] for step in steps] == expected_order, (
+        'The owner sets aside the running tool, waits for deferred deletion, and then purges'
+    )
+    if protected:
+        assert not steps[0]['ok'] and steps[1]['ok'] and steps[1]['admin'], (
+            'A denied rename is retried with the protected installation rights'
+        )
+    wait = steps[2 if protected else 1]
+    assert (
+        wait['renamed'] == RELEASE_DIGESTS['online']
+        and installed.name not in wait['files']
+        and set(owned) <= set(wait['files'])
+    ), 'Deferred deletion is waited for after the rename and before purging any inputs'
+    residue = target / WINDOWS_REMOVED
+    if protected:
+        assert residue.read_bytes() == RELEASES['online'], (
+            'The protected folder keeps the renamed executable until Windows can delete it'
+        )
+        deletes = {Path(path) for path in result['restartDeletes']}
+        monkeypatch.setattr(windows_protocol, 'windows_restart_deletions', lambda _target: deletes)
+        if outcome == 'restart-refused':
+            with pytest.raises(RuntimeError, match=re.escape(WINDOWS_REMOVED)):
+                windows_protocol.purged(target, target / APP)
+        else:
+            windows_protocol.purged(target, target / APP)
+    else:
+        assert not residue.exists() and not result['restartDeletes'], (
+            'The unprivileged holder retires its renamed tool without a reboot'
+        )
 
 
 @pytest.fixture
@@ -836,13 +862,12 @@ def test_windows_update_records_the_predecessor_only_when_authorized(
     ('failure', 'status'),
     [
         ('before-check', 'canceled-before-check'),
-        ('corrupt-recovery', 'canceled-verification'),
         ('receipt', 'canceled-after-check'),
         (None, 'finished'),
     ],
-    ids=['before-publication', 'bad-recovery-copy', 'after-publication', 'commit'],
+    ids=['before-verification', 'after-verification', 'commit'],
 )
-def test_windows_unrecorded_update_publishes_and_retires_its_own_recovery_pair(
+def test_windows_unrecorded_update_publishes_recovery_only_after_commit(
     windows_handoff, windows_protocol, failure, status
 ):
     target, installed, evidence, run = windows_handoff
@@ -857,15 +882,9 @@ def test_windows_unrecorded_update_publishes_and_retires_its_own_recovery_pair(
     assert result['status'] == status, (
         'The update reaches the selected publication or failure point'
     )
-    if failure in {None, 'receipt'}:
-        assert result['recordAtCommit'].splitlines() == [new_digest, 'none'], (
-            'Step 4 records the new recovery tool before IFW can commit'
-        )
-        assert result['recoveryAtCommit'] == new_digest, (
-            'The pre-commit record is backed by the verified recovery copy'
-        )
-    else:
-        assert result['recordAtCommit'] is None, 'Cancellation before publication leaves no record'
+    assert result['recordAtCommit'] is None and not result['recoveryAtCommit'], (
+        'Verification leaves an unrecorded installation without a record or new recovery copy'
+    )
     if failure == 'receipt':
         candidate = Path(result['registered'][0]).name
         receipt = windows_protocol.failure_evidence(evidence, target)
@@ -880,7 +899,7 @@ def test_windows_unrecorded_update_publishes_and_retires_its_own_recovery_pair(
     else:
         assert (
             not (target / WINDOWS_RECORD).exists() and not (target / WINDOWS_NEW_RECOVERY).exists()
-        ), 'Rollback removes the record and recovery copy owned by the cancelled update'
+        ), 'Rollback leaves the record and new recovery copy absent'
         assert old_recovery.read_bytes() == RELEASES['online'] and not result['replacement'], (
             'Cancellation keeps the previous recovery copy and retires the new candidate'
         )
@@ -909,8 +928,11 @@ def test_windows_early_cancel_preserves_unreadable_preexisting_recovery_inputs(w
 
 
 @pytest.mark.parametrize('artifact', [None, *WINDOWS_HANDOFF_FILES, *WINDOWS_RECOVERY_INPUTS])
-def test_windows_native_purge_rejects_owned_remnants(tmp_path, windows_protocol, artifact):
+def test_windows_native_purge_rejects_owned_remnants(
+    tmp_path, windows_protocol, monkeypatch, artifact
+):
     installed = tmp_path / APP
+    monkeypatch.setattr(windows_protocol, 'windows_restart_deletions', lambda _target: set())
     (tmp_path / 'UserFile.txt').write_bytes(b'user data')
     if artifact is None:
         windows_protocol.purged(tmp_path, installed)
@@ -918,6 +940,34 @@ def test_windows_native_purge_rejects_owned_remnants(tmp_path, windows_protocol,
         (tmp_path / artifact).write_bytes(b'left behind')
         with pytest.raises(RuntimeError, match=r'(?i)purge left'):
             windows_protocol.purged(tmp_path, installed)
+
+
+@pytest.mark.parametrize('queued', ['file-only', 'folder-only', 'rename', 'both'])
+def test_windows_native_purge_qualifies_both_reboot_deletions(
+    tmp_path, windows_protocol, monkeypatch, queued
+):
+    removed = tmp_path / WINDOWS_REMOVED
+    removed.write_bytes(RELEASES['online'])
+    entries = {
+        'file-only': [(removed, '')],
+        'folder-only': [(tmp_path, '')],
+        'rename': [(removed, str(removed.with_suffix('.old'))), (tmp_path, '')],
+        'both': [(removed, ''), (tmp_path, '')],
+    }
+    raw = (
+        ''.join(f'\\??\\{source}\0{destination}\0' for source, destination in entries[queued])
+        + '\0'
+    ).encode('utf-16-le')
+    monkeypatch.setattr(
+        windows_protocol,
+        'windows_restart_deletions',
+        lambda target: windows_protocol.windows_queued_deletions(target, raw),
+    )
+    if queued == 'both':
+        windows_protocol.purged(tmp_path, tmp_path / APP)
+    else:
+        with pytest.raises(RuntimeError, match=re.escape(WINDOWS_REMOVED)):
+            windows_protocol.purged(tmp_path, tmp_path / APP)
 
 
 def write_runtime(root, runtime_bytes):

@@ -67,14 +67,7 @@ function windowsCommands(target, { mayWrite, isHeld, copyBytes }) {
             return checked[1] === 0
                 ? command(program, ["/c", ...words.slice(close + 2), working]) : checked;
         }
-        if (words[0] === "copy") {
-            const record = words.indexOf("(echo");
-            if (record < 0 || words[record - 1] !== "&&")
-                throw new Error("Step 4 must check the copied recovery tool before publishing its record");
-            const copied = checkedFiles(words.slice(0, record - 1));
-            return copied[1] === 0
-                ? command(program, ["/c", ...words.slice(record), working]) : copied;
-        }
+        if (words[0] === "move") return ["", move(words) ? 0 : 1];
         if (words[0] === "(echo") {
             const redirect = words.findIndex(word => word.startsWith(">"));
             const name = words[redirect].slice(1);
@@ -136,6 +129,7 @@ const QInstaller = { Success: 0, Failure: 1, Running: 2, Canceled: 3 };
 const staged = "MaintenanceTool.update.exe";
 const part = "MaintenanceTool.verified.part";
 const installed = "MaintenanceTool.exe";
+const removed = "MaintenanceTool.exe.removed";
 const record = "MaintenanceTool.expected";
 const occupiedRetry = "MaintenanceTool.verified-2-123456789.exe";
 const registered = [];
@@ -148,7 +142,9 @@ const operations = [];
 const held = new Set(config.held || []);
 const payload = readFileSync(incoming);
 const recovery = `MaintenanceTool.recovery-${createHash("sha256").update(payload).digest("hex")}.exe`;
-const handovers = [];
+const removalSteps = [];
+let restartDeletes = [];
+let holderTidies = false;
 let admin = Boolean(config.protection);
 let grants = 0;
 let answer;
@@ -169,8 +165,6 @@ const { command, digest, local, child, remove } = windowsCommands(target, {
             writeFileSync(to, "damaged during copying");
         if (name === "MaintenanceTool.exe.repair" && config.repair === "bad")
             writeFileSync(to, "damaged during repair");
-        if (name === recovery && config.failure === "corrupt-recovery")
-            writeFileSync(to, "damaged during recovery copy");
     },
 });
 
@@ -217,10 +211,13 @@ const installer = {
     setDefaultPageVisible() {},
     setCanceled() { installer.status = QInstaller.Canceled; },
     executeDetached(program, args, directory) {
-        const token = /EasyDiffraction-Owner-(\d+)'/.exec(args.at(-1))?.[1];
+        const script = args.at(-1);
+        const token = /EasyDiffraction-Owner-(\d+)'/.exec(script)?.[1];
         if (program !== powershell || local(directory) !== target || !token
-            || !args.at(-1).includes(`EasyDiffraction-Busy-${token}'`))
+            || !script.includes(`EasyDiffraction-Busy-${token}'`))
             throw new Error("The holder must report ownership for this run in this installation");
+        if (installer.isUninstaller())
+            holderTidies = script.includes(`Remove-Item -LiteralPath '${removed}'`);
         holderToken = token;
         return true;
     },
@@ -235,17 +232,32 @@ const installer = {
     },
     performOperation(kind, args) {
         if (kind === "Execute" && args[0] === powershell) {
-            const [program, profile, interaction, option, script, directory] = args;
+            const [, profile, interaction, option, script, directory] = args;
             if (!installer.isUninstaller() || installer.status !== QInstaller.Success || !holderToken
                 || profile !== "-NoProfile" || interaction !== "-NonInteractive" || option !== "-Command"
-                || directory !== "workingdirectory=" + target || !script.includes("'cscript.exe'")
-                || !script.includes("'*uninstall.vbs*'") || !script.includes("[EdiHandoff]::Give($m, $x.ProcessId)"))
-                throw new Error(`Unexpected deletion hand-over from ${program}`);
-            const ok = !config.handoverFails;
-            handovers.push({ ok, files: readdirSync(target) });
+                || directory !== "workingdirectory=" + target)
+                throw new Error("Removal follow-up requires a successful owner in the installation");
+            if (script.includes("Wait-Process") && script.includes("'cscript.exe'")
+                && script.includes("'*uninstall.vbs*'")) {
+                removalSteps.push({ action: "wait", files: readdirSync(target), renamed: digest(child(removed)) });
+                return true;
+            }
+            if (!admin || !script.includes(`MoveFileExW((Join-Path $d '${removed}'), $null, 4)`)
+                || !script.includes("MoveFileExW($d, $null, 4)"))
+                throw new Error("Reboot cleanup must queue the renamed tool and then its folder with removal rights");
+            const ok = !config.restartFails;
+            removalSteps.push({ action: "schedule", ok });
+            if (ok) restartDeletes = [child(removed), target];
+            return true;  // The PowerShell command can succeed even when Windows queues neither deletion.
+        }
+        if (kind === "Execute") {
+            const ok = command(args[0], args.slice(1))[1] === 0;
+            if (installer.isUninstaller()) {
+                const action = args[2] === "move" ? "rename" : "purge";
+                removalSteps.push({ action, ok, admin });
+            }
             return ok;
         }
-        if (kind === "Execute") return command(args[0], args.slice(1))[1] === 0;
         if (kind === "Extract") {
             performedExtracts++;
             if (local(args[1]) !== target) throw new Error("Retry extraction must use the installation");
@@ -274,7 +286,7 @@ const tool = runInContext("new Component()", scope);
 function result(status) {
     process.stdout.write(JSON.stringify({
         status, registered, grants, performedExtracts, receiptFile, handoffAtReceipt, beforeUnpack, recordAtCommit,
-        warnings, logs, handovers, recoveryAtCommit,
+        warnings, logs, removalSteps, restartDeletes, recoveryAtCommit,
         replacement: registered.length ? digest(registered.at(-1)) : "",
     }));
 }
@@ -288,6 +300,7 @@ function finish(status) {
 function rollback() {
     if (answer !== QMessageBox.Cancel) throw new Error("Failed Windows operations must answer Cancel");
     if (extracted) remove(staged);
+    if (config.removedAtCancel) writeFileSync(child(removed), "an interrupted removal residue");
     finish(QInstaller.Canceled);
 }
 
@@ -408,6 +421,8 @@ function run() {
         if (installer.status === QInstaller.Running)
             installer.status = config.purgeOutcome === "failed" ? QInstaller.Failure : QInstaller.Success;
         for (const callback of removalFinished) callback();
+        if (installer.status === QInstaller.Success && holderTidies && !config.protection)
+            remove(removed);  // The tool can disappear after the removal process exits.
         result(installer.status === QInstaller.Canceled ? "purge-canceled"
             : installer.status === QInstaller.Failure ? "purge-failed" : "purged");
         return;
