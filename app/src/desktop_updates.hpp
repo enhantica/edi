@@ -9,6 +9,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <array>
+#include <functional>
 #include <optional>
 
 #include "app_info.hpp"
@@ -99,6 +100,9 @@ signals:
 
 private:
     bool launchTool(const QStringList& arguments, bool allowed, const QString& failure);
+    void restoreInBackground(std::function<void()> then);
+    void refreshToolNote();
+    void continueLaunch(const QStringList& arguments, const QString& failure);
     QString tool_not_updated_note() const;
     QString tool_not_recorded_message() const;
 #if defined(Q_OS_WIN)

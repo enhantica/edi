@@ -260,7 +260,7 @@ private slots:
         QVERIFY(edi_app::windows_tool_recorded(executable));
         // The recovery copy the update kept puts the signed tool in place, the replaced one moving aside, but never
         // while a run, a removal or another app holds the installation (on Windows the mutex; here its stand-in).
-        const QString kept = temp.filePath("MaintenanceTool.recovery.exe");
+        const QString kept = temp.filePath("MaintenanceTool.recovery-" + digest("new tool") + ".exe");
         QVERIFY(write(kept, "new tool"));
 #ifndef Q_OS_WIN
         qputenv("EDI_TEST_INSTALLATION_BUSY", "1");
@@ -317,8 +317,17 @@ private slots:
         QCOMPARE(read(executable), QByteArray("the installer's own bytes"));
         QVERIFY(!edi_app::windows_tool_recorded(executable));
         QVERIFY(!edi_app::windows_tool_not_updated(executable));
-        // Every installation of this app writes a record, so without one no tool is opened, the signed one included.
+        // Every installation of this app writes a record, so without one no tool is opened, the signed one included;
+        // nor with one that breaks the record's rule anywhere, as a third line or an upper-case digest does.
         QVERIFY(write(executable, "new tool"));
+        QVERIFY(edi_app::windows_tool_recorded(executable));
+        const QString record = temp.filePath("MaintenanceTool.expected");
+        for (const QByteArray& bad : {digest("new tool") + "\n" + digest("previous tool") + "\n" + digest("other"),
+                                      digest("new tool").toUpper() + "\nnone", "X\n" + digest("new tool")}) {
+            QVERIFY(write(record, bad));
+            QVERIFY(!edi_app::windows_tool_recorded(executable));
+        }
+        QVERIFY(write(record, digest("new tool") + "\r\nnone\r\n"));
         QVERIFY(edi_app::windows_tool_recorded(executable));
         QVERIFY(QFile::remove(temp.filePath("MaintenanceTool.expected")));
         QVERIFY(!edi_app::windows_tool_recorded(executable));
