@@ -75,12 +75,12 @@ check qt build/app --library=qt --suppress=CastIntegerToAddressAtReturn --suppre
     --file-filter="$root/app/*" --file-filter="$root/assistant/native/*" || status=$?
 # The bindings include nanobind's and Python's headers as system headers, which cppcheck's project import does not
 # read; without them it misreads nanobind's types. It checks them against a copy of the compile commands where those
-# two are ordinary include paths.
+# two are ordinary include paths. cppcheck defines no compiler macros, so Python's atomics header would stop at its
+# #error and leave the file unchecked; the define picks the GCC builtins the compilers use.
 mkdir -p build/ci/cppcheck
 sed -E 's#-isystem ([^ "]*(nanobind/include|include/python3[^ "/]*))#-I\1#g' build/ci/compile_commands.json \
     > build/ci/cppcheck/compile_commands.json
-check bindings build/ci/cppcheck --file-filter="$root/lib/src/*" --suppress="preprocessorErrorDirective:*/python3*" \
-    || status=$?
+check bindings build/ci/cppcheck --file-filter="$root/lib/src/*" -D_Py_USE_GCC_BUILTIN_ATOMICS=1 || status=$?
 if [ "$mode" = list ]; then
     cat "$report"
 else
