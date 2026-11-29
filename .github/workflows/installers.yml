@@ -467,9 +467,6 @@ jobs:
             build/installer/test/*.log
             build/installer/test/*.json
             build/installer/test/smoke/**
-            build/installer/optional-test/*.log
-            build/installer/optional-test/*.json
-            build/installer/optional-test/smoke/**
             build/installer/online-test/*.log
             build/installer/online-test/*.json
             build/installer/online-test/smoke/**
