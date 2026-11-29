@@ -191,8 +191,11 @@ starts the server as its own child, so the server is a small bridge to the app:
   `item/tool/requestUserInput`, so it becomes the question card Codex's questions use today, and the answer is the tool
   result. edi's instructions already name the tool, so the
   same text serves every provider. The runtimes' own question tools stay off (sections 4, 5). Codex holds its model to
-  the schema; Claude's MCP client does not, so an option may arrive as its label alone or without a description, and
-  the card takes it the same.
+  the schema; Claude's and Copilot's MCP clients do not, so an option may arrive as its label alone or without a
+  description, and the card takes it the same; a question without its own text (Copilot with MAI Code 2 sent one
+  shared text beside the list) reads its header, or the shared text when it is the only question. While a card waits,
+  a message typed in the composer is the free answer to its current question, as the card's own field takes it: sent
+  as a new message it would retire the card and lose the answers already given.
 - **Names.** The server is called `edi`; the models see `mcp__edi__<tool>` (Claude) and `edi-<tool>` (Copilot), and
   ChatGPT gets the tools natively under their own names. edi keeps one tool list; every allow-list and filter it hands
   a runtime is made from it by one name function per provider (`assistant_provider_tool_name`), and a shared test
