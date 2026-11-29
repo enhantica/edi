@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[3]
 SCAN = ROOT / 'tests/fixtures/scan_template/project'
 
 
-def test_python_paths_round_trip_through_save_import_and_scan(tmp_path, capsys):
+def test_python_paths_round_trip_through_save_import_and_scan(tmp_path, capfd):
     if os.name == 'nt' and ctypes.windll.kernel32.GetACP() not in {1252, 65001}:
         pytest.skip('This path fixture needs Windows cp1252 or UTF-8 to represent Université')
     edi = importlib.import_module('edi')
@@ -34,7 +34,7 @@ def test_python_paths_round_trip_through_save_import_and_scan(tmp_path, capsys):
 
     def convert(path):
         seen.append(path)
-        return edi.Project(name='unicode_path')
+        return edi.Project.load(SCAN)
 
     edi.register_project_importer('Unicode path witness', [source.suffix], convert)
     imported = edi.Project.load(source)
@@ -51,7 +51,7 @@ def test_python_paths_round_trip_through_save_import_and_scan(tmp_path, capsys):
         'The operating system lists the intended spelling without an alternate mojibake directory'
     )
     assert edi.Project.load(saved).name == imported.name, 'Python reopens the archive it saved'
-    assert saved.name in capsys.readouterr().out, (
+    assert saved.name in capfd.readouterr().out, (
         'The native save message contains readable Unicode'
     )
 

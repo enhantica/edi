@@ -75,8 +75,8 @@ def current_run_download(action):
 def test_sdk_producer_serializes_platform_pin_and_recipe_without_cancelling_waiters():
     workflow = document(PRODUCER)
     triggers = workflow.get('on', workflow.get(True))
-    assert {'workflow_dispatch', 'workflow_call'} <= set(triggers), (
-        'The producer supports both reusable and manually dispatched runs'
+    assert set(triggers) == {'workflow_call'}, (
+        'The SDK producer receives its immutable pin from a calling workflow'
     )
     build = workflow['jobs']['build']
     assert build['needs'] == 'resolve', (
@@ -242,7 +242,8 @@ def test_sdk_producer_rejects_missing_empty_changed_and_misdirected_outputs(  # 
 def test_sdk_recipe_invalidates_every_local_producer_build_input(tmp_path, changed):
     steps = document(PRODUCER)['jobs']['resolve']['steps']
     recipe = next(step['run'] for step in steps if step.get('id') == 'recipe')
-    for name in INPUTS:
+    added_inputs = ('tools/ci/crysta_sdk_record.py', 'tools/ci/crysta_subject.py')
+    for name in (*INPUTS, *added_inputs):
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / name, path)
@@ -267,9 +268,15 @@ def test_sdk_recipe_invalidates_every_local_producer_build_input(tmp_path, chang
         return fields['sha']
 
     before = resolve()
-    path = tmp_path / changed
-    path.write_bytes(path.read_bytes() + b'\n# independent recipe invalidation control\n')
-    assert resolve() != before, 'Changed producer build inputs cannot reuse an older SDK recipe'
+    challenges = (changed, *added_inputs) if changed == PRODUCER else (changed,)
+    for name in challenges:
+        path = tmp_path / name
+        original = path.read_bytes()
+        path.write_bytes(original + b'\n# independent recipe invalidation control\n')
+        assert resolve() != before, (
+            f'Changed producer input {name} cannot reuse the old SDK recipe'
+        )
+        path.write_bytes(original)
 
 
 def test_sdk_consumers_bind_same_run_artifacts_and_refuse_foreign_transport():

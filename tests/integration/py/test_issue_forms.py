@@ -25,7 +25,9 @@ def test_forms_start_with_the_approved_public_labels():
     rows = [
         (group, name, scopes.split())
         for group, name, scopes in re.findall(
-            r'^\|\s*(\w+)\s*\|\s*`([^`]+)`\s*\|\s*([EF ]+)\|', policy, re.MULTILINE
+            r'^\|\s*(\w+)\s*\|\s*`([^`]+)`\s*\|\s*`[0-9A-F]{6}`\s*\|\s*([EF ]+)\|',
+            policy,
+            re.MULTILINE,
         )
     ]
     public = {name for _, name, scopes in rows if 'E' in scopes}
@@ -46,8 +48,8 @@ def test_forms_start_with_the_approved_public_labels():
 
 def test_issue_ownership_policy_uses_the_project_column():
     policy = (ROOT / POLICY).read_text(encoding='utf-8')
-    rule = re.search(r'(?ms)^4\. \*\*In progress\.\*\*.*?(?=^5\.)', policy)
-    assert rule and re.search(r'\b(?:board|column)\b', rule.group(), re.IGNORECASE), (
+    rule = re.search(r'(?ms)^4\. \*\*In progress(?: \([^)]*\))?\.\*\*.*?(?=^5\.)', policy)
+    assert rule and 'In progress column' in rule.group(), (
         'The issue ownership rule must tell maintainers to move the project board column'
     )
     obsolete = r'(?i)(?:in.progress label replaces|in.progress` is set|label is removed)'

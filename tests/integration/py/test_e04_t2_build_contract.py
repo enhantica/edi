@@ -242,6 +242,11 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             }
             | {f'system durations · {platform}' for platform in ('Linux', 'macOS')}
         )
+        required |= {'crysta', 'static · Linux', 'static · macOS'} | {
+            f'static · {platform} · {part}/{count}'
+            for platform, count in [('Linux', 3), ('macOS', 2)]
+            for part in range(1, count + 1)
+        }
         pages = yaml.safe_load((ROOT / '.github/workflows/pages.yml').read_text())
         assert {job.get('name') for job in pages['jobs'].values()} == {
             'build documentation',

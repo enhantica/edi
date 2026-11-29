@@ -76,6 +76,7 @@ def object_cache_boundary(job):
                 },
                 states={'qualification': 'failure'},
                 cancelled=cancelled,
+                bindings={'inputs.diagnostic': False},
             )
             == expected
         ), 'Only valid cold restores save objects after a noncancelled failure'
@@ -101,9 +102,21 @@ def object_cache_boundary(job):
             'workflow_dispatch',
             outputs={('cache', 'cache-hit'): hit},
             states={'qualification': qualification},
+            bindings={'inputs.diagnostic': False},
         ) == (hit == 'false' and qualification == 'success'), (
             'The archive save must not publish a warm restore or a failed qualification'
         )
+    for save_step in (save, archive_save):
+        assert not active(
+            save_step,
+            'workflow_dispatch',
+            outputs={
+                ('cache', 'cache-hit'): 'false',
+                ('compiler-inputs', 'outcome'): 'success',
+                ('compiler-cache', 'outcome'): 'success',
+            },
+            bindings={'inputs.diagnostic': True},
+        ), 'A diagnostic run cannot publish shared SDK or compiler caches'
     assert install['with'].get('cache') is False, (
         'SDK archives and compiler objects survive without redundant whole builder environments'
     )

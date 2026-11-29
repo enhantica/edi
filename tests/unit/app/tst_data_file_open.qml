@@ -243,7 +243,10 @@ TestCase {
         const name = findChild(dialog, "createProject.name");
         const title = findChild(dialog, "createProject.title");
         verify(name && SettingsProof.type(name, "zns-cus"), "The Windows witness enters a project name");
-        verify(title && SettingsProof.type(title, "ZnS-CuS"), "The Create form receives the reported title");
+        verify(title, "The Create form exposes the title field");
+        title.forceActiveFocus();
+        tryCompare(title, "activeFocus", true, 3000, "The title field takes keyboard focus");
+        verify(SettingsProof.type(title, "ZnS-CuS"), "The Create form receives the reported title");
         const ok = dialog.standardButton(Dialog.Ok);
         verify(ok && ok.enabled, "A valid Create form allows the user to press OK");
         const point = Ui.clickPoint(ok);
