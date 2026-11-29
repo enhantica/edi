@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <string_view>
 
 #include "analysis_view_model.hpp"
 #include "edi/display.hpp"
@@ -71,6 +72,15 @@ QString status_text(edi::FitStatus status) {
     return FitViewModel::tr("Failed");
 }
 
+// A Le Bail fit that ended at the lowest state it passed says so (crysta's `best_state` stop), whatever its status.
+QString outcome_key(edi::FitStatus status, std::string_view stopping_rule) {
+    return stopping_rule == "best_state" ? QStringLiteral("bestState") : outcome_key(status);
+}
+
+QString status_text(edi::FitStatus status, std::string_view stopping_rule) {
+    return stopping_rule == "best_state" ? FitViewModel::tr("Best state kept") : status_text(status);
+}
+
 // A fit's time as the status bar shows it: two significant digits, never fewer than the whole seconds (0.41s, 3.2s,
 // 127s; edi::duration_text).
 QString duration(double seconds) { return QString::fromStdString(edi::duration_text(seconds)) + QStringLiteral("s"); }
@@ -79,17 +89,8 @@ QString seconds(double value) { return QString::fromStdString(edi::duration_text
 
 }  // namespace
 
-// A Le Bail fit that ended at the lowest state it passed says so (crysta's `best_state` stop), whatever its status.
-QString record_key(const edi::FitResultRecord& result) {
-    return result.stopping_rule == "best_state" ? QStringLiteral("bestState") : outcome_key(status_of(result));
-}
-
-QString record_text(const edi::FitResultRecord& result) {
-    return result.stopping_rule == "best_state" ? FitViewModel::tr("Best state kept") : status_text(status_of(result));
-}
-
 QString recorded_outcome(const edi::FitResultRecord& result) {
-    return result.held() ? record_key(result) : QString();
+    return result.held() ? outcome_key(status_of(result), result.stopping_rule) : QString();
 }
 
 // ---- FitResultListModel --------------------------------------------------------------------------
@@ -113,7 +114,9 @@ void FitResultListModel::setRecord(const edi::Project& project) {
         rows.append(
             {reinterpret_cast<const void*>(static_cast<std::uintptr_t>(++key)), {icon, metric, value, outcome}});
     };
-    row(QString(), tr("Overall status"), record_text(result), record_key(result));
+    const edi::FitStatus status = status_of(result);
+    row(QString(), tr("Overall status"), status_text(status, result.stopping_rule),
+        outcome_key(status, result.stopping_rule));
     row(QStringLiteral("stopwatch"), tr("Fitting time"), seconds(result.fitting_time));
     row(QStringLiteral("redo"), tr("Iterations"), QString::number(result.iterations));
     // The extracted intensities, apart from the parameters: Pawley's fitted, Le Bail's shared out from the data (edi
@@ -493,8 +496,8 @@ void FitViewModel::showRecord() {
         return;
     }
     // A reopened project knows its last fit's χ², not the one before it.
-    setProgress(QString::number(result.iterations), chi(result.reduced_chi_square), record_text(result),
-                recorded_outcome(result));
+    setProgress(QString::number(result.iterations), chi(result.reduced_chi_square),
+                status_text(status_of(result), result.stopping_rule), recorded_outcome(result));
     setElapsed(duration(result.fitting_time));
     results_->setRecord(project_);
 }
@@ -1442,8 +1445,7 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
         const edi::FitResultBase& result = *report.result;
         setProgress(QString::number(result.iterations),
                     QStringLiteral("%1 → %2").arg(chi(result.pre_fit.reduced_chi_square), chi(result.reduced_chi_square)),
-                    result.stopping_rule == "best_state" ? tr("Best state kept") : status_text(report.status),
-                    result.stopping_rule == "best_state" ? QStringLiteral("bestState") : outcome_key(report.status));
+                    status_text(report.status, result.stopping_rule), outcome_key(report.status, result.stopping_rule));
         if (owner_.retired_) return;
         setElapsed(duration(project_.fit_result.fitting_time));
         if (owner_.retired_) return;

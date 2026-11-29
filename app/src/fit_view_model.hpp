@@ -30,7 +30,7 @@ namespace edi_app {
 class ProjectViewModel;
 
 // How a recorded fit ended, as the outcome key the app draws (FitOutcomes.qml): "success", "maxIterations",
-// "noStep", "stopped", "superseded" or "failed"; empty when the project holds no result.
+// "noStep", "stopped", "superseded", "bestState" or "failed"; empty when the project holds no result.
 QString recorded_outcome(const edi::FitResultRecord& result);
 
 // The last fit's results, as diffraction-lib's "Least-squares fit results" table: roles
