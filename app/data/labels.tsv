@@ -24,7 +24,9 @@ appBar.tab.report	Report		clipboard-list
 appBar.tab.structure	Structure		layer-group
 assistant.accountDialog	Account		
 assistant.acknowledgeManagedSettings	I understand		check
+assistant.addAccount	Add account		plus-circle
 assistant.clear	New session		plus
+assistant.closeAccounts	Close		times
 assistant.connection.hostMessage	Enter github.com or a GitHub Enterprise host such as name.ghe.com.		
 assistant.desktopOnly	AI assistant		
 assistant.desktopOnly.download	Open the desktop download page		external-link-alt
