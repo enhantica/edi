@@ -366,7 +366,10 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
   edi requires it like Claude's. These are intended settings and enforcement, not an observation of the effective
   set; the owner accepted them on 2026-11-28 as Copilot's tool control in place of §1's readback, so Copilot sessions
   take input once the login and host match. A `tool_call` outside the closed list is detection, not a veto, since ACP
-  notifications cannot stop a call: edi logs it, stops the turn and retires the process.
+  notifications cannot stop a call: edi logs it, stops the turn and retires the process. ACP's tool `name` is
+  optional and the pinned CLI sends a running call with only its id, so a call is judged by the tool an update
+  names; one that names none is logged and runs, as the closed list admits no other tool. The CLI's own notices
+  ("Info: Disabled tools: ...") arrive as agent messages and go to the log, not the conversation.
 - **Instructions.** edi writes its instructions to `AGENTS.md` in the workspace, the CLI's custom instructions file.
   Each prompt starts with the same one-line edi header as Claude's, so a message starting with `/` is never run as one
   of the CLI's commands.
