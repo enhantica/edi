@@ -46,8 +46,15 @@ void ParameterTableModel::setExperimentScope(const QString& experiment) {
     experiment_scope_ = experiment;
 }
 
-void ParameterTableModel::setPawleyCount(int count) {
-    pawley_ = count;
+void ParameterTableModel::setIntensityCounts(int pawley, int le_bail) {
+    if (pawley != pawley_) {
+        pawley_ = pawley;
+        emit pawleyCountChanged();
+    }
+    if (le_bail != le_bail_) {
+        le_bail_ = le_bail;
+        emit leBailCountChanged();
+    }
 }
 
 void ParameterTableModel::sync() {
@@ -80,10 +87,8 @@ void ParameterTableModel::sync() {
         }
     }
     setTableRows(rows);
-    // Free, fixed (could be freed) and not fittable partition the rows (edi ADR-0053); the Pawley intensities join the
-    // free count.
+    // Free, fixed (could be freed) and not fittable partition the rows (edi ADR-0053).
     const int fixed_count = count() - free_count - not_fittable_count;
-    free_count += pawley_;
     if (free_count != free_count_) {
         free_count_ = free_count;
         emit freeCountChanged();

@@ -5997,6 +5997,29 @@ bool extracts_intensities(const Structure& structure) {
     return crysta::extracts_intensities(crysta::calc_method_of(structure.calc_method.value()));
 }
 
+IntensityCounts extracted_intensity_counts(const Project& project, const std::string& experiment) {
+    std::map<std::string, crysta::CalcMethod> methods;
+    for (const auto& structure : project.structures) {
+        try {
+            methods.emplace(datablock_key(structure->name, "structure"),
+                            crysta::calc_method_of(structure->calc_method.value()));
+        } catch (const std::exception&) {
+            // a method crysta cannot read: its rows count in neither
+        }
+    }
+    IntensityCounts counts;
+    for (const auto& held : project.experiments) {
+        if (!experiment.empty() && held->name.value() != experiment) continue;
+        for (const auto& row : held->extracted_intensities) {
+            const auto method = methods.find(datablock_key(row->structure_id, "structure"));
+            if (method == methods.end()) continue;
+            counts.pawley += method->second == crysta::CalcMethod::Pawley ? 1 : 0;
+            counts.le_bail += method->second == crysta::CalcMethod::LeBail ? 1 : 0;
+        }
+    }
+    return counts;
+}
+
 std::vector<std::array<int, 3>> extracted_intensity_keys(const Structure& structure,
                                                          const std::vector<std::array<int, 3>>& hkls) {
     const crysta::Structure built = to_crysta_structure(structure);

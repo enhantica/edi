@@ -3241,6 +3241,13 @@ double default_bond_distance_inc();
 std::string calc_method_token(const Structure& structure);
 // Le Bail or Pawley: the structure takes its intensities from the measured pattern.
 bool extracts_intensities(const Structure& structure);
+// The extracted intensity rows of Pawley structures and of Le Bail ones, in `experiment`'s rows or, when it is empty,
+// every experiment's (edi ADR-0109 §5). A structure whose method crysta cannot read counts in neither.
+struct IntensityCounts {
+    int pawley = 0;
+    int le_bail = 0;
+};
+IntensityCounts extracted_intensity_counts(const Project& project, const std::string& experiment = {});
 // The key of the Laue orbit each h k l of the structure belongs to, as `_extracted_intensity` names its rows (crysta's
 // extracted_intensity_key), in order. Throws when the structure's symmetry does not resolve.
 std::vector<std::array<int, 3>> extracted_intensity_keys(const Structure& structure,

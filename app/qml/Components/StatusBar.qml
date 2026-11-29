@@ -147,8 +147,12 @@ EaElements.StatusBar {
         // What a fit can vary: the free and the fixed; the rows no fit can vary are not counted (edi ADR-0053), so it says
         // "in this fit" beside the parameter table's own count of every row (the owner's sweep, 2026-11-22).
         // Free and fixed only mean something with measured data to fit (the owner, 2026-11-02); a simulation shows the count.
-        valueText: !bar.project ? "" : !bar.project.fit.measured ? String(bar.project.parameters.freeCount + bar.project.parameters.fixedCount) : qsTr("%1 in this fit (%2 free, %3 fixed)").arg(bar.project.parameters.freeCount + bar.project.parameters.fixedCount).arg(bar.project.parameters.freeCount).arg(bar.project.parameters.fixedCount)
-        ToolTip.text: bar.project && !bar.project.fit.measured ? qsTr("Number of parameters") : qsTr("Number of parameters: total, free and fixed")
+        // The extracted intensities follow, named apart: the counts are the Analysis table's rows (edi ADR-0109 §5).
+        readonly property int pawleyCount: bar.project ? bar.project.parameters.pawleyCount : 0
+        readonly property int leBailCount: bar.project ? bar.project.parameters.leBailCount : 0
+        readonly property string intensitiesText: (pawleyCount > 0 ? qsTr(" + %1 intensities").arg(pawleyCount) : "") + (leBailCount > 0 ? qsTr(" + %1 intensities (extracted)").arg(leBailCount) : "")
+        valueText: !bar.project ? "" : (!bar.project.fit.measured ? String(bar.project.parameters.freeCount + bar.project.parameters.fixedCount) : qsTr("%1 in this fit (%2 free, %3 fixed)").arg(bar.project.parameters.freeCount + bar.project.parameters.fixedCount).arg(bar.project.parameters.freeCount).arg(bar.project.parameters.fixedCount)) + intensitiesText
+        ToolTip.text: (bar.project && !bar.project.fit.measured ? qsTr("Number of parameters") : qsTr("Number of parameters: total, free and fixed")) + (pawleyCount > 0 ? qsTr("; the Pawley intensities are fitted too") : "") + (leBailCount > 0 ? qsTr("; the Le Bail intensities are shared out from the data") : "")
     }
     Item {
         id: assistantGroup
@@ -412,7 +416,8 @@ EaElements.StatusBar {
                 keyText: qsTr("χ²")
                 // The values before and after the fit with no spaces round the arrow (the owner, 2026-10-13).
                 valueText: bar.fit ? bar.fit.goodnessOfFit.replace(/\s*→\s*/g, "→") : ""
-                ToolTip.text: fitArea.scanSummary ? qsTr("Reduced χ² over the scan's files, least to greatest") : qsTr("Reduced χ², before and after the fit")
+                // Its degrees of freedom count the Pawley intensities, which the fit varies (edi ADR-0109 §5).
+                ToolTip.text: (fitArea.scanSummary ? qsTr("Reduced χ² over the scan's files, least to greatest") : qsTr("Reduced χ², before and after the fit")) + (bar.project && bar.project.parameters.pawleyCount > 0 ? qsTr("; its degrees of freedom count the Pawley intensities") : "")
             }
         }
         // Every pattern, display catches up: the patterns drawn of those the scan has sent, while some wait.

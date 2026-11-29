@@ -19,6 +19,7 @@
 #include "edi/edit.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
+#include "label_registry.hpp"
 #include "project_view_model.hpp"
 #include "run_log.hpp"
 #include "scan_session.hpp"
@@ -115,6 +116,19 @@ void FitResultListModel::setRecord(const edi::Project& project) {
     row(QString(), tr("Overall status"), record_text(result), record_key(result));
     row(QStringLiteral("stopwatch"), tr("Fitting time"), seconds(result.fitting_time));
     row(QStringLiteral("redo"), tr("Iterations"), QString::number(result.iterations));
+    // The extracted intensities, apart from the parameters: Pawley's fitted, Le Bail's shared out from the data (edi
+    // ADR-0109 §5). Named by the registry's row for the category and the dictionary's method names.
+    const edi::IntensityCounts intensities = edi::extracted_intensity_counts(project);
+    const LabelForms* forms = find_label_forms(QStringLiteral("extracted_intensity"));
+    const QString label = forms != nullptr ? forms->long_text : tr("Extracted intensities");
+    const QString icon = forms != nullptr ? forms->icon : QString();
+    const auto method = [](const char* token) {
+        return QString::fromStdString(edi::option_label("structure.calc_method", token));
+    };
+    if (intensities.pawley > 0)
+        row(icon, label, tr("%1 (%2, fitted)").arg(intensities.pawley).arg(method("pawley")));
+    if (intensities.le_bail > 0)
+        row(icon, label, tr("%1 (%2, shared from the data)").arg(intensities.le_bail).arg(method("le_bail")));
     row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(result.reduced_chi_square));
     setTableRows(rows);
     agreement_->setRecord(project);

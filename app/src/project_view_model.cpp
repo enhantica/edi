@@ -7637,25 +7637,10 @@ void ProjectViewModel::syncParameterTable(bool refresh_report) {
     const bool scan = edi::fits_a_scan(*project_);
     const QString scope = scan && selected != nullptr ? selected->name() : QString();
     parameters_->setExperimentScope(scope);
-    // The Pawley intensities this fit varies, in the scope's experiments: always fitted, so free whatever a saved row
-    // says (edi ADR-0109 §5).
-    int pawley = 0;
-    for (const auto& experiment : project_->experiments) {
-        if (!scope.isEmpty() && QString::fromStdString(experiment->name.value()) != scope) continue;
-        for (const auto& row : experiment->extracted_intensities) {
-            const auto& structures = project_->structures;
-            const std::string key = edi::datablock_key(row->structure_id, "structure");
-            const auto structure = std::find_if(structures.begin(), structures.end(), [&](const auto& held) {
-                return edi::datablock_key(held->name, "structure") == key;
-            });
-            try {
-                pawley += structure != structures.end() && edi::calc_method_token(**structure) == "pawley" ? 1 : 0;
-            } catch (const std::exception&) {
-                // a structure whose method crysta cannot read has no Pawley rows here
-            }
-        }
-    }
-    parameters_->setPawleyCount(pawley);
+    // The extracted intensities this fit holds, in the scope's experiments, which the status bar names apart from the
+    // rows (edi ADR-0109 §5).
+    const edi::IntensityCounts intensities = edi::extracted_intensity_counts(*project_, scope.toStdString());
+    parameters_->setIntensityCounts(intensities.pawley, intensities.le_bail);
     parameters_->sync();
     // The Stacked and Map tabs show a joint fit's experiments too (edi ADR-0041; the owner, 2026-10-22), taken again
     // after every edit, which may have switched the mode or changed the data; a scan's datasets are set by the scan.

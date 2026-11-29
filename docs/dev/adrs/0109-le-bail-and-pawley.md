@@ -62,11 +62,14 @@ Python, command line and importers.
    declared (ADR-0105).
 5. **Analysis page.** Le Bail and Pawley intensities are always fitted and have no rows: every row of the table is one
    parameter with one value and its slider (the owner, 2026-11-29). They show in the Experiment page's Reflections
-   table, Pawley's with their s.u., and the status bar's fit totals count Pawley's as free. A fit frees every Pawley
-   row, a saved row without a free mark included. Fixing every intensity at once is not offered. While a structure is Le
-   Bail or Pawley, the table and its datablock, category and parameter selectors leave out what crysta's method rule
-   marks idle: the structure's atom sites, coordinates, occupancies, displacements and moments, and its link's Scale
-   (the owner, 2026-11-28). Their values and free flags stay in the model and the file and come back on the switch to
+   table, Pawley's with their s.u. The status bar's parameter count is the table's rows, free and fixed, and names the
+   intensities after it ("27 in this fit (25 free, 2 fixed) + 247 intensities", "(extracted)" after a Le Bail count; the
+   owner, 2026-11-29); the fit results window has an Extracted intensities row with the count and the method, and the
+   reduced χ² keeps the Pawley intensities in its degrees of freedom, as its tooltip says. A fit frees every Pawley row,
+   a saved row without a free mark included. Fixing every intensity at once is not offered. While a structure is Le Bail
+   or Pawley, the table and its datablock, category and parameter selectors leave out what crysta's method rule marks
+   idle: the structure's atom sites, coordinates, occupancies, displacements and moments, and its link's Scale (the
+   owner, 2026-11-28). Their values and free flags stay in the model and the file and come back on the switch to
    Rietveld. The correlation chart has no intensity rows, since crysta writes none. `Project::free_parameters` leaves
    out what crysta's method rule leaves idle, and only when some structure is Le Bail or Pawley, so a Rietveld project
    lists what it listed before; the Fit button and an independent fit also count intensities with nothing else free

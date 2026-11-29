@@ -56,9 +56,12 @@ For a Le Bail or Pawley structure:
 - R Bragg, R F and the magnetic R show "—" in the **Least-squares fit results** window.
 - Once a fit has extracted them, the Experiment page's **Extra** tab has an **Extracted intensities** group with
   the saved values.
-- Le Bail and Pawley intensities are always fitted, so the Analysis page has no rows for them; the status bar
-  counts Pawley's in the fit totals. The Analysis page also leaves out the structure's atom sites, displacements,
-  moments and its link's scale, which these fits do not use. They come back when you switch to Rietveld.
+- Le Bail and Pawley intensities are always fitted, so the Analysis page has no rows for them. The status bar counts
+  the Analysis page's rows and names the intensities after them, for example "27 in this fit (25 free, 2 fixed) + 247
+  intensities", with "(extracted)" after a Le Bail count. The **Least-squares fit results** window has an **Extracted
+  intensities** row, and the reduced χ² counts the Pawley intensities in its degrees of freedom. The Analysis page
+  also leaves out the structure's atom sites, displacements, moments and its link's scale, which these fits do not
+  use. They come back when you switch to Rietveld.
 
 ## Fits and files
 
