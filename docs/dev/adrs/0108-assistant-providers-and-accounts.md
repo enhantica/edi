@@ -334,7 +334,7 @@ One process per active account, one ACP session per thread:
 copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-server computer-use
   --available-tools "skill,edi-<tool>,…" --allow-tool skill --allow-tool edi
   --additional-mcp-config @<workspace>/.edi/copilot-mcp.json
-  --log-level debug --log-dir <workspace>/.edi/copilot-logs
+  --log-level debug --log-dir <workspace>/.edi/copilot-logs/<launch>
 ```
 
 - **Tools.** `--available-tools` is a closed list: `skill`, the loader the bundled skills need, and `edi-<name>` for
@@ -442,9 +442,10 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
   edi gives it with `--log-dir` and already reads for its tool and policy lines), as it fetches that account's managed
   settings: `[managedSettings] self-fetch starting for account https://<host>/<login>`. edi reads that line (for up to
   15 seconds after the process starts) and requires exactly one account there, with the same login and host; none,
-  several or another refuses. Only this launch's log counts: an earlier log must be gone before the process starts (a
-  start that cannot clear it refuses), and a log whose name (`process-<start time in ms>-<pid>.log`) predates this
-  launch is ignored. edi never opens the provider's own files: not Copilot's `config.json` (where the CLI
+  several or another refuses. Only this launch's own log counts: each launch logs into a new folder of its own under
+  `.edi/copilot-logs`, never reused, so a retiring process keeps writing to its own; and edi reads there only the file
+  whose name (`process-<start time in ms>-<pid>.log`) carries the id of this launch's runtime (the lifetime guard's one
+  child) and a start time no earlier than this launch. edi never opens the provider's own files: not Copilot's `config.json` (where the CLI
   keeps a plain-text token when no keychain exists), nor Claude's or ChatGPT's credentials.
 - **The conversation's bridge.** The CLI starts one bridge to edi's tools per session and does not start another when
   it exits, so a conversation (or one being opened) whose bridge closes ends with the reason shown; Try again opens it
