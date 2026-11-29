@@ -140,8 +140,20 @@ def github(monkeypatch, latest, releases, records):
     return fetch
 
 
+PLATFORMS = sorted(PROMOTE.INSTALLER_PLATFORMS)
+
+
+def indexes(*platforms):
+    return [f'repoindex-stable-{platform}.tar.gz' for platform in platforms or PLATFORMS]
+
+
+def whole_record(version, *platforms):
+    """A record naming each platform (all three by default), each with the app."""
+    return record(version, {p: {APP: entry(version, APP)} for p in platforms or PLATFORMS})
+
+
 def test_a_retry_after_publication_reads_the_record_of_the_release_before_it(monkeypatch):
-    earlier = record('2026.11.31', {LINUX: {APP: entry('2026.11.31', APP)}})
+    earlier = whole_record('2026.11.31')
     current = release('26.17', PROMOTE.RECORD)
     fetch = github(
         monkeypatch,
@@ -150,7 +162,7 @@ def test_a_retry_after_publication_reads_the_record_of_the_release_before_it(mon
             current,
             release('26.18', draft=True),
             release('26.16', prerelease=True),
-            release('2026.11.31', PROMOTE.RECORD, f'repoindex-stable-{LINUX}.tar.gz'),
+            release('2026.11.31', PROMOTE.RECORD, *indexes()),
             release('2026.11.30', PROMOTE.RECORD),
         ],
         {'v2026.11.31': earlier},
@@ -175,17 +187,45 @@ def test_a_later_published_release_is_refused(monkeypatch):
         PROMOTE.previous_record('o/r', '26.17', fetch)
 
 
-def test_a_record_that_leaves_out_an_indexed_platform_is_refused(monkeypatch):
-    earlier = record('2026.11.31', {LINUX: {APP: entry('2026.11.31', APP)}})
-    latest = release(
-        '2026.11.31',
-        PROMOTE.RECORD,
-        f'repoindex-stable-{LINUX}.tar.gz',
-        'repoindex-stable-windows-x86_64.tar.gz',
-    )
+def refused_record(monkeypatch, earlier, assets, match):
+    latest = release('2026.11.31', PROMOTE.RECORD, *assets)
     fetch = github(monkeypatch, latest, [latest], {'v2026.11.31': earlier})
-    with pytest.raises(ValueError, match='leaves out windows-x86_64'):
+    with pytest.raises(ValueError, match=match):
         PROMOTE.previous_record('o/r', '26.17', fetch)
+
+
+def test_a_record_that_leaves_out_an_indexed_platform_is_refused(monkeypatch):
+    earlier = whole_record('2026.11.31', LINUX)
+    refused_record(
+        monkeypatch, earlier, indexes(LINUX, 'windows-x86_64'), 'leaves out macos-arm64, windows'
+    )
+
+
+def test_a_platform_missing_from_both_the_record_and_the_indexes_is_refused(monkeypatch):
+    earlier = whole_record('2026.11.31', LINUX, 'macos-arm64')
+    refused_record(
+        monkeypatch, earlier, indexes(LINUX, 'macos-arm64'), 'leaves out windows-x86_64'
+    )
+
+
+def test_an_empty_record_with_no_indexes_is_refused(monkeypatch):
+    refused_record(monkeypatch, record('2026.11.31', {}), [], 'leaves out linux-x86_64, macos')
+
+
+def test_a_whole_record_whose_release_lacks_an_index_is_refused(monkeypatch):
+    earlier = whole_record('2026.11.31')
+    refused_record(
+        monkeypatch,
+        earlier,
+        indexes(LINUX, 'windows-x86_64'),
+        'attaches no repository index for macos-arm64',
+    )
+
+
+def test_a_release_without_a_record_still_makes_every_component_changed(monkeypatch):
+    latest = release('2026.11.31', *indexes())
+    fetch = github(monkeypatch, latest, [latest], {})
+    assert PROMOTE.previous_record('o/r', '26.17', fetch) is None
 
 
 def repository(folder, versions):

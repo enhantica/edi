@@ -46,7 +46,8 @@ upload only those.
    keeps this release's version and files. A latest release without a record (one published before this decision)
    makes every component changed. A record that is malformed, that disagrees with its repository index for any
    component it names (changed ones too), or that leaves out a platform or component that release indexes, stops the
-   promotion, and so does an archive whose bytes differ from its
+   promotion; so does a present record or a set of attached indexes that does not cover every installer platform
+   (Linux, macOS and Windows), since every release this path publishes stages all three, and so does an archive whose bytes differ from its
    `.sha1` or a folder in the repository that `Updates.xml` does not list, such as a held assistant's.
 4. **The release attaches only the changed archives.** An archive of an earlier version is not attached again, on
    its own or inside a bundle: the download site's redirect already sends it to the asset of the release its file

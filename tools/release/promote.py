@@ -564,9 +564,9 @@ def predecessor(releases: list[dict], version: str) -> dict | None:
 def previous_record(repo: str, version: str, fetch: Fetch) -> dict | None:
     """The record of the latest published release; None if it was published without one.
 
-    The record must name every platform whose repository index that release attaches, so a record
-    missing a platform cannot make its components look changed (reuse_unchanged checks each
-    platform's components against its index the same way).
+    A present record must name every installer platform, and that release must attach every
+    platform's repository index, so nothing missing can make components look changed
+    (reuse_unchanged checks each platform's components against its index the same way).
     """
     try:
         latest = api(repo, 'releases/latest')
@@ -596,14 +596,21 @@ def previous_record(repo: str, version: str, fetch: Fetch) -> dict | None:
     with tempfile.TemporaryDirectory() as scratch:
         fetch(latest['tag_name'], RECORD, Path(scratch))
         record = read_record(Path(scratch) / RECORD, earlier)
-    # A platform the record names is checked against its index when its components are reused.
-    unrecorded = sorted(
-        platform
-        for platform in INSTALLER_PLATFORMS
-        if platform not in record['platforms'] and f'repoindex-stable-{platform}.tar.gz' in names
-    )
+    # Every release this path publishes stages all of INSTALLER_PLATFORMS, so its record and its
+    # repository indexes cover them all; a record or an index missing a platform, or both, cannot
+    # make that platform's components look new (reuse_unchanged checks each against its index).
+    unrecorded = sorted(set(INSTALLER_PLATFORMS) - set(record['platforms']))
     if unrecorded:
         raise ValueError(f'The {RECORD} of {earlier} leaves out {", ".join(unrecorded)}')
+    unindexed = sorted(
+        platform
+        for platform in INSTALLER_PLATFORMS
+        if f'repoindex-stable-{platform}.tar.gz' not in names
+    )
+    if unindexed:
+        raise ValueError(
+            f'{latest["tag_name"]} attaches no repository index for {", ".join(unindexed)}'
+        )
     return record
 
 
