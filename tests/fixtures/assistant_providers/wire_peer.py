@@ -352,12 +352,17 @@ def copilot_headless(identity):
             observe('copilot-models-read')
             models = [{'id': 'gpt-4.1', 'name': 'GPT-4.1', 'capabilities': {}}]
             if scenario.startswith('copilot-settings-'):
+                # copilot-settings-no-default: the list names the efforts but no default.
                 models.append({
                     'id': EFFORT_MODEL,
                     'name': 'Fixture Effort',
                     'capabilities': {},
                     'supportedReasoningEfforts': EFFORT_LEVELS,
-                    'defaultReasoningEffort': 'medium',
+                    **(
+                        {}
+                        if scenario == 'copilot-settings-no-default'
+                        else {'defaultReasoningEffort': 'medium'}
+                    ),
                 })
             result = {'models': models}
         else:
@@ -606,15 +611,27 @@ def copilot_check_skills(params, skills):
             raise ValueError(f'The skill {name} names a question tool Copilot does not have')
 
 
-def copilot_initialize(params, scenario):
+def copilot_log(argv, line):
+    # A line of the CLI's own process log, in its shape, when edi asked for one.
+    if '--log-dir' not in argv:
+        return
+    log_dir = Path(option(argv, '--log-dir'))
+    log_dir.mkdir(parents=True, exist_ok=True)
+    with (log_dir / 'process-1-1.log').open('a', encoding='utf-8') as log:
+        log.write(f'2026-11-29T08:00:00.000Z {line}\n')
+
+
+def copilot_initialize(argv, identity, params, scenario):
     observe('acp-client', capabilities=params.get('clientCapabilities', {}))
-    if scenario == 'copilot-selection-changed':
-        # Another login is chosen in this home after the conversation process started, so a
-        # later auth status may speak for a login this process never chose.
-        Path(os.environ['COPILOT_HOME'], 'config.json').write_text(
-            '// managed\n{"lastLoggedInUser": {"host": "https://github.com", '
-            '"login": "different-user"}}\n',
-            encoding='utf-8',
+    # The pinned CLI names the account it signed in with as it fetches that account's managed
+    # settings. copilot-other-process-account: this process chose another login than the one the
+    # auth status reports; copilot-no-process-account: it names none.
+    if scenario != 'copilot-no-process-account':
+        login = 'different-user' if scenario == 'copilot-other-process-account' else identity
+        copilot_log(
+            argv,
+            '[INFO] [rust:native_managed_settings::implementation] [managedSettings] '
+            f'self-fetch starting for account https://github.com/{login}',
         )
     return {
         'protocolVersion': 1,
@@ -635,7 +652,7 @@ def copilot(argv, identity, skills, resources):
         params = request.get('params', {})
         method = request.get('method')
         if method == 'initialize':
-            result = copilot_initialize(params, scenario)
+            result = copilot_initialize(argv, identity, params, scenario)
         elif method in {'session/new', 'session/load'}:
             if params.get('mcpServers'):
                 raise ValueError('The same MCP server must not be installed twice')
@@ -662,14 +679,13 @@ def copilot(argv, identity, skills, resources):
                 mcp_connection(mcp_config(argv, '--additional-mcp-config'), session)
             )
             observe('copilot-session-bridge', method=method, session=session)
-            if first and scenario == 'copilot-mcp-blocked' and '--log-dir' in argv:
+            if first and scenario == 'copilot-mcp-blocked':
                 # The CLI's warning when the account's Copilot policy blocks third-party
                 # MCP servers (copilot help mcp), in its log line shape.
-                log_dir = Path(option(argv, '--log-dir'))
-                log_dir.mkdir(parents=True, exist_ok=True)
-                (log_dir / 'process-1-1.log').write_text(
-                    '2026-11-29T08:00:00.000Z [WARNING] Third-party MCP servers are '
-                    "disabled by your organization's Copilot policy\n"
+                copilot_log(
+                    argv,
+                    "[WARNING] Third-party MCP servers are disabled by your organization's "
+                    'Copilot policy',
                 )
             result = (
                 {'sessionId': session, 'configOptions': copilot_options(state)}

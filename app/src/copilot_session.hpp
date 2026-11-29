@@ -83,7 +83,6 @@ private:
         int items = 0;
         QHash<QString, ToolCall> tools;
         QJsonArray configOptions;
-        QString effortSet;  // the effort the conversation was last proven to use, when edi chose one
     };
 
     bool request(const QString& method, const QJsonObject& params, Reply reply);
@@ -115,8 +114,8 @@ private:
     void finishStart(const QString& login);
     // The CLI's own auth status from its server mode (`auth.getStatus`); empty when it did not answer.
     void readAuthStatus(const std::function<void(const QJsonObject&)>& done);
-    // The users and logins the home's config.json records, which the CLI chooses its login from.
-    static QJsonObject loginSelection(const QString& home);
+    // Waits (re-reading the process's log) until the conversation process has named its account, then calls `done`.
+    void awaitProcessAccount(int tries, const std::function<void()>& done);
     // The plan's premium-request quota, read by a one-shot run of the CLI's server mode (account.getQuota).
     void readQuota();
     // Ends the quota and auth status helpers and waits briefly for them to exit.
@@ -168,7 +167,7 @@ private:
     // `copilot login`.
     QPointer<QProcess> login_;
     QPointer<QProcess> quota_;
-    QJsonObject launch_selection_;  // loginSelection() as the conversation process started
+    QStringList process_accounts_;  // "host/login" as the conversation process's own log named its account
     QList<QPointer<QProcess>> auth_readers_;  // the auth status readers still running (readAuthStatus)
     QHash<QString, qint64> cli_log_offsets_;  // how far each CLI log file was read
     bool cli_mcp_blocked_ = false;

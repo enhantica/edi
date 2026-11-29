@@ -24,6 +24,7 @@ constexpr int login_ms = 15 * 60'000;  // a device code lives 15 minutes
 constexpr int login_answer_ms = 5 * 60'000;
 constexpr int auth_required = -32000;  // ACP: authentication required
 constexpr int method_not_found = -32601;
+constexpr int process_account_tries = 60;  // 15 s of 250 ms reads of the process's log
 // Each prompt is one text block starting with this header, so a message starting with `/` never runs a CLI command.
 const QString prompt_header = QStringLiteral("Message from the edi user:");
 
@@ -35,21 +36,6 @@ QString normalizedHost(QString host) {
     if (host.startsWith(QStringLiteral("https://"))) host = host.mid(8);
     while (host.endsWith(QLatin1Char('/'))) host.chop(1);
     return host.isEmpty() ? QStringLiteral("github.com") : host;
-}
-
-// The CLI chooses its login from the signed-in users its home's config.json records, and its keychain; the config
-// keys that name users or logins, as the CLI wrote them (the file allows // comment lines).
-QJsonObject selectionOf(const QByteArray& bytes) {
-    QByteArray json;
-    for (const auto& line : bytes.split('\n'))
-        if (!line.trimmed().startsWith("//")) json += line + '\n';
-    QJsonObject selection;
-    const auto config = QJsonDocument::fromJson(json).object();
-    for (auto it = config.constBegin(); it != config.constEnd(); ++it) {
-        const auto key = it.key().toLower();
-        if (key.contains(QStringLiteral("logged")) || key.contains(QStringLiteral("user"))) selection.insert(it.key(), it.value());
-    }
-    return selection;
 }
 
 QString errorText(const QJsonObject& error) {
@@ -253,6 +239,9 @@ bool CopilotSession::scanCliLog() {
     static const QRegularExpression blocked(
         QStringLiteral("Third-party MCP servers are disabled|MCP servers? (was|were) blocked by policy"),
         QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression processAccount(
+        QStringLiteral("\\[managedSettings\\] self-fetch (?:starting for account|complete for) https://([A-Za-z0-9.-]+)/"
+                       "([A-Za-z0-9][A-Za-z0-9-]{0,38})(?![A-Za-z0-9-])"));
     // A GitHub token never belongs in edi's log, whatever a CLI line holds.
     static const QRegularExpression token(QStringLiteral("\\b(gh[opsu]|github_pat)_[A-Za-z0-9_]+"));
     const QDir logs(QDir(launch_.workspace).absoluteFilePath(QStringLiteral(".edi/copilot-logs")));
@@ -269,6 +258,12 @@ bool CopilotSession::scanCliLog() {
         offset += end + 1;
         for (const auto& raw : chunk.left(end).split('\n')) {
             auto line = QString::fromUtf8(raw).trimmed();
+            // The process names the account it signed in with as it fetches that account's managed settings:
+            // "[managedSettings] self-fetch starting for account https://github.com/<login>" (CLI 1.0.116).
+            if (const auto own = processAccount.match(line); own.hasMatch()) {
+                const auto account = own.captured(1).toLower() + QLatin1Char('/') + own.captured(2);
+                if (!process_accounts_.contains(account, Qt::CaseInsensitive)) process_accounts_.append(account);
+            }
             if (line.contains(QLatin1StringView("load gate")) || line.contains(QLatin1StringView("[rust:otel]")) ||
                 !relevant.match(line).hasMatch())
                 continue;
@@ -361,10 +356,9 @@ bool CopilotSession::start(const AssistantRuntimeLaunch& launch) {
     QDir(QDir(ediDir).absoluteFilePath(QStringLiteral("copilot-logs"))).removeRecursively();
     cli_log_offsets_.clear();
     cli_mcp_blocked_ = false;
+    process_accounts_.clear();
     readback_timer_.start(readback_ms);
     available_tools_ = availableTools(launch.expectedTools);
-    // What this process will choose its login from, as it starts (checkIdentity).
-    launch_selection_ = loginSelection(launch.account.home);
     if (!process_.start(launch.guard, launch.executable, arguments(launch.workspace, available_tools_),
                         folder, *env)) {
         readback_timer_.stop();
@@ -630,12 +624,6 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
                 refused(QStringLiteral("GitHub Copilot did not report which account is signed in."), false);
                 return;
             }
-            // The helper is another process: it proves the conversation's login only while what the CLI chooses its
-            // login from is what the conversation process started with.
-            if (loginSelection(launch_.account.home) != launch_selection_) {
-                refused(QStringLiteral("GitHub Copilot's signed-in account changed after it started. Connect again."), false);
-                return;
-            }
             const auto host = normalizedHost(rawHost);
             if (host != expected) {
                 refused(QStringLiteral("GitHub Copilot is signed in to %1, not %2.").arg(host, expected), false);
@@ -652,7 +640,31 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
                 refused(QStringLiteral("GitHub Copilot is signed in as %1, not %2.").arg(login, wanted), false);
                 return;
             }
-            pass(login);
+            // The auth status is another process's; the conversation's own process must name the same account.
+            awaitProcessAccount(0, [this, pass, refused, expected, login, generation] {
+                if (process_.generation() != generation) return;
+                if (process_accounts_.isEmpty()) {
+                    refused(QStringLiteral("GitHub Copilot did not report which account this conversation uses."), false);
+                    return;
+                }
+                if (process_accounts_.size() > 1) {
+                    refused(QStringLiteral("GitHub Copilot reported more than one account for this conversation: %1.")
+                                .arg(process_accounts_.join(QStringLiteral(", "))),
+                            false);
+                    return;
+                }
+                const auto own = process_accounts_.constFirst();
+                const auto slash = own.indexOf(QLatin1Char('/'));
+                const auto ownHost = normalizedHost(own.left(slash));
+                const auto ownLogin = own.mid(slash + 1);
+                if (ownHost != expected || ownLogin.compare(login, Qt::CaseInsensitive) != 0) {
+                    refused(QStringLiteral("This GitHub Copilot conversation uses %1 on %2, not %3 on %4.")
+                                .arg(ownLogin, ownHost, login, expected),
+                            false);
+                    return;
+                }
+                pass(login);
+            });
         });
     };
     if (!commands_.contains(QStringLiteral("user"))) {
@@ -709,11 +721,17 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
                });
 }
 
-QJsonObject CopilotSession::loginSelection(const QString& home) {
-    QFile file(QDir(home).filePath(QStringLiteral("config.json")));
-    if (!file.exists()) return {};
-    if (!file.open(QIODevice::ReadOnly)) return {{QStringLiteral("unreadable"), true}};
-    return selectionOf(file.readAll());
+void CopilotSession::awaitProcessAccount(int tries, const std::function<void()>& done) {
+    // The process logs its account shortly after it starts; read its log again for a few seconds before giving up.
+    scanCliLog();
+    if (!process_accounts_.isEmpty() || tries >= process_account_tries) {
+        done();
+        return;
+    }
+    const auto generation = process_.generation();
+    QTimer::singleShot(250, this, [this, tries, done, generation] {
+        if (process_.generation() == generation) awaitProcessAccount(tries + 1, done);
+    });
 }
 
 void CopilotSession::readAuthStatus(const std::function<void(const QJsonObject&)>& done) {
@@ -1074,7 +1092,6 @@ void CopilotSession::configure(const QString& session, const QString& model, con
                                          : QStringLiteral("GitHub Copilot kept the reasoning effort %1, not %2.").arg(shownEffort, target));
             return;
         }
-        if (const auto t = threads_.find(session); t != threads_.end()) t->effortSet = target;
         if (!open) {
             settle({});
             return;
@@ -1098,8 +1115,8 @@ void CopilotSession::configure(const QString& session, const QString& model, con
         return true;
     };
     // Read once the model is set: the effort option belongs to the model, and Auto has none. Auto (no effort) is the
-    // model's default: written when the CLI lists one, so an effort chosen earlier does not stay; refused when an
-    // effort edi chose is still set and no default can replace it.
+    // model's default: written when the CLI lists one, so an effort chosen earlier does not stay; refused when the
+    // model has an effort choice but no listed default.
     const auto setEffort = [this, session, effort, done, settle, stored] {
         const auto found = threads_.constFind(session);
         if (found == threads_.constEnd()) return;
@@ -1117,12 +1134,14 @@ void CopilotSession::configure(const QString& session, const QString& model, con
             bool listed = false;
             for (const auto& value : selectValues(option))
                 listed = listed || value.toObject().value(QStringLiteral("value")).toString() == fallback;
-            if (listed) target = fallback;
-            else if (!found->effortSet.isEmpty()) {
+            // Without a listed default the effort Auto leaves is whatever the conversation last had (this process's
+            // choice, or a reopened conversation's): unproved, so it refuses.
+            if (!listed) {
                 settle(QStringLiteral("GitHub Copilot names no default reasoning effort for this model, so Auto cannot "
-                                      "replace %1. Choose an effort.").arg(found->effortSet));
+                                      "be confirmed. Choose an effort."));
                 return;
             }
+            target = fallback;
         }
         if (target.isEmpty() || option.value(QStringLiteral("currentValue")).toString() == target) {
             done(target);

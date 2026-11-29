@@ -365,6 +365,13 @@ private slots:
         QVERIFY2(credential.open(QIODevice::WriteOnly), "Plant a credential file that edi must leave alone");
         credential.write("{\"fixture\": \"private account sentinel\"}");
         credential.close();
+        // Copilot's config.json, where the CLI keeps a plain-text token when no keychain exists: edi never opens it.
+        QFile copilotConfig(home + "/config.json");
+        if (provider == "copilot") {
+            QVERIFY2(copilotConfig.open(QIODevice::WriteOnly), "Plant Copilot's credential fallback file");
+            copilotConfig.write("{\"fixture\": \"private copilot token sentinel\"}");
+            copilotConfig.close();
+        }
 #if defined(Q_OS_LINUX)
         const int watcher = ::inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
         QVERIFY2(watcher >= 0, "The credential test needs a real file-access observer");
@@ -372,6 +379,10 @@ private slots:
         QVERIFY2(::inotify_add_watch(watcher, QFile::encodeName(credential.fileName()).constData(),
                                   IN_OPEN | IN_ACCESS | IN_MODIFY | IN_MOVE_SELF | IN_DELETE_SELF) >= 0,
                  "The credential observer must watch the planted file");
+        if (provider == "copilot")
+            QVERIFY2(::inotify_add_watch(watcher, QFile::encodeName(copilotConfig.fileName()).constData(),
+                                         IN_OPEN | IN_ACCESS | IN_MODIFY | IN_MOVE_SELF | IN_DELETE_SELF) >= 0,
+                     "The credential observer must watch Copilot's config.json");
         char activity[1024];
         QVERIFY2(credential.open(QIODevice::ReadOnly), "Prove the credential observer detects a read");
         credential.read(1);
@@ -545,17 +556,20 @@ private slots:
                      "Copilot must refuse Send when its policy blocks edi's tools");
             return;
         }
-        // copilot-selection-changed: the home's chosen login changed after the conversation process started, so the
-        // auth status no longer speaks for that process.
+        // copilot-other-process-account: the conversation process names another account than the auth status;
+        // copilot-no-process-account: it names none.
         // copilot-settings-no-options: the CLI answers the conversation's model setting without its options, so the
         // conversation is refused as it opens.
-        if (scenario == "wrong-login" || scenario == "wrong-host" || scenario == "copilot-selection-changed" ||
-            scenario == "copilot-settings-no-options") {
+        if (scenario == "wrong-login" || scenario == "wrong-host" || scenario == "copilot-other-process-account" ||
+            scenario == "copilot-no-process-account" || scenario == "copilot-settings-no-options") {
             const QString differing = scenario == "wrong-login" ? "different-user"
                 : scenario == "wrong-host" ? "other.ghe.com"
-                : scenario == "copilot-selection-changed" ? "changed after it started" : "did not report the settings";
+                : scenario == "copilot-other-process-account" ? "uses different-user"
+                : scenario == "copilot-no-process-account" ? "which account this conversation uses"
+                : "did not report the settings";
+            // The process is given a few seconds to name its account before that refuses.
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().contains(differing),
-                                     qPrintable(assistant->lastError()), 3000);
+                                     qPrintable(assistant->lastError()), 20000);
             QVERIFY2(!assistant->connected() && assistant->submitDraft(prompt).isEmpty(),
                      "Copilot must refuse Send when its selected login or host differs");
             return;
@@ -604,6 +618,16 @@ private slots:
             };
             QTRY_VERIFY2_WITH_TIMEOUT((assistant->setSelectedModel("fixture-effort"), assistant->selectedModel() == "fixture-effort"),
                                       "The model with reasoning efforts must be offered", 3000);
+            if (scenario == "copilot-settings-no-default") {
+                // Auto on a model with an effort choice but no listed default: the effort it would run with is
+                // unproved, so no message goes.
+                QVERIFY(assistant->selectedEffort().isEmpty());
+                assistant->send(prompt);
+                QTRY_VERIFY2_WITH_TIMEOUT(!assistant->lastError().isEmpty() && !assistant->canCancel(),
+                                          "Auto without a default must stop the message", 3000);
+                QVERIFY2(promptSettings().isEmpty(), "No prompt may run with an unproved effort");
+                return;
+            }
             // Its efforts come from the CLI's model list, which may arrive after the model is offered.
             QTRY_VERIFY2_WITH_TIMEOUT((assistant->setSelectedEffort("high"), assistant->selectedEffort() == "high"),
                                       "The model's reasoning efforts must be offered", 3000);
@@ -777,6 +801,90 @@ private slots:
         qputenv("EDI_ONLINE_SOURCES", ("cod=" + cod + ";easydiffraction=" + edb).toUtf8());
     }
 #ifndef __EMSCRIPTEN__
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+    // A second Sign out while the first still runs is refused, so one sign-out holds the account until it settles: one
+    // logout runs, and the account cannot be chosen meanwhile.
+    void repeatedSignOutKeepsItsReservation() {
+        edi_app::use_fresh_settings();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto runs = scratch.filePath("runs.txt");
+        const auto program = scratch.filePath("claude");
+        QFile script(program);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write(QStringLiteral("#!/bin/sh\necho \"$*\" >> '%1'\nsleep 1\nexit 0\n").arg(runs).toUtf8());
+        script.close();
+        QVERIFY(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        const auto previous = qgetenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE");
+        qputenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE", QFile::encodeName(program));
+        const auto restore = qScopeGuard([&] {
+            if (previous.isEmpty()) qunsetenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE");
+            else qputenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE", previous);
+        });
+        edi_app::AssistantAccounts store(edi_app::settings_file_path(), edi_app::AssistantAccounts::defaultAccountsRoot());
+        auto record = store.create(edi_app::AssistantProviderId::Claude, {});
+        record.email = "signing-out@example.invalid";
+        store.save(record);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        auto* assistant = session->assistant();
+        assistant->signOutAccount("claude", record.id);
+        assistant->signOutAccount("claude", record.id);
+        QVERIFY2(assistant->lastError().contains("already signing out"), qPrintable(assistant->lastError()));
+        assistant->switchAccount("claude", record.id);
+        QVERIFY2(assistant->lastError().contains("still signing out"), qPrintable(assistant->lastError()));
+        QTRY_VERIFY2_WITH_TIMEOUT(!QFileInfo::exists(record.home), "The one sign-out must finish and remove the home", 10000);
+        QFile log(runs);
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        QCOMPARE(log.readAll().count('\n'), 1);
+        QVERIFY(!store.find(edi_app::AssistantProviderId::Claude, record.id));
+    }
+#endif
+    // Re-adding the existing ChatGPT login after one of its identities was removed stays pending until its sign-in
+    // reads a login: choosing it and then another account leaves the saved accounts, the removal and the labels as they
+    // were, and a removed identity's e-mail never labels a row.
+    void cancelledReAddKeepsTheRemoval() {
+        edi_app::use_fresh_settings();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QSettings settings(edi_app::settings_file_path(), QSettings::IniFormat);
+        const QJsonObject older{{"id", "older-identity"}, {"provider", "chatgpt"}, {"email", "older@example.invalid"}};
+        settings.setValue("Assistant/Providers/chatgpt/accounts",
+                          QJsonDocument(QJsonObject{{"version", 1}, {"accounts", QJsonArray{older}}}).toJson(QJsonDocument::Compact));
+        settings.setValue("Assistant/Providers/chatgpt/existingLoginRemoved", true);
+        settings.setValue("Assistant/Providers/chatgpt/removedExistingLogins", QStringList{"removed@example.invalid"});
+        // A conversation saved before accounts were recorded, by the removed identity.
+        const auto thread = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        settings.setValue("Assistant/Providers/chatgpt/sessions",
+                          QJsonDocument(QJsonObject{{"version", 1}, {"threads", QJsonObject{{thread, QJsonObject{
+                              {"thread", thread}, {"originator", "edi"}, {"provider", "chatgpt"},
+                              {"email", "removed@example.invalid"}, {"updatedAt", 1.0}, {"title", "Old"}}}}}})
+                              .toJson(QJsonDocument::Compact));
+        settings.setValue("Assistant/activeAccount", "chatgpt/older-identity");
+        settings.sync();
+        const auto saved = settings.value("Assistant/Providers/chatgpt/accounts").toByteArray();
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        auto* assistant = session->assistant();
+        const auto labels = [&] {
+            QStringList seen;
+            for (const auto& entry : assistant->accounts())
+                if (entry.provider == "chatgpt") seen.append(entry.email);
+            return seen;
+        };
+        QVERIFY2(!labels().contains("removed@example.invalid"), qPrintable(labels().join(", ")));
+        assistant->switchAccount("chatgpt", QString());
+        assistant->switchAccount("chatgpt", "older-identity");
+        QSettings after(edi_app::settings_file_path(), QSettings::IniFormat);
+        QCOMPARE(after.value("Assistant/Providers/chatgpt/accounts").toByteArray(), saved);
+        QVERIFY(after.value("Assistant/Providers/chatgpt/existingLoginRemoved").toBool());
+        QCOMPARE(after.value("Assistant/Providers/chatgpt/removedExistingLogins").toStringList(), QStringList{"removed@example.invalid"});
+        QVERIFY2(!labels().contains("removed@example.invalid"), qPrintable(labels().join(", ")));
+    }
     // One tool list for every provider: each runtime's names for edi's tools, as edi derives them, are the names that
     // runtime itself reported for edi's server (recorded from the real programs), and every edi tool gets one.
     void toolNamesMatchEachRuntime() {
