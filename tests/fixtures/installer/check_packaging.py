@@ -791,18 +791,20 @@ def test_installed_linux_tool_needs_its_whole_runtime(tmp_path, monkeypatch, dam
             PACKAGE.verify_installed_maintenance_tool(tmp_path, {})
 
 
-# Windows stages the tool as one file in the installation folder. An installation leaves none of
-# it; an update keeps the unpacked tool, which must be the shipped one, for the app to put in place
-# if the final write failed; and the record names the shipped tool (edi ADR-0109 decision 9).
+# Windows stages the tool as one file in the installation folder. No run leaves a file of its
+# handoff; an update keeps the recovery copy, which must be the shipped tool, and an installation
+# none; and the record names the shipped tool (edi ADR-0109 decision 9).
 @pytest.mark.parametrize(
     ('updated', 'staged', 'refused'),
     [
         (False, None, False),
-        (False, 'installed', True),
-        (False, 'other', True),
-        (True, None, False),
-        (True, 'installed', False),
-        (True, 'other', True),
+        (False, 'unpacked', True),
+        (False, 'recovery', True),
+        (True, 'recovery', False),
+        (True, None, True),
+        (True, 'wrong recovery', True),
+        (True, 'unpacked', True),
+        (True, 'final write', True),
         (False, 'no record', True),
         (True, 'wrong record', True),
         # The folder releases before staged into; the update removes it as it ends.
@@ -819,6 +821,14 @@ def test_windows_staged_tool_is_gone_after_an_update(
     digest = PACKAGE.sha256(bundle)
     record = tmp_path / PACKAGE.WINDOWS_RECORD
     record.write_text(f'{digest}\r\nnone\r\n', encoding='ascii')
+    names = {
+        'unpacked': PACKAGE.WINDOWS_STAGED_TOOL,
+        'recovery': PACKAGE.WINDOWS_RECOVERY,
+        'wrong recovery': PACKAGE.WINDOWS_RECOVERY,
+        'final write': 'MaintenanceTool.exe.new',
+    }
+    if updated and staged not in {'recovery', 'wrong recovery', None}:
+        (tmp_path / PACKAGE.WINDOWS_RECOVERY).write_bytes(bundle.read_bytes())
     if staged == 'legacy':
         (tmp_path / 'maintenancetool').mkdir()
     elif staged == 'no record':
@@ -826,14 +836,48 @@ def test_windows_staged_tool_is_gone_after_an_update(
     elif staged == 'wrong record':
         record.write_text(f'{"0" * 64}\r\n{digest}\r\n', encoding='ascii')
     elif staged:
-        copy = tmp_path / PACKAGE.WINDOWS_STAGED_TOOL
-        copy.write_bytes(bundle.read_bytes() if staged == 'installed' else b'older tool')
+        copy = tmp_path / names[staged]
+        copy.write_bytes(b'older tool' if staged == 'wrong recovery' else bundle.read_bytes())
     metadata = {'maintenance_tool_sha256': digest}
     if refused:
         with pytest.raises(RuntimeError, match='maintenance tool'):
             PACKAGE.verify_installed_maintenance_tool(tmp_path, metadata, updated=updated)
     else:
         PACKAGE.verify_installed_maintenance_tool(tmp_path, metadata, updated=updated)
+
+
+def test_windows_handoff_mutex_line_is_the_same_everywhere():
+    # A run, a removal and the app take the same mutex only if they derive its name, and own it,
+    # with the same PowerShell line (edi ADR-0109 decision 9, ownership).
+    root = Path(__file__).resolve().parents[3]
+
+    def js_line(path):
+        text = (root / path).read_text(encoding='utf-8')
+        match = re.search(
+            r'^// handoff-lock-name:\n(?:var )?LOCK_NAME = (".*");$', text, re.MULTILINE
+        )
+        assert match, path
+        return json.loads(match.group(1))
+
+    app = (root / 'app/src/desktop_updates.cpp').read_text(encoding='utf-8')
+    match = re.search(r'// handoff-lock-name:\n.*constexpr char lock_name\[\] = R"\((.*)\)";', app)
+    assert match
+    lines = {
+        js_line('tools/installer/maintenancescript.qs'),
+        js_line('tools/installer/Installer.qs'),
+        match.group(1),
+    }
+    assert len(lines) == 1
+    assert 'Threading.Mutex($false, $n)' in lines.pop()
+
+    def functions(path):
+        text = (root / path).read_text(encoding='utf-8')
+        pattern = r'^function (holderScript|probeScript)\(token\) \{\n.*?^\}\n'
+        return [m.group(0) for m in re.finditer(pattern, text, re.MULTILINE | re.DOTALL)]
+
+    shared = functions('tools/installer/maintenancescript.qs')
+    assert len(shared) == 2
+    assert functions('tools/installer/Installer.qs') == shared
 
 
 def test_windows_script_carries_the_signed_tool_digest(tmp_path):
