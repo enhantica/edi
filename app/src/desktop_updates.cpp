@@ -184,6 +184,7 @@ struct ToolRecovery {
     bool aside = false;
     QByteArray aside_digest;      // what the tool in place was when this was decided
     bool aside_recorded = false;  // the record names it, so it may move back
+    QByteArray record_digest;     // the record this was decided by, which must be unchanged when it is carried out
 };
 std::optional<ToolRecovery> windows_tool_recovery(const QString& executable) {
     const auto record = tool_record(executable);
@@ -196,10 +197,12 @@ std::optional<ToolRecovery> windows_tool_recovery(const QString& executable) {
         return !digest.isEmpty() && QFileInfo(path).isFile() && file_sha256(path) == digest;
     };
     const QByteArray& D = record->signed_tool;
-    const auto into_place = [](const QString& source, const QByteArray& digest) {
+    const QByteArray record_digest = file_sha256(tool.absolutePath() + QStringLiteral("/MaintenanceTool.expected"));
+    const auto into_place = [&record_digest](const QString& source, const QByteArray& digest) {
         ToolRecovery recovery;
         recovery.source = source;
         recovery.source_digest = digest;
+        recovery.record_digest = record_digest;
         return recovery;
     };
     const auto aside = tool.absoluteDir().entryInfoList({tool.fileName() + QStringLiteral(".tmp.*")}, QDir::Files,
@@ -219,8 +222,14 @@ std::optional<ToolRecovery> windows_tool_recovery(const QString& executable) {
     const QByteArray in_place = file_sha256(executable);
     if (in_place.isEmpty() || in_place == D) return std::nullopt;
     const bool recorded = !record->previous.isEmpty() && in_place == record->previous;
-    if (is(written, D)) return ToolRecovery{written, D, true, in_place, recorded};
-    if (is(kept, D)) return ToolRecovery{kept, D, true, in_place, recorded};
+    for (const QString& source : {written, kept}) {
+        if (!is(source, D)) continue;
+        ToolRecovery recovery = into_place(source, D);
+        recovery.aside = true;
+        recovery.aside_digest = in_place;
+        recovery.aside_recorded = recorded;
+        return recovery;
+    }
     return std::nullopt;
 }
 // Windows (ADR-0109 decision 9, ownership): the installation's mutex, as in tools/installer/maintenancescript.qs,
@@ -238,28 +247,29 @@ std::optional<ToolRecovery> windows_tool_recovery(const QString& executable) {
                             error);
     return !error;
 }
-// Windows: the PowerShell the app's helper runs in the installation folder for `recovery`: it takes the mutex without
-// giving the app a handle, checks each file's SHA-256 again, makes the renames, and lets go; exit 0 when the tool is
-// in place, 3 when the installation is busy, 4 when a file is not what was decided, 1 otherwise.
-[[maybe_unused]] QString recovery_command(const ToolRecovery& recovery, const QString& aside) {
-    const QString source = QFileInfo(recovery.source).fileName();
-    const QString hash = QStringLiteral("(Get-FileHash -LiteralPath '%1' -Algorithm SHA256).Hash.ToLower() -ne '%2'");
-    QString plan = QStringLiteral("$ok = $false; try { if (%1) { exit 4 }; ")
-                       .arg(hash.arg(source, QString::fromLatin1(recovery.source_digest)));
-    if (recovery.aside) {
-        plan += QStringLiteral("if (%1) { exit 4 }; [IO.File]::Move('MaintenanceTool.exe', '%2'); ")
-                    .arg(hash.arg(QStringLiteral("MaintenanceTool.exe"), QString::fromLatin1(recovery.aside_digest)),
-                         aside);
-    } else {
-        plan += QStringLiteral("if (Test-Path -LiteralPath 'MaintenanceTool.exe') { exit 4 }; ");
-    }
-    plan += QStringLiteral("try { [IO.File]::Move('%1', 'MaintenanceTool.exe'); $ok = $true } catch { %2 } } catch { }; "
-                           "$m.ReleaseMutex(); if ($ok) { exit 0 } else { exit 1 }")
-                .arg(source, recovery.aside && recovery.aside_recorded
-                                 ? QStringLiteral("[IO.File]::Move('%1', 'MaintenanceTool.exe')").arg(aside)
-                                 : QString());
+// Windows: the PowerShell the app's helper runs in the installation folder: it takes the mutex without giving the
+// app a handle; checks that the record, the file to put in place and the tool in place are still what the app's
+// decision read; makes the renames; and lets go. Its inputs come as data in the environment, never in its text: the
+// record's, the source's and the tool's SHA-256, the source's and the aside name (EDI_RECORD, EDI_SOURCE_DIGEST,
+// EDI_ASIDE_DIGEST, EDI_SOURCE, EDI_ASIDE), and EDI_BACK set when the tool in place may move back. Exit 0 when the
+// tool is in place, 3 when the installation is busy, 4 when anything changed since the decision, 1 otherwise.
+constexpr char recovery_plan[] = R"($h = { param($f) if (Test-Path -LiteralPath $f) { (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLower() } else { '' } }; $ok = $false; try { if ((& $h 'MaintenanceTool.expected') -ne $env:EDI_RECORD -or (& $h $env:EDI_SOURCE) -ne $env:EDI_SOURCE_DIGEST -or (& $h 'MaintenanceTool.exe') -ne $env:EDI_ASIDE_DIGEST) { $m.ReleaseMutex(); exit 4 }; if ($env:EDI_ASIDE_DIGEST -ne '') { [IO.File]::Move('MaintenanceTool.exe', $env:EDI_ASIDE) }; try { [IO.File]::Move($env:EDI_SOURCE, 'MaintenanceTool.exe'); $ok = $true } catch { if ($env:EDI_BACK -eq '1') { [IO.File]::Move($env:EDI_ASIDE, 'MaintenanceTool.exe') } } } catch { }; $m.ReleaseMutex(); if ($ok) { exit 0 } else { exit 1 })";
+[[maybe_unused]] QString recovery_command() {
     return QStringLiteral("$give = $false; ") + QString::fromLatin1(lock_key) + QString::fromLatin1(lock_acquire) +
-           QStringLiteral("if (-not $c) { exit 3 }; ") + plan;
+           QStringLiteral("if (-not $c) { exit 3 }; ") + QString::fromLatin1(recovery_plan);
+}
+// The environment recovery_command reads its inputs from, for `recovery` with the tool in place going to `aside`.
+[[maybe_unused]] QProcessEnvironment recovery_environment(const ToolRecovery& recovery, const QString& aside) {
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("EDI_RECORD"), QString::fromLatin1(recovery.record_digest));
+    environment.insert(QStringLiteral("EDI_SOURCE"), QFileInfo(recovery.source).fileName());
+    environment.insert(QStringLiteral("EDI_SOURCE_DIGEST"), QString::fromLatin1(recovery.source_digest));
+    environment.insert(QStringLiteral("EDI_ASIDE_DIGEST"),
+                       recovery.aside ? QString::fromLatin1(recovery.aside_digest) : QString());
+    environment.insert(QStringLiteral("EDI_ASIDE"), aside);
+    environment.insert(QStringLiteral("EDI_BACK"),
+                       recovery.aside && recovery.aside_recorded ? QStringLiteral("1") : QStringLiteral("0"));
+    return environment;
 }
 // Windows: makes `recovery`'s renames as the installation's only writer. On Windows the helper makes them itself
 // (recovery_command), so nothing of the app outlives the renames and its death stops them. Elsewhere, in the app's
@@ -270,10 +280,11 @@ bool run_recovery(const QString& executable, const ToolRecovery& recovery, const
 #if defined(Q_OS_WIN)
     QProcess shell;
     shell.setWorkingDirectory(QFileInfo(executable).absolutePath());
+    shell.setProcessEnvironment(recovery_environment(recovery, aside));
     shell.start(qEnvironmentVariable("SystemRoot", QStringLiteral("C:\\Windows")) +
                     QStringLiteral("\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"),
                 {QStringLiteral("-NoProfile"), QStringLiteral("-NonInteractive"), QStringLiteral("-Command"),
-                 recovery_command(recovery, aside)});
+                 recovery_command()});
     if (!shell.waitForFinished(60000)) {
         shell.kill();
         shell.waitForFinished(1000);
@@ -283,6 +294,7 @@ bool run_recovery(const QString& executable, const ToolRecovery& recovery, const
 #else
     if (!qEnvironmentVariableIsEmpty("EDI_TEST_INSTALLATION_BUSY")) return false;
     const QString folder = QFileInfo(executable).absolutePath() + QLatin1Char('/');
+    if (file_sha256(folder + QStringLiteral("MaintenanceTool.expected")) != recovery.record_digest) return false;
     if (file_sha256(folder + source) != recovery.source_digest) return false;
     if (recovery.aside) {
         if (file_sha256(executable) != recovery.aside_digest || !move_whole(executable, folder + aside)) return false;
