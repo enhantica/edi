@@ -566,14 +566,16 @@ QJsonObject AssistantRuntimeTranslator::usageResult() const {
         for (const auto& value : usage_.value(QLatin1StringView("buckets")).toArray()) {
             const auto bucket = value.toObject();
             const auto window = string_field(bucket, "window");
-            if (window != QLatin1StringView("session") && window != QLatin1StringView("weekly")) continue;
+            // Copilot's plan quota is monthly, named by a 30-day duration; it has no session window, so it is primary.
+            const bool plan = window == QLatin1StringView("plan");
+            if (window != QLatin1StringView("session") && window != QLatin1StringView("weekly") && !plan) continue;
             const auto used = bucket.value(QLatin1StringView("usedPercent")).toDouble(std::numeric_limits<double>::quiet_NaN());
             if (!std::isfinite(used)) continue;
             QJsonObject entry{{"usedPercent", std::clamp<qint64>(std::llround(used), 0, 2147483647)},
-                              {"windowDurationMins", window == QLatin1StringView("session") ? 300 : 10080}};
+                              {"windowDurationMins", plan ? 43200 : window == QLatin1StringView("session") ? 300 : 10080}};
             if (const auto resets = epoch_seconds(bucket.value(QLatin1StringView("resetsAt"))); resets >= 0)
                 entry["resetsAt"] = static_cast<double>(resets);
-            limits[window == QLatin1StringView("session") ? QStringLiteral("primary") : QStringLiteral("secondary")] = entry;
+            limits[window == QLatin1StringView("weekly") ? QStringLiteral("secondary") : QStringLiteral("primary")] = entry;
         }
     }
     return {{"rateLimits", limits}};

@@ -1902,8 +1902,9 @@ QJSValue panelUsagePlanWord(const PanelUsageFrame& engine, const QJSValue& word)
     else {
         duration = panelUsageRead(engine, window, "windowDurationMins");
         if (!panelUsageReady(engine)) return {};
-        label = panelUsageText(engine, duration.strictlyEquals(QJSValue(10080)) ?
-            QT_TRANSLATE_NOOP("AssistantPanel", "Weekly") : QT_TRANSLATE_NOOP("AssistantPanel", "Other allowance"));
+        label = panelUsageText(engine, duration.strictlyEquals(QJSValue(10080)) ? QT_TRANSLATE_NOOP("AssistantPanel", "Weekly")
+            : duration.strictlyEquals(QJSValue(43200)) ? QT_TRANSLATE_NOOP("AssistantPanel", "Plan")
+            : QT_TRANSLATE_NOOP("AssistantPanel", "Other allowance"));
     }
     auto name = panelUsageRead(engine, bucket, "limitName");
     if (!panelUsageReady(engine)) return {};
@@ -2255,11 +2256,13 @@ QJSValue ApplicationInfo::assistantAllowanceWindow(QObject* panel, const QJSValu
 QJSValue ApplicationInfo::assistantUsageAllowances(QObject* panel) const {
     const auto engine = panelUsageEngine(this);
     if (!panelUsageReady(engine)) return {};
-    const auto descriptors = panelUsageLiteral(engine, 2);
-    const int minutes[] = {300, 10080};
-    const char* keys[] = {"session", "weekly"};
-    const char* titles[] = {QT_TRANSLATE_NOOP("AssistantPanel", "Session limit"), QT_TRANSLATE_NOOP("AssistantPanel", "Weekly")};
-    for (int index = 0; index < 2; ++index) {
+    // Copilot's plan quota is the monthly (30-day) allowance.
+    const auto descriptors = panelUsageLiteral(engine, 3);
+    const int minutes[] = {300, 10080, 43200};
+    const char* keys[] = {"session", "weekly", "plan"};
+    const char* titles[] = {QT_TRANSLATE_NOOP("AssistantPanel", "Session limit"), QT_TRANSLATE_NOOP("AssistantPanel", "Weekly"),
+                            QT_TRANSLATE_NOOP("AssistantPanel", "Plan")};
+    for (int index = 0; index < 3; ++index) {
         const auto title = panelUsageText(engine, titles[index]);
         const auto row = panelUsageLiteral(engine);
         panelUsageWrite(engine, row.value, "title", title);
@@ -2267,7 +2270,7 @@ QJSValue ApplicationInfo::assistantUsageAllowances(QObject* panel) const {
         panelUsageWrite(engine, row.value, "key", QJSValue(QString::fromLatin1(keys[index])));
         const auto value = panelUsageComplete(engine, row);
         if (!panelUsageReady(engine)) return {};
-        panelUsageWrite(engine, descriptors.value, index == 0 ? "0" : "1", value);
+        panelUsageWrite(engine, descriptors.value, QString::number(index).toLatin1().constData(), value);
     }
     const auto values = panelUsageComplete(engine, descriptors);
     const auto callback = panelUsageCallback(engine, 1, panel);

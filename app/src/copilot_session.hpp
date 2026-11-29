@@ -58,7 +58,8 @@ public:
     void sendMessage(const QString& thread, const QString& clientMessageId, const QString& text) override;
     void cancelTurn(const QString& thread) override;
     void selectModel(const QString& thread, const QString& model, const QString& effort) override;
-    bool reportsUsage() const noexcept override { return false; }
+    // The plan quota, from the CLI's server mode (readQuota).
+    bool reportsUsage() const noexcept override { return true; }
 
 private:
     using Reply = std::function<void(const QJsonObject& result, const QJsonObject& error)>;
@@ -106,6 +107,8 @@ private:
     void checkIdentity(const QString& session, const std::function<void(const QString&)>& pass,
                        std::function<void(const QString&, bool)> refused = {});
     void finishStart(const QString& login);
+    // The plan's premium-request quota, read by a one-shot run of the CLI's server mode (account.getQuota).
+    void readQuota();
     void readbackExpired();
 
     void logout();
@@ -147,6 +150,10 @@ private:
 
     // `copilot login`.
     QPointer<QProcess> login_;
+    QPointer<QProcess> quota_;
+    QHash<QString, QJsonArray> model_efforts_;  // each model's effort choices, as the CLI reported them for it
+    qint64 quota_read_at_ = 0;  // when the quota was last asked for, ms since the epoch
+    bool quota_reported_ = false;
     QTimer login_timer_, login_answer_timer_;
     QString login_buffer_, login_url_, login_code_, login_last_line_, login_host_;
     // The login the last sign-in in this home named on success.

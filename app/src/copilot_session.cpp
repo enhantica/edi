@@ -2,6 +2,7 @@
 #include "copilot_session.hpp"
 #include "engine_setup.hpp"
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -354,7 +355,11 @@ void CopilotSession::receive(const QJsonObject& record) {
 
 void CopilotSession::serverRequest(const QJsonValue& id, const QString& method, const QJsonObject& params) {
     if (method == QStringLiteral("session/request_permission")) {
-        // Never a JSON-RPC error: reject this once, or report the turn cancelled while Stop runs.
+        // Never a JSON-RPC error: reject this once, or report the turn cancelled while Stop runs. Each request is
+        // logged: a tool of edi's that asks shows the CLI did not take `--allow-tool edi` for it.
+        const auto asked = params.value(QStringLiteral("toolCall")).toObject();
+        qInfo().noquote() << "copilot: declined a permission request; title" << asked.value(QStringLiteral("title")).toString().left(80)
+                          << "kind" << asked.value(QStringLiteral("kind")).toString();
         const auto it = threads_.constFind(params.value(QStringLiteral("sessionId")).toString());
         QString reject;
         for (const auto* kind : {"reject_once", "reject_always"}) {
@@ -583,6 +588,8 @@ void CopilotSession::finishStart(const QString& login) {
     if (process_.generation() != generation) return;
     const bool distinguishable = commands_.contains(QStringLiteral("user"));
     // ACP lists no tools; edi's tool server reports what the runtime listed through it.
+    readQuota();
+    if (process_.generation() != generation) return;
     emit ready(QJsonObject{{"email", login},
                            {"plan", ""},
                            {"host", normalizedHost(launch_.account.host)},
@@ -590,6 +597,87 @@ void CopilotSession::finishStart(const QString& login) {
                            {"accountsDistinguishable", distinguishable},
                            {"identityProven", !login.isEmpty()}},
                QStringList{}, launch_.skills);
+}
+
+void CopilotSession::readQuota() {
+    // ACP carries no quota, but the same CLI's server mode answers `account.getQuota` for the signed-in account, in the
+    // account's own home and environment; the reply holds quota figures only, never a token.
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    if (quota_ || !ready_ || launch_.executable.isEmpty() || (quota_read_at_ > 0 && now - quota_read_at_ < 60000)) return;
+    const auto env = environment(launch_, nullptr);
+    if (!env) return;
+    quota_read_at_ = now;
+    auto* process = new QProcess(this);
+    quota_ = process;
+    process->setProgram(launch_.executable);
+    process->setArguments({QStringLiteral("--headless"), QStringLiteral("--stdio"), QStringLiteral("--no-auto-update"),
+                           QStringLiteral("--disable-builtin-mcps")});
+    process->setProcessEnvironment(*env);
+    process->setWorkingDirectory(launch_.account.home);
+    auto* timer = new QTimer(process);
+    timer->setSingleShot(true);
+    const auto unsupported = [this] {
+        if (quota_reported_) return;
+        quota_reported_ = true;
+        emit usageChanged({{QStringLiteral("available"), false}, {QStringLiteral("unsupported"), true},
+                           {QStringLiteral("stale"), false}, {QStringLiteral("buckets"), QJsonArray{}}});
+    };
+    const auto finish = [process, timer] {
+        timer->stop();
+        process->disconnect();
+        process->kill();
+        process->deleteLater();
+    };
+    connect(process, &QProcess::started, process, [process] {
+        const auto body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", 1}, {"method", "account.getQuota"},
+                                                    {"params", QJsonObject{}}}).toJson(QJsonDocument::Compact);
+        process->write("Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+    });
+    connect(process, &QProcess::readyReadStandardOutput, this, [this, process, finish, unsupported] {
+        auto buffer = process->property("ediBuffer").toByteArray() + process->readAllStandardOutput();
+        while (true) {
+            const auto end = buffer.indexOf("\r\n\r\n");
+            if (end < 0) break;
+            qsizetype length = -1;
+            for (const auto& line : buffer.left(end).split('\n'))
+                if (line.trimmed().toLower().startsWith("content-length:")) length = line.mid(line.indexOf(':') + 1).trimmed().toLongLong();
+            if (length < 0 || buffer.size() < end + 4 + length) break;
+            const auto message = QJsonDocument::fromJson(buffer.mid(end + 4, length)).object();
+            buffer.remove(0, end + 4 + length);
+            if (message.value(QStringLiteral("id")).toInt() != 1) continue;
+            const auto premium = message.value(QStringLiteral("result")).toObject().value(QStringLiteral("quotaSnapshots"))
+                                     .toObject().value(QStringLiteral("premium_interactions")).toObject();
+            const auto remaining = premium.value(QStringLiteral("remainingPercentage"));
+            if (premium.isEmpty() || premium.value(QStringLiteral("isUnlimitedEntitlement")).toBool() || !remaining.isDouble()) {
+                if (!message.value(QStringLiteral("error")).isUndefined())
+                    qInfo().noquote() << "copilot: the plan's quota could not be read:"
+                                      << message.value(QStringLiteral("error")).toObject().value(QStringLiteral("message")).toString().left(200);
+                unsupported();
+            } else {
+                QJsonObject bucket{{QStringLiteral("window"), QStringLiteral("plan")},
+                                   {QStringLiteral("usedPercent"), qBound(0, qRound(100.0 - remaining.toDouble()), 100)}};
+                const auto resets = QDateTime::fromString(premium.value(QStringLiteral("resetDate")).toString(), Qt::ISODateWithMs);
+                if (resets.isValid()) bucket.insert(QStringLiteral("resetsAt"), resets.toSecsSinceEpoch());
+                quota_reported_ = true;
+                qInfo().noquote() << "copilot: plan" << bucket.value(QStringLiteral("usedPercent")).toInt() << "% used";
+                emit usageChanged({{QStringLiteral("available"), true}, {QStringLiteral("stale"), false},
+                                   {QStringLiteral("buckets"), QJsonArray{bucket}},
+                                   {QStringLiteral("observedAt"), QDateTime::currentSecsSinceEpoch()}});
+            }
+            finish();
+            return;
+        }
+        process->setProperty("ediBuffer", buffer);
+    });
+    connect(process, &QProcess::finished, this, [finish, unsupported] { unsupported(); finish(); });
+    connect(process, &QProcess::errorOccurred, this, [finish, unsupported](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart) return;
+        unsupported();
+        finish();
+    });
+    connect(timer, &QTimer::timeout, this, [finish, unsupported] { unsupported(); finish(); });
+    timer->start(20000);
+    process->start();
 }
 
 void CopilotSession::readbackExpired() {
@@ -611,16 +699,28 @@ void CopilotSession::readbackExpired() {
 void CopilotSession::emitModels(const QJsonArray& configOptions) {
     const auto model = optionOf(configOptions, QStringLiteral("model"));
     if (model.isEmpty()) return;
+    // ACP reports the effort choices of the current model only, so each model keeps the ones last reported for it; a
+    // model never current yet offers none until it is chosen. No default is advertised.
     QJsonArray efforts;
     for (const auto& value : selectValues(optionOf(configOptions, QStringLiteral("thought_level"))))
         efforts.append(value.toObject().value(QStringLiteral("value")));
+    const auto current = model.value(QStringLiteral("currentValue")).toString();
+    if (!current.isEmpty()) model_efforts_.insert(current, efforts);
     QJsonArray rows;
+    QStringList seen, names;
     for (const auto& value : selectValues(model)) {
         const auto option = value.toObject();
-        // ACP reports the effort choices of the current model only; no default is advertised.
-        rows.append(QJsonObject{{"id", option.value(QStringLiteral("value"))},
-                                {"displayName", option.value(QStringLiteral("name"))},
-                                {"efforts", efforts},
+        const auto id = option.value(QStringLiteral("value")).toString();
+        auto name = option.value(QStringLiteral("name")).toString();
+        // The CLI may list a model in more than one group ("Auto" twice): each model once.
+        if (id.isEmpty() || seen.contains(id) || (!name.isEmpty() && names.contains(name))) continue;
+        seen.append(id);
+        names.append(name);
+        // A few names come as slugs ("MAI-Code-1.1-Flash"); they read like the others with spaces.
+        if (!name.contains(QLatin1Char(' ')) && name.count(QLatin1Char('-')) >= 2) name.replace(QLatin1Char('-'), QLatin1Char(' '));
+        rows.append(QJsonObject{{"id", id},
+                                {"displayName", name},
+                                {"efforts", model_efforts_.value(id)},
                                 {"defaultEffort", ""}});
     }
     emit modelsListed(rows);
@@ -805,6 +905,7 @@ void CopilotSession::finishTurn(const QString& session, const QString& status, c
     t->cancelling = false;
     t->tools.clear();
     emit turnFinished(session, turn, status, error);
+    readQuota();
     if (!next || process_.generation() != generation) return;
     if (const auto after = threads_.constFind(session); after != threads_.constEnd() && !after->running)
         startTurn(session, *next);
@@ -846,6 +947,8 @@ void CopilotSession::sessionUpdate(const QJsonObject& params) {
         auto text = update.value(QStringLiteral("title")).toString();
         const auto detail = update.value(QStringLiteral("description")).toString();
         if (!detail.isEmpty()) text += QStringLiteral(": ") + detail;
+        // The CLI's notices (an MCP server that failed to start, a policy) go to the session log too.
+        qInfo().noquote() << "copilot: notice:" << text.left(300);
         if (!text.isEmpty()) notices_.append(text);
         while (notices_.size() > 5) notices_.removeFirst();
         return;
@@ -867,6 +970,8 @@ void CopilotSession::sessionUpdate(const QJsonObject& params) {
         const auto options = update.value(QStringLiteral("configOptions")).toArray();
         if (session == probe_) probe_options_ = options;
         if (const auto it = threads_.find(session); it != threads_.end()) it->configOptions = options;
+        // A changed model brings its own effort choices.
+        if (ready_) emitModels(options);
         return;
     }
     if (const auto text = identity_text_.find(session); text != identity_text_.end()) {
