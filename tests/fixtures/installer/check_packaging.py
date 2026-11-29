@@ -244,10 +244,8 @@ def test_offline_installer_retains_default_update_repositories(tmp_path, channel
     packages = output / 'source/packages'
     data = packages / PACKAGE.MAINTENANCE_COMPONENT / 'data'
     if PACKAGE.SYSTEM == 'windows':
-        # One staged file, which the Framework deletes once it has written the tool (ADR-0109).
-        assert (data / PACKAGE.WINDOWS_STAGED_TOOL).is_file(), (
-            'The installer carries the separately built maintenance tool.'
-        )
+        tool = data / 'maintenancetool' / PACKAGE.maintenance_tool_name()
+        assert tool.is_file(), 'The installer carries the separately built maintenance tool.'
     elif PACKAGE.SYSTEM == 'macos':
         tool = data / PACKAGE.MAINTENANCE_STAGING / PACKAGE.maintenance_tool_name()
         assert PACKAGE.maintenance_tool_executable(tool).is_file(), (
@@ -789,122 +787,6 @@ def test_installed_linux_tool_needs_its_whole_runtime(tmp_path, monkeypatch, dam
     else:
         with pytest.raises(RuntimeError, match='maintenance tool'):
             PACKAGE.verify_installed_maintenance_tool(tmp_path, {})
-
-
-# Windows stages the tool as one file in the installation folder. No run leaves a file of its
-# handoff; an update keeps the recovery copy, which must be the shipped tool, and an installation
-# none; and the record names the shipped tool (edi ADR-0109 decision 9).
-@pytest.mark.parametrize(
-    ('updated', 'staged', 'refused'),
-    [
-        (False, None, False),
-        (False, 'unpacked', True),
-        (False, 'recovery', True),
-        (True, 'recovery', False),
-        (True, None, True),
-        (True, 'wrong recovery', True),
-        (True, 'unpacked', True),
-        (True, 'final write', True),
-        # The last update's copy goes once this update's record is published.
-        (True, 'old recovery', True),
-        (False, 'no record', True),
-        (True, 'wrong record', True),
-        # The folder releases before staged into; the update removes it as it ends.
-        (False, 'legacy', False),
-        (True, 'legacy', True),
-    ],
-)
-def test_windows_staged_tool_is_gone_after_an_update(
-    tmp_path, monkeypatch, updated, staged, refused
-):
-    monkeypatch.setattr(PACKAGE, 'SYSTEM', 'windows')
-    monkeypatch.delenv('EDI_CODESIGN', raising=False)
-    bundle = signed_bundle(tmp_path)
-    digest = PACKAGE.sha256(bundle)
-    record = tmp_path / PACKAGE.WINDOWS_RECORD
-    record.write_text(f'{digest}\r\nnone\r\n', encoding='ascii')
-    names = {
-        'unpacked': PACKAGE.WINDOWS_STAGED_TOOL,
-        'recovery': PACKAGE.windows_recovery(digest),
-        'wrong recovery': PACKAGE.windows_recovery(digest),
-        'old recovery': PACKAGE.windows_recovery('0' * 64),
-        'final write': 'MaintenanceTool.exe.new',
-    }
-    if updated and staged not in {'recovery', 'wrong recovery', None}:
-        (tmp_path / PACKAGE.windows_recovery(digest)).write_bytes(bundle.read_bytes())
-    if staged == 'legacy':
-        (tmp_path / 'maintenancetool').mkdir()
-    elif staged == 'no record':
-        record.unlink()
-    elif staged == 'wrong record':
-        record.write_text(f'{"0" * 64}\r\n{digest}\r\n', encoding='ascii')
-    elif staged:
-        copy = tmp_path / names[staged]
-        copy.write_bytes(b'older tool' if staged == 'wrong recovery' else bundle.read_bytes())
-    metadata = {'maintenance_tool_sha256': digest}
-    if refused:
-        with pytest.raises(RuntimeError, match='maintenance tool'):
-            PACKAGE.verify_installed_maintenance_tool(tmp_path, metadata, updated=updated)
-    else:
-        PACKAGE.verify_installed_maintenance_tool(tmp_path, metadata, updated=updated)
-
-
-def test_windows_handoff_mutex_line_is_the_same_everywhere():
-    # A run, a removal and the app take the same mutex only if they derive its name, and own it,
-    # with the same PowerShell lines (edi ADR-0109 decision 9, ownership).
-    root = Path(__file__).resolve().parents[3]
-
-    def js_lines(path):
-        text = (root / path).read_text(encoding='utf-8')
-        found = []
-        for name in ('KEY', 'ACQUIRE'):
-            pattern = rf'^// handoff-lock-{name.lower()}:\nvar LOCK_{name} = (".*");$'
-            match = re.search(pattern, text, re.MULTILINE)
-            assert match, (path, name)
-            found.append(json.loads(match.group(1)))
-        return tuple(found)
-
-    app = (root / 'app/src/desktop_updates.cpp').read_text(encoding='utf-8')
-    cpp = tuple(
-        re.search(
-            rf'// handoff-lock-{name}:\n.*constexpr char lock_{name}\[\] = R"\((.*)\)";', app
-        ).group(1)
-        for name in ('key', 'acquire')
-    )
-    lines = {
-        js_lines('tools/installer/maintenancescript.qs'),
-        js_lines('tools/installer/Installer.qs'),
-        cpp,
-    }
-    assert len(lines) == 1
-    key, acquire = lines.pop()
-    # One name per folder identity; the writer gets a handle of its own only with $give (the app's
-    # helper makes its renames itself); an abandoned mutex is busy.
-    assert '[EdiHandoff]::Id($d)' in key
-    assert 'Threading.Mutex($false, $n)' in acquire
-    assert 'if ($c -and $w -and $give) { $g = [EdiHandoff]::Give($m, $p)' in acquire
-    assert 'catch [Threading.AbandonedMutexException] { $c = $false }' in acquire
-    assert '$give = $false; ' in app
-
-    def functions(path):
-        text = (root / path).read_text(encoding='utf-8')
-        pattern = r'^function (holderScript|probeScript)\([^)]*\) \{\n.*?^\}\n'
-        return [m.group(0) for m in re.finditer(pattern, text, re.MULTILINE | re.DOTALL)]
-
-    shared = functions('tools/installer/maintenancescript.qs')
-    assert len(shared) == 2
-    assert functions('tools/installer/Installer.qs') == shared
-
-
-def test_windows_script_carries_the_signed_tool_digest(tmp_path):
-    # The tool component's script checks the staged tool against it before the Framework reads it.
-    script = tmp_path / 'maintenancescript.qs'
-    script.write_text(PACKAGE.maintenance_script(), encoding='utf-8')
-    digest = 'ab' * 32
-    PACKAGE.write_staged_tool_digest(script, digest)
-    assert f'var STAGED_TOOL_SHA256 = "{digest}";' in script.read_text(encoding='utf-8')
-    with pytest.raises(RuntimeError, match='STAGED_TOOL_SHA256'):
-        PACKAGE.write_staged_tool_digest(script, digest)
 
 
 # The installed app's smoke run: two minutes, one more try after a timeout, never after a failure.

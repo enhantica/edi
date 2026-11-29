@@ -14,155 +14,17 @@ function clearQuarantine() {
 // (maintenancescript.qs), which comes with the release being installed and so runs inside an older tool too; this
 // script is the running tool's own and may be older than the fix (edi ADR-0109).
 
-// Windows: the Maintenance Tool's handoff files and the update's record (edi ADR-0109 decision 9).
-var HANDOFF_NAMES = ["MaintenanceTool.update.exe", "MaintenanceTool.verified.part", "MaintenanceTool.verified*.exe",
-                     "MaintenanceTool.exe.repair", "MaintenanceTool.expected.part", "MaintenanceTool.exe.new",
-                     "MaintenanceTool.exe.tmp.*", "MaintenanceTool.recovery-*.exe", "MaintenanceTool.expected",
-                     "MaintenanceTool.expected.staged", "MaintenanceTool.expected.staged.part"];
-
-// Windows: whether this removal took the installation.
-var removalOwns = false;
-var removalAsked = false;
-
-// Windows: cmd.exe with `words` after /c in the installation folder; true when it exits 0.
-function inTarget(words) {
-    return installer.performOperation("Execute", ["cmd.exe", "/c"].concat(words,
-                                                  ["workingdirectory=" + installer.value("TargetDir")]));
-}
-
-// Windows: the system's own PowerShell.
-function systemPowerShell() {
-    var root = installer.environmentVariable("SystemRoot");
-    return (root === "" ? "C:\\Windows" : root) + "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
-}
-
-// Windows (decision 9, ownership): the installation's mutex, as in maintenancescript.qs, whose comments say more.
-// handoff-lock-key:
-var LOCK_KEY = "$p = (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID)).ParentProcessId; $d = [IO.Path]::GetFullPath('.'); $k = $d.TrimEnd('\\').ToLowerInvariant(); $w = $false; if ($env:OS -eq 'Windows_NT') { try { Add-Type -TypeDefinition 'public static class EdiHandoff { [System.Runtime.InteropServices.DllImport(\"kernel32.dll\", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string n, uint a, uint s, System.IntPtr sa, uint d, uint f, System.IntPtr t); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, uint[] i); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern System.IntPtr OpenProcess(uint a, bool i, int p); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern System.IntPtr GetCurrentProcess(); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern bool DuplicateHandle(System.IntPtr sp, System.IntPtr sh, System.IntPtr tp, out System.IntPtr th, uint a, bool i, uint o); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern uint WaitForSingleObject(System.IntPtr h, uint ms); public static string Id(string p) { using (var h = CreateFileW(p, 0, 7, System.IntPtr.Zero, 3, 0x02000000, System.IntPtr.Zero)) { var i = new uint[13]; if (h.IsInvalid || !GetFileInformationByHandle(h, i)) throw new System.Exception(); return i[7] + \"-\" + i[11] + \"-\" + i[12]; } } public static System.IntPtr Give(System.Threading.Mutex m, int pid) { var p = OpenProcess(0x00100040, false, pid); System.IntPtr t; if (p == System.IntPtr.Zero || !DuplicateHandle(GetCurrentProcess(), m.SafeWaitHandle.DangerousGetHandle(), p, out t, 0, false, 2)) return System.IntPtr.Zero; return p; } public static System.IntPtr Watch(int pid) { return OpenProcess(0x00100000, false, pid); } public static bool Wait(System.IntPtr p) { return WaitForSingleObject(p, 0xFFFFFFFF) == 0; } }'; $k = [EdiHandoff]::Id($d); $w = $true } catch { $p = $null } }; $h = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($k)) | ForEach-Object { $_.ToString('x2') }); $n = 'Global\\EasyDiffraction-Handoff-' + $h; ";
-// handoff-lock-acquire:
-var LOCK_ACQUIRE = "$c = $false; $g = [IntPtr]::Zero; if ($p) { try { $m = New-Object Threading.Mutex($false, $n); try { $c = $m.WaitOne(0) } catch [Threading.AbandonedMutexException] { $c = $false } } catch { $c = $false } }; if ($c -and $w -and $give) { $g = [EdiHandoff]::Give($m, $p); if ($g -eq [IntPtr]::Zero) { $m.ReleaseMutex(); $c = $false } }; ";
-var LOCK_NAME = LOCK_KEY + LOCK_ACQUIRE;
-
-// Windows: stops the Framework's deferred deletion (`cscript` running `uninstall.vbs`, started by this removal or by
-// its elevated helper, both the Maintenance Tool) and exits 0 only once none of it is left; 1 when it cannot list,
-// stop or outwait one, as without rights for an elevated one.
-var STOP_DELETION = "try { $all = @(Get-CimInstance Win32_Process -ErrorAction Stop); $me = @($all | Where-Object { "
-    + "$_.ProcessId -eq $PID })[0].ParentProcessId; $tool = @($all | Where-Object { $_.ProcessId -eq $me })[0]; $ids = "
-    + "@($me); $up = @($all | Where-Object { $_.ProcessId -eq $tool.ParentProcessId -and $_.Name -eq $tool.Name }); "
-    + "$ids += @($up | ForEach-Object { $_.ProcessId }); $ids += @($all | Where-Object { $ids -contains "
-    + "$_.ParentProcessId -and $_.Name -eq $tool.Name } | ForEach-Object { $_.ProcessId }); $v = @($all | "
-    + "Where-Object { $_.Name -eq 'cscript.exe' -and $ids -contains $_.ParentProcessId }); foreach ($x in $v) { "
-    + "Stop-Process -Id $x.ProcessId -Force -ErrorAction Stop; Wait-Process -Id $x.ProcessId -Timeout 10 -ErrorAction "
-    + "SilentlyContinue; if (Get-Process -Id $x.ProcessId -ErrorAction SilentlyContinue) { exit 1 } }; exit 0 } catch "
-    + "{ exit 1 }";
-
-// Windows: asks Windows to delete the tool and then the folder, if empty, when it next starts; for a folder only
-// administrators can write, where the removal's helper cannot. Exits 1 unless Windows took both. Run with the
-// removal's rights.
-var DELETE_AT_RESTART = "Add-Type -TypeDefinition 'public static class EdiRestart { "
-    + "[System.Runtime.InteropServices.DllImport(\"kernel32.dll\", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] "
-    + "public static extern bool MoveFileExW(string a, string b, int f); }'; $d = [IO.Path]::GetFullPath('.'); "
-    + "$t = [EdiRestart]::MoveFileExW((Join-Path $d 'MaintenanceTool.exe'), $null, 4); $f = "
-    + "[EdiRestart]::MoveFileExW($d, $null, 4); if ($t -and $f) { exit 0 } else { exit 1 }";
-
-// Windows: the holder and the probe, as in maintenancescript.qs, whose comments say more.
-function holderScript(token, removal) {
-    var tidy = "try { do { $v = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.Name -eq "
-        + "'cscript.exe' -and $_.CreationDate -gt $s0 -and ($null -eq $_.CommandLine -or $_.CommandLine -like "
-        + "'*uninstall.vbs*') }); if ($v.Count -gt 0) { Start-Sleep -Milliseconds 500 } } while ($v.Count -gt 0) } "
-        + "catch { exit 1 }; Remove-Item -LiteralPath 'MaintenanceTool.exe' -Force -ErrorAction SilentlyContinue; "
-        + "[IO.Directory]::SetCurrentDirectory([IO.Path]::GetTempPath()); Set-Location ([IO.Path]::GetTempPath()); "
-        + "try { [IO.Directory]::Delete($d) } catch { }; ";
-    return "$give = $true; $s0 = Get-Date; " + LOCK_NAME + "if (-not $c) { $b = New-Object Threading.Mutex($false, "
-        + "'Global\\EasyDiffraction-Busy-" + token + "'); Start-Sleep -Seconds 30; exit 1 }; $o = New-Object "
-        + "Threading.Mutex($false, 'Global\\EasyDiffraction-Owner-" + token + "'); if ($w) { if (-not "
-        + "[EdiHandoff]::Wait($g)) { exit 1 } } else { Wait-Process -Id $p -ErrorAction SilentlyContinue }; "
-        + (removal ? tidy : "") + "$m.ReleaseMutex()";
-}
-
-function probeScript(token) {
-    return "for ($i = 0; $i -lt 40; $i++) { $x = $null; if ([Threading.Mutex]::TryOpenExisting("
-        + "'Global\\EasyDiffraction-Owner-" + token + "', [ref]$x)) { exit 0 }; if ([Threading.Mutex]::TryOpenExisting("
-        + "'Global\\EasyDiffraction-Busy-" + token + "', [ref]$x)) { exit 1 }; Start-Sleep -Milliseconds 500 }; exit 2";
-}
-
-// Windows: a removal takes the installation as a run does (maintenancescript.qs takeInstallation): its holder owns the
-// mutex until this process, its parent, has exited, after the Framework's last removal step. No rights are needed.
-function takeInstallationForRemoval() {
-    var token = String(Date.now()) + String(Math.floor(Math.random() * 1e9));
-    if (!installer.executeDetached(systemPowerShell(), ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
-                                                        "-Command", holderScript(token, true)], installer.value("TargetDir")))
-        return false;
-    var answer = installer.execute(systemPowerShell(), ["-NoProfile", "-NonInteractive", "-Command",
-                                                        probeScript(token)]);
-    return answer.length === 2 && answer[1] === 0;
-}
-
-// Windows: the Framework sets a removal running just before its first undo and checks for a cancel before each one,
-// so a removal that cannot take the installation is cancelled here before anything is removed: no undo, no deleted
-// tool, no removed folder. A killed owner leaves the mutex to the next one, so nothing blocks later.
-function removeOnlyAsOwner(status) {
-    var target = installer.value("TargetDir");
-    if (systemInfo.kernelType !== "winnt" || !installer.isUninstaller() || status !== QInstaller.Running
-            || removalAsked || target === "" || !installer.fileExists(target))
-        return;
-    removalAsked = true;
-    removalOwns = takeInstallationForRemoval();
-    if (removalOwns)
-        return;
-    console.log("Another installer, Maintenance Tool or EasyDiffraction is working on this installation");
-    QMessageBox.warning("removalBusy", "EasyDiffraction",
-                        "Another installer, Maintenance Tool or EasyDiffraction is working on this installation. "
-                        + "Close it and remove EasyDiffraction again.", QMessageBox.Ok);
-    installer.setCanceled();
-}
-
 // Purge: the Framework removes what its operations wrote, but the tool's own files reached their place through the
 // swap, not an operation, so they are removed here: the Linux Qt runtime, any kept copy of the tool, the staging
-// folder and the lock file; on Windows the handoff's files. The running tool has already loaded its libraries. After a
-// failed removal the tool may still be needed, so nothing goes then but a Windows removal's marker (edi ADR-0109).
+// folder and the lock file. The running tool has already loaded its libraries. After a failed removal the tool may
+// still be needed, so nothing goes then. Windows has no swap, so nothing to purge (edi ADR-0109).
 function removeToolFiles() {
-    if (!installer.isUninstaller())
+    if (!installer.isUninstaller() || systemInfo.kernelType === "winnt")
         return;
     var target = installer.value("TargetDir");
     if (target === "")
         return;
     var lock = ".MaintenanceTool.lock";
-    if (systemInfo.kernelType === "winnt") {
-        if (!removalOwns || installer.status !== QInstaller.Success || !installer.fileExists(target))
-            return;
-        // The Framework has started its deferred deletion, which deletes the tool by name until it is gone and then
-        // the folder if it is empty, and which cannot delete the tool while this process runs it. It is stopped here,
-        // while this removal still owns the installation, so nothing of it outlives the removal; if it cannot be,
-        // the removal's helper keeps the installation for as long as it runs (edi ADR-0109 decision 9). The
-        // Framework dropped the rights it may have taken before this signal; its helper still runs, so taking them
-        // again asks nothing. A folder anyone can write needs none.
-        var rights = false;
-        var stop = [systemPowerShell(), "-NoProfile", "-NonInteractive", "-Command", STOP_DELETION,
-                    "workingdirectory=" + target];
-        if (!installer.performOperation("Execute", stop) && !installer.hasAdminRights() && installer.gainAdminRights())
-            rights = true;
-        if (rights && !installer.performOperation("Execute", stop))
-            console.log("The deferred deletion could not be stopped; the removal's helper waits for it");
-        var names = [lock].concat(HANDOFF_NAMES);
-        var purge = ["del", "/f", "/q"].concat(names, ["2>nul"]);
-        for (var i = 0; i < names.length; ++i)
-            purge = purge.concat(["&", "(if", "exist", names[i], "exit", "1)"]);
-        purge = purge.concat(["&", "exit", "0"]);
-        if (!inTarget(purge) && !rights && !installer.hasAdminRights() && installer.gainAdminRights()) {
-            rights = true;
-            inTarget(purge);
-        }
-        // The tool can go only once this process has ended: the removal's helper deletes it and the empty folder
-        // then; where that needs rights, Windows does when it next starts.
-        if (rights) {
-            if (!installer.performOperation("Execute", [systemPowerShell(), "-NoProfile", "-NonInteractive",
-                                                        "-Command", DELETE_AT_RESTART, "workingdirectory=" + target]))
-                console.log("Windows did not take the tool and the folder for deletion when it next starts");
-            installer.dropAdminRights();
-        }
-        return;
-    }
     if (installer.status !== QInstaller.Success)
         return;
     var item = systemInfo.kernelType === "darwin" ? "MaintenanceTool.app" : "installer-runtime";
@@ -504,7 +366,6 @@ function Controller() {
     if (installer.finishButtonClicked)
         installer.finishButtonClicked.connect(openProgram);
     installer.statusChanged.connect(function (status) {
-        removeOnlyAsOwner(status);
         if (status === QInstaller.Canceled)
             openProgram();
     });

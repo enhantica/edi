@@ -134,7 +134,7 @@ const context = createContext({
     deselectComponent: name => selected.delete(name),
     addWizardPageItem: (_component, form, page) => embedded.push([form, page]),
     addWizardPage: (_component, form, page) => extraPages.push([form, page]),
-    installationFinished: signal(), updateFinished: signal(), uninstallationStarted: signal(), uninstallationFinished: signal(),
+    installationFinished: signal(), updateFinished: signal(), uninstallationFinished: signal(),
     statusChanged: signal(),
     titleMessageChanged: {connect() {}},
   },

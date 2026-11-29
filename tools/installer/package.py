@@ -39,33 +39,10 @@ VOICE_MODEL = Path('share/edi/voice')
 # macOS and Windows ship their maintenance tool as a signed, app-versioned component (ADR-0091);
 # Linux ships only the tool's runtime in it (ADR-0109).
 MAINTENANCE_COMPONENT = 'org.easydiffraction.app.maintenancetool'
-# Where the tool component unpacks the tool's new files before they go in place (ADR-0109): a
-# folder named unlike the tool even on a case-insensitive disk, or on Windows one file, which the
-# Framework deletes once it has written the installed tool from it.
+# Where the tool component unpacks the tool's new files on macOS and Linux before they go in place
+# (ADR-0109): a folder named unlike the tool even on a case-insensitive disk. Windows stages the
+# tool in maintenancetool/, which the Framework writes the installed tool from (ADR-0091).
 MAINTENANCE_STAGING = 'maintenance-update'
-WINDOWS_STAGED_TOOL = 'MaintenanceTool.update.exe'
-# The files of one Windows run's handoff besides the checked copies MaintenanceTool.verified*.exe
-# (ADR-0109 decision 9); none may stay after any run.
-WINDOWS_HANDOFF_NAMES = (
-    WINDOWS_STAGED_TOOL,
-    'MaintenanceTool.verified.part',
-    'MaintenanceTool.exe.repair',
-    'MaintenanceTool.expected.part',
-    'MaintenanceTool.expected.staged.part',
-    'MaintenanceTool.expected.staged',
-)
-# The last committed update's recovery inputs, kept until a later update publishes its own: the
-# record and the checked copy the app puts in place if the final write failed, named by the
-# signed tool's SHA-256 (ADR-0109 decision 9).
-WINDOWS_RECORD = 'MaintenanceTool.expected'
-WINDOWS_RECOVERY_PATTERN = 'MaintenanceTool.recovery-*.exe'
-
-
-def windows_recovery(digest: str) -> str:
-    """Name the recovery copy of the signed tool `digest`."""
-    return f'MaintenanceTool.recovery-{digest}.exe'
-
-
 # The id each component replaced, so an install made before edi ADR-0091 updates in place.
 REPLACED_COMPONENTS = {
     APP_COMPONENT: 'org.easyscience.edi',
@@ -407,9 +384,6 @@ def write_metadata(
             'WizardShowPageList': 'false',
             'ControlScript': 'Installer.qs',
             'StyleSheet': 'Installer.qss',
-            # Windows removes the folder after the tool has gone, outside any removal's ownership,
-            # so only an empty one (ADR-0109 decision 9); macOS and Linux remove it in the removal.
-            **({'RemoveTargetDir': 'false'} if SYSTEM == 'windows' else {}),
         },
     )
     style = ROOT / 'tools/installer'
@@ -755,9 +729,6 @@ def build_maintenance_tool(tools: Path, output: Path, variant: str = '') -> Path
             # The installer's look, light and dark, for the maintenance tool's pages too.
             'ControlScript': 'Installer.qs',
             'StyleSheet': 'Installer.qss',
-            # Windows removes the folder after the tool has gone, outside any removal's ownership,
-            # so only an empty one (ADR-0109 decision 9); macOS and Linux remove it in the removal.
-            **({'RemoveTargetDir': 'false'} if SYSTEM == 'windows' else {}),
         },
     )
     write_controller(config)
@@ -835,7 +806,7 @@ def add_maintenance_tool(
     meta.mkdir(parents=True)
     write_maintenance_tool_metadata(meta, version)
     if SYSTEM == 'windows':
-        target = meta.parent / 'data' / WINDOWS_STAGED_TOOL
+        target = meta.parent / 'data/maintenancetool' / maintenance_tool_name()
     else:
         target = meta.parent / 'data' / MAINTENANCE_STAGING / maintenance_tool_name()
     target.parent.mkdir(parents=True)
@@ -843,25 +814,7 @@ def add_maintenance_tool(
         run(['ditto', bundle, target])
     else:
         shutil.copy2(bundle, target)
-    digest = sha256(maintenance_tool_executable(target))
-    if SYSTEM == 'windows':
-        write_staged_tool_digest(meta / 'maintenancescript.qs', digest)
-    return digest
-
-
-def write_staged_tool_digest(script: Path, digest: str) -> None:
-    """Windows: give the tool component's script the signed tool's SHA-256 to check.
-
-    The script checks the staged tool against it before the Framework reads it (ADR-0109
-    decision 9).
-    """
-    text = script.read_text(encoding='utf-8')
-    unnamed = 'var STAGED_TOOL_SHA256 = "";'
-    if text.count(unnamed) != 1 or not re.fullmatch(r'[0-9a-f]{64}', digest):
-        raise RuntimeError(f'{script.name} must hold {unnamed} once, for a SHA-256')
-    script.write_text(
-        text.replace(unnamed, f'var STAGED_TOOL_SHA256 = "{digest}";'), encoding='utf-8'
-    )
+    return sha256(maintenance_tool_executable(target))
 
 
 def add_maintenance_runtime(packages: Path, runtime: Path, version: str) -> None:
@@ -914,16 +867,11 @@ def add_maintenance_resource(source: Path, tools: Path, environment: dict | None
     script.write_text(text.replace(unnamed, named), encoding='utf-8')
 
 
-def verify_installed_maintenance_tool(
-    target: Path, metadata: dict, *, updated: bool = False
-) -> None:
+def verify_installed_maintenance_tool(target: Path, metadata: dict) -> None:
     """Before running it, require the installed tool to be the shipped one (edi ADR-0091).
 
-    Linux has no signed tool: its runtime must be complete instead. No staging folder and no
-    backup may be left (ADR-0109). On Windows no run leaves a file of its handoff or a final write;
-    an update keeps the recovery copy, which must be the shipped tool, and an installation none;
-    the record names the shipped tool (decision 9); and an update leaves no maintenancetool folder
-    from releases before.
+    Linux has no signed tool: its runtime must be complete instead. On macOS and Linux no staging
+    folder and no backup may be left (ADR-0109); Windows keeps its tool staged in maintenancetool/.
     """
     if SYSTEM == 'linux':
         check_maintenance_runtime(target)
@@ -935,34 +883,7 @@ def verify_installed_maintenance_tool(
             raise RuntimeError(
                 'The installer wrote its own maintenance tool instead of the signed one'
             )
-    if SYSTEM == 'windows':
-        # The handoff stays in the installation only while the run lasts; an update keeps the
-        # recovery copy for the app (ADR-0109 decision 9).
-        expected = metadata.get('maintenance_tool_sha256')
-        left = [name for name in WINDOWS_HANDOFF_NAMES if (target / name).exists()]
-        left += sorted(path.name for path in target.glob('MaintenanceTool.verified*.exe'))
-        if (target / 'MaintenanceTool.exe.new').exists():
-            left.append('MaintenanceTool.exe.new')
-        recoveries = sorted(path.name for path in target.glob(WINDOWS_RECOVERY_PATTERN))
-        kept = [windows_recovery(expected)] if updated and expected else []
-        left += [name for name in recoveries if name not in kept]
-        if left:
-            raise RuntimeError(f'The installer left a staged maintenance tool behind: {left}')
-        recovery = target / windows_recovery(expected or '')
-        if kept and (not recovery.exists() or sha256(recovery) != expected):
-            raise RuntimeError('The update kept no recovery copy of the shipped maintenance tool')
-        record = target / WINDOWS_RECORD
-        lines = record.read_text(encoding='ascii').split() if record.exists() else []
-        if expected and lines[:1] != [expected]:
-            raise RuntimeError(
-                f'The record of the maintenance tool does not name the shipped one: {lines}'
-            )
-        # The folder releases before staged into; the update removes it as it ends.
-        if updated and (target / 'maintenancetool').exists():
-            raise RuntimeError(
-                'The update left the folder an older maintenance tool was staged in'
-            )
-    elif (target / MAINTENANCE_STAGING).exists():
+    if SYSTEM != 'windows' and (target / MAINTENANCE_STAGING).exists():
         raise RuntimeError('The installer left the shipped maintenance tool in place')
     item = maintenance_item()
     if item and any((target / (item + suffix)).exists() for suffix in ('.old', '.old-token')):

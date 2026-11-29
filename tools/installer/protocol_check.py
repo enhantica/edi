@@ -6,10 +6,7 @@ import base64
 import contextlib
 import functools
 import json
-import ntpath
 import os
-import re
-import shutil
 import subprocess
 import time
 import xml.etree.ElementTree as ET  # noqa: S405 - binarycreator's and our own XML only
@@ -28,12 +25,8 @@ from package import (
     SYSTEM,
     VOICE_COMPONENT,
     VOICE_MODEL,
-    WINDOWS_HANDOFF_NAMES,
-    WINDOWS_RECORD,
-    WINDOWS_RECOVERY_PATTERN,
     add_maintenance_resource,
     build_maintenance_tool,
-    check_maintenance_tool,
     clean_environment,
     installer_from_download,
     maintenance_item,
@@ -84,11 +77,6 @@ exit 1
 
 # Where that operation writes, in the protocol output folder.
 FAILURE_EVIDENCE_NAME = 'failed update evidence.txt'
-WINDOWS_VERIFIED_PATTERN = 'MaintenanceTool.verified*.exe'
-WINDOWS_RENAME_PATTERN = 'MaintenanceTool.exe.tmp.*'
-WINDOWS_FINAL_WRITE = 'MaintenanceTool.exe.new'
-WINDOWS_REMOVED = 'MaintenanceTool.exe.removed'
-WINDOWS_RECORD_LIMIT = 256
 
 # The folder the tool component unpacks into on macOS and Linux, the one releases before it used,
 # the Linux tool's runtime and the lock every writer of the tool's files takes (edi ADR-0109).
@@ -172,19 +160,12 @@ def failing_operation(evidence: Path, marker: Path) -> str:
     """
     if SYSTEM == 'windows':
         # Separate words: the tool quotes only the ones with spaces, and cmd.exe keeps a command
-        # line that starts unquoted as it is. It runs in the installation folder after step 4 of
-        # edi ADR-0109 decision 9. Bracket certutil's output with the candidate name and a
-        # completion marker so its digest is separate from the directory listing.
+        # line that starts unquoted as it is. cd accepts the target's forward slashes.
         command = [
-            'cmd.exe', '/c', 'echo', 'published', None, '>', str(evidence),
-            '&&', 'certutil', '-hashfile', None, 'SHA256', '>>', str(evidence),
-            '&&', 'echo', 'published-end', '>>', str(evidence),
-            '&', 'dir', '/b', '/s', '>>', str(evidence), '&', 'exit', '1',
-            'workingdirectory=@TargetDir@',
+            'cmd.exe', '/c', 'cd', '/d', '@TargetDir@', '&&', 'dir', '/b', '/s',
+            '>', str(evidence), '&', 'exit', '1',
         ]  # fmt: skip
-        return FAILING_OPERATION % ', '.join(
-            'registeredName' if part is None else json.dumps(part) for part in command
-        )
+        return FAILING_OPERATION % ', '.join(json.dumps(part) for part in command)
     command = ['/bin/sh', '-c', FAILURE_EVIDENCE, 'sh', '@TargetDir@', str(evidence)]
     command.append(marker.as_posix())
     return FAILING_OPERATION % ', '.join(json.dumps(part) for part in command)
@@ -209,29 +190,11 @@ def failing_app_resource(
 def failure_evidence(path: Path, target: Path) -> dict:
     """Read what the failing operation found: paths below `target`, the marker and the mark.
 
-    POSIX writes tagged lines. Windows writes a named digest block followed by the dir /s listing.
+    POSIX writes tagged lines; Windows writes the full paths dir /s lists, made relative here.
     """
     found = {'paths': set(), 'marker': None, 'token': None}
     prefix = str(target).replace('\\', '/').casefold() + '/'
     lines = path.read_text(encoding='utf-8', errors='replace').splitlines()
-    if SYSTEM == 'windows':
-        found['published'] = None
-        if lines and lines[0].startswith('published '):
-            end = next(
-                (i for i, line in enumerate(lines[1:], 1) if line.strip() == 'published-end'),
-                len(lines),
-            )
-            if end < len(lines):
-                hashes = [
-                    digest
-                    for line in lines[1:end]
-                    if re.fullmatch(r'[0-9a-f]{64}', digest := ''.join(line.split()).casefold())
-                ]
-                if len(hashes) == 1 and not any(
-                    line.startswith('published ') for line in lines[1:end]
-                ):
-                    found['published'] = (lines[0].removeprefix('published ').strip(), hashes[0])
-                lines = lines[end + 1 :]
     for line in lines:
         tag, _, value = line.partition(' ')
         if tag in {'marker', 'token'}:
@@ -414,15 +377,8 @@ def exercise(
                 target, output / bootstrap.parent.name / 'source', first_release=first_release
             )
             if first_release:
-                if SYSTEM == 'windows':
-                    # The released tool predates records. Exercise publication of the new pair.
-                    (target / WINDOWS_RECORD).unlink()
                 first_update(target, maintenance, installed, output, options)
             if kind == 'interrupted':
-                if SYSTEM == 'windows':
-                    # Previous final-write candidates with the installed tool's verified bytes.
-                    shutil.copyfile(maintenance, target / WINDOWS_FINAL_WRITE)
-                    shutil.copyfile(maintenance, target / 'MaintenanceTool.exe.tmp.previous.1')
                 interrupted_update(target, maintenance, installed, output, options)
             else:
                 if kind == 'offline':
@@ -435,88 +391,16 @@ def exercise(
                     add_and_remove(maintenance, installed, component, path, text, kind, options)
         finally:
             run([maintenance, '--default-answer', '--confirm-command', 'purge'], **options)
-        # The detached holder has up to 120 seconds to wait for the deletion before tidying.
-        purged(target, installed, wait=125)
+        purged(target, installed)
 
 
-def purged(target: Path, installed: Path, *, wait: float = 0) -> None:
-    """Require the purge to take the app, the lock and the Linux runtime nothing else owns.
-
-    On Windows it also takes every file of the tool's handoff and the update's record (edi
-    ADR-0109 decision 9, step 7).
-    """
+def purged(target: Path, installed: Path) -> None:
+    """Require the purge to take the app, the lock and the Linux runtime nothing else owns."""
     if installed.exists():
         raise RuntimeError('Maintenance tool left the component installed')
     for name in (LOCK_NAME, RUNTIME):
         if (target / name).exists():
             raise RuntimeError(f'The purge left {name} in the installation')
-    if SYSTEM == 'windows' and target.is_dir():
-        patterns = (WINDOWS_VERIFIED_PATTERN, WINDOWS_RENAME_PATTERN, WINDOWS_RECOVERY_PATTERN)
-        names = (
-            *WINDOWS_HANDOFF_NAMES,
-            WINDOWS_RECORD,
-            WINDOWS_FINAL_WRITE,
-            'MaintenanceTool.exe',
-        )
-        left = [name for name in names if (target / name).exists()]
-        left += sorted(path.name for pattern in patterns for path in target.glob(pattern))
-        if windows_removed_leftover(target, wait):
-            left.append(WINDOWS_REMOVED)
-        if left:
-            raise RuntimeError(f'The purge left {left} in the installation')
-
-
-def windows_removed_leftover(target: Path, wait: float) -> bool:
-    """Give the holder time to tidy, or require both paths queued for protected removal."""
-    removed = target / WINDOWS_REMOVED
-    deadline = time.monotonic() + wait
-    while removed.exists():
-        if {target, removed} <= windows_restart_deletions(target):
-            return False
-        if time.monotonic() >= deadline:
-            return removed.exists()
-        time.sleep(0.25)
-    return False
-
-
-def windows_restart_deletions(target: Path) -> set[Path]:
-    """Read the OS queue to prove Windows accepted both reboot deletions for this target."""
-    import ctypes  # noqa: PLC0415 - Windows only
-    import winreg  # noqa: PLC0415 - Windows only
-    from ctypes import wintypes  # noqa: PLC0415 - Windows only
-
-    query = ctypes.WinDLL('advapi32').RegQueryValueExW
-    name = 'PendingFileRenameOperations'
-    size = wintypes.DWORD()
-    kind = wintypes.DWORD()
-    with winreg.OpenKey(
-        winreg.HKEY_LOCAL_MACHINE, r'SYSTEM\CurrentControlSet\Control\Session Manager'
-    ) as key:
-        handle = wintypes.HKEY(int(key))
-        status = query(handle, name, None, ctypes.byref(kind), None, ctypes.byref(size))
-        if status == 2:  # ERROR_FILE_NOT_FOUND: no queued operations.
-            return set()
-        if status:
-            raise ctypes.WinError(status)
-        data = ctypes.create_string_buffer(size.value)
-        status = query(handle, name, None, ctypes.byref(kind), data, ctypes.byref(size))
-        if status:
-            raise ctypes.WinError(status)
-    if kind.value != winreg.REG_MULTI_SZ:
-        return set()
-    return windows_queued_deletions(target, data.raw[: size.value])
-
-
-def windows_queued_deletions(target: Path, data: bytes) -> set[Path]:
-    # Read the original NUL separators: an empty destination is the delete operation.
-    paths = {ntpath.normcase(str(path)): path for path in (target, target / WINDOWS_REMOVED)}
-    fields = data.decode('utf-16-le').split('\0')[:-1]
-    deletes = {
-        ntpath.normcase(source.removeprefix('\\??\\'))
-        for source, destination in zip(fields[::2], fields[1::2], strict=False)
-        if not destination
-    }
-    return {paths[path] for path in paths.keys() & deletes}
 
 
 def add_and_remove(
@@ -556,10 +440,6 @@ def first_update(
         for name in (STAGING, LEGACY_STAGING):
             (target / name).mkdir(exist_ok=True)
             (target / name / '.DS_Store').write_bytes(b'')
-    elif SYSTEM == 'windows':
-        # The empty folder an earlier update left (edi ADR-0109); this update must remove it.
-        (target / LEGACY_STAGING).mkdir(exist_ok=True)
-    previous = windows_previous_digest(target, old_tool) if SYSTEM == 'windows' else None
     # --verbose: the log says whether the tool component was updated.
     run([maintenance, *UPDATE], **options)
     if installed.read_text(encoding='utf-8') != 'second marker\n':
@@ -569,7 +449,7 @@ def first_update(
     # and says what it found if it never comes. The released controller ran this update and has
     # no cleanup of its own: the new tool component's scripts must leave no backup and no staging
     # folder (edi ADR-0109).
-    tool_replaced(target, new_metadata, previous_tool_sha256=previous)
+    tool_replaced(target, new_metadata)
     # Nothing is left to offer after the update.
     nothing_offered(maintenance, options['env'])
     # The new tool must show the new release's pages, not the ones the old .dat held.
@@ -586,13 +466,10 @@ def second_update(
 ) -> None:
     """Update 26.17, which the released controller installed, to 26.18: app and tool change."""
     third = json.loads((output / 'update-26.18/installer.json').read_text())
-    previous = (
-        windows_previous_digest(target, sha256(maintenance)) if SYSTEM == 'windows' else None
-    )
     run([maintenance, '--set-temp-repository', third['repository_url'], *UPDATE], **options)
     if installed.read_text(encoding='utf-8') != 'third marker\n':
         raise RuntimeError('Maintenance tool did not apply the second component update')
-    tool_replaced(target, third, previous_tool_sha256=previous)
+    tool_replaced(target, third)
     maintenance_pages(target, output / 'update-26.18/source', first_release=False)
     # The tool keeps asking the repositories it was installed with (its own settings), and here
     # each release has a repository of its own: ask 26.18's, as a release replaces the one.
@@ -614,13 +491,12 @@ def interrupted_update(
     (measured with IFW 4.11 on Linux), so the tool answers but has nothing left to update.
     """
     metadata = json.loads((output / 'online/installer.json').read_text())
-    recovery = windows_recovery_state(target) if SYSTEM == 'windows' else None
     found = failed_update(target, maintenance, output, options)
     left = installed.read_text(encoding='utf-8') if installed.is_file() else None
     print(f'protocol check: after the failed update the app marker is {left!r}', flush=True)
     if left not in {None, 'second marker\n'}:
         raise RuntimeError('The failed update left files of the 26.18 application')
-    rolled_back(target, found, output)
+    rolled_back(target, found)
     if SYSTEM in {'macos', 'windows'}:
         bundle = target / maintenance_tool_name()
         if not maintenance_tool_executable(bundle).is_file():
@@ -628,12 +504,7 @@ def interrupted_update(
         if sha256(maintenance_tool_executable(bundle)) != metadata['maintenance_tool_sha256']:
             raise RuntimeError("The failed update did not leave 26.17's maintenance tool")
     # Signed as shipped; on Linux the tool and every library of its runtime.
-    if SYSTEM == 'windows':
-        check_maintenance_tool(target / maintenance_tool_name())
-        if windows_recovery_state(target) != recovery:
-            raise RuntimeError('The failed update changed the previous recovery inputs')
-    else:
-        verify_installed_maintenance_tool(target, metadata)
+    verify_installed_maintenance_tool(target, metadata)
     maintenance_pages(target, output / 'online/source', first_release=False)
     nothing_offered(maintenance, options['env'])
 
@@ -654,14 +525,6 @@ def failed_update(target: Path, maintenance: Path, output: Path, options: dict) 
     # Kept in the installation's log with the rest of its output.
     options['stdout'].write(result.stdout)
     options['stdout'].flush()
-    if SYSTEM == 'windows':
-        # The diagnostics upload needs a later step, so the job log shows what the rollback undid.
-        undone = [
-            line
-            for line in result.stdout.splitlines()
-            if any(word in line.casefold() for word in ('undo', 'roll', 'maintenancetool'))
-        ]
-        print('protocol check: the failed update says', *undone[-60:], sep='\n  ', flush=True)
     if result.returncode == 0:
         raise RuntimeError('The update meant to fail succeeded')
     if ROLLBACK_TEXT not in result.stdout.casefold():
@@ -674,7 +537,7 @@ def failed_update(target: Path, maintenance: Path, output: Path, options: dict) 
     return found
 
 
-def rolled_back(target: Path, found: dict, output: Path) -> None:
+def rolled_back(target: Path, found: dict) -> None:
     """Require the failing operation to have seen 26.18's files, and the rollback to undo them.
 
     The caller has already required the 26.18 app marker gone from the installation. The first
@@ -686,16 +549,9 @@ def rolled_back(target: Path, found: dict, output: Path) -> None:
         if not found_path(found, 'MaintenanceTool.app.old-token') or found['token'] is None:
             raise RuntimeError('The update failed before the macOS swap kept the installed tool')
     elif SYSTEM == 'windows':
-        # Only the digest recorded for the published replacement proves the handoff.
-        failing = json.loads((output / 'failing-26.18/installer.json').read_text())
-        candidate, digest = found.get('published') or ('', '')
-        if (
-            not re.fullmatch(r'MaintenanceTool\.verified-[0-9]+\.exe', candidate)
-            or digest != failing['maintenance_tool_sha256'].casefold()
-            or not found_path(found, candidate)
-        ):
-            raise RuntimeError('The failure receipt did not verify the published maintenance tool')
-        windows_staging_rolled_back(target)
+        # The tool component, which fails, unpacked its tool where the Framework reads it.
+        if not found_path(found, 'maintenancetool/MaintenanceTool.exe'):
+            raise RuntimeError('The failing operation saw no 26.18 file: nothing was unpacked')
         return
     else:
         if found['marker'] != 'third marker':
@@ -706,27 +562,6 @@ def rolled_back(target: Path, found: dict, output: Path) -> None:
             raise RuntimeError(f'The failing operation saw no {RUNTIME}')
     # Without the swap's undo the 26.18 tool would be in place and 26.17's kept as .old.
     tool_files_settled(target)
-
-
-def windows_recovery_state(target: Path) -> dict[str, str]:
-    """Fingerprint the previous recovery inputs ADR-0109 step 6 preserves byte for byte."""
-    patterns = (
-        WINDOWS_RECORD,
-        WINDOWS_FINAL_WRITE,
-        WINDOWS_RENAME_PATTERN,
-        WINDOWS_RECOVERY_PATTERN,
-    )
-    return {path.name: sha256(path) for pattern in patterns for path in target.glob(pattern)}
-
-
-def windows_staging_rolled_back(target: Path) -> None:
-    """Require the cancelled run's unpacked and verified files to be gone (ADR-0109 step 6)."""
-    names = (*WINDOWS_HANDOFF_NAMES, WINDOWS_REMOVED)
-    left = sorted(path.name for path in target.iterdir() if path.name in names)
-    left += sorted(path.name for path in target.glob(WINDOWS_VERIFIED_PATTERN))
-    print(f'protocol check: after the rollback the handoff left {left or "nothing"}', flush=True)
-    if left:
-        raise RuntimeError(f'The failed update left {left} in the installation')
 
 
 def held(folder: Path) -> str:
@@ -836,16 +671,16 @@ def nothing_offered(maintenance: Path, env: dict, repository: str | None = None)
 def tool_files_settled(target: Path) -> None:
     """Require no staging folder and no backup of the tool's swapped files (edi ADR-0109).
 
-    Windows has no staging folder; verify_installed_maintenance_tool checks its staged file. The
-    folder releases before this one staged into goes too, on every system: on a case-insensitive
-    disk that name is the Linux tool itself, so only a folder counts.
+    Windows has no swap: its tool stays staged in maintenancetool/, as before. The folder releases
+    before this one staged into goes on macOS and Linux: on a case-insensitive disk that name is
+    the Linux tool itself, so only a folder counts.
     """
-    if SYSTEM == 'windows' and (target / WINDOWS_REMOVED).exists():
-        raise RuntimeError(f'The update left {WINDOWS_REMOVED} behind')
+    if SYSTEM == 'windows':
+        return
     staging = target / STAGING
-    if SYSTEM != 'windows' and staging.is_dir():
+    if staging.is_dir():
         raise RuntimeError(f'{STAGING}/ is left in the installation, holding {held(staging)}')
-    if SYSTEM != 'windows' and staging.exists():
+    if staging.exists():
         raise RuntimeError(f'{STAGING} is left in the installation')
     legacy = target / LEGACY_STAGING
     if legacy.is_dir() and not legacy.is_symlink():
@@ -858,46 +693,13 @@ def tool_files_settled(target: Path) -> None:
             raise RuntimeError(f'{item}{suffix} is left in the installation')
 
 
-def read_windows_record(target: Path) -> tuple[str, str] | None:
-    """Read exactly two digest fields under ADR-0109's raw-byte grammar."""
-    try:
-        with (target / WINDOWS_RECORD).open('rb') as stream:
-            record = stream.read(WINDOWS_RECORD_LIMIT + 1)
-    except FileNotFoundError:
-        return None
-    if len(record) > WINDOWS_RECORD_LIMIT:
-        return None
-    match = re.fullmatch(rb'([0-9a-f]{64})\r?\n([0-9a-f]{64}|none)(?:\r?\n)?', record)
-    return (match[1].decode('ascii'), match[2].decode('ascii')) if match else None
-
-
-def windows_previous_digest(target: Path, installed_digest: str | None) -> str:
-    """Predict P solely from a valid record that names the installed tool."""
-    record = read_windows_record(target)
-    return installed_digest if record and installed_digest in record else 'none'
-
-
-def verify_windows_record(
-    target: Path, installed_digest: str, previous_digest: str | None
-) -> None:
-    # The packaging verifier already requires the one digest-named recovery copy and checks it.
-    if read_windows_record(target) != (installed_digest, previous_digest):
-        raise RuntimeError('The maintenance tool record must name both release digests')
-
-
-def tool_replaced(
-    target: Path, metadata: dict, wait: float = 60, *, previous_tool_sha256: str | None = None
-) -> None:
-    """Wait for the update's tool and, on Windows, verify the recovery copy and record."""
+def tool_replaced(target: Path, metadata: dict, wait: float = 60) -> None:
+    """Wait for the update's tool, signed as shipped, with nothing of the swap left."""
     deadline = time.monotonic() + wait
     while True:
         try:
             tool_files_settled(target)
-            verify_installed_maintenance_tool(target, metadata, updated=True)
-            if SYSTEM == 'windows':
-                verify_windows_record(
-                    target, metadata['maintenance_tool_sha256'], previous_tool_sha256
-                )
+            verify_installed_maintenance_tool(target, metadata)
         # The signature probe fails with CalledProcessError while the bundle is being swapped.
         except (RuntimeError, subprocess.CalledProcessError):
             if time.monotonic() > deadline:
