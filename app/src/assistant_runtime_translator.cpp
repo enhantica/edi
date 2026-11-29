@@ -1423,6 +1423,29 @@ void AssistantRuntimeTranslator::onToolCall(const QJsonValue& toolId, const QStr
     admitCall({toolId, tool, arguments});
 }
 
+QJsonValue AssistantRuntimeTranslator::questionsWithText(const QJsonObject& arguments) {
+    // Codex holds its model to the question tool's schema; Claude's and Copilot's MCP clients do not, and a model may
+    // leave a question's own text out, giving one shared `question` beside the list (Copilot 1.0.116 with MAI Code 2
+    // did). Such a question reads its header, or the shared text when it is the only one, so the card still shows.
+    const auto value = arguments.value(QLatin1StringView("questions"));
+    if (!value.isArray()) return value;
+    auto questions = value.toArray();
+    const auto shared = arguments.value(QLatin1StringView("question")).toString().trimmed();
+    for (auto&& entry : questions) {
+        if (!entry.isObject()) continue;
+        auto question = entry.toObject();
+        if (question.value(QLatin1StringView("question")).isString() &&
+            !question.value(QLatin1StringView("question")).toString().trimmed().isEmpty())
+            continue;
+        const auto header = question.value(QLatin1StringView("header")).toString().trimmed();
+        const auto text = questions.size() == 1 && !shared.isEmpty() ? shared : !header.isEmpty() ? header : shared;
+        if (text.isEmpty()) continue;
+        question.insert(QStringLiteral("question"), text);
+        entry = question;
+    }
+    return questions;
+}
+
 void AssistantRuntimeTranslator::admitCall(const ToolCall& call) {
     if (server_sequence_ == std::numeric_limits<quint64>::max()) {
         if (tools_) (void)tools_->refuse(call.toolId, tr("No more requests can be accepted."));
@@ -1441,7 +1464,7 @@ void AssistantRuntimeTranslator::admitCall(const ToolCall& call) {
         request.params = {{"threadId", thread_},
                           {"turnId", turn_},
                           {"itemId", QStringLiteral("edi-question-%1-%2").arg(generation_).arg(order)},
-                          {"questions", call.arguments.value(QLatin1StringView("questions"))}};
+                          {"questions", questionsWithText(call.arguments)}};
     } else {
         const auto callId = QStringLiteral("edi-call-%1-%2").arg(generation_).arg(order);
         request.method = QStringLiteral("item/tool/call");

@@ -20956,6 +20956,16 @@ QString AssistantViewModel::submitDraftImpl(const QString& text,bool* accountWai
     state_->work_begin();
 #endif
     if (state_->attachment_clear_requested || state_->attachment_clear_draining) return {}; // Actual Clear owns this attachment boundary.
+#ifndef __EMSCRIPTEN__
+    // While a question card waits, a message typed in the composer is the free answer to its current question, as the
+    // card's own field takes it: sending it as a new message would retire the card and lose the answers already given.
+    if (state_->generic_mode && !state_->generic_question_public_id.isEmpty() && !state_->generic_question_rpc.isUndefined() &&
+        !QStringView(text).trimmed().isEmpty()) {
+        const auto id = state_->generic_question_public_id;
+        answerQuestion(id, text.trimmed());
+        return state_->generic_question_public_id == id ? QString() : id + QStringLiteral("/answer");
+    }
+#endif
     State::FileProjection projection;
     try {
         projection = state_->file_projection();

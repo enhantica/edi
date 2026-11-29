@@ -701,6 +701,30 @@ private slots:
                                       qPrintable(assistant->lastError()), 3000);
             return;
         }
+        // copilot-question-no-text: the question tool arrives with no text per question, as Copilot sent it; the card
+        // shows each question by its header, and both answers reach the runtime.
+        // copilot-question-composer: the last answer is typed in the composer and sent, as the owner did (feedback
+        // 141): it answers the card's question, and the answers already given are kept.
+        if (scenario == "copilot-question-no-text" || scenario == "copilot-question-composer") {
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Probe", qPrintable(assistant->lastError()), 3000);
+            assistant->answerQuestion(assistant->pendingQuestion().question_id, "Neutron");
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Wavelength", qPrintable(assistant->lastError()), 3000);
+            if (scenario == "copilot-question-composer") assistant->send("1.494 Å");
+            else assistant->answerQuestion(assistant->pendingQuestion().question_id, "1.494 Å");
+            QTRY_VERIFY2_WITH_TIMEOUT(appearsInTranscript() && assistant->state() == "idle", qPrintable(assistant->lastError()), 3000);
+            QFile receipt(qEnvironmentVariable("EDI_PROVIDER_TEST_RECEIPT"));
+            QVERIFY(receipt.open(QIODevice::ReadOnly));
+            QString answered;
+            while (!receipt.atEnd()) {
+                const auto event = QJsonDocument::fromJson(receipt.readLine()).object();
+                if (event.value("event") == "copilot-question-answered")
+                    answered = QString::fromUtf8(QJsonDocument(event.value("result").toObject()).toJson(QJsonDocument::Compact));
+            }
+            QVERIFY2(answered.contains("radiation_probe") && answered.contains("Neutron") && answered.contains("wavelength") &&
+                         answered.contains("1.494"),
+                     qPrintable(answered));
+            return;
+        }
         // copilot-late-name: the unlisted tool is named only in a later update of a call titled as one of edi's.
         if (scenario == "foreign-tool" || scenario == "copilot-late-name") {
             QTRY_VERIFY2_WITH_TIMEOUT(
@@ -960,7 +984,7 @@ private slots:
         sample.write("xxvisible fixture text");
         sample.close();
         for (const auto* scenario : {"copilot-other-process-account", "copilot-stale-log", "copilot-retiring-log",
-                                     "copilot-delayed-process-account",
+                                     "copilot-delayed-process-account", "copilot-question-no-text", "copilot-question-composer",
                                      "copilot-settings-kept", "copilot-settings-no-default", "copilot-bridge-lost",
                                      "copilot-late-name", "wrong-host"}) {
             const auto folder = scratch.filePath(QString::fromLatin1(scenario));

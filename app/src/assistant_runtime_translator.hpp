@@ -139,6 +139,8 @@ private:
     void onSignedOut();
     void onModelsListed(const QJsonArray& models);
     void onThreadOpened(const QString& thread);
+    // The question tool's questions, each with its text (questionsWithText fills a missing one).
+    static QJsonValue questionsWithText(const QJsonObject& arguments);
     void onSettingsApplied(const QString& thread, const QString& model, const QString& effort, const QString& error);
     // Asks the runtime for the thread's model and effort; GitHub Copilot's answer settles them (onSettingsApplied).
     void applySettings();

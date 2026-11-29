@@ -573,6 +573,31 @@ def copilot_prompt(session, identity, mcp_request, prompt, scenario, state):
         copilot_unnamed_call(session)
     if scenario == 'copilot-tool-titles':
         copilot_title_calls(session, prompt)
+    if scenario in {'copilot-question-no-text', 'copilot-question-composer'}:
+        # As Copilot 1.0.116 with MAI Code 2 sent it: one shared text, none per question.
+        reply = mcp_request(
+            'tools/call',
+            {
+                'name': 'request_user_input',
+                'arguments': {
+                    'question': 'Which probe and wavelength were used?',
+                    'questions': [
+                        {
+                            'header': 'Probe',
+                            'id': 'radiation_probe',
+                            'options': [{'label': 'Neutron'}, {'label': 'X-ray'}],
+                        },
+                        {
+                            'header': 'Wavelength',
+                            'id': 'wavelength',
+                            'options': [{'label': '1.494 Å'}, {'label': '1.886 Å'}],
+                        },
+                    ],
+                },
+            },
+            4,
+        )
+        observe('copilot-question-answered', result=reply, session=session)
     if scenario == 'copilot-late-name':
         # A call first titled as one of edi's tools, whose later update names an unlisted tool.
         call = {'toolCallId': 'fixture-late-name', 'kind': 'other'}
