@@ -516,30 +516,22 @@ Copilot's sign-in, which lives in the system keychain; edi forgets the account a
 active account's runtime is stopped first and another account becomes active. No row is highlighted. The footer has
 Add account on the left, which adds an account of the active provider and opens the connect dialog with "New
 <provider> account…" chosen, where a provider chosen gets a new account too, and Close on the right.
-Several accounts stay signed in at once, each in its own home; switching never signs out. The ChatGPT sign-in from before accounts
-were recorded is listed as ChatGPT's default login, by the e-mail its saved conversations carry, until its first read records it.
-The dialog takes the Tutorials dialog's width rule: at least the messages dialog's width, as wide as its widest row, at most about
-80 % of the window. The connect dialog keeps one width for every provider, from the font: the longest sign-in text (GitHub
-Copilot's) in two nearly full lines. In the header the account is a pill naming the provider, like Sessions and Usage. After a
-failure the panel shows one short line with Try again; Sign out (Remove from edi) stays beside it while the account is
-disconnected, so an account whose sign-in turned out to be someone else can be reset. A connection that already had a conversation
-open stays connected when the runtime refuses to open the next one: the line asks to send again, and Send opens a conversation
-again. While signing in, the panel shows the provider's page as a link, Copilot's device code with Copy and its plain-file
-question with Yes and No (No by default), and for Claude a field for a code the page may show. E-mail, plan and usage show for the
-active account where the provider has them. Every element copies the closest existing one in the panel and its dialogs. The
-connect dialog before the first sign-in (`AssistantConnectionDialog.qml`, "Connect assistant") has the provider choice, the
-account choice and, for Copilot, a host field (`github.com` by default), each full width with no label of its own; then where the
-chosen provider signs in and which company receives the data (OpenAI, Anthropic, GitHub), in two short sentences, plus one line
-when managed Claude settings are found. The account choice names each entry "<e-mail> · your existing login", "<e-mail> · added in
-edi" or "New <provider> account…", and the sentence below is the chosen entry's: whose login it uses ("Uses the ChatGPT login
-already on this computer, shared with the Codex tool."; "Uses this account, kept only in edi."; for Copilot, "its sign-in stays in
-your system keychain") or how a new one signs in ("Signs in with another ChatGPT account in the browser; edi keeps it separate
-from other tools."), then which company receives the data. The existing login is the default entry. Until an account is chosen the
-panel names no provider ("Connect", "No assistant connected"). After a restart edi reopens the last conversation, as ADR-0057 has
-it, when its recorded approval still covers what would be sent; with no conversation to reopen it reconnects the last account when
-the approval that account was last connected with (kept under `Assistant/accountApprovals`, the same digest a saved conversation
-records: project, inputs, metadata, selection, capabilities, skills and skill sources) still covers it. Otherwise the panel shows
-Connect. Account states: not installed, signed out, signing in, signed in, needs attention, no seat.
+Several accounts stay signed in at once, each in its own home; switching never signs out. The ChatGPT sign-in from before accounts were recorded is listed as ChatGPT's default login, by the e-mail its
+saved conversations carry, until its first read records it. The dialog takes the Tutorials dialog's width rule: at least the messages dialog's width, as wide as its widest row, at most about 80 % of
+the window. The connect dialog keeps one width for every provider, from the font: the longest sign-in text (GitHub Copilot's) in two nearly full lines. In the header the account is a pill naming the
+provider, like Sessions and Usage. After a failure the panel shows one short line with Try again; Sign out (Remove from edi) stays beside it while the account is disconnected, so an account whose
+sign-in turned out to be someone else can be reset. A connection that already had a conversation open stays connected when the runtime refuses to open the next one: the line asks to send again, and
+Send opens a conversation again. While signing in, the panel shows the provider's page as a link, Copilot's device code with Copy and its plain-file question with Yes and No (No by default), and for
+Claude a field for a code the page may show. E-mail, plan and usage show for the active account where the provider has them. Every element copies the closest existing one in the panel and its dialogs.
+The connect dialog before the first sign-in (`AssistantConnectionDialog.qml`, "Connect assistant") has the provider choice, the account choice and, for Copilot, a host field (`github.com` by default),
+each full width with no label of its own; then where the chosen provider signs in and which company receives the data (OpenAI, Anthropic, GitHub), in two short sentences, plus one line when managed
+Claude settings are found. The account choice names each entry "<e-mail> · your existing login", "<e-mail> · added in edi" or "New <provider> account…", the origin in grey (the list keeps the plain
+words for tests and screen readers), and the sentence below is the chosen entry's: whose login it uses ("Uses the ChatGPT login already on this computer, shared with the Codex tool."; "Uses this
+account, kept only in edi."; for Copilot, "its sign-in stays in your system keychain") or how a new one signs in ("Signs in with another ChatGPT account in the browser; edi keeps it separate from other
+tools."), then which company receives the data. The existing login is the default entry. Until an account is chosen the panel names no provider ("Connect", "No assistant connected"). After a restart
+edi reopens the last conversation, as ADR-0057 has it, when its recorded approval still covers what would be sent; with no conversation to reopen it reconnects the last account when the approval that
+account was last connected with (kept under `Assistant/accountApprovals`, the same digest a saved conversation records: project, inputs, metadata, selection, capabilities, skills and skill sources)
+still covers it. Otherwise the panel shows Connect. Account states: not installed, signed out, signing in, signed in, needs attention, no seat.
 
 ### 10. Packaging
 
