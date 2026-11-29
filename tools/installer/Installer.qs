@@ -37,14 +37,18 @@ function systemPowerShell() {
 
 // Windows (decision 9, ownership): the installation's mutex, as in maintenancescript.qs, whose comments say more.
 // handoff-lock-name:
-var LOCK_NAME = "$p = (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID)).ParentProcessId; $d = [IO.Path]::GetFullPath('.'); $k = $d.TrimEnd('\\').ToLowerInvariant(); if ($env:OS -eq 'Windows_NT') { try { Add-Type -TypeDefinition 'public static class EdiFolder { [System.Runtime.InteropServices.DllImport(\"kernel32.dll\", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string n, uint a, uint s, System.IntPtr sa, uint d, uint f, System.IntPtr t); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, uint[] i); public static string Id(string p) { using (var h = CreateFileW(p, 0, 7, System.IntPtr.Zero, 3, 0x02000000, System.IntPtr.Zero)) { var i = new uint[13]; if (h.IsInvalid || !GetFileInformationByHandle(h, i)) throw new System.Exception(); return i[7] + \"-\" + i[11] + \"-\" + i[12]; } } }'; $k = [EdiFolder]::Id($d) } catch { $p = $null } }; $h = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($k)) | ForEach-Object { $_.ToString('x2') }); $n = 'Global\\EasyDiffraction-Handoff-' + $h; $c = $false; if ($p) { try { $m = New-Object Threading.Mutex($false, $n); try { $c = $m.WaitOne(0) } catch [Threading.AbandonedMutexException] { $c = -not (Get-CimInstance Win32_Process | Where-Object { ($_.Name -like 'EasyDiffraction*' -or $_.Name -like 'MaintenanceTool*') -and $_.ProcessId -ne $p -and $_.ParentProcessId -ne $p }) } } catch { $c = $false } }; ";
+var LOCK_NAME = "$p = (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID)).ParentProcessId; $d = [IO.Path]::GetFullPath('.'); $k = $d.TrimEnd('\\').ToLowerInvariant(); $w = $false; if ($env:OS -eq 'Windows_NT') { try { Add-Type -TypeDefinition 'public static class EdiHandoff { [System.Runtime.InteropServices.DllImport(\"kernel32.dll\", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string n, uint a, uint s, System.IntPtr sa, uint d, uint f, System.IntPtr t); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, uint[] i); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern System.IntPtr OpenProcess(uint a, bool i, int p); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern System.IntPtr GetCurrentProcess(); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern bool DuplicateHandle(System.IntPtr sp, System.IntPtr sh, System.IntPtr tp, out System.IntPtr th, uint a, bool i, uint o); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern uint WaitForSingleObject(System.IntPtr h, uint ms); public static string Id(string p) { using (var h = CreateFileW(p, 0, 7, System.IntPtr.Zero, 3, 0x02000000, System.IntPtr.Zero)) { var i = new uint[13]; if (h.IsInvalid || !GetFileInformationByHandle(h, i)) throw new System.Exception(); return i[7] + \"-\" + i[11] + \"-\" + i[12]; } } public static System.IntPtr Give(System.Threading.Mutex m, int pid) { var p = OpenProcess(0x00100040, false, pid); System.IntPtr t; if (p == System.IntPtr.Zero || !DuplicateHandle(GetCurrentProcess(), m.SafeWaitHandle.DangerousGetHandle(), p, out t, 0, false, 2)) return System.IntPtr.Zero; return p; } public static void Wait(System.IntPtr p) { WaitForSingleObject(p, 0xFFFFFFFF); } }'; $k = [EdiHandoff]::Id($d); $w = $true } catch { $p = $null } }; $h = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($k)) | ForEach-Object { $_.ToString('x2') }); $n = 'Global\\EasyDiffraction-Handoff-' + $h; $c = $false; $g = [IntPtr]::Zero; if ($p) { try { $m = New-Object Threading.Mutex($false, $n); try { $c = $m.WaitOne(0) } catch [Threading.AbandonedMutexException] { $c = $false } } catch { $c = $false } }; if ($c -and $w) { $g = [EdiHandoff]::Give($m, $p); if ($g -eq [IntPtr]::Zero) { $m.ReleaseMutex(); $c = $false } }; ";
 
 // Windows: the holder and the probe, as in maintenancescript.qs, whose comments say more.
-function holderScript(token) {
+function holderScript(token, removal) {
+    var deletion = "if ($w) { try { $v = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { "
+        + "$_.Name -eq 'cscript.exe' -and $_.CommandLine -like '*uninstall.vbs*' }) } catch { exit 1 }; "
+        + "foreach ($x in $v) { $q = [EdiHandoff]::Give($m, $x.ProcessId); if ($q -ne [IntPtr]::Zero) { "
+        + "[EdiHandoff]::Wait($q) } } }; ";
     return LOCK_NAME + "if (-not $c) { $b = New-Object Threading.Mutex($false, 'Global\\EasyDiffraction-Busy-"
         + token + "'); Start-Sleep -Seconds 30; exit 1 }; $o = New-Object Threading.Mutex($false, "
-        + "'Global\\EasyDiffraction-Owner-" + token + "'); Wait-Process -Id $p -ErrorAction SilentlyContinue; "
-        + "$m.ReleaseMutex()";
+        + "'Global\\EasyDiffraction-Owner-" + token + "'); if ($w) { [EdiHandoff]::Wait($g) } else { Wait-Process "
+        + "-Id $p -ErrorAction SilentlyContinue }; " + (removal ? deletion : "") + "$m.ReleaseMutex()";
 }
 
 function probeScript(token) {
@@ -58,7 +62,7 @@ function probeScript(token) {
 function takeInstallationForRemoval() {
     var token = String(Date.now()) + String(Math.floor(Math.random() * 1e9));
     if (!installer.executeDetached(systemPowerShell(), ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden",
-                                                        "-Command", holderScript(token)], installer.value("TargetDir")))
+                                                        "-Command", holderScript(token, true)], installer.value("TargetDir")))
         return false;
     var answer = installer.execute(systemPowerShell(), ["-NoProfile", "-NonInteractive", "-Command",
                                                         probeScript(token)]);

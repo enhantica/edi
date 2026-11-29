@@ -871,11 +871,15 @@ def test_windows_handoff_mutex_line_is_the_same_everywhere():
         match.group(1),
     }
     assert len(lines) == 1
-    assert 'Threading.Mutex($false, $n)' in lines.pop()
+    line = lines.pop()
+    # The writer gets a handle of its own, and an abandoned mutex is busy.
+    assert 'Threading.Mutex($false, $n)' in line
+    assert '[EdiHandoff]::Give($m, $p)' in line
+    assert 'catch [Threading.AbandonedMutexException] { $c = $false }' in line
 
     def functions(path):
         text = (root / path).read_text(encoding='utf-8')
-        pattern = r'^function (holderScript|probeScript)\(token\) \{\n.*?^\}\n'
+        pattern = r'^function (holderScript|probeScript)\([^)]*\) \{\n.*?^\}\n'
         return [m.group(0) for m in re.finditer(pattern, text, re.MULTILINE | re.DOTALL)]
 
     shared = functions('tools/installer/maintenancescript.qs')
