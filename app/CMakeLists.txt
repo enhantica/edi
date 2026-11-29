@@ -803,6 +803,13 @@ if(TARGET edi_assistant_native)
     target_link_libraries(edi_trial_lock_tests PRIVATE edi_assistant_native)
 endif()
 
+# A model check of the Windows Maintenance Tool handoff (ADR-0109 decision 9): Qt Core and Qt Test only.
+if(NOT EMSCRIPTEN)
+    qt_add_executable(edi_handoff_model_tests EXCLUDE_FROM_ALL tests/handoff_model_tests.cpp)
+    target_link_libraries(edi_handoff_model_tests PRIVATE Qt6::Core Qt6::Test)
+    set_target_properties(edi_handoff_model_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE)
+endif()
+
 # Which file an error report attaches, over every load route (ADR-0063).
 qt_add_executable(edi_load_attempt_tests tests/load_attempt_tests.cpp)
 target_link_libraries(edi_load_attempt_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS} Qt6::QuickTest)
@@ -852,6 +859,10 @@ endif()
 if(EDI_DEPLOY_APP)
     file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/edi-trial-lock-executable.txt"
         CONTENT "$<TARGET_FILE:edi_trial_lock_tests>\n")
+endif()
+if(EDI_DEPLOY_APP AND TARGET edi_handoff_model_tests)
+    file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/edi-handoff-model-executable.txt"
+        CONTENT "$<TARGET_FILE:edi_handoff_model_tests>\n")
 endif()
 
 # The assistant's tools called by a local peer (tools/dev/assistant-tools.sh): test tooling, never part of the host.
