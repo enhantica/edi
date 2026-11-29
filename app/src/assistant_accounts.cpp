@@ -20,6 +20,7 @@ QString accounts_key(AssistantProviderId provider) {
 }
 constexpr auto active_key = "Assistant/activeAccount";
 constexpr auto default_removed_key = "Assistant/Providers/chatgpt/existingLoginRemoved";
+constexpr auto removed_logins_key = "Assistant/Providers/chatgpt/removedExistingLogins";
 
 }  // namespace
 
@@ -140,8 +141,11 @@ void AssistantAccounts::save(const AssistantAccountRecord& record) {
         }
     if (!replaced) records.append(record);
     store(record.provider, records);
-    // The existing login is saved again only once it is used, so edi lists it again.
-    if (record.provider == AssistantProviderId::ChatGpt && record.home.isEmpty()) setDefaultRemoved(false);
+    // The existing login is saved again only once it is used, so edi lists it again, that identity included.
+    if (record.provider == AssistantProviderId::ChatGpt && record.home.isEmpty()) {
+        setDefaultRemoved(false);
+        if (!record.email.isEmpty()) setLoginRemoved(record.email, false);
+    }
 }
 
 void AssistantAccounts::remove(AssistantProviderId provider, const QString& id) {
@@ -197,6 +201,23 @@ void AssistantAccounts::setDefaultRemoved(bool removed) {
     QSettings settings(settings_path_, QSettings::IniFormat);
     if (removed) settings.setValue(QLatin1StringView(default_removed_key), true);
     else settings.remove(QLatin1StringView(default_removed_key));
+    settings.sync();
+    if (settings.status() != QSettings::NoError) throw std::runtime_error("The assistant account could not be saved");
+}
+
+QStringList AssistantAccounts::removedLogins() const {
+    if (settings_path_.isEmpty()) return {};
+    return QSettings(settings_path_, QSettings::IniFormat).value(QLatin1StringView(removed_logins_key)).toStringList();
+}
+
+void AssistantAccounts::setLoginRemoved(const QString& email, bool removed) {
+    if (settings_path_.isEmpty() || email.isEmpty()) return;
+    auto logins = removedLogins();
+    if (logins.contains(email, Qt::CaseInsensitive) == removed) return;
+    if (removed) logins.append(email);
+    else logins.removeIf([&](const QString& login) { return login.compare(email, Qt::CaseInsensitive) == 0; });
+    QSettings settings(settings_path_, QSettings::IniFormat);
+    settings.setValue(QLatin1StringView(removed_logins_key), logins);
     settings.sync();
     if (settings.status() != QSettings::NoError) throw std::runtime_error("The assistant account could not be saved");
 }

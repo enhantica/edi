@@ -55,6 +55,9 @@ public:
     /// offered again when connecting. Saving the existing login's record clears it.
     bool defaultRemoved() const;
     void setDefaultRemoved(bool removed);
+    /// The e-mails of existing ChatGPT login identities the user removed from edi, until one is added again.
+    QStringList removedLogins() const;
+    void setLoginRemoved(const QString& email, bool removed);
 
     /// True when `home` is an account home this store created, inside the accounts root.
     bool ownsHome(const QString& home) const;

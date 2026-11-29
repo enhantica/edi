@@ -41,6 +41,8 @@ AppDialog {
         accountFixed = false;
     }
     function chooseProvider(index) {
+        if (accountFixed)
+            return;
         const provider = installedProviders[index]?.provider;
         if (!provider || provider === assistant.activeProvider.provider)
             return;
@@ -52,6 +54,8 @@ AppDialog {
         refreshOffer();
     }
     function chooseAccount(index) {
+        if (accountFixed)
+            return;
         if (index < providerAccounts.length)
             assistant.switchAccount(assistant.activeProvider.provider, providerAccounts[index].id);
         else if (!addingAccount)
@@ -266,7 +270,8 @@ AppDialog {
                 objectName: "assistant.connection.provider"
                 width: parent.width
                 visible: !dialog.assistant.connected && dialog.installedProviders.length > 0
-                enabled: dialog.assistant.state !== "connecting" && dialog.installedProviders.length > 1
+                // Shown but fixed while the consent is for one row's account.
+                enabled: dialog.assistant.state !== "connecting" && dialog.installedProviders.length > 1 && !dialog.accountFixed
                 model: dialog.installedProviders.map(entry => entry.name)
                 currentIndex: dialog.installedProviders.findIndex(entry => entry.provider === dialog.assistant.activeProvider.provider)
                 onActivated: index => dialog.chooseProvider(index)
@@ -276,8 +281,8 @@ AppDialog {
                 id: accountBox
                 objectName: "assistant.connection.account"
                 width: parent.width
-                visible: (dialog.choiceShown || dialog.hostShown) && dialog.providerAccounts.length > 0
-                enabled: dialog.assistant.state !== "connecting"
+                visible: (dialog.choiceShown || dialog.hostShown || (dialog.accountFixed && !dialog.assistant.connected)) && dialog.providerAccounts.length > 0
+                enabled: dialog.assistant.state !== "connecting" && !dialog.accountFixed
                 // As the Account dialog names an account, then a new one of the provider.
                 model: dialog.providerAccounts.map(entry => dialog.entryLabel(entry)).concat([qsTr("New %1 account…").arg(dialog.assistant.activeProvider.name)])
                 currentIndex: dialog.addingAccount ? dialog.providerAccounts.length : dialog.providerAccounts.findIndex(entry => entry.active)

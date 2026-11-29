@@ -1823,8 +1823,16 @@ struct AssistantViewModel::State {
         } else if (active_provider_account.provider == AssistantProviderId::ChatGpt && active_provider_account.home.isEmpty()) {
             // The default home: a changed login there is a new identity, so it gets its own record and id; the old
             // record and its threads keep theirs (ADR-0108 §8).
-            const auto current = active_provider_account.id.isEmpty() ? store.defaultChatGpt()
-                                                                     : store.find(AssistantProviderId::ChatGpt, active_provider_account.id);
+            auto current = active_provider_account.id.isEmpty() ? store.defaultChatGpt()
+                                                               : store.find(AssistantProviderId::ChatGpt, active_provider_account.id);
+            // A record made for re-adding the login: an identity already saved takes it instead of a duplicate.
+            if (current && current->email.isEmpty() && !email.isEmpty())
+                for (const auto& other : store.accounts(AssistantProviderId::ChatGpt))
+                    if (other.id != current->id && other.home.isEmpty() && other.email == email) {
+                        store.remove(AssistantProviderId::ChatGpt, current->id);
+                        current = other;
+                        break;
+                    }
             std::optional<AssistantAccountRecord> chosen;
             if (current && (current->email.isEmpty() || email.isEmpty() || current->email == email)) chosen = current;
             else if (current && account_chosen_explicitly)
@@ -1859,6 +1867,11 @@ struct AssistantViewModel::State {
         account_chosen_explicitly = false;
         remember_account_approval();
         emit owner.accountsChanged();
+    }
+    // Accounts ("provider/id") whose sign-out is still running: they cannot be chosen or connected until it ends.
+    QSet<QString> signing_out;
+    bool signing_out_active() const {
+        return signing_out.contains(assistant_provider_key(active_provider_account.provider) + QLatin1Char('/') + active_provider_account.id);
     }
     // Set by record_signed_in_account when its refusal must sign the home out first; the reason waits for the
     // account/logout reply.
@@ -1938,11 +1951,11 @@ struct AssistantViewModel::State {
         try {
             auto store = account_store();
             std::optional<AssistantAccountRecord> next;
-            const bool existingRemoved = store.defaultRemoved();
+            // A removed identity has no record left; the other identities of the same login stay eligible.
             for (const auto id : {removed, AssistantProviderId::ChatGpt, AssistantProviderId::Claude, AssistantProviderId::Copilot}) {
                 if (next || !assistant_provider_available(id)) continue;
                 for (const auto& saved : store.accounts(id))
-                    if (!next && !(existingRemoved && saved.provider == AssistantProviderId::ChatGpt && saved.home.isEmpty())) next = saved;
+                    if (!next) next = saved;
             }
             if (next) {
                 store.setActive(next->provider, next->id);
@@ -1954,9 +1967,6 @@ struct AssistantViewModel::State {
     QString generic_workspace, generic_thread, generic_turn, generic_login, generic_terminal_turn;
     // The open sign-in as the runtime reported it: authUrl, and userCode, prompt and browserOpened when present.
     Object generic_login_info;
-    // Set by a switch to the same provider's other account while the session's consent was current; the next
-    // reconnect takes it once.
-    bool switch_keeps_consent = false;
     bool generic_login_attempted = false;
     QString genuine_objective_row;
     QPointer<ProjectViewModel> genuine_objective_project;
@@ -2801,10 +2811,11 @@ struct AssistantViewModel::State {
             // A conversation saved before accounts were recorded belongs to the default ChatGPT login. Its record may
             // not exist yet (it is written when that login is first read), so the saved e-mail is checked against the
             // live login below instead, as before the update.
-            bool defaultRemoved=false;
-            try {defaultRemoved=account_store().defaultRemoved();} catch(...) {defaultRemoved=true;}
-            // Not after the user removed that login from edi: only choosing it again brings it back.
-            const bool legacyChatGpt=!record.contains("account") && !record.value("email").toString().isEmpty() && !defaultRemoved &&
+            // Not an identity the user removed from edi: only adding it again brings its history back. Another
+            // identity's history stays, checked against the live login below.
+            bool removedLogin=true;
+            try {removedLogin=account_store().removedLogins().contains(record.value("email").toString(),Qt::CaseInsensitive);} catch(...) {}
+            const bool legacyChatGpt=!record.contains("account") && !record.value("email").toString().isEmpty() && !removedLogin &&
                 active_provider_account.provider==AssistantProviderId::ChatGpt && active_provider_account.home.isEmpty();
             if(!belongs && !legacyChatGpt) {
                 saved_session_refusal=QObject::tr("Its account is no longer added.");
@@ -15941,13 +15952,17 @@ struct AssistantViewModel::State {
                 const auto expected=generic_native.value("account").toObject().value("email");
                 const bool expectedProof=expected.isString() && !expected.toString().isEmpty();
                 session_account_observation["expected_identity_present"]=expectedProof;
-                if(kind==account_kind() && (!expectedProof || !emailProof)) {
+                // A Claude credential that names no person stays the same unnamed credential while its connection
+                // lives; its runtime re-announces the account only to report organisation policy (ADR-0108 §4).
+                const bool sameUnnamed=kind==account_kind() && !expectedProof && !emailProof && identity_unidentified &&
+                    active_provider_account.provider==AssistantProviderId::Claude;
+                if(kind==account_kind() && (!expectedProof || !emailProof) && !sameUnnamed) {
                     accountStage("ACCOUNT_IDENTITY_UNAVAILABLE");session_account_observation["same_identity"]="unknown";
                     account_confirmation_pending=true;
                     error=QObject::tr("The account could not be confirmed, so new actions are paused. Your conversation and work are kept; connect again with the same account to continue.");
                     notify();return;
                 }
-                const bool same=kind==account_kind() && expectedProof && emailProof && email==expected;
+                const bool same=sameUnnamed || (kind==account_kind() && expectedProof && emailProof && email==expected);
                 session_account_observation["same_identity"]=same;account_confirmation_pending=false;
                 if(!same) {
                     accountStage(kind==account_kind()?"ACCOUNT_CURRENT_MISMATCH":"ACCOUNT_MANAGED_UNAVAILABLE");
@@ -15955,6 +15970,10 @@ struct AssistantViewModel::State {
                         QObject::tr("The account changed. Sign in with the account the conversation started with; your work is kept."));return;
                 }
                 session_account_observation["stage"]="same_current_account";
+                // Policy a later process found (managed settings, a hook) reaches the Account dialog's note here.
+                update_managed_notice(account);
+                emit owner.managedSettingsNoticeChanged();
+                if(!managed_notice.isEmpty())notify();
                 if(account_bootstrap_reply) {
                     auto pending=std::move(*account_bootstrap_reply);account_bootstrap_reply.reset();
                     if(pending.proof.input_current() && agent && agent->outputGeneration()==pending.output) {
@@ -21455,6 +21474,7 @@ bool AssistantViewModel::resumeConnection() {
                     emit activeProviderChanged();
                 }
             }
+            if(s->signing_out_active()) {s->error=tr("That account is still signing out.");s->notify();return true;}
             bool known=false;
             try {
                 const auto& active=s->active_provider_account;
@@ -21466,7 +21486,7 @@ bool AssistantViewModel::resumeConnection() {
             // after a startup reopen was refused.
             // The account's own remembered approval counts too, as at start (ADR-0057), so a row approved before
             // reconnects without asking again while what it would send is unchanged.
-            if(!std::exchange(s->switch_keeps_consent,false) && !s->disclosure_approved() && !s->remembered_approval_current())return false;
+            if(!s->disclosure_approved() && !s->remembered_approval_current())return false;
             signIn();
             return receiver && state_.get()==s;
         }
@@ -21643,6 +21663,11 @@ void AssistantViewModel::signOut() {
 #endif
     retireConnection(true);
 }
+#ifndef __EMSCRIPTEN__
+namespace {
+QString legacy_chatgpt_email(const QString& defaultId);
+}  // namespace
+#endif
 void AssistantViewModel::signOutAccount(const QString& provider, const QString& id) {
 #ifndef __EMSCRIPTEN__
     // Sign out (an account edi added, in its own folder) and Remove from edi (a login edi shares with another tool)
@@ -21676,6 +21701,9 @@ void AssistantViewModel::signOutAccount(const QString& provider, const QString& 
             auto store = state_->account_store();
             if (record) store.remove(*which, record->id);
             store.setDefaultRemoved(true);
+            // Only this identity: its history and the existing login's offer by that e-mail stay out until re-added.
+            const auto removedEmail = record && !record->email.isEmpty() ? record->email : legacy_chatgpt_email(id);
+            if (!removedEmail.isEmpty()) store.setLoginRemoved(removedEmail, true);
         } catch (const std::exception& failure) { state_->error = QString::fromUtf8(failure.what()); state_->notify(); return; }
         if (record) state_->forget_account_approval(*which, record->id);
         state_->error.clear();
@@ -21694,8 +21722,17 @@ void AssistantViewModel::signOutAccount(const QString& provider, const QString& 
         }
     } catch (const std::exception& failure) { state_->error = QString::fromUtf8(failure.what()); state_->notify(); return; }
     // Forget the account and the folder edi made for it, where its runtime kept the sign-in.
-    const auto forget = [this, receiver, record = *record, replaceActive](const QString& notice) {
+    const auto key = assistant_provider_key(record->provider) + QLatin1Char('/') + record->id;
+    const auto forget = [this, receiver, record = *record, replaceActive, key](const QString& notice) {
         if (!receiver) return;
+        state_->signing_out.remove(key);
+        // The account's own runtime must not outlive its home: stopped before the folder goes.
+        const auto& current = state_->active_provider_account;
+        if (current.provider == record.provider && current.id == record.id &&
+            (state_->generic_authenticated || state_->generic_connecting)) {
+            retireConnection(false);
+            if (!receiver) return;
+        }
         try {
             auto store = state_->account_store();
             if (!store.ownsHomeOf(record) || !store.removeHome(record.home)) {
@@ -21715,8 +21752,9 @@ void AssistantViewModel::signOutAccount(const QString& provider, const QString& 
         emit accountsChanged();
         state_->notify();
     };
-    const auto failed = [this, receiver, which](const QString& message) {
+    const auto failed = [this, receiver, which, key](const QString& message) {
         if (!receiver) return;
+        state_->signing_out.remove(key);
         state_->error = message.isEmpty() ? tr("%1 could not sign out.").arg(assistant_provider_name(*which)) : message;
         state_->notify();
     };
@@ -21725,6 +21763,9 @@ void AssistantViewModel::signOutAccount(const QString& provider, const QString& 
         forget(State::copilot_removed_notice());
         return;
     }
+    // Until the sign-out ends, the account cannot be chosen or connected again (switchAccount, resumeConnection).
+    state_->signing_out.insert(key);
+    emit accountsChanged();
     if (record->provider == AssistantProviderId::ChatGpt) {
         codex_sign_out(this, record->home, [forget, failed](bool success, const QString& message) {
             if (success) forget({});
@@ -21984,9 +22025,12 @@ QList<AssistantAccountEntry> AssistantViewModel::accounts() const {
         // e-mail its saved conversations carry. The Connect dialog always offers it; the Account dialog lists it only
         // when it is the active account or such a conversation shows it was signed in.
         const bool defaultActive = active.provider == id && active.home.isEmpty();
-        const auto legacyEmail = id == AssistantProviderId::ChatGpt ? legacy_chatgpt_email() : QString();
+        auto legacyEmail = id == AssistantProviderId::ChatGpt ? legacy_chatgpt_email() : QString();
+        try { if (state_->account_store().removedLogins().contains(legacyEmail, Qt::CaseInsensitive)) legacyEmail.clear(); } catch (...) {}
+        // After the user removed an identity of the existing login, it is offered again even while an older
+        // identity's row remains, so the login signed in now can be added back.
         if (id == AssistantProviderId::ChatGpt && installed &&
-            std::none_of(records.cbegin(), records.cend(), [](const auto& record) { return record.home.isEmpty(); }))
+            (removed || std::none_of(records.cbegin(), records.cend(), [](const auto& record) { return record.home.isEmpty(); })))
             result.append({assistant_provider_key(id), assistant_provider_name(id), QString(), legacyEmail, QString(),
                            QString(), defaultActive, installed, account_last_used(id, QString(), true), true,
                            !removed && (defaultActive || !legacyEmail.isEmpty())});
@@ -22002,10 +22046,12 @@ void AssistantViewModel::switchAccount(const QString& provider, const QString& i
     // The listed pre-update ChatGPT sign-in (no id): its default-login record, made now if it was never read.
     if (!record && which == AssistantProviderId::ChatGpt && id.isEmpty()) {
         const auto& current = state_->active_provider_account;
-        if (current.provider == AssistantProviderId::ChatGpt && current.home.isEmpty()) return;
+        if (current.provider == AssistantProviderId::ChatGpt && current.home.isEmpty() && current.id.isEmpty()) return;
         try {
             auto store = state_->account_store();
-            record = store.defaultChatGpt();
+            // Re-adding after a removal reads the login signed in now into a record of its own, never an older
+            // identity's row.
+            if (!store.defaultRemoved()) record = store.defaultChatGpt();
             if (!record) {
                 record = store.createDefaultChatGpt();
                 store.save(*record);
@@ -22013,6 +22059,9 @@ void AssistantViewModel::switchAccount(const QString& provider, const QString& i
         } catch (...) { record.reset(); }
     }
     if (!record) { state_->error = tr("That account is no longer saved on this computer."); state_->notify(); return; }
+    if (state_->signing_out.contains(assistant_provider_key(record->provider) + QLatin1Char('/') + record->id)) {
+        state_->error = tr("That account is still signing out."); state_->notify(); return;
+    }
     if (!assistant_provider_available(record->provider)) {
         state_->error = (provider_distribution_public(assistant_provider_key(record->provider))
             ? tr("%1 is not installed. Add it with the Maintenance Tool.") : tr("%1 is not included in this release."))
@@ -22028,9 +22077,6 @@ void AssistantViewModel::switchAccount(const QString& provider, const QString& i
         state_->notify(); return;
     }
     if (!state_->generic_mode) return;
-    // The consent the user gave in this session covers the same company's other account, so its first reconnect
-    // needs no new offer; another provider's does.
-    const bool consented = record->provider == active.provider && state_->disclosure_approved();
     const QPointer<AssistantViewModel> receiver(this);
     retireConnection(false);
     if (!receiver) return;
@@ -22041,7 +22087,9 @@ void AssistantViewModel::switchAccount(const QString& provider, const QString& i
     state_->pending_account.reset();
     state_->active_provider_account = record->ref();
     state_->account_chosen_explicitly = true;
-    state_->switch_keeps_consent = consented;
+    // Approval is remembered per account: the incoming one reconnects only within its own current approval, or
+    // through a new consent for it, never on the outgoing account's.
+    state_->approved_scope.reset();
     if (state_->agent) {
         state_->agent->retire();
         state_->agent.release()->deleteLater();  // queued replies fence on a QPointer to it
