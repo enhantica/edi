@@ -214,6 +214,12 @@ constexpr int shownControlLimit = 10000;
 constexpr int shownItemLimit = 45000;
 constexpr int shownObservationMargin = 750;
 
+// The speech detector `pixi run voice-models --test` stages; voice input needs it beside the model.
+QString stagedDetector() {
+    const auto chosen = qEnvironmentVariable("EDI_VOICE_TEST_DETECTOR");
+    return chosen.isEmpty() ? QStringLiteral(EDI_SOURCE_DIR "/build/voice-models/ggml-silero-v6.2.0.bin") : chosen;
+}
+
 QString fileText(const QString& path) {
     QFile file(path);
     return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString{};
@@ -1648,11 +1654,14 @@ private slots:
             QVERIFY(file.open(QIODevice::WriteOnly));
             file.write("model");
         }
+        if (installed)
+            QVERIFY2(QFileInfo(stagedDetector()).isFile(), qPrintable("Run pixi run voice-models --test for " + stagedDetector()));
         // The app's test microphone (voice_input.cpp), which reports no device: a press never reaches a real one.
         const QList<QPair<QByteArray, QByteArray>> values{
             {"PYTEST_CURRENT_TEST", "assistant_ui_tests"},
             {"EDI_TEST_ASSISTANT_VOICE_CAPTURE", "no-device"},
             {"EDI_TEST_ASSISTANT_VOICE_MODEL", model.toUtf8()},
+            {"EDI_TEST_ASSISTANT_VOICE_DETECTOR", stagedDetector().toUtf8()},
         };
         QList<QPair<QByteArray, QByteArray>> originals;
         for (const auto& [name, value] : values) {
@@ -1736,12 +1745,14 @@ private slots:
             QVERIFY(file.open(QIODevice::WriteOnly));
             file.write("model");
         }
+        QVERIFY2(QFileInfo(stagedDetector()).isFile(), qPrintable("Run pixi run voice-models --test for " + stagedDetector()));
         // The app's test microphone plays the fixture, then silence, which stops the recording.
         const QList<QPair<QByteArray, QByteArray>> values{
             {"PYTEST_CURRENT_TEST", "assistant_ui_tests"},
             {"EDI_TEST_ASSISTANT_VOICE_CAPTURE", "available"},
             {"EDI_TEST_ASSISTANT_VOICE_WAV", EDI_SOURCE_DIR "/tests/fixtures/assistant_voice/inaugural.wav"},
             {"EDI_TEST_ASSISTANT_VOICE_MODEL", model.toUtf8()},
+            {"EDI_TEST_ASSISTANT_VOICE_DETECTOR", stagedDetector().toUtf8()},
         };
         QList<QPair<QByteArray, QByteArray>> originals;
         for (const auto& [name, value] : values) {
