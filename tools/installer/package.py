@@ -52,10 +52,18 @@ WINDOWS_HANDOFF_NAMES = (
     'MaintenanceTool.exe.repair',
     'MaintenanceTool.expected.part',
 )
-# The last committed update's recovery inputs, kept until a later update commits: the record and
-# the checked copy the app puts in place if the final write failed (ADR-0109 decision 9).
+# The last committed update's recovery inputs, kept until a later update publishes its own: the
+# record and the checked copy the app puts in place if the final write failed, named by the
+# signed tool's SHA-256 (ADR-0109 decision 9).
 WINDOWS_RECORD = 'MaintenanceTool.expected'
-WINDOWS_RECOVERY = 'MaintenanceTool.recovery.exe'
+WINDOWS_RECOVERY_PATTERN = 'MaintenanceTool.recovery-*.exe'
+
+
+def windows_recovery(digest: str) -> str:
+    """Name the recovery copy of the signed tool `digest`."""
+    return f'MaintenanceTool.recovery-{digest}.exe'
+
+
 # The id each component replaced, so an install made before edi ADR-0091 updates in place.
 REPLACED_COMPONENTS = {
     APP_COMPONENT: 'org.easyscience.edi',
@@ -397,6 +405,9 @@ def write_metadata(
             'WizardShowPageList': 'false',
             'ControlScript': 'Installer.qs',
             'StyleSheet': 'Installer.qss',
+            # Windows removes the folder after the tool has gone, outside any removal's ownership,
+            # so only an empty one (ADR-0109 decision 9); macOS and Linux remove it in the removal.
+            **({'RemoveTargetDir': 'false'} if SYSTEM == 'windows' else {}),
         },
     )
     style = ROOT / 'tools/installer'
@@ -742,6 +753,9 @@ def build_maintenance_tool(tools: Path, output: Path, variant: str = '') -> Path
             # The installer's look, light and dark, for the maintenance tool's pages too.
             'ControlScript': 'Installer.qs',
             'StyleSheet': 'Installer.qss',
+            # Windows removes the folder after the tool has gone, outside any removal's ownership,
+            # so only an empty one (ADR-0109 decision 9); macOS and Linux remove it in the removal.
+            **({'RemoveTargetDir': 'false'} if SYSTEM == 'windows' else {}),
         },
     )
     write_controller(config)
@@ -927,12 +941,13 @@ def verify_installed_maintenance_tool(
         left += sorted(path.name for path in target.glob('MaintenanceTool.verified*.exe'))
         if (target / 'MaintenanceTool.exe.new').exists():
             left.append('MaintenanceTool.exe.new')
-        recovery = target / WINDOWS_RECOVERY
-        if not updated and recovery.exists():
-            left.append(WINDOWS_RECOVERY)
+        recoveries = sorted(path.name for path in target.glob(WINDOWS_RECOVERY_PATTERN))
+        kept = [windows_recovery(expected)] if updated and expected else []
+        left += [name for name in recoveries if name not in kept]
         if left:
             raise RuntimeError(f'The installer left a staged maintenance tool behind: {left}')
-        if updated and expected and (not recovery.exists() or sha256(recovery) != expected):
+        recovery = target / windows_recovery(expected or '')
+        if kept and (not recovery.exists() or sha256(recovery) != expected):
             raise RuntimeError('The update kept no recovery copy of the shipped maintenance tool')
         record = target / WINDOWS_RECORD
         lines = record.read_text(encoding='ascii').split() if record.exists() else []

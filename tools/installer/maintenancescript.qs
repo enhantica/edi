@@ -17,21 +17,29 @@ function stagedTool() {
 // Windows (decision 9): the signed tool's SHA-256, written in by package.py.
 var STAGED_TOOL_SHA256 = "";
 
-// Windows: the checked copy the Framework is to read. Step 5b moves it to a fresh name rather than reuse a rejected one,
-// and meanwhile to a path no file can have while the tool runs from MaintenanceTool.exe.
-var registeredName = "MaintenanceTool.verified.exe";
+// Windows: this run's token, which names its checked copy and its holder's answer.
+var RUN_TOKEN = String(Date.now()) + String(Math.floor(Math.random() * 1e9));
+
+// Windows: the checked copy the Framework is to read, this run's own. Step 5b moves it to a fresh name rather than
+// reuse a rejected one, and meanwhile to a path no file can have while the tool runs from MaintenanceTool.exe.
+var registeredName = "MaintenanceTool.verified-" + RUN_TOKEN + ".exe";
 var NO_CANDIDATE = "MaintenanceTool.exe/none";
 
 // Windows: the files of one run's handoff, by name in the installation folder; the strict retire command checks the
 // first four. The Framework's final write and the tool it moved aside, the recovery copy and the record are the last
-// committed update's, kept until a later update has committed (step 5b).
+// committed update's recovery inputs, kept until a later update has published its own record (step 5b).
 var RUN_FILES = ["MaintenanceTool.update.exe", "MaintenanceTool.verified.part", "MaintenanceTool.verified*.exe",
                  "MaintenanceTool.exe.repair", "MaintenanceTool.expected.part"];
-var CANDIDATES = ["MaintenanceTool.exe.new", "MaintenanceTool.exe.tmp.*"];
-var RECOVERY = "MaintenanceTool.recovery.exe";
 var RECORD = "MaintenanceTool.expected";
 
-// Windows: whether this run took the installation. Nothing of the handoff is touched without it.
+// Windows: the recovery copy of the signed tool `digest`, named by it so a new one never replaces the one the
+// published record names.
+function recoveryCopy(digest) {
+    return "MaintenanceTool.recovery-" + digest + ".exe";
+}
+
+// Windows: whether this run took the installation; nothing of the handoff is touched without it. Its steps need no
+// more: a killed holder leaves the mutex abandoned, which no other writer takes while this run's process runs.
 var ownsHandoff = false;
 
 // Windows: the system's own PowerShell.
@@ -41,20 +49,24 @@ function systemPowerShell() {
 }
 
 // Windows (decision 9, ownership): the installation's owner holds a named mutex, Global\EasyDiffraction-Handoff- and
-// the SHA-256 of the installation folder's lower-case path, from a PowerShell started in that folder. A mutex has one
-// owner at a time, known to itself; an owner that ends, however, leaves it abandoned, which the next one takes; and it
-// leaves no file. The same line is in Installer.qs and desktop_updates.cpp (check_packaging.py compares them).
+// the SHA-256 of the installation folder's identity on its volume (the volume's serial number and the folder's file
+// index), so every spelling of the folder, through a junction or a link, gives the same name. A PowerShell started in
+// the folder takes it for the writer that started it, its parent. A mutex has one owner at a time, known to itself.
+// An owner whose helper ends without letting go leaves it abandoned; the next asker takes it only when no
+// EasyDiffraction or Maintenance Tool process but its own writer and that writer's children runs, else it ends
+// without letting go, so the mutex stays abandoned. Any doubt (no parent, no folder identity) takes nothing. The same
+// line is in Installer.qs and desktop_updates.cpp (check_packaging.py compares them).
 // handoff-lock-name:
-var LOCK_NAME = "$d = [IO.Path]::GetFullPath('.').TrimEnd('\\').ToLowerInvariant(); $h = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($d)) | ForEach-Object { $_.ToString('x2') }); $n = 'Global\\EasyDiffraction-Handoff-' + $h; $c = $false; try { $m = New-Object Threading.Mutex($false, $n); try { $c = $m.WaitOne(0) } catch [Threading.AbandonedMutexException] { $c = $true } } catch { }; ";
+var LOCK_NAME = "$p = (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID)).ParentProcessId; $d = [IO.Path]::GetFullPath('.'); $k = $d.TrimEnd('\\').ToLowerInvariant(); if ($env:OS -eq 'Windows_NT') { try { Add-Type -TypeDefinition 'public static class EdiFolder { [System.Runtime.InteropServices.DllImport(\"kernel32.dll\", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string n, uint a, uint s, System.IntPtr sa, uint d, uint f, System.IntPtr t); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, uint[] i); public static string Id(string p) { using (var h = CreateFileW(p, 0, 7, System.IntPtr.Zero, 3, 0x02000000, System.IntPtr.Zero)) { var i = new uint[13]; if (h.IsInvalid || !GetFileInformationByHandle(h, i)) throw new System.Exception(); return i[7] + \"-\" + i[11] + \"-\" + i[12]; } } }'; $k = [EdiFolder]::Id($d) } catch { $p = $null } }; $h = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($k)) | ForEach-Object { $_.ToString('x2') }); $n = 'Global\\EasyDiffraction-Handoff-' + $h; $c = $false; if ($p) { try { $m = New-Object Threading.Mutex($false, $n); try { $c = $m.WaitOne(0) } catch [Threading.AbandonedMutexException] { $c = -not (Get-CimInstance Win32_Process | Where-Object { ($_.Name -like 'EasyDiffraction*' -or $_.Name -like 'MaintenanceTool*') -and $_.ProcessId -ne $p -and $_.ParentProcessId -ne $p }) } } catch { $c = $false } }; ";
 
 // Windows: the holder for a run: with the mutex it opens a second one named with `token`, which tells the run it owns
-// the installation, and keeps both until the run's process, its parent, has exited, the Framework's final write and
-// rename included. Without it, another named with the token says so for thirty seconds.
+// the installation, keeps both until the run's process, its parent, has exited, the Framework's final write and rename
+// included, and then lets go. Without it, another named with the token says so for thirty seconds.
 function holderScript(token) {
-    return LOCK_NAME + "if (-not $c) { $b = New-Object Threading.Mutex($false, 'Global\\EasyDiffraction-Busy-" + token
-        + "'); Start-Sleep -Seconds 30; exit 1 }; $o = New-Object Threading.Mutex($false, 'Global\\EasyDiffraction-Owner-"
-        + token + "'); Wait-Process -Id (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID)).ParentProcessId "
-        + "-ErrorAction SilentlyContinue";
+    return LOCK_NAME + "if (-not $c) { $b = New-Object Threading.Mutex($false, 'Global\\EasyDiffraction-Busy-"
+        + token + "'); Start-Sleep -Seconds 30; exit 1 }; $o = New-Object Threading.Mutex($false, "
+        + "'Global\\EasyDiffraction-Owner-" + token + "'); Wait-Process -Id $p -ErrorAction SilentlyContinue; "
+        + "$m.ReleaseMutex()";
 }
 
 // Windows: waits up to twenty seconds for the holder's answer: 0 owner, 1 busy, 2 no answer.
@@ -67,17 +79,31 @@ function probeScript(token) {
 // Windows (decision 9, ownership): takes the installation for this run or throws before anything has changed. It
 // needs no rights: the mutex is not a file.
 function takeInstallation() {
-    var token = String(Date.now()) + String(Math.floor(Math.random() * 1e9));
     var started = installer.executeDetached(systemPowerShell(), ["-NoProfile", "-NonInteractive", "-WindowStyle",
-                                            "Hidden", "-Command", holderScript(token)], installer.value("TargetDir"));
+                                                                 "Hidden", "-Command", holderScript(RUN_TOKEN)],
+                                            installer.value("TargetDir"));
     if (!started)
         throw new Error("The update could not start the process that keeps other updates out of this installation.");
     var answer = installer.execute(systemPowerShell(), ["-NoProfile", "-NonInteractive", "-Command",
-                                                        probeScript(token)]);
+                                                        probeScript(RUN_TOKEN)]);
     if (answer.length !== 2 || answer[1] !== 0)
         throw new Error("Another installer, Maintenance Tool or EasyDiffraction is working on this installation. Close "
                         + "it and try again.");
     ownsHandoff = true;
+}
+
+// Windows: the record's one validity rule, the same in the app: two lines, the signed tool's SHA-256 and then the
+// replaced tool's or "none", in lower case. Anything else is no record: it vouches for nothing.
+function readRecord() {
+    var path = installer.value("TargetDir") + "/" + RECORD;
+    if (!installer.fileExists(path))
+        return null;
+    var lines = String(installer.readFile(path, "UTF-8")).split(/\r?\n/).filter(function (line) {
+        return line !== "";
+    });
+    if (lines.length !== 2 || !/^[0-9a-f]{64}$/.test(lines[0]) || !/^([0-9a-f]{64}|none)$/.test(lines[1]))
+        return null;
+    return { signed: lines[0], previous: lines[1] };
 }
 
 // Windows: cmd.exe with `words` after /c, run in the installation folder so it names only the files there, never a
@@ -164,14 +190,33 @@ function withUpdateRights(run) {
 // stops here, before anything has changed.
 Component.prototype.beginInstallation = function () {
     updateRights = installer.hasAdminRights();
-    // Windows, step 1: the run takes the installation, then what an earlier run left of the handoff goes, with the
-    // rights this run holds, or the run stops before anything changes. The record stays: it describes the tool
-    // installed now.
+    // Windows, step 1: the run takes the installation; an update finds it still installed and a first installation
+    // finds none; what an earlier run left of the handoff goes, with the rights this run holds; and
+    // an installation from before records gets a record of its own tool, so a record always names the tool in place.
+    // Any failure stops the run before anything changes. The recovery inputs stay.
     var target = installer.value("TargetDir");
     if (systemInfo.kernelType === "winnt" && target !== "" && installer.fileExists(target)) {
         takeInstallation();
+        // What the folder held when this run's folder page was shown may have changed since: a removal or another
+        // installer in another session can have finished in between. Such a run gives up the handoff, so its failure
+        // deletes nothing of what it found.
+        var installed = installer.fileExists(target + "/components.xml")
+            || installer.fileExists(target + "/MaintenanceTool.exe");
+        if (installer.isUpdater() && !installer.fileExists(target + "/components.xml")) {
+            ownsHandoff = false;
+            throw new Error("EasyDiffraction was removed from this folder.");
+        }
+        if (installer.isInstaller() && installed) {
+            ownsHandoff = false;
+            throw new Error("EasyDiffraction is already installed in this folder.");
+        }
         if (!inInstallation(retireWords(true)))
             throw new Error("The update could not remove what an earlier update left of the Maintenance Tool.");
+        if (installer.isUpdater() && !installer.fileExists(target + "/" + RECORD)) {
+            var tool = digestOf("MaintenanceTool.exe");
+            if (tool === "" || !writeRecord(tool, ""))
+                throw new Error("The update could not record the Maintenance Tool installed now.");
+        }
     }
     var swap = swapped();
     if (swap === null || !installer.isUpdater() || installer.value("TargetDir") === "")
@@ -208,9 +253,13 @@ Component.prototype.createOperations = function () {
     }
     if (systemInfo.kernelType === "winnt") {
         // Step 4, without an undo: a later update or a removal replays nothing that deletes the record, and the run
-        // retires its own files itself (step 6).
-        component.addOperation("Execute", ["cmd.exe", "/c"].concat(checkWords(registeredName),
-                               ["workingdirectory=@TargetDir@"]));
+        // retires its own files itself (step 6). A first installation writes its record here, before the commit, so
+        // a committed installation always has one; an update publishes its own only once committed (5b).
+        var words = checkWords(registeredName);
+        if (installer.isInstaller())
+            words = ["("].concat(words, [")", "&&", "(echo", STAGED_TOOL_SHA256 + "&", "echo", "none)", ">" + RECORD
+                                         + ".part", "&&", "move", "/y", RECORD + ".part", RECORD, ">nul"]);
+        component.addOperation("Execute", ["cmd.exe", "/c"].concat(words, ["workingdirectory=@TargetDir@"]));
     }
     if (installer.isUpdater() && stagedTool() !== "")
         installer.setInstallerBaseBinary(stagedTool());
@@ -227,29 +276,28 @@ function digestOf(file) {
     return lines.length > 1 && /^[0-9a-fA-F]{64}$/.test(lines[1].trim()) ? lines[1].trim().toLowerCase() : "";
 }
 
-// Windows: the installed tool's SHA-256 as the tool this update replaces, `<P>`, only when the last record names it;
-// "" otherwise, also with no record, so no update vouches for a tool nothing has checked.
+// Windows: the installed tool's SHA-256 as the tool this update replaces, `<P>`, only when a valid record names it;
+// "" otherwise, so no update vouches for a tool nothing has checked.
 function acceptedPrevious() {
     var installed = digestOf("MaintenanceTool.exe");
-    var record = installer.value("TargetDir") + "/" + RECORD;
-    if (installed === "" || !installer.fileExists(record))
-        return "";
-    var lines = String(installer.readFile(record, "UTF-8")).split(/\s+/).slice(0, 2);
-    return lines.indexOf(installed) >= 0 ? installed : "";
+    var record = readRecord();
+    var named = record && (installed === record.signed || installed === record.previous);
+    return named && installed !== "" ? installed : "";
 }
 
-// Windows: the record the app reads to recover a final write or rename (step 5c, 5d): the signed tool's SHA-256, then
-// the one of the tool it replaces. Written whole to a part file, then moved over the record; true when that worked.
-function writeRecord(previous) {
-    return inInstallation(["(echo", STAGED_TOOL_SHA256 + "&", "echo", (previous === "" ? "none" : previous) + ")",
+// Windows: the record the app reads (decision 9): the signed tool `signed`, then the tool it replaces or "none".
+// Written whole to a part file, then moved over the record; true when that worked.
+function writeRecord(signed, previous) {
+    return inInstallation(["(echo", signed + "&", "echo", (previous === "" ? "none" : previous) + ")",
                            ">" + RECORD + ".part", "&&", "move", "/y", RECORD + ".part", RECORD, ">nul"]);
 }
 
 // Windows: tells the user the record could not be written, so the app cannot check the Maintenance Tool.
 function recordNotWritten() {
     QMessageBox.warning("maintenanceToolNotRecorded", "Maintenance Tool",
-                        "EasyDiffraction could not record which Maintenance Tool it installed. If the Maintenance Tool "
-                        + "does not open, remove EasyDiffraction in the system's settings and install it again.",
+                        "EasyDiffraction could not record which Maintenance Tool it installed, so it keeps the one it "
+                        + "had. If the Maintenance Tool does not open, remove EasyDiffraction in the system's settings "
+                        + "and install it again.",
                         QMessageBox.Ok);
 }
 
@@ -257,9 +305,10 @@ function recordNotWritten() {
 // as it quits. If that file is missing or no longer the signed tool, a path no file can have is registered first, so
 // a rejected copy is never read; the rejected copy goes, the archives are unpacked again, and only when each unpack
 // worked is a fresh copy published under a name no file has and registered. Without one the Framework keeps the
-// installed signed tool, and the user is told. Either way the update is committed, so the last update's recovery
-// inputs give way to this one's: its final write's leftovers go, A becomes the recovery copy the app puts in place if
-// this final write fails (step 5c), and the record is written last.
+// installed signed tool, and the user is told. Either way the update is committed, so this update publishes its
+// recovery inputs, in an order that leaves the published ones whole at every point: A becomes the recovery copy of
+// this tool under its own name, then the record naming it is published, and only then does what the last record named
+// go. A record that cannot be published leaves the last one, and the Framework keeps the tool it names.
 function handOff() {
     var previous = acceptedPrevious();
     if (!inInstallation(signedDigest(registeredName))) {
@@ -289,15 +338,22 @@ function handOff() {
                                 QMessageBox.Ok);
         }
     }
-    inInstallation(["del", "/f", "/q"].concat(CANDIDATES, ["2>nul", "&", "exit", "0"]));
+    var recovery = recoveryCopy(STAGED_TOOL_SHA256);
     if (!inInstallation(signedDigest("MaintenanceTool.update.exe").concat(["&&", "move", "/y",
-                                                                          "MaintenanceTool.update.exe", RECOVERY,
+                                                                          "MaintenanceTool.update.exe", recovery,
                                                                           ">nul"]))) {
-        inInstallation(["del", "/f", "/q", RECOVERY, "2>nul", "&", "exit", "0"]);
+        removeUnpacked();
         console.log("No recovery copy of the signed tool is kept");
     }
-    if (!writeRecord(previous))
+    if (!writeRecord(STAGED_TOOL_SHA256, previous)) {
+        registeredName = NO_CANDIDATE;
+        installer.setInstallerBaseBinary(stagedTool());
         recordNotWritten();
+        return;
+    }
+    inInstallation(["del", "/f", "/q", "MaintenanceTool.exe.new", "MaintenanceTool.exe.tmp.*", "2>nul", "&", "(for",
+                    "%f", "in", "(MaintenanceTool.recovery-*.exe)", "do", "@if", "/i", "not", "%f==" + recovery, "del",
+                    "/f", "/q", "%f)", "&", "exit", "0"]);
 }
 
 // Windows, step 5a', after a successful installation: the Framework has written the installed tool from the verified
@@ -316,8 +372,6 @@ function checkInstalledTool() {
                                 "The Maintenance Tool was not installed as shipped. Install EasyDiffraction again.",
                                 QMessageBox.Ok);
     }
-    if (!writeRecord(""))
-        recordNotWritten();
     removeUnpacked();
 }
 
@@ -342,8 +396,11 @@ Component.prototype.removeLeftovers = function () {
         if (!ownsHandoff)
             return;
         withUpdateRights(function () {
-            if (installer.status !== QInstaller.Success)
-                inInstallation(retireWords(false));  // step 6
+            if (installer.status !== QInstaller.Success) {  // step 6; a first installation's record goes with it
+                inInstallation(retireWords(false));
+                if (installer.isInstaller())
+                    inInstallation(["del", "/f", "/q", RECORD, "2>nul", "&", "exit", "0"]);
+            }
             else if (installer.isUpdater())
                 handOff();  // step 5b
             else if (installer.isInstaller())

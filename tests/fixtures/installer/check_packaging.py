@@ -805,6 +805,8 @@ def test_installed_linux_tool_needs_its_whole_runtime(tmp_path, monkeypatch, dam
         (True, 'wrong recovery', True),
         (True, 'unpacked', True),
         (True, 'final write', True),
+        # The last update's copy goes once this update's record is published.
+        (True, 'old recovery', True),
         (False, 'no record', True),
         (True, 'wrong record', True),
         # The folder releases before staged into; the update removes it as it ends.
@@ -823,12 +825,13 @@ def test_windows_staged_tool_is_gone_after_an_update(
     record.write_text(f'{digest}\r\nnone\r\n', encoding='ascii')
     names = {
         'unpacked': PACKAGE.WINDOWS_STAGED_TOOL,
-        'recovery': PACKAGE.WINDOWS_RECOVERY,
-        'wrong recovery': PACKAGE.WINDOWS_RECOVERY,
+        'recovery': PACKAGE.windows_recovery(digest),
+        'wrong recovery': PACKAGE.windows_recovery(digest),
+        'old recovery': PACKAGE.windows_recovery('0' * 64),
         'final write': 'MaintenanceTool.exe.new',
     }
     if updated and staged not in {'recovery', 'wrong recovery', None}:
-        (tmp_path / PACKAGE.WINDOWS_RECOVERY).write_bytes(bundle.read_bytes())
+        (tmp_path / PACKAGE.windows_recovery(digest)).write_bytes(bundle.read_bytes())
     if staged == 'legacy':
         (tmp_path / 'maintenancetool').mkdir()
     elif staged == 'no record':

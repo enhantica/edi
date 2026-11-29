@@ -17,7 +17,7 @@ function clearQuarantine() {
 // Windows: the Maintenance Tool's handoff files and the update's record (edi ADR-0109 decision 9).
 var HANDOFF_NAMES = ["MaintenanceTool.update.exe", "MaintenanceTool.verified.part", "MaintenanceTool.verified*.exe",
                      "MaintenanceTool.exe.repair", "MaintenanceTool.expected.part", "MaintenanceTool.exe.new",
-                     "MaintenanceTool.exe.tmp.*", "MaintenanceTool.recovery.exe", "MaintenanceTool.expected"];
+                     "MaintenanceTool.exe.tmp.*", "MaintenanceTool.recovery-*.exe", "MaintenanceTool.expected"];
 
 // Windows: whether this removal took the installation.
 var removalOwns = false;
@@ -37,14 +37,14 @@ function systemPowerShell() {
 
 // Windows (decision 9, ownership): the installation's mutex, as in maintenancescript.qs, whose comments say more.
 // handoff-lock-name:
-var LOCK_NAME = "$d = [IO.Path]::GetFullPath('.').TrimEnd('\\').ToLowerInvariant(); $h = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($d)) | ForEach-Object { $_.ToString('x2') }); $n = 'Global\\EasyDiffraction-Handoff-' + $h; $c = $false; try { $m = New-Object Threading.Mutex($false, $n); try { $c = $m.WaitOne(0) } catch [Threading.AbandonedMutexException] { $c = $true } } catch { }; ";
+var LOCK_NAME = "$p = (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID)).ParentProcessId; $d = [IO.Path]::GetFullPath('.'); $k = $d.TrimEnd('\\').ToLowerInvariant(); if ($env:OS -eq 'Windows_NT') { try { Add-Type -TypeDefinition 'public static class EdiFolder { [System.Runtime.InteropServices.DllImport(\"kernel32.dll\", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string n, uint a, uint s, System.IntPtr sa, uint d, uint f, System.IntPtr t); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, uint[] i); public static string Id(string p) { using (var h = CreateFileW(p, 0, 7, System.IntPtr.Zero, 3, 0x02000000, System.IntPtr.Zero)) { var i = new uint[13]; if (h.IsInvalid || !GetFileInformationByHandle(h, i)) throw new System.Exception(); return i[7] + \"-\" + i[11] + \"-\" + i[12]; } } }'; $k = [EdiFolder]::Id($d) } catch { $p = $null } }; $h = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($k)) | ForEach-Object { $_.ToString('x2') }); $n = 'Global\\EasyDiffraction-Handoff-' + $h; $c = $false; if ($p) { try { $m = New-Object Threading.Mutex($false, $n); try { $c = $m.WaitOne(0) } catch [Threading.AbandonedMutexException] { $c = -not (Get-CimInstance Win32_Process | Where-Object { ($_.Name -like 'EasyDiffraction*' -or $_.Name -like 'MaintenanceTool*') -and $_.ProcessId -ne $p -and $_.ParentProcessId -ne $p }) } } catch { $c = $false } }; ";
 
 // Windows: the holder and the probe, as in maintenancescript.qs, whose comments say more.
 function holderScript(token) {
-    return LOCK_NAME + "if (-not $c) { $b = New-Object Threading.Mutex($false, 'Global\\EasyDiffraction-Busy-" + token
-        + "'); Start-Sleep -Seconds 30; exit 1 }; $o = New-Object Threading.Mutex($false, 'Global\\EasyDiffraction-Owner-"
-        + token + "'); Wait-Process -Id (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID)).ParentProcessId "
-        + "-ErrorAction SilentlyContinue";
+    return LOCK_NAME + "if (-not $c) { $b = New-Object Threading.Mutex($false, 'Global\\EasyDiffraction-Busy-"
+        + token + "'); Start-Sleep -Seconds 30; exit 1 }; $o = New-Object Threading.Mutex($false, "
+        + "'Global\\EasyDiffraction-Owner-" + token + "'); Wait-Process -Id $p -ErrorAction SilentlyContinue; "
+        + "$m.ReleaseMutex()";
 }
 
 function probeScript(token) {
