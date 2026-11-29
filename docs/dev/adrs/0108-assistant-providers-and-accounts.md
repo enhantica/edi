@@ -248,7 +248,9 @@ claude -p --input-format stream-json --output-format stream-json --verbose --inc
   2026-11-28. Every process reports what it finds, not only the start's: the conversation's process and the one an
   effort change starts. When one finds managed settings or a hook the account has not acknowledged, the messages
   waiting for it are not sent and their turn ends with the reason; a hook that runs after a message went stops that
-  turn. The account is read again, so the note appears and Send waits for it.
+  turn. The account is read again, so the note appears and Send waits for it. The runtime refuses at its own write as
+  well: no message, sent now, queued during the readbacks or waiting for a restart, reaches a process whose policy the
+  account has not acknowledged. A credential that names no person is the same unnamed credential for that re-read.
 - **Environment.** `CLAUDE_CONFIG_DIR=<account home>`, `DISABLE_UPDATES=1`, `MCP_TOOL_TIMEOUT` (§3),
   `MCP_PROTOCOL_NEGOTIATION=legacy`. Removed, because they change how edi's tools and turns run: `CLAUDECODE`,
   `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` and `CLAUDE_AUTO_BACKGROUND_TASKS`. Anthropic's conditions for shipping Claude Code
@@ -406,6 +408,8 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
   levels up front; ACP's own answer stays for the current model, since ACP sets the effort. With CLI 1.0.116, Auto and
   Claude Haiku 4.5 take no effort and the others list theirs (Claude Opus 4.8: low to max). An effort chosen with a
   model is set after the model, from the new model's options. A model listed in more than one group is shown once.
+  The catalogue is reported once that list has answered (or its process ended), since edi reads it once per
+  connection.
 - **Instructions.** edi writes its instructions to `AGENTS.md`, the CLI's custom instructions file, in the CLI's
   working folder before the thread's session opens; the CLI reads it as a session opens. That folder is `copilot`
   beside the workspace in edi's prepared folder and holds nothing else: the CLI also reads project skills
@@ -431,14 +435,22 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
   and environment, the ones the ACP process runs with) answers `auth.getStatus` with `isAuthenticated`, `login` and
   `host` together. Every check (the start, each new or reloaded session, Sign out) reads it, after `/user switch` and
   `/user show` when a CLI offers them, and requires it signed in, with the record's login (or for a first sign-in the
-  one its sign-in named) and the account's host; no answer, a missing login or host, or another one refuses. A `/user
-  show` reply naming another host or several is refused too; the host itself comes from the auth status.
+  one its sign-in named, never whichever login it reports) and the account's host; no answer, a missing login or host
+  (`https://` alone is none), or another one refuses. A `/user show` reply naming another host or several is refused
+  too; the host itself comes from the auth status. The auth status is another process, so it speaks for the
+  conversation's process only through what both choose their login from: the users and logins the home's
+  `config.json` records, read as the conversation's process starts and required unchanged at every check (the helper
+  runs in the same home, environment and working folder; the environment carries no token and the GitHub CLI's
+  configuration is hidden, so the home is the only other source). A change refuses until edi connects again.
 - **The conversation's bridge.** The CLI starts one bridge to edi's tools per session and does not start another when
   it exits, so a conversation (or one being opened) whose bridge closes ends with the reason shown; Try again opens it
   with a new bridge, never a message to a session without edi's tools.
 - **Model and effort in an open conversation.** A change is confirmed, and the next message sent, only once the CLI
-  has answered `session/set_config_option` with configuration options that show the chosen model and effort; Auto (no
-  effort) writes the model's default effort when one is listed, so an effort chosen before does not stay.
+  has answered `session/set_config_option` with configuration options that show exactly the chosen model and effort;
+  an answer without them, an empty value, or another value refuses, as does an effort for a model without one. Auto
+  (no effort) writes the model's default effort when the CLI lists one (`models.list`), and that default is then what
+  the answer must show; when none is listed while an effort edi chose is still set, Auto is refused rather than
+  leaving it. New and reloaded conversations take the same checks.
 - **Tool calls.** ACP's optional `name` is the exact name at whatever update it arrives and replaces a guess from the
   title or input; only a tool it names stops the turn as not edi's.
 - **No seat, organisation policy, signed out.** `-32000` on `session/new` means signed out. Any other refusal shows
@@ -539,7 +551,8 @@ The account button (`connectionButton`) keeps its place, size and states, and op
 (`accountDialog`, ADR-0057's account card) while connected, and also while not connected, so Connect always opens it
 (with no accounts yet only Add account, which leads to the provider choice): a click on a row connects that account,
 within that account's remembered approval when what it would send is unchanged, else through the connect dialog for
-that account alone, with neither provider nor account to change there. It stays the one account surface.
+that account alone, with neither provider nor account to change there. Approval is remembered per account: switching
+accounts drops the session's approval, so another account's never stands in for the one connecting. It stays the one account surface.
 It lists every account once, all providers in one table drawn as the Tutorials list draws its rows (the owner's
 layout H of 2026-11-28): a radio circle, filled in the accent for the active account; a click on the row or its circle
 makes that account active, with the conversation question when it applies, and connects it (disabled with a tooltip
@@ -554,11 +567,14 @@ added in its own home: the provider's own logout runs in that home with no conne
 `auth logout`; for ChatGPT the runtime started for this alone with `account/logout`), then the home and record go.
 Remove from edi is for a login edi shares with another tool: the existing ChatGPT login (used by the Codex tool) and
 Copilot's sign-in, which lives in the system keychain; edi forgets the account and the other tool stays signed in.
-Removing the existing ChatGPT login deletes that row's record and its remembered approval, so nothing reconnects or
-reopens it (at start, from saved history or as the next active account) until the user chooses it again; other rows
-of the same login stay listed. An active account's runtime is stopped first and another account becomes active. A
+Removing the existing ChatGPT login deletes that row's record and its remembered approval and records that identity's
+e-mail as removed, so nothing reconnects or reopens it (at start, from saved history or as the next active account)
+until the user adds it again; other identities of the same login keep their rows, history and turn as the next active
+account. The existing login stays offered in the connect dialog, so the login signed in now can be added back into a
+record of its own even while an older identity's row remains. An active account's runtime is stopped first and another account becomes active. A
 sign-out finishes later, so it settles only the account that started it: if the user picked another meanwhile, that
-choice stays. Sign out runs only in the folder edi made for exactly that account (`<accounts>/<provider>/<id>`),
+choice stays. Until it finishes, the account cannot be chosen or connected again, and a runtime of that account still
+running is stopped before its folder goes. Sign out runs only in the folder edi made for exactly that account (`<accounts>/<provider>/<id>`),
 checked before the logout starts and again before the folder is deleted. No row is highlighted. The footer has
 Add account on the left, which adds an account of the active provider and opens the connect dialog with "New
 <provider> account…" chosen, where a provider chosen gets a new account too, and Close on the right.
