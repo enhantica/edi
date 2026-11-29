@@ -381,8 +381,9 @@ Popup {
                         fontIcon: accountView ? "user" : pendingConnection ? "times" : "comment-dots"
                         readonly property bool pendingConnection: panel.assistant.state === "connecting"
                         readonly property bool accountView: !pendingConnection && panel.assistant.connected
-                        // Not connected, with accounts in the table: Connect opens the table to pick one.
-                        readonly property bool chooseAccount: !pendingConnection && !panel.assistant.connected && panel.assistant.accounts.some(entry => entry.listed)
+                        // Not connected: Connect opens the account table, to pick an account or add one (Add account
+                        // leads to the provider choice).
+                        readonly property bool chooseAccount: !pendingConnection && !panel.assistant.connected
                         text: pendingConnection ? qsTr("Cancel connection") : accountView ? qsTr("%1 account").arg(panel.assistant.activeProvider.name) : qsTr("Connect")
                         enabled: !pendingConnection || panel.assistant.canCancel
                         leftPadding: AppSizes.unit * 0.75
@@ -954,6 +955,7 @@ Popup {
                     onClicked: {
                         accountDialog.close();
                         connectionDialog.addMode = true;
+                        connectionDialog.accountFixed = false;
                         panel.assistant.addAccount(panel.assistant.activeProvider.provider, "");
                         // In this handler, so the connect action reads the panel's controls from the panel's own scope.
                         ApplicationInfo.panelConnect();
@@ -1026,8 +1028,11 @@ Popup {
                         // A row's account is active: connect it, unless it already is.
                         onConnectRequested: {
                             accountDialog.close();
-                            if (!panel.assistant.connected)
+                            if (!panel.assistant.connected) {
+                                // Consent, if needed, is for this row's account only.
+                                connectionDialog.accountFixed = true;
                                 ApplicationInfo.panelConnect();
+                            }
                         }
                     }
                 }

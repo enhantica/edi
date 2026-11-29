@@ -181,6 +181,12 @@ bool AssistantAccounts::ownsHome(const QString& home) const {
     return parent.path() == root && assistant_provider_from_key(parent.fileName()).has_value();
 }
 
+bool AssistantAccounts::ownsHomeOf(const AssistantAccountRecord& record) const {
+    if (!ownsHome(record.home)) return false;
+    const QFileInfo actual(QFileInfo(QDir::cleanPath(record.home)).canonicalFilePath());
+    return actual.fileName() == record.id && QFileInfo(actual.path()).fileName() == assistant_provider_key(record.provider);
+}
+
 bool AssistantAccounts::defaultRemoved() const {
     if (settings_path_.isEmpty()) return false;
     return QSettings(settings_path_, QSettings::IniFormat).value(QLatin1StringView(default_removed_key)).toBool();

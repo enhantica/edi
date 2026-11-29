@@ -19,7 +19,7 @@ AppDialog {
     readonly property var providerAccounts: assistant.accounts.filter(entry => entry.provider === assistant.activeProvider.provider)
     // An added account is active but not recorded until its sign-in succeeds.
     readonly property bool addingAccount: !providerAccounts.some(entry => entry.active)
-    readonly property bool choiceShown: !assistant.connected && (installedProviders.length > 1 || providerAccounts.length > 0)
+    readonly property bool choiceShown: !assistant.connected && !accountFixed && (installedProviders.length > 1 || providerAccounts.length > 0)
     readonly property bool hostShown: !assistant.connected && assistant.activeProvider.provider === "copilot" && addingAccount
     // The host the added Copilot account was started with: empty for github.com, else <name>.ghe.com.
     property string appliedHost: ""
@@ -33,7 +33,13 @@ AppDialog {
     }
     // Opened from the Account dialog's Add account: a provider chosen here gets a new account, not a saved one.
     property bool addMode: false
-    onClosed: addMode = false
+    // Opened for a row of the Account dialog: the consent is for that account, so neither provider nor account
+    // changes here.
+    property bool accountFixed: false
+    onClosed: {
+        addMode = false;
+        accountFixed = false;
+    }
     function chooseProvider(index) {
         const provider = installedProviders[index]?.provider;
         if (!provider || provider === assistant.activeProvider.provider)
@@ -63,7 +69,7 @@ AppDialog {
     // Opening the dialog makes the active provider one that is installed and has an account to sign in with: with a
     // single installed provider that is the one, and a provider other than ChatGPT gets its account added here.
     function prepareProvider() {
-        if (assistant.connected || assistant.state === "connecting")
+        if (assistant.connected || assistant.state === "connecting" || accountFixed)
             return;
         if (installedProviders.length === 1 && assistant.activeProvider.provider !== installedProviders[0].provider)
             chooseProvider(0);

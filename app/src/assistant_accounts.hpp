@@ -58,6 +58,8 @@ public:
 
     /// True when `home` is an account home this store created, inside the accounts root.
     bool ownsHome(const QString& home) const;
+    /// True when `record.home` is the folder edi made for exactly this record: `<root>/<provider>/<id>`.
+    bool ownsHomeOf(const AssistantAccountRecord& record) const;
     /// Delete an account home edi created. Refuses anything outside the accounts root.
     bool removeHome(const QString& home) const;
 

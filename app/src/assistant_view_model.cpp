@@ -1894,6 +1894,13 @@ struct AssistantViewModel::State {
         // Copilot's account is removed from edi; so is an added ChatGPT account, whose runtime signs out only while
         // connected, with the home it kept its sign-in in.
         const bool addedChatGpt = account.provider == AssistantProviderId::ChatGpt && !record->home.isEmpty();
+        // Only the folder edi made for exactly this account is signed out in or deleted.
+        bool owned = false;
+        try { owned = record->home.isEmpty() ? account.provider == AssistantProviderId::ChatGpt : account_store().ownsHomeOf(*record); } catch (...) {}
+        if (!owned) {
+            error = QObject::tr("The %1 account folder is not one edi made for it.").arg(assistant_provider_name(account.provider));
+            notify(); return;
+        }
         if (account.provider == AssistantProviderId::Copilot || addedChatGpt) {
             auto store = account_store();
             if (!record->home.isEmpty() && !store.removeHome(record->home)) {
@@ -2417,6 +2424,19 @@ struct AssistantViewModel::State {
         return active_provider_account.id.isEmpty() ? QString()
             : assistant_provider_key(active_provider_account.provider) + QLatin1Char('/') + active_provider_account.id;
     }
+    // A removed account's remembered approval goes with it, so nothing reconnects it at the next start.
+    void forget_account_approval(AssistantProviderId provider, const QString& id) noexcept {
+        try {
+            const auto path = settings_file_path();
+            if (id.isEmpty() || path.isEmpty()) return;
+            QSettings settings(path, QSettings::IniFormat);
+            auto approvals = QJsonDocument::fromJson(settings.value(QStringLiteral("Assistant/accountApprovals")).toByteArray()).object();
+            if (!approvals.contains(assistant_provider_key(provider) + QLatin1Char('/') + id)) return;
+            approvals.remove(assistant_provider_key(provider) + QLatin1Char('/') + id);
+            settings.setValue(QStringLiteral("Assistant/accountApprovals"), QJsonDocument(approvals).toJson(QJsonDocument::Compact));
+            settings.sync();
+        } catch (...) {}
+    }
     void remember_account_approval() noexcept {
         try {
             const auto key = approval_key();
@@ -2781,7 +2801,10 @@ struct AssistantViewModel::State {
             // A conversation saved before accounts were recorded belongs to the default ChatGPT login. Its record may
             // not exist yet (it is written when that login is first read), so the saved e-mail is checked against the
             // live login below instead, as before the update.
-            const bool legacyChatGpt=!record.contains("account") && !record.value("email").toString().isEmpty() &&
+            bool defaultRemoved=false;
+            try {defaultRemoved=account_store().defaultRemoved();} catch(...) {defaultRemoved=true;}
+            // Not after the user removed that login from edi: only choosing it again brings it back.
+            const bool legacyChatGpt=!record.contains("account") && !record.value("email").toString().isEmpty() && !defaultRemoved &&
                 active_provider_account.provider==AssistantProviderId::ChatGpt && active_provider_account.home.isEmpty();
             if(!belongs && !legacyChatGpt) {
                 saved_session_refusal=QObject::tr("Its account is no longer added.");
@@ -21441,7 +21464,9 @@ bool AssistantViewModel::resumeConnection() {
             // Only within what the user already approved in this session (or a switch to the same company's other
             // account): any other fresh connection goes through the connect offer and its consent (ADR-0057), e.g.
             // after a startup reopen was refused.
-            if(!std::exchange(s->switch_keeps_consent,false) && !s->disclosure_approved())return false;
+            // The account's own remembered approval counts too, as at start (ADR-0057), so a row approved before
+            // reconnects without asking again while what it would send is unchanged.
+            if(!std::exchange(s->switch_keeps_consent,false) && !s->disclosure_approved() && !s->remembered_approval_current())return false;
             signIn();
             return receiver && state_.get()==s;
         }
@@ -21634,28 +21659,46 @@ void AssistantViewModel::signOutAccount(const QString& provider, const QString& 
         retireConnection(false);
         if (!receiver) return;
     }
-    // After the active account is gone, another one becomes active and its provider runs.
-    const auto replaceActive = [this, receiver, active] {
-        if (!receiver || !active) return;
+    // After the active account is gone, another one becomes active and its provider runs. A sign-out finishes
+    // later, so it replaces the active account only if that is still the one it signed out: the user may have picked
+    // another meanwhile.
+    const auto replaceActive = [this, receiver, which = *which, id] {
+        if (!receiver) return;
+        const auto& current = state_->active_provider_account;
+        if (current.provider != which || current.id != id) return;
         state_->activate_another_account();
         state_->rebuild_provider_later();
     };
     if (existing) {
-        // The login stays signed in for the Codex tool; edi stops listing it until it is chosen again.
-        try { state_->account_store().setDefaultRemoved(true); }
-        catch (const std::exception& failure) { state_->error = QString::fromUtf8(failure.what()); state_->notify(); return; }
+        // The login stays signed in for the Codex tool. The chosen row's record and its remembered approval go, so
+        // nothing reconnects or reopens it until it is chosen again; edi stops offering the login on its own as well.
+        try {
+            auto store = state_->account_store();
+            if (record) store.remove(*which, record->id);
+            store.setDefaultRemoved(true);
+        } catch (const std::exception& failure) { state_->error = QString::fromUtf8(failure.what()); state_->notify(); return; }
+        if (record) state_->forget_account_approval(*which, record->id);
         state_->error.clear();
         replaceActive();
         emit accountsChanged();
         state_->notify();
         return;
     }
+    // Only the folder edi made for exactly this account: checked before its sign-out runs there, and again before it
+    // is deleted.
+    try {
+        if (!state_->account_store().ownsHomeOf(*record)) {
+            state_->error = tr("The %1 account folder is not one edi made for it.").arg(assistant_provider_name(record->provider));
+            state_->notify();
+            return;
+        }
+    } catch (const std::exception& failure) { state_->error = QString::fromUtf8(failure.what()); state_->notify(); return; }
     // Forget the account and the folder edi made for it, where its runtime kept the sign-in.
     const auto forget = [this, receiver, record = *record, replaceActive](const QString& notice) {
         if (!receiver) return;
         try {
             auto store = state_->account_store();
-            if (!store.removeHome(record.home)) {
+            if (!store.ownsHomeOf(record) || !store.removeHome(record.home)) {
                 state_->error = tr("The %1 account folder could not be removed.").arg(assistant_provider_name(record.provider));
                 state_->notify();
                 return;
@@ -21666,6 +21709,7 @@ void AssistantViewModel::signOutAccount(const QString& provider, const QString& 
             state_->notify();
             return;
         }
+        state_->forget_account_approval(record.provider, record.id);
         state_->error = notice;
         replaceActive();
         emit accountsChanged();
@@ -21934,7 +21978,7 @@ QList<AssistantAccountEntry> AssistantViewModel::accounts() const {
             const bool defaultLogin = id == AssistantProviderId::ChatGpt && record.home.isEmpty();
             result.append({assistant_provider_key(id), assistant_provider_name(id), record.id, email, record.plan,
                            record.host, record.provider == active.provider && record.id == active.id, installed,
-                           account_last_used(id, record.id, defaultLogin), defaultLogin, !(defaultLogin && removed)});
+                           account_last_used(id, record.id, defaultLogin), defaultLogin, true});
         }
         // The existing login without a record yet (its record is written when it is first read) is named by the
         // e-mail its saved conversations carry. The Connect dialog always offers it; the Account dialog lists it only
