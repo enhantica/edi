@@ -1805,6 +1805,13 @@ struct AssistantViewModel::State {
         auto store = account_store();
         if (pending_account) {
             auto record = *pending_account;
+            // Re-adding the existing ChatGPT login: an identity already saved takes it, no duplicate row.
+            if (record.provider == AssistantProviderId::ChatGpt && record.home.isEmpty() && !email.isEmpty())
+                for (const auto& other : store.accounts(record.provider))
+                    if (other.home.isEmpty() && other.email == email) {
+                        record = other;
+                        break;
+                    }
             for (const auto& other : store.accounts(record.provider))
                 if (other.id != record.id && !email.isEmpty() && other.email == email && other.host == record.host) {
                     store.removeHome(record.home);
@@ -21679,6 +21686,10 @@ void AssistantViewModel::signOutAccount(const QString& provider, const QString& 
     try { if (!id.isEmpty()) record = state_->account_store().find(*which, id); } catch (...) {}
     const bool existing = *which == AssistantProviderId::ChatGpt && (id.isEmpty() || (record && record->home.isEmpty()));
     if (!record && !existing) { state_->error = tr("That account is no longer saved on this computer."); state_->notify(); return; }
+    // One sign-out per account at a time: a second request while one runs is refused, so the reservation below is held
+    // by exactly one sign-out until it settles.
+    const auto key = assistant_provider_key(*which) + QLatin1Char('/') + id;
+    if (state_->signing_out.contains(key)) { state_->error = tr("That account is already signing out."); state_->notify(); return; }
     const QPointer<AssistantViewModel> receiver(this);
     if (active) {
         retireConnection(false);
@@ -21722,7 +21733,6 @@ void AssistantViewModel::signOutAccount(const QString& provider, const QString& 
         }
     } catch (const std::exception& failure) { state_->error = QString::fromUtf8(failure.what()); state_->notify(); return; }
     // Forget the account and the folder edi made for it, where its runtime kept the sign-in.
-    const auto key = assistant_provider_key(record->provider) + QLatin1Char('/') + record->id;
     const auto forget = [this, receiver, record = *record, replaceActive, key](const QString& notice) {
         if (!receiver) return;
         state_->signing_out.remove(key);
@@ -22014,8 +22024,12 @@ QList<AssistantAccountEntry> AssistantViewModel::accounts() const {
             if (id == AssistantProviderId::Copilot && record.email.isEmpty()) continue;
             // The default ChatGPT login's record is made before its first read when the user picks it, so until then
             // it shows the e-mail its saved conversations carry.
-            const auto email = record.email.isEmpty() && id == AssistantProviderId::ChatGpt && record.home.isEmpty()
+            auto email = record.email.isEmpty() && id == AssistantProviderId::ChatGpt && record.home.isEmpty()
                 ? legacy_chatgpt_email(record.id) : record.email;
+            // Never a removed identity's e-mail as another row's label.
+            if (record.email.isEmpty()) {
+                try { if (state_->account_store().removedLogins().contains(email, Qt::CaseInsensitive)) email.clear(); } catch (...) {}
+            }
             const bool defaultLogin = id == AssistantProviderId::ChatGpt && record.home.isEmpty();
             result.append({assistant_provider_key(id), assistant_provider_name(id), record.id, email, record.plan,
                            record.host, record.provider == active.provider && record.id == active.id, installed,
@@ -22050,8 +22064,29 @@ void AssistantViewModel::switchAccount(const QString& provider, const QString& i
         try {
             auto store = state_->account_store();
             // Re-adding after a removal reads the login signed in now into a record of its own, never an older
-            // identity's row.
-            if (!store.defaultRemoved()) record = store.defaultChatGpt();
+            // identity's row; like Add account it stays pending, saved only once its sign-in has read a login, so a
+            // cancelled or refused re-add leaves the saved accounts as they were.
+            if (store.defaultRemoved()) {
+                const auto pending = store.createDefaultChatGpt();
+                const QPointer<AssistantViewModel> receiver(this);
+                retireConnection(false);
+                if (!receiver) return;
+                if (state_->pending_account) (void)store.removeHome(state_->pending_account->home);
+                state_->pending_account = pending;
+                state_->active_provider_account = pending.ref();
+                state_->approved_scope.reset();
+                if (state_->agent) {
+                    state_->agent->retire();
+                    state_->agent.release()->deleteLater();  // queued replies fence on a QPointer to it
+                }
+                state_->generic_initialize();
+                emit accountsChanged();
+                emit activeProviderChanged();
+                emit accountChanged();
+                state_->sync();
+                return;
+            }
+            record = store.defaultChatGpt();
             if (!record) {
                 record = store.createDefaultChatGpt();
                 store.save(*record);
