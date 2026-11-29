@@ -51,6 +51,8 @@ WINDOWS_HANDOFF_NAMES = (
     'MaintenanceTool.verified.part',
     'MaintenanceTool.exe.repair',
     'MaintenanceTool.expected.part',
+    'MaintenanceTool.expected.staged.part',
+    'MaintenanceTool.expected.staged',
 )
 # The last committed update's recovery inputs, kept until a later update publishes its own: the
 # record and the checked copy the app puts in place if the final write failed, named by the

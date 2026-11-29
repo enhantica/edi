@@ -29,8 +29,29 @@ var NO_CANDIDATE = "MaintenanceTool.exe/none";
 // first four. The Framework's final write and the tool it moved aside, the recovery copy and the record are the last
 // committed update's recovery inputs, kept until a later update has published its own record (step 5b).
 var RUN_FILES = ["MaintenanceTool.update.exe", "MaintenanceTool.verified.part", "MaintenanceTool.verified*.exe",
-                 "MaintenanceTool.exe.repair", "MaintenanceTool.expected.part", "MaintenanceTool.exe.removed"];
+                 "MaintenanceTool.exe.repair", "MaintenanceTool.expected.part", "MaintenanceTool.expected.staged.part",
+                 "MaintenanceTool.expected.staged"];
 var RECORD = "MaintenanceTool.expected";
+
+// Windows: the record an update stages in step 4 where there is no record file: the signed tool's SHA-256, then the
+// release it belongs to. The app takes it as a record replacing none once the Framework has committed that release
+// (`components.xml` lists it as the tool's component), and step 1 of the next update makes it the record; otherwise
+// it is one run's file.
+var STAGED = "MaintenanceTool.expected.staged";
+
+// Windows, step 1: makes a staged record of the committed release the record, where no record file is and its
+// recovery copy is the signed tool; anything else of it is left to the retire command. The same rule as the app's.
+var PROMOTE_STAGED = "$r = 'MaintenanceTool.expected'; $s = 'MaintenanceTool.expected.staged'; if ((Test-Path "
+    + "-LiteralPath $r) -or -not (Test-Path -LiteralPath $s)) { exit 0 }; try { $b = [IO.File]::ReadAllBytes($s); if "
+    + "($b.Length -gt 256) { exit 0 }; $t = [Text.Encoding]::GetEncoding(28591).GetString($b); if ($t -cnotmatch "
+    + "'\\A([0-9a-f]{64})\\r?\\n([0-9A-Za-z][0-9A-Za-z.+~_-]{0,63})(\\r?\\n)?\\z') { exit 0 }; $d = $Matches[1]; "
+    + "$v = $Matches[2]; $x = New-Object Xml.XmlDocument; $x.Load([IO.Path]::GetFullPath('components.xml')); $c = "
+    + "@($x.SelectNodes('//Package[Name=\"org.easydiffraction.app.maintenancetool\"]')); if ($c.Count -ne 1 -or "
+    + "@($c[0].SelectNodes('Version')).Count -ne 1 -or $c[0].SelectSingleNode('Version').InnerText -cne $v) { exit 0 }; "
+    + "$k = 'MaintenanceTool.recovery-' + $d + '.exe'; if (-not (Test-Path -LiteralPath $k) -or (Get-FileHash "
+    + "-LiteralPath $k -Algorithm SHA256).Hash.ToLower() -ne $d) { exit 0 }; [IO.File]::WriteAllBytes("
+    + "[IO.Path]::GetFullPath('MaintenanceTool.expected.part'), [Text.Encoding]::ASCII.GetBytes($d + \"`r`nnone`r`n\")); "
+    + "[IO.File]::Move('MaintenanceTool.expected.part', $r); Remove-Item -LiteralPath $s -Force; exit 0 } catch { exit 1 }";
 
 // Windows: the recovery copy of the signed tool `digest`, named by it so a new one never replaces the one the
 // published record names.
@@ -67,16 +88,16 @@ var LOCK_NAME = LOCK_KEY + LOCK_ACQUIRE;
 
 // Windows: the holder: with the mutex it opens a second one named with `token`, which tells the run it owns the
 // installation, keeps both until its writer's process has ended, the Framework's final write and rename included, and
-// then lets go. A removal's holder first waits, up to two minutes, for a deferred deletion that may still run (one
-// the finish callback could not wait for: started after this holder, its command line unseen when elevated), then
-// deletes the tool the callback renamed and the folder if it is empty; if it cannot list the processes it ends without
-// letting go. A wait on the writer that fails ends it without letting go too. Without the mutex, a mutex named with
-// the token says busy for thirty seconds.
+// then lets go. A removal's holder first waits, for as long as it takes, while any deferred deletion may still run
+// (a `cscript` started since the holder, running `uninstall.vbs` or one whose command line it cannot read), then
+// deletes the tool and the folder if it is empty; if it cannot list the processes it ends without letting go. A wait
+// on the writer that fails ends it without letting go too. Without the mutex, a mutex named with the token says busy
+// for thirty seconds.
 function holderScript(token, removal) {
-    var tidy = "$t0 = (Get-Date).AddSeconds(120); try { do { $v = @(Get-CimInstance Win32_Process -ErrorAction Stop | "
-        + "Where-Object { $_.Name -eq 'cscript.exe' -and $_.CreationDate -gt $s0 }); if ($v.Count -gt 0) { "
-        + "Start-Sleep -Milliseconds 500 } } while ($v.Count -gt 0 -and (Get-Date) -lt $t0) } catch { exit 1 }; "
-        + "Remove-Item -LiteralPath 'MaintenanceTool.exe.removed' -Force -ErrorAction SilentlyContinue; "
+    var tidy = "try { do { $v = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.Name -eq "
+        + "'cscript.exe' -and $_.CreationDate -gt $s0 -and ($null -eq $_.CommandLine -or $_.CommandLine -like "
+        + "'*uninstall.vbs*') }); if ($v.Count -gt 0) { Start-Sleep -Milliseconds 500 } } while ($v.Count -gt 0) } "
+        + "catch { exit 1 }; Remove-Item -LiteralPath 'MaintenanceTool.exe' -Force -ErrorAction SilentlyContinue; "
         + "[IO.Directory]::SetCurrentDirectory([IO.Path]::GetTempPath()); Set-Location ([IO.Path]::GetTempPath()); "
         + "try { [IO.Directory]::Delete($d) } catch { }; ";
     return "$give = $true; $s0 = Get-Date; " + LOCK_NAME + "if (-not $c) { $b = New-Object Threading.Mutex($false, "
@@ -229,6 +250,9 @@ Component.prototype.beginInstallation = function () {
             ownsHandoff = false;
             throw new Error("EasyDiffraction is already installed in this folder.");
         }
+        if (installer.isUpdater() && !installer.performOperation("Execute", [systemPowerShell(), "-NoProfile",
+                "-NonInteractive", "-Command", PROMOTE_STAGED, "workingdirectory=" + target]))
+            console.log("The staged record could not become the record; the retire command removes it");
         if (!inInstallation(retireWords(true)))
             throw new Error("The update could not remove what an earlier update left of the Maintenance Tool.");
     }
@@ -268,13 +292,24 @@ Component.prototype.createOperations = function () {
     if (systemInfo.kernelType === "winnt") {
         // Step 4, without an undo: a later update or a removal replays nothing that deletes the record, and the run
         // retires its own files itself (step 6). A first installation writes its record here, before the commit, so
-        // a committed installation always has one. An update publishes its record only once committed (5b), even
-        // where it found none: until then the app keeps to what the last committed run recorded, or opens nothing.
+        // a committed installation always has one. An update publishes its record only once committed (5b). Where
+        // there is no record file, it also stages one, after a checked recovery copy: should it stop between its
+        // commit and 5b, the app and the next update take that once the release is committed, and until then nothing.
         var words = checkWords(registeredName);
         var record = ["(echo", STAGED_TOOL_SHA256 + "&", "echo", "none)", ">" + RECORD + ".part", "&&", "move", "/y",
                       RECORD + ".part", RECORD, ">nul"];
         if (installer.isInstaller())
             words = ["("].concat(words, [")", "&&"], record);
+        if (installer.isUpdater()) {
+            var release = String(component.value("Version"));
+            if (!/^[0-9A-Za-z][0-9A-Za-z.+~_-]{0,63}$/.test(release))
+                throw new Error("The update's release cannot be recorded.");
+            var copy = recoveryCopy(STAGED_TOOL_SHA256);
+            words = ["("].concat(words, [")", "&&", "(if", "not", "exist", RECORD, "(copy", "/y", "/b",
+                                         "MaintenanceTool.update.exe", copy, ">nul", "&&"], signedDigest(copy),
+                                 ["&&", "(echo", STAGED_TOOL_SHA256 + "&", "echo", release + ")", ">" + STAGED + ".part",
+                                  "&&", "move", "/y", STAGED + ".part", STAGED, ">nul))"]);
+        }
         component.addOperation("Execute", ["cmd.exe", "/c"].concat(words, ["workingdirectory=@TargetDir@"]));
     }
     if (installer.isUpdater() && stagedTool() !== "")
@@ -378,7 +413,8 @@ function handOff() {
         recordNotWritten();
         return;
     }
-    inInstallation(["del", "/f", "/q", "MaintenanceTool.exe.new", "MaintenanceTool.exe.tmp.*", "2>nul", "&", "(for",
+    inInstallation(["del", "/f", "/q", STAGED, "MaintenanceTool.exe.new", "MaintenanceTool.exe.tmp.*", "2>nul", "&",
+                    "(for",
                     "%f", "in", "(MaintenanceTool.recovery-*.exe)", "do", "@if", "/i", "not", "%f==" + recovery, "del",
                     "/f", "/q", "%f)", "&", "exit", "0"]);
 }
@@ -424,6 +460,10 @@ Component.prototype.removeLeftovers = function () {
             return;
         withUpdateRights(function () {
             if (installer.status !== QInstaller.Success) {  // step 6; a first installation's record goes too
+                // A staged record now is this run's (step 1 left none), so its recovery copy is too.
+                if (installer.isUpdater())
+                    inInstallation(["(if", "exist", STAGED, "del", "/f", "/q", recoveryCopy(STAGED_TOOL_SHA256),
+                                    "2>nul)", "&", "exit", "0"]);
                 inInstallation(retireWords(false));
                 if (installer.isInstaller())
                     inInstallation(["del", "/f", "/q", RECORD, "2>nul", "&", "exit", "0"]);
