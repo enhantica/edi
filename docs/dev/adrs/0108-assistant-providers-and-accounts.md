@@ -193,7 +193,11 @@ starts the server as its own child, so the server is a small bridge to the app:
   same text serves every provider. The runtimes' own question tools stay off (sections 4, 5). Codex holds its model to
   the schema; Claude's MCP client does not, so an option may arrive as its label alone or without a description, and
   the card takes it the same.
-- **Names.** The server is called `edi`; the models see `mcp__edi__<tool>` (Claude) and `edi-<tool>` (Copilot).
+- **Names.** The server is called `edi`; the models see `mcp__edi__<tool>` (Claude) and `edi-<tool>` (Copilot), and
+  ChatGPT gets the tools natively under their own names. edi keeps one tool list; every allow-list and filter it hands
+  a runtime is made from it by one name function per provider (`assistant_provider_tool_name`), and a shared test
+  checks each function against the names that provider's real program reported for edi's server (Codex app-server,
+  Claude Code 2.1.326, Copilot CLI 1.0.116).
   A model sometimes calls one of edi's tools by its bare name (`run_fit`). Neither runtime has a tool by that name,
   so it refuses the call itself and nothing runs (Claude 2.1.326 answers `No such tool available`); edi logs it and
   the turn goes on. Only a tool that is neither edi's nor the skill loader stops a turn.
@@ -325,6 +329,7 @@ One process per active account, one ACP session per thread:
 copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-server computer-use
   --available-tools "skill,edi-<tool>,…" --allow-tool skill --allow-tool edi
   --additional-mcp-config @<workspace>/.edi/copilot-mcp.json
+  --log-level debug --log-dir <workspace>/.edi/copilot-logs
 ```
 
 - **Tools.** `--available-tools` is a closed list: `skill`, the loader the bundled skills need, and `edi-<name>` for
@@ -370,11 +375,20 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
   optional and the pinned CLI sends a running call with only its id, so a call is judged by the tool an update
   names; one that names none is logged and runs, as the closed list admits no other tool. The CLI's own notices
   ("Info: Disabled tools: ...") arrive as agent messages and go to the log, not the conversation.
+- **MCP servers and policy.** ACP does not say whether edi's tools reached the model. The CLI's own log does: its MCP
+  lifecycle and the account's Copilot policy, which can block third-party MCP servers ("Third-party MCP servers are
+  disabled by your organization's Copilot policy"; when the policy cannot be fetched, every server but the built-in
+  ones is blocked). The CLI writes that log to a folder in edi's workspace, cleared at each start; edi copies its MCP
+  and policy lines to edi's log, with anything shaped like a GitHub token masked, once the start's readbacks pass and
+  before each message. When the policy blocks edi's server, the start fails with "Your GitHub Copilot policy does not
+  allow edi's tools. An organization admin can enable MCP servers for Copilot." and Send is refused, rather than a
+  conversation the model holds without edi's tools. The rest of the CLI's log stays in the workspace.
 - **Usage.** ACP carries no quota, but the same CLI's server mode answers `account.getQuota`: after the start and
   after each turn (at most once a minute) edi runs `copilot --headless --stdio` once in the account's home and
   environment and reads `quotaSnapshots.premium_interactions` (`remainingPercentage`, `resetDate`); the reply holds
   quota figures only, never a token. The plan shows as "<N>% used", a 30-day window named Plan; an unlimited plan, or
-  a quota that cannot be read, shows no Usage pill.
+  a quota that cannot be read, shows no Usage pill. That process is deleted only once it has exited, and stops with
+  the session.
 - **Models.** ACP reports the effort choices of the current model only, so each model keeps the ones last reported
   for it and offers none until it has been current; the effort part shows only when the selected model has a choice.
   A model listed in more than one group is shown once.
