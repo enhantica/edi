@@ -119,8 +119,9 @@ void FitResultListModel::setRecord(const edi::Project& project) {
     // The extracted intensities, apart from the parameters: Pawley's fitted, Le Bail's shared out from the data (edi
     // ADR-0109 §5). Named by the registry's row for the category and the dictionary's method names.
     const edi::IntensityCounts intensities = edi::extracted_intensity_counts(project);
-    const LabelForms* forms = find_label_forms(QStringLiteral("extracted_intensity"));
-    const QString label = forms != nullptr ? forms->long_text : tr("Extracted intensities");
+    const QString label_key = QStringLiteral("extracted_intensity");
+    const LabelForms* forms = find_label_forms(label_key);
+    const QString label = forms != nullptr ? forms->long_text : label_key;
     const QString icon = forms != nullptr ? forms->icon : QString();
     const auto method = [](const char* token) {
         return QString::fromStdString(edi::option_label("structure.calc_method", token));
