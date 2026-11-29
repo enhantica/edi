@@ -48,8 +48,11 @@ assistant runtime, and shows its choices as rows on the folder page instead of a
    which decides whether a release carries a new copy of it, is its metadata, the model's pinned SHA-256, the
    whisper.cpp version and a build number, and no whole file (its `COMPONENT_INPUTS` entry in
    `tools/installer/package.py`): the pin file also holds the test model and the engine's CMake file its build options.
-   So the 190 MB archive is uploaded and downloaded only when one of them changes, through the release assets the other
-   components use. Maintenance Tool's Change components page adds or removes it. The engine
+   For now only the offline installer carries the component: the online repository leaves it out, and the online
+   installer's payload leaves out the model, because the download site cannot hold a 190 MB archive. The component goes
+   online once the model has a download route of its own; its input identity then means the archive is uploaded and
+   downloaded only when one of them changes. Until then Maintenance Tool's Change components page can remove it but not
+   add it. The engine
    itself is part of the app on every desktop system, a few megabytes; without the component the app has no model, and
    the microphone button then opens the note the assistant's button opens without its component (§8). At start the app checks that the manifest exists and that the model file
    has the stated size; packaging checks the staged model against the pin in `tools/deps/voice/models.json` and writes
@@ -162,8 +165,9 @@ ships its audio input only, not its FFmpeg media plugin. The Silero voice activi
 
 ## Consequences
 
-- Users who want voice input download 190 MB more; everyone else gets the same online installer, apart from the engine's
-  few megabytes in the app. The offline installer carries every component and grows by the model's 190 MB.
+- Users who want voice input download 190 MB more, for now with the offline installer, which carries every component
+  and grows by the model's 190 MB; everyone else gets the same online installer, apart from the engine's few megabytes
+  in the app.
 - The desktop build needs Qt Multimedia and downloads the whisper.cpp archive once per build directory.
 - The installer and Maintenance Tool have one more row, on the assistant's page, and installer qualification runs with
   and without voice input. Qt Multimedia's media plugins are never deployed: Linux and Windows skip the plugin type, and

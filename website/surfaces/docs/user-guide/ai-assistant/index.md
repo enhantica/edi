@@ -59,9 +59,9 @@ Inspect the resulting pattern and fitted parameters before relying on the result
 
 ### Voice input
 
-Speak to the assistant instead of typing. Voice input is an optional part of the desktop app, about 190 MB: tick
-**Voice input** in the [desktop installer](../../application/desktop.md#download), or add it later in the Maintenance
-Tool (**Preferences → Updates → Open Maintenance Tool**, **Add or remove components**), then restart the application.
+Speak to the assistant instead of typing. Voice input is an optional part of the desktop app, about 190 MB. For now
+only the offline installer, attached to each release, carries it: tick **Voice input** there. The online installer and
+the Maintenance Tool will offer it in a later release.
 
 Select the microphone button beside **Send** and speak. Select it again, or pause for two seconds, and the text appears
 in the message box at the cursor. It is never sent by itself, so you can correct it first. The × button beside the
