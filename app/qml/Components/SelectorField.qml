@@ -47,9 +47,10 @@ EaElements.ParamComboBox {
     model: options
     textRole: "label"
     // A short form per token, shown when the whole name does not fit the box; the list shows the whole names (the owner,
-    // 2026-11-23). By default the label registry's for the option (`uid=token`: beam mode's CWL, TOF).
+    // 2026-11-23). By default the options model's (the label registry's `uid=token`: beam mode's CWL, TOF), so the box
+    // and its list name a token from one source.
     property var shortForms: ({})
-    readonly property string registryShortForm: uid !== "" && token !== "" ? (Session.labelForms(`${uid}=${token}`).shortText ?? "") : ""
+    readonly property string registryShortForm: options && options.revision >= 0 && token !== "" ? options.shortForm(token) : ""
     readonly property bool showsResolved: resolved !== "" && token === "auto"
     readonly property real textRoom: width - leftPadding - rightPadding - contentItemLabel.leftPadding - contentItemLabel.rightPadding
     TextMetrics {
