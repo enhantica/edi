@@ -300,6 +300,7 @@ def check(tools: Path, output: Path) -> None:
             marker.relative_to(stage),
             assistant_marker.relative_to(stage),
         )
+    remove_offline_voice(offline, output, marker.relative_to(stage))
     (output / 'passed.json').write_text(
         json.dumps({'passed': True, 'transport': 'file', 'application_test': False}) + '\n'
     )
@@ -400,6 +401,67 @@ def exercise(
                     kind,
                     options,
                 )
+        finally:
+            run([maintenance, '--default-answer', '--confirm-command', 'purge'], **options)
+        purged(target, installed)
+
+
+def remove_offline_voice(bootstrap: Path, output: Path, marker: Path) -> None:
+    """Install voice input from the offline installer, then remove only it (ADR-0107).
+
+    The online repository has no voice component, so Change components can remove voice input
+    from an offline installation but not add it.
+    """
+    kind = 'offline voice'
+    env = clean_environment(output / 'isolated home' / kind)
+    metadata = json.loads((bootstrap.parent / 'installer.json').read_text())
+    executable = installer_command(
+        installer_from_download(
+            bootstrap.parent / metadata['download'], output / kind / 'unpacked'
+        )
+    )
+    target = output / (kind + ' installed app')
+    maintenance = target / (
+        'MaintenanceTool.app/Contents/MacOS/MaintenanceTool'
+        if SYSTEM == 'macos'
+        else 'MaintenanceTool' + SUFFIX
+    )
+    installed, voice = target / marker, target / VOICE_MARKER
+    maintenance_args = [maintenance, '--accept-licenses', '--default-answer', '--confirm-command']
+    with (output / (kind + '.log')).open('w') as log:
+        options = {'env': env, 'stdout': log, 'stderr': -2, 'timeout': 60}
+        run(
+            [
+                executable,
+                '--root',
+                target,
+                '--accept-licenses',
+                '--default-answer',
+                '--confirm-command',
+                'install',
+                VOICE_COMPONENT,
+            ],
+            **options,
+        )
+        try:
+            if voice.read_text(encoding='utf-8') != 'optional voice marker\n':
+                raise RuntimeError('The offline installer did not install voice input')
+            run([*maintenance_args, 'remove', VOICE_COMPONENT], **options)
+            left = [
+                path
+                for path in (
+                    voice,
+                    target / VOICE_MODEL / 'detector.txt',
+                    target / VOICE_MODEL / 'voice-model.json',
+                    target / 'voice-payload-manifest.json',
+                )
+                if path.exists()
+            ]
+            if left:
+                raise RuntimeError(f'Removing voice input left {left}')
+            if installed.read_text(encoding='utf-8') != 'first marker\n':
+                raise RuntimeError('Removing voice input changed the required application')
+            verify_installed_maintenance_tool(target, metadata)
         finally:
             run([maintenance, '--default-answer', '--confirm-command', 'purge'], **options)
         purged(target, installed)
