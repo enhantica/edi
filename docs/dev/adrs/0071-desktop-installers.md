@@ -540,6 +540,6 @@ empty); the Pages site keeps the update feeds and the package index and drops `r
 metadata would win: the installer keeps the higher component version, and it ranks 2026.11.31 above 26.17. Installers
 already in use still list the Pages site and skip it once its `Updates.xml` is gone.
 
-Rollback: releases still attach the complete `repository-stable-<platform>.tar.gz` for now, and edi-download serves
-them instead of the index when its publish workflow is run with `format` set to `full`. That works only for a release
-whose archives are all under 100 MiB, since GitHub refuses a larger file pushed to edi-sites.
+Rollback: releases no longer attach the complete `repository-stable-<platform>.tar.gz`, which would upload every
+reused archive again ([ADR-0111](0111-updates-carry-only-changed-components.md)). The complete repositories are in
+the publish run's `offsite` artifact (kept 90 days), the tree to serve when the redirects cannot be used.

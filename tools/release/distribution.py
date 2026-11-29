@@ -6,11 +6,13 @@ One distribution scheme for every download (edi ADR-0071 as amended): the wheels
 the command-line zips, the installers, the installer components and the update feeds share one
 layout, written as three copies:
 
-- ``release/``: every file attached to the GitHub release, the component repositories as one
-  archive per channel and platform, each stable component archive on its own, a small index of
-  each stable repository, and ``SHA256SUMS`` over all of them;
+- ``release/``: every file attached to the GitHub release, each stable component archive this
+  release changed on its own, a small index of each stable repository, any other channel's
+  repositories as one archive per platform, and ``SHA256SUMS`` over all of them;
 - ``pages/``: the layout as GitHub Pages serves it at the current release;
-- ``offsite/``: the same tree, kept as the publish run's ``offsite`` artifact.
+- ``offsite/``: the same tree, kept as the publish run's ``offsite`` artifact. It is the only
+  complete copy of the stable repositories: the release does not attach the archives of
+  components an earlier release last changed again, not even inside a bundle (edi ADR-0111).
 
 The layout of ``pages/`` and ``offsite/``: ``pypi/simple/easydiffraction/`` the package index with
 the current wheels beside it and older versions linked to their GitHub releases (the docs build
@@ -139,12 +141,15 @@ def build(publication: Path, output: Path, published: list[list[dict]] | None = 
     )
     (tree / 'SHA256SUMS').write_text(manifest(tree), encoding='utf-8')
     shutil.copytree(tree, output / 'offsite')
-    # The release: every file of this version, and each component repository as one archive.
+    # The release: every file of this version, and each other channel's repository as one archive.
+    # A complete stable repository would hold every reused archive again; offsite/ keeps it.
     attached = output / 'release'
     attached.mkdir()
     for asset in sorted(files.iterdir()):
         shutil.copy2(asset, attached / asset.name)
     for channel in sorted((incoming / 'repository').iterdir()):
+        if channel.name == 'stable':
+            continue
         for platform in sorted(channel.iterdir()):
             where = paths['repository_paths'][channel.name].format(platform=platform.name)
             name = f'repository-{channel.name}-{platform.name}.tar.gz'
@@ -268,27 +273,41 @@ def reproducible_archive(folder: Path, root: str, archive: Path) -> None:
 
 
 def attachment_problems(pages: Path, attached: Path, version: str) -> list[str]:
-    """A release file not attached as published, or component archives that differ."""
+    """A release file not attached as published, or a repository archive that differs.
+
+    The stable repositories are attached as their index and this release's own archives only
+    (component_problems); a complete one would upload every reused archive again (edi ADR-0111).
+    """
     problems = [
         f'release: {path.name} is not attached as published'
         for path in sorted((pages / 'releases' / version).iterdir())
         if not (attached / path.name).is_file() or sha256(attached / path.name) != sha256(path)
     ]
-    with tempfile.TemporaryDirectory() as scratch:
-        for archive in sorted(attached.glob('repository-*.tar.gz')):
+    paths = json.loads((ROOT / 'data/distribution.json').read_text(encoding='utf-8'))
+    for archive in sorted(attached.glob('repository-*.tar.gz')):
+        channel, _, platform = (
+            archive.name.removeprefix('repository-').removesuffix('.tar.gz').partition('-')
+        )
+        if channel == 'stable' or channel not in paths['repository_paths']:
+            problems.append(f'release: {archive.name} must not be attached')
+            continue
+        where = paths['repository_paths'][channel].format(platform=platform).rstrip('/')
+        with tempfile.TemporaryDirectory() as scratch:
             with tarfile.open(archive) as opened:
                 opened.extractall(scratch, filter='data')
-        if manifest(Path(scratch) / 'repository') != manifest(pages / 'repository'):
-            problems.append('release: the component archives differ from the repositories')
+            if not (pages / where).is_dir() or manifest(Path(scratch) / where) != manifest(
+                pages / where
+            ):
+                problems.append(f'release: {archive.name} differs from its repository')
     return problems
 
 
 def component_problems(pages: Path, attached: Path, version: str) -> list[str]:
     """Every stable platform's index and archive assets, checked against its repository."""
-    full = sorted(p.name.removeprefix('repository-') for p in attached.glob('repository-stable-*'))
+    stable = sorted(p.parent.name for p in (pages / 'repository').glob('*/Updates.xml'))
     indexes = sorted(attached.glob('repoindex-stable-*.tar.gz'))
     problems = []
-    if full != [p.name.removeprefix('repoindex-') for p in indexes]:
+    if [f'repoindex-stable-{platform}.tar.gz' for platform in stable] != [p.name for p in indexes]:
         problems.append('release: not every stable platform has its repository index')
     paths = json.loads((ROOT / 'data/distribution.json').read_text(encoding='utf-8'))
     named: set[str] = set()

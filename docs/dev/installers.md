@@ -84,8 +84,9 @@ offer only what changed ([ADR-0111](adrs/0111-updates-carry-only-changed-compone
 Per platform, `repoindex-stable-<platform>.tar.gz` holds what
 download.easydiffraction.org serves itself: `Updates.xml`, the `.sha1` and
 `meta.7z` files, and `redirect.htaccess`, the rules that redirect each archive
-to its asset ([ADR-0071](adrs/0071-desktop-installers.md)). `repository-stable-<platform>.tar.gz`
-still holds the complete repository. The Pages site keeps only the current
+to its asset ([ADR-0071](adrs/0071-desktop-installers.md)). The complete
+repositories are kept only in the publish run's `offsite` artifact, not on the
+release. The Pages site keeps only the current
 release's wheels next to the package index; older versions in the index link
 their GitHub release assets.
 

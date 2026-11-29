@@ -44,9 +44,12 @@ upload only those.
    makes every component changed. A record that is malformed, or that disagrees with its repository index for any
    component it names (changed ones too), stops the promotion, and so does an archive whose bytes differ from its
    `.sha1` or a folder in the repository that `Updates.xml` does not list, such as a held assistant's.
-4. **The release attaches only the changed archives.** An archive of an earlier version is not attached again: the
-   download site's redirect already sends it to the asset of the release its file name names (ADR-0071). The
-   complete repository archive still holds every archive, so a rollback to it needs no redirect.
+4. **The release attaches only the changed archives.** An archive of an earlier version is not attached again, on
+   its own or inside a bundle: the download site's redirect already sends it to the asset of the release its file
+   name names (ADR-0071). The release attaches each stable repository as its index only
+   (`repoindex-stable-<platform>.tar.gz`), never as a complete `repository-stable-<platform>.tar.gz`. The complete
+   repositories, every reused archive included, stay in the publish run's `offsite` artifact, the copy for a
+   rollback that needs no redirect.
 5. **The Maintenance Tool then offers only the changed components**: an unchanged one has the same version and the
    same content checksum as the installed copy, so the framework does not update it. A first installation fetches
    it from the earlier release.
