@@ -69,7 +69,8 @@ Rectangle {
         id: choicePopup
         objectName: "assistant.modelEffort.popup"
         title: qsTr("Model and reasoning effort")
-        standardButtons: Dialog.NoButton
+        // A choice applies at once and the dialog stays open for the next one (owner, 2026-11-29).
+        standardButtons: Dialog.Close
         property var intent: null
         readonly property real viewportHeight: Math.max(0, parent.height - AppSizes.unit * 2)
         readonly property real radioColumnWidth: AppSizes.iconColumnWidth
@@ -209,8 +210,7 @@ Rectangle {
                     }
                 }
                 Column {
-                    // Only for a model that accepts a reasoning effort.
-                    visible: composer.hasEfforts
+                    // Always shown: the selected model's efforts, or only Auto for a model that takes none.
                     width: choicePopup.tableWidth
                     spacing: AppSizes.unit * 0.5
                     EaElements.Label {

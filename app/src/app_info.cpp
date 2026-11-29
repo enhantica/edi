@@ -5957,7 +5957,6 @@ void ApplicationInfo::assistantChooseEffort(const QJSValue& token) const {
     assistantMemberWrite(f, choiceOwner(f, original), "selectedEffort", token);
     if (!choiceStillCurrent(f, original)) return;
     panelUsageGlobalCall(f, "reconcile", {panelUsageContextRead(f, "effortSelection"), original});
-    if (choiceStillCurrent(f, original)) panelUsageGlobalCall(f, "close", {});
 }
 void ApplicationInfo::assistantChoicesOpened() const {
     const auto f = panelUsageEngine(this);
