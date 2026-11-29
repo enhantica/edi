@@ -29,7 +29,7 @@ var NO_CANDIDATE = "MaintenanceTool.exe/none";
 // first four. The Framework's final write and the tool it moved aside, the recovery copy and the record are the last
 // committed update's recovery inputs, kept until a later update has published its own record (step 5b).
 var RUN_FILES = ["MaintenanceTool.update.exe", "MaintenanceTool.verified.part", "MaintenanceTool.verified*.exe",
-                 "MaintenanceTool.exe.repair", "MaintenanceTool.expected.part"];
+                 "MaintenanceTool.exe.repair", "MaintenanceTool.expected.part", "MaintenanceTool.exe.removed"];
 var RECORD = "MaintenanceTool.expected";
 
 // Windows: the recovery copy of the signed tool `digest`, named by it so a new one never replaces the one the
@@ -37,10 +37,6 @@ var RECORD = "MaintenanceTool.expected";
 function recoveryCopy(digest) {
     return "MaintenanceTool.recovery-" + digest + ".exe";
 }
-
-// Windows: whether this update found no record, so it publishes one before its commit (step 4) and takes it back if
-// it fails (step 6).
-var unrecorded = false;
 
 // Windows: whether this run took the installation; nothing of the handoff is touched without it. Its steps need no
 // more: a killed holder leaves the mutex abandoned, which no other writer takes while this run's process runs.
@@ -71,20 +67,23 @@ var LOCK_NAME = LOCK_KEY + LOCK_ACQUIRE;
 
 // Windows: the holder: with the mutex it opens a second one named with `token`, which tells the run it owns the
 // installation, keeps both until its writer's process has ended, the Framework's final write and rename included, and
-// then lets go. A removal's holder then also waits for the Framework's deferred deletion that removal started (its
-// child `cscript` running `uninstall.vbs`), which the control script gave a handle while the removal still ran; if it
-// cannot find or wait for it, it ends without letting go, and that handle keeps the mutex until the deletion ends.
-// Without the mutex, a mutex named with the token says busy for thirty seconds.
+// then lets go. A removal's holder first waits, up to two minutes, for a deferred deletion that may still run (one
+// the finish callback could not wait for: started after this holder, its command line unseen when elevated), then
+// deletes the tool the callback renamed and the folder if it is empty; if it cannot list the processes it ends without
+// letting go. A wait on the writer that fails ends it without letting go too. Without the mutex, a mutex named with
+// the token says busy for thirty seconds.
 function holderScript(token, removal) {
-    var deletion = "if ($w) { try { $v = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { "
-        + "$_.ParentProcessId -eq $p -and $_.Name -eq 'cscript.exe' -and $_.CommandLine -like '*uninstall.vbs*' }) } "
-        + "catch { exit 1 }; foreach ($x in $v) { $q = [EdiHandoff]::Watch($x.ProcessId); if ($q -eq [IntPtr]::Zero "
-        + "-or -not [EdiHandoff]::Wait($q)) { exit 1 } } }; ";
-    return "$give = $true; " + LOCK_NAME + "if (-not $c) { $b = New-Object Threading.Mutex($false, "
+    var tidy = "$t0 = (Get-Date).AddSeconds(120); try { do { $v = @(Get-CimInstance Win32_Process -ErrorAction Stop | "
+        + "Where-Object { $_.Name -eq 'cscript.exe' -and $_.CreationDate -gt $s0 }); if ($v.Count -gt 0) { "
+        + "Start-Sleep -Milliseconds 500 } } while ($v.Count -gt 0 -and (Get-Date) -lt $t0) } catch { exit 1 }; "
+        + "Remove-Item -LiteralPath 'MaintenanceTool.exe.removed' -Force -ErrorAction SilentlyContinue; "
+        + "[IO.Directory]::SetCurrentDirectory([IO.Path]::GetTempPath()); Set-Location ([IO.Path]::GetTempPath()); "
+        + "try { [IO.Directory]::Delete($d) } catch { }; ";
+    return "$give = $true; $s0 = Get-Date; " + LOCK_NAME + "if (-not $c) { $b = New-Object Threading.Mutex($false, "
         + "'Global\\EasyDiffraction-Busy-" + token + "'); Start-Sleep -Seconds 30; exit 1 }; $o = New-Object "
         + "Threading.Mutex($false, 'Global\\EasyDiffraction-Owner-" + token + "'); if ($w) { if (-not "
         + "[EdiHandoff]::Wait($g)) { exit 1 } } else { Wait-Process -Id $p -ErrorAction SilentlyContinue }; "
-        + (removal ? deletion : "") + "$m.ReleaseMutex()";
+        + (removal ? tidy : "") + "$m.ReleaseMutex()";
 }
 
 // Windows: waits up to twenty seconds for the holder's answer: 0 owner, 1 busy, 2 no answer.
@@ -232,7 +231,6 @@ Component.prototype.beginInstallation = function () {
         }
         if (!inInstallation(retireWords(true)))
             throw new Error("The update could not remove what an earlier update left of the Maintenance Tool.");
-        unrecorded = installer.isUpdater() && readRecord() === null;
     }
     var swap = swapped();
     if (swap === null || !installer.isUpdater() || installer.value("TargetDir") === "")
@@ -270,18 +268,13 @@ Component.prototype.createOperations = function () {
     if (systemInfo.kernelType === "winnt") {
         // Step 4, without an undo: a later update or a removal replays nothing that deletes the record, and the run
         // retires its own files itself (step 6). A first installation writes its record here, before the commit, so
-        // a committed installation always has one. So does an update that finds no record (an installation from
-        // before records), with the recovery copy that record needs: if it stops after its commit, the app puts the
-        // new tool in place rather than trust the one it found. Other updates publish theirs once committed (5b).
+        // a committed installation always has one. An update publishes its record only once committed (5b), even
+        // where it found none: until then the app keeps to what the last committed run recorded, or opens nothing.
         var words = checkWords(registeredName);
         var record = ["(echo", STAGED_TOOL_SHA256 + "&", "echo", "none)", ">" + RECORD + ".part", "&&", "move", "/y",
                       RECORD + ".part", RECORD, ">nul"];
-        var copy = recoveryCopy(STAGED_TOOL_SHA256);
         if (installer.isInstaller())
             words = ["("].concat(words, [")", "&&"], record);
-        else if (unrecorded)
-            words = ["("].concat(words, [")", "&&", "copy", "/y", "/b", "MaintenanceTool.update.exe", copy, ">nul",
-                                         "&&"], signedDigest(copy), ["&&"], record);
         component.addOperation("Execute", ["cmd.exe", "/c"].concat(words, ["workingdirectory=@TargetDir@"]));
     }
     if (installer.isUpdater() && stagedTool() !== "")
@@ -430,11 +423,10 @@ Component.prototype.removeLeftovers = function () {
         if (!ownsHandoff)
             return;
         withUpdateRights(function () {
-            if (installer.status !== QInstaller.Success) {  // step 6; what it published before its commit goes too
+            if (installer.status !== QInstaller.Success) {  // step 6; a first installation's record goes too
                 inInstallation(retireWords(false));
-                if (installer.isInstaller() || unrecorded)
-                    inInstallation(["del", "/f", "/q", RECORD, recoveryCopy(STAGED_TOOL_SHA256), "2>nul", "&",
-                                    "exit", "0"]);
+                if (installer.isInstaller())
+                    inInstallation(["del", "/f", "/q", RECORD, "2>nul", "&", "exit", "0"]);
             }
             else if (installer.isUpdater())
                 handOff();  // step 5b

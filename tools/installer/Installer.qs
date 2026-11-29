@@ -42,25 +42,36 @@ var LOCK_KEY = "$p = (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID
 var LOCK_ACQUIRE = "$c = $false; $g = [IntPtr]::Zero; if ($p) { try { $m = New-Object Threading.Mutex($false, $n); try { $c = $m.WaitOne(0) } catch [Threading.AbandonedMutexException] { $c = $false } } catch { $c = $false } }; if ($c -and $w -and $give) { $g = [EdiHandoff]::Give($m, $p); if ($g -eq [IntPtr]::Zero) { $m.ReleaseMutex(); $c = $false } }; ";
 var LOCK_NAME = LOCK_KEY + LOCK_ACQUIRE;
 
-// Windows: gives the Framework's deferred deletion (this process's child `cscript` running `uninstall.vbs`) a handle
-// to the installation's mutex, opened by its name; fails if it finds none or cannot give it.
-var HAND_OVER = LOCK_KEY + "try { $m = [Threading.Mutex]::OpenExisting($n) } catch { exit 1 }; try { $v = @("
-    + "Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.ParentProcessId -eq $p -and $_.Name -eq "
-    + "'cscript.exe' -and $_.CommandLine -like '*uninstall.vbs*' }) } catch { exit 1 }; if (-not $w -or $v.Count -eq 0) "
-    + "{ exit 1 }; foreach ($x in $v) { if ([EdiHandoff]::Give($m, $x.ProcessId) -eq [IntPtr]::Zero) { exit 1 } }; "
-    + "exit 0";
+// Windows: waits up to thirty seconds each for the Framework's deferred deletion (`cscript` running `uninstall.vbs`,
+// a child of this process or of its elevated helper) to end. Run with the rights the removal used, so an elevated
+// deletion is seen.
+var WAIT_FOR_DELETION = "$me = (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID)).ParentProcessId; $up = "
+    + "(Get-CimInstance Win32_Process -Filter ('ProcessId=' + $me)).ParentProcessId; $v = @(Get-CimInstance "
+    + "Win32_Process | Where-Object { $_.Name -eq 'cscript.exe' -and ($_.ParentProcessId -eq $me -or "
+    + "$_.ParentProcessId -eq $up) -and $_.CommandLine -like '*uninstall.vbs*' }); foreach ($x in $v) { Wait-Process "
+    + "-Id $x.ProcessId -Timeout 30 -ErrorAction SilentlyContinue }; exit 0";
+
+// Windows: asks Windows to delete the renamed tool and then the folder, if empty, when it next starts; for a folder only
+// administrators can write, where the removal's helper cannot. Run with the removal's rights.
+var DELETE_AT_RESTART = "Add-Type -TypeDefinition 'public static class EdiRestart { "
+    + "[System.Runtime.InteropServices.DllImport(\"kernel32.dll\", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] "
+    + "public static extern bool MoveFileExW(string a, string b, int f); }'; $d = [IO.Path]::GetFullPath('.'); "
+    + "[void][EdiRestart]::MoveFileExW((Join-Path $d 'MaintenanceTool.exe.removed'), $null, 4); "
+    + "[void][EdiRestart]::MoveFileExW($d, $null, 4); exit 0";
 
 // Windows: the holder and the probe, as in maintenancescript.qs, whose comments say more.
 function holderScript(token, removal) {
-    var deletion = "if ($w) { try { $v = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { "
-        + "$_.ParentProcessId -eq $p -and $_.Name -eq 'cscript.exe' -and $_.CommandLine -like '*uninstall.vbs*' }) } "
-        + "catch { exit 1 }; foreach ($x in $v) { $q = [EdiHandoff]::Watch($x.ProcessId); if ($q -eq [IntPtr]::Zero "
-        + "-or -not [EdiHandoff]::Wait($q)) { exit 1 } } }; ";
-    return "$give = $true; " + LOCK_NAME + "if (-not $c) { $b = New-Object Threading.Mutex($false, "
+    var tidy = "$t0 = (Get-Date).AddSeconds(120); try { do { $v = @(Get-CimInstance Win32_Process -ErrorAction Stop | "
+        + "Where-Object { $_.Name -eq 'cscript.exe' -and $_.CreationDate -gt $s0 }); if ($v.Count -gt 0) { "
+        + "Start-Sleep -Milliseconds 500 } } while ($v.Count -gt 0 -and (Get-Date) -lt $t0) } catch { exit 1 }; "
+        + "Remove-Item -LiteralPath 'MaintenanceTool.exe.removed' -Force -ErrorAction SilentlyContinue; "
+        + "[IO.Directory]::SetCurrentDirectory([IO.Path]::GetTempPath()); Set-Location ([IO.Path]::GetTempPath()); "
+        + "try { [IO.Directory]::Delete($d) } catch { }; ";
+    return "$give = $true; $s0 = Get-Date; " + LOCK_NAME + "if (-not $c) { $b = New-Object Threading.Mutex($false, "
         + "'Global\\EasyDiffraction-Busy-" + token + "'); Start-Sleep -Seconds 30; exit 1 }; $o = New-Object "
         + "Threading.Mutex($false, 'Global\\EasyDiffraction-Owner-" + token + "'); if ($w) { if (-not "
         + "[EdiHandoff]::Wait($g)) { exit 1 } } else { Wait-Process -Id $p -ErrorAction SilentlyContinue }; "
-        + (removal ? deletion : "") + "$m.ReleaseMutex()";
+        + (removal ? tidy : "") + "$m.ReleaseMutex()";
 }
 
 function probeScript(token) {
@@ -114,22 +125,34 @@ function removeToolFiles() {
     if (systemInfo.kernelType === "winnt") {
         if (!removalOwns || installer.status !== QInstaller.Success || !installer.fileExists(target))
             return;
-        // The Framework has started its deferred deletion, which deletes the tool and then the empty folder once this
-        // process has ended. While this process still holds its handle to the mutex, the deletion gets one of its own,
-        // so the mutex outlives this process and the removal's helper until the deletion has ended. PowerShell is
-        // started directly and without rights, so its parent is this process, whose child the deletion is.
-        if (!installer.performOperation("Execute", [systemPowerShell(), "-NoProfile", "-NonInteractive", "-Command",
-                                                    HAND_OVER, "workingdirectory=" + target]))
-            console.log("The deferred deletion got no handle; the removal's helper still waits for it");
+        // The Framework has started its deferred deletion, which deletes the tool by name until it is gone and then
+        // the folder if it is empty, and which cannot delete the tool while this process runs it. The running tool
+        // goes aside under another name, so the deletion finds no tool to delete and a folder that is not empty, and
+        // this waits for it to end, all while this removal still owns the installation (edi ADR-0109 decision 9).
         // The Framework dropped the rights it may have taken before this signal; its helper still runs, so taking them
         // again asks nothing. A folder anyone can write needs none.
+        var aside = ["move", "/y", "MaintenanceTool.exe", "MaintenanceTool.exe.removed", ">nul"];
+        var rights = false;
+        if (!inTarget(aside) && !installer.hasAdminRights() && installer.gainAdminRights())
+            rights = true;
+        if (rights && !inTarget(aside))
+            console.log("The running Maintenance Tool could not go aside; the removal's helper waits for the deletion");
+        installer.performOperation("Execute", [systemPowerShell(), "-NoProfile", "-NonInteractive", "-Command",
+                                               WAIT_FOR_DELETION, "workingdirectory=" + target]);
         var names = [lock].concat(HANDOFF_NAMES);
         var purge = ["del", "/f", "/q"].concat(names, ["2>nul"]);
         for (var i = 0; i < names.length; ++i)
             purge = purge.concat(["&", "(if", "exist", names[i], "exit", "1)"]);
         purge = purge.concat(["&", "exit", "0"]);
-        if (!inTarget(purge) && !installer.hasAdminRights() && installer.gainAdminRights()) {
+        if (!inTarget(purge) && !rights && !installer.hasAdminRights() && installer.gainAdminRights()) {
+            rights = true;
             inTarget(purge);
+        }
+        // The renamed tool can go only once this process has ended: the removal's helper deletes it and the empty
+        // folder then; where that needs rights, Windows does when it next starts.
+        if (rights) {
+            installer.performOperation("Execute", [systemPowerShell(), "-NoProfile", "-NonInteractive", "-Command",
+                                                   DELETE_AT_RESTART, "workingdirectory=" + target]);
             installer.dropAdminRights();
         }
         return;
