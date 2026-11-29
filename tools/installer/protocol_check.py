@@ -28,6 +28,7 @@ from package import (
     VOICE_MODEL,
     WINDOWS_HANDOFF_NAMES,
     WINDOWS_RECORD,
+    WINDOWS_STAGED_TOOL,
     add_maintenance_resource,
     build_maintenance_tool,
     clean_environment,
@@ -434,9 +435,13 @@ def purged(target: Path, installed: Path) -> None:
             raise RuntimeError(f'The purge left {name} in the installation')
     if SYSTEM == 'windows' and target.is_dir():
         patterns = ('MaintenanceTool.verified*.exe', 'MaintenanceTool.exe.tmp.*')
-        left = [
-            name for name in (*WINDOWS_HANDOFF_NAMES, WINDOWS_RECORD) if (target / name).exists()
-        ]
+        ownership = (
+            'MaintenanceTool.handoff',
+            'MaintenanceTool.handoff.app',
+            'MaintenanceTool.handoff.removing',
+        )
+        names = (*WINDOWS_HANDOFF_NAMES, WINDOWS_RECORD, *ownership)
+        left = [name for name in names if (target / name).exists()]
         left += sorted(path.name for pattern in patterns for path in target.glob(pattern))
         if left:
             raise RuntimeError(f'The purge left {left} in the installation')
@@ -469,10 +474,9 @@ def first_update(
     user_file = target / 'user-project.edi'
     user_file.write_text('keep the project\n')
     new_metadata = json.loads((output / 'online/installer.json').read_text())
-    if SYSTEM in {'macos', 'windows'}:
-        old_tool = sha256(maintenance)
-        if old_tool == new_metadata['maintenance_tool_sha256']:
-            raise RuntimeError('Old and new maintenance tools are the same file')
+    old_tool = sha256(maintenance) if SYSTEM in {'macos', 'windows'} else None
+    if old_tool is not None and old_tool == new_metadata['maintenance_tool_sha256']:
+        raise RuntimeError('Old and new maintenance tools are the same file')
     run([maintenance, 'check-updates'], **options)
     if SYSTEM == 'macos':
         # What Finder leaves in a folder it showed; the owner's update kept the folder for it,
@@ -492,7 +496,7 @@ def first_update(
     # and says what it found if it never comes. The released controller ran this update and has
     # no cleanup of its own: the new tool component's scripts must leave no backup and no staging
     # folder (edi ADR-0109).
-    tool_replaced(target, new_metadata)
+    tool_replaced(target, new_metadata, previous_tool_sha256=old_tool)
     # Nothing is left to offer after the update.
     nothing_offered(maintenance, options['env'])
     # The new tool must show the new release's pages, not the ones the old .dat held.
@@ -509,10 +513,11 @@ def second_update(
 ) -> None:
     """Update 26.17, which the released controller installed, to 26.18: app and tool change."""
     third = json.loads((output / 'update-26.18/installer.json').read_text())
+    old_tool = sha256(maintenance) if SYSTEM == 'windows' else None
     run([maintenance, '--set-temp-repository', third['repository_url'], *UPDATE], **options)
     if installed.read_text(encoding='utf-8') != 'third marker\n':
         raise RuntimeError('Maintenance tool did not apply the second component update')
-    tool_replaced(target, third)
+    tool_replaced(target, third, previous_tool_sha256=old_tool)
     maintenance_pages(target, output / 'update-26.18/source', first_release=False)
     # The tool keeps asking the repositories it was installed with (its own settings), and here
     # each release has a repository of its own: ask 26.18's, as a release replaces the one.
@@ -763,13 +768,29 @@ def tool_files_settled(target: Path) -> None:
             raise RuntimeError(f'{item}{suffix} is left in the installation')
 
 
-def tool_replaced(target: Path, metadata: dict, wait: float = 60) -> None:
-    """Wait for the update's tool in place, with no staging folder and no backup left."""
+def verify_windows_recovery(
+    target: Path, installed_digest: str, previous_digest: str | None
+) -> None:
+    if not (target / WINDOWS_STAGED_TOOL).is_file():
+        raise RuntimeError('The update did not keep a recovery copy of the maintenance tool')
+    record = (target / WINDOWS_RECORD).read_text(encoding='ascii').split()
+    if record != [installed_digest, previous_digest]:
+        raise RuntimeError('The maintenance tool record must name both release digests')
+
+
+def tool_replaced(
+    target: Path, metadata: dict, wait: float = 60, *, previous_tool_sha256: str | None = None
+) -> None:
+    """Wait for the update's tool and, on Windows, verify the recovery copy and record."""
     deadline = time.monotonic() + wait
     while True:
         try:
             tool_files_settled(target)
             verify_installed_maintenance_tool(target, metadata, updated=True)
+            if SYSTEM == 'windows':
+                verify_windows_recovery(
+                    target, metadata['maintenance_tool_sha256'], previous_tool_sha256
+                )
         # The signature probe fails with CalledProcessError while the bundle is being swapped.
         except (RuntimeError, subprocess.CalledProcessError):
             if time.monotonic() > deadline:

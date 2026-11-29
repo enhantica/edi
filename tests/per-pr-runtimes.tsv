@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-11-28T23:49:14Z
+# measured_utc = 2026-11-29T00:52:46Z
 #
-# Recorded from: measured test run (15 node(s) measured once, 187744 banked, 0 stale row(s) dropped)
-# Collected tests: 267698; with a reported duration: 86363
+# Recorded from: measured test run (60 node(s) measured once, 187708 banked, 1 stale row(s) dropped)
+# Collected tests: 267707; with a reported duration: 86363
 # Module-scoped fixture costs recorded: 223
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 267698
+# inventory_python = 267707
 # inventory_cpp = 0
-# inventory_measured = 187759
+# inventory_measured = 187768
 # inventory_unmeasured = 79939
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 92787
+# inventory_pr_python = 92796
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -182985,57 +182985,66 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_token_readers.p
 0.090	tests/integration/py/test_magnetic_uncertainty_states.py::test_unrelated_undefined_seed_preserves_a_known_correlation_pair_on_second_save
 0.300	tests/integration/py/test_maintenance_update_rollback.py::test_failed_first_linux_update_preserves_the_released_tools_runtime
 0.230	tests/integration/py/test_maintenance_update_rollback.py::test_linux_tool_starts_with_its_original_runtime_after_the_app_update_is_undone
-0.160	tests/integration/py/test_maintenance_update_rollback.py::test_windows_control_script_purge_retires_owned_remnants[MaintenanceTool.verified.exe]
+0.200	tests/integration/py/test_maintenance_update_rollback.py::test_windows_control_script_purge_retires_owned_remnants[MaintenanceTool.verified.exe]
 0.200	tests/integration/py/test_maintenance_update_rollback.py::test_windows_control_script_purge_retires_owned_remnants[None]
-0.290	tests/integration/py/test_maintenance_update_rollback.py::test_windows_failed_final_write_leaves_old_tool_and_repair_record
-0.190	tests/integration/py/test_maintenance_update_rollback.py::test_windows_fresh_install_repair_publishes_only_verified_bytes[failed-repair]
-0.170	tests/integration/py/test_maintenance_update_rollback.py::test_windows_fresh_install_repair_publishes_only_verified_bytes[fallback-already-elevated]
-0.170	tests/integration/py/test_maintenance_update_rollback.py::test_windows_fresh_install_repair_publishes_only_verified_bytes[fallback-elevated]
+0.160	tests/integration/py/test_maintenance_update_rollback.py::test_windows_failed_final_write_leaves_old_tool_and_repair_record
+0.190	tests/integration/py/test_maintenance_update_rollback.py::test_windows_failed_update_preserves_the_committed_recovery_record
+0.160	tests/integration/py/test_maintenance_update_rollback.py::test_windows_fresh_install_repair_publishes_only_verified_bytes[failed-repair]
+0.180	tests/integration/py/test_maintenance_update_rollback.py::test_windows_fresh_install_repair_publishes_only_verified_bytes[fallback-already-elevated]
+0.190	tests/integration/py/test_maintenance_update_rollback.py::test_windows_fresh_install_repair_publishes_only_verified_bytes[fallback-elevated]
 0.190	tests/integration/py/test_maintenance_update_rollback.py::test_windows_fresh_install_repair_publishes_only_verified_bytes[fresh-install]
-0.510	tests/integration/py/test_maintenance_update_rollback.py::test_windows_held_rollback_stops_reuse_until_retirement_can_finish[held-rollback]
-0.560	tests/integration/py/test_maintenance_update_rollback.py::test_windows_held_rollback_stops_reuse_until_retirement_can_finish[receipt]
+0.550	tests/integration/py/test_maintenance_update_rollback.py::test_windows_held_rollback_stops_reuse_until_retirement_can_finish[held-rollback]
+0.570	tests/integration/py/test_maintenance_update_rollback.py::test_windows_held_rollback_stops_reuse_until_retirement_can_finish[receipt]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_purge_rejects_owned_remnants[MaintenanceTool.exe.new]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_purge_rejects_owned_remnants[MaintenanceTool.exe.repair]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_purge_rejects_owned_remnants[MaintenanceTool.exe.tmp.abc.1]
+0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_purge_rejects_owned_remnants[MaintenanceTool.expected.part]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_purge_rejects_owned_remnants[MaintenanceTool.expected]
+0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_purge_rejects_owned_remnants[MaintenanceTool.handoff.app]
+0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_purge_rejects_owned_remnants[MaintenanceTool.handoff.removing]
+0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_purge_rejects_owned_remnants[MaintenanceTool.handoff]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_purge_rejects_owned_remnants[MaintenanceTool.update.exe]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_purge_rejects_owned_remnants[MaintenanceTool.verified-2.exe]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_purge_rejects_owned_remnants[MaintenanceTool.verified.exe]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_purge_rejects_owned_remnants[MaintenanceTool.verified.part]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_purge_rejects_owned_remnants[None]
+0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_qualification_requires_recovery_material[no-kept-copy]
+0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_qualification_requires_recovery_material[no-record]
+0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_qualification_requires_recovery_material[wrong-prior-digest]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_qualification_requires_shipped_bytes_and_settled_handoff[MaintenanceTool.exe.new]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_qualification_requires_shipped_bytes_and_settled_handoff[MaintenanceTool.exe.repair]
+0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_qualification_requires_shipped_bytes_and_settled_handoff[MaintenanceTool.expected.part]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_qualification_requires_shipped_bytes_and_settled_handoff[MaintenanceTool.update.exe]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_qualification_requires_shipped_bytes_and_settled_handoff[MaintenanceTool.verified-2.exe]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_qualification_requires_shipped_bytes_and_settled_handoff[MaintenanceTool.verified.exe]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_qualification_requires_shipped_bytes_and_settled_handoff[MaintenanceTool.verified.part]
-0.040	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_qualification_requires_shipped_bytes_and_settled_handoff[None]
-0.170	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_checks_the_published_candidate_receipt
-0.170	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_rejects_surviving_handoff_files[MaintenanceTool.exe.new]
+0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_qualification_requires_shipped_bytes_and_settled_handoff[None]
+0.190	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_checks_the_published_candidate_receipt
+0.230	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_rejects_surviving_handoff_files[MaintenanceTool.exe.new]
 0.170	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_rejects_surviving_handoff_files[MaintenanceTool.exe.repair]
-0.180	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_rejects_surviving_handoff_files[MaintenanceTool.exe.tmp.abc.1]
-0.160	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_rejects_surviving_handoff_files[MaintenanceTool.update.exe]
+0.160	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_rejects_surviving_handoff_files[MaintenanceTool.exe.tmp.abc.1]
+0.200	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_rejects_surviving_handoff_files[MaintenanceTool.expected.part]
+0.190	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_rejects_surviving_handoff_files[MaintenanceTool.update.exe]
 0.160	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_rejects_surviving_handoff_files[MaintenanceTool.verified-2.exe]
-0.160	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_rejects_surviving_handoff_files[MaintenanceTool.verified.exe]
-0.160	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_rejects_surviving_handoff_files[MaintenanceTool.verified.part]
+0.200	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_rejects_surviving_handoff_files[MaintenanceTool.verified.exe]
+0.200	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_rejects_surviving_handoff_files[MaintenanceTool.verified.part]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_rejects_unproved_publication[digest-outside-block]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_rejects_unproved_publication[missing-completion]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_rejects_unproved_publication[second-candidate]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_rejects_unproved_publication[unpublished-candidate]
 0.000	tests/integration/py/test_maintenance_update_rollback.py::test_windows_native_rollback_rejects_unproved_publication[wrong-digest]
-0.150	tests/integration/py/test_maintenance_update_rollback.py::test_windows_rollback_cleans_the_run_handoff_at_both_failure_points[before-check-canceled-before-check]
+0.180	tests/integration/py/test_maintenance_update_rollback.py::test_windows_rollback_cleans_the_run_handoff_at_both_failure_points[before-check-canceled-before-check]
 0.180	tests/integration/py/test_maintenance_update_rollback.py::test_windows_rollback_cleans_the_run_handoff_at_both_failure_points[corrupt-copy-canceled-verification]
 0.190	tests/integration/py/test_maintenance_update_rollback.py::test_windows_rollback_cleans_the_run_handoff_at_both_failure_points[missing-canceled-verification]
 0.200	tests/integration/py/test_maintenance_update_rollback.py::test_windows_rollback_cleans_the_run_handoff_at_both_failure_points[partial-canceled-verification]
-0.170	tests/integration/py/test_maintenance_update_rollback.py::test_windows_rollback_cleans_the_run_handoff_at_both_failure_points[receipt-canceled-after-check]
-0.160	tests/integration/py/test_maintenance_update_rollback.py::test_windows_rollback_cleans_the_run_handoff_at_both_failure_points[unpack-canceled-unpack]
-0.210	tests/integration/py/test_maintenance_update_rollback.py::test_windows_saved_undo_retires_handoff_files_and_record
-0.170	tests/integration/py/test_maintenance_update_rollback.py::test_windows_start_retires_old_staging_by_name_before_unpack
-0.190	tests/integration/py/test_maintenance_update_rollback.py::test_windows_update_hands_ifw_only_the_verified_registered_copy[retry-bad-bytes]
-0.220	tests/integration/py/test_maintenance_update_rollback.py::test_windows_update_hands_ifw_only_the_verified_registered_copy[retry-extract-failed]
-0.270	tests/integration/py/test_maintenance_update_rollback.py::test_windows_update_hands_ifw_only_the_verified_registered_copy[retry-missing]
-0.270	tests/integration/py/test_maintenance_update_rollback.py::test_windows_update_hands_ifw_only_the_verified_registered_copy[retry-occupied]
-0.170	tests/integration/py/test_maintenance_update_rollback.py::test_windows_update_hands_ifw_only_the_verified_registered_copy[verified-update]
+0.180	tests/integration/py/test_maintenance_update_rollback.py::test_windows_rollback_cleans_the_run_handoff_at_both_failure_points[receipt-canceled-after-check]
+0.170	tests/integration/py/test_maintenance_update_rollback.py::test_windows_rollback_cleans_the_run_handoff_at_both_failure_points[unpack-canceled-unpack]
+0.190	tests/integration/py/test_maintenance_update_rollback.py::test_windows_start_retires_old_staging_by_name_before_unpack
+0.160	tests/integration/py/test_maintenance_update_rollback.py::test_windows_update_hands_ifw_only_the_verified_registered_copy[retry-bad-bytes]
+0.160	tests/integration/py/test_maintenance_update_rollback.py::test_windows_update_hands_ifw_only_the_verified_registered_copy[retry-extract-failed]
+0.160	tests/integration/py/test_maintenance_update_rollback.py::test_windows_update_hands_ifw_only_the_verified_registered_copy[retry-missing]
+0.190	tests/integration/py/test_maintenance_update_rollback.py::test_windows_update_hands_ifw_only_the_verified_registered_copy[retry-occupied]
+0.150	tests/integration/py/test_maintenance_update_rollback.py::test_windows_update_hands_ifw_only_the_verified_registered_copy[verified-update]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-s1]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-s4]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-scan-3f]
