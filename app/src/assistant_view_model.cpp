@@ -17296,7 +17296,7 @@ struct AssistantViewModel::State {
             account_confirmation_pending || generic_revoke_pending || generic_context_pending || generic_clear_pending ||
             !generic_interrupt_rpc.isEmpty() || generic_connecting || generic_retiring || generic_writing_input ||
             (generic_busy && generic_turn.isEmpty()) || file_selection || file_staging || attachment_clear_requested ||
-            attachment_clear_draining;
+            attachment_clear_draining || !generic_question_public_id.isEmpty();  // a question card owns the input
     }
     QStringList pending_file_ids() const {
         QStringList ids;
@@ -20901,7 +20901,29 @@ bool AssistantViewModel::resultSettledReady() const {
 void AssistantViewModel::send(const QString& text) {
     (void)submitDraft(text);
 }
-QString AssistantViewModel::submitDraft(const QString& text) {return submitDraftImpl(text,nullptr);}
+QString AssistantViewModel::submitDraft(const QString& text) {
+    bool handled=false;
+    const auto answered=composerAnswer(text,&handled);
+    return handled?answered:submitDraftImpl(text,nullptr);
+}
+QString AssistantViewModel::composerAnswer(const QString& text,bool* handled) {
+    *handled=false;
+#ifndef __EMSCRIPTEN__
+    // While a question card waits, what the user types in the composer is the free answer to its current question, as
+    // the card's own field takes it: sent as a new message it would retire the card and lose the answers already given.
+    // Only the user's own Send comes here; a queued message keeps its intent and waits for the card (queue_waits).
+    if (!state_->generic_mode || state_->generic_question_public_id.isEmpty() || state_->generic_question_rpc.isUndefined() ||
+        QStringView(text).trimmed().isEmpty())
+        return {};
+    *handled=true;
+    const auto id=state_->generic_question_public_id;
+    // The row id only when the answer was taken: kept for a later question of the card, or written to the runtime.
+    return answerQuestionTaken(id,text.trimmed())?id+QStringLiteral("/answer"):QString();
+#else
+    Q_UNUSED(text);
+    return {};
+#endif
+}
 AssistantQueueModel* AssistantViewModel::queuedMessages() const {
     if(!queued_model_) {
         auto* self=const_cast<AssistantViewModel*>(this);
@@ -20938,7 +20960,9 @@ bool AssistantViewModel::cancelQueuedMessage(const QString& id) {
 #endif
 }
 AssistantDraftAdmission AssistantViewModel::submitDraftAdmission(const QString& text) {
-    bool waiting=false;
+    bool waiting=false,handled=false;
+    const auto answered=composerAnswer(text,&handled);
+    if(handled)return {!answered.isEmpty()?QStringLiteral("admitted"):QStringLiteral("unconfirmed"),answered};
     const auto row=submitDraftImpl(text,&waiting);
     return {!row.isEmpty()?QStringLiteral("admitted"):waiting?QStringLiteral("waiting"):QStringLiteral("unconfirmed"),row};
 }
@@ -20956,16 +20980,6 @@ QString AssistantViewModel::submitDraftImpl(const QString& text,bool* accountWai
     state_->work_begin();
 #endif
     if (state_->attachment_clear_requested || state_->attachment_clear_draining) return {}; // Actual Clear owns this attachment boundary.
-#ifndef __EMSCRIPTEN__
-    // While a question card waits, a message typed in the composer is the free answer to its current question, as the
-    // card's own field takes it: sending it as a new message would retire the card and lose the answers already given.
-    if (state_->generic_mode && !state_->generic_question_public_id.isEmpty() && !state_->generic_question_rpc.isUndefined() &&
-        !QStringView(text).trimmed().isEmpty()) {
-        const auto id = state_->generic_question_public_id;
-        answerQuestion(id, text.trimmed());
-        return state_->generic_question_public_id == id ? QString() : id + QStringLiteral("/answer");
-    }
-#endif
     State::FileProjection projection;
     try {
         projection = state_->file_projection();
@@ -21281,7 +21295,8 @@ bool AssistantViewModel::nativeProjectCreateSave(const QString& intent) {
     Q_UNUSED(intent);return false;
 #endif
 }
-void AssistantViewModel::answerQuestion(const QString& id, const QString& answer) {
+void AssistantViewModel::answerQuestion(const QString& id, const QString& answer) { (void)answerQuestionTaken(id, answer); }
+bool AssistantViewModel::answerQuestionTaken(const QString& id, const QString& answer) {
 #ifndef __EMSCRIPTEN__
     if (state_->generic_mode) {
         const auto publication = state_->file_projection();
@@ -21290,9 +21305,9 @@ void AssistantViewModel::answerQuestion(const QString& id, const QString& answer
                 state_->generic_question_thread != state_->generic_thread || state_->generic_question_turn != state_->generic_turn || state_->generic_final_items.contains(state_->generic_question_item) ||
                 !state_->generic_question_proof.input_current() ||
                 (state_->generic_question_had_window && (!state_->generic_question_window || state_->generic_question_window!=state_->action_window)) ||
-                answer.toUtf8().size() > static_cast<qsizetype>(State::Limits::question_answer_bytes)) return;
+                answer.toUtf8().size() > static_cast<qsizetype>(State::Limits::question_answer_bytes)) return false;
             if(state_->account_confirmation_pending) {
-                state_->error=tr("The current account is being verified. Your question and answer remain available.");state_->notify();return;
+                state_->error=tr("The current account is being verified. Your question and answer remain available.");state_->notify();return false;
             }
             const auto key=state_->generic_question_id;const auto rpc=state_->generic_question_rpc;
             const QPointer<AssistantViewModel> receiver(this);auto* const original=state_.get();bool admitted=false;
@@ -21300,17 +21315,17 @@ void AssistantViewModel::answerQuestion(const QString& id, const QString& answer
             answers[key]=Object{{"answers",QJsonArray{answer}}};State::generic_measured_size(answers);
             auto answerRow=State::public_row("user",answer,{},"completed");
             answerRow["id"]=id+QStringLiteral("/answer");answerRow["sessionTurn"]=original->generic_question_turn;
-            if(!original->generic_present(std::move(answerRow))) {if(publication.input_current())original->generic_fail(original->storage_error);return;}
+            if(!original->generic_present(std::move(answerRow))) {if(publication.input_current())original->generic_fail(original->storage_error);return false;}
             if(!receiver || receiver->state_.get()!=original || !publication.input_current() ||
-                original->generic_question_public_id!=id || original->generic_question_rpc!=rpc)return;
+                original->generic_question_public_id!=id || original->generic_question_rpc!=rpc)return false;
             if(original->generic_question_index+1<original->generic_questions.size()) {
                 original->generic_question_answers=std::move(answers);
                 if(!original->generic_present_question(original->generic_question_index+1)) {
                     if(publication.input_current())original->generic_fail(original->storage_error);
-                    return;
+                    return false;
                 }
                 if(publication.input_current())original->notify();
-                return;
+                return true;  // kept for the card's next question
             }
             const bool delivered=original->agent->answer(rpc,{{"answers",answers}},nullptr,nullptr,[&] {
                 if(!receiver || receiver->state_.get()!=original || !publication.input_current() || original->account_confirmation_pending ||
@@ -21321,20 +21336,22 @@ void AssistantViewModel::answerQuestion(const QString& id, const QString& answer
                     !original->generic_authenticated || original->generic_retiring || original->generic_revoke_pending)return false;
                 admitted=true;(void)original->generic_detach_question();return true;
             });
-            if(!receiver || receiver->state_.get()!=original || !publication.input_current())return;
+            if(!receiver || receiver->state_.get()!=original || !publication.input_current())return delivered;
             if(!delivered && original->account_confirmation_pending && original->generic_question_rpc==rpc) {
-                original->error=tr("The current account is being verified. Your question and answer remain available.");original->notify();return;
+                original->error=tr("The current account is being verified. Your question and answer remain available.");original->notify();return false;
             }
-            if(!delivered && !admitted && original->generic_question_rpc!=rpc)return;
-            if (!publication.input_current()) return;
+            if(!delivered && !admitted && original->generic_question_rpc!=rpc)return false;
+            if (!publication.input_current()) return delivered;
             if (!delivered) state_->generic_fail(tr("The question answer could not be delivered."));
-            if (!publication.input_current()) return;
+            if (!publication.input_current()) return delivered;
             state_->notify();
+            return delivered;  // true only when the runtime took the card's answers
         } catch (...) { if (publication.input_current()) state_->generic_fail(tr("Your answer could not be kept.")); }
-        return;
+        return false;
     }
 #endif
-    state_->command({{"type", "answer"}, {"question_id", id}, {"answer", answer}});
+    const auto reply = state_->command({{"type", "answer"}, {"question_id", id}, {"answer", answer}});
+    return reply.ok;
 }
 AssistantManualControlToken AssistantViewModel::beginManualControlInput(QQuickItem* control, const QEventPoint& point, QObject* actionOwner) {
     if (!control || !control->window() || !point.device() || point.state() != QEventPoint::State::Pressed) return {};

@@ -430,6 +430,10 @@ class AssistantViewModel : public QObject {
     friend class Session;
     mutable AssistantQueueModel* queued_model_ = nullptr;
     QString submitDraftImpl(const QString&,bool* accountWaiting);
+    // The user's own Send while a question card waits: its free answer (handled true); the row id when it was taken.
+    QString composerAnswer(const QString& text, bool* handled);
+    // answerQuestion's result: true when the answer was kept for the card's next question or the runtime took the card.
+    bool answerQuestionTaken(const QString& id, const QString& answer);
     void finishHistoryInitialization() noexcept;
     bool ordinarySaveNotification(ProjectViewModel*) const noexcept;
     bool ordinaryProjectCreationPending() const;

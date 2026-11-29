@@ -705,12 +705,31 @@ private slots:
         // shows each question by its header, and both answers reach the runtime.
         // copilot-question-composer: the last answer is typed in the composer and sent, as the owner did (feedback
         // 141): it answers the card's question, and the answers already given are kept.
+        // Each question shows its header and the shared prompt, which the model gave only once.
         if (scenario == "copilot-question-no-text" || scenario == "copilot-question-composer") {
-            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Probe", qPrintable(assistant->lastError()), 3000);
+            const QString shared = "Which probe and wavelength were used?";
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Probe: " + shared, qPrintable(assistant->pendingQuestion().text), 3000);
+            // The queue never answers a card: it waits while the card owns the input.
             assistant->answerQuestion(assistant->pendingQuestion().question_id, "Neutron");
-            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Wavelength", qPrintable(assistant->lastError()), 3000);
-            if (scenario == "copilot-question-composer") assistant->send("1.494 Å");
-            else assistant->answerQuestion(assistant->pendingQuestion().question_id, "1.494 Å");
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Wavelength: " + shared, qPrintable(assistant->pendingQuestion().text), 3000);
+            if (scenario == "copilot-question-composer") {
+                // An answer the card does not take (over its size limit) is not reported as sent: the draft and the
+                // card stay.
+                const auto question = assistant->pendingQuestion().question_id;
+                const auto refused = assistant->submitDraftAdmission(QString(70000, u'x'));
+                QVERIFY2(refused.status != "admitted" && refused.row_id.isEmpty(), qPrintable(refused.status));
+                QCOMPARE(assistant->pendingQuestion().question_id, question);
+                // The desktop Send and Enter handlers submit through these two entries (ApplicationInfo's send: submitDraft
+                // without a pending approval, submitDraftAdmission with one): each answers the current question.
+                QCOMPARE(assistant->submitDraft("1.494 Å"), question + "/answer");
+                QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Sample: " + shared,
+                                          qPrintable(assistant->pendingQuestion().text), 3000);
+                const auto last = assistant->pendingQuestion().question_id;
+                const auto admission = assistant->submitDraftAdmission("Powder");
+                QCOMPARE(admission.status, QString("admitted"));
+                QCOMPARE(admission.row_id, last + "/answer");
+            } else
+                assistant->answerQuestion(assistant->pendingQuestion().question_id, "1.494 Å");
             QTRY_VERIFY2_WITH_TIMEOUT(appearsInTranscript() && assistant->state() == "idle", qPrintable(assistant->lastError()), 3000);
             QFile receipt(qEnvironmentVariable("EDI_PROVIDER_TEST_RECEIPT"));
             QVERIFY(receipt.open(QIODevice::ReadOnly));
@@ -720,9 +739,15 @@ private slots:
                 if (event.value("event") == "copilot-question-answered")
                     answered = QString::fromUtf8(QJsonDocument(event.value("result").toObject()).toJson(QJsonDocument::Compact));
             }
-            QVERIFY2(answered.contains("radiation_probe") && answered.contains("Neutron") && answered.contains("wavelength") &&
-                         answered.contains("1.494"),
-                     qPrintable(answered));
+            // Each answer under its own question, exactly as given.
+            const auto parsed = QJsonDocument::fromJson(answered.toUtf8()).object();
+            QString text;
+            for (const auto& item : parsed.value("content").toArray()) text += item.toObject().value("text").toString();
+            const auto answers = QJsonDocument::fromJson(text.toUtf8()).object().value("answers").toObject();
+            QCOMPARE(answers.value("radiation_probe").toObject().value("answers").toArray(), QJsonArray{"Neutron"});
+            QCOMPARE(answers.value("wavelength").toObject().value("answers").toArray(), QJsonArray{"1.494 Å"});
+            if (scenario == "copilot-question-composer")
+                QCOMPARE(answers.value("sample").toObject().value("answers").toArray(), QJsonArray{"Powder"});
             return;
         }
         // copilot-late-name: the unlisted tool is named only in a later update of a call titled as one of edi's.

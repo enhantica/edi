@@ -24,6 +24,8 @@ COPILOT_MODELS = [
         'options': [{'value': 'gpt-4.1', 'name': 'GPT-4.1'}],
     }
 ]
+# copilot-question-composer: a third question, answered with Enter in the composer.
+SAMPLE_QUESTION = {'header': 'Sample', 'id': 'sample', 'options': [{'label': 'Powder'}]}
 # copilot-settings-*: a second model that takes a reasoning effort, as the pinned CLI lists one.
 EFFORT_MODEL = 'fixture-effort'
 EFFORT_LEVELS = ['low', 'medium', 'high']
@@ -592,6 +594,7 @@ def copilot_prompt(session, identity, mcp_request, prompt, scenario, state):
                             'id': 'wavelength',
                             'options': [{'label': '1.494 Å'}, {'label': '1.886 Å'}],
                         },
+                        *([SAMPLE_QUESTION] if scenario == 'copilot-question-composer' else []),
                     ],
                 },
             },

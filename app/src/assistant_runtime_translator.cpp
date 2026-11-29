@@ -1426,7 +1426,8 @@ void AssistantRuntimeTranslator::onToolCall(const QJsonValue& toolId, const QStr
 QJsonValue AssistantRuntimeTranslator::questionsWithText(const QJsonObject& arguments) {
     // Codex holds its model to the question tool's schema; Claude's and Copilot's MCP clients do not, and a model may
     // leave a question's own text out, giving one shared `question` beside the list (Copilot 1.0.116 with MAI Code 2
-    // did). Such a question reads its header, or the shared text when it is the only one, so the card still shows.
+    // did). Such a question reads its header with the shared text after it (the shared text alone for a single
+    // question), so the card shows each question and the prompt that applies to them all.
     const auto value = arguments.value(QLatin1StringView("questions"));
     if (!value.isArray()) return value;
     auto questions = value.toArray();
@@ -1438,7 +1439,9 @@ QJsonValue AssistantRuntimeTranslator::questionsWithText(const QJsonObject& argu
             !question.value(QLatin1StringView("question")).toString().trimmed().isEmpty())
             continue;
         const auto header = question.value(QLatin1StringView("header")).toString().trimmed();
-        const auto text = questions.size() == 1 && !shared.isEmpty() ? shared : !header.isEmpty() ? header : shared;
+        const auto text = shared.isEmpty() ? header
+                          : header.isEmpty() || questions.size() == 1 ? shared
+                                                                      : header + QStringLiteral(": ") + shared;
         if (text.isEmpty()) continue;
         question.insert(QStringLiteral("question"), text);
         entry = question;
