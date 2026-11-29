@@ -368,6 +368,7 @@ feedback.include	Include app version, system and log
 feedback.intro	We'd love to hear from you to make EasyDiffraction better.		
 feedback.send	Send		paper-plane
 feedback.unavailable	Sending is off: the feedback address in Preferences is empty.		
+feedback.workReport	Attach AI work report		
 fit.error	The fit did not run		
 fit.results	Least-squares fit results		
 fit.results.agreement.note	All R values are in %.		

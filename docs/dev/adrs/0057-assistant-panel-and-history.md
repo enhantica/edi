@@ -5141,7 +5141,7 @@ regression covers a readable ordinary title, resizing and an overlong title.
 
 ## Copied and attached work report
 
-The work report that Copy work report copies, and that Help and feedback attaches with its Attach AI work report link
+The work report that Copy work report copies, and that Help and feedback sends with its Attach AI work report box
 (edi ADR-0063), is compact JSON without what a reader does not use (owner, 2026-11-19). Each tool reply appears once,
 as the text the model read (`row.payload.contentItems`). Its native duplicate (`nativeOutcome`) and the projected copy
 in the work evidence are replaced by a short note naming that field. The skill texts become their byte count beside
