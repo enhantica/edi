@@ -279,6 +279,8 @@ ScanTemplate scan_template_of(const Project& scan) {
         out.place = found->second;
     }
     std::vector<Edit::ScanValue> values;
+    // The template dataset's extracted intensities, as the app shows the dataset (edi ADR-0109 §6).
+    Edit::ScanIntensities intensities;
     if (index.error.empty()) {
         for (const ScanResultIndex::Row& row : index.rows) {
             if (row.offset >= 0) {
@@ -290,6 +292,7 @@ ScanTemplate scan_template_of(const Project& scan) {
         if (place != places.end() && index.rows[place->second].offset >= 0) {
             out.row = index.rows[place->second];
             const std::vector<std::string> cells = read_scan_row(scan, out.row->offset);
+            intensities = scan_point_intensities(out.project, cells.at(0), true);
             std::map<std::string, const ScanParameterColumns*> columns;
             for (const ScanParameterColumns& parameter : index.parameters) {
                 columns.emplace(parameter.name, &parameter);
@@ -317,7 +320,8 @@ ScanTemplate scan_template_of(const Project& scan) {
     }
     ExperimentBase& experiment = out.project.experiment();
     Edit::scan_view(out.project, experiment, std::move(values),
-                    read_scan_dataset(datasets.directory, file, experiment.effective_beam_mode()))();
+                    read_scan_dataset(datasets.directory, file, experiment.effective_beam_mode()),
+                    std::move(intensities))();
     return out;
 }
 

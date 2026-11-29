@@ -745,7 +745,9 @@ std::string extracted_intensity_path(const ExtractedIntensity& row, const std::s
            std::to_string(row.index_k.get()) + " " + std::to_string(row.index_l.get()) + "].f_squared";
 }
 
-void copy_extracted_intensities(ExperimentBase& to, const ExperimentBase& from) {
+namespace {
+// `from`: the rows to hold, each by reference.
+void copy_extracted_rows(ExperimentBase& to, const std::vector<const ExtractedIntensity*>& from) {
     const auto take = [](Parameter& target, const Parameter& source) {
         if (target.value.get() != source.value.get()) {
             target.value = source.value.get();
@@ -764,22 +766,22 @@ void copy_extracted_intensities(ExperimentBase& to, const ExperimentBase& from) 
             target.start_uncertainty = source.start_uncertainty.get();
         }
     };
-    bool same = to.extracted_intensities.size() == from.extracted_intensities.size();
+    bool same = to.extracted_intensities.size() == from.size();
     for (std::size_t i = 0; same && i < to.extracted_intensities.size(); ++i) {
         const ExtractedIntensity& held = *to.extracted_intensities[i];
-        const ExtractedIntensity& wanted = *from.extracted_intensities[i];
+        const ExtractedIntensity& wanted = *from[i];
         same = held.structure_id.value() == wanted.structure_id.value() && held.index_h.get() == wanted.index_h.get() &&
                held.index_k.get() == wanted.index_k.get() && held.index_l.get() == wanted.index_l.get();
     }
     if (same) {
         for (std::size_t i = 0; i < to.extracted_intensities.size(); ++i) {
-            take(to.extracted_intensities[i]->f_squared, from.extracted_intensities[i]->f_squared);
+            take(to.extracted_intensities[i]->f_squared, from[i]->f_squared);
         }
         return;
     }
     std::vector<std::shared_ptr<ExtractedIntensity>> rows;
-    rows.reserve(from.extracted_intensities.size());
-    for (const auto& wanted : from.extracted_intensities) {
+    rows.reserve(from.size());
+    for (const ExtractedIntensity* wanted : from) {
         auto row = std::make_shared<ExtractedIntensity>();
         row->structure_id = wanted->structure_id.value();
         row->index_h = wanted->index_h.get();
@@ -789,6 +791,25 @@ void copy_extracted_intensities(ExperimentBase& to, const ExperimentBase& from) 
         rows.push_back(std::move(row));
     }
     to.extracted_intensities.assign(std::move(rows));
+}
+}  // namespace
+
+void copy_extracted_intensities(ExperimentBase& to, const ExperimentBase& from) {
+    std::vector<const ExtractedIntensity*> rows;
+    rows.reserve(from.extracted_intensities.size());
+    for (const auto& row : from.extracted_intensities) {
+        rows.push_back(row.get());
+    }
+    copy_extracted_rows(to, rows);
+}
+
+void copy_extracted_intensities(ExperimentBase& to, const std::vector<ExtractedIntensity>& from) {
+    std::vector<const ExtractedIntensity*> rows;
+    rows.reserve(from.size());
+    for (const ExtractedIntensity& row : from) {
+        rows.push_back(&row);
+    }
+    copy_extracted_rows(to, rows);
 }
 
 bool copy_parameter_states(Project& to, Project& from) {

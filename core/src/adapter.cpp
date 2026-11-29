@@ -3872,6 +3872,65 @@ std::string file_identity(const std::filesystem::path& path) {
 #endif
 }
 
+// Where each point's rows start in a results file a scan appends a point's rows to together (results_experiments.csv,
+// results_intensities.csv), kept per file generation and extended as the file grows (it is only appended to while a
+// fit writes), so a point's rows are read by seeking, not by reading the file again (edi ADR-0089 point 7). A
+// generation is the file itself and its header: a file put in its place (Reset, a refit, Undo, another project at the
+// same path) has the index made again, whatever its size.
+struct PointLineIndex {
+    std::filesystem::path path;
+    std::string identity;
+    std::string header_line;
+    std::uintmax_t scanned = 0;
+    std::vector<std::string> header;
+    std::unordered_map<std::string, std::vector<std::int64_t>> starts;
+};
+
+// `kept` brought to the end of the file at `path`, made again for another generation or when `again`; the starts of
+// `point`'s rows and the header in `starts` and `header`. False when there is no file or no header line yet. `admit`
+// refuses a header the reader cannot use. The caller holds the index's lock.
+bool point_line_starts(const std::filesystem::path& path, const std::string& point, PointLineIndex& kept, bool again,
+                       const std::function<void(const std::vector<std::string>&)>& admit,
+                       std::vector<std::string>& header, std::vector<std::int64_t>& starts) {
+    std::error_code error;
+    const std::uintmax_t size = std::filesystem::file_size(path, error);
+    if (error) {
+        return false;
+    }
+    std::ifstream input(path, std::ios::binary);
+    std::string header_line;
+    if (!std::getline(input, header_line) || input.eof()) {
+        return false;
+    }
+    const std::string identity = file_identity(path);
+    if (kept.path != path || kept.identity != identity || kept.header_line != header_line || size < kept.scanned ||
+        again) {
+        kept = PointLineIndex{path, identity, header_line, 0, split_scan_row(header_line), {}};
+        try {
+            admit(kept.header);
+        } catch (...) {
+            kept = PointLineIndex{};
+            throw;
+        }
+        kept.scanned = static_cast<std::uintmax_t>(input.tellg());
+    }
+    input.seekg(static_cast<std::streamoff>(kept.scanned));
+    std::string line;
+    while (true) {
+        const std::int64_t start = input.tellg();
+        if (!std::getline(input, line) || input.eof()) {
+            break;  // a last line without its break is still being written
+        }
+        kept.starts[line.substr(0, line.find(','))].push_back(start);
+        kept.scanned = static_cast<std::uintmax_t>(input.tellg());
+    }
+    header = kept.header;
+    if (const auto found = kept.starts.find(point); found != kept.starts.end()) {
+        starts = found->second;
+    }
+    return true;
+}
+
 // The rows of `point` in analysis/results_experiments.csv, by experiment key, and the file's header: one row for every
 // experiment of the project, or none. Refuses a malformed, foreign or repeated row, or rows for some experiments only.
 std::map<std::string, std::vector<std::string>> point_experiment_rows(const Project& project, const std::string& point,
@@ -3881,20 +3940,8 @@ std::map<std::string, std::vector<std::string>> point_experiment_rows(const Proj
     if (!project.sequential_fit.joint() || !scan_state_present(path, "analysis/results_experiments.csv")) {
         return cells_of;
     }
-    // Where each point's rows start, kept per file generation and extended as the file grows (it is only appended to
-    // while a fit writes), so a point's rows are read by seeking, not by reading the file again (edi ADR-0089
-    // point 7). A generation is the file itself and its header: a file put in its place (Reset, a refit, Undo,
-    // another project at the same path) has the index made again, whatever its size.
-    struct LineIndex {
-        std::filesystem::path path;
-        std::string identity;
-        std::string header_line;
-        std::uintmax_t scanned = 0;
-        std::vector<std::string> header;
-        std::unordered_map<std::string, std::vector<std::int64_t>> starts;
-    };
     static std::mutex mutex;
-    static LineIndex kept;
+    static PointLineIndex kept;
     const auto refuse = [&point](const std::string& why) {
         throw std::invalid_argument("analysis/results_experiments.csv: point " + point + " " + why);
     };
@@ -3907,39 +3954,13 @@ std::map<std::string, std::vector<std::string>> point_experiment_rows(const Proj
         std::vector<std::int64_t> starts;
         {
             const std::scoped_lock lock(mutex);
-            std::error_code error;
-            const std::uintmax_t size = std::filesystem::file_size(path, error);
-            if (error) {
-                return cells_of;
-            }
-            std::ifstream input(path, std::ios::binary);
-            std::string header_line;
-            if (!std::getline(input, header_line) || input.eof()) {
-                return cells_of;
-            }
-            const std::string identity = file_identity(path);
-            if (kept.path != path || kept.identity != identity || kept.header_line != header_line ||
-                size < kept.scanned || attempt > 0) {
-                kept = LineIndex{path, identity, header_line, 0, split_scan_row(header_line), {}};
-                if (kept.header.size() < 2 || kept.header[0] != "point" || kept.header[1] != "experiment") {
-                    kept = LineIndex{};
+            const auto admit = [&refuse](const std::vector<std::string>& names) {
+                if (names.size() < 2 || names[0] != "point" || names[1] != "experiment") {
                     refuse("cannot be read: the file's header does not start with point and experiment");
                 }
-                kept.scanned = static_cast<std::uintmax_t>(input.tellg());
-            }
-            input.seekg(static_cast<std::streamoff>(kept.scanned));
-            std::string line;
-            while (true) {
-                const std::int64_t start = input.tellg();
-                if (!std::getline(input, line) || input.eof()) {
-                    break;  // a last line without its break is still being written
-                }
-                kept.starts[line.substr(0, line.find(','))].push_back(start);
-                kept.scanned = static_cast<std::uintmax_t>(input.tellg());
-            }
-            header = kept.header;
-            if (const auto found = kept.starts.find(point); found != kept.starts.end()) {
-                starts = found->second;
+            };
+            if (!point_line_starts(path, point, kept, attempt > 0, admit, header, starts)) {
+                return cells_of;
             }
         }
         cells_of.clear();
@@ -4089,6 +4110,148 @@ std::map<std::string, SeriesPointValue> series_point_values(const Project& proje
         }
     }
     return values;
+}
+
+std::optional<std::vector<std::vector<ExtractedIntensity>>> scan_point_intensities(const Project& project,
+                                                                                    const std::string& point,
+                                                                                    bool recorded) {
+    std::map<std::string, const Structure*> extracting;  // by structure key
+    for (const auto& structure : project.structures) {
+        try {
+            if (extracts_intensities(*structure)) {
+                extracting.emplace(datablock_key(structure->name, "structure"), structure.get());
+            }
+        } catch (const std::exception&) {
+            // a method crysta cannot read: the fit refuses it by name
+        }
+    }
+    if (extracting.empty()) {
+        return std::nullopt;  // a Rietveld scan writes no intensities
+    }
+    std::vector<std::vector<ExtractedIntensity>> rows;
+    for (const auto& experiment : project.experiments) {
+        auto& own = rows.emplace_back();
+        for (const auto& row : experiment->extracted_intensities) {
+            own.push_back(*row);
+        }
+    }
+    const std::filesystem::path path = scan_results_path(project).parent_path() / "results_intensities.csv";
+    // An unfitted point, or results from before the structure extracted, show the template's rows.
+    if (!recorded || !scan_state_present(path, "analysis/results_intensities.csv")) {
+        return rows;
+    }
+    const auto refuse = [&point](const std::string& why) {
+        throw std::invalid_argument("analysis/results_intensities.csv: point " + point + " " + why);
+    };
+    static const std::vector<std::string> kHeader = {"point", "experiment", "structure",   "h", "k",
+                                                     "l",     "f_squared",  "f_squared_su"};
+    static std::mutex mutex;
+    static PointLineIndex kept;
+    std::vector<std::vector<std::string>> cells_of;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        std::vector<std::string> header;
+        std::vector<std::int64_t> starts;
+        {
+            const std::scoped_lock lock(mutex);
+            const auto admit = [&refuse](const std::vector<std::string>& names) {
+                if (names != kHeader) {
+                    refuse("cannot be read: the file's header is not the one a scan writes");
+                }
+            };
+            if (!point_line_starts(path, point, kept, attempt > 0, admit, header, starts)) {
+                return rows;
+            }
+        }
+        bool stale = false;
+        std::ifstream input(path, std::ios::binary);
+        std::string line;
+        for (const std::int64_t start : starts) {
+            const bool read = static_cast<bool>(input.seekg(start)) && static_cast<bool>(std::getline(input, line));
+            std::vector<std::string> cells = read ? split_scan_row(line) : std::vector<std::string>{};
+            if (cells.empty() || cells[0] != point) {
+                stale = true;
+                break;
+            }
+            if (cells.size() != kHeader.size()) {
+                refuse("has a malformed row");
+            }
+            cells_of.push_back(std::move(cells));
+            input.clear();
+        }
+        if (stale) {
+            cells_of.clear();
+            if (attempt > 0) {
+                refuse("could not be found again");
+            }
+            continue;
+        }
+        break;  // the index reaches the file's end: a point without rows recorded none
+    }
+    // crysta's start of the next point from these rows (edi ADR-0109 §6): each Le Bail or Pawley structure holds the
+    // point's rows, a row the template holds keeping its free flag and a new Pawley row free; one the point records no
+    // row for holds none.
+    std::map<std::pair<std::string, std::string>, std::map<std::array<int, 3>, std::pair<double, std::optional<double>>>>
+        recorded_rows;  // (experiment, structure) keys
+    for (const std::vector<std::string>& cells : cells_of) {
+        const std::string structure = datablock_key(cells[2], "structure");
+        if (!extracting.contains(structure)) {
+            refuse("names structure '" + cells[2] + "', which is no Le Bail or Pawley structure of the project");
+        }
+        std::array<int, 3> hkl{};
+        for (std::size_t i = 0; i < 3; ++i) {
+            double index = 0.0;
+            if (!parse_scan_number(cells[3 + i], index) || index != std::trunc(index) || std::abs(index) > 1.0e6) {
+                refuse("has a row without three whole indices");
+            }
+            hkl[i] = static_cast<int>(index);
+        }
+        double value = 0.0;
+        double su = 0.0;
+        if (!parse_scan_number(cells[6], value) || !std::isfinite(value)) {
+            refuse("has a row without a finite f_squared");
+        }
+        const bool has_su = !cells[7].empty();
+        if (has_su && (!parse_scan_number(cells[7], su) || !std::isfinite(su) || su < 0.0)) {
+            refuse("has a row whose f_squared_su is neither empty nor a finite number at least 0");
+        }
+        recorded_rows[{datablock_key(cells[1], "experiment"), structure}][hkl] = {
+            value, has_su ? std::optional<double>(su) : std::nullopt};
+    }
+    for (std::size_t e = 0; e < project.experiments.size(); ++e) {
+        const std::string experiment = datablock_key(project.experiments[e]->name, "experiment");
+        std::vector<ExtractedIntensity>& own = rows[e];
+        for (const auto& [structure, held] : extracting) {
+            const auto found = recorded_rows.find({experiment, structure});
+            static const std::map<std::array<int, 3>, std::pair<double, std::optional<double>>> kNone;
+            const auto& table = found != recorded_rows.end() ? found->second : kNone;
+            std::map<std::array<int, 3>, const ExtractedIntensity*> previous;
+            std::vector<ExtractedIntensity> kept_rows;
+            for (const ExtractedIntensity& row : own) {
+                if (datablock_key(row.structure_id, "structure") == structure) {
+                    previous.emplace(std::array<int, 3>{row.index_h.get(), row.index_k.get(), row.index_l.get()}, &row);
+                } else {
+                    kept_rows.push_back(row);
+                }
+            }
+            const bool pawley = calc_method_token(*held) == "pawley";
+            for (const auto& [hkl, cell] : table) {
+                const auto was = previous.find(hkl);
+                ExtractedIntensity row = was != previous.end() ? ExtractedIntensity(*was->second) : ExtractedIntensity();
+                if (was == previous.end()) {
+                    row.structure_id = held->name.value();
+                    row.index_h = hkl[0];
+                    row.index_k = hkl[1];
+                    row.index_l = hkl[2];
+                    row.f_squared.free = pawley;
+                }
+                row.f_squared.value = cell.first;
+                row.f_squared.uncertainty = cell.second;
+                kept_rows.push_back(std::move(row));
+            }
+            own = std::move(kept_rows);
+        }
+    }
+    return rows;
 }
 
 std::vector<double> series_point_scales(const Project& project, const std::string& point,

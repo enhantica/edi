@@ -276,6 +276,15 @@ struct SeriesPointValue {
 };
 std::map<std::string, SeriesPointValue> series_point_values(const Project& project, const std::string& point,
                                                             const SeriesPointCheck& check);
+/// edi ADR-0109 §6: the extracted intensities each experiment holds when a Le Bail or Pawley scan's point `point` is
+/// shown, from `analysis/results_intensities.csv`, made from `project`'s (the template's) rows as crysta starts the next
+/// point from them: a Le Bail or Pawley structure holds the point's rows by orbit, with the point's values and s.u., a
+/// row the template holds keeping its free flag and a new Pawley row free, and no row where the point records none.
+/// The template's rows for a point results.csv does not record (`recorded`) or without the file; nullopt for a scan
+/// whose structures are all Rietveld. In project order. Throws for a damaged row of the point.
+std::optional<std::vector<std::vector<ExtractedIntensity>>> scan_point_intensities(const Project& project,
+                                                                                    const std::string& point,
+                                                                                    bool recorded);
 /// Checks a recorded series point's per-experiment rows (`check`) by the rule: every experiment's row there and each
 /// admitted. Throws, saying why; changes nothing.
 void check_series_point_rows(const Project& project, const std::string& point, const SeriesPointCheck& check);

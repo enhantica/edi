@@ -61,6 +61,8 @@ bool copy_parameter_states(Project& to, Project& from);
 // An experiment's extracted rows made those of `from`: in place while both hold the same rows (structure and indices,
 // in order), else replaced by copies. A row's value, free flag, s.u. and fit start follow.
 void copy_extracted_intensities(ExperimentBase& to, const ExperimentBase& from);
+// The same from rows held by value (a scan point's, scan_point_intensities).
+void copy_extracted_intensities(ExperimentBase& to, const std::vector<ExtractedIntensity>& from);
 
 // The path a fit result and the Analysis table name an extracted row's |F|² by, in the grammar of
 // parameter_entries: `<prefix>extracted_intensities[<structure> <h> <k> <l>].f_squared`.

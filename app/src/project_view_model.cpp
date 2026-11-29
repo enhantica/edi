@@ -4722,6 +4722,12 @@ std::vector<edi::Edit::ScanValue> ProjectViewModel::pointValues(int index) const
     return values;
 }
 
+edi::Edit::ScanIntensities ProjectViewModel::pointIntensities(const edi::Project& from,
+                                                             const std::vector<std::string>& row) {
+    // crysta names a point's intensity rows by its results.csv point cell.
+    return edi::scan_point_intensities(from, row.empty() ? std::string() : row.front(), !row.empty());
+}
+
 void ProjectViewModel::overlaySeriesPoint(std::vector<edi::Edit::ScanValue>& values, const edi::Project& project,
                                           const edi::ScanDatasets& datasets, int index, int start,
                                           const edi::SeriesPointCheck& own_check, const edi::SeriesPointCheck& from) {
@@ -4919,6 +4925,7 @@ void ProjectViewModel::viewDatasetNow(int index, bool reread) {
     DatasetView view;
     try {
         view.values = pointValues(index);
+        view.intensities = pointIntensities(scanTemplateOrModel(), scan_session_->row(*project_, index));
         const auto& held = project_->experiment().data;
         if (reread || !held || scan_session_->datasets().joint()) {
             readDataset(view, scan_session_->datasets(), index, beamModes());
@@ -4949,12 +4956,14 @@ void ProjectViewModel::startViewRead() {
     const bool overlaid = scan_session_->datasets().joint();
     const int start = startDataset(scanTemplateOrModel(), scan_session_->index(), index);
     edi::SeriesPointCheck own_check, from_check;
+    std::vector<std::string> own_row;
     try {
         if (overlaid) {
             own_check = scan_session_->pointCheck(*project_, index);
             from_check = scan_session_->pointCheck(*project_, start);
         }
-        values = datasetValues(scan_session_->row(*project_, index), scanTemplateOrModel(), scan_session_->index(),
+        own_row = scan_session_->row(*project_, index);
+        values = datasetValues(own_row, scanTemplateOrModel(), scan_session_->index(),
                                scan_session_->row(*project_, start), start != kStartUnknown);
     } catch (const std::exception& refusal) {
         view_applied_ = request;
@@ -4986,6 +4995,7 @@ void ProjectViewModel::startViewRead() {
         view.values = std::move(values);
         try {
             overlaySeriesPoint(view.values, *project_, datasets, index, start, own_check, from_check);
+            view.intensities = pointIntensities(scanTemplateOrModel(), own_row);
             readDataset(view, datasets, index, modes);
         } catch (const std::exception& refusal) {
             view.error = QString::fromUtf8(refusal.what());
@@ -4998,11 +5008,20 @@ void ProjectViewModel::startViewRead() {
     const QPointer<ProjectViewModel> self(this);
     // What a series point's values read beside its row: the project's paths, experiments and parameters, which the
     // template shares with the shown model (a view changes only values and data).
+    // A Le Bail or Pawley scan reads the point's intensities over the template's rows too.
+    const bool extracting = std::any_of(project_->structures.begin(), project_->structures.end(), [](const auto& structure) {
+        try {
+            return edi::extracts_intensities(*structure);
+        } catch (const std::exception&) {
+            return false;
+        }
+    });
     std::shared_ptr<const edi::Project> source =
-        overlaid ? (scan_template_ ? templateSnapshot() : std::make_shared<const edi::Project>(*project_)) : nullptr;
+        overlaid || extracting ? (scan_template_ ? templateSnapshot() : std::make_shared<const edi::Project>(*project_))
+                               : nullptr;
     // The listing shared, not copied: 43 802 file names were copied on the GUI thread at every view read.
     run_in_background([self, request, index, start, own_check, from_check, shared = scan_session_->sharedDatasets(), modes = modes, d_spacing,
-                       values = std::move(values),
+                       values = std::move(values), own_row = std::move(own_row), overlaid,
                        shown_from = std::move(shown_from), source = std::move(source)]() mutable {
         const edi::ScanDatasets& datasets = *shared;
         DatasetView view;
@@ -5011,14 +5030,17 @@ void ProjectViewModel::startViewRead() {
         if (shown_from) shown = *shown_from;
         try {
             if (source) {
-                overlaySeriesPoint(view.values, *source, datasets, index, start, own_check, from_check);
+                if (overlaid) {
+                    overlaySeriesPoint(view.values, *source, datasets, index, start, own_check, from_check);
+                }
+                view.intensities = pointIntensities(*source, own_row);
             }
             readDataset(view, datasets, index, modes);
             if (shown) {
                 if (view.data) {
-                    edi::Edit::scan_view(*shown, shown->experiment(), view.values, *view.data)();
+                    edi::Edit::scan_view(*shown, shown->experiment(), view.values, *view.data, view.intensities)();
                 } else {
-                    edi::Edit::series_view(*shown, view.values, view.series)();
+                    edi::Edit::series_view(*shown, view.values, view.series, view.intensities)();
                 }
                 edi::apply_relations(*shown);
                 shown->calculate();
@@ -5100,9 +5122,12 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     const bool modified = modified_;
     applying_view_ = true;
     const QString error =
-        view.data ? apply(edi::Edit::scan_view(project, project.experiment(), std::move(view.values), std::move(*view.data)),
+        view.data ? apply(edi::Edit::scan_view(project, project.experiment(), std::move(view.values), std::move(*view.data),
+                                               std::move(view.intensities)),
                           false)
-                  : apply(edi::Edit::series_view(project, std::move(view.values), std::move(view.series)), false);
+                  : apply(edi::Edit::series_view(project, std::move(view.values), std::move(view.series),
+                                                 std::move(view.intensities)),
+                          false);
     applying_view_ = false;
     setModified(modified);
     if (!error.isEmpty()) {
@@ -7276,8 +7301,10 @@ QString ProjectViewModel::stageScan(const QString& directory, const edi::Project
     if (scan_template_ && current_dataset_ >= 0 && project_->experiment().data && scan.refusal.isEmpty()) {
         try {
             const int start = startDataset(staged, scan.listing->index(), current_dataset_);
-            scan.shown = datasetValues(scan.listing->row(staged, current_dataset_), staged, scan.listing->index(),
-                                       scan.listing->row(staged, start), start != kStartUnknown);
+            const std::vector<std::string> own_row = scan.listing->row(staged, current_dataset_);
+            scan.shown = datasetValues(own_row, staged, scan.listing->index(), scan.listing->row(staged, start),
+                                       start != kStartUnknown);
+            scan.shownIntensities = pointIntensities(staged, own_row);
             overlaySeriesPoint(*scan.shown, staged, scan.listing->datasets(), current_dataset_, start,
                                scan.listing->pointCheck(staged, current_dataset_), scan.listing->pointCheck(staged, start));
         } catch (const std::exception& refusal) {
@@ -7312,7 +7339,8 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     // template the save adopted.
     if (scan_template_ && scan.shown && !project_->experiments.empty()) {
         if (const auto& shown_data = project_->experiment().data; shown_data) {
-            edi::Edit::scan_view(*project_, project_->experiment(), std::move(*scan.shown), *shown_data)();
+            edi::Edit::scan_view(*project_, project_->experiment(), std::move(*scan.shown), *shown_data,
+                                 std::move(scan.shownIntensities))();
             project_->refresh_calculated_pattern(edi::DueEstimates::Defer);
         }
     }

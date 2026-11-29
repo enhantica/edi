@@ -1760,21 +1760,30 @@ class Edit {
     // dataset's, and each named parameter given its value and uncertainty (a fitted dataset's results row, or the
     // template's). Every name is resolved first; one the model does not have is left out, as a results column of
     // a parameter the template no longer has. The writes are assignments, which cannot fail.
+    // A Le Bail or Pawley scan's point also gives each experiment its extracted intensities, `intensities` in project
+    // order (scan_point_intensities; none: the rows stay), put after the values, which name the template's rows
+    // (edi ADR-0109 §6).
     using ScanValue = detail::ScanViewValue;
-    static Edit scan_view(Project& project, ExperimentBase& experiment, std::vector<ScanValue> values, PdDataBase data) {
+    using ScanIntensities = std::optional<std::vector<std::vector<ExtractedIntensity>>>;
+    static Edit scan_view(Project& project, ExperimentBase& experiment, std::vector<ScanValue> values, PdDataBase data,
+                          ScanIntensities intensities = std::nullopt) {
         auto shown = std::make_shared<PdDataBase>(std::move(data));
-        return Edit([&project, &experiment, values = std::move(values), shown] {
+        auto rows = std::make_shared<const ScanIntensities>(std::move(intensities));
+        return Edit([&project, &experiment, values = std::move(values), shown, rows] {
             auto prepared = detail::prepare_scan_view(project, experiment, values, *shown);
             prepared.commit();
+            put_scan_intensities(project, *rows);
         });
     }
 
     // A series of joint fits' point shown in the model (ADR-0088): each experiment's measured data replaced by its
     // file of the point, `data` in project order, and each named parameter given its value. All are prepared before
     // any is written, so a point that does not match the project's experiments writes nothing.
-    static Edit series_view(Project& project, std::vector<ScanValue> values, std::vector<PdDataBase> data) {
+    static Edit series_view(Project& project, std::vector<ScanValue> values, std::vector<PdDataBase> data,
+                            ScanIntensities intensities = std::nullopt) {
         auto shown = std::make_shared<std::vector<PdDataBase>>(std::move(data));
-        return Edit([&project, values = std::move(values), shown] {
+        auto rows = std::make_shared<const ScanIntensities>(std::move(intensities));
+        return Edit([&project, values = std::move(values), shown, rows] {
             if (shown->size() != project.experiments.size()) {
                 throw std::invalid_argument("a series point has " + std::to_string(shown->size()) +
                                             " datasets for " + std::to_string(project.experiments.size()) +
@@ -1788,7 +1797,14 @@ class Edit {
             for (detail::PreparedScanView& point : prepared) {
                 point.commit();
             }
+            put_scan_intensities(project, *rows);
         });
+    }
+    static void put_scan_intensities(Project& project, const ScanIntensities& intensities) {
+        if (!intensities) return;
+        for (std::size_t at = 0; at < project.experiments.size() && at < intensities->size(); ++at) {
+            copy_extracted_intensities(*project.experiments[at], (*intensities)[at]);
+        }
     }
 
     // An edit of the relations undone (edi ADR-0024): the alias and constraint rows as they were, and each

@@ -1258,6 +1258,109 @@ private slots:
         QVERIFY(QFileInfo(run).isFile());
         QVERIFY2(session->save(), qPrintable(session->lastError()));
     }
+    // A Pawley structure's intensities are always fitted: with nothing else free and its saved rows unmarked, the Fit
+    // button still starts (edi ADR-0109 §5).
+    void pawleyIntensitiesAloneCanFit() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project"));
+        const QDir destination(root.path());
+        for (const auto& relative : {"project.edi", "structures/pbso4.edi", "experiments/lab.edi", "analysis/analysis.edi"}) {
+            QFile from(source.filePath(QString::fromUtf8(relative)));
+            QVERIFY(from.open(QIODevice::ReadOnly));
+            QString text = QString::fromUtf8(from.readAll());
+            // Every free mark dropped: the cell, profile and background are fixed.
+            text.replace(QRegularExpression(QStringLiteral("(?<=[0-9.])\\([0-9]*\\)")), QString());
+            if (QString::fromUtf8(relative) == QStringLiteral("experiments/lab.edi")) {
+                text += QStringLiteral("\nloop_\n_extracted_intensity.structure_id\n_extracted_intensity.index_h\n"
+                                       "_extracted_intensity.index_k\n_extracted_intensity.index_l\n"
+                                       "_extracted_intensity.f_squared\npbso4 1 0 1 100\npbso4 0 1 1 100\n"
+                                       "pbso4 1 1 1 100\n");
+            }
+            const auto target = destination.filePath(QString::fromUtf8(relative));
+            QVERIFY(QDir().mkpath(QFileInfo(target).absolutePath()));
+            QFile to(target);
+            QVERIFY(to.open(QIODevice::WriteOnly));
+            to.write(text.toUtf8());
+        }
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(root.path())), qPrintable(session->lastError()));
+        auto* project = session->project();
+        QVERIFY(project);
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 20000);
+        const auto& rows = project->project().experiments[0]->extracted_intensities;
+        QCOMPARE(rows.size(), std::size_t{3});
+        for (const auto& row : rows) QVERIFY(!row->f_squared.free.get());
+        edi_app::FitViewModel* fit = project->fit();
+        QVERIFY2(fit->available(), qPrintable(fit->unavailableReason()));
+        QSignalSpy refused(fit, &edi_app::FitViewModel::refused);
+        fit->start();
+        QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 120000);
+        QCOMPARE(refused.size(), 0);
+    }
+    // A Le Bail scan shows each dataset with its own extracted intensities, read from results_intensities.csv, on
+    // opening and on every choice of a dataset (edi ADR-0109 §6).
+    void leBailScanShowsEachDatasetsIntensities() {
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential"));
+        const QDir destination(root.path());
+        for (const auto& relative : {"project.edi", "structures/phase.edi", "experiments/bank.edi",
+                                     "experiments/scan/01.xy", "experiments/scan/02.xy", "analysis/analysis.edi"}) {
+            const auto target = destination.filePath(QString::fromUtf8(relative));
+            QVERIFY(QDir().mkpath(QFileInfo(target).absolutePath()));
+            QVERIFY(QFile::copy(source.filePath(QString::fromUtf8(relative)), target));
+        }
+        QFile structure(destination.filePath("structures/phase.edi"));
+        QVERIFY(structure.setPermissions(structure.permissions() | QFileDevice::WriteOwner));
+        QVERIFY(structure.open(QIODevice::Append));
+        structure.write("_structure.calc_method le_bail\n");
+        structure.close();
+        QFile rows(destination.filePath("analysis/results.csv"));
+        QVERIFY(rows.open(QIODevice::WriteOnly));
+        rows.write("file_path,fit_result.reduced_chi_square,fit_result.success,fit_result.iterations,bank.background.base.coef,bank.background.base.coef.uncertainty,bank.background.ramp.coef,bank.background.ramp.coef.uncertainty,bank.background.curve.coef,bank.background.curve.coef.uncertainty,fit_result.descent,fit_result.chi_square_tolerance,fit_result.max_iterations,fit_result.termination\n"
+                   "experiments/scan/01.xy,0.12,True,6,4.98151,0.00013,2.00,0.56,3.00,0.68,fast,0.000001,80,chi_converged\n"
+                   "experiments/scan/02.xy,0.016,True,6,5.300,0.065,0.800,0.096,1.70,0.14,fast,0.000001,80,chi_converged\n");
+        rows.close();
+        QFile intensities(destination.filePath("analysis/results_intensities.csv"));
+        QVERIFY(intensities.open(QIODevice::WriteOnly));
+        intensities.write("point,experiment,structure,h,k,l,f_squared,f_squared_su\n"
+                          "experiments/scan/01.xy,bank,phase,1,0,0,100,\n"
+                          "experiments/scan/01.xy,bank,phase,1,1,0,50,\n"
+                          "experiments/scan/02.xy,bank,phase,1,0,0,200,\n");
+        intensities.close();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(root.path())), qPrintable(session->lastError()));
+        auto* project = session->project();
+        QVERIFY(project);
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 10000);
+        const auto held = [project] {
+            QStringList out;
+            for (const auto& row : project->project().experiments[0]->extracted_intensities) {
+                out.append(QStringLiteral("%1 %2 %3 %4")
+                               .arg(row->index_h.get())
+                               .arg(row->index_k.get())
+                               .arg(row->index_l.get())
+                               .arg(row->f_squared.value.get()));
+            }
+            return out.join(QStringLiteral(", "));
+        };
+        const QString first = QStringLiteral("1 0 0 100, 1 1 0 50");
+        const QString second = QStringLiteral("1 0 0 200");
+        QVERIFY2(project->currentExperimentIndex() >= 0, "the scan opens on a dataset");
+        QCOMPARE(held(), project->currentExperimentIndex() == 0 ? first : second);
+        for (const int index : {1, 0, 1}) {
+            project->setCurrentExperimentIndex(index);
+            QTRY_COMPARE_WITH_TIMEOUT(held(), index == 0 ? first : second, 10000);
+            QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 10000);
+        }
+    }
     // A target read from a file may hold what the editor refuses (the fit's reserved prefix, a comma); Duplicate still
     // gives the copy a target the editor accepts.
     void duplicateGivesALoadedRuleAnAcceptedTarget() {

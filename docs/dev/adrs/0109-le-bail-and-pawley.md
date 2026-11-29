@@ -72,12 +72,19 @@ Python, command line and importers.
    owner, 2026-11-28). Their values and free flags stay in the model and the file and come back on the switch to
    Rietveld. The correlation chart has no intensity rows, since crysta writes none. `Project::free_parameters` leaves
    out what crysta's method rule leaves idle, and only when some structure is Le Bail or Pawley, so a Rietveld project
-   lists what it listed before; the Fit button and an independent fit also count intensities with nothing else free
-   (crysta's `fits_intensities`: a Le Bail structure, or a Pawley one with a free row or none yet).
+   lists what it listed before; the Fit button, its disabled reason and an independent fit's choice of experiments
+   also count intensities with nothing else free: crysta's `fits_intensities` asked of the project the fit runs, every
+   Pawley row free, so a Le Bail or Pawley structure linked to powder data always has something to fit.
 6. **Fits.** `fit_policy.cpp` refuses a structure without atom sites only when it is Rietveld; exports that need atoms
    keep refusing it. Single, joint, independent and sequential fits run through crysta as before, also with only
    intensities to fit. A sequential scan's per-point intensities are crysta's `analysis/results_intensities.csv`,
-   which Reset and Undo set aside and put back with the other results files. The saved fit record and the text
+   which Reset and Undo set aside and put back with the other results files. Every way a dataset is shown (opening
+   the project, choosing a dataset, following a running scan, a save, the report's template dataset) puts that
+   point's rows on the model with its values (`scan_point_intensities`), for one experiment and for a series of
+   joint fits: each Le Bail or Pawley structure holds the point's rows by orbit, with their values and s.u., a row
+   the template holds keeping its free flag and a new Pawley row free, as crysta starts the next point from them. An
+   unfitted point shows the template's rows. The point's rows are found by seeking, as a series' experiment rows
+   are. The saved fit record and the text
    report count the Pawley intensity columns crysta's result reports. Parametric fits take a Le Bail structure
    once crysta's parametric fit has merged: built in this work if that happens while it is open,
    otherwise with the work that integrates the two. Pawley stays out of parametric fits.
