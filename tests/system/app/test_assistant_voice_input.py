@@ -254,14 +254,11 @@ def test_missing_model_opens_installation_note_and_preserves_send(voice_actor, t
     assert message and re.search(r'voice input.*not installed', message, re.IGNORECASE), (
         'The missing-component note explains why voice input is unavailable'
     )
-    updates = read_control(
-        actor, MISSING + '.updates', 'item && ({visible:item.visible,text:item.text})'
+    assert re.search(r'for now.*only with the offline installer', message, re.IGNORECASE), (
+        'The voice note directs users to the offline installer for now'
     )
-    assert updates and re.search(r'updates in preferences', updates['text'], re.IGNORECASE), (
-        'The voice note names Updates in Preferences as the way to add the module'
-    )
-    assert updates['visible'] is qml(actor, 'DesktopUpdates.managed'), (
-        'The voice note offers the Updates link on installations managed by Maintenance Tool'
+    assert not visible(actor, MISSING + '.updates'), (
+        'The voice note keeps the unavailable online installation link hidden'
     )
     assert not visible(actor, INDICATOR) and draft(actor) == PREFIX + SUFFIX, (
         'Opening the voice installation note leaves capture idle and preserves the draft'
