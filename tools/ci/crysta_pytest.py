@@ -3,7 +3,8 @@
 
     PYTHONPATH=<edi>/tools/ci PYTEST_ADDOPTS='-p crysta_pytest' ...
 
-CRYSTA_PYTEST_FOLDER=tests/system/ keeps the files under that folder and !tests/system/ the rest.
+CRYSTA_PYTEST_GROUP=nightly keeps the files of that group of crysta's tests/test-groups.json (its
+whole tiers, paths and slow paths) and !nightly the rest.
 CRYSTA_PYTEST_PART=k/n then keeps every n-th test file of the sorted collection, starting at the
 k-th, so the parts share no file and together hold all of it. CRYSTA_PYTEST_RECORD names a
 file that gets one JSON line per test phase: node id, file, line, phase, outcome and seconds. It
@@ -35,7 +36,7 @@ def _elsewhere(entry: str) -> bool:
 # and such a run must not inherit this one's options, part or record, nor find edi's scripts first.
 ASKED = {
     name: os.environ.pop(name, '')
-    for name in ('CRYSTA_PYTEST_FOLDER', 'CRYSTA_PYTEST_PART', 'CRYSTA_PYTEST_RECORD')
+    for name in ('CRYSTA_PYTEST_GROUP', 'CRYSTA_PYTEST_PART', 'CRYSTA_PYTEST_RECORD')
 }
 os.environ.pop('PYTEST_ADDOPTS', None)
 if kept := os.pathsep.join(filter(_elsewhere, os.environ.pop('PYTHONPATH', '').split(os.pathsep))):
@@ -56,19 +57,35 @@ def part() -> tuple[int, int] | None:
     return int(match[1]), int(match[2])
 
 
-def in_folder(file: str) -> bool:
-    """Whether a test file is in the folder asked for (all are when none is)."""
-    folder = ASKED['CRYSTA_PYTEST_FOLDER']
-    if folder.startswith('!'):
-        return not file.startswith(folder[1:])
-    return file.startswith(folder)
+def group(root: pathlib.Path) -> tuple[list[str], bool] | None:
+    """The paths of the group asked for and whether to keep them, or None for every file."""
+    text = ASKED['CRYSTA_PYTEST_GROUP']
+    if not text:
+        return None
+    name = text.removeprefix('!')
+    text_of_groups = (root / 'tests' / 'test-groups.json').read_text(encoding='utf-8')
+    groups = json.loads(text_of_groups)['groups']
+    if name not in groups:
+        raise pytest.UsageError(f'CRYSTA_PYTEST_GROUP names no group of crysta: {text!r}')
+    spec = groups[name]
+    paths = [*spec.get('whole_tiers', []), *spec.get('paths', []), *spec.get('slow_paths', [])]
+    return [path.rstrip('/') for path in paths], not text.startswith('!')
+
+
+def in_group(file: str, asked: tuple[list[str], bool] | None) -> bool:
+    """Whether a test file is kept by the group asked for."""
+    if asked is None:
+        return True
+    paths, keep = asked
+    return any(file == path or file.startswith(path + '/') for path in paths) == keep
 
 
 def pytest_collection_modifyitems(config, items) -> None:
-    """Keep this folder's and this part's files only."""
+    """Keep this group's and this part's files only."""
     asked = part()
+    kept_group = group(config.rootpath)
     files = sorted({item.nodeid.split('::', 1)[0] for item in items})
-    files = [file for file in files if in_folder(file)]
+    files = [file for file in files if in_group(file, kept_group)]
     k, n = asked or (1, 1)
     mine = set(files[k - 1 :: n])
     kept = [item for item in items if item.nodeid.split('::', 1)[0] in mine]
