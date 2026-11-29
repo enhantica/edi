@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -15,6 +16,7 @@
 #include <utility>
 #include "assistant_native_tools.hpp"
 #include "assistant_providers.hpp"
+#include "copilot_session.hpp"
 #include "assistant_thread_settings.hpp"
 #include "assistant_tool_server.hpp"
 #include "edi/assistant_limits.hpp"
@@ -161,6 +163,10 @@ bool AssistantRuntimeTranslator::start(const QString& executable, const QString&
         for (const auto& id : staged.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
             if (QFileInfo(staged.filePath(id + QStringLiteral("/SKILL.md"))).isFile()) launch_.skills.append(id);
     }
+    if (!stageProviderSkills()) {
+        failed_ = true;
+        return false;
+    }
     try {
         auto* server = new AssistantToolServer(this);
         tools_ = server;
@@ -173,7 +179,7 @@ bool AssistantRuntimeTranslator::start(const QString& executable, const QString&
         if (!QDir().mkpath(keyFolder) || !server->listen(keyFolder)) throw std::runtime_error("The tool server could not listen");
         // The same catalogue the view model sends with thread/start, so the start's tool readback can pass.
         const auto catalogue = assistant_native_mcp_tools(assistant_native_tool_specs());
-        server->setTools(catalogue);
+        server->setTools(assistant_provider_tools(provider_, catalogue));
         launch_.expectedTools = mcp_tool_names(catalogue);
         launch_.toolServer = server->mcpServerEntry(launch_.guard);
     } catch (...) {
@@ -601,11 +607,68 @@ QJsonObject AssistantRuntimeTranslator::readback(const QString& effortKey) const
     return settings;
 }
 
+// The staged skills as this provider's runtime reads them: each file's path under the copy and its bytes.
+std::optional<QHash<QString, QByteArray>> AssistantRuntimeTranslator::providerSkillFiles() const {
+    const QDir staged(staged_skills_);
+    QHash<QString, QByteArray> files;
+    QDirIterator it(staged.path(), QDir::Files | QDir::NoDotAndDotDot | QDir::Hidden, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QFileInfo entry(it.next());
+        if (entry.isSymLink()) return std::nullopt;
+        QFile source(entry.filePath());
+        if (!source.open(QIODevice::ReadOnly)) return std::nullopt;
+        auto bytes = source.readAll();
+        if (entry.suffix() == QStringLiteral("md")) bytes = assistant_provider_text(provider_, QString::fromUtf8(bytes)).toUtf8();
+        files.insert(staged.relativeFilePath(entry.filePath()), bytes);
+    }
+    return files;
+}
+
+bool AssistantRuntimeTranslator::stageProviderSkills() {
+    // The staged skills stay as the view model verifies them; the runtime reads a copy whose text names edi's tools as
+    // this provider calls them (ADR-0108 §7).
+    staged_skills_ = launch_.skillsDir;
+    const auto target = QDir(launch_.workspace).filePath(QStringLiteral(".edi/skills"));
+    if (QDir(target).exists() && !QDir(target).removeRecursively()) return false;
+    if (!QDir().mkpath(target)) return false;
+    const auto files = providerSkillFiles();
+    if (!files) return false;
+    for (auto it = files->cbegin(); it != files->cend(); ++it) {
+        const auto destination = QDir(target).filePath(it.key());
+        if (!QDir().mkpath(QFileInfo(destination).path())) return false;
+        QSaveFile file(destination);
+        if (!file.open(QIODevice::WriteOnly) || file.write(*it) != it->size() || !file.commit() ||
+            !QFile::setPermissions(destination, QFile::ReadOwner | QFile::WriteOwner))
+            return false;
+    }
+    launch_.skillsDir = target;
+    return true;
+}
+
+bool AssistantRuntimeTranslator::providerSkillsCurrent() const {
+    // The copy the runtime reads holds exactly the verified skills as spelled for it, and nothing else.
+    const auto expected = providerSkillFiles();
+    if (!expected || staged_skills_ == launch_.skillsDir) return false;
+    const QDir copy(launch_.skillsDir);
+    qsizetype count = 0;
+    QDirIterator it(copy.path(), QDir::Files | QDir::NoDotAndDotDot | QDir::Hidden, QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        const QFileInfo entry(it.next());
+        QFile file(entry.filePath());
+        const auto key = copy.relativeFilePath(entry.filePath());
+        if (entry.isSymLink() || !expected->contains(key) || !file.open(QIODevice::ReadOnly) || file.readAll() != expected->value(key))
+            return false;
+        ++count;
+    }
+    return count == expected->size();
+}
+
 bool AssistantRuntimeTranslator::writeInstructions(const QString& text) const {
     // Claude reads them through --append-system-prompt-file, Copilot from AGENTS.md (ADR-0108 §4, §5).
     const QDir workspace(launch_.workspace);
-    const auto path = provider_ == AssistantProviderId::Claude ? workspace.filePath(QStringLiteral(".edi/instructions.md"))
-                                                               : workspace.filePath(QStringLiteral("AGENTS.md"));
+    const auto path = provider_ == AssistantProviderId::Claude
+                          ? workspace.filePath(QStringLiteral(".edi/instructions.md"))
+                          : QDir(CopilotSession::workingFolder(launch_.workspace)).filePath(QStringLiteral("AGENTS.md"));
     if (!QDir().mkpath(QFileInfo(path).absolutePath())) return false;
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) return false;
@@ -651,7 +714,7 @@ void AssistantRuntimeTranslator::openThread(const QString& id, const QString& me
         if (!tools_) throw std::runtime_error("The tool server is gone");
         const auto catalogue =
             assistant_native_mcp_tools(offered.isArray() ? offered.toArray() : assistant_native_tool_specs());
-        tools_->setTools(catalogue);
+        tools_->setTools(assistant_provider_tools(provider_, catalogue));
         // The thread's process must show exactly this catalogue before its first input (ADR-0108 §1).
         launch_.expectedTools = mcp_tool_names(catalogue);
         session_->setExpectedTools(launch_.expectedTools);
@@ -659,7 +722,11 @@ void AssistantRuntimeTranslator::openThread(const QString& id, const QString& me
         refuse(id, method, kRefused, tr("edi's tools could not be offered to the assistant."));
         return;
     }
-    launch_.instructions = string_field(params, "developerInstructions");
+    if (!providerSkillsCurrent()) {
+        refuse(id, method, kRefused, tr("edi's skills changed after they were checked."));
+        return;
+    }
+    launch_.instructions = assistant_provider_instructions(provider_, string_field(params, "developerInstructions"));
     if (!writeInstructions(launch_.instructions)) {
         refuse(id, method, kRefused, tr("The assistant instructions could not be written."));
         return;
@@ -672,9 +739,11 @@ void AssistantRuntimeTranslator::openThread(const QString& id, const QString& me
     thread_method_ = method;
     thread_target_ = target;
     ack_deadlines_.insert(id, clock_.elapsed() + static_cast<qint64>(Limits::sign_in_ms));
-    // Claude starts one process per thread, which must list edi's tools itself; Copilot's one process listed them at
-    // start. A fresh binding keeps an earlier process's listing from counting for the new one.
-    if (provider_ == AssistantProviderId::Claude) bindTools();
+    // Claude starts one process per thread; Copilot starts one bridge to edi's tools per session, and edi's server
+    // admits one connection, so the start's probe session kept the only one and a thread's session had no edi tools
+    // (edi-feedback 138, 139). A fresh binding admits the thread's own bridge and keeps an earlier listing from
+    // counting for it.
+    bindTools();
     session_->openThread(target, model_, effort_);
 }
 
@@ -1244,6 +1313,9 @@ void AssistantRuntimeTranslator::finishTurn(QString status, QJsonObject error) {
         const auto message = string_field(error, "message");
         QJsonObject failure{{"message", message.isEmpty() ? tr("The assistant turn failed.") : message}};
         if (error.value(QLatin1StringView("signedOut")).toBool()) failure["codexErrorInfo"] = QStringLiteral("unauthorized");
+        else if (const auto kind = string_field(error, "kind");
+                 kind == QLatin1StringView("usageLimitExceeded") || kind == QLatin1StringView("serverOverloaded"))
+            failure["codexErrorInfo"] = kind;
         turn["error"] = failure;
     }
     notify(QStringLiteral("turn/completed"), {{"threadId", thread_}, {"turn", turn}});

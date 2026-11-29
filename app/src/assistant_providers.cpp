@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "assistant_providers.hpp"
+#include <algorithm>
+#include <functional>
+#include "assistant_native_tools.hpp"
 #include <stdexcept>
 #include <QCoreApplication>
 #include <QDir>
@@ -7,6 +10,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include "claude_runtime_config.hpp"
 #include "copilot_runtime_config.hpp"
 #include "assistant_accounts.hpp"
@@ -116,6 +120,65 @@ QString assistant_provider_edi_tool(AssistantProviderId provider, const QString&
     const auto prefix = tool_prefix(provider);
     if (name.size() <= prefix.size() || !name.startsWith(prefix)) return {};
     return name.mid(prefix.size());
+}
+
+QString assistant_provider_text(AssistantProviderId provider, const QString& text) {
+    if (provider == AssistantProviderId::ChatGpt) return text;
+    // Every edi tool name, longest first so one name inside another is never split; a name already spelled for a
+    // provider (edi-..., mcp__edi__...) or part of a longer word is left alone.
+    static const QRegularExpression names = [] {
+        QStringList all{QStringLiteral("request_user_input")};
+        for (const auto& name : assistant_native_tool_names()) all.append(QRegularExpression::escape(name.toString()));
+        std::sort(all.begin(), all.end(), [](const QString& a, const QString& b) { return a.size() > b.size(); });
+        return QRegularExpression(QStringLiteral("(?<![\\w/-])(%1)(?![\\w-])").arg(all.join(QLatin1Char('|'))));
+    }();
+    // Codex's request_user_input_async has no counterpart outside ChatGPT.
+    auto spelled = QString(text).replace(QStringLiteral("never request_user_input_async or plain text"), QStringLiteral("never plain text"));
+    QString result;
+    qsizetype at = 0;
+    for (auto it = names.globalMatch(spelled); it.hasNext();) {
+        const auto match = it.next();
+        result += spelled.mid(at, match.capturedStart() - at);
+        result += assistant_provider_tool_name(provider, match.captured(1));
+        at = match.capturedEnd();
+    }
+    return result + spelled.mid(at);
+}
+
+QString assistant_provider_instructions(AssistantProviderId provider, const QString& text) {
+    if (provider == AssistantProviderId::ChatGpt) return text;
+    // Claude and Copilot run with edi's tools only, without web search or page reading, so the research paragraphs
+    // written for ChatGPT give way to one sentence that names no tool.
+    static const QRegularExpression research(QStringLiteral("Use hosted public search/read .*?No research detour is required to repeat a known native fact\\.\\n\\n"),
+                                             QRegularExpression::DotMatchesEverythingOption);
+    static const QRegularExpression sources(QStringLiteral("\\nConsult bundled skills first\\. For uncovered usage .*?private paths are not search queries\\.\\n"),
+                                            QRegularExpression::DotMatchesEverythingOption);
+    auto local = QString(text).remove(research);
+    local.replace(sources, QStringLiteral("\nConsult bundled skills first. This session cannot search the web or open web pages: work from the "
+                                          "bundled skills, edi's tools and what you know, and say plainly when a question needs a source you "
+                                          "cannot open here.\n"));
+    return assistant_provider_text(provider, local);
+}
+
+QJsonArray assistant_provider_tools(AssistantProviderId provider, const QJsonArray& tools) {
+    // Each description, the input schema's included, names other edi tools as the provider calls them.
+    std::function<QJsonValue(const QJsonValue&)> spell = [&](const QJsonValue& value) -> QJsonValue {
+        if (value.isArray()) {
+            QJsonArray array;
+            for (const auto& item : value.toArray()) array.append(spell(item));
+            return array;
+        }
+        if (!value.isObject()) return value;
+        auto object = value.toObject();
+        for (auto it = object.begin(); it != object.end(); ++it) {
+            if (it.key() == QStringLiteral("description") && it->isString())
+                *it = assistant_provider_text(provider, it->toString());
+            else if (it.key() != QStringLiteral("name"))
+                *it = spell(*it);
+        }
+        return object;
+    };
+    return spell(tools).toArray();
 }
 
 bool assistant_provider_available(AssistantProviderId id) noexcept {

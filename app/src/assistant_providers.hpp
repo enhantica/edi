@@ -28,6 +28,13 @@ QString assistant_provider_executable(AssistantProviderId id);
 QString assistant_provider_tool_name(AssistantProviderId provider, const QString& tool);
 /// edi's tool behind a name `provider`'s runtime reports, or empty when the name is not one of edi's tools.
 QString assistant_provider_edi_tool(AssistantProviderId provider, const QString& name);
+/// Text written for ChatGPT (instructions, a skill, a tool description) with each edi tool it names spelled as
+/// `provider` calls it: Claude and Copilot reach edi's tools, the question card's included, through edi's server.
+QString assistant_provider_text(AssistantProviderId provider, const QString& text);
+/// edi's instructions for `provider`: assistant_provider_text, and for a runtime without web tools no research paragraphs.
+QString assistant_provider_instructions(AssistantProviderId provider, const QString& text);
+/// edi's tool list for `provider`'s server, every description naming edi's tools by that provider's names.
+QJsonArray assistant_provider_tools(AssistantProviderId provider, const QJsonArray& tools);
 
 /// True when the provider's runtime is installed and this build can drive it.
 bool assistant_provider_available(AssistantProviderId id) noexcept;

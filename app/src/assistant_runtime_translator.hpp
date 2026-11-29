@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #pragma once
+#include <QByteArray>
+#include <optional>
 #include <deque>
 #include <functional>
 #include <memory>
@@ -123,6 +125,9 @@ private:
     QJsonObject threadObject(const QString& thread) const;
     QJsonObject readback(const QString& effortKey) const;
     bool writeInstructions(const QString& text) const;
+    bool stageProviderSkills();
+    std::optional<QHash<QString, QByteArray>> providerSkillFiles() const;
+    bool providerSkillsCurrent() const;
     void bindTools();
     void answerThread();
 
@@ -159,6 +164,7 @@ private:
     void checkDeadline();
     static QString idKey(const QJsonValue& value);
 
+    QString staged_skills_;  // the verified skills the view model staged; the runtime reads its own copy
     const AssistantProviderId provider_;
     const std::unique_ptr<AssistantRuntimeSession> session_;
     QJsonArray known_threads_;  // edi's records, answered for thread/list

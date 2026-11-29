@@ -717,6 +717,49 @@ private slots:
         QCOMPARE(copilot.size(), catalogue.size() + 1);
         for (const auto& tool : catalogue)
             QVERIFY(copilot.contains(edi_app::assistant_provider_tool_name(edi_app::AssistantProviderId::Copilot, tool)));
+        // The instructions and skills name the question tool as each provider calls it; Claude and Copilot have it from
+        // edi's server, ChatGPT natively.
+        QVERIFY(catalogue.contains("request_user_input"));
+        // Codex's request_user_input_async exists only for ChatGPT.
+        const QString policy = "ask with request_user_input, never request_user_input_async or plain text; then run_fit";
+        QCOMPARE(edi_app::assistant_provider_text(edi_app::AssistantProviderId::ChatGpt, policy), policy);
+        QCOMPARE(edi_app::assistant_provider_text(edi_app::AssistantProviderId::Claude, policy),
+                 "ask with mcp__edi__request_user_input, never plain text; then mcp__edi__run_fit");
+        QCOMPARE(edi_app::assistant_provider_text(edi_app::AssistantProviderId::Copilot, policy),
+                 "ask with edi-request_user_input, never plain text; then edi-run_fit");
+        QCOMPARE(edi_app::assistant_provider_text(edi_app::AssistantProviderId::Copilot, "edi-run_fit and mcp__edi__run_fit"),
+                 "edi-run_fit and mcp__edi__run_fit");
+        QFile skill(QStringLiteral(EDI_SOURCE_DIR "/data/assistant/skills/project-assistance/SKILL.md"));
+        QVERIFY(skill.open(QIODevice::ReadOnly));
+        const auto text = QString::fromUtf8(skill.readAll());
+        QVERIFY(text.contains("request_user_input"));
+        const QRegularExpression bare("(?<![-_])\\brequest_user_input\\b");
+        QVERIFY(!edi_app::assistant_provider_text(edi_app::AssistantProviderId::Copilot, text).contains(bare));
+        QVERIFY(!edi_app::assistant_provider_text(edi_app::AssistantProviderId::Claude, text).contains(bare));
+        // Every tool description names edi's tools as the provider calls them, never by the bare name.
+        const auto served = edi_app::assistant_native_mcp_tools(edi_app::assistant_native_tool_specs());
+        for (const auto provider : {edi_app::AssistantProviderId::Claude, edi_app::AssistantProviderId::Copilot}) {
+            const auto spelled = QString::fromUtf8(QJsonDocument(edi_app::assistant_provider_tools(provider, served)).toJson());
+            for (const auto& tool : catalogue) {
+                const QRegularExpression bareTool(QStringLiteral("\"description\": \"[^\"]*(?<![\\w/-])%1(?![\\w-])").arg(QRegularExpression::escape(tool)));
+                QVERIFY2(!spelled.contains(bareTool), qPrintable(tool));
+            }
+            QCOMPARE(edi_app::assistant_provider_tools(provider, served).size(), served.size());
+        }
+        QVERIFY(QJsonDocument(edi_app::assistant_provider_tools(edi_app::AssistantProviderId::ChatGpt, served)).toJson() ==
+                QJsonDocument(served).toJson());
+        // Claude and Copilot have no web tools: no research paragraph tells them to search, one sentence says so.
+        const QString research = "A. Use hosted public search/read when needed. Keep URLs. No research detour is required to repeat a "
+                                 "known native fact.\n\nB.\nConsult bundled skills first. For uncovered usage or scientific questions, "
+                                 "search https://easydiffraction.org/. Preserve attribution; experiment data and private paths are not "
+                                 "search queries.\nC.";
+        QCOMPARE(edi_app::assistant_provider_instructions(edi_app::AssistantProviderId::ChatGpt, research), research);
+        for (const auto provider : {edi_app::AssistantProviderId::Claude, edi_app::AssistantProviderId::Copilot}) {
+            const auto local = edi_app::assistant_provider_instructions(provider, research);
+            QVERIFY2(!local.contains("search/read") && !local.contains("easydiffraction.org") && local.startsWith("A. B.") &&
+                         local.contains("cannot search the web or open web pages") && local.endsWith("C."),
+                     qPrintable(local));
+        }
     }
     void shownStepFallback_data() {
         QTest::addColumn<QString>("fault");
@@ -1122,14 +1165,16 @@ private slots:
         QCOMPARE(answer, QJsonArray{"Neutrons"});
 
         const auto policy = fileText(path);
+        // A model that misreads which tools it has must not stop the work on that reading (edi-feedback 139): no
+        // "not offered, say so and stop" clause in the instructions or the skill.
         QVERIFY2(policy.contains("Ask every question with the request_user_input tool") &&
                  policy.contains("never request_user_input_async or plain text") &&
-                 policy.contains("Where that tool is not offered, say so once, name what is missing and stop"),
-                 "The actual runtime contract requires clickable questions and stops when the card tool is unavailable");
+                 !policy.contains("not offered") && !policy.contains("questions cannot be asked here"),
+                 "The actual runtime contract requires clickable questions and never tells the model to stop instead");
         const auto skill = fileText(QString::fromUtf8(EDI_SOURCE_DIR) + "/data/assistant/skills/project-assistance/SKILL.md");
         QVERIFY2(skill.contains("A question is always a card with options to click, never plain text") &&
-                 skill.contains("If request_user_input is not offered, say once that questions cannot be asked here and which points are missing, then stop"),
-                 "The shipped project skill must also close the plain-question fallback");
+                 !skill.contains("not offered") && !skill.contains("questions cannot be asked here"),
+                 "The shipped project skill must also close the plain-question fallback without a stop clause");
         QVERIFY2(!policy.contains("plain final question", Qt::CaseInsensitive) &&
                  !skill.contains("plain final question", Qt::CaseInsensitive),
                  "Neither instruction source may authorize the old plain question escape");

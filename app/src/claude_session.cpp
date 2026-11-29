@@ -1032,6 +1032,9 @@ void ClaudeSession::result(const QJsonObject& record) {
         if (message.isEmpty()) message = QStringLiteral("Claude reported an error.");
         error.insert(QStringLiteral("message"), message);
         if (last_error_ == QStringLiteral("authentication_failed")) error.insert(QStringLiteral("signedOut"), true);
+        // The same kinds ChatGPT's runtime reports, so the panel says the same for every provider.
+        if (last_error_ == QStringLiteral("rate_limit")) error.insert(QStringLiteral("kind"), QStringLiteral("usageLimitExceeded"));
+        if (last_error_ == QStringLiteral("overloaded")) error.insert(QStringLiteral("kind"), QStringLiteral("serverOverloaded"));
     }
     turn_active_ = interrupted_ = false;
     last_error_.clear();
