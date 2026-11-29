@@ -21315,10 +21315,12 @@ bool AssistantViewModel::answerQuestionTaken(const QString& id, const QString& a
             answers[key]=Object{{"answers",QJsonArray{answer}}};State::generic_measured_size(answers);
             auto answerRow=State::public_row("user",answer,{},"completed");
             answerRow["id"]=id+QStringLiteral("/answer");answerRow["sessionTurn"]=original->generic_question_turn;
-            if(!original->generic_present(std::move(answerRow))) {if(publication.input_current())original->generic_fail(original->storage_error);return false;}
-            if(!receiver || receiver->state_.get()!=original || !publication.input_current() ||
-                original->generic_question_public_id!=id || original->generic_question_rpc!=rpc)return false;
+            const auto present=[&] {
+                if(!original->generic_present(std::move(answerRow))) {if(publication.input_current())original->generic_fail(original->storage_error);return false;}
+                return receiver && receiver->state_.get()==original && publication.input_current();
+            };
             if(original->generic_question_index+1<original->generic_questions.size()) {
+                if(!present() || original->generic_question_public_id!=id || original->generic_question_rpc!=rpc)return false;
                 original->generic_question_answers=std::move(answers);
                 if(!original->generic_present_question(original->generic_question_index+1)) {
                     if(publication.input_current())original->generic_fail(original->storage_error);
@@ -21334,18 +21336,25 @@ bool AssistantViewModel::answerQuestionTaken(const QString& id, const QString& a
                     original->generic_question_public_id!=id || original->generic_question_rpc!=rpc || original->generic_question_id!=key ||
                     original->generic_question_thread!=original->generic_thread || original->generic_question_turn!=original->generic_turn ||
                     !original->generic_authenticated || original->generic_retiring || original->generic_revoke_pending)return false;
-                admitted=true;(void)original->generic_detach_question();return true;
+                admitted=true;return true;
             });
             if(!receiver || receiver->state_.get()!=original || !publication.input_current())return delivered;
             if(!delivered && original->account_confirmation_pending && original->generic_question_rpc==rpc) {
                 original->error=tr("The current account is being verified. Your question and answer remain available.");original->notify();return false;
             }
-            if(!delivered && !admitted && original->generic_question_rpc!=rpc)return false;
-            if (!publication.input_current()) return delivered;
-            if (!delivered) state_->generic_fail(tr("The question answer could not be delivered."));
-            if (!publication.input_current()) return delivered;
+            if(!delivered) {
+                // Not written: the card keeps this question and the answers already given, and the draft stays.
+                if(admitted && original->generic_question_rpc==rpc) {
+                    original->error=tr("The answer could not be sent to the assistant. It is kept; send it again.");
+                    original->notify();
+                }
+                return false;
+            }
+            // The runtime has the answers: only now does the card end and the answer show as sent.
+            if(original->generic_question_rpc==rpc)(void)original->generic_detach_question();
+            if(!present())return true;
             state_->notify();
-            return delivered;  // true only when the runtime took the card's answers
+            return true;
         } catch (...) { if (publication.input_current()) state_->generic_fail(tr("Your answer could not be kept.")); }
         return false;
     }

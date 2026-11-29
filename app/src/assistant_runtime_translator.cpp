@@ -1439,9 +1439,13 @@ QJsonValue AssistantRuntimeTranslator::questionsWithText(const QJsonObject& argu
             !question.value(QLatin1StringView("question")).toString().trimmed().isEmpty())
             continue;
         const auto header = question.value(QLatin1StringView("header")).toString().trimmed();
+        // The header goes before the shared text only while the two stay within the card's text limit; a shared text
+        // the model kept within it is never pushed over by the header, so the card is never refused for it.
+        const auto prefixed = header + QStringLiteral(": ") + shared;
+        const bool fits = static_cast<quint64>(prefixed.toUtf8().size()) <= edi::assistant::Limits::question_text_bytes;
         const auto text = shared.isEmpty() ? header
-                          : header.isEmpty() || questions.size() == 1 ? shared
-                                                                      : header + QStringLiteral(": ") + shared;
+                          : header.isEmpty() || questions.size() == 1 || !fits ? shared
+                                                                                : prefixed;
         if (text.isEmpty()) continue;
         question.insert(QStringLiteral("question"), text);
         entry = question;
@@ -1536,6 +1540,16 @@ bool AssistantRuntimeTranslator::answer(const QJsonValue& originalId, const QJso
     // and only then is the answer delivered. A failed handoff leaves the request retired, never repeated.
     if (admit && !admit()) return false;
     if (!current()) return false;
+    // A question's answers are written first: only once the runtime has them do the wait and the request end, so a
+    // write that fails leaves the card, its request and its wait as they were, for the answer to be sent again.
+    if (requests_.value(key).question && !requests_.value(key).closed) {
+        if (!tools_ || !tools_->reply(requests_.value(key).toolId, true, QJsonDocument(result).toJson(QJsonDocument::Compact)))
+            return false;
+        if (!current()) return true;
+        if (human_wait_start_ >= 0 && human_wait_id_ == key && !endHumanWait(originalId, scope)) return true;
+        requests_.remove(key);
+        return true;
+    }
     if (human_wait_start_ >= 0 && human_wait_id_ == key && !endHumanWait(originalId, scope)) return false;
     if (native_work_id_ == key && !endNativeWork(originalId, scope)) return false;
     if (!current()) return false;

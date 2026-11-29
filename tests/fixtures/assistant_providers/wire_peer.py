@@ -137,6 +137,7 @@ def mcp_connection(server, session=None):
                 raise ValueError(f'MCP response does not match request {request_id}')
             return result['result']
 
+        request.process = process  # a scenario may end the bridge itself
         try:
             ready = request(
                 'initialize',
@@ -388,6 +389,40 @@ def claude_hook(session):
     observe('claude-hook', session=session)
 
 
+def claude_question_bridge_lost(request):
+    # A question card, then the bridge to edi's tools ends while it is open, so edi cannot write
+    # the answer; the turn goes on a while longer so the card stays open to be answered.
+    threading.Timer(0.5, request.process.kill).start()
+    try:
+        request(
+            'tools/call',
+            {
+                'name': 'request_user_input',
+                'arguments': {
+                    'questions': [
+                        {
+                            'header': 'Probe',
+                            'id': 'radiation_probe',
+                            'question': 'Which probe was used?',
+                            'options': [{'label': 'Neutron'}, {'label': 'X-ray'}],
+                        }
+                    ]
+                },
+            },
+            5,
+        )
+    except (ValueError, OSError):
+        observe('claude-question-bridge-lost')
+    time.sleep(4)
+
+
+# What a scenario does while the first message is answered: a hook runs, or the bridge ends.
+CLAUDE_DURING_MESSAGE = {
+    'claude-late-hook': lambda session, _request: claude_hook(session),
+    'claude-question-write-fails': lambda _session, request: claude_question_bridge_lost(request),
+}
+
+
 def claude_later_process():
     # Whether an earlier process already started in this account's home.
     marker = Path(os.environ['CLAUDE_CONFIG_DIR'], 'fixture-processes')
@@ -484,9 +519,9 @@ def claude(argv, identity, skills, tools, request):
                 'model': 'sonnet',
                 'cwd': str(Path.cwd()),
             })
-        if scenario == 'claude-late-hook' and not hooked:
+        if not hooked and scenario in CLAUDE_DURING_MESSAGE:
             hooked = True
-            claude_hook(session)
+            CLAUDE_DURING_MESSAGE[scenario](session, request)
         leaf = call_tool(request, prompt)
         if os.environ.get('EDI_PROVIDER_TEST_SCENARIO') == 'misnamed-tool':
             claude_misnamed_calls(session)
@@ -575,6 +610,23 @@ def copilot_prompt(session, identity, mcp_request, prompt, scenario, state):
         copilot_unnamed_call(session)
     if scenario == 'copilot-tool-titles':
         copilot_title_calls(session, prompt)
+    if scenario == 'copilot-question-at-limit':
+        # A shared text exactly at the card's 4096-byte limit, beside headed questions.
+        mcp_request(
+            'tools/call',
+            {
+                'name': 'request_user_input',
+                'arguments': {
+                    'question': 'Q' * 4096,
+                    'questions': [
+                        {'header': 'Probe', 'id': 'probe', 'options': [{'label': 'Neutron'}]},
+                        {'header': 'Sample', 'id': 'sample', 'options': [{'label': 'Powder'}]},
+                    ],
+                },
+            },
+            4,
+        )
+        observe('copilot-question-at-limit-answered', session=session)
     if scenario in {'copilot-question-no-text', 'copilot-question-composer'}:
         # As Copilot 1.0.116 with MAI Code 2 sent it: one shared text, none per question.
         reply = mcp_request(
