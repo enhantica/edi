@@ -2,7 +2,7 @@
 
 Use the robot button in the app bar to show or hide the Assistant. It slides over the existing manual sidebar, on the same side and within the same bounds. The chart and main workspace keep their size. Hiding it preserves the manual controls, conversation, draft and active work; it does not cancel a fit. The panel starts closed each session. The app-bar button is its only show/hide control.
 
-Choose **Connect** to open the account table: pick an account there, or **Add account** to choose ChatGPT, Claude or GitHub Copilot and sign in a new one. Review the readable outgoing-context summary, then sign in in your system browser when the account asks for it. **Show exact outgoing context** opens the optional technical details; approving the summary covers that same complete context. Messages and selected project data go to the provider you chose (OpenAI, Anthropic or GitHub); availability and usage limits depend on your account. Edi uses your subscription sign-in and does not ask for an API key. Native builds include each provider's pinned official program, so no separate installation or PATH setup is needed; Edi never reads their credentials. Browser AI remains unavailable.
+Choose **Connect** to open the account table: select an account there and choose **Connect** beside **Close**; the line under the table says where its messages and project data go. **Add account** chooses ChatGPT, Claude or GitHub Copilot and signs in a new one, reviewing the readable outgoing-context summary first. Sign in in your system browser when the account asks for it. **Show exact outgoing context** opens the optional technical details; approving the summary covers that same complete context. Messages and selected project data go to the provider you chose (OpenAI, Anthropic or GitHub); availability and usage limits depend on your account. Edi uses your subscription sign-in and does not ask for an API key. Native builds include each provider's pinned official program, so no separate installation or PATH setup is needed; Edi never reads their credentials. Browser AI remains unavailable.
 
 Before sign-in and model discovery, the selector shows **Effort**. After connecting, choose an available model and reasoning effort; it shows the selected name. The dialog stays open while you choose and closes with **Close**, Escape or a click outside. The reasoning effort list shows the efforts the selected model supports; **Auto** lets the model or provider choose, and is the only choice for a model without reasoning effort. The candidate remembers your last model/effort pair in Edi's application settings and restores it only when the provider's current catalog supports it. Sign-out, Clear and a temporary empty catalog do not replace that preference with an automatic fallback. An unavailable saved choice uses a visible fallback; inspect it before sending.
 
@@ -46,9 +46,10 @@ API-key entry.
   system.
 
 The account button at the top of the assistant, named after the provider, opens the **Account** dialog. It lists your
-accounts by provider, each once, and marks the active one. **Add account** starts a new sign-in for that provider, **Switch** makes another account the
-active one and starts an empty conversation, and **Sign out** acts on the active account (for Copilot, **Remove from
-edi**). If a connection fails, the panel says so in one line with **Try again**; while an account is not connected,
+accounts by provider, each once, and marks the selected one. Click an account to select it, then **Connect**
+(**Disconnect** for the connected account) beside **Close**; selecting another account starts an empty conversation.
+**Add account** starts a new sign-in, and each row's **Sign out** acts on that account (for a login shared with another
+tool, **Remove from edi**). If a connection fails, the panel says so in one line with **Try again**; while an account is not connected,
 **Sign out** is beside it. Each account keeps its own
 conversations: opening one that belongs to another account asks whether to switch to it.
 

@@ -554,10 +554,13 @@ edi keeps the account list; a runtime only says who is signed in.
 
 The account button (`connectionButton`) keeps its place, size and states, and opens the Account dialog
 (`accountDialog`, ADR-0057's account card) while connected, and also while not connected, so Connect always opens it
-(with no accounts yet only Add account, which leads to the provider choice): a click on a row connects that account,
-within that account's remembered approval when what it would send is unchanged, else through the connect dialog for
-that account alone, with neither provider nor account to change there. Approval is remembered per account: switching
-accounts drops the session's approval, so another account's never stands in for the one connecting. It stays the one account surface.
+(with no accounts yet only Add account, which leads to the provider choice): a click on a row selects that account,
+and the dialog's primary Connect, beside Close, connects it, with no second dialog.
+Under the table one sentence says, for the selected account, whose login it uses and which company receives the data,
+in the connect dialog's words. Connect reconnects within the account's remembered approval when what it would send is
+unchanged, else that click is the approval of what the sentence names, for that account alone. For the connected
+account the button is Disconnect, which ends the connection without signing out. Approval is remembered per account:
+switching accounts drops the session's approval, so another account's never stands in for the one connecting. It stays the one account surface.
 It lists every account once, all providers in one table drawn as the Tutorials list draws its rows (the owner's
 layout H of 2026-11-28): a radio circle, filled in the accent for the active account; a click on the row or its circle
 makes that account active, with the conversation question when it applies, and connects it (disabled with a tooltip
