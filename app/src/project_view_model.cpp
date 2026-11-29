@@ -1167,6 +1167,9 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
         if(const auto pending=editReadinessRefusal(false);!pending.isEmpty()){if(input)input->outcome.message=pending;return pending;}
         if(phase_control) {
             QString refusal;
+            // crysta's reason a link would be refused (a Le Bail or Pawley structure on a single crystal), which the
+            // user sees; the other refusals here are of a stale offer.
+            std::string link_refused;
             if(actual.kind==Kind::PhaseRetarget) {
                 const auto id=actual.text.toStdString();bool offered=false;
                 for(const auto& structure:project_->structures) {
@@ -1174,22 +1177,28 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
                     if((raw.empty()?std::string_view("structure"):std::string_view(raw))==id)offered=true;
                 }
                 if(!link || !link->enabled.get() || !offered)refusal=tr("The linked structure target is unavailable or disabled");
+                else if(edi::KeyTraits<edi::LinkedStructure>::canonical(link->structure_id.value())!=id)
+                    link_refused=link_refusal(*project_,*experiment,id);
             } else if(actual.kind==Kind::PhaseRemove && experiment->linked_structures.size()<=1)
                 refusal=tr("The final linked structure cannot be removed");
             else if(actual.kind==Kind::PhaseEnabled && actual.number!=0 && actual.number!=1)
                 refusal=tr("The linked structure flag must be boolean");
+            else if(actual.kind==Kind::PhaseEnabled && actual.number==1 && link && !link->enabled.get())
+                link_refused=link_refusal(*project_,*experiment,link->structure_id.value());
             else if(actual.kind==Kind::PhaseAppend) {
-                std::string next;
-                for(const auto& structure:project_->structures) {
-                    const auto& raw=structure->name.value();
-                    const std::string_view id=raw.empty()?std::string_view("structure"):std::string_view(raw);
-                    if(std::none_of(experiment->linked_structures.begin(),experiment->linked_structures.end(),[&](const auto& row){return (row->structure_id.value().empty()?std::string_view("structure"):std::string_view(row->structure_id.value()))==id;})){next=std::string(id);break;}
+                const std::string next=next_link_target(*project_,*experiment,link_refused);
+                if(!next.empty() || link_refused.empty()) {
+                    link_refused.clear();
+                    if(next.empty() || next!=actual.text.toStdString())refusal=tr("The original linked structure append offer changed");
+                    if(input && input->bounded_result && !assistant_result_name(next)) {
+                        input->result_identity_refused=true;
+                        refusal=tr("The linked structure identity exceeds the assistant result limit; no edit was made");
+                    }
                 }
-                if(next.empty() || next!=actual.text.toStdString())refusal=tr("The original linked structure append offer changed");
-                if(input && input->bounded_result && !assistant_result_name(next)) {
-                    input->result_identity_refused=true;
-                    refusal=tr("The linked structure identity exceeds the assistant result limit; no edit was made");
-                }
+            }
+            if(refusal.isEmpty() && !link_refused.empty()) {
+                refusal=QString::fromStdString(link_refused);
+                if(!input)announceRefused(refusal);
             }
             if(!refusal.isEmpty()){if(input)input->outcome.message=refusal;return refusal;}
         }
@@ -6694,6 +6703,27 @@ QString ProjectViewModel::rename_structure(edi::Structure& structure, const std:
     return refusal;
 }
 
+QString ProjectViewModel::apply_calc_method(edi::Structure& structure, const std::string& token) {
+    const PublicationScope publication(*this);
+    const QPointer<ProjectViewModel> self(this);
+    // The switch and the scale starts it gives are one Undo step (edi ADR-0109 §2), which puts back the structures, the
+    // links with their scales and the extracted intensities as they were.
+    edi::StructuresUndo before = edi::capture_structure_edit(*project_);
+    auto outcome = std::make_shared<edi::CalcMethodOutcome>();
+    const QString refusal = apply(edi::Edit::calc_method(*project_, structure, token, outcome), true);
+    if (!self || retired_) return refusal;
+    if (refusal.isEmpty()) {
+        undo_history_.emplace_back(std::move(before));
+        syncUndo();
+        for (const std::string& experiment : outcome->unscaled) {
+            emit message(tr("%1: no scale start could be worked out for the structure %2 after the switch to "
+                            "Rietveld, so its scale is kept")
+                             .arg(QString::fromStdString(experiment), QString::fromStdString(structure.name.value())));
+        }
+    }
+    return refusal;
+}
+
 QString ProjectViewModel::rename_experiment(edi::Project& project, edi::ExperimentBase& experiment,
                                             const std::string& name) {
     const PublicationScope publication(*this);
@@ -7605,7 +7635,27 @@ void ProjectViewModel::syncParameterTable(bool refresh_report) {
     // fits one experiment at a time, so only the selected experiment's are, beside the structures'.
     const ExperimentViewModel* selected = currentExperiment();
     const bool scan = edi::fits_a_scan(*project_);
-    parameters_->setExperimentScope(scan && selected != nullptr ? selected->name() : QString());
+    const QString scope = scan && selected != nullptr ? selected->name() : QString();
+    parameters_->setExperimentScope(scope);
+    // The Pawley intensities this fit varies, in the scope's experiments: always fitted, so free whatever a saved row
+    // says (edi ADR-0109 §5).
+    int pawley = 0;
+    for (const auto& experiment : project_->experiments) {
+        if (!scope.isEmpty() && QString::fromStdString(experiment->name.value()) != scope) continue;
+        for (const auto& row : experiment->extracted_intensities) {
+            const auto& structures = project_->structures;
+            const std::string key = edi::datablock_key(row->structure_id, "structure");
+            const auto structure = std::find_if(structures.begin(), structures.end(), [&](const auto& held) {
+                return edi::datablock_key(held->name, "structure") == key;
+            });
+            try {
+                pawley += structure != structures.end() && edi::calc_method_token(**structure) == "pawley" ? 1 : 0;
+            } catch (const std::exception&) {
+                // a structure whose method crysta cannot read has no Pawley rows here
+            }
+        }
+    }
+    parameters_->setPawleyCount(pawley);
     parameters_->sync();
     // The Stacked and Map tabs show a joint fit's experiments too (edi ADR-0041; the owner, 2026-10-22), taken again
     // after every edit, which may have switched the mode or changed the data; a scan's datasets are set by the scan.

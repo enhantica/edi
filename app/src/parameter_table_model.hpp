@@ -39,6 +39,9 @@ class ParameterTableModel : public RowTableModel {
     // The one experiment whose parameters are listed; empty lists every experiment's. Takes effect at
     // the next sync.
     void setExperimentScope(const QString& experiment);
+    // The Pawley intensities in this fit: always fitted and never rows, they count as free in the totals (edi ADR-0109
+    // §5). Set before each sync.
+    void setPawleyCount(int count);
     void sync();
     // A parameter's number in the table, from 1; 0 when it is not listed (ProjectViewModel::parameterNumber).
     int numberOf(const ParameterItem* parameter) const;
@@ -57,6 +60,7 @@ class ParameterTableModel : public RowTableModel {
    private:
     ParameterRegistry& registry_;
     QString experiment_scope_;
+    int pawley_ = 0;
     int free_count_ = 0;
     int fixed_count_ = 0;
     bool any_uncertainty_ = false;

@@ -46,6 +46,10 @@ void ParameterTableModel::setExperimentScope(const QString& experiment) {
     experiment_scope_ = experiment;
 }
 
+void ParameterTableModel::setPawleyCount(int count) {
+    pawley_ = count;
+}
+
 void ParameterTableModel::sync() {
     QList<Row> rows;
     int free_count = 0;
@@ -57,6 +61,10 @@ void ParameterTableModel::sync() {
             item->blockName() != experiment_scope_) {
             continue;  // a scan mode fits one experiment at a time: another experiment's parameter
         }
+        // What a Le Bail or Pawley fit does not use (crysta's method-idle mark: a structure's atom sites, displacements
+        // and moments, its link's scale) is not listed; its value and flag stay and come back with Rietveld (edi
+        // ADR-0109; the owner, 2026-11-28).
+        if (item->isMethodIdle()) continue;
         free_count += item->isFree() ? 1 : 0;
         // An s.u. the column would show: one read or fitted, above zero (an unset or zero one shows nothing).
         any_uncertainty = any_uncertainty || (item->hasUncertainty() && std::isfinite(item->uncertainty()) && item->uncertainty() > 0.0);
@@ -72,8 +80,10 @@ void ParameterTableModel::sync() {
         }
     }
     setTableRows(rows);
-    // Free, fixed (could be freed) and not fittable partition the rows (edi ADR-0053).
+    // Free, fixed (could be freed) and not fittable partition the rows (edi ADR-0053); the Pawley intensities join the
+    // free count.
     const int fixed_count = count() - free_count - not_fittable_count;
+    free_count += pawley_;
     if (free_count != free_count_) {
         free_count_ = free_count;
         emit freeCountChanged();
