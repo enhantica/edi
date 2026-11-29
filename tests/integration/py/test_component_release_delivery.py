@@ -218,8 +218,60 @@ def damage_installer_identities(metadata, damage):
         identities[CHATGPT] = 'invalid'
 
 
+def prior_matrix(tmp_path, platform, identities, damage):
+    owning_versions = {APP: PREVIOUS, CHATGPT: ORIGINAL, MAINTENANCE: PREVIOUS}
+    prior_entries = {}
+    release_files = {}
+    component_payloads = {}
+    for prior_platform, names in PLATFORM_COMPONENTS.items():
+        versions = {name: owning_versions[name] for name in names}
+        prior_index = tmp_path / 'prior/repository' / prior_platform
+        repository(prior_index, versions)
+        if damage == 'metadata' and prior_platform == platform:
+            (prior_index / CHATGPT / f'{ORIGINAL}meta.7z').write_bytes(b'changed')
+        index = tmp_path / f'repoindex-stable-{prior_platform}.tar.gz'
+        with tarfile.open(index, 'w:gz') as bundle:
+            for path in sorted(prior_index.rglob('*')):
+                if path.name == 'Updates.xml' or path.name.endswith(('.sha1', 'meta.7z')):
+                    bundle.add(path, arcname=path.relative_to(tmp_path / 'prior').as_posix())
+        release_files[index.name] = index
+        prior_entries[prior_platform] = {
+            name: {
+                'identity': 'd' * 64 if name == APP else identities[name],
+                'version': own,
+                'archives': [
+                    asset_name(prior_platform, name, own, archive) for archive in ARCHIVES
+                ],
+            }
+            for name, own in versions.items()
+        }
+        for component, own in versions.items():
+            for archive in ARCHIVES:
+                name = asset_name(prior_platform, component, own, archive)
+                component_payloads[f'v{own}', name] = contents(component, own, archive)
+
+    entries = prior_entries[platform]
+    if damage in {'record-archive', 'changed-record-archive'}:
+        entries[APP if damage.startswith('changed') else CHATGPT]['archives'].pop()
+    if damage == 'record-version':
+        entries[CHATGPT]['version'] = PREVIOUS
+    if damage == 'missing-prior-platform':
+        del prior_entries['linux-x86_64']
+    if damage == 'missing-prior-index':
+        del release_files['repoindex-stable-linux-x86_64.tar.gz']
+    record = {
+        'schema': 'edi.components/1',
+        'version': '26.21' if damage == 'too-new' else PREVIOUS,
+        'platforms': prior_entries,
+    }
+    record_path = tmp_path / 'components.json'
+    record_path.write_text(json.dumps(record))
+    release_files[record_path.name] = record_path
+    return record, release_files, component_payloads
+
+
 @pytest.fixture
-def promotion(tmp_path, request):
+def promotion(tmp_path, request, monkeypatch):
     damage = request.param
     platform = 'windows-x86_64'
     publication = tmp_path / 'publication'
@@ -237,64 +289,39 @@ def promotion(tmp_path, request):
 
     identities = {APP: 'a' * 64, CHATGPT: 'b' * 64, MAINTENANCE: 'c' * 64}
     metadata = {'component_identities': identities.copy()}
-    versions = {APP: PREVIOUS, CHATGPT: ORIGINAL, MAINTENANCE: PREVIOUS}
-    prior_index = tmp_path / 'prior/repository' / platform
-    repository(prior_index, versions)
-    entries = {
-        name: {
-            'identity': 'd' * 64 if name == APP else identities[name],
-            'version': own,
-            'archives': [asset_name(platform, name, own, archive) for archive in ARCHIVES],
-        }
-        for name, own in versions.items()
-    }
-    if damage in {'record-archive', 'changed-record-archive'}:
-        entries[APP if damage.startswith('changed') else CHATGPT]['archives'].pop()
-    if damage == 'record-version':
-        entries[CHATGPT]['version'] = PREVIOUS
     damage_installer_identities(metadata, damage)
-
-    index_name = f'repoindex-stable-{platform}.tar.gz'
-    index_file = tmp_path / index_name
-    if damage == 'metadata':
-        # The index is archived with damaged bytes and its original XML checksum.
-        (prior_index / CHATGPT / f'{ORIGINAL}meta.7z').write_bytes(b'changed')
-    with tarfile.open(index_file, 'w:gz') as bundle:
-        for path in sorted(prior_index.rglob('*')):
-            if path.name == 'Updates.xml' or path.name.endswith(('.sha1', 'meta.7z')):
-                bundle.add(path, arcname=path.relative_to(tmp_path / 'prior').as_posix())
+    record, release_files, component_payloads = prior_matrix(
+        tmp_path, platform, identities, damage
+    )
+    release_tag = f'v{record["version"]}'
+    monkeypatch.setattr(
+        PROMOTE,
+        'api',
+        lambda *_: {
+            'tag_name': release_tag,
+            'assets': [{'name': name} for name in release_files],
+        },
+    )
     fetches = []
 
     def fetch(tag, name, output):
         fetches.append((tag, name))
-        if name == 'components.json':
-            shutil.copyfile(tmp_path / name, output / name)
+        if name in release_files and tag == release_tag:
+            shutil.copyfile(release_files[name], output / name)
             return
-        if name == index_name:
-            assert tag == f'v{PREVIOUS}', 'Promotion must load the latest published index'
-            shutil.copyfile(index_file, output / name)
+        if (tag, name) in component_payloads:
+            data = component_payloads[tag, name]
+            (output / name).write_bytes(b'changed' if damage == 'archive' else data)
             return
-        # Fixture assets are keyed by the documented owning tag and flat asset name.
-        for component, own in versions.items():
-            for archive in ARCHIVES:
-                if (tag, name) == (f'v{own}', asset_name(platform, component, own, archive)):
-                    data = contents(component, own, archive)
-                    (output / name).write_bytes(b'changed' if damage == 'archive' else data)
-                    return
         pytest.fail(f'Unexpected release asset request: {tag}/{name}')
 
-    record = {
-        'schema': 'edi.components/1',
-        'version': CURRENT if damage == 'too-new' else PREVIOUS,
-        'platforms': {platform: entries},
-    }
-    (tmp_path / 'components.json').write_text(json.dumps(record))
     return publication, candidate, platform, metadata, record, fetch, fetches
 
 
 @pytest.mark.parametrize('promotion', ['valid'], indirect=True)
 def test_promotion_reuses_the_original_component_release(tmp_path, promotion):
-    publication, candidate, platform, metadata, previous, fetch, fetches = promotion
+    publication, candidate, platform, metadata, _, fetch, fetches = promotion
+    previous = PROMOTE.previous_record('enhantica/edi', CURRENT, fetch)
     entries = PROMOTE.publish_components(candidate, platform, CURRENT, metadata, previous, fetch)
     record = {'schema': 'edi.components/1', 'version': CURRENT, 'platforms': {platform: entries}}
     (publication / 'assets').mkdir()
@@ -320,6 +347,7 @@ def test_promotion_reuses_the_original_component_release(tmp_path, promotion):
         },
     }, 'The published component record must pair the current input identity with the owning tag'
     assert set(fetches) == {
+        (f'v{PREVIOUS}', 'components.json'),
         (f'v{PREVIOUS}', f'repoindex-stable-{platform}.tar.gz'),
         *(
             (f'v{own}', asset_name(platform, name, own, archive))
@@ -338,6 +366,8 @@ def test_promotion_reuses_the_original_component_release(tmp_path, promotion):
         ('extra-identity', 'identity'),
         ('invalid-identity', 'identity'),
         ('too-new', 'not older'),
+        ('missing-prior-platform', 'leaves out linux-x86_64'),
+        ('missing-prior-index', 'attaches no repository index for linux-x86_64'),
         ('record-archive', 'disagrees with its index'),
         ('record-version', 'disagrees with its index'),
         ('changed-record-archive', 'disagrees with its index'),
@@ -355,6 +385,8 @@ def test_promotion_reuses_the_original_component_release(tmp_path, promotion):
         'extra-identity',
         'invalid-identity',
         'too-new',
+        'missing-prior-platform',
+        'missing-prior-index',
         'record-archive',
         'record-version',
         'changed-record-archive',
@@ -366,13 +398,8 @@ def test_promotion_reuses_the_original_component_release(tmp_path, promotion):
         'metadata',
     ],
 )
-def test_promotion_refuses_a_damaged_release(tmp_path, promotion, reason, monkeypatch):
-    publication, candidate, platform, metadata, record, fetch, _ = promotion
-    monkeypatch.setattr(
-        PROMOTE,
-        'api',
-        lambda *_: {'tag_name': f'v{record["version"]}', 'assets': [{'name': 'components.json'}]},
-    )
+def test_promotion_refuses_a_damaged_release(tmp_path, promotion, reason):
+    publication, candidate, platform, metadata, _, fetch, _ = promotion
 
     def stage_release():
         previous = PROMOTE.previous_record('enhantica/edi', CURRENT, fetch)
