@@ -29,6 +29,10 @@
 #ifndef __EMSCRIPTEN__
 #include "codex_agent.hpp"
 #include "claude_session.hpp"
+#include "assistant_native_tools.hpp"
+#include "assistant_accounts.hpp"
+#include "assistant_providers.hpp"
+#include "copilot_session.hpp"
 #include "assistant_runtime_config.hpp"
 #endif
 #include "edi/io.hpp"
@@ -533,6 +537,14 @@ private slots:
             QVERIFY2(again == "approved", qPrintable(assistant->lastError() + " Approval: " + again));
         }
         const auto prompt = "Read the attached sample. fixture-file-id=" + fileId;
+        if (scenario == "copilot-mcp-blocked") {
+            // A policy that keeps edi's tools from the model refuses the connection in words, never a tool-less chat.
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().contains("policy does not allow edi's tools"),
+                                     qPrintable(assistant->lastError()), 3000);
+            QVERIFY2(!assistant->connected() && assistant->submitDraft(prompt).isEmpty(),
+                     "Copilot must refuse Send when its policy blocks edi's tools");
+            return;
+        }
         if (scenario == "wrong-login" || scenario == "wrong-host") {
             const QString differing = scenario == "wrong-login" ? "different-user" : "other.ghe.com";
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().contains(differing),
@@ -663,6 +675,49 @@ private slots:
         qputenv("EDI_ONLINE_SOURCES", ("cod=" + cod + ";easydiffraction=" + edb).toUtf8());
     }
 #ifndef __EMSCRIPTEN__
+    // One tool list for every provider: each runtime's names for edi's tools, as edi derives them, are the names that
+    // runtime itself reported for edi's server (recorded from the real programs), and every edi tool gets one.
+    void toolNamesMatchEachRuntime() {
+        QFile file(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/assistant_providers/runtime_tool_names.json"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto recorded = QJsonDocument::fromJson(file.readAll()).object();
+        QStringList loaders;
+        for (const auto& value : recorded.value("loaders").toArray()) loaders.append(value.toString());
+        QStringList catalogue;
+        for (const auto& tool : edi_app::assistant_native_mcp_tools(edi_app::assistant_native_tool_specs()))
+            catalogue.append(tool.toObject().value("name").toString());
+        QVERIFY(catalogue.size() > 10);
+        QCOMPARE(recorded.value("providers").toArray().size(), 3);
+        for (const auto& value : recorded.value("providers").toArray()) {
+            const auto entry = value.toObject();
+            const auto provider = edi_app::assistant_provider_from_key(entry.value("provider").toString());
+            QVERIFY(provider);
+            QStringList derived, reported;
+            for (const auto& tool : entry.value("tools").toArray())
+                derived.append(edi_app::assistant_provider_tool_name(*provider, tool.toString()));
+            for (const auto& name : entry.value("reported").toArray())
+                if (!loaders.contains(name.toString())) reported.append(name.toString());
+            derived.sort();
+            reported.sort();
+            QCOMPARE(derived, reported);
+            for (const auto& name : reported)
+                QVERIFY2(entry.value("tools").toArray().contains(edi_app::assistant_provider_edi_tool(*provider, name)),
+                         qPrintable(name));
+            // Every tool of edi's list gets its own name, which maps back to it.
+            QSet<QString> names;
+            for (const auto& tool : catalogue) {
+                const auto name = edi_app::assistant_provider_tool_name(*provider, tool);
+                QCOMPARE(edi_app::assistant_provider_edi_tool(*provider, name), tool);
+                names.insert(name);
+            }
+            QCOMPARE(names.size(), catalogue.size());
+        }
+        // Copilot's closed tool list holds every edi tool under that name, and the skill loader.
+        const auto copilot = edi_app::CopilotSession::availableTools(catalogue);
+        QCOMPARE(copilot.size(), catalogue.size() + 1);
+        for (const auto& tool : catalogue)
+            QVERIFY(copilot.contains(edi_app::assistant_provider_tool_name(edi_app::AssistantProviderId::Copilot, tool)));
+    }
     void shownStepFallback_data() {
         QTest::addColumn<QString>("fault");
         for (const auto* fault : {"absent", "covered", "disabled", "late", "mute", "working", "unrelated-motion"})

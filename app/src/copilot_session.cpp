@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "copilot_session.hpp"
+#include "assistant_providers.hpp"
 #include "engine_setup.hpp"
 #include <QCoreApplication>
 #include <QDateTime>
@@ -25,7 +26,6 @@ constexpr int method_not_found = -32601;
 // Each prompt is one text block starting with this header, so a message starting with `/` never runs a CLI command.
 const QString prompt_header = QStringLiteral("Message from the edi user:");
 
-const QString edi_prefix = QStringLiteral("edi-");
 // The CLI's skill loader (`skill`) stays available: Copilot reads the bundled skills through it (ADR-0108 §6, §7).
 const QString skill_tool = QStringLiteral("skill");
 
@@ -145,6 +145,7 @@ CopilotSession::CopilotSession(QString accountsRoot, QObject* parent)
 CopilotSession::~CopilotSession() {
     process_.disconnect(this);
     process_.retire();
+    stopQuota();
     if (login_) {
         login_->disconnect(this);
         login_->kill();
@@ -158,10 +159,10 @@ QStringList CopilotSession::availableTools(const QStringList& expectedTools) {
         for (const auto& name : assistant_native_tool_names()) names.append(name.toString());
         names.append(QStringLiteral("request_user_input"));
     }
-    // The CLI names an MCP tool `<server>-<tool>`; edi's tool names need no sanitizing.
     QStringList tools{skill_tool};
     for (const auto& name : names) {
-        if (!name.isEmpty() && !tools.contains(edi_prefix + name)) tools.append(edi_prefix + name);
+        const auto tool = assistant_provider_tool_name(AssistantProviderId::Copilot, name);
+        if (!tool.isEmpty() && !tools.contains(tool)) tools.append(tool);
     }
     return tools;
 }
@@ -207,7 +208,53 @@ QStringList CopilotSession::arguments(const QString& workspace, const QStringLis
             QStringLiteral("--allow-tool"),
             QStringLiteral("edi"),
             QStringLiteral("--additional-mcp-config"),
-            QLatin1Char('@') + QDir(workspace).absoluteFilePath(QStringLiteral(".edi/copilot-mcp.json"))};
+            QLatin1Char('@') + QDir(workspace).absoluteFilePath(QStringLiteral(".edi/copilot-mcp.json")),
+            // The CLI's own account of its MCP servers and policy, which ACP does not carry (see scanCliLog).
+            QStringLiteral("--log-level"),
+            QStringLiteral("debug"),
+            QStringLiteral("--log-dir"),
+            QDir(workspace).absoluteFilePath(QStringLiteral(".edi/copilot-logs"))};
+}
+
+QString CopilotSession::policyBlocksTools() {
+    return QStringLiteral("Your GitHub Copilot policy does not allow edi's tools. An organization admin can enable MCP "
+                          "servers for Copilot.");
+}
+
+bool CopilotSession::scanCliLog() {
+    // Lines about MCP servers and the account's Copilot policy go to edi's log; the rest of the CLI's log stays in
+    // the workspace. Returns false when the policy blocks third-party MCP servers, so edi's tools never reach the model.
+    static const QRegularExpression relevant(
+        QStringLiteral("managedSettings|policy|Third-party MCP|blocked|mcp_server_tools_loaded|mcp_server_status|"
+                       "\\[(WARNING|ERROR)\\].*(MCP|mcp|edi)|Failed to.*(MCP|mcp)"));
+    static const QRegularExpression blocked(
+        QStringLiteral("Third-party MCP servers are disabled|MCP servers? (was|were) blocked by policy"),
+        QRegularExpression::CaseInsensitiveOption);
+    // A GitHub token never belongs in edi's log, whatever a CLI line holds.
+    static const QRegularExpression token(QStringLiteral("\\b(gh[opsu]|github_pat)_[A-Za-z0-9_]+"));
+    const QDir logs(QDir(launch_.workspace).absoluteFilePath(QStringLiteral(".edi/copilot-logs")));
+    int copied = 0;
+    for (const auto& name : logs.entryList({QStringLiteral("process-*.log")}, QDir::Files, QDir::Time | QDir::Reversed)) {
+        QFile file(logs.filePath(name));
+        if (!file.open(QIODevice::ReadOnly)) continue;
+        auto& offset = cli_log_offsets_[name];
+        if (file.size() < offset) offset = 0;
+        file.seek(offset);
+        const auto chunk = file.read(qint64{4} * 1024 * 1024);
+        const auto end = chunk.lastIndexOf('\n');
+        if (end < 0) continue;
+        offset += end + 1;
+        for (const auto& raw : chunk.left(end).split('\n')) {
+            auto line = QString::fromUtf8(raw).trimmed();
+            if (line.contains(QLatin1StringView("load gate")) || line.contains(QLatin1StringView("[rust:otel]")) ||
+                !relevant.match(line).hasMatch())
+                continue;
+            line.replace(token, QStringLiteral("[token]"));
+            if (blocked.match(line).hasMatch()) cli_mcp_blocked_ = true;
+            if (copied++ < 40) qInfo().noquote() << "copilot log:" << line.left(400);
+        }
+    }
+    return !cli_mcp_blocked_;
 }
 
 std::optional<QProcessEnvironment> CopilotSession::environment(const AssistantRuntimeLaunch& launch,
@@ -285,6 +332,10 @@ bool CopilotSession::start(const AssistantRuntimeLaunch& launch) {
                         launch.instructions.toUtf8()))
         return deny(QStringLiteral("The assistant instructions could not be written."));
 
+    // Each start reads only its own process's log.
+    QDir(QDir(ediDir).absoluteFilePath(QStringLiteral("copilot-logs"))).removeRecursively();
+    cli_log_offsets_.clear();
+    cli_mcp_blocked_ = false;
     readback_timer_.start(readback_ms);
     available_tools_ = availableTools(launch.expectedTools);
     if (!process_.start(launch.guard, launch.executable, arguments(launch.workspace, available_tools_),
@@ -295,8 +346,17 @@ bool CopilotSession::start(const AssistantRuntimeLaunch& launch) {
     return true;
 }
 
+void CopilotSession::stopQuota() {
+    if (!quota_) return;
+    quota_->disconnect(this);
+    quota_->kill();
+    quota_->waitForFinished(1000);
+    quota_->deleteLater();
+}
+
 void CopilotSession::retire() {
     process_.retire();
+    stopQuota();
     readback_timer_.stop();
     pending_.clear();
     threads_.clear();
@@ -587,7 +647,12 @@ void CopilotSession::finishStart(const QString& login) {
     emitModels(probe_options_);
     if (process_.generation() != generation) return;
     const bool distinguishable = commands_.contains(QStringLiteral("user"));
-    // ACP lists no tools; edi's tool server reports what the runtime listed through it.
+    // ACP lists no tools; edi's tool server reports what the runtime listed through it, and the CLI's log says whether
+    // its policy lets them reach the model.
+    if (!scanCliLog()) {
+        fail(policyBlocksTools(), AssistantProvider::FailureKind::Other);
+        return;
+    }
     readQuota();
     if (process_.generation() != generation) return;
     emit ready(QJsonObject{{"email", login},
@@ -625,8 +690,10 @@ void CopilotSession::readQuota() {
     const auto finish = [process, timer] {
         timer->stop();
         process->disconnect();
-        process->kill();
-        process->deleteLater();
+        // Deleted once it has exited: Qt warns when a running process is destroyed.
+        connect(process, &QProcess::finished, process, &QObject::deleteLater);
+        if (process->state() == QProcess::NotRunning) process->deleteLater();
+        else process->kill();
     };
     connect(process, &QProcess::started, process, [process] {
         const auto body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", 1}, {"method", "account.getQuota"},
@@ -843,6 +910,10 @@ void CopilotSession::sendMessage(const QString& thread, const QString& clientMes
                           {{"message", QStringLiteral("This conversation is not open in GitHub Copilot.")}});
         return;
     }
+    if (!scanCliLog()) {
+        emit turnFinished(thread, {}, QStringLiteral("failed"), {{"message", policyBlocksTools()}});
+        return;
+    }
     // ACP has no steer: a message sent during a turn waits for the turn to end.
     if (it->running) {
         it->queue.append(text);
@@ -1049,7 +1120,8 @@ void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
     // stands in for it; how the pinned release fills either is checked by its sign-in trial.
     if (call.name.isEmpty()) {
         const auto title = update.value(QStringLiteral("title")).toString().trimmed();
-        if (title.startsWith(edi_prefix) && !title.contains(QLatin1Char(' '))) call.name = title;
+        if (!assistant_provider_edi_tool(AssistantProviderId::Copilot, title).isEmpty() && !title.contains(QLatin1Char(' ')))
+            call.name = title;
     }
     if (const auto input = update.value(QStringLiteral("rawInput")); input.isObject())
         call.arguments = input.toObject();
@@ -1061,13 +1133,14 @@ void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
         call.reported = true;
         return;
     }
-    if (call.name.startsWith(edi_prefix) && available_tools_.contains(call.name)) {
+    if (const auto tool = assistant_provider_edi_tool(AssistantProviderId::Copilot, call.name);
+        !tool.isEmpty() && available_tools_.contains(call.name)) {
         if (!running && !update.value(QStringLiteral("rawInput")).isObject()) return;  // input still streaming
         call.reported = true;
-        emit toolUse(session, turn, call.name.mid(edi_prefix.size()), call.arguments, id);
+        emit toolUse(session, turn, tool, call.arguments, id);
         return;
     }
-    if (!call.name.isEmpty() && available_tools_.contains(edi_prefix + call.name)) {
+    if (!call.name.isEmpty() && available_tools_.contains(assistant_provider_tool_name(AssistantProviderId::Copilot, call.name))) {
         // One of edi's tools named without its server prefix: the closed list has no tool by that name, so the CLI
         // refuses it and nothing runs.
         call.reported = true;

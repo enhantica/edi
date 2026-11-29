@@ -470,6 +470,15 @@ def copilot(argv, identity, skills, resources):
                 _, mcp_request = resources.enter_context(
                     mcp_connection(mcp_config(argv, '--additional-mcp-config'))
                 )
+                if scenario == 'copilot-mcp-blocked' and '--log-dir' in argv:
+                    # The CLI's warning when the account's Copilot policy blocks third-party MCP
+                    # servers (copilot help mcp), in its log line shape.
+                    log_dir = Path(option(argv, '--log-dir'))
+                    log_dir.mkdir(parents=True, exist_ok=True)
+                    (log_dir / 'process-1-1.log').write_text(
+                        '2026-11-29T08:00:00.000Z [WARNING] Third-party MCP servers are disabled '
+                        "by your organization's Copilot policy\n"
+                    )
             result = (
                 {'sessionId': session, 'configOptions': COPILOT_MODELS}
                 if method == 'session/new'

@@ -95,6 +95,29 @@ QString assistant_provider_executable(AssistantProviderId id) {
     return {};
 }
 
+namespace {
+QString tool_prefix(AssistantProviderId provider) {
+    switch (provider) {
+        case AssistantProviderId::ChatGpt: return {};
+        // Claude Code: mcp__<server>__<tool>.
+        case AssistantProviderId::Claude: return QStringLiteral("mcp__edi__");
+        // Copilot CLI: <server>-<tool>.
+        case AssistantProviderId::Copilot: return QStringLiteral("edi-");
+    }
+    return {};
+}
+}  // namespace
+
+QString assistant_provider_tool_name(AssistantProviderId provider, const QString& tool) {
+    return tool.isEmpty() ? QString() : tool_prefix(provider) + tool;
+}
+
+QString assistant_provider_edi_tool(AssistantProviderId provider, const QString& name) {
+    const auto prefix = tool_prefix(provider);
+    if (name.size() <= prefix.size() || !name.startsWith(prefix)) return {};
+    return name.mid(prefix.size());
+}
+
 bool assistant_provider_available(AssistantProviderId id) noexcept {
     try {
         return !assistant_provider_executable(id).isEmpty();

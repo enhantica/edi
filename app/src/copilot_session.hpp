@@ -109,7 +109,12 @@ private:
     void finishStart(const QString& login);
     // The plan's premium-request quota, read by a one-shot run of the CLI's server mode (account.getQuota).
     void readQuota();
+    // Ends the quota helper (see readQuota) and waits briefly for it to exit.
+    void stopQuota();
     void readbackExpired();
+    // Copies the CLI log's MCP and policy lines to edi's log; false when the policy blocks edi's tools.
+    bool scanCliLog();
+    static QString policyBlocksTools();
 
     void logout();
     void unconfirmed(const QString& reason);
@@ -151,6 +156,8 @@ private:
     // `copilot login`.
     QPointer<QProcess> login_;
     QPointer<QProcess> quota_;
+    QHash<QString, qint64> cli_log_offsets_;  // how far each CLI log file was read
+    bool cli_mcp_blocked_ = false;
     QHash<QString, QJsonArray> model_efforts_;  // each model's effort choices, as the CLI reported them for it
     qint64 quota_read_at_ = 0;  // when the quota was last asked for, ms since the epoch
     bool quota_reported_ = false;

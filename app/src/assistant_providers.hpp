@@ -22,6 +22,13 @@ QString assistant_provider_company(AssistantProviderId id);
 /// else empty when that runtime is not installed. Throws when an override is set but unusable.
 QString assistant_provider_executable(AssistantProviderId id);
 
+/// The name `provider`'s runtime gives edi's tool `tool`. edi offers one tool list (ADR-0108 §3): ChatGPT takes it
+/// natively with the thread, Claude and Copilot from edi's tool server, named `edi`, each in its own spelling. Every
+/// allow-list and filter edi passes a runtime is built from these names.
+QString assistant_provider_tool_name(AssistantProviderId provider, const QString& tool);
+/// edi's tool behind a name `provider`'s runtime reports, or empty when the name is not one of edi's tools.
+QString assistant_provider_edi_tool(AssistantProviderId provider, const QString& name);
+
 /// True when the provider's runtime is installed and this build can drive it.
 bool assistant_provider_available(AssistantProviderId id) noexcept;
 

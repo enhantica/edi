@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "claude_session.hpp"
+#include "assistant_providers.hpp"
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
@@ -27,7 +28,6 @@ constexpr int mcp_status_retry_ms = 250;
 constexpr qsizetype login_output_cap = qsizetype{64} * 1024;
 
 const QString edi_server = QStringLiteral("edi");
-const QString edi_tool_prefix = QStringLiteral("mcp__edi__");
 const QString skill_tool = QStringLiteral("Skill");
 
 QString new_uuid() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
@@ -36,7 +36,10 @@ QString edi_path(const QString& workspace, const QString& name) {
     return QDir::toNativeSeparators(QDir(workspace).filePath(QStringLiteral(".edi/") + name));
 }
 
-bool allowed_tool(const QString& name) { return name == skill_tool || name.startsWith(edi_tool_prefix); }
+bool allowed_tool(const QString& name) {
+    return name == skill_tool || !assistant_provider_edi_tool(AssistantProviderId::Claude, name).isEmpty();
+}
+QString claude_tool(const QString& tool) { return assistant_provider_tool_name(AssistantProviderId::Claude, tool); }
 
 // Create or replace a file readable only by its owner.
 bool write_private(const QString& path, const QByteArray& bytes) {
@@ -203,7 +206,7 @@ QStringList claude_runtime_arguments(const QString& workspace, const QString& mo
                           QStringLiteral("--mcp-config"), edi_path(workspace, QStringLiteral("claude-mcp.json")),
                           QStringLiteral("--strict-mcp-config"),
                           QStringLiteral("--tools"), skill_tool,
-                          QStringLiteral("--allowedTools"), QStringLiteral("mcp__edi__*,Skill"),
+                          QStringLiteral("--allowedTools"), claude_tool(QStringLiteral("*")) + QLatin1Char(',') + skill_tool,
                           QStringLiteral("--setting-sources"), QStringLiteral("local"),
                           QStringLiteral("--plugin-dir"), edi_path(workspace, QStringLiteral("claude-plugin"))};
     if (!model.isEmpty()) arguments << QStringLiteral("--model") << model;
@@ -667,7 +670,7 @@ void ClaudeSession::contextUsageReply(const QJsonObject& reply) {
     for (const auto& value : reply.value(QStringLiteral("mcpTools")).toArray())
         tools.append(value.toObject().value(QStringLiteral("name")).toString());
     QStringList expected;
-    for (const auto& name : expected_tools_) expected.append(edi_tool_prefix + name);
+    for (const auto& name : expected_tools_) expected.append(claude_tool(name));
     QString problem;
     if (!reply.value(QStringLiteral("categories")).isArray() || !reply.value(QStringLiteral("mcpTools")).isArray())
         problem = QStringLiteral("Claude did not report which tools it would use.");
@@ -691,7 +694,7 @@ void ClaudeSession::systemInit(const QJsonObject& init) {
     QStringList tools;
     for (const auto& value : init.value(QStringLiteral("tools")).toArray()) tools.append(value.toString());
     QStringList expected{skill_tool};
-    for (const auto& name : expected_tools_) expected.append(edi_tool_prefix + name);
+    for (const auto& name : expected_tools_) expected.append(claude_tool(name));
     QString problem;
     if (expected_tools_.isEmpty()) problem = QStringLiteral("edi has no tool list to compare Claude's tools with.");
     else if (QSet<QString>(tools.cbegin(), tools.cend()) != QSet<QString>(expected.cbegin(), expected.cend()) ||
@@ -990,7 +993,7 @@ void ClaudeSession::assistantMessage(const QJsonObject& record) {
             if (allowed_tool(name))
                 emit toolUse(session_id_, turn_id_, name, block.value(QStringLiteral("input")).toObject(),
                              block.value(QStringLiteral("id")).toString());
-            else if (tools_.contains(edi_tool_prefix + name))
+            else if (tools_.contains(claude_tool(name)))
                 // One of edi's tools named without its server prefix: Claude has no tool by that name, so it refuses
                 // the call itself and nothing runs.
                 qWarning().noquote() << "claude: the model called" << name << "without edi's prefix; Claude refused it";
