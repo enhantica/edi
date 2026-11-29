@@ -1154,11 +1154,14 @@ function choiceSizes(page) {
 function describeChoices(page) {
     componentRows.forEach(function (row) {
         var box = gui.findChild(page, row.row + "CheckBox");
-        var component = installer.componentByName(row.name);
-        if (!box || !component)
+        if (!box)
             return;
-        box.text = displayName(component);
-        box.toolTip = component.value("Description");
+        var component = installer.componentByName(row.name);
+        if (component) {
+            box.text = displayName(component);
+            box.toolTip = component.value("Description");
+        }
+        // Screen readers get the same text as the tooltip, the form's own included.
         box.accessibleDescription = box.toolTip;
     });
 }

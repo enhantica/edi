@@ -281,6 +281,9 @@
         <property name="toolTip">
          <string>Updates and removes EasyDiffraction.</string>
         </property>
+        <property name="accessibleDescription">
+         <string>Updates and removes EasyDiffraction.</string>
+        </property>
        </widget>
       </item>
       <item>
