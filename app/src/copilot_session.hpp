@@ -83,6 +83,7 @@ private:
         int items = 0;
         QHash<QString, ToolCall> tools;
         QJsonArray configOptions;
+        QString effortSet;  // the effort the conversation was last proven to use, when edi chose one
     };
 
     bool request(const QString& method, const QJsonObject& params, Reply reply);
@@ -114,6 +115,8 @@ private:
     void finishStart(const QString& login);
     // The CLI's own auth status from its server mode (`auth.getStatus`); empty when it did not answer.
     void readAuthStatus(const std::function<void(const QJsonObject&)>& done);
+    // The users and logins the home's config.json records, which the CLI chooses its login from.
+    static QJsonObject loginSelection(const QString& home);
     // The plan's premium-request quota, read by a one-shot run of the CLI's server mode (account.getQuota).
     void readQuota();
     // Ends the quota and auth status helpers and waits briefly for them to exit.
@@ -165,12 +168,14 @@ private:
     // `copilot login`.
     QPointer<QProcess> login_;
     QPointer<QProcess> quota_;
+    QJsonObject launch_selection_;  // loginSelection() as the conversation process started
     QList<QPointer<QProcess>> auth_readers_;  // the auth status readers still running (readAuthStatus)
     QHash<QString, qint64> cli_log_offsets_;  // how far each CLI log file was read
     bool cli_mcp_blocked_ = false;
     QHash<QString, QJsonArray> model_efforts_;  // each model's effort choices, as the CLI reported them for it
     QHash<QString, QString> model_default_efforts_;
     QJsonArray listed_options_;  // the config options the model list was last made from
+    bool models_emitted_ = false;  // the start's model list has been reported
     qint64 quota_read_at_ = 0;  // when the quota was last asked for, ms since the epoch
     bool quota_reported_ = false;
     QTimer login_timer_, login_answer_timer_;

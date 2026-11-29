@@ -37,6 +37,21 @@ QString normalizedHost(QString host) {
     return host.isEmpty() ? QStringLiteral("github.com") : host;
 }
 
+// The CLI chooses its login from the signed-in users its home's config.json records, and its keychain; the config
+// keys that name users or logins, as the CLI wrote them (the file allows // comment lines).
+QJsonObject selectionOf(const QByteArray& bytes) {
+    QByteArray json;
+    for (const auto& line : bytes.split('\n'))
+        if (!line.trimmed().startsWith("//")) json += line + '\n';
+    QJsonObject selection;
+    const auto config = QJsonDocument::fromJson(json).object();
+    for (auto it = config.constBegin(); it != config.constEnd(); ++it) {
+        const auto key = it.key().toLower();
+        if (key.contains(QStringLiteral("logged")) || key.contains(QStringLiteral("user"))) selection.insert(it.key(), it.value());
+    }
+    return selection;
+}
+
 QString errorText(const QJsonObject& error) {
     auto message = error.value(QStringLiteral("message")).toString().trimmed();
     const auto data = error.value(QStringLiteral("data"));
@@ -348,6 +363,8 @@ bool CopilotSession::start(const AssistantRuntimeLaunch& launch) {
     cli_mcp_blocked_ = false;
     readback_timer_.start(readback_ms);
     available_tools_ = availableTools(launch.expectedTools);
+    // What this process will choose its login from, as it starts (checkIdentity).
+    launch_selection_ = loginSelection(launch.account.home);
     if (!process_.start(launch.guard, launch.executable, arguments(launch.workspace, available_tools_),
                         folder, *env)) {
         readback_timer_.stop();
@@ -606,9 +623,17 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
                 return;
             }
             const auto login = status.value(QStringLiteral("login")).toString().trimmed();
-            const auto rawHost = status.value(QStringLiteral("host")).toString().trimmed();
+            auto rawHost = status.value(QStringLiteral("host")).toString().trimmed().toLower();
+            if (rawHost.startsWith(QStringLiteral("https://"))) rawHost = rawHost.mid(8);
+            while (rawHost.endsWith(QLatin1Char('/'))) rawHost.chop(1);
             if (login.isEmpty() || rawHost.isEmpty()) {
                 refused(QStringLiteral("GitHub Copilot did not report which account is signed in."), false);
+                return;
+            }
+            // The helper is another process: it proves the conversation's login only while what the CLI chooses its
+            // login from is what the conversation process started with.
+            if (loginSelection(launch_.account.home) != launch_selection_) {
+                refused(QStringLiteral("GitHub Copilot's signed-in account changed after it started. Connect again."), false);
                 return;
             }
             const auto host = normalizedHost(rawHost);
@@ -616,8 +641,14 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
                 refused(QStringLiteral("GitHub Copilot is signed in to %1, not %2.").arg(host, expected), false);
                 return;
             }
+            // The account's login, or for a first sign-in the one its sign-in or `/user show` named: never whichever
+            // login the auth status happens to report.
             const auto wanted = email.isEmpty() ? shown : email;
-            if (!wanted.isEmpty() && wanted.compare(login, Qt::CaseInsensitive) != 0) {
+            if (wanted.isEmpty()) {
+                refused(QStringLiteral("GitHub Copilot did not say which account signed in."), false);
+                return;
+            }
+            if (wanted.compare(login, Qt::CaseInsensitive) != 0) {
                 refused(QStringLiteral("GitHub Copilot is signed in as %1, not %2.").arg(login, wanted), false);
                 return;
             }
@@ -678,6 +709,13 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
                });
 }
 
+QJsonObject CopilotSession::loginSelection(const QString& home) {
+    QFile file(QDir(home).filePath(QStringLiteral("config.json")));
+    if (!file.exists()) return {};
+    if (!file.open(QIODevice::ReadOnly)) return {{QStringLiteral("unreadable"), true}};
+    return selectionOf(file.readAll());
+}
+
 void CopilotSession::readAuthStatus(const std::function<void(const QJsonObject&)>& done) {
     // The CLI's server mode answers `auth.getStatus` for the account's home and environment (the same ones the ACP
     // process runs with): whether it is signed in, the login and the host. The reply carries no token.
@@ -689,10 +727,12 @@ void CopilotSession::readAuthStatus(const std::function<void(const QJsonObject&)
     auto* process = new QProcess(this);
     auth_readers_.append(process);
     try {
+        // In the conversation process's own working folder, home and environment.
+        const auto folder = workingFolder(launch_.workspace);
         assistant_guard_prepare(*process, launch_.guard, launch_.executable,
                                 {QStringLiteral("--headless"), QStringLiteral("--stdio"), QStringLiteral("--no-auto-update"),
                                  QStringLiteral("--disable-builtin-mcps")},
-                                launch_.account.home, &*env);
+                                QFileInfo(folder).isDir() ? folder : launch_.account.home, &*env);
     } catch (...) {
         auth_readers_.removeAll(process);
         process->deleteLater();
@@ -750,8 +790,10 @@ void CopilotSession::finishStart(const QString& login) {
     ready_ = true;
     readback_timer_.stop();
     const auto generation = process_.generation();
-    emitModels(probe_options_);
-    if (process_.generation() != generation) return;
+    // The models are reported once the server mode's model list has added every model's efforts (readQuota), so the
+    // catalogue edi reads once already has them; without that list, at the helper's end.
+    listed_options_ = probe_options_;
+    models_emitted_ = false;
     const bool distinguishable = commands_.contains(QStringLiteral("user"));
     // ACP lists no tools; edi's tool server reports what the runtime listed through it, and the CLI's log says whether
     // its policy lets them reach the model.
@@ -760,6 +802,8 @@ void CopilotSession::finishStart(const QString& login) {
         return;
     }
     readQuota();
+    if (process_.generation() != generation) return;
+    if (!quota_) emitModels(listed_options_);
     if (process_.generation() != generation) return;
     emit ready(QJsonObject{{"email", login},
                            {"plan", ""},
@@ -799,7 +843,8 @@ void CopilotSession::readQuota() {
         emit usageChanged({{QStringLiteral("available"), false}, {QStringLiteral("unsupported"), true},
                            {QStringLiteral("stale"), false}, {QStringLiteral("buckets"), QJsonArray{}}});
     };
-    const auto finish = [process, timer] {
+    const auto finish = [this, process, timer] {
+        if (!models_emitted_ && ready_) emitModels(listed_options_);
         timer->stop();
         process->disconnect();
         // Deleted once it has exited: Qt warns when a running process is destroyed.
@@ -900,21 +945,25 @@ void CopilotSession::readModelEfforts(const QJsonArray& models) {
         const auto model = value.toObject();
         const auto id = model.value(QStringLiteral("id")).toString();
         if (!model.value(QStringLiteral("supportedReasoningEfforts")).toArray().isEmpty()) ++offered;
-        if (id.isEmpty() || id == current) continue;
-        const auto efforts = model.value(QStringLiteral("supportedReasoningEfforts")).toArray();
+        if (id.isEmpty()) continue;
+        // Every model's default, the current one's too: Auto returns to it (configure).
         const auto fallback = model.value(QStringLiteral("defaultReasoningEffort")).toString();
-        changed = changed || model_efforts_.value(id) != efforts || model_default_efforts_.value(id) != fallback;
-        model_efforts_.insert(id, efforts);
+        changed = changed || model_default_efforts_.value(id) != fallback;
         model_default_efforts_.insert(id, fallback);
+        if (id == current) continue;
+        const auto efforts = model.value(QStringLiteral("supportedReasoningEfforts")).toArray();
+        changed = changed || model_efforts_.value(id) != efforts;
+        model_efforts_.insert(id, efforts);
     }
     qInfo().noquote() << "copilot:" << offered << "of" << models.size() << "models offer a reasoning effort";
-    if (changed && ready_) emitModels(listed_options_);
+    if (ready_ && (changed || !models_emitted_)) emitModels(listed_options_);
 }
 
 void CopilotSession::emitModels(const QJsonArray& configOptions) {
     const auto model = optionOf(configOptions, QStringLiteral("model"));
     if (model.isEmpty()) return;
     listed_options_ = configOptions;
+    models_emitted_ = true;
     // ACP reports the effort choices of the current model only; the server mode's model list (readModelEfforts) gives
     // the others, so the effort column shows as soon as a model that takes one is selected.
     QJsonArray efforts;
@@ -995,8 +1044,8 @@ void CopilotSession::configure(const QString& session, const QString& model, con
     if (it == threads_.constEnd()) return;
     const auto modelOption = optionOf(it->configOptions, QStringLiteral("model"));
     const auto modelId = modelOption.value(QStringLiteral("id")).toString(QStringLiteral("model"));
-    // A change in an open conversation settles only on the CLI's own answer, which must show what was asked for;
-    // until then the translator holds the next message (settingsApplied).
+    // A change settles only on the CLI's own answer, which must show exactly the selection asked for; until then the
+    // translator holds the next message (settingsApplied). A new or reloaded conversation is held the same way.
     const auto settle = [this, session, open](const QString& error) {
         if (open) {
             if (!error.isEmpty()) refuse({}, error);
@@ -1009,20 +1058,23 @@ void CopilotSession::configure(const QString& session, const QString& model, con
                              optionOf(options, QStringLiteral("thought_level")).value(QStringLiteral("currentValue")).toString(),
                              error);
     };
-    // A new or reloaded session shows whose it is before its first prompt.
-    const auto done = [this, session, open, verify, model, effort, settle] {
+    // `target` is the effort the conversation must now show: the one asked for, Auto's reset target, or none to check.
+    const auto done = [this, session, open, verify, model, settle](const QString& target) {
         if (!threads_.contains(session)) return;
         const auto options = threads_.value(session).configOptions;
         const auto shownModel = optionOf(options, QStringLiteral("model")).value(QStringLiteral("currentValue")).toString();
         const auto shownEffort = optionOf(options, QStringLiteral("thought_level")).value(QStringLiteral("currentValue")).toString();
-        if (!model.isEmpty() && !shownModel.isEmpty() && shownModel != model) {
-            settle(QStringLiteral("GitHub Copilot kept the model %1, not %2.").arg(shownModel, model));
+        if (!model.isEmpty() && shownModel != model) {
+            settle(shownModel.isEmpty() ? QStringLiteral("GitHub Copilot did not report its model.")
+                                        : QStringLiteral("GitHub Copilot kept the model %1, not %2.").arg(shownModel, model));
             return;
         }
-        if (!effort.isEmpty() && !shownEffort.isEmpty() && shownEffort != effort) {
-            settle(QStringLiteral("GitHub Copilot kept the reasoning effort %1, not %2.").arg(shownEffort, effort));
+        if (!target.isEmpty() && shownEffort != target) {
+            settle(shownEffort.isEmpty() ? QStringLiteral("GitHub Copilot did not report its reasoning effort.")
+                                         : QStringLiteral("GitHub Copilot kept the reasoning effort %1, not %2.").arg(shownEffort, target));
             return;
         }
+        if (const auto t = threads_.find(session); t != threads_.end()) t->effortSet = target;
         if (!open) {
             settle({});
             return;
@@ -1035,37 +1087,56 @@ void CopilotSession::configure(const QString& session, const QString& model, con
             if (threads_.contains(session)) emit threadOpened(session);
         });
     };
-    // Read once the model is set: the effort option belongs to the model, and Auto has none. No effort option means
-    // the model has no effort choice; the catalogue offers none either. No effort asked for means the model's
-    // default, so an effort chosen earlier does not stay.
-    const auto setEffort = [this, session, effort, done, settle] {
+    // Each reply must carry the configuration options it applied; one without them proves nothing.
+    const auto stored = [this, session, settle](const QJsonObject& result) {
+        if (!result.value(QStringLiteral("configOptions")).isArray()) {
+            settle(QStringLiteral("GitHub Copilot did not report the settings it applied."));
+            return false;
+        }
+        if (const auto t = threads_.find(session); t != threads_.end())
+            t->configOptions = result.value(QStringLiteral("configOptions")).toArray();
+        return true;
+    };
+    // Read once the model is set: the effort option belongs to the model, and Auto has none. Auto (no effort) is the
+    // model's default: written when the CLI lists one, so an effort chosen earlier does not stay; refused when an
+    // effort edi chose is still set and no default can replace it.
+    const auto setEffort = [this, session, effort, done, settle, stored] {
         const auto found = threads_.constFind(session);
-        const auto option = found == threads_.constEnd() ? QJsonObject{} : optionOf(found->configOptions, QStringLiteral("thought_level"));
+        if (found == threads_.constEnd()) return;
+        const auto option = optionOf(found->configOptions, QStringLiteral("thought_level"));
         const auto effortId = option.value(QStringLiteral("id")).toString();
-        auto wanted = effort;
-        if (wanted.isEmpty() && !effortId.isEmpty()) {
+        if (effortId.isEmpty()) {
+            if (!effort.isEmpty()) settle(QStringLiteral("This GitHub Copilot model takes no reasoning effort."));
+            else done({});
+            return;
+        }
+        auto target = effort;
+        if (target.isEmpty()) {
             const auto current = optionOf(found->configOptions, QStringLiteral("model")).value(QStringLiteral("currentValue")).toString();
             const auto fallback = model_default_efforts_.value(current);
             bool listed = false;
             for (const auto& value : selectValues(option))
                 listed = listed || value.toObject().value(QStringLiteral("value")).toString() == fallback;
-            if (listed && option.value(QStringLiteral("currentValue")).toString() != fallback) wanted = fallback;
+            if (listed) target = fallback;
+            else if (!found->effortSet.isEmpty()) {
+                settle(QStringLiteral("GitHub Copilot names no default reasoning effort for this model, so Auto cannot "
+                                      "replace %1. Choose an effort.").arg(found->effortSet));
+                return;
+            }
         }
-        if (wanted.isEmpty() || effortId.isEmpty()) {
-            done();
+        if (target.isEmpty() || option.value(QStringLiteral("currentValue")).toString() == target) {
+            done(target);
             return;
         }
         request(QStringLiteral("session/set_config_option"),
-                {{"sessionId", session}, {"configId", effortId}, {"value", wanted}},
-                [this, session, done, settle](const QJsonObject& result, const QJsonObject& error) {
+                {{"sessionId", session}, {"configId", effortId}, {"value", target}},
+                [done, settle, stored, target](const QJsonObject& result, const QJsonObject& error) {
                     if (!error.isEmpty()) {
                         const auto reason = errorText(error);
                         settle(reason.isEmpty() ? QStringLiteral("GitHub Copilot refused the reasoning effort.") : reason);
                         return;
                     }
-                    if (const auto t = threads_.find(session); t != threads_.end() && result.contains(QStringLiteral("configOptions")))
-                        t->configOptions = result.value(QStringLiteral("configOptions")).toArray();
-                    done();
+                    if (stored(result)) done(target);
                 });
     };
     if (model.isEmpty()) {
@@ -1074,15 +1145,13 @@ void CopilotSession::configure(const QString& session, const QString& model, con
     }
     request(QStringLiteral("session/set_config_option"),
             {{"sessionId", session}, {"configId", modelId}, {"value", model}},
-            [this, session, setEffort, settle](const QJsonObject& result, const QJsonObject& error) {
+            [setEffort, settle, stored](const QJsonObject& result, const QJsonObject& error) {
                 if (!error.isEmpty()) {
                     const auto reason = errorText(error);
                     settle(reason.isEmpty() ? QStringLiteral("GitHub Copilot refused the model.") : reason);
                     return;
                 }
-                if (const auto t = threads_.find(session); t != threads_.end() && result.contains(QStringLiteral("configOptions")))
-                    t->configOptions = result.value(QStringLiteral("configOptions")).toArray();
-                setEffort();
+                if (stored(result)) setEffort();
             });
 }
 

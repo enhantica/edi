@@ -1183,8 +1183,6 @@ void AssistantRuntimeTranslator::applySettings() {
 
 void AssistantRuntimeTranslator::onSettingsApplied(const QString& thread, const QString& model, const QString& effort,
                                                    const QString& error) {
-    Q_UNUSED(model);
-    Q_UNUSED(effort);  // the session has compared them with what was asked
     if (!live_ || failed_ || settings_outstanding_ <= 0 || thread.isEmpty() || thread != thread_) return;
     // Only the answer to the newest change settles the thread.
     if (--settings_outstanding_ > 0 && error.isEmpty()) return;
@@ -1197,6 +1195,10 @@ void AssistantRuntimeTranslator::onSettingsApplied(const QString& thread, const 
         if (!turn_.isEmpty()) finishTurn(QStringLiteral("failed"), {{"message", error}});
         return;
     }
+    // What the runtime applied, as it reported it (the session has proven it is what was asked): the model, and an
+    // explicit effort; Auto stays Auto, whatever default the model resolved it to.
+    if (!model.isEmpty()) model_ = model;
+    if (!effort_.isEmpty() && !effort.isEmpty()) effort_ = effort;
     for (const auto& rpc : rpcs) respond(rpc, method, {});
     if (!rpcs.isEmpty())
         notify(QStringLiteral("thread/settings/updated"), {{"threadId", thread_}, {"threadSettings", readback(QStringLiteral("effort"))}});

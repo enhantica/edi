@@ -865,6 +865,21 @@ void ClaudeSession::sendMessage(const QString& thread, const QString& clientMess
         return;
     }
     const Message message{clientMessageId, text};
+    // No input reaches a process whose organisation policy the account has not acknowledged, whether it would be
+    // written now, queued for readback or for a restart (ADR-0108 §4).
+    if ((!managed_settings_.isEmpty() || hooks_ran_) && !policyAcknowledged()) {
+        emit policyObserved(managed_settings_, hooks_ran_);
+        if (turn_active_) {
+            cancelTurn(session_id_);
+            return;
+        }
+        beginTurn(clientMessageId);
+        turn_active_ = false;
+        emit turnFinished(session_id_, turn_id_, QStringLiteral("failed"),
+                          {{QStringLiteral("message"),
+                            QStringLiteral("Read the note about your organisation's Claude settings in the Account dialog first.")}});
+        return;
+    }
     if (!turn_active_ && restart_pending_) {
         // An effort change takes a new process; the session goes on with `--resume` once it has history. Reusing
         // `--session-id` for a session with no message yet is not covered by the CLI reference.

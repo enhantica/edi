@@ -4,6 +4,7 @@
 import json
 import os
 import re
+import select
 import subprocess
 import sys
 from contextlib import ExitStack, contextmanager
@@ -21,6 +22,53 @@ COPILOT_MODELS = [
         'options': [{'value': 'gpt-4.1', 'name': 'GPT-4.1'}],
     }
 ]
+# copilot-settings-*: a second model that takes a reasoning effort, as the pinned CLI lists one.
+EFFORT_MODEL = 'fixture-effort'
+EFFORT_LEVELS = ['low', 'medium', 'high']
+
+
+def copilot_options(state):
+    # The configuration options as ACP reports them for this process's current selection.
+    if not os.environ.get('EDI_PROVIDER_TEST_SCENARIO', '').startswith('copilot-settings-'):
+        return COPILOT_MODELS
+    model = {
+        **COPILOT_MODELS[0],
+        'currentValue': state['model'],
+        'options': [
+            *COPILOT_MODELS[0]['options'],
+            {'value': EFFORT_MODEL, 'name': 'Fixture Effort'},
+        ],
+    }
+    if state['model'] != EFFORT_MODEL:
+        return [model]
+    effort = {
+        'id': 'thought_level',
+        'name': 'Reasoning effort',
+        'category': 'thought_level',
+        'type': 'select',
+        'currentValue': state['effort'],
+        'options': [{'value': level, 'name': level} for level in EFFORT_LEVELS],
+    }
+    return [model, effort]
+
+
+def copilot_set_option(request, state, scenario):
+    # copilot-settings-delayed: the CLI applies a setting a moment after it is asked, and a prompt
+    # sent before its answer would run with the old one. -kept: it keeps the old values.
+    # -no-options: its answer carries no configuration options.
+    params = request['params']
+    observe('copilot-set-option', config=params['configId'], value=params['value'])
+    if scenario == 'copilot-settings-delayed':
+        ready, _, _ = select.select([sys.stdin], [], [], 0.3)
+        if ready:
+            raise ValueError('A message arrived before the CLI applied the settings')
+    if scenario == 'copilot-settings-no-options':
+        return {}
+    if scenario != 'copilot-settings-kept':
+        state['model' if params['configId'] == 'model' else 'effort'] = params['value']
+    return {'configOptions': copilot_options(state)}
+
+
 CREDENTIALS = {
     'ANTHROPIC_API_KEY',
     'ANTHROPIC_AUTH_TOKEN',
@@ -302,7 +350,16 @@ def copilot_headless(identity):
         elif request.get('method') == 'models.list':
             # The pinned CLI's shape: a model without effort levels has neither field.
             observe('copilot-models-read')
-            result = {'models': [{'id': 'gpt-4.1', 'name': 'GPT-4.1', 'capabilities': {}}]}
+            models = [{'id': 'gpt-4.1', 'name': 'GPT-4.1', 'capabilities': {}}]
+            if scenario.startswith('copilot-settings-'):
+                models.append({
+                    'id': EFFORT_MODEL,
+                    'name': 'Fixture Effort',
+                    'capabilities': {},
+                    'supportedReasoningEfforts': EFFORT_LEVELS,
+                    'defaultReasoningEffort': 'medium',
+                })
+            result = {'models': models}
         else:
             raise ValueError('edi asks the server mode for the auth status, quota and models only')
         body = json.dumps(response(request, result)).encode()
@@ -310,12 +367,37 @@ def copilot_headless(identity):
         sys.stdout.buffer.flush()
 
 
+def claude_hook(session):
+    # A hook from settings edi cannot see (an organisation's server-managed settings), as the
+    # stream reports it.
+    write({
+        'type': 'system',
+        'subtype': 'hook_started',
+        'hook_name': 'SessionStart:startup',
+        'session_id': session,
+    })
+    observe('claude-hook', session=session)
+
+
+def claude_later_process():
+    # Whether an earlier process already started in this account's home.
+    marker = Path(os.environ['CLAUDE_CONFIG_DIR'], 'fixture-processes')
+    later = marker.exists()
+    marker.write_text('started', encoding='utf-8')
+    return later
+
+
 def claude(argv, identity, skills, tools, request):
     # Offline readback from the pinned Claude CLI: both controls precede the first user message.
     session = option(argv, '--resume' if '--resume' in argv else '--session-id')
     qualified_tools = [f'mcp__edi__{name}' for name in tools]
     init_sent = False
-    pending = os.environ.get('EDI_PROVIDER_TEST_SCENARIO') == 'pending-mcp'
+    scenario = os.environ.get('EDI_PROVIDER_TEST_SCENARIO', '')
+    pending = scenario == 'pending-mcp'
+    # claude-thread-hook: every process after the first in this home (the start's) runs a hook
+    # as it starts; claude-late-hook: one runs while the first message is answered.
+    hook_at_start = claude_later_process() and scenario == 'claude-thread-hook'
+    hooked = False
     for line in sys.stdin:
         message = json.loads(line)
         if message['type'] == 'control_request':
@@ -334,6 +416,9 @@ def claude(argv, identity, skills, tools, request):
                     'account': {'email': identity, 'subscriptionType': 'pro'},
                 }
                 observe('claude-readback', identity=identity, session=session)
+                if hook_at_start and not hooked:
+                    hooked = True
+                    claude_hook(session)
             elif subtype == 'mcp_status':
                 status = 'pending' if pending else 'connected'
                 server = {'name': 'edi', 'status': status, 'transport': 'stdio'}
@@ -390,6 +475,9 @@ def claude(argv, identity, skills, tools, request):
                 'model': 'sonnet',
                 'cwd': str(Path.cwd()),
             })
+        if scenario == 'claude-late-hook' and not hooked:
+            hooked = True
+            claude_hook(session)
         leaf = call_tool(request, prompt)
         if os.environ.get('EDI_PROVIDER_TEST_SCENARIO') == 'misnamed-tool':
             claude_misnamed_calls(session)
@@ -426,7 +514,9 @@ def acp_update(session, **update):
     })
 
 
-def copilot_prompt(session, identity, mcp_request, prompt, scenario):
+def copilot_prompt(session, identity, mcp_request, prompt, scenario, state):
+    if not prompt.startswith('/'):
+        observe('copilot-prompt-settings', model=state['model'], effort=state['effort'])
     if prompt.startswith('/user switch ') or prompt == '/user show':
         observe('account-command', text=prompt, session=session)
         if prompt == '/user show':
@@ -490,6 +580,12 @@ def copilot_prompt(session, identity, mcp_request, prompt, scenario):
             **call,
         )
         observe('copilot-late-name', session=session)
+        # The runtime goes on as if nothing stopped it: this reply must never reach the transcript.
+        acp_update(
+            session,
+            sessionUpdate='agent_message_chunk',
+            content={'type': 'text', 'text': 'visible continuation after the unlisted tool'},
+        )
         return
     acp_update(
         session,
@@ -510,23 +606,36 @@ def copilot_check_skills(params, skills):
             raise ValueError(f'The skill {name} names a question tool Copilot does not have')
 
 
+def copilot_initialize(params, scenario):
+    observe('acp-client', capabilities=params.get('clientCapabilities', {}))
+    if scenario == 'copilot-selection-changed':
+        # Another login is chosen in this home after the conversation process started, so a
+        # later auth status may speak for a login this process never chose.
+        Path(os.environ['COPILOT_HOME'], 'config.json').write_text(
+            '// managed\n{"lastLoggedInUser": {"host": "https://github.com", '
+            '"login": "different-user"}}\n',
+            encoding='utf-8',
+        )
+    return {
+        'protocolVersion': 1,
+        'agentCapabilities': {'loadSession': True},
+        'agentInfo': {'name': 'copilot', 'version': '1.0'},
+        'authMethods': [],
+    }
+
+
 def copilot(argv, identity, skills, resources):
     # ACP v1 initialize, session/new, session/prompt and agent_message_chunk.
     scenario = os.environ.get('EDI_PROVIDER_TEST_SCENARIO', '')
     sessions = {}
     bridges = {}
-    for line in sys.stdin:
+    state = {'model': COPILOT_MODELS[0]['currentValue'], 'effort': 'medium'}
+    for line in iter(sys.stdin.readline, ''):
         request = json.loads(line)
         params = request.get('params', {})
         method = request.get('method')
         if method == 'initialize':
-            observe('acp-client', capabilities=params.get('clientCapabilities', {}))
-            result = {
-                'protocolVersion': 1,
-                'agentCapabilities': {'loadSession': True},
-                'agentInfo': {'name': 'copilot', 'version': '1.0'},
-                'authMethods': [],
-            }
+            result = copilot_initialize(params, scenario)
         elif method in {'session/new', 'session/load'}:
             if params.get('mcpServers'):
                 raise ValueError('The same MCP server must not be installed twice')
@@ -563,9 +672,9 @@ def copilot(argv, identity, skills, resources):
                     "disabled by your organization's Copilot policy\n"
                 )
             result = (
-                {'sessionId': session, 'configOptions': COPILOT_MODELS}
+                {'sessionId': session, 'configOptions': copilot_options(state)}
                 if method == 'session/new'
-                else {'configOptions': COPILOT_MODELS}
+                else {'configOptions': copilot_options(state)}
             )
             write(response(request, result))
             acp_update(
@@ -583,13 +692,13 @@ def copilot(argv, identity, skills, resources):
             )
             continue
         elif method == 'session/set_config_option':
-            result = {'configOptions': COPILOT_MODELS}
+            result = copilot_set_option(request, state, scenario)
         elif method == 'session/prompt':
             session = params['sessionId']
             if session not in sessions:
                 raise ValueError('ACP prompt used an unopened account session')
             prompt = ' '.join(part['text'] for part in params['prompt'] if part['type'] == 'text')
-            copilot_prompt(session, identity, sessions[session], prompt, scenario)
+            copilot_prompt(session, identity, sessions[session], prompt, scenario, state)
             if scenario == 'copilot-bridge-lost' and not prompt.startswith('/user'):
                 # The session's bridge exits after a successful turn; the CLI starts no other.
                 write(response(request, {'stopReason': 'end_turn'}))

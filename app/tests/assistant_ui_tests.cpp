@@ -545,8 +545,15 @@ private slots:
                      "Copilot must refuse Send when its policy blocks edi's tools");
             return;
         }
-        if (scenario == "wrong-login" || scenario == "wrong-host") {
-            const QString differing = scenario == "wrong-login" ? "different-user" : "other.ghe.com";
+        // copilot-selection-changed: the home's chosen login changed after the conversation process started, so the
+        // auth status no longer speaks for that process.
+        // copilot-settings-no-options: the CLI answers the conversation's model setting without its options, so the
+        // conversation is refused as it opens.
+        if (scenario == "wrong-login" || scenario == "wrong-host" || scenario == "copilot-selection-changed" ||
+            scenario == "copilot-settings-no-options") {
+            const QString differing = scenario == "wrong-login" ? "different-user"
+                : scenario == "wrong-host" ? "other.ghe.com"
+                : scenario == "copilot-selection-changed" ? "changed after it started" : "did not report the settings";
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().contains(differing),
                                      qPrintable(assistant->lastError()), 3000);
             QVERIFY2(!assistant->connected() && assistant->submitDraft(prompt).isEmpty(),
@@ -576,13 +583,82 @@ private slots:
             QVERIFY2(assistant->connected(), qPrintable("Opening the conversation for the attached files kept the "
                                                         "account connected: " + assistant->lastError()));
         }
-        assistant->send(prompt);
         const auto appearsInTranscript = [&] {
             auto* rows = assistant->messages();
             for (int row = 0; row < rows->rowCount(); ++row)
                 if (rows->text(row, "kind") == "assistant" && rows->text(row, "text").contains("visible")) return true;
             return false;
         };
+        // copilot-settings-*: the fixture's second model takes a reasoning effort (low, medium, high; default medium).
+        // The runtime records the model and effort each prompt ran with.
+        if (scenario.startsWith("copilot-settings-")) {
+            const auto promptSettings = [] {
+                QList<QJsonObject> seen;
+                QFile receipt(qEnvironmentVariable("EDI_PROVIDER_TEST_RECEIPT"));
+                if (!receipt.open(QIODevice::ReadOnly)) return seen;
+                while (!receipt.atEnd()) {
+                    const auto event = QJsonDocument::fromJson(receipt.readLine()).object();
+                    if (event.value("event") == "copilot-prompt-settings") seen.append(event);
+                }
+                return seen;
+            };
+            QTRY_VERIFY2_WITH_TIMEOUT((assistant->setSelectedModel("fixture-effort"), assistant->selectedModel() == "fixture-effort"),
+                                      "The model with reasoning efforts must be offered", 3000);
+            // Its efforts come from the CLI's model list, which may arrive after the model is offered.
+            QTRY_VERIFY2_WITH_TIMEOUT((assistant->setSelectedEffort("high"), assistant->selectedEffort() == "high"),
+                                      "The model's reasoning efforts must be offered", 3000);
+            const auto before = assistant->messages()->rowCount();
+            if (scenario != "copilot-settings-kept")
+                // The change in the open conversation settles on the runtime's answer before the next message.
+                QTRY_VERIFY2_WITH_TIMEOUT(assistant->state() == "idle" && assistant->draftAdmissionReady(),
+                                          qPrintable(assistant->lastError()), 3000);
+            assistant->send(prompt);
+            if (scenario == "copilot-settings-kept" || scenario == "copilot-settings-no-options") {
+                // A runtime that keeps its old values, or answers without them, gets no message.
+                QTRY_VERIFY2_WITH_TIMEOUT(!assistant->lastError().isEmpty() && !assistant->canCancel(),
+                                          "An unproved setting must stop the message", 3000);
+                QVERIFY2(promptSettings().isEmpty(), "No prompt may run before its settings are proven");
+                return;
+            }
+            QTRY_VERIFY2_WITH_TIMEOUT(appearsInTranscript() && assistant->state() == "idle",
+                                      qPrintable(assistant->lastError()), 3000);
+            QVERIFY2(!promptSettings().isEmpty() && promptSettings().last().value("model") == "fixture-effort" &&
+                         promptSettings().last().value("effort") == "high",
+                     "The prompt must run with the model and effort chosen");
+            if (scenario == "copilot-settings-auto") {
+                // Back to Auto: the model's default replaces the effort chosen before the next prompt.
+                assistant->setSelectedEffort("");
+                QTRY_VERIFY2_WITH_TIMEOUT(assistant->state() == "idle" && assistant->draftAdmissionReady(),
+                                          qPrintable(assistant->lastError()), 3000);
+                const auto runs = promptSettings().size();
+                assistant->send(prompt);
+                QTRY_VERIFY2_WITH_TIMEOUT(promptSettings().size() > runs && assistant->state() == "idle",
+                                          qPrintable(assistant->lastError()), 3000);
+                QCOMPARE(promptSettings().last().value("effort").toString(), QString("medium"));
+            }
+            QVERIFY(assistant->messages()->rowCount() > before);
+            return;
+        }
+        assistant->send(prompt);
+        // claude-thread-hook: the conversation's own process runs an organisation hook as it starts (the start's
+        // process ran none); claude-late-hook: one runs while the first message is answered. Either way the Account
+        // dialog's note appears, no message reaches Claude until it is acknowledged, then Send works again.
+        if (scenario == "claude-thread-hook" || scenario == "claude-late-hook") {
+            QTRY_VERIFY2_WITH_TIMEOUT(!assistant->managedSettingsNotice().isEmpty(), qPrintable(assistant->lastError()), 3000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 3000);
+            if (scenario == "claude-thread-hook")
+                QVERIFY2(!appearsInTranscript(), "The message must not reach a process whose policy is not acknowledged");
+            QVERIFY2(assistant->submitDraft("Do not send this prompt").isEmpty(),
+                     "The next draft must wait for the acknowledgement");
+            assistant->acknowledgeManagedSettings();
+            QVERIFY(assistant->managedSettingsNotice().isEmpty());
+            const auto before = assistant->messages()->rowCount();
+            assistant->send(prompt);
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->messages()->rowCount() > before && appearsInTranscript() &&
+                                          assistant->state() == "idle",
+                                      qPrintable(assistant->lastError()), 3000);
+            return;
+        }
         // copilot-late-name: the unlisted tool is named only in a later update of a call titled as one of edi's.
         if (scenario == "foreign-tool" || scenario == "copilot-late-name") {
             QTRY_VERIFY2_WITH_TIMEOUT(
@@ -607,10 +683,23 @@ private slots:
         }
         QTRY_VERIFY2_WITH_TIMEOUT(appearsInTranscript(), qPrintable(assistant->lastError()), 3000);
         if (scenario == "copilot-bridge-lost") {
-            // The session's bridge exits after the turn and Copilot starts no other: the conversation must end rather
-            // than take the next message without edi's tools.
-            QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().contains("edi's tools disconnected") && !assistant->connected(),
-                                      qPrintable(assistant->lastError()), 3000);
+            // The session's bridge exits after the turn and Copilot starts no other: that conversation ends with the
+            // reason rather than take the next message without edi's tools. (Within a remembered approval edi may
+            // connect again at once, with a new session and a new bridge.)
+            QTRY_VERIFY2_WITH_TIMEOUT(std::any_of(errors.cbegin(), errors.cend(), [](const QString& failure) {
+                                          return failure.contains("edi's tools disconnected");
+                                      }),
+                                      qPrintable(errors.join(u'\n')), 3000);
+            QFile receipt(qEnvironmentVariable("EDI_PROVIDER_TEST_RECEIPT"));
+            QVERIFY(receipt.open(QIODevice::ReadOnly));
+            QString closed;
+            while (!receipt.atEnd()) {
+                const auto event = QJsonDocument::fromJson(receipt.readLine()).object();
+                if (event.value("event") == "copilot-bridge-closed") closed = event.value("session").toString();
+                else if (!closed.isEmpty() && event.value("event") == "prompt")
+                    QVERIFY2(event.value("session").toString() != closed, "No message may reach the session that lost its bridge");
+            }
+            QVERIFY2(!closed.isEmpty(), "The fixture must have closed the conversation's bridge");
             return;
         }
         QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 3000);
@@ -653,8 +742,13 @@ private slots:
         if (provider == "claude") {
             QVERIFY2(QMetaObject::invokeMethod(assistant, "switchAccount", Q_ARG(QString, provider), Q_ARG(QString, otherId)),
                      "Switch account must reach the view model's normal account action");
-            if (!assistant->connected() && assistant->state() != "connecting")
-                QVERIFY2(assistant->resumeConnection(), "The newly selected saved account must be available to reconnect");
+            // Approval is remembered per account (ADR-0057): the other account, never approved, takes its own
+            // approval through the connect offer before it connects; another account's approval never stands in.
+            if (!assistant->connected() && assistant->state() != "connecting" && !assistant->resumeConnection()) {
+                const auto own = assistant->contextConsentIdentity();
+                QVERIFY2(!own.isEmpty(), "The other account must offer its own approval");
+                QCOMPARE(assistant->acceptConnectionOffer(own), QString("submitted"));
+            }
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->account().email == otherLogin,
                                      "Switching must connect using the other account's own identity", 3000);
             QVERIFY2(!appearsInTranscript(), "Switch account must not carry over the previous account's reply");
