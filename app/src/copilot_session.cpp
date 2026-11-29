@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "copilot_session.hpp"
+#include "assistant_guard_launch.hpp"
 #include "assistant_providers.hpp"
 #include "engine_setup.hpp"
 #include <QCoreApplication>
@@ -193,6 +194,13 @@ const QStringList& CopilotSession::allowedEnvironment() {
     return names;
 }
 
+QString CopilotSession::workingFolder(const QString& workspace) {
+    // The CLI reads project skills (`.agents/skills`) from its working folder and every folder above it, and edi's
+    // staged skills in the workspace are the ones written for ChatGPT; so its folder sits beside the workspace, in the
+    // same prepared folder, and holds only AGENTS.md (ADR-0108 §7).
+    return QDir(QFileInfo(workspace).absolutePath()).absoluteFilePath(QStringLiteral("copilot"));
+}
+
 QStringList CopilotSession::arguments(const QString& workspace, const QStringList& availableTools) {
     return {QStringLiteral("--acp"),
             QStringLiteral("--stdio"),
@@ -328,7 +336,9 @@ bool CopilotSession::start(const AssistantRuntimeLaunch& launch) {
                         QJsonDocument(config).toJson(QJsonDocument::Compact)))
         return deny(QStringLiteral("The tool configuration for GitHub Copilot could not be written."));
     // AGENTS.md is the CLI's custom instructions file in the working folder.
-    if (!writeOwnerOnly(QDir(launch.workspace).absoluteFilePath(QStringLiteral("AGENTS.md")),
+    const auto folder = workingFolder(launch.workspace);
+    if (!QDir().mkpath(folder)) return deny(QStringLiteral("The assistant workspace could not be prepared."));
+    if (!writeOwnerOnly(QDir(folder).absoluteFilePath(QStringLiteral("AGENTS.md")),
                         launch.instructions.toUtf8()))
         return deny(QStringLiteral("The assistant instructions could not be written."));
 
@@ -339,7 +349,7 @@ bool CopilotSession::start(const AssistantRuntimeLaunch& launch) {
     readback_timer_.start(readback_ms);
     available_tools_ = availableTools(launch.expectedTools);
     if (!process_.start(launch.guard, launch.executable, arguments(launch.workspace, available_tools_),
-                        launch.workspace, *env)) {
+                        folder, *env)) {
         readback_timer_.stop();
         return deny(QStringLiteral("GitHub Copilot could not be started."));
     }
@@ -363,7 +373,6 @@ void CopilotSession::retire() {
     notices_.clear();
     ready_ = can_load_ = can_logout_ = false;
     probe_.clear();
-    spare_.clear();
     probe_listed_ = checking_start_ = false;
     commands_.clear();
     identity_text_.clear();
@@ -482,7 +491,7 @@ void CopilotSession::initialized(const QJsonObject& result) {
     can_load_ = capabilities.value(QStringLiteral("loadSession")).toBool();
     can_logout_ = capabilities.value(QStringLiteral("auth")).toObject().value(QStringLiteral("logout")).isObject();
     // ACP reports skills only per session (`available_commands_update`), so the readback opens one session.
-    request(QStringLiteral("session/new"), {{"cwd", launch_.workspace}, {"mcpServers", QJsonArray{}}},
+    request(QStringLiteral("session/new"), {{"cwd", workingFolder(launch_.workspace)}, {"mcpServers", QJsonArray{}}},
             [this](const QJsonObject& reply, const QJsonObject& error) {
                 if (!error.isEmpty()) {
                     const auto generation = process_.generation();
@@ -639,8 +648,6 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
 }
 
 void CopilotSession::finishStart(const QString& login) {
-    // The probe session passed the identity check after this process started, so it can take the first thread.
-    spare_ = probe_;
     ready_ = true;
     readback_timer_.stop();
     const auto generation = process_.generation();
@@ -674,11 +681,17 @@ void CopilotSession::readQuota() {
     quota_read_at_ = now;
     auto* process = new QProcess(this);
     quota_ = process;
-    process->setProgram(launch_.executable);
-    process->setArguments({QStringLiteral("--headless"), QStringLiteral("--stdio"), QStringLiteral("--no-auto-update"),
-                           QStringLiteral("--disable-builtin-mcps")});
-    process->setProcessEnvironment(*env);
-    process->setWorkingDirectory(launch_.account.home);
+    // Under edi's lifetime guard, as the session's own process: it ends with edi even if edi is killed.
+    try {
+        assistant_guard_prepare(*process, launch_.guard, launch_.executable,
+                                {QStringLiteral("--headless"), QStringLiteral("--stdio"), QStringLiteral("--no-auto-update"),
+                                 QStringLiteral("--disable-builtin-mcps")},
+                                launch_.account.home, &*env);
+    } catch (...) {
+        quota_ = nullptr;
+        process->deleteLater();
+        return;
+    }
     auto* timer = new QTimer(process);
     timer->setSingleShot(true);
     const auto unsupported = [this] {
@@ -695,10 +708,13 @@ void CopilotSession::readQuota() {
         if (process->state() == QProcess::NotRunning) process->deleteLater();
         else process->kill();
     };
+    // `models.list` names every model's effort levels, which ACP reports for the current model only.
     connect(process, &QProcess::started, process, [process] {
-        const auto body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", 1}, {"method", "account.getQuota"},
-                                                    {"params", QJsonObject{}}}).toJson(QJsonDocument::Compact);
-        process->write("Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+        for (const auto& [id, method] : {std::pair{1, "account.getQuota"}, std::pair{2, "models.list"}}) {
+            const auto body = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", id}, {"method", method},
+                                                        {"params", QJsonObject{}}}).toJson(QJsonDocument::Compact);
+            process->write("Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+        }
     });
     connect(process, &QProcess::readyReadStandardOutput, this, [this, process, finish, unsupported] {
         auto buffer = process->property("ediBuffer").toByteArray() + process->readAllStandardOutput();
@@ -711,7 +727,17 @@ void CopilotSession::readQuota() {
             if (length < 0 || buffer.size() < end + 4 + length) break;
             const auto message = QJsonDocument::fromJson(buffer.mid(end + 4, length)).object();
             buffer.remove(0, end + 4 + length);
-            if (message.value(QStringLiteral("id")).toInt() != 1) continue;
+            const auto replyId = message.value(QStringLiteral("id")).toInt();
+            if (replyId == 2) {
+                readModelEfforts(message.value(QStringLiteral("result")).toObject().value(QStringLiteral("models")).toArray());
+                process->setProperty("ediModels", true);
+                if (process->property("ediQuota").toBool()) {
+                    finish();
+                    return;
+                }
+                continue;
+            }
+            if (replyId != 1) continue;
             const auto premium = message.value(QStringLiteral("result")).toObject().value(QStringLiteral("quotaSnapshots"))
                                      .toObject().value(QStringLiteral("premium_interactions")).toObject();
             const auto remaining = premium.value(QStringLiteral("remainingPercentage"));
@@ -731,8 +757,11 @@ void CopilotSession::readQuota() {
                                    {QStringLiteral("buckets"), QJsonArray{bucket}},
                                    {QStringLiteral("observedAt"), QDateTime::currentSecsSinceEpoch()}});
             }
-            finish();
-            return;
+            process->setProperty("ediQuota", true);
+            if (process->property("ediModels").toBool()) {
+                finish();
+                return;
+            }
         }
         process->setProperty("ediBuffer", buffer);
     });
@@ -763,11 +792,32 @@ void CopilotSession::readbackExpired() {
 
 // Threads --------------------------------------------------------------------------------------------------------
 
+void CopilotSession::readModelEfforts(const QJsonArray& models) {
+    // ACP's own answer stays for the current model: it is the one that sets the effort.
+    const auto current = optionOf(listed_options_, QStringLiteral("model")).value(QStringLiteral("currentValue")).toString();
+    bool changed = false;
+    int offered = 0;
+    for (const auto& value : models) {
+        const auto model = value.toObject();
+        const auto id = model.value(QStringLiteral("id")).toString();
+        if (!model.value(QStringLiteral("supportedReasoningEfforts")).toArray().isEmpty()) ++offered;
+        if (id.isEmpty() || id == current) continue;
+        const auto efforts = model.value(QStringLiteral("supportedReasoningEfforts")).toArray();
+        const auto fallback = model.value(QStringLiteral("defaultReasoningEffort")).toString();
+        changed = changed || model_efforts_.value(id) != efforts || model_default_efforts_.value(id) != fallback;
+        model_efforts_.insert(id, efforts);
+        model_default_efforts_.insert(id, fallback);
+    }
+    qInfo().noquote() << "copilot:" << offered << "of" << models.size() << "models offer a reasoning effort";
+    if (changed && ready_) emitModels(listed_options_);
+}
+
 void CopilotSession::emitModels(const QJsonArray& configOptions) {
     const auto model = optionOf(configOptions, QStringLiteral("model"));
     if (model.isEmpty()) return;
-    // ACP reports the effort choices of the current model only, so each model keeps the ones last reported for it; a
-    // model never current yet offers none until it is chosen. No default is advertised.
+    listed_options_ = configOptions;
+    // ACP reports the effort choices of the current model only; the server mode's model list (readModelEfforts) gives
+    // the others, so the effort column shows as soon as a model that takes one is selected.
     QJsonArray efforts;
     for (const auto& value : selectValues(optionOf(configOptions, QStringLiteral("thought_level"))))
         efforts.append(value.toObject().value(QStringLiteral("value")));
@@ -788,7 +838,9 @@ void CopilotSession::emitModels(const QJsonArray& configOptions) {
         rows.append(QJsonObject{{"id", id},
                                 {"displayName", name},
                                 {"efforts", model_efforts_.value(id)},
-                                {"defaultEffort", ""}});
+                                // Only a default that is one of the model's levels.
+                                {"defaultEffort", model_efforts_.value(id).contains(model_default_efforts_.value(id))
+                                                      ? model_default_efforts_.value(id) : QString()}});
     }
     emit modelsListed(rows);
 }
@@ -798,15 +850,10 @@ void CopilotSession::openThread(const QString& resumeId, const QString& model, c
         fail(QStringLiteral("GitHub Copilot is not ready."), AssistantProvider::FailureKind::Other);
         return;
     }
-    if (resumeId.isEmpty() && !spare_.isEmpty()) {
-        const auto session = std::exchange(spare_, QString());
-        threads_[session].id = session;
-        threads_[session].configOptions = probe_options_;
-        configure(session, model, effort, true, false);
-        return;
-    }
+    // Each thread opens its own session, never the start's probe: the CLI reads AGENTS.md as a session opens, and
+    // the thread's instructions are written after the probe opened (edi-feedback 139).
     if (resumeId.isEmpty()) {
-        request(QStringLiteral("session/new"), {{"cwd", launch_.workspace}, {"mcpServers", QJsonArray{}}},
+        request(QStringLiteral("session/new"), {{"cwd", workingFolder(launch_.workspace)}, {"mcpServers", QJsonArray{}}},
                 [this, model, effort](const QJsonObject& result, const QJsonObject& error) {
                     const auto session = result.value(QStringLiteral("sessionId")).toString();
                     if (!error.isEmpty() || session.isEmpty()) {
@@ -827,7 +874,7 @@ void CopilotSession::openThread(const QString& resumeId, const QString& model, c
     threads_[resumeId].id = resumeId;
     threads_[resumeId].loading = true;
     request(QStringLiteral("session/load"),
-            {{"sessionId", resumeId}, {"cwd", launch_.workspace}, {"mcpServers", QJsonArray{}}},
+            {{"sessionId", resumeId}, {"cwd", workingFolder(launch_.workspace)}, {"mcpServers", QJsonArray{}}},
             [this, resumeId, model, effort](const QJsonObject& result, const QJsonObject& error) {
                 const auto it = threads_.find(resumeId);
                 if (it == threads_.end()) return;
@@ -848,9 +895,7 @@ void CopilotSession::configure(const QString& session, const QString& model, con
     const auto it = threads_.constFind(session);
     if (it == threads_.constEnd()) return;
     const auto modelOption = optionOf(it->configOptions, QStringLiteral("model"));
-    const auto effortOption = optionOf(it->configOptions, QStringLiteral("thought_level"));
     const auto modelId = modelOption.value(QStringLiteral("id")).toString(QStringLiteral("model"));
-    const auto effortId = effortOption.value(QStringLiteral("id")).toString();
     // A new or reloaded session shows whose it is before its first prompt.
     const auto done = [this, session, open, verify] {
         if (!open || !threads_.contains(session)) return;
@@ -862,8 +907,13 @@ void CopilotSession::configure(const QString& session, const QString& model, con
             if (threads_.contains(session)) emit threadOpened(session);
         });
     };
-    // No effort option means the model has no effort choice; the catalogue offers none either.
-    const auto setEffort = [this, session, effort, effortId, done] {
+    // Read once the model is set: the effort option belongs to the model, and Auto has none. No effort option means
+    // the model has no effort choice; the catalogue offers none either.
+    const auto setEffort = [this, session, effort, done] {
+        const auto found = threads_.constFind(session);
+        const auto effortId = found == threads_.constEnd()
+                                  ? QString()
+                                  : optionOf(found->configOptions, QStringLiteral("thought_level")).value(QStringLiteral("id")).toString();
         if (effort.isEmpty() || effortId.isEmpty()) {
             done();
             return;
@@ -1033,6 +1083,7 @@ void CopilotSession::sessionUpdate(const QJsonObject& params) {
             if (name.startsWith(QLatin1Char('/'))) name.remove(0, 1);
             commands_.append(name);
         }
+        if (!probe_listed_) qInfo().noquote() << "copilot: commands" << commands_.join(QStringLiteral(", "));
         probe_listed_ = true;
         checkSkills();
         return;
@@ -1109,22 +1160,55 @@ void CopilotSession::sessionUpdate(const QJsonObject& params) {
     }
 }
 
+QString CopilotSession::toolForInput(const QJsonObject& input) const {
+    QString found;
+    for (const auto& value : assistant_native_mcp_tools(assistant_native_tool_specs())) {
+        const auto tool = value.toObject();
+        const auto name = assistant_provider_tool_name(AssistantProviderId::Copilot, tool.value(QStringLiteral("name")).toString());
+        if (!available_tools_.contains(name)) continue;
+        const auto schema = tool.value(QStringLiteral("inputSchema")).toObject();
+        const auto properties = schema.value(QStringLiteral("properties")).toObject();
+        bool fits = true;
+        for (const auto& key : input.keys()) fits = fits && properties.contains(key);
+        for (const auto& key : schema.value(QStringLiteral("required")).toArray()) fits = fits && input.contains(key.toString());
+        if (!fits) continue;
+        if (!found.isEmpty()) return {};  // more than one fits: not named
+        found = name;
+    }
+    return found;
+}
+
 void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
     const auto id = update.value(QStringLiteral("toolCallId")).toString();
     if (id.isEmpty()) return;
     auto& call = thread.tools[id];
     if (call.reported) return;
+    if (!call.seen) {
+        // What the CLI sends for a call, without its arguments: ACP's `name` is optional, so this is what edi has to
+        // tell edi's tools from others by.
+        call.seen = true;
+        qInfo().noquote() << "copilot: tool call" << id.right(8) << "kind" << update.value(QStringLiteral("kind")).toString()
+                          << "title" << update.value(QStringLiteral("title")).toString().left(80) << "fields"
+                          << update.keys().join(QLatin1Char(',')) << "meta"
+                          << QString::fromUtf8(QJsonDocument(update.value(QStringLiteral("_meta")).toObject()).toJson(QJsonDocument::Compact)).left(300);
+    }
     if (const auto name = update.value(QStringLiteral("name")); name.isString() && !name.toString().isEmpty())
         call.name = name.toString();
-    // The CLI names an MCP tool `<server>-<tool>`. ACP's `name` field is optional, so a title spelled that way
-    // stands in for it; how the pinned release fills either is checked by its sign-in trial.
+    // ACP has no tool name field. CLI 1.0.116 sends the tool as the title, `edi-<tool>`, for most of edi's tools,
+    // but for some a sentence of its own ("Fit LBCO structure from ...", kind `edit`), with `rawInput`, no `_meta`
+    // and later updates without a title. Such a call is named by the one edi tool whose input it fits. The skill
+    // loader comes as "Using skill: <name>".
+    if (const auto input = update.value(QStringLiteral("rawInput")); input.isObject())
+        call.arguments = input.toObject();
     if (call.name.isEmpty()) {
         const auto title = update.value(QStringLiteral("title")).toString().trimmed();
         if (!assistant_provider_edi_tool(AssistantProviderId::Copilot, title).isEmpty() && !title.contains(QLatin1Char(' ')))
             call.name = title;
+        else if (title.startsWith(QStringLiteral("Using skill: ")))  // the skill loader, as 1.0.116 titles it
+            call.name = skill_tool;
+        else if (!title.isEmpty() && !call.arguments.isEmpty())
+            call.name = toolForInput(call.arguments);
     }
-    if (const auto input = update.value(QStringLiteral("rawInput")); input.isObject())
-        call.arguments = input.toObject();
     const auto status = update.value(QStringLiteral("status")).toString();
     const bool running = !status.isEmpty() && status != QStringLiteral("pending");
     const auto session = thread.id, turn = thread.turn;
@@ -1159,7 +1243,9 @@ void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
         // a foreign tool still stops the turn.
         call.unnamedLogged = true;
         qInfo().noquote() << "copilot: a tool call names no tool; kind" << update.value(QStringLiteral("kind")).toString()
-                          << "title" << update.value(QStringLiteral("title")).toString().left(80);
+                          << "title" << update.value(QStringLiteral("title")).toString().left(80) << "fields"
+                          << update.keys().join(QLatin1Char(',')) << "input"
+                          << update.value(QStringLiteral("rawInput")).toObject().keys().join(QLatin1Char(','));
     }
 }
 
@@ -1333,7 +1419,7 @@ void CopilotSession::logout() {
             return;
         }
         // Confirmed only by the CLI itself: a new session now needs a sign-in (ACP's auth_required).
-        request(QStringLiteral("session/new"), {{"cwd", launch_.workspace}, {"mcpServers", QJsonArray{}}},
+        request(QStringLiteral("session/new"), {{"cwd", workingFolder(launch_.workspace)}, {"mcpServers", QJsonArray{}}},
                 [this](const QJsonObject&, const QJsonObject& refusal) {
                     if (refusal.value(QStringLiteral("code")).toInt() != auth_required) {
                         unconfirmed(QStringLiteral("GitHub Copilot did not confirm the sign-out."));

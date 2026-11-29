@@ -36,6 +36,8 @@ public:
     static const QStringList& allowedEnvironment();
     /// The runtime's arguments for a prepared workspace.
     static QStringList arguments(const QString& workspace, const QStringList& availableTools);
+    /// The CLI's working folder, beside the workspace: AGENTS.md and no skills of its own.
+    static QString workingFolder(const QString& workspace);
     /// The child's environment for an account, built from the allow-list and edi's settings; also used for
     /// `copilot login`. Empty with `explanation` set when the account home or the empty GitHub CLI folder cannot
     /// be used.
@@ -68,6 +70,7 @@ private:
         QJsonObject arguments;
         bool reported = false;
         bool unnamedLogged = false;  // a running call whose update names no tool, logged once
+        bool seen = false;           // its first update logged
     };
     struct Thread {
         QString id;
@@ -122,6 +125,8 @@ private:
 
     void configure(const QString& session, const QString& model, const QString& effort, bool open, bool verify);
     void emitModels(const QJsonArray& configOptions);
+    QString toolForInput(const QJsonObject& input) const;
+    void readModelEfforts(const QJsonArray& models);
     void startTurn(const QString& session, const QString& text);
     void finishTurn(const QString& session, const QString& status, const QJsonObject& error);
     void flushMessage(Thread& thread);
@@ -146,7 +151,7 @@ private:
     // The start's readbacks.
     QTimer readback_timer_;
     bool ready_ = false, can_load_ = false, can_logout_ = false;
-    QString probe_, spare_;
+    QString probe_;
     bool probe_listed_ = false, checking_start_ = false;
     QStringList commands_;
     QHash<QString, QStringList> identity_text_;
@@ -159,6 +164,8 @@ private:
     QHash<QString, qint64> cli_log_offsets_;  // how far each CLI log file was read
     bool cli_mcp_blocked_ = false;
     QHash<QString, QJsonArray> model_efforts_;  // each model's effort choices, as the CLI reported them for it
+    QHash<QString, QString> model_default_efforts_;
+    QJsonArray listed_options_;  // the config options the model list was last made from
     qint64 quota_read_at_ = 0;  // when the quota was last asked for, ms since the epoch
     bool quota_reported_ = false;
     QTimer login_timer_, login_answer_timer_;

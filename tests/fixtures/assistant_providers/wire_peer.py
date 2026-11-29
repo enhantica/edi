@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 from contextlib import ExitStack, contextmanager
@@ -245,34 +246,38 @@ def copilot_unnamed_call(session):
 
 
 def copilot_headless():
-    # The CLI's server mode as edi uses it: one framed account.getQuota request and its answer.
-    header = b''
-    while not header.endswith(b'\r\n\r\n'):
-        byte = sys.stdin.buffer.read(1)
-        if not byte:
-            return
-        header += byte
-    length = int(header.split(b':', 1)[1].strip())
-    request = json.loads(sys.stdin.buffer.read(length))
-    if request.get('method') != 'account.getQuota':
-        raise ValueError('edi asks the server mode for the quota only')
-    observe('copilot-quota-read')
-    snapshot = {
-        'isUnlimitedEntitlement': False,
-        'entitlementRequests': 300,
-        'usedRequests': 144,
-        'usageAllowedWithExhaustedQuota': True,
-        'remainingPercentage': 52.0,
-        'overage': 0,
-        'overageAllowedWithExhaustedQuota': True,
-        'resetDate': '2026-12-01T00:00:00.000Z',
-    }
-    body = json.dumps(
-        response(request, {'quotaSnapshots': {'premium_interactions': snapshot}})
-    ).encode()
-    sys.stdout.buffer.write(b'Content-Length: %d\r\n\r\n' % len(body) + body)
-    sys.stdout.buffer.flush()
-    sys.stdin.buffer.read()
+    # The CLI's server mode as edi uses it: framed account.getQuota and models.list requests.
+    while True:
+        header = b''
+        while not header.endswith(b'\r\n\r\n'):
+            byte = sys.stdin.buffer.read(1)
+            if not byte:
+                return
+            header += byte
+        length = int(header.split(b':', 1)[1].strip())
+        request = json.loads(sys.stdin.buffer.read(length))
+        if request.get('method') == 'account.getQuota':
+            observe('copilot-quota-read')
+            snapshot = {
+                'isUnlimitedEntitlement': False,
+                'entitlementRequests': 300,
+                'usedRequests': 144,
+                'usageAllowedWithExhaustedQuota': True,
+                'remainingPercentage': 52.0,
+                'overage': 0,
+                'overageAllowedWithExhaustedQuota': True,
+                'resetDate': '2026-12-01T00:00:00.000Z',
+            }
+            result = {'quotaSnapshots': {'premium_interactions': snapshot}}
+        elif request.get('method') == 'models.list':
+            # The pinned CLI's shape: a model without effort levels has neither field.
+            observe('copilot-models-read')
+            result = {'models': [{'id': 'gpt-4.1', 'name': 'GPT-4.1', 'capabilities': {}}]}
+        else:
+            raise ValueError('edi asks the server mode for the quota and models only')
+        body = json.dumps(response(request, result)).encode()
+        sys.stdout.buffer.write(b'Content-Length: %d\r\n\r\n' % len(body) + body)
+        sys.stdout.buffer.flush()
 
 
 def claude(argv, identity, skills, tools, request):
@@ -446,6 +451,18 @@ def copilot_prompt(session, identity, mcp_request, prompt, scenario):
     )
 
 
+def copilot_check_skills(params, skills):
+    # The CLI reads project skills from its working folder: only the copy that names edi's tools
+    # as Copilot calls them may be there to read (edi-feedback 139).
+    cwd = Path(params.get('cwd', '/nonexistent'))
+    # The CLI reads them from every folder above it too.
+    if any((folder / '.agents' / 'skills').exists() for folder in [cwd, *cwd.parents][:4]):
+        raise ValueError('The working folder sees skills written for another runtime')
+    for name, text in skills.items():
+        if re.search(r'(?<![\w/-])request_user_input(?![\w-])', text):
+            raise ValueError(f'The skill {name} names a question tool Copilot does not have')
+
+
 def copilot(argv, identity, skills, resources):
     # ACP v1 initialize, session/new, session/prompt and agent_message_chunk.
     session = identity + '-session'
@@ -466,19 +483,24 @@ def copilot(argv, identity, skills, resources):
         elif method in {'session/new', 'session/load'}:
             if params.get('mcpServers'):
                 raise ValueError('The same MCP server must not be installed twice')
-            if mcp_request is None:
-                _, mcp_request = resources.enter_context(
-                    mcp_connection(mcp_config(argv, '--additional-mcp-config'))
+            copilot_check_skills(params, skills)
+            # The pinned CLI starts its own bridge to each configured MCP server for every session
+            # it opens or loads, and keeps the earlier sessions' bridges running; a bridge edi does
+            # not admit fails the MCP initialize handshake here, as it does in the CLI's log.
+            first = mcp_request is None
+            _, mcp_request = resources.enter_context(
+                mcp_connection(mcp_config(argv, '--additional-mcp-config'))
+            )
+            observe('copilot-session-bridge', method=method)
+            if first and scenario == 'copilot-mcp-blocked' and '--log-dir' in argv:
+                # The CLI's warning when the account's Copilot policy blocks third-party
+                # MCP servers (copilot help mcp), in its log line shape.
+                log_dir = Path(option(argv, '--log-dir'))
+                log_dir.mkdir(parents=True, exist_ok=True)
+                (log_dir / 'process-1-1.log').write_text(
+                    '2026-11-29T08:00:00.000Z [WARNING] Third-party MCP servers are '
+                    "disabled by your organization's Copilot policy\n"
                 )
-                if scenario == 'copilot-mcp-blocked' and '--log-dir' in argv:
-                    # The CLI's warning when the account's Copilot policy blocks third-party MCP
-                    # servers (copilot help mcp), in its log line shape.
-                    log_dir = Path(option(argv, '--log-dir'))
-                    log_dir.mkdir(parents=True, exist_ok=True)
-                    (log_dir / 'process-1-1.log').write_text(
-                        '2026-11-29T08:00:00.000Z [WARNING] Third-party MCP servers are disabled '
-                        "by your organization's Copilot policy\n"
-                    )
             result = (
                 {'sessionId': session, 'configOptions': COPILOT_MODELS}
                 if method == 'session/new'
