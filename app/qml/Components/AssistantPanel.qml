@@ -938,8 +938,22 @@ Popup {
             id: accountDialog
             objectName: "assistant.accountDialog"
             title: qsTr("Account")
-            // Add account on the left, Close on the right, as the connection dialog's buttons sit (its box's padding
-            // and its buttons' own), so Close ends at the content's right edge as Connect does there.
+            // The selected account's sentence under the Account table: whose login it uses and which company receives the
+            // data, in the connect dialog's words.
+            function accountDestination(entry) {
+                if (!entry)
+                    return "";
+                const company = panel.assistant.activeProvider.company;
+                if (entry.existingLogin)
+                    return qsTr("Uses the ChatGPT login already on this computer, shared with the Codex tool. Messages and project data go to %1.").arg(company);
+                if (entry.provider === "copilot")
+                    return qsTr("Uses this GitHub account; its sign-in stays in your system keychain. Messages and project data go to %1.").arg(company);
+                return qsTr("Uses this account, kept only in edi. Messages and project data go to %1.").arg(company);
+            }
+            // The selected row: the active account, when the table lists it.
+            readonly property var selectedAccount: panel.assistant.accounts.find(entry => entry.active && entry.listed !== false) ?? null
+            // Add account on the left; Connect (Disconnect for the connected account) and Close on the right, Close
+            // ending at the content's right edge (edi ADR-0108 §9).
             footer: Item {
                 implicitHeight: closeAccounts.implicitHeight + EaStyle.Sizes.fontPixelSize + 2
                 EaElements.Button {
@@ -955,10 +969,34 @@ Popup {
                     onClicked: {
                         accountDialog.close();
                         connectionDialog.addMode = true;
-                        connectionDialog.accountFixed = false;
                         panel.assistant.addAccount(panel.assistant.activeProvider.provider, "");
                         // In this handler, so the connect action reads the panel's controls from the panel's own scope.
                         ApplicationInfo.panelConnect();
+                    }
+                }
+                // Connects the selected account within its remembered approval, else with this dialog's consent
+                // (the sentence under the table says where the data goes); no second dialog. Disconnect ends the
+                // connected account's connection without signing it out.
+                EaElements.Button {
+                    id: connectAccount
+                    objectName: "assistant.connectAccount"
+                    readonly property bool disconnects: panel.assistant.connected
+                    x: closeAccounts.x - width - EaStyle.Sizes.fontPixelSize
+                    y: 2
+                    highlighted: true
+                    padding: EaStyle.Sizes.fontPixelSize * 0.5
+                    fontIcon: disconnects ? "power-off" : "comment-dots"
+                    text: disconnects ? qsTr("Disconnect") : qsTr("Connect")
+                    enabled: panel.assistant.state !== "connecting" && (disconnects || (accountDialog.selectedAccount !== null && accountDialog.selectedAccount.installed))
+                    Accessible.name: text
+                    onClicked: {
+                        if (disconnects) {
+                            panel.assistant.disconnectAccount();
+                            return;
+                        }
+                        accountDialog.close();
+                        if (!panel.assistant.resumeConnection())
+                            panel.assistant.acceptConnectionOffer(panel.assistant.contextConsentIdentity);
                     }
                 }
                 EaElements.Button {
@@ -1025,15 +1063,15 @@ Popup {
                         activeUsage: panel.usageWindow ? qsTr("%1% used").arg(panel.usageWindow.usedPercent) : ""
                         activeCredential: panel.credentialLine()
                         onSignOutRequested: (provider, id) => panel.assistant.signOutAccount(provider, id)
-                        // A row's account is active: connect it, unless it already is.
-                        onConnectRequested: {
-                            accountDialog.close();
-                            if (!panel.assistant.connected) {
-                                // Consent, if needed, is for this row's account only.
-                                connectionDialog.accountFixed = true;
-                                ApplicationInfo.panelConnect();
-                            }
-                        }
+                    }
+                    // Where the selected account's messages and project data go, as the connect dialog said it.
+                    EaElements.Label {
+                        objectName: "assistant.accountDestination"
+                        width: parent.width
+                        visible: text.length > 0
+                        text: accountDialog.accountDestination(accountDialog.selectedAccount)
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WordWrap
                     }
                 }
             }

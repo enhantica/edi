@@ -21660,6 +21660,7 @@ void AssistantViewModel::signIn() {
 #endif
     state_->sync();
 }
+void AssistantViewModel::disconnectAccount() { retireConnection(false); }
 void AssistantViewModel::signOut() {
 #ifndef __EMSCRIPTEN__
     // An account whose connection ended (another person signed in, for example) can still be signed out.
