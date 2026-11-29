@@ -95,7 +95,7 @@ QList<float> scaled(const std::vector<float>& audio, double gain) {
     QList<float> samples;
     samples.reserve(static_cast<qsizetype>(audio.size()));
     for (const float sample : audio)
-        samples.append(static_cast<float>(sample * gain));
+        samples.append(static_cast<float>(static_cast<double>(sample) * gain));
     return samples;
 }
 
@@ -109,7 +109,7 @@ double rms(const std::vector<float>& audio) {
 // A recording scaled to `db` dBFS over its whole length; with `seconds`, that long, from its start and played again
 // from the start if it is shorter.
 QList<float> at(const std::vector<float>& audio, double db, double seconds = 0.0) {
-    const auto all = scaled(audio, std::pow(10.0, db / 20.0) / rms(audio));
+    auto all = scaled(audio, std::pow(10.0, db / 20.0) / rms(audio));
     if (seconds <= 0.0)
         return all;
     QList<float> part(static_cast<qsizetype>(std::lround(seconds * kRate)));
@@ -134,7 +134,7 @@ QList<float> gated(QList<float> audio) {
     for (std::size_t b = 0; b < levels.size(); ++b) {
         const double gain = levels[b] < top - 25.0 ? 0.0 : std::pow(10.0, ((top - (top - levels[b]) / 4.0) - levels[b]) / 20.0);
         for (qsizetype i = static_cast<qsizetype>(b) * block; i < static_cast<qsizetype>(b + 1) * block; ++i)
-            audio[i] = static_cast<float>(audio[i] * gain);
+            audio[i] = static_cast<float>(static_cast<double>(audio[i]) * gain);
     }
     return audio;
 }
@@ -483,8 +483,8 @@ private slots:
         auto voice = voiceOn(kAbsentModel);
         voice.input->toggle();
         QTRY_COMPARE(voice.input->state(), VoiceInput::State::Listening);
-        voice.capture->play(at(speech_, loud).first(2 * kRate));
-        voice.capture->play(at(speech_, quiet).sliced(2 * kRate));
+        voice.capture->play(at(speech_, loud).first(qsizetype{2} * kRate));
+        voice.capture->play(at(speech_, quiet).sliced(qsizetype{2} * kRate));
         QCOMPARE(voice.input->state(), VoiceInput::State::Listening);
         voice.capture->play(zeros(2.5));
         QCOMPARE(voice.input->state(), VoiceInput::State::Recognising);
