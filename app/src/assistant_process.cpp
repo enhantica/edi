@@ -35,6 +35,10 @@ bool AssistantProcess::running() const noexcept {
     return process_ && !failed_ && process_->state() == QProcess::Running;
 }
 
+qint64 AssistantProcess::processId() const noexcept {
+    return process_ && process_->state() != QProcess::NotRunning ? process_->processId() : 0;
+}
+
 void AssistantProcess::setLimits(quint64 recordBytes, quint64 writeBytes) noexcept {
     record_bytes_ = recordBytes;
     write_bytes_ = writeBytes;

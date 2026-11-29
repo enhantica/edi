@@ -633,7 +633,8 @@ def copilot_initialize(argv, identity, params, scenario):
     # settings. copilot-other-process-account: this process chose another login than the one the
     # auth status reports; copilot-no-process-account: it names none; copilot-stale-log: it names
     # none, while an earlier process's log beside it names the right one;
-    # copilot-delayed-process-account: it names it 1.5 seconds later.
+    # copilot-delayed-process-account: it names it 1.5 seconds later; copilot-retiring-log: it
+    # names none, while the launch it replaces writes a matching log after it started.
     login = 'different-user' if scenario == 'copilot-other-process-account' else identity
     line = (
         '[INFO] [rust:native_managed_settings::implementation] [managedSettings] '
@@ -642,6 +643,14 @@ def copilot_initialize(argv, identity, params, scenario):
     if scenario == 'copilot-stale-log':
         earlier = int(time.time() * 1000) - 3_600_000
         copilot_log(argv, line, name=f'process-{earlier}-1.log')
+    elif scenario == 'copilot-retiring-log' and '--log-dir' in argv:
+        # The launch being replaced, still running, writes a log naming the right account just
+        # after this one started: beside this launch's log and in its own folder.
+        now = int(time.time() * 1000)
+        retiring = f'process-{now}-{os.getpid() + 1}.log'
+        copilot_log(argv, line, name=retiring)
+        earlier = Path(option(argv, '--log-dir')).parent / 'retiring-launch'
+        copilot_log(['--log-dir', str(earlier)], line, name=retiring)
     elif scenario == 'copilot-delayed-process-account':
         threading.Timer(1.5, copilot_log, args=(argv, line)).start()
     elif scenario != 'copilot-no-process-account':
@@ -763,7 +772,9 @@ def workspace_for_launch(provider, argv, skill_root):
     if provider == 'claude' and '--plugin-dir' in argv:
         return skill_root.parents[2]
     if provider == 'copilot' and '--log-dir' in argv:
-        return Path(option(argv, '--log-dir')).parents[1]
+        # Each launch logs into <workspace>/.edi/copilot-logs/<launch>.
+        log_dir = Path(option(argv, '--log-dir'))
+        return next(folder.parent for folder in log_dir.parents if folder.name == '.edi')
     return None
 
 

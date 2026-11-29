@@ -35,7 +35,7 @@ public:
     /// The app's variables the child may inherit: platform basics, proxies and certificates. `LC_*` is taken too.
     static const QStringList& allowedEnvironment();
     /// The runtime's arguments for a prepared workspace.
-    static QStringList arguments(const QString& workspace, const QStringList& availableTools);
+    static QStringList arguments(const QString& workspace, const QStringList& availableTools, const QString& logDir = {});
     /// The CLI's working folder, beside the workspace: AGENTS.md and no skills of its own.
     static QString workingFolder(const QString& workspace);
     /// The child's environment for an account, built from the allow-list and edi's settings; also used for
@@ -167,6 +167,8 @@ private:
     // `copilot login`.
     QPointer<QProcess> login_;
     QPointer<QProcess> quota_;
+    QString launch_log_dir_;  // this launch's own log folder, under .edi/copilot-logs
+    qint64 runtime_pid_ = 0;  // this launch's runtime, the guard's child, once found (scanCliLog)
     qint64 launch_started_ms_ = 0;  // when this launch started its process, ms since the epoch (scanCliLog)
     QStringList process_accounts_;  // "host/login" as the conversation process's own log named its account
     QList<QPointer<QProcess>> auth_readers_;  // the auth status readers still running (readAuthStatus)

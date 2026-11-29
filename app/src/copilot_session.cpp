@@ -12,7 +12,14 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QUrl>
+#include <QUuid>
 #include <utility>
+#if defined(Q_OS_WIN)
+#include <windows.h>
+#include <tlhelp32.h>
+#elif defined(Q_OS_MACOS)
+#include <libproc.h>
+#endif
 #include "assistant_native_tools.hpp"
 #include "edi/assistant_limits.hpp"
 
@@ -37,6 +44,37 @@ QString normalizedHost(QString host) {
     if (host.startsWith(QStringLiteral("https://"))) host = host.mid(8);
     while (host.endsWith(QLatin1Char('/'))) host.chop(1);
     return host.isEmpty() ? QStringLiteral("github.com") : host;
+}
+
+// The one child of the lifetime guard `guard`: the runtime itself, whose id the CLI puts in its log's name.
+qint64 guardChild(qint64 guard) {
+    if (guard <= 0) return 0;
+#if defined(Q_OS_LINUX)
+    const QDir tasks(QStringLiteral("/proc/%1/task").arg(guard));
+    for (const auto& task : tasks.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        QFile children(tasks.filePath(task + QStringLiteral("/children")));
+        if (!children.open(QIODevice::ReadOnly)) continue;
+        for (const auto& id : children.readAll().split(' '))
+            if (const auto pid = id.trimmed().toLongLong(); pid > 0) return pid;
+    }
+    return 0;
+#elif defined(Q_OS_MACOS)
+    pid_t pids[16] = {};
+    const auto count = proc_listchildpids(static_cast<pid_t>(guard), pids, sizeof(pids));
+    return count > 0 ? pids[0] : 0;
+#elif defined(Q_OS_WIN)
+    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return 0;
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    qint64 found = 0;
+    for (bool more = Process32FirstW(snapshot, &entry); more && !found; more = Process32NextW(snapshot, &entry))
+        if (entry.th32ParentProcessID == DWORD(guard)) found = entry.th32ProcessID;
+    CloseHandle(snapshot);
+    return found;
+#else
+    return 0;
+#endif
 }
 
 QString errorText(const QJsonObject& error) {
@@ -203,7 +241,7 @@ QString CopilotSession::workingFolder(const QString& workspace) {
     return QDir(QFileInfo(workspace).absolutePath()).absoluteFilePath(QStringLiteral("copilot"));
 }
 
-QStringList CopilotSession::arguments(const QString& workspace, const QStringList& availableTools) {
+QStringList CopilotSession::arguments(const QString& workspace, const QStringList& availableTools, const QString& logDir) {
     return {QStringLiteral("--acp"),
             QStringLiteral("--stdio"),
             QStringLiteral("--no-auto-update"),
@@ -223,7 +261,7 @@ QStringList CopilotSession::arguments(const QString& workspace, const QStringLis
             QStringLiteral("--log-level"),
             QStringLiteral("debug"),
             QStringLiteral("--log-dir"),
-            QDir(workspace).absoluteFilePath(QStringLiteral(".edi/copilot-logs"))};
+            logDir.isEmpty() ? QDir(workspace).absoluteFilePath(QStringLiteral(".edi/copilot-logs")) : logDir};
 }
 
 QString CopilotSession::policyBlocksTools() {
@@ -245,13 +283,17 @@ bool CopilotSession::scanCliLog() {
                        "([A-Za-z0-9][A-Za-z0-9-]{0,38})(?![A-Za-z0-9-])"));
     // A GitHub token never belongs in edi's log, whatever a CLI line holds.
     static const QRegularExpression token(QStringLiteral("\\b(gh[opsu]|github_pat)_[A-Za-z0-9_]+"));
-    const QDir logs(QDir(launch_.workspace).absoluteFilePath(QStringLiteral(".edi/copilot-logs")));
+    const QDir logs(launch_log_dir_);
+    // The runtime is the guard's one child; its id names the log the CLI writes (process-<start ms>-<pid>.log).
+    if (runtime_pid_ <= 0) runtime_pid_ = guardChild(process_.processId());
     int copied = 0;
     // The CLI names each log process-<start time in ms>-<pid>.log; only a log this launch's process started counts.
-    static const QRegularExpression logName(QStringLiteral("^process-(\\d+)-\\d+\\.log$"));
+    static const QRegularExpression logName(QStringLiteral("^process-(\\d+)-(\\d+)\\.log$"));
     for (const auto& name : logs.entryList({QStringLiteral("process-*.log")}, QDir::Files, QDir::Time | QDir::Reversed)) {
         const auto named = logName.match(name);
-        if (!named.hasMatch() || named.captured(1).toLongLong() < launch_started_ms_ - log_clock_slack_ms) continue;
+        if (!named.hasMatch() || named.captured(1).toLongLong() < launch_started_ms_ - log_clock_slack_ms ||
+            runtime_pid_ <= 0 || named.captured(2).toLongLong() != runtime_pid_)
+            continue;
         QFile file(logs.filePath(name));
         if (!file.open(QIODevice::ReadOnly)) continue;
         auto& offset = cli_log_offsets_[name];
@@ -357,18 +399,21 @@ bool CopilotSession::start(const AssistantRuntimeLaunch& launch) {
                         launch.instructions.toUtf8()))
         return deny(QStringLiteral("The assistant instructions could not be written."));
 
-    // Each start reads only its own process's log: an earlier process's log must be gone, or the start refuses, so an
-    // old line can never stand for this process (checkIdentity).
-    const auto logs = QDir(ediDir).absoluteFilePath(QStringLiteral("copilot-logs"));
-    if (QFileInfo::exists(logs) && (!QDir(logs).removeRecursively() || QFileInfo::exists(logs)))
-        return deny(QStringLiteral("GitHub Copilot's previous log could not be cleared."));
+    // Each launch logs into a folder of its own, new and never reused, so a retiring process (which keeps its own
+    // folder) can never write where this one is read (checkIdentity). Earlier launches' folders go when they can.
+    const QDir logs(QDir(ediDir).absoluteFilePath(QStringLiteral("copilot-logs")));
+    for (const auto& earlier : logs.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) QDir(logs.filePath(earlier)).removeRecursively();
+    launch_log_dir_ = logs.filePath(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    if (QFileInfo::exists(launch_log_dir_) || !QDir().mkpath(launch_log_dir_))
+        return deny(QStringLiteral("GitHub Copilot's log folder could not be prepared."));
     launch_started_ms_ = QDateTime::currentMSecsSinceEpoch();
+    runtime_pid_ = 0;
     cli_log_offsets_.clear();
     cli_mcp_blocked_ = false;
     process_accounts_.clear();
     readback_timer_.start(readback_ms);
     available_tools_ = availableTools(launch.expectedTools);
-    if (!process_.start(launch.guard, launch.executable, arguments(launch.workspace, available_tools_),
+    if (!process_.start(launch.guard, launch.executable, arguments(launch.workspace, available_tools_, launch_log_dir_),
                         folder, *env)) {
         readback_timer_.stop();
         return deny(QStringLiteral("GitHub Copilot could not be started."));

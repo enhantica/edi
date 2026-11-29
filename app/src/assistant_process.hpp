@@ -47,6 +47,8 @@ public:
     quint64 generation() const noexcept { return generation_; }
     /// True while the current process runs and has not failed.
     bool running() const noexcept;
+    /// The current guard process's id, or 0 when none runs. The runtime is the guard's one child.
+    qint64 processId() const noexcept;
     bool failureActive() const noexcept { return failed_ && failure_generation_ == generation_; }
     FailureKind failureKind() const noexcept { return failure_kind_; }
 

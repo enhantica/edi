@@ -577,11 +577,13 @@ private slots:
         // copilot-stale-log: an earlier process's log names the right account while this process names none.
         if (scenario == "wrong-login" || scenario == "wrong-host" || scenario == "copilot-other-process-account" ||
             scenario == "copilot-no-process-account" || scenario == "copilot-stale-log" ||
+            scenario == "copilot-retiring-log" ||
             scenario == "copilot-settings-no-options") {
             const QString differing = scenario == "wrong-login" ? "different-user"
                 : scenario == "wrong-host" ? "other.ghe.com"
                 : scenario == "copilot-other-process-account" ? "uses different-user"
-                : scenario == "copilot-no-process-account" || scenario == "copilot-stale-log" ? "which account this conversation uses"
+                : scenario == "copilot-no-process-account" || scenario == "copilot-stale-log" || scenario == "copilot-retiring-log"
+                    ? "which account this conversation uses"
                 : "did not report the settings";
             // The process is given a few seconds to name its account before that refuses.
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().contains(differing),
@@ -945,7 +947,8 @@ private slots:
 #if defined(EDI_ASSISTANT_GUARD_PATH) && (defined(Q_OS_LINUX) || defined(Q_OS_MACOS))
     // The adverse Copilot cases of the offline provider probe (accountTurn against the wire peer), run here so the
     // committed suite covers them: the conversation process names another account, an earlier process's log names
-    // the right one while this process names none, the account is named late, a setting kept or Auto without a
+    // the right one while this process names none, the launch being replaced writes a matching log after this one
+    // started, the account is named late, a setting kept or Auto without a
     // default, a lost bridge and a tool named late.
     void copilotAdverseVariants() {
         const auto python = QStandardPaths::findExecutable(QStringLiteral("python3"));
@@ -956,7 +959,8 @@ private slots:
         QVERIFY(sample.open(QIODevice::WriteOnly));
         sample.write("xxvisible fixture text");
         sample.close();
-        for (const auto* scenario : {"copilot-other-process-account", "copilot-stale-log", "copilot-delayed-process-account",
+        for (const auto* scenario : {"copilot-other-process-account", "copilot-stale-log", "copilot-retiring-log",
+                                     "copilot-delayed-process-account",
                                      "copilot-settings-kept", "copilot-settings-no-default", "copilot-bridge-lost",
                                      "copilot-late-name", "wrong-host"}) {
             const auto folder = scratch.filePath(QString::fromLatin1(scenario));
