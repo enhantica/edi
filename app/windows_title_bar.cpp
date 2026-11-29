@@ -13,8 +13,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <windows.h>
-#include <windowsx.h>
+#include "../core/src/windows_sdk.hpp"
 
 namespace {
 class TitleBarHitTest final : public QAbstractNativeEventFilter {
@@ -27,7 +26,7 @@ class TitleBarHitTest final : public QAbstractNativeEventFilter {
         const auto hwnd = reinterpret_cast<HWND>(window_->winId());
         if (msg->message != WM_NCHITTEST || msg->hwnd != hwnd) return false;
 
-        POINT point{GET_X_LPARAM(msg->lParam), GET_Y_LPARAM(msg->lParam)};
+        POINT point{static_cast<short>(LOWORD(msg->lParam)), static_cast<short>(HIWORD(msg->lParam))};
         RECT client;
         if (!ScreenToClient(hwnd, &point) || !GetClientRect(hwnd, &client)) return false;
         const int width = client.right - client.left;
