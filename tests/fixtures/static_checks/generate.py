@@ -47,6 +47,10 @@ def main():
     parser.add_argument('archive', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--run', required=True)
+    parser.add_argument(
+        '--retain', type=Path, help='Earlier unsplit record whose coverage must survive'
+    )
+
     args = parser.parse_args()
     lines = [f'# Unsplit analyzer capture from edi CI run {args.run}.']
     for tool, calls in CALLS.items():
@@ -64,6 +68,17 @@ def main():
         lines.extend(sorted(arguments))
         for call, database in calls.items():
             lines.extend(sorted(set(archive_units(args.archive, root, tool, call, database))))
+    if args.retain:
+        prior = args.retain.read_text(encoding='utf-8').splitlines()
+        old_arguments = {line for line in prior if line.startswith('args ')}
+        new_arguments = {line for line in lines if line.startswith('args ')}
+        if old_arguments != new_arguments:
+            raise ValueError('analyzer arguments changed since the earlier unsplit run')
+        old_units = {line.rsplit(' ', 1)[0] for line in prior if line.startswith(tuple(CALLS))}
+        new_units = {line.rsplit(' ', 1)[0] for line in lines if line.startswith(tuple(CALLS))}
+        if missing := old_units - new_units:
+            raise ValueError(f'the new unsplit run omitted prior units: {sorted(missing)}')
+        lines.insert(1, f'# Preserves coverage from {prior[0].removeprefix("# ")}')
     args.output.write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
 
