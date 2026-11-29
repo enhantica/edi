@@ -4,16 +4,17 @@
 // interleaving of two writers is explored. Each writer may suffer a fault after any operation (one, or two where a
 // scenario says so): the operation fails, the writer's process is killed, or its helper is killed or its wait on the
 // writer fails. At step 1 the record reader may fail; at the update's check of its staged copy the copy may be lost,
-// with a working retry or not; the purge may leave a file; the deferred deletion may find the tool held or fail to
-// delete the folder. The app decides its recovery before its helper takes the installation, as it does. Invariants:
+// with a working retry or not; the purge may leave a file; the finish callback may fail to stop the deferred deletion,
+// which may find the tool held or fail to delete the folder. The app decides its recovery before its helper takes the
+// installation, as it does, and without the rule reads the record's digest apart from its contents. Invariants:
 //   one writer      no two writers change the installation at the same time; the Framework's deferred deletion never
 //                   deletes a file it did not remove; once every writer has ended the installation is free to take;
 //   verified only   the app opens no tool but a signed one a valid record names, puts in place nothing else, never
 //                   under a record a run published before a commit that did not happen, and never moves an
 //                   unrecorded tool back; the scripts and the app read every record alike;
 //   recovery kept   a run that ends without success leaves the last committed recovery inputs as they were; once
-//                   every writer has ended, the app reports the installation as managed, and wherever a valid record
-//                   names a tool, its recovery leaves that tool in place, whenever a tool opened at the start;
+//                   every writer has ended, the app reports the installation as managed, and its recovery leaves a
+//                   signed tool that opens wherever one opened at the start, without another release;
 //   no orphans      a later clean update leaves only its own files, and a whole removal leaves nothing it removed.
 // `everyRuleIsNeeded` turns each rule off in turn and requires a scenario the design passes to fail without it. The
 // model is the table, not the scripts: tools/installer/maintenancescript.qs, Installer.qs and
@@ -40,12 +41,14 @@ struct Rules {
     bool checked_wait = true;               // a helper whose wait on its writer fails ends without letting go
     bool app_renames_in_helper = true;      // the app's helper makes its renames, so no handle outlives them
     bool helper_revalidates = true;         // the app's helper checks the record and files it decided on are unchanged
-    bool neutralize_deletion = true;        // the removal renames the running tool aside before the deletion acts
-    bool callback_waits_for_deletion = true;// the finish callback waits, while the removal runs, for the deletion to end
-    bool holder_waits_for_deletion = true;  // a removal's helper lets go only after the deferred deletion has ended
+    bool one_record_read = true;            // the app's decision and the record digest it hands on come from one read
+    bool stop_deletion = true;              // the finish callback stops the deferred deletion while the removal runs
+    bool holder_waits_for_deletion = true;  // a removal's helper lets go only once no deferred deletion runs, however long
     bool record_needs_recovery_copy = true; // 5b publishes a record, and hands a copy over, only with its recovery copy
     bool replace_unrecorded = true;         // the app replaces any tool that is not <D> with a checked <D>
     bool no_record_before_commit = true;    // an update with no record publishes one only at 5b, as any update does
+    bool stage_unrecorded = true;           // with no record, step 4 stages one bound to its release, and its copy
+    bool staged_needs_commit = true;        // a staged record counts only once its release is the committed one
     bool managed_before_recovery = true;    // the app reports availability before its recovery runs
     bool recovery_before_record = true;     // the recovery copy, then the record, then the last update's inputs go
     bool strict_record = true;              // a record vouches only as a whole: a digest line, then a digest or "none"
@@ -55,10 +58,10 @@ struct Rules {
     bool fresh_needs_empty_folder = true;   // a first installation finds no installation in the folder
     bool fresh_records_before_commit = true;
 };
-// Three checks stay in the code without being rules here, as no scenario needs them alone: an update needs
-// `components.xml` (it guards the Framework's own registration, which no invariant covers); the app's helper re-reads
-// each file's SHA-256 (the record check below covers what the model can change); and a record that cannot be read
-// stops the run (as no update publishes a record before its commit, a misreading changes nothing the model sees).
+// Two checks stay in the code without being rules here, as no scenario needs them alone: an update needs
+// `components.xml` (it guards the Framework's own registration, which no invariant covers); and the app's helper
+// re-reads each file's SHA-256 (the record check below covers what the model can change). Step 1 promotes a staged
+// record only where no record file is, so no reading of the record decides it.
 
 enum class Kind { Update, Fresh, App, Removal, AppStart };
 enum class Lock { Free, Owned, Abandoned };
@@ -84,7 +87,9 @@ struct Writer {
     bool managed = false;
     bool unrecorded = false;
     bool published_early = false; // this run published a record before its commit (without the staging rule)
+    bool staged = false;          // this run staged a record and its recovery copy (step 4)
     std::string decided_on;       // the record and files the app's decision read
+    std::string authority;        // the record contents the app's decision parsed
     std::string inputs;
 };
 
@@ -96,7 +101,6 @@ struct State {
     std::vector<Writer> writers;
     int tmp_count = 0;
     int deletion = -1;            // the deferred deletion's step: -1 none, 0..3 running
-    bool deletion_waits = false;  // unused: the deletion runs from its start, beside the removal
     bool gui_handle = false;
     bool uncommitted_record = false;  // the record was published by a run before a commit that has not happened
     std::set<std::string> removed_files;
@@ -104,7 +108,7 @@ struct State {
         std::string k;
         for (const auto& [name, c] : files) k += name + "=" + c + ";";
         k += (folder ? "F" : "f") + std::to_string(int(lock)) + ":" + std::to_string(owner) + ":" +
-             std::to_string(tmp_count) + ":" + std::to_string(deletion) + (deletion_waits ? "W" : "") +
+             std::to_string(tmp_count) + ":" + std::to_string(deletion) +
              (gui_handle ? "G" : "") + (uncommitted_record ? "U" : "");
         for (const auto& n : removed_files) k += "~" + n;
         for (const Writer& w : writers)
@@ -112,8 +116,8 @@ struct State {
                  (w.done ? "d" : "") + (w.helper ? "h" : "") + (w.handle ? "H" : "") + (w.session ? "s" : "") +
                  (w.rolling_back ? "r" : "") + (w.wrote ? "w" : "") + (w.placed ? "p" : "") +
                  (w.exe_seen ? "e" : "") + (w.managed ? "m" : "") + (w.unrecorded ? "u" : "") +
-                 (w.published_early ? "E" : "") + (w.aside_recorded ? "R" : "") +
-                 w.registered + "/" + w.source + (w.aside ? "a" : "") + "/" + w.decided_on + "/" + w.inputs;
+                 (w.published_early ? "E" : "") + (w.staged ? "S" : "") + (w.aside_recorded ? "R" : "") +
+                 w.registered + "/" + w.source + (w.aside ? "a" : "") + "/" + w.decided_on + "/" + w.authority + "/" + w.inputs;
         return k;
     }
 };
@@ -130,6 +134,10 @@ std::string content(const State& s, const std::string& name) {
 // The record's one validity rule over its bytes: "<signed tool>|<previous or none>", nothing more. A leading "~"
 // stands for a byte-order mark, which only a reader of decoded text skips; a lax reader takes the first two fields.
 std::optional<Record> record_of(const State& s, const Rules& r, bool script = false) {
+    // Where no record file is, a staged record of the committed release ("app") names its tool, replacing none.
+    if (!s.files.count("record") && s.files.count("staged") &&
+        (content(s, "staged") == content(s, "app") || !r.staged_needs_commit))
+        return Record{content(s, "staged"), "none"};
     std::string text = content(s, "record");
     if (script && !r.one_raw_record_rule && !text.empty() && text[0] == '~') text = text.substr(1);
     const auto bar = text.find('|');
@@ -154,7 +162,7 @@ std::string app_opens(const State& s, const Rules& r) {
 }
 
 bool is_run_file(const std::string& n) {
-    return n == "A" || n == "part" || n.rfind("B:", 0) == 0 || n == "repair" || n == "recpart";
+    return n == "A" || n == "part" || n.rfind("B:", 0) == 0 || n == "repair" || n == "recpart" || n == "staged";
 }
 bool is_recovery_copy(const std::string& n) { return n.rfind("rec:", 0) == 0; }
 bool is_recovery_input(const std::string& n) {
@@ -232,9 +240,9 @@ struct Model {
         }
         w.handle = false;
         if (w.kind == Kind::Removal && w.helper && s.owner == i && s.deletion >= 0 && rules.holder_waits_for_deletion) {
-            // the helper stays, waiting for the deletion it finds among the removal's descendants
-        } else if (w.kind == Kind::Removal && w.helper && s.owner == i && s.deletion < 0) {
-            removal_tidy(s, i);
+            // the helper stays, waiting for as long as a deletion runs
+        } else if (w.kind == Kind::Removal && w.helper && s.owner == i && w.pc >= 5) {
+            removal_tidy(s, i);  // without the rule: its deadline has passed, and it tidies beside a running deletion
         } else if (w.helper) {
             helper_ends(s, i, false);
         }
@@ -292,6 +300,7 @@ struct Model {
         }
         if (owns(s, i) || !rules.owner_only_retires) {
             if (owns(s, i)) one_writer(s, i);
+            if (owns(s, i) && s.files.count("staged")) s.files.erase("rec:" + content(s, "staged"));  // this run's
             erase_if(s, is_run_file);
             if (owns(s, i) && w.kind == Kind::Fresh && rules.fresh_records_before_commit) s.files.erase("record");
             if (owns(s, i) && w.unrecorded && !rules.no_record_before_commit) {  // the reviewed code: by its reading
@@ -330,6 +339,11 @@ struct Model {
                 return busy(w);
             }
             one_writer(s, i);
+            // A staged record of the committed release, with its recovery copy, becomes the record; only where no
+            // record file is. Whatever else is staged is a run file.
+            if (rules.stage_unrecorded && !s.files.count("record") && s.files.count("staged") &&
+                content(s, "staged") == content(s, "app") && content(s, "rec:" + content(s, "staged")) == content(s, "staged"))
+                s.files["record"] = content(s, "staged") + "|none";
             erase_if(s, is_run_file);
             w.unrecorded = fault == 3 || !s.files.count("record");  // a reader that fails misreads it as none
             w.pc = 2;
@@ -350,6 +364,10 @@ struct Model {
                 s.files["record"] = R + "|none";
                 s.uncommitted_record = true;
                 w.published_early = true;
+            } else if (rules.stage_unrecorded && !s.files.count("record")) {  // the operation looks for no record file
+                s.files["rec:" + R] = R;
+                s.files["staged"] = R;
+                w.staged = true;
             }
             w.pc = 4;
             return;
@@ -402,6 +420,7 @@ struct Model {
             }
             s.files["record"] = s.files["recpart"];
             s.files.erase("recpart");
+            s.files.erase("staged");
             w.pc = 8;
             return;
         }
@@ -530,8 +549,9 @@ struct Model {
         return {};
     }
     // What the app's decision read: the record and the files it chose.
-    static std::string decision_basis(const State& s, const Writer& w) {
-        return content(s, "record") + "#" + content(s, w.source) + "#" + content(s, "exe");
+    static std::string authority_of(const State& s) { return content(s, "record") + "+" + content(s, "staged"); }
+    std::string decision_basis(const State& s, const Writer& w) const {
+        return w.authority + "#" + content(s, w.source) + "#" + content(s, "exe");
     }
 
     // The app's recovery: it decides from what it reads, then its helper takes the installation and, with the rule,
@@ -545,11 +565,17 @@ struct Model {
                 return;
             }
             w.source = recovery_source(s, w.aside, w.aside_recorded);
+            w.authority = authority_of(s);
             w.decided_on = decision_basis(s, w);
             if (w.source.empty()) {
                 w.done = true;
                 return;
             }
+            w.pc = rules.one_record_read ? 1 : 6;
+            return;
+        case 6:  // the reviewed code: the record's digest is read again, apart from the contents the decision parsed
+            w.authority = authority_of(s);
+            w.decided_on = decision_basis(s, w);
             w.pc = 1;
             return;
         case 1:
@@ -560,7 +586,8 @@ struct Model {
             w.pc = 2;
             return;
         case 2:
-            if (rules.helper_revalidates && decision_basis(s, w) != w.decided_on) return end_process(s, i);
+            if (rules.helper_revalidates && authority_of(s) + "#" + content(s, w.source) + "#" + content(s, "exe") != w.decided_on)
+                return end_process(s, i);
             if (!rules.helper_revalidates && (content(s, w.source).empty() || (w.aside && content(s, "exe").empty())))
                 return end_process(s, i);  // without the rule only the files' presence is checked
             w.pc = w.aside ? 3 : 4;
@@ -585,7 +612,8 @@ struct Model {
             if (const auto rec = record_of(s, Rules{});
                 !rec || (content(s, w.source) != rec->signed_tool && content(s, w.source) != rec->previous))
                 fail("the app puts in place a file the record does not name", s);
-            if (s.uncommitted_record) fail("the app recovers under a record of a release not committed", s);
+            if (s.uncommitted_record || (!s.files.count("record") && content(s, "staged") != content(s, "app")))
+                fail("the app recovers under a record of a release not committed", s);
             s.files["exe"] = s.files[w.source];
             s.files.erase(w.source);
             w.pc = 5;
@@ -622,13 +650,16 @@ struct Model {
 
     // A removal: it takes the installation when the Framework sets it running, before its first undo, or is cancelled
     // there; it undoes, and the Framework starts its deferred deletion, which runs from then on but cannot delete the
-    // tool while the removal's process runs it. The finish callback renames the running tool aside, so the deletion
-    // finds no tool and a folder that is not empty, waits for the deletion to end (unless it is still held on the
-    // tool), and purges (a held file may stay). Its helper then removes the renamed tool and the empty folder.
+    // tool while the removal's process runs it. The finish callback stops the deletion (it may fail to) and purges (a
+    // held file may stay). Its helper, once the removal has ended, waits while any deletion runs, then removes the
+    // tool and the empty folder and lets go.
     bool removal_runs(const State& s) const {
         for (const Writer& w : s.writers)
             if (w.kind == Kind::Removal && !w.done) return true;
         return false;
+    }
+    static void snapshot(State& s) {
+        for (const auto& [n, c] : s.files) s.removed_files.insert(n + "=" + c);
     }
     void removal(State& s, int i, int fault) {
         Writer& w = s.writers[i];
@@ -649,34 +680,24 @@ struct Model {
             return;
         case 2:  // the Framework starts the deferred deletion before the finish callback
             s.removed_files.clear();
-            for (const auto& [n, c] : s.files) s.removed_files.insert(n + "=" + c);
+            snapshot(s);
             s.deletion = 0;
             w.pc = 3;
             return;
-        case 3:  // the finish callback: the running tool goes aside (a failed rename leaves it)
-            one_writer(s, i);
-            if (rules.neutralize_deletion && fault != 1 && s.files.count("exe")) {
-                s.files["removed"] = s.files["exe"];
-                s.files.erase("exe");
-            }
-            s.removed_files.clear();
-            for (const auto& [n, c] : s.files) s.removed_files.insert(n + "=" + c);
+        case 3:  // the finish callback stops the deletion and proves it gone, or fails to
+            if (rules.stop_deletion && fault != 1) s.deletion = -1;
             w.pc = 4;
             return;
-        case 4:  // and waits for the deletion to end; one still held on the running tool cannot, so it goes on
-            if (rules.callback_waits_for_deletion && s.deletion >= 0 && !s.files.count("exe")) return;
-            w.pc = 5;
-            return;
-        case 5:  // the purge; a failed one leaves a recovery copy
+        case 4:  // the purge; a failed one leaves a recovery copy
             one_writer(s, i);
             for (auto it = s.files.begin(); it != s.files.end();) {
-                const bool keep = it->first == "exe" || it->first == "removed" || (fault == 1 && is_recovery_copy(it->first));
+                const bool keep = it->first == "exe" || (fault == 1 && is_recovery_copy(it->first));
                 it = keep ? std::next(it) : s.files.erase(it);
             }
-            for (const auto& [n, c] : s.files) s.removed_files.insert(n + "=" + c);
-            w.pc = 6;
+            snapshot(s);
+            w.pc = 5;
             return;
-        case 6:
+        case 5:
             return end_process(s, i);
         }
     }
@@ -705,22 +726,18 @@ struct Model {
             }
             s.deletion = 3;
             return;
-        case 3:  // it has ended; a removal's helper that waited removes the renamed tool and the empty folder
+        case 3:  // it has ended; a removal's helper that waited tidies and lets go
             s.deletion = -1;
             for (int j = 0; j < int(s.writers.size()); ++j) {
-                Writer& w = s.writers[j];
-                if (w.kind == Kind::Removal && w.done && s.owner == j && w.helper) {
-                    s.files.erase("removed");
-                    if (s.files.empty()) s.folder = false;
-                    helper_ends(s, j, false);
-                }
+                const Writer& w = s.writers[j];
+                if (w.kind == Kind::Removal && w.done && s.owner == j && w.helper) removal_tidy(s, j);
             }
             return;
         }
     }
-    // A removal that has ended with no deletion left: its helper removes the renamed tool and the empty folder.
+    // A removal that has ended with no deletion left: its helper removes the tool and the empty folder, and lets go.
     void removal_tidy(State& s, int j) {
-        s.files.erase("removed");
+        s.files.erase("exe");
         if (s.files.empty()) s.folder = false;
         helper_ends(s, j, false);
     }
@@ -733,11 +750,10 @@ struct Model {
     }
 
     void check_end(State s, bool installed_before) {
-        while (s.deletion >= 0) deletion_step(s, 0);
         if (s.lock != Lock::Free) fail("the installation stays blocked once every writer has ended", s);
         bool removal_ran = false, removal_whole = false;
         for (const Writer& w : s.writers) {
-            if (w.kind == Kind::Removal && w.pc >= 6 && w.done) {
+            if (w.kind == Kind::Removal && w.pc >= 5 && w.done) {
                 removal_ran = true;
                 removal_whole |= w.faults > 0;
             }
@@ -767,11 +783,10 @@ struct Model {
             for (int guard = 0; guard < 40 && !t.writers[i].done; ++guard) step(t, i, 0);
         };
         drive(s, Kind::App, "");
-        // A committed first installation opens its tool. Elsewhere, wherever a valid record names a tool, it opens or
-        // is put in place; without one the app fails closed (an update stopped between its commit and its record), and
-        // the next run restores a tool, as checked below.
+        // Wherever a tool opened at the start, and after a committed first installation, a signed tool opens once the
+        // app has recovered, with no other release: the committed one repairs itself.
         const auto rec = record_of(s, rules);
-        if (((recoverable_before && rec) || !installed_before) && content(s, "app") != "L") {
+        if ((recoverable_before || !installed_before) && content(s, "app") != "L") {
             if (app_opens(s, rules).empty()) fail("recovery kept: no signed tool opens or can be put in place", s);
             if (rec && content(s, "exe") != rec->signed_tool) fail("recovery kept: the committed tool's bytes are gone", s);
         }
@@ -957,18 +972,20 @@ std::vector<std::string> check(const Rules& rules, const Scenario& sc, int* stat
 
 constexpr const char* rule_names[] = {
     "writer holds a handle", "abandoned is busy", "checked wait", "app renames in its helper",
-    "helper revalidates the decision", "the deletion is neutralized", "the callback waits for the deletion",
+    "helper revalidates the decision", "one record read", "the callback stops the deletion",
     "the removal's helper waits for the deletion",
     "record needs its recovery copy", "replace an unrecorded tool", "no record before the commit",
+    "stage a record when there is none", "a staged record needs its commit",
     "managed before recovery", "recovery before record", "strict record",
     "one raw record rule", "unpublished record hands nothing", "owner only retires", "fresh needs an empty folder",
     "fresh records before commit"};
 
 bool* rule_switch(Rules& r, int i) {
     bool* all[] = {&r.writer_holds_a_handle, &r.abandoned_is_busy, &r.checked_wait, &r.app_renames_in_helper,
-                   &r.helper_revalidates, &r.neutralize_deletion, &r.callback_waits_for_deletion,
+                   &r.helper_revalidates, &r.one_record_read, &r.stop_deletion,
                    &r.holder_waits_for_deletion,
                    &r.record_needs_recovery_copy, &r.replace_unrecorded, &r.no_record_before_commit,
+                   &r.stage_unrecorded, &r.staged_needs_commit,
                    &r.managed_before_recovery, &r.recovery_before_record, &r.strict_record,
                    &r.one_raw_record_rule, &r.unpublished_record_hands_nothing, &r.owner_only_retires,
                    &r.fresh_needs_empty_folder, &r.fresh_records_before_commit};
