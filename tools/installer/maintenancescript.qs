@@ -38,6 +38,10 @@ function recoveryCopy(digest) {
     return "MaintenanceTool.recovery-" + digest + ".exe";
 }
 
+// Windows: whether this update found no record, so it publishes one before its commit (step 4) and takes it back if
+// it fails (step 6).
+var unrecorded = false;
+
 // Windows: whether this run took the installation; nothing of the handoff is touched without it. Its steps need no
 // more: a killed holder leaves the mutex abandoned, which no other writer takes while this run's process runs.
 var ownsHandoff = false;
@@ -50,31 +54,37 @@ function systemPowerShell() {
 
 // Windows (decision 9, ownership): the installation's owner holds a named mutex, Global\EasyDiffraction-Handoff- and
 // the SHA-256 of the installation folder's identity on its volume (the volume's serial number and the folder's file
-// index), so every spelling of the folder, through a junction or a link, gives the same name. A PowerShell started in
-// the folder takes it for the writer that started it, its parent, and gives that writer a handle of its own
-// (DuplicateHandle): a mutex lives while a process holds a handle to it, so a helper killed while its writer runs
-// leaves it abandoned rather than gone, and an abandoned mutex is always busy. The asker that meets it owns it then,
-// and ends without letting go, so it stays abandoned for as long as a handle does. Any doubt (no parent, no folder
-// identity, no handle given) takes nothing. The same line is in Installer.qs and desktop_updates.cpp
-// (check_packaging.py compares them), and app/tests/handoff_model_tests.cpp checks the rules.
-// handoff-lock-name:
-var LOCK_NAME = "$p = (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID)).ParentProcessId; $d = [IO.Path]::GetFullPath('.'); $k = $d.TrimEnd('\\').ToLowerInvariant(); $w = $false; if ($env:OS -eq 'Windows_NT') { try { Add-Type -TypeDefinition 'public static class EdiHandoff { [System.Runtime.InteropServices.DllImport(\"kernel32.dll\", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string n, uint a, uint s, System.IntPtr sa, uint d, uint f, System.IntPtr t); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, uint[] i); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern System.IntPtr OpenProcess(uint a, bool i, int p); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern System.IntPtr GetCurrentProcess(); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern bool DuplicateHandle(System.IntPtr sp, System.IntPtr sh, System.IntPtr tp, out System.IntPtr th, uint a, bool i, uint o); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern uint WaitForSingleObject(System.IntPtr h, uint ms); public static string Id(string p) { using (var h = CreateFileW(p, 0, 7, System.IntPtr.Zero, 3, 0x02000000, System.IntPtr.Zero)) { var i = new uint[13]; if (h.IsInvalid || !GetFileInformationByHandle(h, i)) throw new System.Exception(); return i[7] + \"-\" + i[11] + \"-\" + i[12]; } } public static System.IntPtr Give(System.Threading.Mutex m, int pid) { var p = OpenProcess(0x00100040, false, pid); System.IntPtr t; if (p == System.IntPtr.Zero || !DuplicateHandle(GetCurrentProcess(), m.SafeWaitHandle.DangerousGetHandle(), p, out t, 0, false, 2)) return System.IntPtr.Zero; return p; } public static void Wait(System.IntPtr p) { WaitForSingleObject(p, 0xFFFFFFFF); } }'; $k = [EdiHandoff]::Id($d); $w = $true } catch { $p = $null } }; $h = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($k)) | ForEach-Object { $_.ToString('x2') }); $n = 'Global\\EasyDiffraction-Handoff-' + $h; $c = $false; $g = [IntPtr]::Zero; if ($p) { try { $m = New-Object Threading.Mutex($false, $n); try { $c = $m.WaitOne(0) } catch [Threading.AbandonedMutexException] { $c = $false } } catch { $c = $false } }; if ($c -and $w) { $g = [EdiHandoff]::Give($m, $p); if ($g -eq [IntPtr]::Zero) { $m.ReleaseMutex(); $c = $false } }; ";
+// index), so every spelling of the folder, through a junction or a link, gives the same name (LOCK_KEY). A PowerShell
+// started in the folder, the helper, takes it (LOCK_ACQUIRE) for the writer that started it, its parent, and with
+// `$give` gives that writer a handle of its own (DuplicateHandle): a mutex lives while a process holds a handle to it,
+// so a helper killed while its writer runs leaves it abandoned rather than gone, and an abandoned mutex is always busy.
+// The asker that meets it owns it then and ends without letting go, so it stays abandoned for as long as a handle
+// does. A helper whose wait fails ends without letting go too. Any doubt (no parent, no folder identity, no handle
+// given) takes nothing. The app's helper takes no `$give`: it makes the app's renames itself, so nothing of the app
+// outlives them. The same lines are in Installer.qs and desktop_updates.cpp (check_packaging.py compares them), and
+// app/tests/handoff_model_tests.cpp checks the rules.
+// handoff-lock-key:
+var LOCK_KEY = "$p = (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID)).ParentProcessId; $d = [IO.Path]::GetFullPath('.'); $k = $d.TrimEnd('\\').ToLowerInvariant(); $w = $false; if ($env:OS -eq 'Windows_NT') { try { Add-Type -TypeDefinition 'public static class EdiHandoff { [System.Runtime.InteropServices.DllImport(\"kernel32.dll\", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string n, uint a, uint s, System.IntPtr sa, uint d, uint f, System.IntPtr t); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, uint[] i); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern System.IntPtr OpenProcess(uint a, bool i, int p); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern System.IntPtr GetCurrentProcess(); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern bool DuplicateHandle(System.IntPtr sp, System.IntPtr sh, System.IntPtr tp, out System.IntPtr th, uint a, bool i, uint o); [System.Runtime.InteropServices.DllImport(\"kernel32.dll\")] static extern uint WaitForSingleObject(System.IntPtr h, uint ms); public static string Id(string p) { using (var h = CreateFileW(p, 0, 7, System.IntPtr.Zero, 3, 0x02000000, System.IntPtr.Zero)) { var i = new uint[13]; if (h.IsInvalid || !GetFileInformationByHandle(h, i)) throw new System.Exception(); return i[7] + \"-\" + i[11] + \"-\" + i[12]; } } public static System.IntPtr Give(System.Threading.Mutex m, int pid) { var p = OpenProcess(0x00100040, false, pid); System.IntPtr t; if (p == System.IntPtr.Zero || !DuplicateHandle(GetCurrentProcess(), m.SafeWaitHandle.DangerousGetHandle(), p, out t, 0, false, 2)) return System.IntPtr.Zero; return p; } public static System.IntPtr Watch(int pid) { return OpenProcess(0x00100000, false, pid); } public static bool Wait(System.IntPtr p) { return WaitForSingleObject(p, 0xFFFFFFFF) == 0; } }'; $k = [EdiHandoff]::Id($d); $w = $true } catch { $p = $null } }; $h = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($k)) | ForEach-Object { $_.ToString('x2') }); $n = 'Global\\EasyDiffraction-Handoff-' + $h; ";
+// handoff-lock-acquire:
+var LOCK_ACQUIRE = "$c = $false; $g = [IntPtr]::Zero; if ($p) { try { $m = New-Object Threading.Mutex($false, $n); try { $c = $m.WaitOne(0) } catch [Threading.AbandonedMutexException] { $c = $false } } catch { $c = $false } }; if ($c -and $w -and $give) { $g = [EdiHandoff]::Give($m, $p); if ($g -eq [IntPtr]::Zero) { $m.ReleaseMutex(); $c = $false } }; ";
+var LOCK_NAME = LOCK_KEY + LOCK_ACQUIRE;
 
 // Windows: the holder: with the mutex it opens a second one named with `token`, which tells the run it owns the
-// installation, keeps both until its writer's process has ended (waiting on the handle it opened to it), the
-// Framework's final write and rename included, and then lets go. A removal's holder first gives a handle to the
-// Framework's deferred deletion, which deletes the tool and the empty folder once the removal has ended, and waits
-// for that too, so no run starts while it can still delete. Without the mutex, a mutex named with the token says busy
-// for thirty seconds.
+// installation, keeps both until its writer's process has ended, the Framework's final write and rename included, and
+// then lets go. A removal's holder then also waits for the Framework's deferred deletion that removal started (its
+// child `cscript` running `uninstall.vbs`), which the control script gave a handle while the removal still ran; if it
+// cannot find or wait for it, it ends without letting go, and that handle keeps the mutex until the deletion ends.
+// Without the mutex, a mutex named with the token says busy for thirty seconds.
 function holderScript(token, removal) {
     var deletion = "if ($w) { try { $v = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { "
-        + "$_.Name -eq 'cscript.exe' -and $_.CommandLine -like '*uninstall.vbs*' }) } catch { exit 1 }; "
-        + "foreach ($x in $v) { $q = [EdiHandoff]::Give($m, $x.ProcessId); if ($q -ne [IntPtr]::Zero) { "
-        + "[EdiHandoff]::Wait($q) } } }; ";
-    return LOCK_NAME + "if (-not $c) { $b = New-Object Threading.Mutex($false, 'Global\\EasyDiffraction-Busy-"
-        + token + "'); Start-Sleep -Seconds 30; exit 1 }; $o = New-Object Threading.Mutex($false, "
-        + "'Global\\EasyDiffraction-Owner-" + token + "'); if ($w) { [EdiHandoff]::Wait($g) } else { Wait-Process "
-        + "-Id $p -ErrorAction SilentlyContinue }; " + (removal ? deletion : "") + "$m.ReleaseMutex()";
+        + "$_.ParentProcessId -eq $p -and $_.Name -eq 'cscript.exe' -and $_.CommandLine -like '*uninstall.vbs*' }) } "
+        + "catch { exit 1 }; foreach ($x in $v) { $q = [EdiHandoff]::Watch($x.ProcessId); if ($q -eq [IntPtr]::Zero "
+        + "-or -not [EdiHandoff]::Wait($q)) { exit 1 } } }; ";
+    return "$give = $true; " + LOCK_NAME + "if (-not $c) { $b = New-Object Threading.Mutex($false, "
+        + "'Global\\EasyDiffraction-Busy-" + token + "'); Start-Sleep -Seconds 30; exit 1 }; $o = New-Object "
+        + "Threading.Mutex($false, 'Global\\EasyDiffraction-Owner-" + token + "'); if ($w) { if (-not "
+        + "[EdiHandoff]::Wait($g)) { exit 1 } } else { Wait-Process -Id $p -ErrorAction SilentlyContinue }; "
+        + (removal ? deletion : "") + "$m.ReleaseMutex()";
 }
 
 // Windows: waits up to twenty seconds for the holder's answer: 0 owner, 1 busy, 2 no answer.
@@ -100,31 +110,21 @@ function takeInstallation() {
     ownsHandoff = true;
 }
 
-// Windows: a record for an installation from before records (step 4): the installed tool's SHA-256 and "none", only
-// when its signature and the new tool's are both valid and from the same signer, and no record has appeared since.
-var BOOTSTRAP = "$e = Get-AuthenticodeSignature 'MaintenanceTool.exe'; $a = Get-AuthenticodeSignature "
-    + "'MaintenanceTool.update.exe'; if ($e.Status -eq 'Valid' -and $a.Status -eq 'Valid' -and "
-    + "$e.SignerCertificate.Subject -eq $a.SignerCertificate.Subject -and -not (Test-Path 'MaintenanceTool.expected')) "
-    + "{ $t = (Get-FileHash 'MaintenanceTool.exe' -Algorithm SHA256).Hash.ToLower(); [IO.File]::WriteAllText("
-    + "'MaintenanceTool.expected.part', $t + [char]13 + [char]10 + 'none' + [char]13 + [char]10); Move-Item -Force "
-    + "'MaintenanceTool.expected.part' 'MaintenanceTool.expected' }";
-
-// Windows: the record's one validity rule, the same in the app: the whole file, at most 256 bytes, two lines, the
-// signed tool's SHA-256 and then the replaced tool's or "none", in lower case. Anything else is no record: it vouches
-// for nothing.
+// Windows: the record's one validity rule, the same in the app, over the file's bytes: at most 256 of them, the signed
+// tool's SHA-256, a line break, the replaced tool's or "none", and at most one more line break, in lower case. A
+// byte-order mark or any other byte makes it no record: it vouches for nothing. Read by PowerShell, as the
+// Framework's own reader decodes text.
 function readRecord() {
-    var path = installer.value("TargetDir") + "/" + RECORD;
-    if (!installer.fileExists(path))
+    var path = (installer.value("TargetDir") + "/" + RECORD).replace(/\//g, "\\").replace(/'/g, "''");
+    var result = installer.execute(systemPowerShell(), ["-NoProfile", "-NonInteractive", "-Command", "$f = '" + path
+        + "'; if (-not (Test-Path -LiteralPath $f)) { exit 2 }; $b = [IO.File]::ReadAllBytes($f); if ($b.Length -gt "
+        + "256) { exit 1 }; $t = [Text.Encoding]::GetEncoding(28591).GetString($b); if ($t -cmatch "
+        + "'\\A([0-9a-f]{64})\\r?\\n([0-9a-f]{64}|none)(\\r?\\n)?\\z') { [Console]::Out.Write($Matches[1] + ' ' + "
+        + "$Matches[2]); exit 0 }; exit 1"]);
+    if (result.length !== 2 || result[1] !== 0)
         return null;
-    var text = String(installer.readFile(path, "UTF-8"));
-    if (text.length > 256)
-        return null;
-    var lines = text.split(/\r?\n/).filter(function (line) {
-        return line !== "";
-    });
-    if (lines.length !== 2 || !/^[0-9a-f]{64}$/.test(lines[0]) || !/^([0-9a-f]{64}|none)$/.test(lines[1]))
-        return null;
-    return { signed: lines[0], previous: lines[1] };
+    var fields = String(result[0]).trim().split(" ");
+    return fields.length === 2 ? { signed: fields[0], previous: fields[1] } : null;
 }
 
 // Windows: cmd.exe with `words` after /c, run in the installation folder so it names only the files there, never a
@@ -232,6 +232,7 @@ Component.prototype.beginInstallation = function () {
         }
         if (!inInstallation(retireWords(true)))
             throw new Error("The update could not remove what an earlier update left of the Maintenance Tool.");
+        unrecorded = installer.isUpdater() && readRecord() === null;
     }
     var swap = swapped();
     if (swap === null || !installer.isUpdater() || installer.value("TargetDir") === "")
@@ -269,17 +270,18 @@ Component.prototype.createOperations = function () {
     if (systemInfo.kernelType === "winnt") {
         // Step 4, without an undo: a later update or a removal replays nothing that deletes the record, and the run
         // retires its own files itself (step 6). A first installation writes its record here, before the commit, so
-        // a committed installation always has one; an update publishes its own only once committed (5b). An
-        // installation from before records, with no record, gets one of its own tool here, before the commit, only
-        // when that tool's signature is valid and from the signer of the new one: the decision that it is a shipped
-        // tool, which no record can make for it.
+        // a committed installation always has one. So does an update that finds no record (an installation from
+        // before records), with the recovery copy that record needs: if it stops after its commit, the app puts the
+        // new tool in place rather than trust the one it found. Other updates publish theirs once committed (5b).
         var words = checkWords(registeredName);
+        var record = ["(echo", STAGED_TOOL_SHA256 + "&", "echo", "none)", ">" + RECORD + ".part", "&&", "move", "/y",
+                      RECORD + ".part", RECORD, ">nul"];
+        var copy = recoveryCopy(STAGED_TOOL_SHA256);
         if (installer.isInstaller())
-            words = ["("].concat(words, [")", "&&", "(echo", STAGED_TOOL_SHA256 + "&", "echo", "none)", ">" + RECORD
-                                         + ".part", "&&", "move", "/y", RECORD + ".part", RECORD, ">nul"]);
-        else if (!installer.fileExists(installer.value("TargetDir") + "/" + RECORD))
-            words = ["("].concat(words, [")", "&&", "(" + systemPowerShell(), "-NoProfile", "-NonInteractive",
-                                         "-Command", BOOTSTRAP, "||", "ver", ">nul)"]);
+            words = ["("].concat(words, [")", "&&"], record);
+        else if (unrecorded)
+            words = ["("].concat(words, [")", "&&", "copy", "/y", "/b", "MaintenanceTool.update.exe", copy, ">nul",
+                                         "&&"], signedDigest(copy), ["&&"], record);
         component.addOperation("Execute", ["cmd.exe", "/c"].concat(words, ["workingdirectory=@TargetDir@"]));
     }
     if (installer.isUpdater() && stagedTool() !== "")
@@ -367,11 +369,14 @@ function handOff() {
         removeUnpacked();
         console.log("No recovery copy of the signed tool is kept");
     }
-    // A record only with a way to its tool: this update's recovery copy, or a registered copy the final write can
-    // use. Without either, the last record and its recovery inputs stay as they are, and so does the tool.
-    if (!placed && (registeredName === NO_CANDIDATE || !inInstallation(signedDigest(registeredName)))) {
+    // A record only with this update's recovery copy, which is what the app can put in place if the final write fails.
+    // Without one, the last record and its recovery inputs stay as they are, and so does the tool.
+    if (!placed) {
         registeredName = NO_CANDIDATE;
         installer.setInstallerBaseBinary(stagedTool());
+        QMessageBox.warning("maintenanceToolNotUpdated", "Maintenance Tool",
+                            "The Maintenance Tool could not be updated. The previous one still works.",
+                            QMessageBox.Ok);
         return;
     }
     if (!writeRecord(STAGED_TOOL_SHA256, previous)) {
@@ -380,10 +385,9 @@ function handOff() {
         recordNotWritten();
         return;
     }
-    if (placed)  // only once this update's recovery copy is in place
-        inInstallation(["del", "/f", "/q", "MaintenanceTool.exe.new", "MaintenanceTool.exe.tmp.*", "2>nul", "&",
-                        "(for", "%f", "in", "(MaintenanceTool.recovery-*.exe)", "do", "@if", "/i", "not",
-                        "%f==" + recovery, "del", "/f", "/q", "%f)", "&", "exit", "0"]);
+    inInstallation(["del", "/f", "/q", "MaintenanceTool.exe.new", "MaintenanceTool.exe.tmp.*", "2>nul", "&", "(for",
+                    "%f", "in", "(MaintenanceTool.recovery-*.exe)", "do", "@if", "/i", "not", "%f==" + recovery, "del",
+                    "/f", "/q", "%f)", "&", "exit", "0"]);
 }
 
 // Windows, step 5a', after a successful installation: the Framework has written the installed tool from the verified
@@ -426,10 +430,11 @@ Component.prototype.removeLeftovers = function () {
         if (!ownsHandoff)
             return;
         withUpdateRights(function () {
-            if (installer.status !== QInstaller.Success) {  // step 6; a first installation's record goes with it
+            if (installer.status !== QInstaller.Success) {  // step 6; what it published before its commit goes too
                 inInstallation(retireWords(false));
-                if (installer.isInstaller())
-                    inInstallation(["del", "/f", "/q", RECORD, "2>nul", "&", "exit", "0"]);
+                if (installer.isInstaller() || unrecorded)
+                    inInstallation(["del", "/f", "/q", RECORD, recoveryCopy(STAGED_TOOL_SHA256), "2>nul", "&",
+                                    "exit", "0"]);
             }
             else if (installer.isUpdater())
                 handOff();  // step 5b

@@ -851,31 +851,40 @@ def test_windows_staged_tool_is_gone_after_an_update(
 
 def test_windows_handoff_mutex_line_is_the_same_everywhere():
     # A run, a removal and the app take the same mutex only if they derive its name, and own it,
-    # with the same PowerShell line (edi ADR-0109 decision 9, ownership).
+    # with the same PowerShell lines (edi ADR-0109 decision 9, ownership).
     root = Path(__file__).resolve().parents[3]
 
-    def js_line(path):
+    def js_lines(path):
         text = (root / path).read_text(encoding='utf-8')
-        match = re.search(
-            r'^// handoff-lock-name:\n(?:var )?LOCK_NAME = (".*");$', text, re.MULTILINE
-        )
-        assert match, path
-        return json.loads(match.group(1))
+        found = []
+        for name in ('KEY', 'ACQUIRE'):
+            pattern = rf'^// handoff-lock-{name.lower()}:\nvar LOCK_{name} = (".*");$'
+            match = re.search(pattern, text, re.MULTILINE)
+            assert match, (path, name)
+            found.append(json.loads(match.group(1)))
+        return tuple(found)
 
     app = (root / 'app/src/desktop_updates.cpp').read_text(encoding='utf-8')
-    match = re.search(r'// handoff-lock-name:\n.*constexpr char lock_name\[\] = R"\((.*)\)";', app)
-    assert match
+    cpp = tuple(
+        re.search(
+            rf'// handoff-lock-{name}:\n.*constexpr char lock_{name}\[\] = R"\((.*)\)";', app
+        ).group(1)
+        for name in ('key', 'acquire')
+    )
     lines = {
-        js_line('tools/installer/maintenancescript.qs'),
-        js_line('tools/installer/Installer.qs'),
-        match.group(1),
+        js_lines('tools/installer/maintenancescript.qs'),
+        js_lines('tools/installer/Installer.qs'),
+        cpp,
     }
     assert len(lines) == 1
-    line = lines.pop()
-    # The writer gets a handle of its own, and an abandoned mutex is busy.
-    assert 'Threading.Mutex($false, $n)' in line
-    assert '[EdiHandoff]::Give($m, $p)' in line
-    assert 'catch [Threading.AbandonedMutexException] { $c = $false }' in line
+    key, acquire = lines.pop()
+    # One name per folder identity; the writer gets a handle of its own only with $give (the app's
+    # helper makes its renames itself); an abandoned mutex is busy.
+    assert '[EdiHandoff]::Id($d)' in key
+    assert 'Threading.Mutex($false, $n)' in acquire
+    assert 'if ($c -and $w -and $give) { $g = [EdiHandoff]::Give($m, $p)' in acquire
+    assert 'catch [Threading.AbandonedMutexException] { $c = $false }' in acquire
+    assert '$give = $false; ' in app
 
     def functions(path):
         text = (root / path).read_text(encoding='utf-8')
