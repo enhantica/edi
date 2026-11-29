@@ -154,11 +154,14 @@ struct ToolRecord {
 std::optional<ToolRecord> tool_record(const QString& executable) {
     if (!executable.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive)) return std::nullopt;
     QFile file(QFileInfo(executable).absolutePath() + QStringLiteral("/MaintenanceTool.expected"));
-    if (!file.open(QIODevice::ReadOnly)) return std::nullopt;
-    // The record's one validity rule, the same in the scripts: two lines, the signed tool's SHA-256 and then the
-    // replaced tool's or "none", in lower case. Anything else is no record: it vouches for nothing.
+    // The record's one validity rule, the same in the scripts: the whole file, at most 256 bytes, two lines, the signed
+    // tool's SHA-256 and then the replaced tool's or "none", in lower case. Anything else is no record: it vouches for
+    // nothing.
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 256) return std::nullopt;
+    const QByteArray text = file.readAll();
+    if (text.size() > 256) return std::nullopt;
     QList<QByteArray> lines;
-    for (const QByteArray& line : file.read(1024).split('\n')) {
+    for (const QByteArray& line : text.split('\n')) {
         if (const QByteArray text = line.endsWith('\r') ? line.chopped(1) : line; !text.isEmpty()) lines.append(text);
     }
     static const QRegularExpression digest(QStringLiteral("^[0-9a-f]{64}$"));
@@ -212,7 +215,7 @@ std::optional<ToolRecovery> windows_tool_recovery(const QString& executable) {
 // Windows (ADR-0109 decision 9, ownership): the installation's mutex, as in tools/installer/maintenancescript.qs,
 // whose comments say more; check_packaging.py compares the two.
 // handoff-lock-name:
-[[maybe_unused]] constexpr char lock_name[] = R"($p = (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID)).ParentProcessId; $d = [IO.Path]::GetFullPath('.'); $k = $d.TrimEnd('\').ToLowerInvariant(); if ($env:OS -eq 'Windows_NT') { try { Add-Type -TypeDefinition 'public static class EdiFolder { [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string n, uint a, uint s, System.IntPtr sa, uint d, uint f, System.IntPtr t); [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, uint[] i); public static string Id(string p) { using (var h = CreateFileW(p, 0, 7, System.IntPtr.Zero, 3, 0x02000000, System.IntPtr.Zero)) { var i = new uint[13]; if (h.IsInvalid || !GetFileInformationByHandle(h, i)) throw new System.Exception(); return i[7] + "-" + i[11] + "-" + i[12]; } } }'; $k = [EdiFolder]::Id($d) } catch { $p = $null } }; $h = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($k)) | ForEach-Object { $_.ToString('x2') }); $n = 'Global\EasyDiffraction-Handoff-' + $h; $c = $false; if ($p) { try { $m = New-Object Threading.Mutex($false, $n); try { $c = $m.WaitOne(0) } catch [Threading.AbandonedMutexException] { $c = -not (Get-CimInstance Win32_Process | Where-Object { ($_.Name -like 'EasyDiffraction*' -or $_.Name -like 'MaintenanceTool*') -and $_.ProcessId -ne $p -and $_.ParentProcessId -ne $p }) } } catch { $c = $false } }; )";
+[[maybe_unused]] constexpr char lock_name[] = R"($p = (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID)).ParentProcessId; $d = [IO.Path]::GetFullPath('.'); $k = $d.TrimEnd('\').ToLowerInvariant(); $w = $false; if ($env:OS -eq 'Windows_NT') { try { Add-Type -TypeDefinition 'public static class EdiHandoff { [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string n, uint a, uint s, System.IntPtr sa, uint d, uint f, System.IntPtr t); [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, uint[] i); [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern System.IntPtr OpenProcess(uint a, bool i, int p); [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern System.IntPtr GetCurrentProcess(); [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool DuplicateHandle(System.IntPtr sp, System.IntPtr sh, System.IntPtr tp, out System.IntPtr th, uint a, bool i, uint o); [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern uint WaitForSingleObject(System.IntPtr h, uint ms); public static string Id(string p) { using (var h = CreateFileW(p, 0, 7, System.IntPtr.Zero, 3, 0x02000000, System.IntPtr.Zero)) { var i = new uint[13]; if (h.IsInvalid || !GetFileInformationByHandle(h, i)) throw new System.Exception(); return i[7] + "-" + i[11] + "-" + i[12]; } } public static System.IntPtr Give(System.Threading.Mutex m, int pid) { var p = OpenProcess(0x00100040, false, pid); System.IntPtr t; if (p == System.IntPtr.Zero || !DuplicateHandle(GetCurrentProcess(), m.SafeWaitHandle.DangerousGetHandle(), p, out t, 0, false, 2)) return System.IntPtr.Zero; return p; } public static void Wait(System.IntPtr p) { WaitForSingleObject(p, 0xFFFFFFFF); } }'; $k = [EdiHandoff]::Id($d); $w = $true } catch { $p = $null } }; $h = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($k)) | ForEach-Object { $_.ToString('x2') }); $n = 'Global\EasyDiffraction-Handoff-' + $h; $c = $false; $g = [IntPtr]::Zero; if ($p) { try { $m = New-Object Threading.Mutex($false, $n); try { $c = $m.WaitOne(0) } catch [Threading.AbandonedMutexException] { $c = $false } } catch { $c = $false } }; if ($c -and $w) { $g = [EdiHandoff]::Give($m, $p); if ($g -eq [IntPtr]::Zero) { $m.ReleaseMutex(); $c = $false } }; )";
 // Windows: the app's claim on the installation for its renames: the mutex, held by a PowerShell started in the
 // installation folder, which says whether it owns it, keeps it until the app closes its input and then lets go. If it
 // is killed meanwhile the mutex is left abandoned, which no other writer takes while the app runs, and the app checks
@@ -305,7 +308,8 @@ bool restore_kept_maintenance_tool(const QString& executable) {
             executable + QStringLiteral(".tmp.edi.") + QString::number(QDateTime::currentMSecsSinceEpoch());
         if (!move_whole(executable, moved)) return false;
         if (claim.held() && move_whole(recovery->source, executable)) return true;
-        move_whole(moved, executable);
+        // Undone only while the claim holds; otherwise the tool stays aside, where the next recovery finds it.
+        if (claim.held()) move_whole(moved, executable);
         return false;
     }
     const QString item = swapped_item(executable);
@@ -478,16 +482,14 @@ DesktopUpdates::DesktopUpdates(QString version, QString maintenance, QList<QUrl>
     : QObject(parent), version_(std::move(version)), maintenance_(std::move(maintenance)), feeds_(std::move(feeds)) {
 #ifndef __EMSCRIPTEN__
     const bool release = release_version_key(version_).has_value();
-    if (release) {
-        // Windows: its recovery starts a PowerShell for the claim, so it runs off the window's thread.
-        if (windows_tool_recovery(maintenance_))
-            restoreInBackground([this] { refreshToolNote(); });
-        else
-            restore_kept_maintenance_tool(maintenance_);
-        remove_maintenance_tool_leftovers(maintenance_);
-    }
+    // Windows: the recovery starts a PowerShell for the claim, so it never runs on the window's thread; and whether the
+    // installation is managed is read before it starts, which could otherwise change the answer half way.
+    const bool windows = maintenance_.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive);
+    if (release && !windows) restore_kept_maintenance_tool(maintenance_);
+    if (release) remove_maintenance_tool_leftovers(maintenance_);
     // While an update still runs, the tool may be aside: the launch actions put it back once that update has ended.
     managed_ = release && (QFileInfo(maintenance_).isExecutable() || kept_maintenance_tool(maintenance_));
+    if (release && windows && windows_tool_recovery(maintenance_)) restoreInBackground([this] { refreshToolNote(); });
 #endif
     status_ = managed_ ? tr("Updates have not been checked yet.") : tr("Updates are available for installed desktop releases.");
 #ifndef __EMSCRIPTEN__
@@ -632,7 +634,9 @@ bool DesktopUpdates::launchTool(const QStringList& arguments, bool allowed, cons
             restoreInBackground([this, arguments, failure] { continueLaunch(arguments, failure); });
             return false;
         }
-        restore_kept_maintenance_tool(maintenance_);
+        // Windows recovery runs only in the worker above; elsewhere it is a few renames under a file lock.
+        if (!maintenance_.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive))
+            restore_kept_maintenance_tool(maintenance_);
         if (!windows_tool_recorded(maintenance_)) {
             status_ = tool_not_recorded_message();
             emit statusChanged();

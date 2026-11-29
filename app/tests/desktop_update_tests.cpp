@@ -322,8 +322,10 @@ private slots:
         QVERIFY(write(executable, "new tool"));
         QVERIFY(edi_app::windows_tool_recorded(executable));
         const QString record = temp.filePath("MaintenanceTool.expected");
+        // Two good lines with junk after blank space past any short read: the whole record is read, or none of it.
+        const QByteArray padded = digest("new tool") + "\nnone\n" + QByteArray(2000, '\n') + "junk";
         for (const QByteArray& bad : {digest("new tool") + "\n" + digest("previous tool") + "\n" + digest("other"),
-                                      digest("new tool").toUpper() + "\nnone", "X\n" + digest("new tool")}) {
+                                      digest("new tool").toUpper() + "\nnone", "X\n" + digest("new tool"), padded}) {
             QVERIFY(write(record, bad));
             QVERIFY(!edi_app::windows_tool_recorded(executable));
         }
