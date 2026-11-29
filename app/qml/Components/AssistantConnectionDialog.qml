@@ -130,10 +130,23 @@ AppDialog {
         return provider === "copilot" ? qsTr("Signs in with your GitHub account and a one-time code in the browser. Messages and project data go to %1.").arg(company) : qsTr("Signs in with your %1 account in the browser. Messages and project data go to %2.").arg(name).arg(company);
     }
     // An account entry as the Account dialog names it, with where it comes from (edi ADR-0108 §9).
-    function entryLabel(entry) {
+    function entryParts(entry) {
         const name = entry.provider === "copilot" ? [entry.email, entry.host || "github.com"].join(" · ") : entry.email;
         const origin = entry.existingLogin ? qsTr("your existing login") : qsTr("added in edi");
-        return name ? [name, origin].join(" · ") : entry.existingLogin ? qsTr("Your existing login") : qsTr("Account email unavailable");
+        return name ? [name, origin] : [entry.existingLogin ? qsTr("Your existing login") : qsTr("Account email unavailable")];
+    }
+    function entryLabel(entry) {
+        return entryParts(entry).join(" · ");
+    }
+    // The same words drawn with the origin in the minor text colour; the model keeps the plain label.
+    function shownAccountLabel(index) {
+        if (index < 0 || index >= providerAccounts.length)
+            return index === providerAccounts.length ? escapedHtml(qsTr("New %1 account…").arg(assistant.activeProvider.name)) : "";
+        const parts = entryParts(providerAccounts[index]).map(part => escapedHtml(part));
+        return parts.length < 2 ? parts[0] : "%1<font color=\"%2\"> · %3</font>".arg(parts[0]).arg(EaStyle.Colors.themeForegroundMinor).arg(parts[1]);
+    }
+    function escapedHtml(text) {
+        return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
     // One sentence for the chosen entry: whose login it uses, or how a new account signs in, and where the data goes.
     function entryText(entry) {
@@ -262,6 +275,17 @@ AppDialog {
                 // As the Account dialog names an account, then a new one of the provider.
                 model: dialog.providerAccounts.map(entry => dialog.entryLabel(entry)).concat([qsTr("New %1 account…").arg(dialog.assistant.activeProvider.name)])
                 currentIndex: dialog.addingAccount ? dialog.providerAccounts.length : dialog.providerAccounts.findIndex(entry => entry.active)
+                displayText: dialog.shownAccountLabel(currentIndex)
+                delegate: EaElements.MenuItem {
+                    required property int index
+                    width: parent !== null ? parent.width : 0
+                    height: EaStyle.Sizes.comboBoxHeight
+                    font.family: accountBox.font.family
+                    textFormat: Text.RichText
+                    text: dialog.shownAccountLabel(index)
+                    highlighted: accountBox.highlightedIndex === index
+                    hoverEnabled: accountBox.hoverEnabled
+                }
                 onActivated: index => dialog.chooseAccount(index)
                 Accessible.name: qsTr("Account")
             }
