@@ -132,6 +132,11 @@ void AssistantAccounts::store(AssistantProviderId provider, const QList<Assistan
 }
 
 void AssistantAccounts::save(const AssistantAccountRecord& record) {
+    // After the user removed the existing ChatGPT login, it comes back only as a named identity: a readback that names
+    // no one leaves the saved accounts and the removal as they are.
+    if (record.provider == AssistantProviderId::ChatGpt && record.home.isEmpty() && record.email.isEmpty() &&
+        defaultRemoved())
+        throw std::runtime_error("ChatGPT did not say which account is signed in, so the existing login was not added again.");
     auto records = accounts(record.provider);
     bool replaced = false;
     for (auto& existing : records)

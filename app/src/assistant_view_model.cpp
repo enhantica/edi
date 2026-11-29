@@ -21690,6 +21690,10 @@ void AssistantViewModel::signOutAccount(const QString& provider, const QString& 
     // by exactly one sign-out until it settles.
     const auto key = assistant_provider_key(*which) + QLatin1Char('/') + id;
     if (state_->signing_out.contains(key)) { state_->error = tr("That account is already signing out."); state_->notify(); return; }
+    // Reserved before anything can publish (retiring the active connection emits changes synchronously), and held
+    // until this sign-out has settled: released on every way out below.
+    state_->signing_out.insert(key);
+    const auto release = [this, key] { state_->signing_out.remove(key); };
     const QPointer<AssistantViewModel> receiver(this);
     if (active) {
         retireConnection(false);
@@ -21715,8 +21719,9 @@ void AssistantViewModel::signOutAccount(const QString& provider, const QString& 
             // Only this identity: its history and the existing login's offer by that e-mail stay out until re-added.
             const auto removedEmail = record && !record->email.isEmpty() ? record->email : legacy_chatgpt_email(id);
             if (!removedEmail.isEmpty()) store.setLoginRemoved(removedEmail, true);
-        } catch (const std::exception& failure) { state_->error = QString::fromUtf8(failure.what()); state_->notify(); return; }
+        } catch (const std::exception& failure) { release(); state_->error = QString::fromUtf8(failure.what()); state_->notify(); return; }
         if (record) state_->forget_account_approval(*which, record->id);
+        release();
         state_->error.clear();
         replaceActive();
         emit accountsChanged();
@@ -21727,15 +21732,17 @@ void AssistantViewModel::signOutAccount(const QString& provider, const QString& 
     // is deleted.
     try {
         if (!state_->account_store().ownsHomeOf(*record)) {
+            release();
             state_->error = tr("The %1 account folder is not one edi made for it.").arg(assistant_provider_name(record->provider));
             state_->notify();
             return;
         }
-    } catch (const std::exception& failure) { state_->error = QString::fromUtf8(failure.what()); state_->notify(); return; }
+    } catch (const std::exception& failure) { release(); state_->error = QString::fromUtf8(failure.what()); state_->notify(); return; }
     // Forget the account and the folder edi made for it, where its runtime kept the sign-in.
-    const auto forget = [this, receiver, record = *record, replaceActive, key](const QString& notice) {
+    const auto forget = [this, receiver, record = *record, replaceActive, release](const QString& notice) {
         if (!receiver) return;
-        state_->signing_out.remove(key);
+        // The reservation stays through this cleanup, including the runtime's retirement below.
+        const auto settled = qScopeGuard([&] { if (receiver) release(); });
         // The account's own runtime must not outlive its home: stopped before the folder goes.
         const auto& current = state_->active_provider_account;
         if (current.provider == record.provider && current.id == record.id &&
@@ -21762,9 +21769,9 @@ void AssistantViewModel::signOutAccount(const QString& provider, const QString& 
         emit accountsChanged();
         state_->notify();
     };
-    const auto failed = [this, receiver, which, key](const QString& message) {
+    const auto failed = [this, receiver, which, release](const QString& message) {
         if (!receiver) return;
-        state_->signing_out.remove(key);
+        release();
         state_->error = message.isEmpty() ? tr("%1 could not sign out.").arg(assistant_provider_name(*which)) : message;
         state_->notify();
     };
@@ -21774,7 +21781,6 @@ void AssistantViewModel::signOutAccount(const QString& provider, const QString& 
         return;
     }
     // Until the sign-out ends, the account cannot be chosen or connected again (switchAccount, resumeConnection).
-    state_->signing_out.insert(key);
     emit accountsChanged();
     if (record->provider == AssistantProviderId::ChatGpt) {
         codex_sign_out(this, record->home, [forget, failed](bool success, const QString& message) {
