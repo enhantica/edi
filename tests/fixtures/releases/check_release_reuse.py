@@ -221,3 +221,64 @@ def test_a_record_that_leaves_out_an_indexed_component_is_refused(tmp_path):
     identities = {APP: identity('changed app'), ASSISTANT: identity(ASSISTANT)}
     with pytest.raises(ValueError, match='does not name each linux-x86_64 component'):
         PROMOTE.reuse_unchanged(current, LINUX, '26.17', identities, earlier, fetch)
+
+
+WEBAPP = module('tools/release/webapp_archive.py')
+COMMIT = 'a' * 40
+
+
+def publication_for(tmp_path, version='26.17'):
+    publication = tmp_path / 'publication'
+    (publication / 'assets').mkdir(parents=True)
+    (publication / 'release.json').write_text(json.dumps({'version': version, 'commit': COMMIT}))
+    return publication
+
+
+def published_webapp(monkeypatch, published_bytes, served_bytes, *, draft=False):
+    """GitHub with this version published carrying a web app archive; Pages must not be read."""
+    name = 'EasyDiffraction-26.17-webapp.zip'
+    digest = 'sha256:' + hashlib.sha256(published_bytes).hexdigest()
+
+    def optional_api(_repo, path):
+        assert path == 'releases/tags/v26.17'
+        if draft:
+            return None
+        return {
+            'draft': False,
+            'target_commitish': COMMIT,
+            'assets': [{'name': name, 'digest': digest}],
+        }
+
+    def download(_repo, tag, asset, folder):
+        assert (tag, asset) == ('v26.17', name)
+        (folder / asset).write_bytes(served_bytes)
+
+    def pages(_repo, _commit):
+        raise AssertionError('a published release must not be rebuilt from a Pages artifact')
+
+    monkeypatch.setattr(WEBAPP, 'optional_api', optional_api)
+    monkeypatch.setattr(WEBAPP, 'download_asset', download)
+    monkeypatch.setattr(WEBAPP, 'find_artifact', pages)
+    return name
+
+
+def test_a_retry_after_publication_takes_the_published_web_app(monkeypatch, tmp_path):
+    publication = publication_for(tmp_path)
+    name = published_webapp(monkeypatch, b'original web app', b'original web app')
+    assert WEBAPP.attach('o/r', publication) == name
+    assert (publication / 'assets' / name).read_bytes() == b'original web app'
+
+
+def test_a_published_web_app_with_other_bytes_is_refused(monkeypatch, tmp_path):
+    publication = publication_for(tmp_path)
+    name = published_webapp(monkeypatch, b'original web app', b'rebuilt web app')
+    with pytest.raises(ValueError, match=r'differs from the one v26\.17 published'):
+        WEBAPP.attach('o/r', publication)
+    assert not (publication / 'assets' / name).exists()
+
+
+def test_an_unpublished_release_builds_the_web_app_from_pages(monkeypatch, tmp_path):
+    publication = publication_for(tmp_path)
+    published_webapp(monkeypatch, b'', b'', draft=True)
+    with pytest.raises(AssertionError, match='Pages artifact'):
+        WEBAPP.attach('o/r', publication)

@@ -38,8 +38,9 @@ upload only those.
    changed it (`version`), its `identity` and its archive asset names (`archives`).
 3. **Promotion compares** each component's identity with the record of the latest published release before this
    one (`tools/release/promote.py`). A rerun after this release was already published compares with the same
-   earlier release, so it stages the same record and assets and the publication resumes; with no published release
-   there is nothing to compare with. An unchanged component takes that release's entry instead of its rebuilt one:
+   earlier release, so it stages the same record and assets and the publication resumes; its web app archive is the
+   one the published release carries, its bytes checked against GitHub's digest for that asset, never one rebuilt
+   from a later or expired Pages artifact. With no published release there is nothing to compare with. An unchanged component takes that release's entry instead of its rebuilt one:
    its `Updates.xml` element, `meta.7z` and `.sha1` files from that release's repository index, and its archives
    from the release its version names. Its version in the repository is that earlier version. A changed component
    keeps this release's version and files. A latest release without a record (one published before this decision)
