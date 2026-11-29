@@ -1266,14 +1266,23 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
       await truncate(selected, bytes);
       await evaluate(`(() => {
         window.__ediBoundReads = 0;
+        const slices = new WeakSet();
+        const selectedFile = blob => slices.has(blob) ||
+          (blob instanceof File && blob.name === 'over-limit.xye' && blob.size === ${bytes});
+        const slice = Blob.prototype.slice;
         const read = FileReader.prototype.readAsArrayBuffer;
         const arrayBuffer = Blob.prototype.arrayBuffer;
+        Blob.prototype.slice = function(...range) {
+          const part = slice.apply(this, range);
+          if (selectedFile(this)) slices.add(part);
+          return part;
+        };
         FileReader.prototype.readAsArrayBuffer = function(blob) {
-          if (blob.size === ${bytes}) window.__ediBoundReads++;
+          if (selectedFile(blob)) window.__ediBoundReads++;
           return read.call(this, blob);
         };
         Blob.prototype.arrayBuffer = function() {
-          if (this.size === ${bytes}) window.__ediBoundReads++;
+          if (selectedFile(this)) window.__ediBoundReads++;
           return arrayBuffer.call(this);
         };
         return true;
