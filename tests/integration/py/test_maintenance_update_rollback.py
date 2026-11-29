@@ -18,28 +18,26 @@ from tools.installer import package
 ROOT = Path(__file__).resolve().parents[3]
 WINDOWS_JOURNEY = ROOT / 'tests/fixtures/maintenance_update/windows_rollback.mjs'
 WINDOWS_STAGED = 'MaintenanceTool.update.exe'
-WINDOWS_VERIFIED = 'MaintenanceTool.verified.exe'
+WINDOWS_VERIFIED = 'MaintenanceTool.verified-1234567890000.exe'
 WINDOWS_RECORD = 'MaintenanceTool.expected'
-WINDOWS_OWNERSHIP_FILES = (
-    'MaintenanceTool.handoff',
-    'MaintenanceTool.handoff.app',
-    'MaintenanceTool.handoff.removing',
-)
 WINDOWS_HANDOFF_FILES = (
     WINDOWS_STAGED,
     'MaintenanceTool.verified.part',
     WINDOWS_VERIFIED,
     'MaintenanceTool.verified-2.exe',
     'MaintenanceTool.exe.repair',
-    'MaintenanceTool.exe.new',
     'MaintenanceTool.expected.part',
 )
-WINDOWS_RETIRED_FILES = (*WINDOWS_HANDOFF_FILES, 'MaintenanceTool.exe.tmp.abc.1')
+WINDOWS_FINAL_WRITE_FILES = ('MaintenanceTool.exe.new', 'MaintenanceTool.exe.tmp.abc.1')
 RELEASES = {
     'offline': b'original maintenance executable',
     'online': b'installed maintenance executable',
     'failing-26.18': b'new maintenance executable from the failed update',
 }
+RELEASE_DIGESTS = {name: hashlib.sha256(content).hexdigest() for name, content in RELEASES.items()}
+WINDOWS_PRIOR_RECOVERY = f'MaintenanceTool.recovery-{RELEASE_DIGESTS["online"]}.exe'
+WINDOWS_NEW_RECOVERY = f'MaintenanceTool.recovery-{RELEASE_DIGESTS["failing-26.18"]}.exe'
+WINDOWS_RECOVERY_INPUTS = (WINDOWS_RECORD, *WINDOWS_FINAL_WRITE_FILES, WINDOWS_PRIOR_RECOVERY)
 APP = Path('bin/EasyDiffraction')
 RUNTIME = Path('installer-runtime')
 LIBRARY = RUNTIME / 'lib/libQt6Core.so.6'
@@ -193,6 +191,8 @@ def windows_handoff(tmp_path, windows_protocol):
     target.mkdir(parents=True)
     installed = target / 'MaintenanceTool.exe'
     installed.write_bytes(RELEASES['online'])
+    components = target / 'components.xml'
+    components.write_text('<Components/>', encoding='utf-8')
     incoming = tmp_path / WINDOWS_STAGED
     incoming.write_bytes(RELEASES['failing-26.18'])
     unrelated = target / 'UserData.txt'
@@ -204,6 +204,9 @@ def windows_handoff(tmp_path, windows_protocol):
     script = tmp_path / 'maintenancescript.qs'
 
     def run(**scenario):
+        if scenario.get('mode') == 'install':
+            installed.unlink()
+            components.unlink()
         text = (
             windows_protocol.failing_tool_script(evidence, APP)
             if scenario.get('failure') == 'receipt'
@@ -243,27 +246,25 @@ def windows_handoff(tmp_path, windows_protocol):
 
 def test_windows_start_retires_old_staging_by_name_before_unpack(windows_handoff):
     target, installed, _evidence, run = windows_handoff
-    for name in WINDOWS_RETIRED_FILES:
+    for name in WINDOWS_HANDOFF_FILES:
         (target / name).write_bytes(b'interrupted staging')
     record = target / WINDOWS_RECORD
     record.write_bytes(b'previous recovery record')
-    (target / 'MaintenanceTool.handoff.app').write_bytes(b'released app claim')
     held_rename = 'MaintenanceTool.exe.new'
+    (target / held_rename).write_bytes(RELEASES['online'])
     result = run(mode='update', protection='internal', failure='before-check', held=[held_rename])
     assert result['status'] == 'canceled-before-check', (
         'An old final-write file may remain held while the new update reaches unpacking'
     )
-    assert (
-        not set(WINDOWS_RETIRED_FILES)
-        .difference({held_rename})
-        .intersection(result['beforeUnpack'])
-    ), 'Startup retires all other handoff artifacts before extracting new bytes'
+    assert not set(WINDOWS_HANDOFF_FILES).intersection(result['beforeUnpack']), (
+        'Startup retires all other handoff artifacts before extracting new bytes'
+    )
     assert (
         record.name in result['beforeUnpack']
         and record.read_bytes() == b'previous recovery record'
     ), 'Startup and early cancellation preserve the committed recovery record'
-    assert 'MaintenanceTool.handoff.app' not in result['beforeUnpack'], (
-        'The released app claim clears before the updater starts unpacking'
+    assert (target / held_rename).read_bytes() == RELEASES['online'], (
+        'Startup and cancel leave a previous final-write candidate intact'
     )
     assert installed.read_bytes() == RELEASES['online'], (
         'Startup retirement leaves the signed tool intact'
@@ -294,13 +295,14 @@ def test_windows_rollback_cleans_the_run_handoff_at_both_failure_points(
     assert result['grants'] >= 1, (
         'Rollback settles the installation files after IFW drops internally acquired rights'
     )
-    assert not any((target / name).exists() for name in WINDOWS_RETIRED_FILES), (
-        'Windows rollback retires the files owned by the interrupted handoff'
-    )
+    assert not any((target / name).exists() for name in WINDOWS_HANDOFF_FILES) and not list(
+        target.glob('MaintenanceTool.verified*.exe')
+    ), 'Windows rollback retires the files owned by the interrupted handoff'
     if failure == 'receipt':
         found = windows_protocol.failure_evidence(evidence, target)
-        expected = (WINDOWS_VERIFIED, hashlib.sha256(RELEASES['failing-26.18']).hexdigest())
-        assert result['receiptFile'] == WINDOWS_VERIFIED and found['published'] == expected, (
+        candidate = Path(result['registered'][0]).name
+        expected = (candidate, RELEASE_DIGESTS['failing-26.18'])
+        assert result['receiptFile'] == candidate and found['published'] == expected, (
             'The native failure receipt hashes the verified candidate after it is registered'
         )
     else:
@@ -311,8 +313,8 @@ def test_windows_rollback_cleans_the_run_handoff_at_both_failure_points(
 def test_windows_held_rollback_stops_reuse_until_retirement_can_finish(windows_handoff, failure):
     target, installed, _evidence, run = windows_handoff
     is_late = failure == 'receipt'
-    held = target / (WINDOWS_VERIFIED if is_late else WINDOWS_STAGED)
     stopped = run(mode='update', protection='internal', failure=failure, holdAtReceipt=is_late)
+    held = target / (stopped['receiptFile'] if is_late else WINDOWS_STAGED)
     outcome = 'canceled-after-check' if is_late else 'canceled-before-check'
     assert stopped['status'] == outcome and held.is_file(), (
         'A held handoff artifact survives cancel and stays in the installation for a later retry'
@@ -357,8 +359,26 @@ def test_windows_fresh_install_repair_publishes_only_verified_bytes(
     assert result['warnings'] == ([message] if message else []), (
         'Fresh-install repair reports a failed handoff and remains quiet on verified success'
     )
+    expected_record = f'{RELEASE_DIGESTS["failing-26.18"]}\nnone\n'
+    assert result['recordAtCommit'] == expected_record, (
+        'The fresh installer records the verified tool before IFW commits'
+    )
+    assert (target / WINDOWS_RECORD).read_text(encoding='ascii') == expected_record, (
+        'Post-commit repair leaves the original verified record in place'
+    )
     assert not any((target / name).exists() for name in WINDOWS_HANDOFF_FILES), (
         'Fresh-install completion retires unpacked, verified and repair files'
+    )
+
+
+def test_windows_cancelled_fresh_install_removes_its_record(windows_handoff):
+    target, installed, _evidence, run = windows_handoff
+    result = run(mode='install', protection='internal', failure='after-check')
+    assert result['status'] == 'canceled-after-check' and result['recordAtCommit'], (
+        'The fixture cancels a fresh installation after its verification publishes a record'
+    )
+    assert not (target / WINDOWS_RECORD).exists() and not installed.exists(), (
+        'Cancellation leaves neither the new installation record nor its executable'
     )
 
 
@@ -395,13 +415,12 @@ def test_windows_update_hands_ifw_only_the_verified_registered_copy(
     )
     registrations = [Path(path) for path in result['registered']]
     candidate = registrations[-1]
+    initial = registrations[0]
     if retry is None:
-        assert registrations == [target / WINDOWS_VERIFIED], (
-            'A valid initial registration stays in place'
-        )
+        assert registrations == [initial], 'A valid initial registration stays in place'
     else:
         assert registrations[:2] == [
-            target / WINDOWS_VERIFIED,
+            initial,
             target / 'MaintenanceTool.exe/none',
         ], 'The rejected registration is replaced by a path where no file can exist'
         assert len(registrations) == (2 if message else 3), (
@@ -418,7 +437,7 @@ def test_windows_update_hands_ifw_only_the_verified_registered_copy(
         'An unsuccessful retry leaves the registered destination absent'
     )
     if occupied:
-        assert (target / WINDOWS_VERIFIED).read_bytes() == b'rejected replacement', (
+        assert initial.read_bytes() == b'rejected replacement', (
             'A held rejected copy stays on disk outside the registered destination'
         )
         collision = target / 'MaintenanceTool.verified-2-123456789.exe'
@@ -429,9 +448,17 @@ def test_windows_update_hands_ifw_only_the_verified_registered_copy(
         assert candidate.read_bytes() == RELEASES['failing-26.18'], (
             'The file left for IFW contains the verified release bytes'
         )
-        assert (target / WINDOWS_STAGED).read_bytes() == RELEASES['failing-26.18'], (
-            'The app can recover from a failed final write using the kept, verified source'
+    if retry == 'bad':
+        assert not (target / WINDOWS_NEW_RECOVERY).exists(), (
+            'An unpacked tool with the wrong digest cannot become the recovery copy'
         )
+    else:
+        assert (target / WINDOWS_NEW_RECOVERY).read_bytes() == RELEASES['failing-26.18'], (
+            'The app can recover from a failed final write using the digest-named copy'
+        )
+    assert not (target / WINDOWS_STAGED).exists(), (
+        'Completion settles the unpacked source after publishing the recovery inputs'
+    )
     assert result['warnings'] == ([message] if message else []), (
         'The updater reports a failed retry and stays quiet when handoff is ready'
     )
@@ -459,38 +486,96 @@ def test_windows_failed_final_write_leaves_old_tool_and_repair_record(windows_ha
     assert (target / WINDOWS_RECORD).read_text(encoding='ascii').splitlines() == expected, (
         'The finish handler leaves the exact new and previous digests for app recovery'
     )
-    assert (target / WINDOWS_STAGED).read_bytes() == RELEASES['failing-26.18'], (
+    assert (target / WINDOWS_NEW_RECOVERY).read_bytes() == RELEASES['failing-26.18'], (
         'The app retains the signed recovery bytes after the final write fails'
     )
 
 
-def test_windows_failed_update_preserves_the_committed_recovery_record(windows_handoff):
+def seed_windows_recovery(target):
+    recorded = f'{RELEASE_DIGESTS["online"]}\n{RELEASE_DIGESTS["offline"]}\n'.encode()
+    state = {
+        WINDOWS_RECORD: recorded,
+        WINDOWS_PRIOR_RECOVERY: RELEASES['online'],
+        WINDOWS_FINAL_WRITE_FILES[0]: RELEASES['online'],
+        WINDOWS_FINAL_WRITE_FILES[1]: RELEASES['offline'],
+    }
+    for name, content in state.items():
+        (target / name).write_bytes(content)
+    return state
+
+
+@pytest.mark.parametrize('blocked', [False, True], ids=['record-published', 'record-held'])
+def test_windows_update_retires_previous_recovery_only_after_record_publication(
+    windows_handoff, blocked
+):
     target, installed, _evidence, run = windows_handoff
-    record = target / WINDOWS_RECORD
-    previous = [hashlib.sha256(RELEASES[key]).hexdigest() for key in ('online', 'offline')]
-    record.write_text('\n'.join(previous) + '\n', encoding='ascii')
-    result = run(mode='update', protection='internal', failure='receipt')
-    assert result['status'] == 'canceled-after-check', (
-        'The failure interrupts the new handoff after publication'
+    previous = seed_windows_recovery(target)
+    result = run(mode='update', protection='internal', held=[WINDOWS_RECORD] if blocked else [])
+    assert result['status'] == 'finished' and installed.read_bytes() == RELEASES['online'], (
+        'The finish handler runs while the current signed executable is still installed'
     )
-    assert record.read_text(encoding='ascii').splitlines() == previous, (
-        'The failed handoff preserves the two committed recovery digests'
+    assert (target / WINDOWS_NEW_RECOVERY).read_bytes() == RELEASES['failing-26.18'], (
+        'The new copy has its own digest-named destination'
     )
-    assert not any((target / name).exists() for name in WINDOWS_RETIRED_FILES), (
-        'Rollback retires the failed handoff artifacts'
+    if blocked:
+        assert {name: (target / name).read_bytes() for name in previous} == previous, (
+            'A failed record publication keeps every previously committed recovery input'
+        )
+        assert Path(result['registered'][-1]) == installed / 'none' and result['warnings'] == [
+            'maintenanceToolNotRecorded'
+        ], 'Failed record publication withdraws the replacement and tells the user'
+    else:
+        assert not any((target / name).exists() for name in previous if name != WINDOWS_RECORD), (
+            'Publishing the new record allows retirement of the previous recovery artifacts'
+        )
+        assert (target / WINDOWS_RECORD).read_text(encoding='ascii').splitlines() == [
+            RELEASE_DIGESTS['failing-26.18'],
+            RELEASE_DIGESTS['online'],
+        ], 'The new record names the new and previous signed tools'
+
+
+@pytest.mark.parametrize('failure', ['before-check', 'receipt'])
+def test_windows_failed_update_preserves_the_committed_recovery_record(windows_handoff, failure):
+    target, installed, _evidence, run = windows_handoff
+    previous = seed_windows_recovery(target)
+    result = run(mode='update', protection='internal', failure=failure)
+    outcome = 'canceled-after-check' if failure == 'receipt' else 'canceled-before-check'
+    assert result['status'] == outcome, 'The update reaches the selected failure point'
+    assert {name: (target / name).read_bytes() for name in previous} == previous, (
+        'The failed handoff preserves the prior record and every recovery candidate byte for byte'
     )
+    assert not any((target / name).exists() for name in WINDOWS_HANDOFF_FILES) and not list(
+        target.glob('MaintenanceTool.verified*.exe')
+    ), 'Rollback retires the failed handoff artifacts'
     assert installed.read_bytes() == RELEASES['online'], (
         'Retiring the handoff does not itself remove the canonical installed executable'
     )
 
 
-@pytest.mark.parametrize('held', [None, WINDOWS_VERIFIED])
-def test_windows_control_script_purge_retires_owned_remnants(windows_handoff, held):
+@pytest.mark.parametrize(
+    ('outcome', 'held'),
+    [('success', None), ('success', WINDOWS_VERIFIED), ('busy', None), ('failed', None)],
+)
+def test_windows_control_script_purge_retires_owned_remnants(windows_handoff, outcome, held):
     target, installed, _evidence, run = windows_handoff
-    owned = [*WINDOWS_RETIRED_FILES, WINDOWS_RECORD, *WINDOWS_OWNERSHIP_FILES]
-    run(mode='update', protection='already-elevated', purge=owned, holdAtPurge=held)
-    assert {name for name in owned if (target / name).exists()} == ({held} if held else set()), (
-        'Control-script purge retires each owned staging file that is free to remove'
+    owned = [*WINDOWS_HANDOFF_FILES, *WINDOWS_RECOVERY_INPUTS, WINDOWS_NEW_RECOVERY]
+    result = run(
+        mode='update',
+        protection='already-elevated',
+        purge=owned,
+        holdAtPurge=held,
+        purgeOutcome=outcome,
+    )
+    expected_status = {'success': 'purged', 'busy': 'purge-canceled', 'failed': 'purge-failed'}
+    assert result['status'] == expected_status[outcome], (
+        'A busy removal is cancelled at its running status callback'
+    )
+    expected_left = ({held} if held else set()) if outcome == 'success' else set(owned)
+    assert {name for name in owned if (target / name).exists()} == expected_left, (
+        'A successful owner retires every free file and other removals preserve the inputs'
+    )
+    assert result['warnings'] == (['removalBusy'] if outcome == 'busy' else []), (
+        'Only ownership refusal reports a busy removal'
     )
     assert installed.read_bytes() == RELEASES['online'], (
         'Control-script retirement leaves removal of the signed tool to IFW'
@@ -500,8 +585,7 @@ def test_windows_control_script_purge_retires_owned_remnants(windows_handoff, he
 @pytest.fixture
 def windows_interrupted_update(windows_handoff, windows_protocol, tmp_path, monkeypatch):
     target, installed, evidence, run = windows_handoff
-    previous = [hashlib.sha256(RELEASES[key]).hexdigest() for key in ('online', 'offline')]
-    (target / WINDOWS_RECORD).write_text('\n'.join(previous) + '\n', encoding='ascii')
+    seed_windows_recovery(target)
     for release, content in RELEASES.items():
         metadata = tmp_path / release / 'installer.json'
         metadata.parent.mkdir()
@@ -509,31 +593,38 @@ def windows_interrupted_update(windows_handoff, windows_protocol, tmp_path, monk
             json.dumps({'maintenance_tool_sha256': hashlib.sha256(content).hexdigest()}),
             encoding='utf-8',
         )
-    monkeypatch.setattr(
-        windows_protocol,
-        'failed_update',
-        lambda *_args: windows_protocol.failure_evidence(evidence, target),
-    )
 
-    def qualify():
+    def qualify(*, inject=True, after_rollback=None):
+        result = None
+
+        def failed_update(*_args):
+            nonlocal result
+            if inject:
+                result = run(mode='update', protection='internal', failure='receipt')
+            if after_rollback:
+                after_rollback()
+            return windows_protocol.failure_evidence(evidence, target)
+
+        monkeypatch.setattr(windows_protocol, 'failed_update', failed_update)
         windows_protocol.interrupted_update(
             target, installed, target / 'bin/EasyDiffraction.exe', tmp_path, {'env': {}}
         )
+        return result
 
-    return target, evidence, run, qualify
+    return target, evidence, qualify
 
 
 def test_windows_native_rollback_checks_the_published_candidate_receipt(
     windows_interrupted_update, windows_protocol
 ):
-    target, evidence, run, qualify = windows_interrupted_update
-    result = run(mode='update', protection='internal', failure='receipt')
+    target, evidence, qualify = windows_interrupted_update
+    result = qualify()
     found = windows_protocol.failure_evidence(evidence, target)
-    expected = (WINDOWS_VERIFIED, hashlib.sha256(RELEASES['failing-26.18']).hexdigest())
-    assert result['receiptFile'] == WINDOWS_VERIFIED and found['published'] == expected, (
+    candidate = Path(result['registered'][0]).name
+    expected = (candidate, RELEASE_DIGESTS['failing-26.18'])
+    assert result['receiptFile'] == candidate and found['published'] == expected, (
         'After verification the failure receipt identifies the published copy'
     )
-    qualify()
 
 
 @pytest.mark.parametrize(
@@ -544,10 +635,11 @@ def test_windows_native_rollback_checks_the_published_candidate_receipt(
         'digest-outside-block',
         'missing-completion',
         'second-candidate',
+        'missing-on-disk',
     ],
 )
 def test_windows_native_rollback_rejects_unproved_publication(windows_interrupted_update, receipt):
-    target, evidence, _run, qualify = windows_interrupted_update
+    target, evidence, qualify = windows_interrupted_update
     name = WINDOWS_STAGED if receipt == 'unpublished-candidate' else WINDOWS_VERIFIED
     released = 'online' if receipt in {'wrong-digest', 'digest-outside-block'} else 'failing-26.18'
     digest = hashlib.sha256(RELEASES[released]).hexdigest()
@@ -559,28 +651,41 @@ def test_windows_native_rollback_rejects_unproved_publication(windows_interrupte
         lines.append('published-end')
     if receipt == 'digest-outside-block':
         lines.append(hashlib.sha256(RELEASES['failing-26.18']).hexdigest())
-    evidence.write_text('\n'.join([*lines, str(target / name)]) + '\n', encoding='utf-8')
+    listed = WINDOWS_STAGED if receipt == 'missing-on-disk' else name
+    evidence.write_text('\n'.join([*lines, str(target / listed)]) + '\n', encoding='utf-8')
     with pytest.raises(RuntimeError, match=r'(?i)unpacked|published|evidence|checked copy'):
-        qualify()
+        qualify(inject=False)
 
 
-@pytest.mark.parametrize('artifact', WINDOWS_RETIRED_FILES)
+@pytest.mark.parametrize('artifact', WINDOWS_HANDOFF_FILES)
 def test_windows_native_rollback_rejects_surviving_handoff_files(
     windows_interrupted_update, artifact
 ):
-    target, _evidence, run, qualify = windows_interrupted_update
-    run(mode='update', protection='internal', failure='receipt')
-    (target / artifact).write_bytes(b'left behind')
+    target, _evidence, qualify = windows_interrupted_update
     with pytest.raises(RuntimeError, match=r'(?i)handoff|left|staged'):
-        qualify()
+        qualify(after_rollback=lambda: (target / artifact).write_bytes(b'left behind'))
 
 
-@pytest.mark.parametrize('artifact', [None, *WINDOWS_HANDOFF_FILES])
+@pytest.mark.parametrize('artifact', WINDOWS_RECOVERY_INPUTS)
+def test_windows_native_rollback_rejects_changed_recovery_inputs(
+    windows_interrupted_update, artifact
+):
+    target, _evidence, qualify = windows_interrupted_update
+    with pytest.raises(RuntimeError, match='changed the previous recovery inputs'):
+        qualify(
+            after_rollback=lambda: (target / artifact).write_bytes(b'overwritten previous input')
+        )
+
+
+@pytest.mark.parametrize(
+    'artifact',
+    [None, *WINDOWS_HANDOFF_FILES, *WINDOWS_FINAL_WRITE_FILES[:1], WINDOWS_PRIOR_RECOVERY],
+)
 def test_windows_native_qualification_requires_shipped_bytes_and_settled_handoff(
     tmp_path, windows_protocol, artifact
 ):
     tool = tmp_path / 'MaintenanceTool.exe'
-    kept = tmp_path / WINDOWS_STAGED
+    kept = tmp_path / WINDOWS_NEW_RECOVERY
     record = tmp_path / WINDOWS_RECORD
     new, previous = [
         hashlib.sha256(RELEASES[key]).hexdigest() for key in ('failing-26.18', 'online')
@@ -601,12 +706,13 @@ def test_windows_native_qualification_requires_shipped_bytes_and_settled_handoff
             qualify()
     else:
         (tmp_path / artifact).write_bytes(b'left behind')
-        match = 'not the shipped one' if artifact == WINDOWS_STAGED else r'handoff|left|staged'
-        with pytest.raises(RuntimeError, match=match):
+        with pytest.raises(RuntimeError, match=r'handoff|left|staged'):
             qualify()
 
 
-@pytest.mark.parametrize('fault', ['no-record', 'wrong-prior-digest', 'no-kept-copy'])
+@pytest.mark.parametrize(
+    'fault', ['no-record', 'wrong-prior-digest', 'no-kept-copy', 'bad-kept-copy']
+)
 def test_windows_native_qualification_requires_recovery_material(
     tmp_path, windows_protocol, fault
 ):
@@ -615,11 +721,12 @@ def test_windows_native_qualification_requires_recovery_material(
     ]
     (tmp_path / 'MaintenanceTool.exe').write_bytes(RELEASES['failing-26.18'])
     if fault != 'no-kept-copy':
-        (tmp_path / WINDOWS_STAGED).write_bytes(RELEASES['failing-26.18'])
+        kept_release = 'online' if fault == 'bad-kept-copy' else 'failing-26.18'
+        (tmp_path / WINDOWS_NEW_RECOVERY).write_bytes(RELEASES[kept_release])
     if fault != 'no-record':
         prior = unrelated if fault == 'wrong-prior-digest' else previous
         (tmp_path / WINDOWS_RECORD).write_text(f'{new}\n{prior}\n', encoding='ascii')
-    match = 'recovery copy' if fault == 'no-kept-copy' else 'record'
+    match = 'recovery copy' if fault.endswith('kept-copy') else 'record'
     with pytest.raises(RuntimeError, match=match):
         windows_protocol.tool_replaced(
             tmp_path, {'maintenance_tool_sha256': new}, wait=0, previous_tool_sha256=previous
@@ -627,8 +734,37 @@ def test_windows_native_qualification_requires_recovery_material(
 
 
 @pytest.mark.parametrize(
-    'artifact', [None, *WINDOWS_RETIRED_FILES, WINDOWS_RECORD, *WINDOWS_OWNERSHIP_FILES]
+    ('recorded', 'expected_prior'),
+    [
+        (None, 'online'),
+        (('online', 'none'), 'online'),
+        (('offline', 'online'), 'online'),
+        (('offline', 'none'), 'none'),
+        (('online', 'invalid'), 'none'),
+    ],
+    ids=['pre-record', 'records-next', 'records-previous', 'unnamed-tool', 'invalid-record'],
 )
+def test_windows_update_records_the_predecessor_only_when_authorized(
+    windows_handoff, windows_protocol, recorded, expected_prior
+):
+    target, _installed, _evidence, run = windows_handoff
+    record = target / WINDOWS_RECORD
+    if recorded is not None:
+        record.write_text(
+            '\n'.join(RELEASE_DIGESTS.get(line, line) for line in recorded) + '\n',
+            encoding='ascii',
+        )
+    observed = windows_protocol.windows_previous_digest(target, RELEASE_DIGESTS['online'])
+    expected = RELEASE_DIGESTS.get(expected_prior, expected_prior)
+    assert observed == expected, 'Native qualification predicts P from the installed predecessor'
+    run(mode='update', protection='internal')
+    assert record.read_text(encoding='ascii').splitlines() == [
+        RELEASE_DIGESTS['failing-26.18'],
+        expected,
+    ], 'The new record vouches only for a predecessor recognized by the old record or step 1'
+
+
+@pytest.mark.parametrize('artifact', [None, *WINDOWS_HANDOFF_FILES, *WINDOWS_RECOVERY_INPUTS])
 def test_windows_native_purge_rejects_owned_remnants(tmp_path, windows_protocol, artifact):
     installed = tmp_path / APP
     (tmp_path / 'UserFile.txt').write_bytes(b'user data')

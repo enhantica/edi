@@ -5,10 +5,8 @@ import { basename, dirname, join, normalize, sep } from "node:path";
 
 import { createContext, runInContext } from "node:vm";
 
-const handoffLock = "MaintenanceTool.handoff";
-const appClaim = "MaintenanceTool.handoff.app";
-const removalMarker = "MaintenanceTool.handoff.removing";
 const systemRoot = "C:\\Windows";
+const powershell = systemRoot + "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
 
 function windowsCommands(target, { mayWrite, isHeld, copyBytes }) {
     const local = value => normalize(value.replaceAll("@TargetDir@", target).replaceAll("\\", sep));
@@ -61,42 +59,34 @@ function windowsCommands(target, { mayWrite, isHeld, copyBytes }) {
         if (!working || local(working.slice("workingdirectory=".length)) !== target)
             throw new Error("Windows commands must run in the installation");
         const words = args.slice(1).filter(word => word !== working);
+        if (words[0] === "(") {
+            const close = words.indexOf(")");
+            if (close < 0 || words[close + 1] !== "&&")
+                throw new Error("Fresh installation must verify B before publishing its record");
+            const checked = command(program, ["/c", ...words.slice(1, close), working]);
+            return checked[1] === 0
+                ? command(program, ["/c", ...words.slice(close + 2), working]) : checked;
+        }
         if (words[0] === "(echo") {
             const redirect = words.findIndex(word => word.startsWith(">"));
             const name = words[redirect].slice(1);
             if (!mayWrite() || isHeld(name)) return ["", 1];
-            if (name === handoffLock && redirect === 2) {
-                writeFileSync(child(name), words[1].replace(/\)$/, "") + "\n");
-                return ["", 0];
-            }
             const [next, echo, prior] = words.slice(1, redirect);
             if (echo !== "echo" || words[redirect + 1] !== "&&" || words[redirect + 2] !== "move")
                 throw new Error("The updater must write its digest record before moving it into place");
             writeFileSync(child(name), next.replace(/&$/, "") + "\n" + prior.replace(/\)$/, "") + "\n");
             return ["", move(words.slice(redirect + 2)) ? 0 : 1];
         }
-        if (words[0] === "(for") {
-            if (words.includes(appClaim)) {
-                remove(appClaim);
-                return ["", 0];
-            }
-            if (words.includes(">>" + handoffLock + ")"))
-                return ["", isHeld(handoffLock) ? 0 : 1];
-        }
-        if (words[0] === "findstr" && words[3] === handoffLock) {
-            const token = readFileSync(child(handoffLock), "utf8").trim();
-            return ["", words[2] === "/c:" + token ? 0 : 1];
-        }
-        if (words[0] === "((type" && words.includes(">>" + handoffLock + ")")
-            && words.includes(">" + removalMarker)) {
-            if (!mayWrite() || isHeld(handoffLock)) return ["", 1];
-            remove(handoffLock);
-            writeFileSync(child(removalMarker), "removing\n");
-            return ["", 0];
-        }
         if (words[0] === "del") {
             for (const name of words.slice(1, words.indexOf("2>nul")).filter(word => !word.startsWith("/")))
                 remove(name);
+            if (words.includes("(for")) {
+                const kept = words.find(word => word.startsWith("%f=="));
+                if (!kept) throw new Error("Recovery retirement must exclude the newly committed copy");
+                for (const name of files("MaintenanceTool.recovery-*.exe")) {
+                    if (name !== kept.slice(4)) remove(name);
+                }
+            }
             return ["", words.some((word, index) => word === "exist" && files(words[index + 1]).length) ? 1 : 0];
         }
         if (words[0] === "(certutil") {
@@ -137,12 +127,14 @@ const QInstaller = { Success: 0, Failure: 1, Running: 2, Canceled: 3 };
 const staged = "MaintenanceTool.update.exe";
 const part = "MaintenanceTool.verified.part";
 const installed = "MaintenanceTool.exe";
-const original = "MaintenanceTool.verified.exe";
+const record = "MaintenanceTool.expected";
 const occupiedRetry = "MaintenanceTool.verified-2-123456789.exe";
 const registered = [];
 const warnings = [];
 const logs = [];
 const finished = [];
+const removalFinished = [];
+const statusChanged = [];
 const operations = [];
 const held = new Set(config.held || []);
 const payload = readFileSync(incoming);
@@ -152,6 +144,8 @@ let answer;
 let receiptFile;
 let handoffAtReceipt;
 let beforeUnpack;
+let recordAtCommit;
+let holderToken;
 let extracted = false;
 let performedExtracts = 0;
 const mayWrite = () => !config.protection || admin;
@@ -172,6 +166,7 @@ const installer = {
     isInstaller: () => config.mode === "install",
     isUpdater: () => config.mode === "update",
     isMaintainer: () => config.mode === "update",
+    isUninstaller: () => false,
     hasAdminRights: () => admin,
     gainAdminRights() {
         grants++;
@@ -179,23 +174,37 @@ const installer = {
         return admin;
     },
     dropAdminRights() { admin = false; },
-    environmentVariable: name => name === "SystemRoot" ? systemRoot : "",
+    environmentVariable: name => ({ SystemRoot: systemRoot, EDI_INSTALLER_CAPTURE: "mock" })[name] || "",
     value: name => name === "TargetDir" ? target : "",
     fileExists: name => existsSync(local(name)),
+    readFile: (name, encoding) => readFileSync(local(name), encoding),
     setInstallerBaseBinary(name) { registered.push(local(name)); },
     setMessageBoxAutomaticAnswer(name, value) {
         if (name === "installationErrorWithCancel") answer = value;
     },
-    installationFinished: { connect: (owner, slot) => finished.push(slot.bind(owner)) },
+    installationFinished: { connect: (owner, slot) => finished.push(slot ? slot.bind(owner) : owner) },
+    uninstallationFinished: { connect: callback => removalFinished.push(callback) },
+    statusChanged: { connect: callback => statusChanged.push(callback) },
+    titleMessageChanged: { connect() {} },
+    updateFinished: { connect() {} },
+    setDefaultPageVisible() {},
+    setCanceled() { installer.status = QInstaller.Canceled; },
     executeDetached(program, args, directory) {
-        if (program !== systemRoot + "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
-            || local(directory) !== target || !args.some(arg => arg.includes(handoffLock))
-            || !existsSync(child(handoffLock)))
-            throw new Error("The holder must open the token in this installation using system PowerShell");
-        held.add(handoffLock);
+        const token = /EasyDiffraction-Owner-(\d+)'/.exec(args.at(-1))?.[1];
+        if (program !== powershell || local(directory) !== target || !token
+            || !args.at(-1).includes(`EasyDiffraction-Busy-${token}'`))
+            throw new Error("The holder must report ownership for this run in this installation");
+        holderToken = token;
         return true;
     },
-    execute: command,
+    execute(program, args) {
+        if (program !== powershell) return command(program, args);
+        const probe = args.at(-1);
+        if (!holderToken || !probe.includes(`EasyDiffraction-Owner-${holderToken}'`)
+            || !probe.includes(`EasyDiffraction-Busy-${holderToken}'`))
+            throw new Error("The probe must read the detached holder's answer for this run");
+        return ["", installer.isUninstaller() && config.purgeOutcome === "busy" ? 1 : 0];
+    },
     performOperation(kind, args) {
         if (kind === "Execute") return command(args[0], args.slice(1))[1] === 0;
         if (kind === "Extract") {
@@ -225,7 +234,7 @@ const tool = runInContext("new Component()", scope);
 
 function result(status) {
     process.stdout.write(JSON.stringify({
-        status, registered, grants, performedExtracts, receiptFile, handoffAtReceipt, beforeUnpack,
+        status, registered, grants, performedExtracts, receiptFile, handoffAtReceipt, beforeUnpack, recordAtCommit,
         warnings, logs,
         replacement: registered.length ? digest(registered.at(-1)) : "",
     }));
@@ -259,7 +268,8 @@ function run() {
     const extract = operations.find(([kind]) => kind === "Extract");
     if (!extract || local(extract[2]) !== target)
         throw new Error("The component must extract into the protected installation");
-    if (dirname(registered.at(-1)) !== target || basename(registered.at(-1)) !== original
+    if (dirname(registered.at(-1)) !== target
+        || basename(registered.at(-1)) !== `MaintenanceTool.verified-${holderToken}.exe`
         || existsSync(registered.at(-1)))
         throw new Error("IFW must register only the verified destination before publication");
 
@@ -313,6 +323,12 @@ function run() {
         }
     }
     if (digest(registered.at(-1)) !== digest(incoming)) throw new Error("The registered replacement must be verified");
+    recordAtCommit = existsSync(child(record)) ? readFileSync(child(record), "utf8") : null;
+    if (config.failure === "after-check") {
+        rollback();
+        result("canceled-after-check");
+        return;
+    }
     if (config.mode === "install") {
         writeFileSync(child(installed), config.fallback ? "framework fallback" : payload);
         rmSync(registered.at(-1));
@@ -329,10 +345,22 @@ function run() {
     if (config.purge) {
         for (const name of config.purge) writeFileSync(child(name), "purge me");
         if (config.holdAtPurge) held.add(config.holdAtPurge);
-        held.delete(handoffLock);  // IFW has quit, so its detached holder has closed the file.
+        holderToken = undefined;  // The updating tool has quit and let go of the mutex.
         installer.isUninstaller = () => true;
-        runInContext(readFileSync(controller, "utf8"), scope);
-        runInContext("takeInstallationForRemoval(); removeToolFiles()", scope);
+        const removalScope = createContext({
+            installer, QInstaller, QMessageBox, console: { log: value => logs.push(String(value)) },
+            systemInfo: { kernelType: "winnt" }, gui: { showSettingsButton() {} },
+        });
+        runInContext(readFileSync(controller, "utf8"), removalScope);
+        runInContext("new Controller()", removalScope);
+        installer.status = QInstaller.Running;
+        for (const callback of statusChanged) callback(installer.status);
+        if (installer.status === QInstaller.Running)
+            installer.status = config.purgeOutcome === "failed" ? QInstaller.Failure : QInstaller.Success;
+        for (const callback of removalFinished) callback();
+        result(installer.status === QInstaller.Canceled ? "purge-canceled"
+            : installer.status === QInstaller.Failure ? "purge-failed" : "purged");
+        return;
     }
     result("finished");
 }
