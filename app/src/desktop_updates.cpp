@@ -17,6 +17,7 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QTimer>
+#include <QXmlStreamReader>
 #ifndef __EMSCRIPTEN__
 #include <QProcess>
 #endif
@@ -146,25 +147,75 @@ bool marked_tool_running(const QString& mark_file) {
 #endif
 }
 // Windows (ADR-0109 decision 9): the record the update writes beside the tool, `MaintenanceTool.expected`: the
-// signed tool's SHA-256, then the one of the tool it replaced ("none" after a first installation).
+// signed tool's SHA-256, then the one of the tool it replaced ("none" after a first installation). Where there is no
+// record file, an update that found none staged `MaintenanceTool.expected.staged`: the signed tool's SHA-256, then the
+// release it belongs to. That counts once the Framework has committed that release, which `components.xml` then
+// lists as the tool's component, and replaces none. Read once: the SHA-256 the app's helper checks is of the bytes
+// the decision parsed.
 struct ToolRecord {
     QByteArray signed_tool;
     QByteArray previous;
+    QString file;       // the file the record was read from
+    QByteArray digest;  // that file's SHA-256 when it was read
 };
-std::optional<ToolRecord> tool_record(const QString& executable) {
-    if (!executable.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive)) return std::nullopt;
-    QFile file(QFileInfo(executable).absolutePath() + QStringLiteral("/MaintenanceTool.expected"));
-    // The record's one validity rule, the same in the scripts, over the file's bytes: at most 256 of them, the signed
-    // tool's SHA-256, a line break, the replaced tool's or "none", and at most one more line break, in lower case. A
-    // byte-order mark or any other byte makes it no record: it vouches for nothing.
+// At most 256 bytes of `path`, or nothing for a missing or longer file.
+std::optional<QByteArray> small_file(const QString& path) {
+    QFile file(path);
     if (!file.open(QIODevice::ReadOnly) || file.size() > 256) return std::nullopt;
     const QByteArray bytes = file.read(257);
     if (bytes.size() > 256) return std::nullopt;
-    static const QRegularExpression rule(QStringLiteral("\\A([0-9a-f]{64})\\r?\\n([0-9a-f]{64}|none)(\\r?\\n)?\\z"));
-    const auto match = rule.match(QString::fromLatin1(bytes));
-    if (!match.hasMatch()) return std::nullopt;
-    const QByteArray previous = match.captured(2).toLatin1();
-    return ToolRecord{match.captured(1).toLatin1(), previous == "none" ? QByteArray() : previous};
+    return bytes;
+}
+// The release of the tool's component that the Framework committed, from `components.xml` in `folder`.
+QString committed_release(const QString& folder) {
+    QFile file(folder + QStringLiteral("/components.xml"));
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    QXmlStreamReader xml(&file);
+    QString name, version, found;
+    int matches = 0;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.isStartElement() && xml.name() == QLatin1String("Package")) {
+            name.clear();
+            version.clear();
+        } else if (xml.isStartElement() && xml.name() == QLatin1String("Name")) {
+            name = xml.readElementText();
+        } else if (xml.isStartElement() && xml.name() == QLatin1String("Version")) {
+            version = xml.readElementText();
+        } else if (xml.isEndElement() && xml.name() == QLatin1String("Package") &&
+                   name == QLatin1String("org.easydiffraction.app.maintenancetool")) {
+            found = version;
+            ++matches;
+        }
+    }
+    return xml.hasError() || matches != 1 ? QString() : found;
+}
+std::optional<ToolRecord> tool_record(const QString& executable) {
+    if (!executable.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive)) return std::nullopt;
+    const QString folder = QFileInfo(executable).absolutePath();
+    const auto sha = [](const QByteArray& bytes) { return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex(); };
+    // The record's one validity rule, the same in the scripts, over the file's bytes: at most 256 of them, the signed
+    // tool's SHA-256, a line break, the replaced tool's or "none", and at most one more line break, in lower case. A
+    // byte-order mark or any other byte makes it no record: it vouches for nothing.
+    const QString record = folder + QStringLiteral("/MaintenanceTool.expected");
+    if (QFileInfo::exists(record)) {
+        const auto bytes = small_file(record);
+        if (!bytes) return std::nullopt;
+        static const QRegularExpression rule(QStringLiteral("\\A([0-9a-f]{64})\\r?\\n([0-9a-f]{64}|none)(\\r?\\n)?\\z"));
+        const auto match = rule.match(QString::fromLatin1(*bytes));
+        if (!match.hasMatch()) return std::nullopt;
+        const QByteArray previous = match.captured(2).toLatin1();
+        return ToolRecord{match.captured(1).toLatin1(), previous == "none" ? QByteArray() : previous,
+                          QStringLiteral("MaintenanceTool.expected"), sha(*bytes)};
+    }
+    const auto bytes = small_file(folder + QStringLiteral("/MaintenanceTool.expected.staged"));
+    if (!bytes) return std::nullopt;
+    static const QRegularExpression staged(
+        QStringLiteral("\\A([0-9a-f]{64})\\r?\\n([0-9A-Za-z][0-9A-Za-z.+~_-]{0,63})(\\r?\\n)?\\z"));
+    const auto match = staged.match(QString::fromLatin1(*bytes));
+    if (!match.hasMatch() || match.captured(2) != committed_release(folder)) return std::nullopt;
+    return ToolRecord{match.captured(1).toLatin1(), QByteArray(), QStringLiteral("MaintenanceTool.expected.staged"),
+                      sha(*bytes)};
 }
 QByteArray file_sha256(const QString& path) {
     QFile file(path);
@@ -184,7 +235,8 @@ struct ToolRecovery {
     bool aside = false;
     QByteArray aside_digest;      // what the tool in place was when this was decided
     bool aside_recorded = false;  // the record names it, so it may move back
-    QByteArray record_digest;     // the record this was decided by, which must be unchanged when it is carried out
+    QString record_file;          // the record this was decided by, and its SHA-256 then, unchanged when carried out
+    QByteArray record_digest;
 };
 std::optional<ToolRecovery> windows_tool_recovery(const QString& executable) {
     const auto record = tool_record(executable);
@@ -197,12 +249,12 @@ std::optional<ToolRecovery> windows_tool_recovery(const QString& executable) {
         return !digest.isEmpty() && QFileInfo(path).isFile() && file_sha256(path) == digest;
     };
     const QByteArray& D = record->signed_tool;
-    const QByteArray record_digest = file_sha256(tool.absolutePath() + QStringLiteral("/MaintenanceTool.expected"));
-    const auto into_place = [&record_digest](const QString& source, const QByteArray& digest) {
+    const auto into_place = [&record](const QString& source, const QByteArray& digest) {
         ToolRecovery recovery;
         recovery.source = source;
         recovery.source_digest = digest;
-        recovery.record_digest = record_digest;
+        recovery.record_file = record->file;
+        recovery.record_digest = record->digest;
         return recovery;
     };
     const auto aside = tool.absoluteDir().entryInfoList({tool.fileName() + QStringLiteral(".tmp.*")}, QDir::Files,
@@ -249,11 +301,12 @@ std::optional<ToolRecovery> windows_tool_recovery(const QString& executable) {
 }
 // Windows: the PowerShell the app's helper runs in the installation folder: it takes the mutex without giving the
 // app a handle; checks that the record, the file to put in place and the tool in place are still what the app's
-// decision read; makes the renames; and lets go. Its inputs come as data in the environment, never in its text: the
-// record's, the source's and the tool's SHA-256, the source's and the aside name (EDI_RECORD, EDI_SOURCE_DIGEST,
-// EDI_ASIDE_DIGEST, EDI_SOURCE, EDI_ASIDE), and EDI_BACK set when the tool in place may move back. Exit 0 when the
+// decision read (a staged record also still has no record beside it); makes the renames; and lets go. Its inputs
+// come as data in the environment, never in its text: the record's name and SHA-256 (EDI_RECORD_FILE, EDI_RECORD),
+// the source's and the tool's SHA-256, the source's and the aside name (EDI_SOURCE_DIGEST, EDI_ASIDE_DIGEST,
+// EDI_SOURCE, EDI_ASIDE), and EDI_BACK set when the tool in place may move back. Exit 0 when the
 // tool is in place, 3 when the installation is busy, 4 when anything changed since the decision, 1 otherwise.
-constexpr char recovery_plan[] = R"($h = { param($f) if (Test-Path -LiteralPath $f) { (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLower() } else { '' } }; $ok = $false; try { if ((& $h 'MaintenanceTool.expected') -ne $env:EDI_RECORD -or (& $h $env:EDI_SOURCE) -ne $env:EDI_SOURCE_DIGEST -or (& $h 'MaintenanceTool.exe') -ne $env:EDI_ASIDE_DIGEST) { $m.ReleaseMutex(); exit 4 }; if ($env:EDI_ASIDE_DIGEST -ne '') { [IO.File]::Move('MaintenanceTool.exe', $env:EDI_ASIDE) }; try { [IO.File]::Move($env:EDI_SOURCE, 'MaintenanceTool.exe'); $ok = $true } catch { if ($env:EDI_BACK -eq '1') { [IO.File]::Move($env:EDI_ASIDE, 'MaintenanceTool.exe') } } } catch { }; $m.ReleaseMutex(); if ($ok) { exit 0 } else { exit 1 })";
+constexpr char recovery_plan[] = R"($h = { param($f) if (Test-Path -LiteralPath $f) { (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLower() } else { '' } }; $ok = $false; try { if ((& $h $env:EDI_RECORD_FILE) -ne $env:EDI_RECORD -or ($env:EDI_RECORD_FILE -ne 'MaintenanceTool.expected' -and (Test-Path -LiteralPath 'MaintenanceTool.expected')) -or (& $h $env:EDI_SOURCE) -ne $env:EDI_SOURCE_DIGEST -or (& $h 'MaintenanceTool.exe') -ne $env:EDI_ASIDE_DIGEST) { $m.ReleaseMutex(); exit 4 }; if ($env:EDI_ASIDE_DIGEST -ne '') { [IO.File]::Move('MaintenanceTool.exe', $env:EDI_ASIDE) }; try { [IO.File]::Move($env:EDI_SOURCE, 'MaintenanceTool.exe'); $ok = $true } catch { if ($env:EDI_BACK -eq '1') { [IO.File]::Move($env:EDI_ASIDE, 'MaintenanceTool.exe') } } } catch { }; $m.ReleaseMutex(); if ($ok) { exit 0 } else { exit 1 })";
 [[maybe_unused]] QString recovery_command() {
     return QStringLiteral("$give = $false; ") + QString::fromLatin1(lock_key) + QString::fromLatin1(lock_acquire) +
            QStringLiteral("if (-not $c) { exit 3 }; ") + QString::fromLatin1(recovery_plan);
@@ -261,6 +314,7 @@ constexpr char recovery_plan[] = R"($h = { param($f) if (Test-Path -LiteralPath 
 // The environment recovery_command reads its inputs from, for `recovery` with the tool in place going to `aside`.
 [[maybe_unused]] QProcessEnvironment recovery_environment(const ToolRecovery& recovery, const QString& aside) {
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("EDI_RECORD_FILE"), recovery.record_file);
     environment.insert(QStringLiteral("EDI_RECORD"), QString::fromLatin1(recovery.record_digest));
     environment.insert(QStringLiteral("EDI_SOURCE"), QFileInfo(recovery.source).fileName());
     environment.insert(QStringLiteral("EDI_SOURCE_DIGEST"), QString::fromLatin1(recovery.source_digest));
@@ -294,7 +348,10 @@ bool run_recovery(const QString& executable, const ToolRecovery& recovery, const
 #else
     if (!qEnvironmentVariableIsEmpty("EDI_TEST_INSTALLATION_BUSY")) return false;
     const QString folder = QFileInfo(executable).absolutePath() + QLatin1Char('/');
-    if (file_sha256(folder + QStringLiteral("MaintenanceTool.expected")) != recovery.record_digest) return false;
+    if (file_sha256(folder + recovery.record_file) != recovery.record_digest) return false;
+    if (recovery.record_file != QLatin1String("MaintenanceTool.expected") &&
+        QFileInfo::exists(folder + QStringLiteral("MaintenanceTool.expected")))
+        return false;
     if (file_sha256(folder + source) != recovery.source_digest) return false;
     if (recovery.aside) {
         if (file_sha256(executable) != recovery.aside_digest || !move_whole(executable, folder + aside)) return false;
@@ -307,8 +364,9 @@ bool run_recovery(const QString& executable, const ToolRecovery& recovery, const
 #endif
 }
 // Windows: whether the app may open `executable`: only the signed tool or the one it replaced, as the record names
-// them. Every installation of this app writes a record, so a missing one means its verification failed; a tool that
-// is not a Windows `.exe` is not concerned (decision 9, opening the tool).
+// them (or a committed staged record, the signed tool alone). Every committed installation of this app has one or
+// the other, so none means its verification failed; a tool that is not a Windows `.exe` is not concerned (decision 9,
+// opening the tool).
 bool recorded_tool(const QString& executable) {
     if (!executable.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive)) return true;
     const auto record = tool_record(executable);

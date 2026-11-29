@@ -346,6 +346,62 @@ private slots:
         QVERIFY(!edi_app::windows_tool_recorded(executable));
         QVERIFY(edi_app::windows_tool_recorded(temp.filePath("MaintenanceTool")));
     }
+    void windowsStagedRecordRepairsTheCommittedRelease() {
+        // An update from an installation with no record stopped between its commit and its record. Where there is no
+        // record file, the record it staged counts once components.xml lists its release as the tool's component, and
+        // the app puts the checked copy in place, with no other release needed.
+        QTemporaryDir temp;
+        const QString executable = temp.filePath("MaintenanceTool.exe");
+        const auto write = [](const QString& path, const QByteArray& bytes) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+        };
+        const auto read = [](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const auto digest = [](const QByteArray& bytes) {
+            return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
+        };
+        const auto committed = [&](const QByteArray& release) {
+            return write(temp.filePath("components.xml"),
+                         "<?xml version=\"1.0\"?>\n<Packages><ApplicationName>EasyDiffraction</ApplicationName>"
+                         "<Package><Name>org.easydiffraction.app</Name><Version>" + release + "</Version></Package>"
+                         "<Package><Name>org.easydiffraction.app.maintenancetool</Name><Version>" + release +
+                         "</Version></Package></Packages>\n");
+        };
+        const QString staged = temp.filePath("MaintenanceTool.expected.staged");
+        const QString record = temp.filePath("MaintenanceTool.expected");
+        QVERIFY(write(executable, "the tool before records"));
+        QVERIFY(write(temp.filePath("MaintenanceTool.recovery-" + digest("new tool") + ".exe"), "new tool"));
+        QVERIFY(write(staged, digest("new tool") + "\r\n26.20\r\n"));
+        // Before the commit components.xml lists the earlier release: nothing counts and nothing moves.
+        QVERIFY(committed("26.10"));
+        QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
+        QCOMPARE(read(executable), QByteArray("the tool before records"));
+        QVERIFY(committed("26.20"));
+        // A record file beside it, even one that breaks the record's rule, leaves the staged record out.
+        QVERIFY(write(record, "junk"));
+        QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
+        QVERIFY(QFile::remove(record));
+        // A staged record vouches only as a whole, as the record does.
+        for (const QByteArray& bad : {digest("new tool") + "\n26.20\nmore", "\xEF\xBB\xBF" + digest("new tool") + "\n26.20",
+                                      digest("new tool").toUpper() + "\n26.20", digest("new tool") + "\n26 20"}) {
+            QVERIFY(write(staged, bad));
+            QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
+        }
+        QVERIFY(write(staged, digest("new tool") + "\r\n26.20\r\n"));
+        QVERIFY(!edi_app::windows_tool_recorded(executable));
+        QVERIFY(edi_app::restore_kept_maintenance_tool(executable));
+        QCOMPARE(read(executable), QByteArray("new tool"));
+        QVERIFY(edi_app::windows_tool_recorded(executable));
+        const QStringList aside = QDir(temp.path()).entryList({"MaintenanceTool.exe.tmp.*"}, QDir::Files);
+        QCOMPARE(aside.size(), 1);
+        QCOMPARE(read(temp.filePath(aside.constFirst())), QByteArray("the tool before records"));
+        // The tool it named stays the only one that opens; the one it replaced is never named.
+        QVERIFY(write(executable, "the tool before records"));
+        QVERIFY(!edi_app::windows_tool_recorded(executable));
+    }
 #ifndef Q_OS_WIN
     void stagingFolderStaysWhileItsUpdateRuns() {
         // macOS and Linux: an update claims the staging folder before it unpacks into it (ADR-0109). The app starting
