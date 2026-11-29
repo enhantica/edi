@@ -29,6 +29,8 @@ Rectangle {
     readonly property int selectedModelRow: ApplicationInfo.assistantSelectedModelRow()
     readonly property string modelLabel: selectedModelRow >= 0 ? assistant.models.text(selectedModelRow, "displayName") : qsTr("Model")
     readonly property string selectedEffortLabel: ApplicationInfo.assistantSelectedEffortLabel()
+    // The effort shows only when the provider offers a choice and it says something the model does not ("Auto Auto").
+    readonly property bool showsEffort: effortChoices.length > 0 && selectedEffortLabel !== modelLabel
     function effortRank(value) {
         return ApplicationInfo.assistantEffortRank(value);
     }
@@ -677,10 +679,11 @@ Rectangle {
                         color: !modelEffortButton.enabled ? EaStyle.Colors.themeForegroundDisabled : modelEffortButton.hovered || modelEffortButton.down || modelEffortButton.visualFocus ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
                         textFormat: Text.PlainText
                         elide: Text.ElideMiddle
-                        width: Math.max(0, Math.min(implicitWidth, modelEffortButton.availableWidth - effortPillLabel.width - modelEffortText.spacing))
+                        width: Math.max(0, Math.min(implicitWidth, modelEffortButton.availableWidth - (effortPillLabel.visible ? effortPillLabel.width + modelEffortText.spacing : 0)))
                     }
                     EaElements.Label {
                         id: effortPillLabel
+                        visible: composer.showsEffort
                         height: parent.height
                         verticalAlignment: Text.AlignVCenter
                         text: composer.selectedEffortLabel
@@ -690,7 +693,7 @@ Rectangle {
                         width: Math.max(0, Math.min(implicitWidth, modelEffortButton.availableWidth))
                     }
                 }
-                ToolTip.text: qsTr("Model: %1 · Reasoning effort: %2").arg(composer.modelLabel).arg(composer.selectedEffortLabel)
+                ToolTip.text: composer.showsEffort ? qsTr("Model: %1 · Reasoning effort: %2").arg(composer.modelLabel).arg(composer.selectedEffortLabel) : qsTr("Model: %1").arg(composer.modelLabel)
                 Accessible.name: ToolTip.text
                 Accessible.description: qsTr("Choose model and reasoning effort")
                 KeyNavigation.priority: KeyNavigation.BeforeItem

@@ -337,7 +337,8 @@ Popup {
                     }
                     EaElements.Button {
                         id: usageButton
-                        visible: panel.assistant.connected
+                        // A connection that reports no usage at all (Copilot over ACP, an API key) shows no Usage pill.
+                        visible: panel.assistant.connected && (!!panel.usageWindow || panel.usageData.state !== "unsupported")
                         objectName: "assistant.usage"
                         fontIcon: "tachometer-alt"
                         text: panel.usageWindow ? qsTr("%1% used").arg(panel.usageWindow.usedPercent) : panel.usageData.caption || qsTr("Usage")
@@ -386,7 +387,10 @@ Popup {
                         rightPadding: leftPadding
                         // Signed in, it is a pill like Sessions and Usage that names the provider; otherwise the filled
                         // Connect button.
-                        readonly property color labelColor: accountView ? foregroundColor() : !enabled ? EaStyle.Colors.themeForegroundDisabled : EaStyle.Colors.isDarkPalette ? "black" : "white"
+                        readonly property color labelColor: accountView ? foregroundColor() : !enabled ? EaStyle.Colors.themeForegroundDisabled : "white"
+                        // The filled Connect button takes the theme's accent, as edi's primary actions do; the dark
+                        // theme's accent is too light under white text, so it keeps the light one there.
+                        readonly property color fillColor: EaStyle.Colors.isDarkPalette ? "#00a3e3" : EaStyle.Colors.themeAccent
                         contentItem: RowLayout {
                             id: connectionText
                             spacing: AppSizes.unit * 0.4
@@ -417,7 +421,7 @@ Popup {
                                 width: parent.width
                                 height: EaStyle.Sizes.toolButtonHeight * 0.75
                                 radius: height * 0.5
-                                color: connectionButton.accountView ? (connectionButton.visualFocus ? EaStyle.Colors.themeRowHovered : panel.actionBackground) : !connectionButton.enabled ? panel.actionBackground : connectionButton.hovered || connectionButton.down || connectionButton.visualFocus ? EaStyle.Colors.themeAccent : (EaStyle.Colors.isDarkPalette ? "white" : "black")
+                                color: connectionButton.accountView ? (connectionButton.visualFocus ? EaStyle.Colors.themeRowHovered : panel.actionBackground) : !connectionButton.enabled ? panel.actionBackground : connectionButton.hovered || connectionButton.down || connectionButton.visualFocus ? Qt.darker(connectionButton.fillColor, 1.15) : connectionButton.fillColor
                             }
                         }
                         ToolTip.text: connectionButton.accountView ? qsTr("Account") : text
