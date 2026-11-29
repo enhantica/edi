@@ -25,6 +25,7 @@ constexpr int login_answer_ms = 5 * 60'000;
 constexpr int auth_required = -32000;  // ACP: authentication required
 constexpr int method_not_found = -32601;
 constexpr int process_account_tries = 60;  // 15 s of 250 ms reads of the process's log
+constexpr qint64 log_clock_slack_ms = 2000;  // a log's start time may read a little before edi's launch time
 // Each prompt is one text block starting with this header, so a message starting with `/` never runs a CLI command.
 const QString prompt_header = QStringLiteral("Message from the edi user:");
 
@@ -246,7 +247,11 @@ bool CopilotSession::scanCliLog() {
     static const QRegularExpression token(QStringLiteral("\\b(gh[opsu]|github_pat)_[A-Za-z0-9_]+"));
     const QDir logs(QDir(launch_.workspace).absoluteFilePath(QStringLiteral(".edi/copilot-logs")));
     int copied = 0;
+    // The CLI names each log process-<start time in ms>-<pid>.log; only a log this launch's process started counts.
+    static const QRegularExpression logName(QStringLiteral("^process-(\\d+)-\\d+\\.log$"));
     for (const auto& name : logs.entryList({QStringLiteral("process-*.log")}, QDir::Files, QDir::Time | QDir::Reversed)) {
+        const auto named = logName.match(name);
+        if (!named.hasMatch() || named.captured(1).toLongLong() < launch_started_ms_ - log_clock_slack_ms) continue;
         QFile file(logs.filePath(name));
         if (!file.open(QIODevice::ReadOnly)) continue;
         auto& offset = cli_log_offsets_[name];
@@ -352,8 +357,12 @@ bool CopilotSession::start(const AssistantRuntimeLaunch& launch) {
                         launch.instructions.toUtf8()))
         return deny(QStringLiteral("The assistant instructions could not be written."));
 
-    // Each start reads only its own process's log.
-    QDir(QDir(ediDir).absoluteFilePath(QStringLiteral("copilot-logs"))).removeRecursively();
+    // Each start reads only its own process's log: an earlier process's log must be gone, or the start refuses, so an
+    // old line can never stand for this process (checkIdentity).
+    const auto logs = QDir(ediDir).absoluteFilePath(QStringLiteral("copilot-logs"));
+    if (QFileInfo::exists(logs) && (!QDir(logs).removeRecursively() || QFileInfo::exists(logs)))
+        return deny(QStringLiteral("GitHub Copilot's previous log could not be cleared."));
+    launch_started_ms_ = QDateTime::currentMSecsSinceEpoch();
     cli_log_offsets_.clear();
     cli_mcp_blocked_ = false;
     process_accounts_.clear();

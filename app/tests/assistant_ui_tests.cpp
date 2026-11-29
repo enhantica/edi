@@ -9,6 +9,8 @@
 #include <QStandardItemModel>
 #include <QStandardPaths>
 #include <QDesktopServices>
+#include <QMetaMethod>
+#include <QProcess>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -24,6 +26,7 @@
 #include <QTimer>
 #include <QUuid>
 #include <algorithm>
+#include <functional>
 #include <iostream>
 #include <memory>
 #ifndef __EMSCRIPTEN__
@@ -286,6 +289,17 @@ public:
     QList<QUrl> urls;
 public slots:
     void openUrl(const QUrl& url) { urls.append(url); }
+};
+
+// Calls onHit for every signal connected to hit().
+class SignalTap : public QObject {
+    Q_OBJECT
+public:
+    std::function<void()> onHit;
+public slots:
+    void hit() {
+        if (onHit) onHit();
+    }
 };
 
 class AssistantProviderProbe : public QObject {
@@ -560,12 +574,14 @@ private slots:
         // copilot-no-process-account: it names none.
         // copilot-settings-no-options: the CLI answers the conversation's model setting without its options, so the
         // conversation is refused as it opens.
+        // copilot-stale-log: an earlier process's log names the right account while this process names none.
         if (scenario == "wrong-login" || scenario == "wrong-host" || scenario == "copilot-other-process-account" ||
-            scenario == "copilot-no-process-account" || scenario == "copilot-settings-no-options") {
+            scenario == "copilot-no-process-account" || scenario == "copilot-stale-log" ||
+            scenario == "copilot-settings-no-options") {
             const QString differing = scenario == "wrong-login" ? "different-user"
                 : scenario == "wrong-host" ? "other.ghe.com"
                 : scenario == "copilot-other-process-account" ? "uses different-user"
-                : scenario == "copilot-no-process-account" ? "which account this conversation uses"
+                : scenario == "copilot-no-process-account" || scenario == "copilot-stale-log" ? "which account this conversation uses"
                 : "did not report the settings";
             // The process is given a few seconds to name its account before that refuses.
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().contains(differing),
@@ -841,6 +857,157 @@ private slots:
         QVERIFY(log.open(QIODevice::ReadOnly));
         QCOMPARE(log.readAll().count('\n'), 1);
         QVERIFY(!store.find(edi_app::AssistantProviderId::Claude, record.id));
+    }
+#endif
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+    // Signing out the active account reserves it before retiring its connection, which publishes changes at once: a
+    // Sign out started again from any of those changes is refused, and one logout runs.
+    void activeSignOutReservesBeforeRetiring() {
+        edi_app::use_fresh_settings();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto runs = scratch.filePath("runs.txt");
+        const auto program = scratch.filePath("claude");
+        QFile script(program);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write(QStringLiteral("#!/bin/sh\necho \"$*\" >> '%1'\nsleep 1\nexit 0\n").arg(runs).toUtf8());
+        script.close();
+        QVERIFY(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        const auto previous = qgetenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE");
+        qputenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE", QFile::encodeName(program));
+        const auto restore = qScopeGuard([&] {
+            if (previous.isEmpty()) qunsetenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE");
+            else qputenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE", previous);
+        });
+        edi_app::AssistantAccounts store(edi_app::settings_file_path(), edi_app::AssistantAccounts::defaultAccountsRoot());
+        auto record = store.create(edi_app::AssistantProviderId::Claude, {});
+        record.email = "active@example.invalid";
+        store.save(record);
+        store.setActive(edi_app::AssistantProviderId::Claude, record.id);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        auto* assistant = session->assistant();
+        // Every change the view model publishes while the first Sign out runs asks for another.
+        SignalTap tap;
+        QStringList refusals;
+        bool inside = false;
+        tap.onHit = [&] {
+            if (inside) return;
+            inside = true;
+            assistant->signOutAccount("claude", record.id);
+            if (assistant->lastError().contains("already signing out")) refusals.append(assistant->lastError());
+            inside = false;
+        };
+        const auto hit = tap.metaObject()->method(tap.metaObject()->indexOfSlot("hit()"));
+        for (int index = 0; index < assistant->metaObject()->methodCount(); ++index) {
+            const auto method = assistant->metaObject()->method(index);
+            if (method.methodType() == QMetaMethod::Signal) QObject::connect(assistant, method, &tap, hit);
+        }
+        assistant->signOutAccount("claude", record.id);
+        QVERIFY2(!refusals.isEmpty(), "A Sign out asked for while the first one publishes must be refused");
+        QTRY_VERIFY2_WITH_TIMEOUT(!QFileInfo::exists(record.home), "The one sign-out must finish and remove the home", 10000);
+        assistant->disconnect(&tap);
+        QFile log(runs);
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        QCOMPARE(log.readAll().count('\n'), 1);
+    }
+#endif
+    // The account store refuses to save the existing ChatGPT login without a named identity while a removal stands,
+    // so an unnamed readback of a re-add leaves the saved accounts and the removal as they were.
+    void unnamedReAddIsNotSaved() {
+        edi_app::use_fresh_settings();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);  // publishes the settings path the store writes to
+        edi_app::AssistantAccounts store(edi_app::settings_file_path(), edi_app::AssistantAccounts::defaultAccountsRoot());
+        auto kept = store.createDefaultChatGpt();
+        kept.email = "kept@example.invalid";
+        store.save(kept);
+        store.setDefaultRemoved(true);
+        store.setLoginRemoved("removed@example.invalid", true);
+        const auto before = store.accounts(edi_app::AssistantProviderId::ChatGpt);
+        const auto removedBefore = store.removedLogins();
+        auto unnamed = store.createDefaultChatGpt();
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, store.save(unnamed));
+        QCOMPARE(store.accounts(edi_app::AssistantProviderId::ChatGpt).size(), before.size());
+        QVERIFY(store.defaultRemoved());
+        QCOMPARE(store.removedLogins(), removedBefore);
+        QVERIFY(store.removedLogins().contains("removed@example.invalid"));
+        // A named identity comes back, and its own removal and the existing login's are lifted.
+        unnamed.email = "removed@example.invalid";
+        store.save(unnamed);
+        QCOMPARE(store.accounts(edi_app::AssistantProviderId::ChatGpt).size(), before.size() + 1);
+        QVERIFY(!store.defaultRemoved());
+        QVERIFY(!store.removedLogins().contains("removed@example.invalid"));
+    }
+#if defined(EDI_ASSISTANT_GUARD_PATH) && (defined(Q_OS_LINUX) || defined(Q_OS_MACOS))
+    // The adverse Copilot cases of the offline provider probe (accountTurn against the wire peer), run here so the
+    // committed suite covers them: the conversation process names another account, an earlier process's log names
+    // the right one while this process names none, the account is named late, a setting kept or Auto without a
+    // default, a lost bridge and a tool named late.
+    void copilotAdverseVariants() {
+        const auto python = QStandardPaths::findExecutable(QStringLiteral("python3"));
+        if (python.isEmpty()) QSKIP("The wire peer needs python3");
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        QFile sample(scratch.filePath("sample.txt"));
+        QVERIFY(sample.open(QIODevice::WriteOnly));
+        sample.write("xxvisible fixture text");
+        sample.close();
+        for (const auto* scenario : {"copilot-other-process-account", "copilot-stale-log", "copilot-delayed-process-account",
+                                     "copilot-settings-kept", "copilot-settings-no-default", "copilot-bridge-lost",
+                                     "copilot-late-name", "wrong-host"}) {
+            const auto folder = scratch.filePath(QString::fromLatin1(scenario));
+            QVERIFY(QDir().mkpath(folder + "/home"));
+            QFile fixture(folder + "/case.json");
+            QVERIFY(fixture.open(QIODevice::WriteOnly));
+            fixture.write(QJsonDocument(QJsonObject{
+                {"provider", "copilot"}, {"scenario", scenario},
+                {"account", QJsonObject{{"id", "acct-one"}, {"provider", "copilot"}, {"email", "octo-fixture"}, {"host", "github.com"}}},
+                {"runtimeEmail", "octo-fixture"}, {"otherId", "acct-two"}, {"otherLogin", "other-fixture"},
+                {"file", sample.fileName()}}).toJson(QJsonDocument::Compact));
+            fixture.close();
+            // Copilot's child environment is an allow-list, so the peer gets its receipt, guard and scenario from its
+            // own wrapper; its errors go beside the receipt, so a failing case shows them.
+            const auto peer = folder + "/copilot";
+            QFile wrapper(peer);
+            QVERIFY(wrapper.open(QIODevice::WriteOnly));
+            wrapper.write(QStringLiteral("#!/bin/sh\nexport EDI_PROVIDER_TEST_RECEIPT='%1' EDI_PROVIDER_TEST_GUARD='%2' "
+                                         "EDI_PROVIDER_TEST_SCENARIO='%3'\nexec '%4' -I '%5' copilot \"$@\" 2>>'%1.stderr'\n")
+                              .arg(folder + "/receipt.jsonl", QStringLiteral(EDI_ASSISTANT_GUARD_PATH), QString::fromLatin1(scenario), python,
+                                   QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/assistant_providers/wire_peer.py"))
+                              .toUtf8());
+            wrapper.close();
+            QVERIFY(wrapper.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+            auto env = QProcessEnvironment::systemEnvironment();
+            for (const auto& name : env.keys())
+                if (name.startsWith("CLAUDE") || name.startsWith("ANTHROPIC_") || name == "AI_AGENT") env.remove(name);
+            env.insert("QT_QPA_PLATFORM", "offscreen");
+            env.insert("HOME", folder + "/home");
+            env.insert("XDG_DATA_HOME", folder + "/data");
+            env.insert("XDG_CONFIG_HOME", folder + "/config");
+            env.insert("EDI_PROVIDER_TEST_CASE", fixture.fileName());
+            env.insert("EDI_PROVIDER_TEST_RECEIPT", folder + "/receipt.jsonl");
+            env.insert("EDI_PROVIDER_TEST_GUARD", QStringLiteral(EDI_ASSISTANT_GUARD_PATH));
+            env.insert("EDI_PROVIDER_TEST_SCENARIO", scenario);
+            env.insert("EDI_COPILOT_DEVELOPMENT_EXECUTABLE", peer);
+            env.insert("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE", "/nonexistent/claude");
+            env.insert("EDI_CODEX_DEVELOPMENT_EXECUTABLE", "/nonexistent/codex");
+            env.insert("ANTHROPIC_API_KEY", "fixture-api-key-never-displayed");
+            env.insert("QT_LOGGING_RULES", "edi.assistant.elapsed=false");
+            QProcess probe;
+            probe.setProcessEnvironment(env);
+            probe.setProcessChannelMode(QProcess::MergedChannels);
+            probe.start(QCoreApplication::applicationFilePath(), {"accountTurn", "-maxwarnings", "0"});
+            QVERIFY2(probe.waitForFinished(120000), scenario);
+            auto output = QString::fromUtf8(probe.readAll());
+            QFile peerErrors(folder + "/receipt.jsonl.stderr");
+            if (peerErrors.open(QIODevice::ReadOnly)) output += "\npeer: " + QString::fromUtf8(peerErrors.readAll()).right(1500);
+            QVERIFY2(probe.exitStatus() == QProcess::NormalExit && probe.exitCode() == 0,
+                     qPrintable(QStringLiteral("%1:\n%2").arg(QString::fromLatin1(scenario), output.right(3500))));
+        }
     }
 #endif
     // Re-adding the existing ChatGPT login after one of its identities was removed stays pending until its sign-in

@@ -167,6 +167,7 @@ private:
     // `copilot login`.
     QPointer<QProcess> login_;
     QPointer<QProcess> quota_;
+    qint64 launch_started_ms_ = 0;  // when this launch started its process, ms since the epoch (scanCliLog)
     QStringList process_accounts_;  // "host/login" as the conversation process's own log named its account
     QList<QPointer<QProcess>> auth_readers_;  // the auth status readers still running (readAuthStatus)
     QHash<QString, qint64> cli_log_offsets_;  // how far each CLI log file was read

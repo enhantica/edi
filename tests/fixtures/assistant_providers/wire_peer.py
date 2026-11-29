@@ -7,6 +7,8 @@ import re
 import select
 import subprocess
 import sys
+import threading
+import time
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
@@ -611,13 +613,17 @@ def copilot_check_skills(params, skills):
             raise ValueError(f'The skill {name} names a question tool Copilot does not have')
 
 
-def copilot_log(argv, line):
+# The CLI names its log after its own start time in milliseconds and its pid.
+LOG_NAME = f'process-{int(time.time() * 1000)}-{os.getpid()}.log'
+
+
+def copilot_log(argv, line, name=LOG_NAME):
     # A line of the CLI's own process log, in its shape, when edi asked for one.
     if '--log-dir' not in argv:
         return
     log_dir = Path(option(argv, '--log-dir'))
     log_dir.mkdir(parents=True, exist_ok=True)
-    with (log_dir / 'process-1-1.log').open('a', encoding='utf-8') as log:
+    with (log_dir / name).open('a', encoding='utf-8') as log:
         log.write(f'2026-11-29T08:00:00.000Z {line}\n')
 
 
@@ -625,14 +631,21 @@ def copilot_initialize(argv, identity, params, scenario):
     observe('acp-client', capabilities=params.get('clientCapabilities', {}))
     # The pinned CLI names the account it signed in with as it fetches that account's managed
     # settings. copilot-other-process-account: this process chose another login than the one the
-    # auth status reports; copilot-no-process-account: it names none.
-    if scenario != 'copilot-no-process-account':
-        login = 'different-user' if scenario == 'copilot-other-process-account' else identity
-        copilot_log(
-            argv,
-            '[INFO] [rust:native_managed_settings::implementation] [managedSettings] '
-            f'self-fetch starting for account https://github.com/{login}',
-        )
+    # auth status reports; copilot-no-process-account: it names none; copilot-stale-log: it names
+    # none, while an earlier process's log beside it names the right one;
+    # copilot-delayed-process-account: it names it 1.5 seconds later.
+    login = 'different-user' if scenario == 'copilot-other-process-account' else identity
+    line = (
+        '[INFO] [rust:native_managed_settings::implementation] [managedSettings] '
+        f'self-fetch starting for account https://github.com/{login}'
+    )
+    if scenario == 'copilot-stale-log':
+        earlier = int(time.time() * 1000) - 3_600_000
+        copilot_log(argv, line, name=f'process-{earlier}-1.log')
+    elif scenario == 'copilot-delayed-process-account':
+        threading.Timer(1.5, copilot_log, args=(argv, line)).start()
+    elif scenario != 'copilot-no-process-account':
+        copilot_log(argv, line)
     return {
         'protocolVersion': 1,
         'agentCapabilities': {'loadSession': True},
