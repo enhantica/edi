@@ -739,12 +739,12 @@ void LinkedStructureListModel::sync() {
     }
     // A single enabled structure's fraction is exactly 1, as the saved file writes it; it is shown without asking the
     // engine, which would convert the whole project for a known answer. With a Le Bail or Pawley structure enabled,
-    // crysta gives none (edi ADR-0109).
+    // crysta gives none (edi ADR-0109), and the cell marks it so (`extracted`).
     const auto enabled_links = std::count_if(experiment_.linked_structures.begin(), experiment_.linked_structures.end(),
                                              [](const auto& link) { return link->enabled.get(); });
     const auto fraction = [enabled_links, extracting](const edi::LinkedStructure& link) {
         if (extracting) {
-            return QVariantMap();
+            return QVariantMap{{QStringLiteral("extracted"), true}};
         }
         if (enabled_links > 1) {
             return weight_fraction_cell(link);

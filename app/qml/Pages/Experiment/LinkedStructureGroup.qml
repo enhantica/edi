@@ -181,26 +181,19 @@ Column {
             // by its display format; never edited or fitted. "—" for every link while a Le Bail or Pawley structure is
             // linked: its amount is unknown, so crysta gives no fraction.
             DerivedCell {
-                id: fractionCell
-
                 readonly property bool known: row.weightFraction !== undefined && row.weightFraction.value !== undefined
                 readonly property real fractionValue: known ? row.weightFraction.value : 0
                 readonly property real fractionError: known ? row.weightFraction.uncertainty : 0
-                readonly property bool extracting: !known && group.rows !== null && group.rows.extracting
 
                 objectName: `linkedStructure.weightFraction.${row.index}`
                 enabled: row.model.enabled
-                shownValue: known ? Session.valueText("linked_structure.weight_fraction", fractionValue, fractionError) : ""
-                Binding on shownValue {
-                    when: fractionCell.extracting
-                    value: "—"
-                }
+                shownValue: known ? Session.valueText("linked_structure.weight_fraction", fractionValue, fractionError) : row.weightFraction?.extracted ? "—" : ""
                 fullValue: known ? NumberText.plainFull(fractionValue) : ""
                 uncertainty: known ? Session.suText("linked_structure.weight_fraction", fractionValue, fractionError) : ""
                 uid: "linked_structure.weight_fraction"
                 derivedName: row.model.scale ? row.model.scale.fullName.slice(0, row.model.scale.fullName.lastIndexOf(".") + 1) + "weight_fraction" : ""
                 color: EaStyle.Colors.themeForegroundMinor
-                ToolTip.text: extracting ? qsTr("No weight fraction: a linked structure's intensities are extracted (Le Bail or Pawley), so its amount is unknown") : Session.tooltip("linked_structure.weight_fraction")
+                ToolTip.text: row.weightFraction?.extracted ? qsTr("No weight fraction: a linked structure's intensities are extracted (Le Bail or Pawley), so its amount is unknown") : Session.tooltip("linked_structure.weight_fraction")
             }
             // Disabled as a constraint is: kept and saved, but neither calculated nor fitted.
             EaComponents.ListViewButton {
