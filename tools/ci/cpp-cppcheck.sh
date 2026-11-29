@@ -76,11 +76,16 @@ check qt build/app --library=qt --suppress=CastIntegerToAddressAtReturn --suppre
 # The bindings include nanobind's and Python's headers as system headers, which cppcheck's project import does not
 # read; without them it misreads nanobind's types. It checks them against a copy of the compile commands where those
 # two are ordinary include paths. cppcheck defines no compiler macros, so Python's atomics header would stop at its
-# #error and leave the file unchecked; the define picks the GCC builtins the compilers use.
+# #error and leave the file unchecked; the define picks the GCC builtins the compilers use. Findings in those two
+# libraries' headers are theirs. cppcheck takes nanobind's nb::cast<T&> for a temporary and its "name"_a = false for a
+# pointer, so those two checks are off in bindings.cpp.
 mkdir -p build/ci/cppcheck
 sed -E 's#-isystem ([^ "]*(nanobind/include|include/python3[^ "/]*))#-I\1#g' build/ci/compile_commands.json \
     > build/ci/cppcheck/compile_commands.json
-check bindings build/ci/cppcheck --file-filter="$root/lib/src/*" -D_Py_USE_GCC_BUILTIN_ATOMICS=1 || status=$?
+check bindings build/ci/cppcheck --file-filter="$root/lib/src/*" -D_Py_USE_GCC_BUILTIN_ATOMICS=1 \
+    --suppress="*:*/include/python3*" --suppress="*:*/nanobind/*" \
+    --suppress=danglingTempReference:lib/src/bindings.cpp --suppress=danglingTemporaryLifetime:lib/src/bindings.cpp \
+    --suppress=assignBoolToPointer:lib/src/bindings.cpp || status=$?
 if [ "$mode" = list ]; then
     cat "$report"
 else
