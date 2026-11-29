@@ -1284,7 +1284,16 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
          message: 'over-limit.xye in the chosen folder is'},
       ]) {
         const picker = await beginExperimentDataPicker(label, action);
+        await send('Runtime.callFunctionOn', {...picker, functionDeclaration: `function() {
+          this.addEventListener('change', () => {
+            this.__ediBoundSelection = Array.from(this.files, ({name, size}) => ({name, size}));
+          }, {capture: true, once: true});
+        }`});
         await send('DOM.setFileInputFiles', {...picker, files: [path]});
+        const selection = await send('Runtime.callFunctionOn', {...picker, returnByValue: true,
+          functionDeclaration: 'function() { return this.__ediBoundSelection; }'});
+        assert.deepEqual(selection.result.value, [{name: 'over-limit.xye', size: bytes}],
+          `${action} must deliver the oversized file to the app's browser input`);
         const explain = `${message} 50 MB. The web app opens data files up to 50 MB; open it in the desktop app.`;
         const deadline = Date.now() + 10000;
         let shown = false;
