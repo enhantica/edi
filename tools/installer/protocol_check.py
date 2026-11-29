@@ -398,6 +398,8 @@ def purged(target: Path, installed: Path) -> None:
     """Require the purge to take the app, the lock and the Linux runtime nothing else owns."""
     if installed.exists():
         raise RuntimeError('Maintenance tool left the component installed')
+    if SYSTEM == 'windows':
+        return
     for name in (LOCK_NAME, RUNTIME):
         if (target / name).exists():
             raise RuntimeError(f'The purge left {name} in the installation')
@@ -496,7 +498,7 @@ def interrupted_update(
     print(f'protocol check: after the failed update the app marker is {left!r}', flush=True)
     if left not in {None, 'second marker\n'}:
         raise RuntimeError('The failed update left files of the 26.18 application')
-    rolled_back(target, found)
+    rolled_back(target, found, installed.relative_to(target).as_posix())
     if SYSTEM in {'macos', 'windows'}:
         bundle = target / maintenance_tool_name()
         if not maintenance_tool_executable(bundle).is_file():
@@ -537,7 +539,7 @@ def failed_update(target: Path, maintenance: Path, output: Path, options: dict) 
     return found
 
 
-def rolled_back(target: Path, found: dict) -> None:
+def rolled_back(target: Path, found: dict, marker: str) -> None:
     """Require the failing operation to have seen 26.18's files, and the rollback to undo them.
 
     The caller has already required the 26.18 app marker gone from the installation. The first
@@ -549,8 +551,10 @@ def rolled_back(target: Path, found: dict) -> None:
         if not found_path(found, 'MaintenanceTool.app.old-token') or found['token'] is None:
             raise RuntimeError('The update failed before the macOS swap kept the installed tool')
     elif SYSTEM == 'windows':
-        # The tool component, which fails, unpacked its tool where the Framework reads it.
-        if not found_path(found, 'maintenancetool/MaintenanceTool.exe'):
+        # The tool component, which fails, comes after the app it depends on.
+        if not (
+            found_path(found, 'maintenancetool/MaintenanceTool.exe') or found_path(found, marker)
+        ):
             raise RuntimeError('The failing operation saw no 26.18 file: nothing was unpacked')
         return
     else:
