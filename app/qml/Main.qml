@@ -201,28 +201,14 @@ EaComponents.ApplicationWindow {
 
     function launchMaintenance(openMaintenanceTool: bool) {
         AppState.afterChanges(() => {
-            updateLaunchFailed.maintenance = openMaintenanceTool;
-            if (openMaintenanceTool ? DesktopUpdates.startMaintenance() : DesktopUpdates.startUpdate())
-                window.closeForMaintenance();
-            else if (!DesktopUpdates.launching)
+            if (openMaintenanceTool ? DesktopUpdates.startMaintenance() : DesktopUpdates.startUpdate()) {
+                window.quitting = true;
+                window.close();
+            } else {
+                updateLaunchFailed.maintenance = openMaintenanceTool;
                 updateLaunchFailed.open();
+            }
         });
-    }
-
-    function closeForMaintenance() {
-        window.quitting = true;
-        window.close();
-    }
-
-    // Windows: the tool opens once the rights to put it back in place were given (DesktopUpdates.launchTool).
-    Connections {
-        target: DesktopUpdates
-        function onLaunchFinished(launched: bool) {
-            if (launched)
-                window.closeForMaintenance();
-            else
-                updateLaunchFailed.open();
-        }
     }
     AppDialog {
         id: updateLaunchFailed

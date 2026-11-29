@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include <QtTest/QtTest>
-#include <QCryptographicHash>
-#include <QDateTime>
 #include <QFile>
 #include <QJsonArray>
 #include <QProcess>
@@ -188,219 +186,22 @@ private slots:
         QCOMPARE(updates.status(), "The Maintenance Tool could not be opened.");
     }
     void windowsStagingIsLeftToTheUpdate() {
-        // An update may need its staged tool from unpacking until the Framework writes the tool from it, whatever its
-        // bytes, possibly in another session, and the update removes the folder older releases staged into itself
-        // (ADR-0109): the app touches none.
+        // Windows keeps its staged tool in maintenancetool/, as on edi main (ADR-0109 decision 9), and an update may
+        // need it from unpacking until the Framework writes the tool from it, whatever its bytes: the app touches none.
         QTemporaryDir temp;
         const QString executable = temp.filePath("MaintenanceTool.exe");
-        const QString staged = temp.filePath("MaintenanceTool.update.exe");
-        const QString legacy = temp.filePath("maintenancetool");
+        const QString staged = temp.filePath("maintenancetool/MaintenanceTool.exe");
         const auto write = [](const QString& path, const QByteArray& bytes) {
             QFile file(path);
             return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
         };
         QVERIFY(write(executable, "new tool"));
+        QVERIFY(QDir().mkdir(temp.filePath("maintenancetool")));
         QVERIFY(write(staged, "new tool"));
-        QVERIFY(QDir().mkdir(legacy));
         QVERIFY(!edi_app::remove_maintenance_tool_leftovers(executable));
         QVERIFY(write(staged, "partly unpacked"));
         QVERIFY(!edi_app::remove_maintenance_tool_leftovers(executable));
         QVERIFY(QFileInfo::exists(staged));
-        QVERIFY(QFileInfo::exists(legacy));
-    }
-    void windowsToolGoesBackInPlaceAfterAStoppedRename() {
-        // The Framework renames the running tool aside, then MaintenanceTool.exe.new into place, and checks neither
-        // (ADR-0109 decision 9, step 5d). The app makes the rename left undone, only with files the update's record
-        // names by SHA-256.
-        QTemporaryDir temp;
-        const QString executable = temp.filePath("MaintenanceTool.exe");
-        const auto write = [](const QString& path, const QByteArray& bytes) {
-            QFile file(path);
-            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
-        };
-        const auto read = [](const QString& path) {
-            QFile file(path);
-            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
-        };
-        const auto digest = [](const QByteArray& bytes) {
-            return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
-        };
-        const QString record = temp.filePath("MaintenanceTool.expected");
-        QVERIFY(write(executable + ".tmp.abc.1", "previous tool"));
-        QVERIFY(write(executable + ".new", "new tool"));
-        // Without a record nothing is renamed.
-        QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
-        QVERIFY(!QFileInfo::exists(executable));
-        // A record naming other bytes does not let the files in either.
-        QVERIFY(write(record, digest("other") + "\r\n" + digest("another") + "\r\n"));
-        QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
-        QVERIFY(!QFileInfo::exists(executable));
-        QVERIFY(write(record, digest("new tool") + "\r\n" + digest("previous tool") + "\r\n"));
-        QVERIFY(edi_app::restore_kept_maintenance_tool(executable));
-        QCOMPARE(read(executable), QByteArray("new tool"));
-        QVERIFY(!QFileInfo::exists(executable + ".new"));
-        QVERIFY(!edi_app::windows_tool_not_updated(executable));
-        // The signed tool in place is left alone, whatever else is there.
-        QVERIFY(write(executable + ".new", "new tool"));
-        QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
-        QCOMPARE(read(executable), QByteArray("new tool"));
-        // Without the new tool, a tool moved aside that the record names goes back; an unknown one never does.
-        QVERIFY(QFile::remove(executable));
-        QVERIFY(QFile::remove(executable + ".new"));
-        QFile older(executable + ".tmp.abc.1");
-        QVERIFY(older.open(QIODevice::ReadWrite));
-        QVERIFY(older.setFileTime(QDateTime::currentDateTime().addSecs(-60), QFileDevice::FileModificationTime));
-        older.close();
-        QVERIFY(write(executable + ".tmp.def.1", "unknown tool"));
-        QVERIFY(edi_app::restore_kept_maintenance_tool(executable));
-        QCOMPARE(read(executable), QByteArray("previous tool"));
-        QVERIFY(QFileInfo::exists(executable + ".tmp.def.1"));
-        // The installed tool is the one the update replaced and nothing can replace it: the final write failed (5c).
-        QVERIFY(edi_app::windows_tool_not_updated(executable));
-        QVERIFY(edi_app::windows_tool_recorded(executable));
-        // The recovery copy the update kept puts the signed tool in place, the replaced one moving aside, but never
-        // while a run, a removal or another app holds the installation (on Windows the mutex; here its stand-in).
-        const QString kept = temp.filePath("MaintenanceTool.recovery-" + digest("new tool") + ".exe");
-        QVERIFY(write(kept, "new tool"));
-#ifndef Q_OS_WIN
-        qputenv("EDI_TEST_INSTALLATION_BUSY", "1");
-        QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
-        QCOMPARE(read(executable), QByteArray("previous tool"));
-        QVERIFY(QFileInfo::exists(kept));
-        qunsetenv("EDI_TEST_INSTALLATION_BUSY");
-#endif
-        QVERIFY(edi_app::restore_kept_maintenance_tool(executable));
-        QCOMPARE(read(executable), QByteArray("new tool"));
-        QVERIFY(!QFileInfo::exists(kept));
-        QVERIFY(!edi_app::windows_tool_not_updated(executable));
-        // An update's unpacked copy is no recovery copy: it is this run's, not a committed update's.
-        QVERIFY(QFile::remove(executable));
-        for (const QString& aside : QDir(temp.path()).entryList({"MaintenanceTool.exe.tmp.*"}, QDir::Files))
-            QVERIFY(QFile::remove(temp.filePath(aside)));
-        QVERIFY(write(temp.filePath("MaintenanceTool.update.exe"), "new tool"));
-        QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
-        QVERIFY(!QFileInfo::exists(executable));
-    }
-    void windowsToolIsReplacedWhenTheFirstRenameFailed() {
-        // Step 5d with the first rename failed: the previous tool is still in place beside the written new one. The
-        // app moves the previous tool aside, under a name the next update removes, and puts the new one in place.
-        QTemporaryDir temp;
-        const QString executable = temp.filePath("MaintenanceTool.exe");
-        const auto write = [](const QString& path, const QByteArray& bytes) {
-            QFile file(path);
-            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
-        };
-        const auto read = [](const QString& path) {
-            QFile file(path);
-            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
-        };
-        const auto digest = [](const QByteArray& bytes) {
-            return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
-        };
-        QVERIFY(write(executable, "previous tool"));
-        QVERIFY(write(executable + ".new", "half written"));
-        QVERIFY(write(temp.filePath("MaintenanceTool.expected"), digest("new tool") + "\n" + digest("previous tool")));
-        // A .new that is not the recorded tool, such as one written in part, stays out.
-        QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
-        QCOMPARE(read(executable), QByteArray("previous tool"));
-        QVERIFY(write(executable + ".new", "new tool"));
-        QVERIFY(edi_app::restore_kept_maintenance_tool(executable));
-        QCOMPARE(read(executable), QByteArray("new tool"));
-        const QStringList aside = QDir(temp.path()).entryList({"MaintenanceTool.exe.tmp.*"}, QDir::Files);
-        QCOMPARE(aside.size(), 1);
-        QCOMPARE(read(temp.filePath(aside.constFirst())), QByteArray("previous tool"));
-        QVERIFY(!edi_app::windows_tool_not_updated(executable));
-        // A tool in place that the record names as neither tool is never opened; with no checked copy of the signed
-        // tool it stays, and with one it moves aside for it and never back.
-        for (const QString& name : QDir(temp.path()).entryList({"MaintenanceTool.exe.tmp.*"}, QDir::Files))
-            QVERIFY(QFile::remove(temp.filePath(name)));
-        QVERIFY(write(executable, "the installer's own bytes"));
-        QVERIFY(QFile::remove(executable + ".new") || !QFileInfo::exists(executable + ".new"));
-        QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
-        QCOMPARE(read(executable), QByteArray("the installer's own bytes"));
-        QVERIFY(!edi_app::windows_tool_recorded(executable));
-        QVERIFY(!edi_app::windows_tool_not_updated(executable));
-        QVERIFY(write(executable + ".new", "new tool"));
-        QVERIFY(edi_app::restore_kept_maintenance_tool(executable));
-        QCOMPARE(read(executable), QByteArray("new tool"));
-        const QStringList unrecorded = QDir(temp.path()).entryList({"MaintenanceTool.exe.tmp.*"}, QDir::Files);
-        QCOMPARE(unrecorded.size(), 1);
-        QCOMPARE(read(temp.filePath(unrecorded.constFirst())), QByteArray("the installer's own bytes"));
-        // Every installation of this app writes a record, so without one no tool is opened, the signed one included;
-        // nor with one that breaks the record's rule anywhere, as a third line or an upper-case digest does.
-        QVERIFY(write(executable, "new tool"));
-        QVERIFY(edi_app::windows_tool_recorded(executable));
-        const QString record = temp.filePath("MaintenanceTool.expected");
-        // Two good lines with junk after blank space past any short read: the whole record is read, or none of it.
-        const QByteArray padded = digest("new tool") + "\nnone\n" + QByteArray(2000, '\n') + "junk";
-        for (const QByteArray& bad : {digest("new tool") + "\n" + digest("previous tool") + "\n" + digest("other"),
-                                      digest("new tool").toUpper() + "\nnone", "X\n" + digest("new tool"), padded,
-                                      "\xEF\xBB\xBF" + digest("new tool") + "\nnone",
-                                      digest("new tool") + "\n\nnone"}) {
-            QVERIFY(write(record, bad));
-            QVERIFY(!edi_app::windows_tool_recorded(executable));
-        }
-        QVERIFY(write(record, digest("new tool") + "\r\nnone\r\n"));
-        QVERIFY(edi_app::windows_tool_recorded(executable));
-        QVERIFY(QFile::remove(temp.filePath("MaintenanceTool.expected")));
-        QVERIFY(!edi_app::windows_tool_recorded(executable));
-        QVERIFY(edi_app::windows_tool_recorded(temp.filePath("MaintenanceTool")));
-    }
-    void windowsStagedRecordRepairsTheCommittedRelease() {
-        // An update from an installation with no record stopped between its commit and its record. Where there is no
-        // record file, the record it staged counts once components.xml lists its release as the tool's component, and
-        // the app puts the checked copy in place, with no other release needed.
-        QTemporaryDir temp;
-        const QString executable = temp.filePath("MaintenanceTool.exe");
-        const auto write = [](const QString& path, const QByteArray& bytes) {
-            QFile file(path);
-            return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
-        };
-        const auto read = [](const QString& path) {
-            QFile file(path);
-            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
-        };
-        const auto digest = [](const QByteArray& bytes) {
-            return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
-        };
-        const auto committed = [&](const QByteArray& release) {
-            return write(temp.filePath("components.xml"),
-                         "<?xml version=\"1.0\"?>\n<Packages><ApplicationName>EasyDiffraction</ApplicationName>"
-                         "<Package><Name>org.easydiffraction.app</Name><Version>" + release + "</Version></Package>"
-                         "<Package><Name>org.easydiffraction.app.maintenancetool</Name><Version>" + release +
-                         "</Version></Package></Packages>\n");
-        };
-        const QString staged = temp.filePath("MaintenanceTool.expected.staged");
-        const QString record = temp.filePath("MaintenanceTool.expected");
-        QVERIFY(write(executable, "the tool before records"));
-        QVERIFY(write(temp.filePath("MaintenanceTool.recovery-" + digest("new tool") + ".exe"), "new tool"));
-        QVERIFY(write(staged, digest("new tool") + "\r\n26.20\r\n"));
-        // Before the commit components.xml lists the earlier release: nothing counts and nothing moves.
-        QVERIFY(committed("26.10"));
-        QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
-        QCOMPARE(read(executable), QByteArray("the tool before records"));
-        QVERIFY(committed("26.20"));
-        // A record file beside it, even one that breaks the record's rule, leaves the staged record out.
-        QVERIFY(write(record, "junk"));
-        QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
-        QVERIFY(QFile::remove(record));
-        // A staged record vouches only as a whole, as the record does.
-        for (const QByteArray& bad : {digest("new tool") + "\n26.20\nmore", "\xEF\xBB\xBF" + digest("new tool") + "\n26.20",
-                                      digest("new tool").toUpper() + "\n26.20", digest("new tool") + "\n26 20"}) {
-            QVERIFY(write(staged, bad));
-            QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
-        }
-        QVERIFY(write(staged, digest("new tool") + "\r\n26.20\r\n"));
-        QVERIFY(!edi_app::windows_tool_recorded(executable));
-        QVERIFY(edi_app::restore_kept_maintenance_tool(executable));
-        QCOMPARE(read(executable), QByteArray("new tool"));
-        QVERIFY(edi_app::windows_tool_recorded(executable));
-        const QStringList aside = QDir(temp.path()).entryList({"MaintenanceTool.exe.tmp.*"}, QDir::Files);
-        QCOMPARE(aside.size(), 1);
-        QCOMPARE(read(temp.filePath(aside.constFirst())), QByteArray("the tool before records"));
-        // The tool it named stays the only one that opens; the one it replaced is never named.
-        QVERIFY(write(executable, "the tool before records"));
-        QVERIFY(!edi_app::windows_tool_recorded(executable));
     }
 #ifndef Q_OS_WIN
     void stagingFolderStaysWhileItsUpdateRuns() {

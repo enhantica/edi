@@ -23,7 +23,6 @@
 #include "app_info.hpp"
 #include "edi/symmetry.hpp"
 #include "demo_driver.hpp"
-#include "desktop_updates.hpp"
 #include "web_page_hooks.hpp"
 #include "engine_setup.hpp"
 #include "run_log.hpp"
@@ -91,10 +90,6 @@ int main(int argc, char* argv[]) {
     edi_app::use_design_font();
     edi_app::require_freetype_engine();
     const QStringList arguments = QGuiApplication::arguments();
-#if defined(Q_OS_WIN)
-    // Started elevated by the app itself to finish a Maintenance Tool rename in a protected folder (ADR-0109).
-    if (arguments.contains(QStringLiteral("--restore-maintenance-tool"))) return edi_app::restore_maintenance_tool_command();
-#endif
 #ifndef __EMSCRIPTEN__
     const auto smoke_flag = arguments.indexOf(QStringLiteral("--testmode"));
     if (smoke_flag >= 0) {

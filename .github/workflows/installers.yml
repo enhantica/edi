@@ -296,16 +296,6 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
           QT_QUICK_BACKEND: software
-      # The model check of the Windows Maintenance Tool handoff (edi ADR-0109 decision 9) runs on every system.
-      - name: Check the Maintenance Tool handoff model
-        run: |
-          pixi run --manifest-path tools/installer/pixi.toml cmake --build build/installer/app --target edi_handoff_model_tests --parallel 4
-          pixi run --manifest-path tools/installer/pixi.toml python - <<'PYTHON'
-          import subprocess
-          from pathlib import Path
-          binary = Path(Path('build/installer/app/edi-handoff-model-executable.txt').read_text().strip())
-          subprocess.run([str(binary.resolve()), '-o', 'build/installer/handoff-model.xml,junitxml', '-o', '-,txt'], check=True)
-          PYTHON
       - name: Check retired project ownership before packaging
         run: |
           pixi run --manifest-path tools/installer/pixi.toml cmake --build build/installer/app --target edi_trial_lock_tests --parallel 4

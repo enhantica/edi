@@ -9,7 +9,6 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <array>
-#include <functional>
 #include <optional>
 
 #include "app_info.hpp"
@@ -23,25 +22,13 @@ using ReleaseKey = std::array<quint64, 4>;
 std::optional<ReleaseKey> release_version_key(const QString& value);
 /// An update stopped between moving the installed Maintenance Tool's files aside and moving the new ones in leaves the
 /// only usable copy as `<item>.old` (ADR-0109): the bundle holding `executable` on macOS, `installer-runtime` beside
-/// it on Linux. When the item is not usable and the kept one is, put the kept one back and drop its mark. On Windows,
-/// put the signed tool in place when the Framework's final write or rename failed, only with files whose SHA-256 the
-/// update's record `MaintenanceTool.expected` names, through a helper that owns the installation while it renames
-/// (ADR-0109 decision 9, steps 5c and 5d). Returns whether it did; anything else, or a run holding the installation,
-/// changes nothing.
+/// it on Linux. When the item is not usable and the kept one is, put the kept one back and drop its mark. Returns
+/// whether it did; anything else, a Windows tool, or an update holding the tool lock, changes nothing.
 bool restore_kept_maintenance_tool(const QString& executable);
-/// The app run with --restore-maintenance-tool, elevated on Windows when the user opens Update or Maintenance in a
-/// protected folder: restore_kept_maintenance_tool for the installed tool and nothing else. 0 once the tool is there.
-int restore_maintenance_tool_command();
-/// Windows: the update recorded a new signed tool, but the tool in place is still the one it replaced and nothing can
-/// put the new one there: the final write failed and no checked copy is left (ADR-0109 decision 9, step 5c).
-bool windows_tool_not_updated(const QString& executable);
-/// Windows: whether the app may open `executable`: with the update's record, only the signed tool or the one it
-/// replaced; without one, any (ADR-0109 decision 9).
-bool windows_tool_recorded(const QString& executable);
 /// Remove what a finished update left behind (ADR-0109). macOS and Linux, only while the item is usable and the tool
 /// lock is free: `<item>.old` and its mark unless the tool named in the mark still runs, and the staging folder
-/// `maintenance-update` unless the tool named in its claim still runs. Nothing on Windows, where the update itself
-/// leaves no staging. Returns whether it removed anything.
+/// `maintenance-update` unless the tool named in its claim still runs. Nothing on Windows, which keeps its staged tool
+/// as on edi main (ADR-0109 decision 9). Returns whether it removed anything.
 bool remove_maintenance_tool_leftovers(const QString& executable);
 
 /// Managed desktop release availability and maintenance-tool launch (ADR-0072, versions ADR-0106).
@@ -55,7 +42,6 @@ class DesktopUpdates : public QObject {
     Q_PROPERTY(QString availableVersion READ availableVersion NOTIFY availableVersionChanged)
     Q_PROPERTY(QList<ChangeDay> availableChanges READ availableChanges NOTIFY availableChangesChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
-    Q_PROPERTY(bool launching READ launching NOTIFY launchingChanged)
 
 public:
     /// Use the installed maintenance tool and bundled distribution policy.
@@ -73,8 +59,7 @@ public:
     QString availableVersion() const { return available_version_; }
     /// The latest human-readable check or launch result.
     QList<ChangeDay> availableChanges() const { return available_changes_; }
-    QString status() const;
-    bool launching() const { return launching_; }
+    QString status() const { return status_; }
     /// Check metadata independently of optional notification preferences; ignore overlapping requests.
     Q_INVOKABLE void checkNow(bool manual = false);
     /// Launch the fixed installed updater; call only after the existing unsaved-work guard succeeds.
@@ -92,22 +77,10 @@ signals:
     void availableVersionChanged();
     void availableChangesChanged();
     void statusChanged();
-    void launchingChanged();
-    /// After a start that returned false with `launching` set: whether the tool opened.
-    void launchFinished(bool launched);
     void changed();
     void checkFinished(bool manual);
 
 private:
-    bool launchTool(const QStringList& arguments, bool allowed, const QString& failure);
-    void restoreInBackground(std::function<void()> then);
-    void refreshToolNote();
-    void continueLaunch(const QStringList& arguments, const QString& failure);
-    QString tool_not_updated_note() const;
-    QString tool_not_recorded_message() const;
-#if defined(Q_OS_WIN)
-    void restoreElevated(const QStringList& arguments, const QString& failure);
-#endif
     void fetchNext();
     QNetworkAccessManager network_;
     QString version_;
@@ -115,14 +88,11 @@ private:
     QList<QUrl> feeds_;
     qsizetype next_feed_ = 0;
     bool managed_ = false;
-    bool launching_ = false;
     bool checking_ = false;
     bool manual_ = false;
     QList<ChangeDay> available_changes_;
     QString available_version_;
     QString status_;
-    // Windows: a Maintenance Tool an update could not replace, said whatever later checks report.
-    QString tool_note_;
 };
 
 /// Read validated notes through current, or all releases when current is empty; invalid input sets validity false.
