@@ -155,7 +155,7 @@ clang-tidy app build/app core/src/worker.cpp 0d23788101793f0abdfc4a2bf6f10af86af
 clang-tidy app build/app core/src/worker.cpp f5417e385f8194abbef6c4e833024c33453fb8990b877e235fe911cc96aa5d21
 clang-tidy bindings build/ci lib/src/bindings.cpp 46b50e5a622db64d21deade109336f36b21982a6315c45865ee2b1bc38d4bce4
 # commit a69d1da3638af72f89795ba60f729cb07668a8d1 | cppcheck Cppcheck 2.21.0
-args cppcheck bindings build/ci/cppcheck --project=build/ci/cppcheck/compile_commands.json --file-filter=./lib/src/* --suppress=preprocessorErrorDirective:*/python3* --enable=warning,performance,portability --error-exitcode=1 --inline-suppr --suppress=missingIncludeSystem --suppress=returnByReference
+args cppcheck bindings build/ci/cppcheck --project=build/ci/cppcheck/compile_commands.json --file-filter=./lib/src/* -D_Py_USE_GCC_BUILTIN_ATOMICS=1 --enable=warning,performance,portability --error-exitcode=1 --inline-suppr --suppress=missingIncludeSystem --suppress=returnByReference
 args cppcheck core build/app --project=build/app/compile_commands.json --file-filter=./core/src/* --file-filter=./cli/* --enable=warning,performance,portability --error-exitcode=1 --inline-suppr --suppress=missingIncludeSystem --suppress=returnByReference
 args cppcheck qt build/app --project=build/app/compile_commands.json --library=qt --suppress=CastIntegerToAddressAtReturn --suppress=preprocessorErrorDirective:*_autogen* --file-filter=./app/* --file-filter=./assistant/native/* --enable=warning,performance,portability --error-exitcode=1 --inline-suppr --suppress=missingIncludeSystem --suppress=returnByReference
 cppcheck core build/app cli/downloads.cpp 017f76572371f889cf626b53c524235e043baa35c054b77b1b09f854bf475547
