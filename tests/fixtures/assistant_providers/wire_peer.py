@@ -223,6 +223,27 @@ def copilot_misnamed_calls(session):
     observe('copilot-misnamed-tool', session=session)
 
 
+def copilot_unnamed_call(session):
+    # The pinned CLI's turn start: its notice from the closed tool list as a message, then a
+    # running tool call that carries only its id (ACP's name is optional), completed later.
+    acp_update(
+        session,
+        sessionUpdate='agent_message_chunk',
+        messageId='fixture-notice',
+        content={'type': 'text', 'text': 'Info: Disabled tools: bash, glob, view'},
+    )
+    call = {'toolCallId': 'call_fixtureUnnamed01', 'title': '', 'kind': 'other'}
+    acp_update(session, sessionUpdate='tool_call', status='in_progress', **call)
+    acp_update(
+        session,
+        sessionUpdate='tool_call_update',
+        status='completed',
+        rawInput={'purpose': 'x'},
+        **call,
+    )
+    observe('copilot-unnamed-tool', session=session)
+
+
 def claude(argv, identity, skills, tools, request):
     # Offline readback from the pinned Claude CLI: both controls precede the first user message.
     session = option(argv, '--resume' if '--resume' in argv else '--session-id')
@@ -385,6 +406,8 @@ def copilot_prompt(session, identity, mcp_request, prompt, scenario):
         return
     if scenario == 'misnamed-tool':
         copilot_misnamed_calls(session)
+    if scenario == 'copilot-unnamed-tool':
+        copilot_unnamed_call(session)
     acp_update(
         session,
         sessionUpdate='agent_message_chunk',
@@ -501,10 +524,10 @@ def main():
         # GitHub's device sign-in as the CLI prints it: the page and one-time code, then the login.
         if os.environ.get('EDI_PROVIDER_TEST_SCENARIO', '').startswith('copilot-sign-in'):
             observe('copilot-login-opened', pid=os.getpid())
-            print(
-                'To authenticate, visit https://github.com/login/device and enter code FIXT-0001',
-                flush=True,
-            )
+            # copilot-sign-in-web: the CLI opens its browser sign-in itself and prints no page.
+            if os.environ.get('EDI_PROVIDER_TEST_SCENARIO') != 'copilot-sign-in-web':
+                page = 'https://github.com/login/device'
+                print(f'To authenticate, visit {page} and enter code FIXT-0001', flush=True)
             print(f'Signed in successfully as {identity}.', flush=True)
         return
     else:

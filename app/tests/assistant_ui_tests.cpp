@@ -596,9 +596,19 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 3000);
         QVERIFY2(!connectionDropped && assistant->connected(),
                  "The account must stay connected through the tool reply");
+        if (scenario == "copilot-unnamed-tool") {
+            // The CLI's own notice is logged, never shown as the assistant's reply.
+            auto* rows = assistant->messages();
+            for (int row = 0; row < rows->rowCount(); ++row)
+                QVERIFY2(!rows->text(row, "text").contains("Disabled tools"), "A runtime notice must not be shown as a reply");
+        }
         if (copilotSignIn) {
-            QVERIFY2(signInPages.urls.contains(QUrl("https://github.com/login/device")),
-                     "A Copilot account without a login must open GitHub's device sign-in page");
+            // copilot-sign-in-web: the CLI opened its own browser sign-in, so edi opens no second page.
+            if (scenario == "copilot-sign-in-web")
+                QVERIFY2(signInPages.urls.isEmpty(), "edi must not open a second sign-in page");
+            else
+                QVERIFY2(signInPages.urls.contains(QUrl("https://github.com/login/device")),
+                         "A Copilot account without a login must open GitHub's device sign-in page");
             const auto accounts = assistant->accounts();
             QVERIFY2(std::any_of(accounts.cbegin(), accounts.cend(), [&](const auto& entry) {
                          return entry.provider == "copilot" && entry.email == test.value("runtimeEmail").toString();
