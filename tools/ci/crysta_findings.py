@@ -169,6 +169,7 @@ def pytest(report: Path) -> tuple[list[str], Counter]:
             counts[f'error in {when}'] += 1
         if outcome == 'failed':
             error = f', {row["error"]}' if row.get('error') else ''
+            error += f', missing {row["missing"]}' if row.get('missing') else ''
             found.append(
                 f'FAILED {row.get("nodeid")} ({row.get("file")}:{row.get("line")}, {when}{error})'
             )

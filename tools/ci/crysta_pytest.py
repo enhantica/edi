@@ -97,9 +97,15 @@ def pytest_collection_modifyitems(config, items) -> None:
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(call) -> Generator[None, Any, None]:
-    """Keep the class of a failure's exception; its message can quote crysta's source."""
+    """Keep the class of a failure's exception; its message can quote crysta's source.
+
+    A missing file also keeps its path, which names the file and quotes nothing.
+    """
     outcome = yield
-    outcome.get_result().crysta_error = call.excinfo.typename if call.excinfo else None
+    report = outcome.get_result()
+    report.crysta_error = call.excinfo.typename if call.excinfo else None
+    error = call.excinfo.value if call.excinfo else None
+    report.crysta_missing = str(error.filename) if isinstance(error, FileNotFoundError) else None
 
 
 def pytest_runtest_logreport(report) -> None:
@@ -116,6 +122,7 @@ def pytest_runtest_logreport(report) -> None:
         'outcome': report.outcome,
         'seconds': round(report.duration, 3),
         'error': getattr(report, 'crysta_error', None) if report.failed else None,
+        'missing': getattr(report, 'crysta_missing', None) if report.failed else None,
     }
     with pathlib.Path(path).open('a', encoding='utf-8') as sink:
         sink.write(json.dumps(row) + '\n')
