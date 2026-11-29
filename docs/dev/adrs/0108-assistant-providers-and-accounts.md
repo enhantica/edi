@@ -370,6 +370,14 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
   optional and the pinned CLI sends a running call with only its id, so a call is judged by the tool an update
   names; one that names none is logged and runs, as the closed list admits no other tool. The CLI's own notices
   ("Info: Disabled tools: ...") arrive as agent messages and go to the log, not the conversation.
+- **Usage.** ACP carries no quota, but the same CLI's server mode answers `account.getQuota`: after the start and
+  after each turn (at most once a minute) edi runs `copilot --headless --stdio` once in the account's home and
+  environment and reads `quotaSnapshots.premium_interactions` (`remainingPercentage`, `resetDate`); the reply holds
+  quota figures only, never a token. The plan shows as "<N>% used", a 30-day window named Plan; an unlimited plan, or
+  a quota that cannot be read, shows no Usage pill.
+- **Models.** ACP reports the effort choices of the current model only, so each model keeps the ones last reported
+  for it and offers none until it has been current; the effort part shows only when the selected model has a choice.
+  A model listed in more than one group is shown once.
 - **Instructions.** edi writes its instructions to `AGENTS.md` in the workspace, the CLI's custom instructions file.
   Each prompt starts with the same one-line edi header as Claude's, so a message starting with `/` is never run as one
   of the CLI's commands.
