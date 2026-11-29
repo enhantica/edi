@@ -596,6 +596,18 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 3000);
         QVERIFY2(!connectionDropped && assistant->connected(),
                  "The account must stay connected through the tool reply");
+        if (provider == "copilot") {
+            // The plan's premium-request quota, read through the CLI's server mode: 52 % remaining is 48 % used.
+            const auto planUsed = [&] {
+                for (const auto& bucket : assistant->usage().value("buckets").toList())
+                    for (const auto& window : bucket.toMap().value("windows").toList())
+                        if (window.toMap().value("windowDurationMins").toInt() == 43200) return window.toMap().value("usedPercent").toInt();
+                return -1;
+            };
+            assistant->refreshUsage();  // as the Usage dialog asks
+            QTRY_VERIFY2_WITH_TIMEOUT(planUsed() == 48,
+                                      qPrintable(QJsonDocument::fromVariant(assistant->usage()).toJson(QJsonDocument::Compact)), 3000);
+        }
         if (scenario == "copilot-unnamed-tool") {
             // The CLI's own notice is logged, never shown as the assistant's reply.
             auto* rows = assistant->messages();

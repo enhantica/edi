@@ -244,6 +244,37 @@ def copilot_unnamed_call(session):
     observe('copilot-unnamed-tool', session=session)
 
 
+def copilot_headless():
+    # The CLI's server mode as edi uses it: one framed account.getQuota request and its answer.
+    header = b''
+    while not header.endswith(b'\r\n\r\n'):
+        byte = sys.stdin.buffer.read(1)
+        if not byte:
+            return
+        header += byte
+    length = int(header.split(b':', 1)[1].strip())
+    request = json.loads(sys.stdin.buffer.read(length))
+    if request.get('method') != 'account.getQuota':
+        raise ValueError('edi asks the server mode for the quota only')
+    observe('copilot-quota-read')
+    snapshot = {
+        'isUnlimitedEntitlement': False,
+        'entitlementRequests': 300,
+        'usedRequests': 144,
+        'usageAllowedWithExhaustedQuota': True,
+        'remainingPercentage': 52.0,
+        'overage': 0,
+        'overageAllowedWithExhaustedQuota': True,
+        'resetDate': '2026-12-01T00:00:00.000Z',
+    }
+    body = json.dumps(
+        response(request, {'quotaSnapshots': {'premium_interactions': snapshot}})
+    ).encode()
+    sys.stdout.buffer.write(b'Content-Length: %d\r\n\r\n' % len(body) + body)
+    sys.stdout.buffer.flush()
+    sys.stdin.buffer.read()
+
+
 def claude(argv, identity, skills, tools, request):
     # Offline readback from the pinned Claude CLI: both controls precede the first user message.
     session = option(argv, '--resume' if '--resume' in argv else '--session-id')
@@ -520,6 +551,8 @@ def main():
         if sys.stdin.readline().strip() != 'offline-fixture-code':
             raise ValueError('The original Claude login must receive the fixture callback')
         observe('claude-login-completed', pid=os.getpid())
+    elif provider == 'copilot' and '--headless' in argv:
+        copilot_headless()
     elif argv[:1] == ['login']:
         # GitHub's device sign-in as the CLI prints it: the page and one-time code, then the login.
         if os.environ.get('EDI_PROVIDER_TEST_SCENARIO', '').startswith('copilot-sign-in'):
