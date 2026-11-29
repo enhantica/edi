@@ -437,11 +437,13 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
   `/user show` when a CLI offers them, and requires it signed in, with the record's login (or for a first sign-in the
   one its sign-in named, never whichever login it reports) and the account's host; no answer, a missing login or host
   (`https://` alone is none), or another one refuses. A `/user show` reply naming another host or several is refused
-  too; the host itself comes from the auth status. The auth status is another process, so it speaks for the
-  conversation's process only through what both choose their login from: the users and logins the home's
-  `config.json` records, read as the conversation's process starts and required unchanged at every check (the helper
-  runs in the same home, environment and working folder; the environment carries no token and the GitHub CLI's
-  configuration is hidden, so the home is the only other source). A change refuses until edi connects again.
+  too; the host itself comes from the auth status. The auth status is another process, so it never speaks for the
+  conversation alone: the conversation's own process must name the same account. It does so in its own log (the one
+  edi gives it with `--log-dir` and already reads for its tool and policy lines), as it fetches that account's managed
+  settings: `[managedSettings] self-fetch starting for account https://<host>/<login>`. edi reads that line (for up to
+  15 seconds after the process starts) and requires exactly one account there, with the same login and host; none,
+  several or another refuses. edi never opens the provider's own files: not Copilot's `config.json` (where the CLI
+  keeps a plain-text token when no keychain exists), nor Claude's or ChatGPT's credentials.
 - **The conversation's bridge.** The CLI starts one bridge to edi's tools per session and does not start another when
   it exits, so a conversation (or one being opened) whose bridge closes ends with the reason shown; Try again opens it
   with a new bridge, never a message to a session without edi's tools.
@@ -449,8 +451,8 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
   has answered `session/set_config_option` with configuration options that show exactly the chosen model and effort;
   an answer without them, an empty value, or another value refuses, as does an effort for a model without one. Auto
   (no effort) writes the model's default effort when the CLI lists one (`models.list`), and that default is then what
-  the answer must show; when none is listed while an effort edi chose is still set, Auto is refused rather than
-  leaving it. New and reloaded conversations take the same checks.
+  the answer must show; on a model with an effort choice but no listed default, Auto is refused, since the effort it
+  would leave (this process's or a reopened conversation's) is unproved. New and reloaded conversations take the same checks.
 - **Tool calls.** ACP's optional `name` is the exact name at whatever update it arrives and replaces a guess from the
   title or input; only a tool it names stops the turn as not edi's.
 - **No seat, organisation policy, signed out.** `-32000` on `session/new` means signed out. Any other refusal shows
@@ -570,11 +572,12 @@ Copilot's sign-in, which lives in the system keychain; edi forgets the account a
 Removing the existing ChatGPT login deletes that row's record and its remembered approval and records that identity's
 e-mail as removed, so nothing reconnects or reopens it (at start, from saved history or as the next active account)
 until the user adds it again; other identities of the same login keep their rows, history and turn as the next active
-account. The existing login stays offered in the connect dialog, so the login signed in now can be added back into a
-record of its own even while an older identity's row remains. An active account's runtime is stopped first and another account becomes active. A
+account. The existing login stays offered in the connect dialog, so the login signed in now can be added back even
+while an older identity's row remains; like Add account, that re-add stays pending until its sign-in reads a login, so
+cancelling or a refusal leaves the saved accounts and the removal as they were. An active account's runtime is stopped first and another account becomes active. A
 sign-out finishes later, so it settles only the account that started it: if the user picked another meanwhile, that
-choice stays. Until it finishes, the account cannot be chosen or connected again, and a runtime of that account still
-running is stopped before its folder goes. Sign out runs only in the folder edi made for exactly that account (`<accounts>/<provider>/<id>`),
+choice stays. Until it finishes, the account cannot be chosen, connected or signed out again, and a runtime of that
+account still running is stopped before its folder goes. Sign out runs only in the folder edi made for exactly that account (`<accounts>/<provider>/<id>`),
 checked before the logout starts and again before the folder is deleted. No row is highlighted. The footer has
 Add account on the left, which adds an account of the active provider and opens the connect dialog with "New
 <provider> account…" chosen, where a provider chosen gets a new account too, and Close on the right.
