@@ -883,6 +883,7 @@ void CopilotSession::sessionUpdate(const QJsonObject& params) {
 
     if (kind == QStringLiteral("agent_message_chunk")) {
         if (content.value(QStringLiteral("type")).toString() != QStringLiteral("text")) return;
+        if (!messageId.isEmpty() && notice_messages_.contains(messageId)) return;
         flushThought(thread);
         if (process_.generation() != generation) return;
         auto& current = threads_[session];
@@ -895,6 +896,14 @@ void CopilotSession::sessionUpdate(const QJsonObject& params) {
             open.messageId =
                 messageId.isEmpty() ? QStringLiteral("%1-m%2").arg(open.turn).arg(++open.items) : messageId;
         const auto delta = content.value(QStringLiteral("text")).toString();
+        // The CLI's own notices ("Info: Disabled tools: ..." from the closed tool list) open a message of their own;
+        // they are the runtime's, not the model's, so they go to the log.
+        if (open.messageText.isEmpty() && delta.startsWith(QStringLiteral("Info: "))) {
+            qInfo().noquote() << "copilot:" << delta.left(300);
+            if (!messageId.isEmpty()) notice_messages_.insert(messageId);
+            open.messageId.clear();
+            return;
+        }
         open.messageText += delta;
         emit textDelta(session, open.turn, open.messageId, delta);
         return;
@@ -960,11 +969,19 @@ void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
         qWarning().noquote() << "copilot: the model called" << call.name << "without edi's prefix; Copilot refused it";
         return;
     }
-    if (!call.name.isEmpty() || running) {
-        // A tool that is not edi's, or one that runs without a name to show it is edi's.
+    if (!call.name.isEmpty()) {
+        // A tool the update names that is not edi's.
         call.reported = true;
-        const auto label = call.name.isEmpty() ? update.value(QStringLiteral("title")).toString() : call.name;
-        emit foreignTool(session, turn, label.isEmpty() ? id : label);
+        emit foreignTool(session, turn, call.name);
+        return;
+    }
+    if (running && !call.unnamedLogged) {
+        // ACP's `name` is optional and the pinned CLI may send a running call with neither it nor a title; the closed
+        // tool list keeps every other tool out, so such a call is logged, not stopped, and a later update that names
+        // a foreign tool still stops the turn.
+        call.unnamedLogged = true;
+        qInfo().noquote() << "copilot: a tool call names no tool; kind" << update.value(QStringLiteral("kind")).toString()
+                          << "title" << update.value(QStringLiteral("title")).toString().left(80);
     }
 }
 
@@ -987,6 +1004,7 @@ void CopilotSession::signIn(const AssistantRuntimeLaunch& launch) {
     login_code_.clear();
     login_last_line_.clear();
     signed_in_login_.clear();
+    login_browser_opened_ = false;
     login_asked_ = false;
     login_host_ = normalizedHost(launch.account.host);
     auto* process = new QProcess(this);
@@ -1028,9 +1046,12 @@ void CopilotSession::loginOutput() {
             const bool device = host == QStringLiteral("github.com") &&
                                 parsed.path() == QStringLiteral("/login/device") && login_host_ == host;
             const bool ghe = host.endsWith(QStringLiteral(".ghe.com")) && host == login_host_;
-            if (parsed.scheme() != QStringLiteral("https") || !(device || ghe)) continue;
+            // The CLI's browser sign-in (GitHub's authorize page), which the CLI opens itself.
+            const bool web = host == login_host_ && parsed.path().startsWith(QStringLiteral("/login/oauth"));
+            if (parsed.scheme() != QStringLiteral("https") || !(device || ghe || web)) continue;
             if (login_url_.isEmpty()) {
                 login_url_ = url;
+                login_browser_opened_ = web;
                 changed = true;
             }
         }
@@ -1038,7 +1059,7 @@ void CopilotSession::loginOutput() {
             login_code_ = match.captured();
             changed = true;
         }
-        if (changed) emit signInOpened(login_url_, login_code_, {});
+        if (changed) emit signInOpened(login_url_, login_code_, {}, login_browser_opened_);
     };
     qsizetype newline;
     while ((newline = login_buffer_.indexOf(QLatin1Char('\n'))) >= 0) {

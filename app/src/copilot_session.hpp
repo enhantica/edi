@@ -9,6 +9,7 @@
 #include <QPointer>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QTimer>
@@ -65,6 +66,7 @@ private:
         QString name;
         QJsonObject arguments;
         bool reported = false;
+        bool unnamedLogged = false;  // a running call whose update names no tool, logged once
     };
     struct Thread {
         QString id;
@@ -149,7 +151,9 @@ private:
     QString login_buffer_, login_url_, login_code_, login_last_line_, login_host_;
     // The login the last sign-in in this home named on success.
     QString signed_in_login_;
+    QSet<QString> notice_messages_;  // the CLI's own notice messages, logged rather than shown
     bool signed_in_ = false;  // a sign-in in this home finished in this session
+    bool login_browser_opened_ = false;  // the CLI opened the sign-in page itself
     bool login_asked_ = false;
 };
 

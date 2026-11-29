@@ -729,6 +729,16 @@ void AssistantRuntimeTranslator::onSignInOpened(const QString& url, const QStrin
 
 void AssistantRuntimeTranslator::onSignInFinished(bool success, const QString& message) {
     if (!live_ || failed_) return;
+    if (success && !login_rpc_.isEmpty()) {
+        // The runtime signed in without printing a page edi recognised (Copilot's CLI opens its browser sign-in
+        // itself): the sign-in started and finished in that browser, so the start is answered as opened by the
+        // runtime and the completion below follows as for any sign-in.
+        const auto host = launch_.account.host.trimmed().isEmpty() ? QStringLiteral("github.com") : launch_.account.host.trimmed();
+        respond(std::exchange(login_rpc_, {}), QStringLiteral("account/login/start"),
+                {{"type", accountKind()}, {"loginId", login_id_},
+                 {"authUrl", QStringLiteral("https://%1/login").arg(host.startsWith(QStringLiteral("https://")) ? host.mid(8) : host)},
+                 {"browserOpened", true}});
+    }
     if (!login_rpc_.isEmpty()) {
         const auto rpc = std::exchange(login_rpc_, {});
         login_id_.clear();
