@@ -42,7 +42,13 @@ def installer_name(version: str, platform: str, kind: str) -> str:
 
 def api(repo: str, suffix: str) -> dict:
     """Read GitHub's own workflow and artifact evidence."""
-    return json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/{suffix}']))
+    command = ['gh', 'api', f'repos/{repo}/{suffix}']
+    result = subprocess.run(command, capture_output=True, check=False)
+    if result.returncode:
+        raise subprocess.CalledProcessError(
+            result.returncode, command, result.stdout, result.stderr
+        )
+    return json.loads(result.stdout)
 
 
 def qualified_artifacts(run: dict, artifacts: list[dict], jobs: list[dict]) -> dict[str, int]:
@@ -519,13 +525,68 @@ def release_asset(repo: str) -> Fetch:
     return fetch
 
 
+def listed_releases(repo: str) -> list[dict]:
+    """Every release of the repository the token can see, as GitHub lists them."""
+    pages = json.loads(
+        subprocess.check_output([
+            'gh',
+            'api',
+            '--paginate',
+            '--slurp',
+            f'repos/{repo}/releases?per_page=100',
+        ])
+    )
+    return [item for page in pages for item in page]
+
+
+def predecessor(releases: list[dict], version: str) -> dict | None:
+    """The latest published stable release before `version`; None when none is published.
+
+    This version's own release is left out: a publication that failed after making it the latest
+    release is retried against the same predecessor, and so stages the same record and assets.
+    """
+    published = [
+        item
+        for item in releases
+        if not item.get('draft')
+        and not item.get('prerelease')
+        and item.get('tag_name') != f'v{version}'
+    ]
+    for item in published:
+        earlier = item['tag_name'].removeprefix('v')
+        if not is_version(earlier) or version_key(earlier) >= version_key(version):
+            raise ValueError(f'The release {item["tag_name"]} is not older than {version}')
+    if not published:
+        return None
+    return max(published, key=lambda item: version_key(item['tag_name'].removeprefix('v')))
+
+
 def previous_record(repo: str, version: str, fetch: Fetch) -> dict | None:
     """The record of the latest published release; None if it was published without one."""
-    latest = api(repo, 'releases/latest')
+    try:
+        latest = api(repo, 'releases/latest')
+    except subprocess.CalledProcessError as error:
+        # GitHub answers 404 when no stable release is published; the list confirms it.
+        if b'HTTP 404' not in (error.stderr or b''):
+            raise
+        latest = None
+    if latest is None or latest.get('tag_name') == f'v{version}':
+        releases = listed_releases(repo)
+        # This version as the latest release is a retry only if the list shows it published too.
+        if latest is not None and not any(
+            item.get('tag_name') == latest['tag_name'] and not item.get('draft')
+            for item in releases
+        ):
+            tag = latest['tag_name']
+            raise ValueError(f'The latest release {tag} is not older than {version}')
+        latest = predecessor(releases, version)
+    if latest is None:
+        return None
     earlier = latest['tag_name'].removeprefix('v')
     if not is_version(earlier) or version_key(earlier) >= version_key(version):
         raise ValueError(f'The latest release {latest["tag_name"]} is not older than {version}')
-    if RECORD not in {asset['name'] for asset in latest['assets']}:
+    names = {asset['name'] for asset in latest['assets']}
+    if RECORD not in names:
         return None
     with tempfile.TemporaryDirectory() as scratch:
         fetch(latest['tag_name'], RECORD, Path(scratch))

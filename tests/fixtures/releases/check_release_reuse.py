@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""A release attaches only the component archives that changed."""
+"""A release attaches only what changed and resumes after publication."""
 
 import gzip
 import hashlib
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'tools/release'))
@@ -95,3 +98,77 @@ def test_a_complete_stable_repository_attached_again_is_refused(tmp_path):
     assert f'release: repository-stable-{LINUX}.tar.gz must not be attached' in DIST.check(
         output, '26.17', []
     )
+
+
+def release(version, *assets, draft=False, prerelease=False):
+    return {
+        'tag_name': f'v{version}',
+        'draft': draft,
+        'prerelease': prerelease,
+        'assets': [{'name': name} for name in assets],
+    }
+
+
+def record(version, platforms):
+    return {'schema': PROMOTE.RECORD_SCHEMA, 'version': version, 'platforms': platforms}
+
+
+def entry(version, name, archive='content.7z'):
+    return {
+        'version': version,
+        'identity': identity(name),
+        'archives': [PROMOTE.component_asset(LINUX, name, version, archive)],
+    }
+
+
+def github(monkeypatch, latest, releases, records):
+    """GitHub as promote.py reads it: the latest release (None for its 404), the list, assets."""
+
+    def api(_repo, suffix):
+        assert suffix == 'releases/latest'
+        if latest is None:
+            raise subprocess.CalledProcessError(1, ['gh'], b'', b'gh: Not Found (HTTP 404)')
+        return latest
+
+    monkeypatch.setattr(PROMOTE, 'api', api)
+    monkeypatch.setattr(PROMOTE, 'listed_releases', lambda _repo: releases)
+
+    def fetch(tag, name, folder):
+        (folder / name).write_text(json.dumps(records[tag]))
+
+    return fetch
+
+
+def test_a_retry_after_publication_reads_the_record_of_the_release_before_it(monkeypatch):
+    earlier = record('2026.11.31', {LINUX: {APP: entry('2026.11.31', APP)}})
+    current = release('26.17', PROMOTE.RECORD)
+    fetch = github(
+        monkeypatch,
+        current,
+        [
+            current,
+            release('26.18', draft=True),
+            release('26.16', prerelease=True),
+            release('2026.11.31', PROMOTE.RECORD, f'repoindex-stable-{LINUX}.tar.gz'),
+            release('2026.11.30', PROMOTE.RECORD),
+        ],
+        {'v2026.11.31': earlier},
+    )
+    assert PROMOTE.previous_record('o/r', '26.17', fetch) == earlier
+
+
+def test_a_first_release_has_no_predecessor(monkeypatch):
+    fetch = github(monkeypatch, None, [release('26.17', draft=True)], {})
+    assert PROMOTE.previous_record('o/r', '26.17', fetch) is None
+
+
+def test_this_version_as_latest_without_a_published_listing_is_refused(monkeypatch):
+    fetch = github(monkeypatch, release('26.17'), [], {})
+    with pytest.raises(ValueError, match='not older'):
+        PROMOTE.previous_record('o/r', '26.17', fetch)
+
+
+def test_a_later_published_release_is_refused(monkeypatch):
+    fetch = github(monkeypatch, None, [release('26.18')], {})
+    with pytest.raises(ValueError, match='not older'):
+        PROMOTE.previous_record('o/r', '26.17', fetch)
