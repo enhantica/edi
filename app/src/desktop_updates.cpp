@@ -154,20 +154,17 @@ struct ToolRecord {
 std::optional<ToolRecord> tool_record(const QString& executable) {
     if (!executable.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive)) return std::nullopt;
     QFile file(QFileInfo(executable).absolutePath() + QStringLiteral("/MaintenanceTool.expected"));
-    // The record's one validity rule, the same in the scripts: the whole file, at most 256 bytes, two lines, the signed
-    // tool's SHA-256 and then the replaced tool's or "none", in lower case. Anything else is no record: it vouches for
-    // nothing.
+    // The record's one validity rule, the same in the scripts, over the file's bytes: at most 256 of them, the signed
+    // tool's SHA-256, a line break, the replaced tool's or "none", and at most one more line break, in lower case. A
+    // byte-order mark or any other byte makes it no record: it vouches for nothing.
     if (!file.open(QIODevice::ReadOnly) || file.size() > 256) return std::nullopt;
-    const QByteArray text = file.readAll();
-    if (text.size() > 256) return std::nullopt;
-    QList<QByteArray> lines;
-    for (const QByteArray& line : text.split('\n')) {
-        if (const QByteArray text = line.endsWith('\r') ? line.chopped(1) : line; !text.isEmpty()) lines.append(text);
-    }
-    static const QRegularExpression digest(QStringLiteral("^[0-9a-f]{64}$"));
-    if (lines.size() != 2 || !digest.match(QString::fromLatin1(lines[0])).hasMatch()) return std::nullopt;
-    if (lines[1] != "none" && !digest.match(QString::fromLatin1(lines[1])).hasMatch()) return std::nullopt;
-    return ToolRecord{lines[0], lines[1] == "none" ? QByteArray() : lines[1]};
+    const QByteArray bytes = file.read(257);
+    if (bytes.size() > 256) return std::nullopt;
+    static const QRegularExpression rule(QStringLiteral("\\A([0-9a-f]{64})\\r?\\n([0-9a-f]{64}|none)(\\r?\\n)?\\z"));
+    const auto match = rule.match(QString::fromLatin1(bytes));
+    if (!match.hasMatch()) return std::nullopt;
+    const QByteArray previous = match.captured(2).toLatin1();
+    return ToolRecord{match.captured(1).toLatin1(), previous == "none" ? QByteArray() : previous};
 }
 QByteArray file_sha256(const QString& path) {
     QFile file(path);
@@ -177,12 +174,16 @@ QByteArray file_sha256(const QString& path) {
 }
 // Windows, steps 5c and 5d: what puts the tool back is a file the record names. With no tool in place: a `.new`, a
 // tool the Framework moved aside, or the recovery copy the update kept, `MaintenanceTool.recovery-<D>.exe`, each of the
-// signed tool, else a tool moved aside that is the one it replaced. With the replaced tool in place (the final write or the first
-// rename failed): a `.new` or the kept copy of the signed tool, the replaced tool moving aside first. Nothing moves
-// aside but the replaced tool, and nothing happens without a record.
+// signed tool, else a tool moved aside that is the one it replaced. With a tool in place that is not the signed one
+// (the final write or the first rename failed, or the tool is not one the record names): a `.new` or the recovery
+// copy of the signed tool goes in and the tool in place moves aside first. Only a tool the record names ever moves
+// back; nothing happens without a record.
 struct ToolRecovery {
     QString source;
+    QByteArray source_digest;
     bool aside = false;
+    QByteArray aside_digest;      // what the tool in place was when this was decided
+    bool aside_recorded = false;  // the record names it, so it may move back
 };
 std::optional<ToolRecovery> windows_tool_recovery(const QString& executable) {
     const auto record = tool_record(executable);
@@ -194,86 +195,104 @@ std::optional<ToolRecovery> windows_tool_recovery(const QString& executable) {
     const auto is = [](const QString& path, const QByteArray& digest) {
         return !digest.isEmpty() && QFileInfo(path).isFile() && file_sha256(path) == digest;
     };
+    const QByteArray& D = record->signed_tool;
+    const auto into_place = [](const QString& source, const QByteArray& digest) {
+        ToolRecovery recovery;
+        recovery.source = source;
+        recovery.source_digest = digest;
+        return recovery;
+    };
     const auto aside = tool.absoluteDir().entryInfoList({tool.fileName() + QStringLiteral(".tmp.*")}, QDir::Files,
                                                          QDir::Time);
     if (!present(executable)) {
-        if (is(written, record->signed_tool)) return ToolRecovery{written};
+        if (is(written, D)) return into_place(written, D);
         for (const QFileInfo& info : aside) {
-            if (is(info.absoluteFilePath(), record->signed_tool)) return ToolRecovery{info.absoluteFilePath()};
+            if (is(info.absoluteFilePath(), D)) return into_place(info.absoluteFilePath(), D);
         }
-        if (is(kept, record->signed_tool)) return ToolRecovery{kept};
+        if (is(kept, D)) return into_place(kept, D);
         for (const QFileInfo& info : aside) {
-            if (is(info.absoluteFilePath(), record->previous)) return ToolRecovery{info.absoluteFilePath()};
+            if (is(info.absoluteFilePath(), record->previous))
+                return into_place(info.absoluteFilePath(), record->previous);
         }
         return std::nullopt;
     }
-    if (record->previous == record->signed_tool || !is(executable, record->previous)) return std::nullopt;
-    if (is(written, record->signed_tool)) return ToolRecovery{written, true};
-    if (is(kept, record->signed_tool)) return ToolRecovery{kept, true};
+    const QByteArray in_place = file_sha256(executable);
+    if (in_place.isEmpty() || in_place == D) return std::nullopt;
+    const bool recorded = !record->previous.isEmpty() && in_place == record->previous;
+    if (is(written, D)) return ToolRecovery{written, D, true, in_place, recorded};
+    if (is(kept, D)) return ToolRecovery{kept, D, true, in_place, recorded};
     return std::nullopt;
 }
 // Windows (ADR-0109 decision 9, ownership): the installation's mutex, as in tools/installer/maintenancescript.qs,
-// whose comments say more; check_packaging.py compares the two.
-// handoff-lock-name:
-[[maybe_unused]] constexpr char lock_name[] = R"($p = (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID)).ParentProcessId; $d = [IO.Path]::GetFullPath('.'); $k = $d.TrimEnd('\').ToLowerInvariant(); $w = $false; if ($env:OS -eq 'Windows_NT') { try { Add-Type -TypeDefinition 'public static class EdiHandoff { [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string n, uint a, uint s, System.IntPtr sa, uint d, uint f, System.IntPtr t); [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, uint[] i); [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern System.IntPtr OpenProcess(uint a, bool i, int p); [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern System.IntPtr GetCurrentProcess(); [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool DuplicateHandle(System.IntPtr sp, System.IntPtr sh, System.IntPtr tp, out System.IntPtr th, uint a, bool i, uint o); [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern uint WaitForSingleObject(System.IntPtr h, uint ms); public static string Id(string p) { using (var h = CreateFileW(p, 0, 7, System.IntPtr.Zero, 3, 0x02000000, System.IntPtr.Zero)) { var i = new uint[13]; if (h.IsInvalid || !GetFileInformationByHandle(h, i)) throw new System.Exception(); return i[7] + "-" + i[11] + "-" + i[12]; } } public static System.IntPtr Give(System.Threading.Mutex m, int pid) { var p = OpenProcess(0x00100040, false, pid); System.IntPtr t; if (p == System.IntPtr.Zero || !DuplicateHandle(GetCurrentProcess(), m.SafeWaitHandle.DangerousGetHandle(), p, out t, 0, false, 2)) return System.IntPtr.Zero; return p; } public static void Wait(System.IntPtr p) { WaitForSingleObject(p, 0xFFFFFFFF); } }'; $k = [EdiHandoff]::Id($d); $w = $true } catch { $p = $null } }; $h = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($k)) | ForEach-Object { $_.ToString('x2') }); $n = 'Global\EasyDiffraction-Handoff-' + $h; $c = $false; $g = [IntPtr]::Zero; if ($p) { try { $m = New-Object Threading.Mutex($false, $n); try { $c = $m.WaitOne(0) } catch [Threading.AbandonedMutexException] { $c = $false } } catch { $c = $false } }; if ($c -and $w) { $g = [EdiHandoff]::Give($m, $p); if ($g -eq [IntPtr]::Zero) { $m.ReleaseMutex(); $c = $false } }; )";
-// Windows: the app's claim on the installation for its renames: the mutex, held by a PowerShell started in the
-// installation folder, which says whether it owns it, keeps it until the app closes its input and then lets go. If it
-// is killed meanwhile the mutex is left abandoned, which no other writer takes while the app runs, and the app checks
-// it still runs before each rename. A run, a removal and another app wait or refuse meanwhile. Elsewhere, and in the
-// app's tests, the claim is held unless EDI_TEST_INSTALLATION_BUSY is set.
-class InstallationClaim {
-public:
-    explicit InstallationClaim(const QString& folder) {
-#if defined(Q_OS_WIN)
-        shell_.setWorkingDirectory(folder);
-        shell_.start(qEnvironmentVariable("SystemRoot", QStringLiteral("C:\\Windows")) +
-                         QStringLiteral("\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"),
-                     {QStringLiteral("-NoProfile"), QStringLiteral("-NonInteractive"), QStringLiteral("-Command"),
-                      QString::fromLatin1(lock_name) +
-                          QStringLiteral("if ($c) { [Console]::Out.WriteLine('held') } else { [Console]::Out.WriteLine("
-                                         "'busy') }; [Console]::Out.Flush(); if ($c) { [Console]::In.ReadLine() | "
-                                         "Out-Null; $m.ReleaseMutex() }")});
-        QByteArray said;
-        while (said.indexOf('\n') < 0 && shell_.waitForReadyRead(15000)) said += shell_.readAllStandardOutput();
-        held_ = said.trimmed() == "held";
-#else
-        Q_UNUSED(folder);
-        held_ = qEnvironmentVariableIsEmpty("EDI_TEST_INSTALLATION_BUSY");
-#endif
-    }
-    ~InstallationClaim() {
-#if defined(Q_OS_WIN)
-        if (shell_.state() == QProcess::NotRunning) return;
-        shell_.closeWriteChannel();
-        if (!shell_.waitForFinished(5000)) shell_.kill();
-        shell_.waitForFinished(1000);
-#endif
-    }
-    InstallationClaim(const InstallationClaim&) = delete;
-    InstallationClaim& operator=(const InstallationClaim&) = delete;
-    // Whether the claim still holds: its PowerShell still runs.
-    bool held() const {
-#if defined(Q_OS_WIN)
-        return held_ && shell_.state() == QProcess::Running;
-#else
-        return held_;
-#endif
-    }
-
-private:
-#if defined(Q_OS_WIN)
-    QProcess shell_;
-#endif
-    bool held_ = false;
-};
+// whose comments say more; check_packaging.py compares them.
+// handoff-lock-key:
+[[maybe_unused]] constexpr char lock_key[] = R"($p = (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID)).ParentProcessId; $d = [IO.Path]::GetFullPath('.'); $k = $d.TrimEnd('\').ToLowerInvariant(); $w = $false; if ($env:OS -eq 'Windows_NT') { try { Add-Type -TypeDefinition 'public static class EdiHandoff { [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string n, uint a, uint s, System.IntPtr sa, uint d, uint f, System.IntPtr t); [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, uint[] i); [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern System.IntPtr OpenProcess(uint a, bool i, int p); [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern System.IntPtr GetCurrentProcess(); [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool DuplicateHandle(System.IntPtr sp, System.IntPtr sh, System.IntPtr tp, out System.IntPtr th, uint a, bool i, uint o); [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern uint WaitForSingleObject(System.IntPtr h, uint ms); public static string Id(string p) { using (var h = CreateFileW(p, 0, 7, System.IntPtr.Zero, 3, 0x02000000, System.IntPtr.Zero)) { var i = new uint[13]; if (h.IsInvalid || !GetFileInformationByHandle(h, i)) throw new System.Exception(); return i[7] + "-" + i[11] + "-" + i[12]; } } public static System.IntPtr Give(System.Threading.Mutex m, int pid) { var p = OpenProcess(0x00100040, false, pid); System.IntPtr t; if (p == System.IntPtr.Zero || !DuplicateHandle(GetCurrentProcess(), m.SafeWaitHandle.DangerousGetHandle(), p, out t, 0, false, 2)) return System.IntPtr.Zero; return p; } public static System.IntPtr Watch(int pid) { return OpenProcess(0x00100000, false, pid); } public static bool Wait(System.IntPtr p) { return WaitForSingleObject(p, 0xFFFFFFFF) == 0; } }'; $k = [EdiHandoff]::Id($d); $w = $true } catch { $p = $null } }; $h = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($k)) | ForEach-Object { $_.ToString('x2') }); $n = 'Global\EasyDiffraction-Handoff-' + $h; )";
+// handoff-lock-acquire:
+[[maybe_unused]] constexpr char lock_acquire[] = R"($c = $false; $g = [IntPtr]::Zero; if ($p) { try { $m = New-Object Threading.Mutex($false, $n); try { $c = $m.WaitOne(0) } catch [Threading.AbandonedMutexException] { $c = $false } } catch { $c = $false } }; if ($c -and $w -and $give) { $g = [EdiHandoff]::Give($m, $p); if ($g -eq [IntPtr]::Zero) { $m.ReleaseMutex(); $c = $false } }; )";
 // Windows: renames `from` to `to`, which must not exist, in one step: std::filesystem::rename never copies, unlike
 // QFile::rename's fallback, so a file is either at its old name or its new one.
-bool move_whole(const QString& from, const QString& to) {
+[[maybe_unused]] bool move_whole(const QString& from, const QString& to) {
     if (present(to)) return false;
     std::error_code error;
     std::filesystem::rename(std::filesystem::path(from.toStdU16String()), std::filesystem::path(to.toStdU16String()),
                             error);
     return !error;
+}
+// Windows: the PowerShell the app's helper runs in the installation folder for `recovery`: it takes the mutex without
+// giving the app a handle, checks each file's SHA-256 again, makes the renames, and lets go; exit 0 when the tool is
+// in place, 3 when the installation is busy, 4 when a file is not what was decided, 1 otherwise.
+[[maybe_unused]] QString recovery_command(const ToolRecovery& recovery, const QString& aside) {
+    const QString source = QFileInfo(recovery.source).fileName();
+    const QString hash = QStringLiteral("(Get-FileHash -LiteralPath '%1' -Algorithm SHA256).Hash.ToLower() -ne '%2'");
+    QString plan = QStringLiteral("$ok = $false; try { if (%1) { exit 4 }; ")
+                       .arg(hash.arg(source, QString::fromLatin1(recovery.source_digest)));
+    if (recovery.aside) {
+        plan += QStringLiteral("if (%1) { exit 4 }; [IO.File]::Move('MaintenanceTool.exe', '%2'); ")
+                    .arg(hash.arg(QStringLiteral("MaintenanceTool.exe"), QString::fromLatin1(recovery.aside_digest)),
+                         aside);
+    } else {
+        plan += QStringLiteral("if (Test-Path -LiteralPath 'MaintenanceTool.exe') { exit 4 }; ");
+    }
+    plan += QStringLiteral("try { [IO.File]::Move('%1', 'MaintenanceTool.exe'); $ok = $true } catch { %2 } } catch { }; "
+                           "$m.ReleaseMutex(); if ($ok) { exit 0 } else { exit 1 }")
+                .arg(source, recovery.aside && recovery.aside_recorded
+                                 ? QStringLiteral("[IO.File]::Move('%1', 'MaintenanceTool.exe')").arg(aside)
+                                 : QString());
+    return QStringLiteral("$give = $false; ") + QString::fromLatin1(lock_key) + QString::fromLatin1(lock_acquire) +
+           QStringLiteral("if (-not $c) { exit 3 }; ") + plan;
+}
+// Windows: makes `recovery`'s renames as the installation's only writer. On Windows the helper makes them itself
+// (recovery_command), so nothing of the app outlives the renames and its death stops them. Elsewhere, in the app's
+// tests, the same renames run here, unless EDI_TEST_INSTALLATION_BUSY stands for a busy mutex.
+bool run_recovery(const QString& executable, const ToolRecovery& recovery, const QString& moved) {
+    const QString source = QFileInfo(recovery.source).fileName();
+    const QString aside = QFileInfo(moved).fileName();
+#if defined(Q_OS_WIN)
+    QProcess shell;
+    shell.setWorkingDirectory(QFileInfo(executable).absolutePath());
+    shell.start(qEnvironmentVariable("SystemRoot", QStringLiteral("C:\\Windows")) +
+                    QStringLiteral("\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"),
+                {QStringLiteral("-NoProfile"), QStringLiteral("-NonInteractive"), QStringLiteral("-Command"),
+                 recovery_command(recovery, aside)});
+    if (!shell.waitForFinished(60000)) {
+        shell.kill();
+        shell.waitForFinished(1000);
+        return false;
+    }
+    return shell.exitStatus() == QProcess::NormalExit && shell.exitCode() == 0;
+#else
+    if (!qEnvironmentVariableIsEmpty("EDI_TEST_INSTALLATION_BUSY")) return false;
+    const QString folder = QFileInfo(executable).absolutePath() + QLatin1Char('/');
+    if (file_sha256(folder + source) != recovery.source_digest) return false;
+    if (recovery.aside) {
+        if (file_sha256(executable) != recovery.aside_digest || !move_whole(executable, folder + aside)) return false;
+    } else if (present(executable)) {
+        return false;
+    }
+    if (move_whole(folder + source, executable)) return true;
+    if (recovery.aside && recovery.aside_recorded) move_whole(folder + aside, executable);
+    return false;
+#endif
 }
 // Windows: whether the app may open `executable`: only the signed tool or the one it replaced, as the record names
 // them. Every installation of this app writes a record, so a missing one means its verification failed; a tool that
@@ -296,21 +315,13 @@ static bool kept_maintenance_tool(const QString& executable) {
 }
 #endif
 bool restore_kept_maintenance_tool(const QString& executable) {
-    // Windows: the renames the Framework left undone (steps 5c and 5d), only for files the record names and only under
-    // the claim, so no run and no other app writes meanwhile; read again once claimed. A replaced tool moved aside keeps
-    // a name the next run's step 1 removes, and goes back if the rename after fails.
-    if (windows_tool_recovery(executable)) {
-        const InstallationClaim claim(QFileInfo(executable).absolutePath());
-        const auto recovery = claim.held() ? windows_tool_recovery(executable) : std::nullopt;
-        if (!recovery || !claim.held()) return false;
-        if (!recovery->aside) return move_whole(recovery->source, executable);
+    // Windows: the renames the Framework left undone (steps 5c and 5d), only with files the record names, made as the
+    // installation's only writer. A tool moved aside keeps a name the next run's step 1 removes; it goes back only if
+    // the record names it and the rename after fails.
+    if (const auto recovery = windows_tool_recovery(executable)) {
         const QString moved =
             executable + QStringLiteral(".tmp.edi.") + QString::number(QDateTime::currentMSecsSinceEpoch());
-        if (!move_whole(executable, moved)) return false;
-        if (claim.held() && move_whole(recovery->source, executable)) return true;
-        // Undone only while the claim holds; otherwise the tool stays aside, where the next recovery finds it.
-        if (claim.held()) move_whole(moved, executable);
-        return false;
+        return run_recovery(executable, *recovery, moved);
     }
     const QString item = swapped_item(executable);
     if (item.isEmpty()) return false;
@@ -482,7 +493,7 @@ DesktopUpdates::DesktopUpdates(QString version, QString maintenance, QList<QUrl>
     : QObject(parent), version_(std::move(version)), maintenance_(std::move(maintenance)), feeds_(std::move(feeds)) {
 #ifndef __EMSCRIPTEN__
     const bool release = release_version_key(version_).has_value();
-    // Windows: the recovery starts a PowerShell for the claim, so it never runs on the window's thread; and whether the
+    // Windows: the recovery runs its renames in a PowerShell, so it never runs on the window's thread; and whether the
     // installation is managed is read before it starts, which could otherwise change the answer half way.
     const bool windows = maintenance_.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive);
     if (release && !windows) restore_kept_maintenance_tool(maintenance_);

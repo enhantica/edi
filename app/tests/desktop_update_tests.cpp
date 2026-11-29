@@ -310,13 +310,22 @@ private slots:
         QCOMPARE(aside.size(), 1);
         QCOMPARE(read(temp.filePath(aside.constFirst())), QByteArray("previous tool"));
         QVERIFY(!edi_app::windows_tool_not_updated(executable));
-        // A tool in place that the record names as neither tool never moves aside, and the app does not open it.
+        // A tool in place that the record names as neither tool is never opened; with no checked copy of the signed
+        // tool it stays, and with one it moves aside for it and never back.
+        for (const QString& name : QDir(temp.path()).entryList({"MaintenanceTool.exe.tmp.*"}, QDir::Files))
+            QVERIFY(QFile::remove(temp.filePath(name)));
         QVERIFY(write(executable, "the installer's own bytes"));
-        QVERIFY(write(executable + ".new", "new tool"));
+        QVERIFY(QFile::remove(executable + ".new") || !QFileInfo::exists(executable + ".new"));
         QVERIFY(!edi_app::restore_kept_maintenance_tool(executable));
         QCOMPARE(read(executable), QByteArray("the installer's own bytes"));
         QVERIFY(!edi_app::windows_tool_recorded(executable));
         QVERIFY(!edi_app::windows_tool_not_updated(executable));
+        QVERIFY(write(executable + ".new", "new tool"));
+        QVERIFY(edi_app::restore_kept_maintenance_tool(executable));
+        QCOMPARE(read(executable), QByteArray("new tool"));
+        const QStringList unrecorded = QDir(temp.path()).entryList({"MaintenanceTool.exe.tmp.*"}, QDir::Files);
+        QCOMPARE(unrecorded.size(), 1);
+        QCOMPARE(read(temp.filePath(unrecorded.constFirst())), QByteArray("the installer's own bytes"));
         // Every installation of this app writes a record, so without one no tool is opened, the signed one included;
         // nor with one that breaks the record's rule anywhere, as a third line or an upper-case digest does.
         QVERIFY(write(executable, "new tool"));
@@ -325,7 +334,9 @@ private slots:
         // Two good lines with junk after blank space past any short read: the whole record is read, or none of it.
         const QByteArray padded = digest("new tool") + "\nnone\n" + QByteArray(2000, '\n') + "junk";
         for (const QByteArray& bad : {digest("new tool") + "\n" + digest("previous tool") + "\n" + digest("other"),
-                                      digest("new tool").toUpper() + "\nnone", "X\n" + digest("new tool"), padded}) {
+                                      digest("new tool").toUpper() + "\nnone", "X\n" + digest("new tool"), padded,
+                                      "\xEF\xBB\xBF" + digest("new tool") + "\nnone",
+                                      digest("new tool") + "\n\nnone"}) {
             QVERIFY(write(record, bad));
             QVERIFY(!edi_app::windows_tool_recorded(executable));
         }

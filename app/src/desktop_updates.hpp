@@ -25,9 +25,9 @@ std::optional<ReleaseKey> release_version_key(const QString& value);
 /// only usable copy as `<item>.old` (ADR-0109): the bundle holding `executable` on macOS, `installer-runtime` beside
 /// it on Linux. When the item is not usable and the kept one is, put the kept one back and drop its mark. On Windows,
 /// put the signed tool in place when the Framework's final write or rename failed, only with files whose SHA-256 the
-/// update's record `MaintenanceTool.expected` names, and only under the app's claim on the installation (ADR-0109
-/// decision 9, steps 5c and 5d). Returns whether it did; anything else, or a run holding the installation, changes
-/// nothing.
+/// update's record `MaintenanceTool.expected` names, through a helper that owns the installation while it renames
+/// (ADR-0109 decision 9, steps 5c and 5d). Returns whether it did; anything else, or a run holding the installation,
+/// changes nothing.
 bool restore_kept_maintenance_tool(const QString& executable);
 /// The app run with --restore-maintenance-tool, elevated on Windows when the user opens Update or Maintenance in a
 /// protected folder: restore_kept_maintenance_tool for the installed tool and nothing else. 0 once the tool is there.
