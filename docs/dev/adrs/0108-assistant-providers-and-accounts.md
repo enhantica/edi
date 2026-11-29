@@ -194,10 +194,11 @@ starts the server as its own child, so the server is a small bridge to the app:
   the schema; Claude's and Copilot's MCP clients do not, so an option may arrive as its label alone or without a
   description, and the card takes it the same; a question without its own text (Copilot with MAI Code 2 sent one
   shared text beside the list) reads its header followed by that shared text, or the shared text alone when it is the
-  only question. While a card waits, what the user sends from the composer is the free answer to its current question,
+  only question or when the header would take it over the card's text limit. While a card waits, what the user sends from the composer is the free answer to its current question,
   as the card's own field takes it: sent as a new message it would retire the card and lose the answers already given.
-  Send reports it as admitted only when the answer was kept for the card's next question or the runtime took the card,
-  so a failed delivery keeps the draft; a queued message keeps its own intent and waits while a card is open.
+  Send reports it as admitted only when the answer was kept for the card's next question or the runtime took the card.
+  The card's answers are written to the runtime first; only then does the card end and the answer show as sent, so a
+  write that fails keeps the card, its answers and the draft; a queued message keeps its own intent and waits while a card is open.
 - **Names.** The server is called `edi`; the models see `mcp__edi__<tool>` (Claude) and `edi-<tool>` (Copilot), and
   ChatGPT gets the tools natively under their own names. edi keeps one tool list; every allow-list and filter it hands
   a runtime is made from it by one name function per provider (`assistant_provider_tool_name`), and a shared test
