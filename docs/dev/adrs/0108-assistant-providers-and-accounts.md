@@ -245,7 +245,10 @@ claude -p --input-format stream-json --output-format stream-json --verbose --inc
   Claude starts and before each message, outside edi's tools; when the stream's `hook_started` events show a hook ran,
   the account says so and Send waits for the user's acknowledgement, once per account. Settings Anthropic's servers
   deliver cannot be seen before a launch, so for them only the acknowledgement applies. The owner accepted this on
-  2026-11-28.
+  2026-11-28. Every process reports what it finds, not only the start's: the conversation's process and the one an
+  effort change starts. When one finds managed settings or a hook the account has not acknowledged, the messages
+  waiting for it are not sent and their turn ends with the reason; a hook that runs after a message went stops that
+  turn. The account is read again, so the note appears and Send waits for it.
 - **Environment.** `CLAUDE_CONFIG_DIR=<account home>`, `DISABLE_UPDATES=1`, `MCP_TOOL_TIMEOUT` (§3),
   `MCP_PROTOCOL_NEGOTIATION=legacy`. Removed, because they change how edi's tools and turns run: `CLAUDECODE`,
   `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` and `CLAUDE_AUTO_BACKGROUND_TASKS`. Anthropic's conditions for shipping Claude Code
@@ -423,11 +426,21 @@ copilot --acp --stdio --no-auto-update --disable-builtin-mcps --disable-mcp-serv
   that same session, before its first prompt and again after every process start and `session/load`. Send and resume
   require a positive match of both the login and the host (`github.com`, or the account's `<name>.ghe.com`); a failed
   switch, an absent, unreadable or different login or host stops Send with the reason shown. The pinned CLI (1.0.116)
-  documents `/user` for its interactive interface but does not promise it over ACP, and an unauthenticated session
-  does not show the advertised commands. Without an advertised `/user` the login edi's own sign-in in that home
-  confirmed stands (the CLI makes the login it has just signed in the current one), edi logs that it had no
-  readback, and the host must still match; with `/user` the selection and readback above apply. (The owner's trial
-  on 2026-11-29 refused every session of an account recorded without a login, whichever of the two applied.)
+  documents `/user` for its interactive interface but does not offer it over ACP (its sessions list no `user`
+  command). So the proof is the CLI's own auth status: its server mode (`--headless --stdio`, run in the account's home
+  and environment, the ones the ACP process runs with) answers `auth.getStatus` with `isAuthenticated`, `login` and
+  `host` together. Every check (the start, each new or reloaded session, Sign out) reads it, after `/user switch` and
+  `/user show` when a CLI offers them, and requires it signed in, with the record's login (or for a first sign-in the
+  one its sign-in named) and the account's host; no answer, a missing login or host, or another one refuses. A `/user
+  show` reply naming another host or several is refused too; the host itself comes from the auth status.
+- **The conversation's bridge.** The CLI starts one bridge to edi's tools per session and does not start another when
+  it exits, so a conversation (or one being opened) whose bridge closes ends with the reason shown; Try again opens it
+  with a new bridge, never a message to a session without edi's tools.
+- **Model and effort in an open conversation.** A change is confirmed, and the next message sent, only once the CLI
+  has answered `session/set_config_option` with configuration options that show the chosen model and effort; Auto (no
+  effort) writes the model's default effort when one is listed, so an effort chosen before does not stay.
+- **Tool calls.** ACP's optional `name` is the exact name at whatever update it arrives and replaces a guess from the
+  title or input; only a tool it names stops the turn as not edi's.
 - **No seat, organisation policy, signed out.** `-32000` on `session/new` means signed out. Any other refusal shows
   the CLI's message as it is, plus any `notice` update. A server whose `tools/list` never arrives shows that the
   organisation's policy may block edi's tools.
@@ -522,41 +535,60 @@ edi keeps the account list; a runtime only says who is signed in.
 
 ### 9. The Account dialog
 
-The account button (`connectionButton`) keeps its place, size and states, and opens the Account dialog (`accountDialog`,
-ADR-0057's account card) while connected, and also while not connected when there are accounts to choose from: a click
-on a row connects that account. It stays the one account surface. It lists every account once, all providers in one
-table drawn as the Tutorials list draws its rows (the owner's layout H of 2026-11-28): a radio circle, filled in the
-accent for the active account; a click on the row or its circle makes that account active, with the conversation
-question when it applies, and connects it (disabled with a tooltip when its runtime is not installed); the account (its
-e-mail, or login · host for Copilot); its tags as Tutorials' tags (the provider in its colour, the plan as the provider
-names it without the provider, "Ultra", "Pro", "Business", and the usage the connected runtime reports); a grey line
-naming where the account comes from in the connect dialog's words, then how it is used ("added in edi · in use", with
-the credential line when it applies, "added in edi · Using your ANTHROPIC_API_KEY · in use"; "your existing login · last
-used today" for another account, from its newest saved conversation); and on every row, enabled whether the account is
-active or not, Sign out or Remove from edi. Sign out is for an account edi added in its own home: the provider's own
-logout runs in that home with no connection (Claude's one-shot
+The account button (`connectionButton`) keeps its place, size and states, and opens the Account dialog
+(`accountDialog`, ADR-0057's account card) while connected, and also while not connected, so Connect always opens it
+(with no accounts yet only Add account, which leads to the provider choice): a click on a row connects that account,
+within that account's remembered approval when what it would send is unchanged, else through the connect dialog for
+that account alone, with neither provider nor account to change there. It stays the one account surface.
+It lists every account once, all providers in one table drawn as the Tutorials list draws its rows (the owner's
+layout H of 2026-11-28): a radio circle, filled in the accent for the active account; a click on the row or its circle
+makes that account active, with the conversation question when it applies, and connects it (disabled with a tooltip
+when its runtime is not installed); the account
+(its e-mail, or login · host for Copilot); its tags as Tutorials' tags (the provider in its colour, the plan as the
+provider names it without the provider, "Ultra", "Pro", "Business", and the usage the connected runtime reports); a
+grey line naming where the account comes from in the connect dialog's words, then how it is used ("added in edi · in
+use", with the credential line when it applies, "added in edi · Using your ANTHROPIC_API_KEY · in use"; "your existing
+login · last used today" for another account, from its newest saved conversation); and on every row, enabled whether
+the account is active or not, Sign out or Remove from edi. Sign out is for an account edi
+added in its own home: the provider's own logout runs in that home with no connection (Claude's one-shot
 `auth logout`; for ChatGPT the runtime started for this alone with `account/logout`), then the home and record go.
 Remove from edi is for a login edi shares with another tool: the existing ChatGPT login (used by the Codex tool) and
-Copilot's sign-in, which lives in the system keychain; edi forgets the account and the other tool stays signed in. An
-active account's runtime is stopped first and another account becomes active. No row is highlighted. The footer has
+Copilot's sign-in, which lives in the system keychain; edi forgets the account and the other tool stays signed in.
+Removing the existing ChatGPT login deletes that row's record and its remembered approval, so nothing reconnects or
+reopens it (at start, from saved history or as the next active account) until the user chooses it again; other rows
+of the same login stay listed. An active account's runtime is stopped first and another account becomes active. A
+sign-out finishes later, so it settles only the account that started it: if the user picked another meanwhile, that
+choice stays. Sign out runs only in the folder edi made for exactly that account (`<accounts>/<provider>/<id>`),
+checked before the logout starts and again before the folder is deleted. No row is highlighted. The footer has
 Add account on the left, which adds an account of the active provider and opens the connect dialog with "New
 <provider> account…" chosen, where a provider chosen gets a new account too, and Close on the right.
-Several accounts stay signed in at once, each in its own home; switching never signs out. The ChatGPT sign-in from before accounts were recorded is listed as ChatGPT's default login, by the e-mail its
-saved conversations carry, until its first read records it. The dialog takes the Tutorials dialog's width rule: at least the messages dialog's width, as wide as its widest row, at most about 80 % of
-the window. The connect dialog keeps one width for every provider, from the font: the longest sign-in text (GitHub Copilot's) in two nearly full lines. In the header the account is a pill naming the
-provider, like Sessions and Usage. After a failure the panel shows one short line with Try again; Sign out (Remove from edi) stays beside it while the account is disconnected, so an account whose
-sign-in turned out to be someone else can be reset. A connection that already had a conversation open stays connected when the runtime refuses to open the next one: the line asks to send again, and
-Send opens a conversation again. While signing in, the panel shows the provider's page as a link, Copilot's device code with Copy and its plain-file question with Yes and No (No by default), and for
-Claude a field for a code the page may show. E-mail, plan and usage show for the active account where the provider has them. Every element copies the closest existing one in the panel and its dialogs.
-The connect dialog before the first sign-in (`AssistantConnectionDialog.qml`, "Connect assistant") has the provider choice, the account choice and, for Copilot, a host field (`github.com` by default),
-each full width with no label of its own; then where the chosen provider signs in and which company receives the data (OpenAI, Anthropic, GitHub), in two short sentences, plus one line when managed
-Claude settings are found. The account choice names each entry "<e-mail> · your existing login", "<e-mail> · added in edi" or "New <provider> account…", the origin in grey (the list keeps the plain
-words for tests and screen readers), and the sentence below is the chosen entry's: whose login it uses ("Uses the ChatGPT login already on this computer, shared with the Codex tool."; "Uses this
-account, kept only in edi."; for Copilot, "its sign-in stays in your system keychain") or how a new one signs in ("Signs in with another ChatGPT account in the browser; edi keeps it separate from other
-tools."), then which company receives the data. The existing login is the default entry. Until an account is chosen the panel names no provider ("Connect", "No assistant connected"). After a restart
-edi reopens the last conversation, as ADR-0057 has it, when its recorded approval still covers what would be sent; with no conversation to reopen it reconnects the last account when the approval that
-account was last connected with (kept under `Assistant/accountApprovals`, the same digest a saved conversation records: project, inputs, metadata, selection, capabilities, skills and skill sources)
-still covers it. Otherwise the panel shows Connect. Account states: not installed, signed out, signing in, signed in, needs attention, no seat.
+Several accounts stay signed in at once, each in its own home; switching never signs out. The ChatGPT sign-in from
+before accounts were recorded is listed as ChatGPT's default login, by the e-mail its saved conversations carry, until
+its first read records it. The dialog takes the Tutorials dialog's width rule: at least the messages dialog's width,
+as wide as its widest row, at most about 80 % of the window. The connect dialog keeps one width for every
+provider, from the font: the longest sign-in text (GitHub Copilot's) in two nearly full lines. In the
+header the account is a pill naming the provider, like Sessions and Usage. After a failure the panel shows one short
+line with Try again; Sign out (Remove from edi) stays beside it while the account is disconnected, so an account whose
+sign-in turned out to be someone else can be reset. A connection that already had a conversation open stays connected
+when the runtime refuses to open the next one: the line asks to send again, and Send opens a conversation again.
+While signing in, the panel shows the provider's page as a link, Copilot's device code with Copy and its plain-file
+question with Yes and No (No by default), and for Claude a field for a code the page may show. E-mail, plan and usage show for the
+active account where the provider has them. Every element copies the closest existing one in the panel and its
+dialogs. The connect dialog before the first sign-in (`AssistantConnectionDialog.qml`, "Connect assistant") has the
+provider choice, the account choice and, for Copilot, a host field (`github.com` by default), each full width with no
+label of its own; then where the chosen provider signs in and which company receives the data (OpenAI, Anthropic,
+GitHub), in two short sentences, plus one line when managed Claude settings are found. The account choice names each
+entry "<e-mail> · your existing login", "<e-mail> · added in edi" or "New <provider> account…", the origin in grey
+(the list keeps the plain words for tests and screen readers), and the sentence below is the chosen entry's: whose login it uses ("Uses the ChatGPT login already on this computer, shared with the Codex
+tool."; "Uses this account, kept only in edi."; for Copilot, "its sign-in stays in your system keychain") or how a new
+one signs in ("Signs in with another ChatGPT account in the browser; edi keeps it separate from other tools."), then
+which company receives the data. The existing login is the default entry. Until an account is chosen the
+panel names no provider ("Connect", "No assistant connected").
+After a restart edi reopens the last conversation, as ADR-0057 has it, when its recorded approval still covers what
+would be sent; with no conversation to reopen it reconnects the last account when the approval that account was last
+connected with (kept under `Assistant/accountApprovals`, the same digest a saved conversation records: project, inputs,
+metadata, selection, capabilities, skills and skill sources) still covers it. Otherwise the panel shows Connect.
+Account states: not installed, signed out, signing in, signed in, needs attention, no seat.
 
 ### 10. Packaging
 
@@ -647,7 +679,7 @@ The vendors' runtimes could not supply three observations this design asked for.
 1. **GitHub Copilot's tools.** Neither ACP nor the pinned CLI documents a readback of a session's effective tool
    set. Accepted: the documented server-start filter (`--available-tools`, "the session can use only the listed
    tools"), with permission denial, is Copilot's tool control. Send and resume still need the positive
-   login-and-host match (§5), and a pin without `/user` over ACP offers no Copilot input at all.
+   login-and-host match (§5), read from the CLI's own auth status.
 2. **Claude credentials kept only in settings** (`apiKeyHelper`, a settings `env` block): unsupported in edi; the
    user's own key works through the environment.
 3. **Claude managed hooks**, which cannot be prevented while managed policy is respected: the consent before the
