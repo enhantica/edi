@@ -562,7 +562,12 @@ def predecessor(releases: list[dict], version: str) -> dict | None:
 
 
 def previous_record(repo: str, version: str, fetch: Fetch) -> dict | None:
-    """The record of the latest published release; None if it was published without one."""
+    """The record of the latest published release; None if it was published without one.
+
+    The record must name every platform whose repository index that release attaches, so a record
+    missing a platform cannot make its components look changed (reuse_unchanged checks each
+    platform's components against its index the same way).
+    """
     try:
         latest = api(repo, 'releases/latest')
     except subprocess.CalledProcessError as error:
@@ -590,7 +595,16 @@ def previous_record(repo: str, version: str, fetch: Fetch) -> dict | None:
         return None
     with tempfile.TemporaryDirectory() as scratch:
         fetch(latest['tag_name'], RECORD, Path(scratch))
-        return read_record(Path(scratch) / RECORD, earlier)
+        record = read_record(Path(scratch) / RECORD, earlier)
+    # A platform the record names is checked against its index when its components are reused.
+    unrecorded = sorted(
+        platform
+        for platform in INSTALLER_PLATFORMS
+        if platform not in record['platforms'] and f'repoindex-stable-{platform}.tar.gz' in names
+    )
+    if unrecorded:
+        raise ValueError(f'The {RECORD} of {earlier} leaves out {", ".join(unrecorded)}')
+    return record
 
 
 def reuse_unchanged(
@@ -623,6 +637,10 @@ def reuse_unchanged(
                 opened.extractall(Path(scratch) / 'index', filter='data')
             index = Path(scratch) / 'index/repository' / platform
             listed = ET.fromstring((index / 'Updates.xml').read_bytes())  # noqa: S314
+            # A component the index lists but the record leaves out would be rebuilt and
+            # uploaded again although it did not change.
+            if {p.findtext('Name') for p in listed.findall('PackageUpdate')} != set(earlier):
+                raise ValueError(f'The record of {tag} does not name each {platform} component')
             for name, entry in earlier.items():
                 old = [p for p in listed.findall('PackageUpdate') if p.findtext('Name') == name]
                 if (

@@ -43,8 +43,9 @@ upload only those.
    its `Updates.xml` element, `meta.7z` and `.sha1` files from that release's repository index, and its archives
    from the release its version names. Its version in the repository is that earlier version. A changed component
    keeps this release's version and files. A latest release without a record (one published before this decision)
-   makes every component changed. A record that is malformed, or that disagrees with its repository index for any
-   component it names (changed ones too), stops the promotion, and so does an archive whose bytes differ from its
+   makes every component changed. A record that is malformed, that disagrees with its repository index for any
+   component it names (changed ones too), or that leaves out a platform or component that release indexes, stops the
+   promotion, and so does an archive whose bytes differ from its
    `.sha1` or a folder in the repository that `Updates.xml` does not list, such as a held assistant's.
 4. **The release attaches only the changed archives.** An archive of an earlier version is not attached again, on
    its own or inside a bundle: the download site's redirect already sends it to the asset of the release its file

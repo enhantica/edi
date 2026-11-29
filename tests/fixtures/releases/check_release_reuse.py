@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""A release attaches only what changed and resumes after publication."""
+"""A release attaches only what changed, resumes after publication, trusts only whole records."""
 
 import gzip
 import hashlib
@@ -7,6 +7,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -172,3 +173,51 @@ def test_a_later_published_release_is_refused(monkeypatch):
     fetch = github(monkeypatch, None, [release('26.18')], {})
     with pytest.raises(ValueError, match='not older'):
         PROMOTE.previous_record('o/r', '26.17', fetch)
+
+
+def test_a_record_that_leaves_out_an_indexed_platform_is_refused(monkeypatch):
+    earlier = record('2026.11.31', {LINUX: {APP: entry('2026.11.31', APP)}})
+    latest = release(
+        '2026.11.31',
+        PROMOTE.RECORD,
+        f'repoindex-stable-{LINUX}.tar.gz',
+        'repoindex-stable-windows-x86_64.tar.gz',
+    )
+    fetch = github(monkeypatch, latest, [latest], {'v2026.11.31': earlier})
+    with pytest.raises(ValueError, match='leaves out windows-x86_64'):
+        PROMOTE.previous_record('o/r', '26.17', fetch)
+
+
+def repository(folder, versions):
+    """A repository in repogen's layout: one data archive and one metadata archive each."""
+    updates = []
+    for name, version in versions.items():
+        component = folder / name
+        component.mkdir(parents=True)
+        data = f'{name} {version}'.encode()
+        (component / f'{version}content.7z').write_bytes(data)
+        (component / f'{version}content.7z.sha1').write_text(sha1(data))
+        (component / f'{version}meta.7z').write_bytes(f'{name} metadata'.encode())
+        updates.append(
+            f'<PackageUpdate><Name>{name}</Name><Version>{version}</Version>'
+            '<DownloadableArchives>content.7z</DownloadableArchives></PackageUpdate>'
+        )
+    (folder / 'Updates.xml').write_text('<Updates>' + ''.join(updates) + '</Updates>')
+    return folder
+
+
+def test_a_record_that_leaves_out_an_indexed_component_is_refused(tmp_path):
+    # The earlier release indexed both components, but its record names only the app.
+    index = repository(tmp_path / 'index', {APP: '2026.11.31', ASSISTANT: '2026.11.31'})
+    bundle = tmp_path / f'repoindex-stable-{LINUX}.tar.gz'
+    with tarfile.open(bundle, 'w:gz') as tar:
+        tar.add(index, f'repository/{LINUX}')
+
+    def fetch(_tag, name, folder):
+        (folder / name).write_bytes(bundle.read_bytes())
+
+    current = repository(tmp_path / 'current', {APP: '26.17', ASSISTANT: '26.17'})
+    earlier = record('2026.11.31', {LINUX: {APP: entry('2026.11.31', APP)}})
+    identities = {APP: identity('changed app'), ASSISTANT: identity(ASSISTANT)}
+    with pytest.raises(ValueError, match='does not name each linux-x86_64 component'):
+        PROMOTE.reuse_unchanged(current, LINUX, '26.17', identities, earlier, fetch)
