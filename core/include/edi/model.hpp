@@ -3254,9 +3254,9 @@ std::vector<std::array<int, 3>> extracted_intensity_keys(const Structure& struct
                                                          const std::vector<std::array<int, 3>>& hkls);
 // Marks every parameter with crysta's fit rule (fittability.hpp); Project::free_parameters reads the idle marks.
 void refresh_fittability(Project& project);
-// Whether a fit has intensities to fit with nothing else free, by crysta's rule (fits_intensities): a Le Bail
-// structure linked to powder data, or a Pawley one holding a free row there or none yet. False for a project whose
-// structures are all Rietveld, which crosses nothing.
+// Whether a fit has intensities to fit with nothing else free, by crysta's rule (fits_intensities) on the project the
+// fit runs: a Le Bail or a Pawley structure linked to powder data, a Pawley row without a free mark counting as free
+// (edi ADR-0109 §5). False for a project whose structures are all Rietveld, which crosses nothing.
 bool fits_intensities(Project& project);
 
 // ADR-0016: a structure name is a datablock, compared by its canonical key.
@@ -6842,8 +6842,8 @@ inline std::vector<Parameter*> Project::free_parameters() {
     return out;
 }
 inline bool Project::anything_to_fit() {
-    // A Le Bail fit moves its intensities by its cycles, and a Pawley fit creates the rows it lacks free, so either can
-    // fit at a fixed cell and profile.
+    // A Le Bail fit moves its intensities by its cycles, and a Pawley fit always fits its rows, creating those it lacks,
+    // so either can fit at a fixed cell and profile.
     return !free_parameters().empty() || fits_intensities(*this);
 }
 

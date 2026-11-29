@@ -453,8 +453,8 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             }
         }
     }
-    // An experiment takes part when its own fit has something to vary, by crysta's rule: free Pawley intensities,
-    // or rows a Pawley fit will create, count; idle flags do not. One the rule cannot read takes part, so its own
+    // An experiment takes part when its own fit has something to vary, by crysta's rule: Pawley intensities, always
+    // fitted (edi ADR-0109 §5), count; idle flags do not. One the rule cannot read takes part, so its own
     // fit says why.
     for (One& one : fits) {
         try {

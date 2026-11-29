@@ -6537,6 +6537,25 @@ std::string fit_reason(FitBlocker blocker) {
     return {};
 }
 
+namespace {
+// A Pawley structure's intensities are always fitted (edi ADR-0109 §5): every row of one is free in the project a fit
+// runs, a saved row without a free mark included, and the fit's write-back keeps them free. Every "anything to fit?"
+// question asks it of the same project, so a check never refuses what the fit itself would run.
+void free_pawley_intensities(crysta::Project& project) {
+    for (const crysta::Structure& structure : project.structures) {
+        if (crysta::calc_method_of(structure) != crysta::CalcMethod::Pawley) continue;
+        const std::string id = crysta::structure_link_id(structure);
+        for (crysta::BraggPdExperiment& experiment : project.experiments) {
+            for (crysta::ExtractedIntensity& row : experiment.extracted_intensities) {
+                if (crysta::same_structure_id(row.structure_id.get(), id) && !row.f_squared.free()) {
+                    row.f_squared.set_free(true);
+                }
+            }
+        }
+    }
+}
+}  // namespace
+
 bool fits_intensities(Project& project) {
     const bool extracting = std::any_of(project.structures.begin(), project.structures.end(), [](const auto& structure) {
         try {
@@ -6550,6 +6569,7 @@ bool fits_intensities(Project& project) {
     }
     try {
         RelationProject converted = relation_project(project);
+        free_pawley_intensities(*converted.project);
         return crysta::fits_intensities(*converted.project);
     } catch (const std::exception&) {
         return false;  // a project crysta cannot read: its fit says why
@@ -8021,22 +8041,6 @@ std::vector<std::string> identity_paths(const IterationCallback& subscriber,
 // series is written, never what the engine computes. It runs LAST, after the value write-back and every
 // completion pass, because the pattern must describe the model a SAVE would serialise. The three paths share
 // one function rather than three agreeing copies: a fourth entry point cannot forget a step it never spells.
-namespace {
-// A Pawley structure's intensities are always fitted (edi ADR-0109 §5): every row of one is free in the project a fit
-// runs, a saved row without a free mark included, and the fit's write-back keeps them free.
-void free_pawley_intensities(crysta::Project& project) {
-    for (const crysta::Structure& structure : project.structures) {
-        if (crysta::calc_method_of(structure) != crysta::CalcMethod::Pawley) continue;
-        const std::string id = crysta::structure_link_id(structure);
-        for (crysta::BraggPdExperiment& experiment : project.experiments) {
-            for (crysta::ExtractedIntensity& row : experiment.extracted_intensities) {
-                if (row.structure_id.get() == id && !row.f_squared.free()) row.f_squared.set_free(true);
-            }
-        }
-    }
-}
-}  // namespace
-
 // The extracted rows a fit left in crysta's project, taken into each edi experiment of the same name (edi ADR-0109
 // §1): in place while they are the same rows, else replaced, so a walk of both projects names the same parameters and
 // a Pawley intensity's label names its row. Their values, free flags and s.u. are crysta's.
