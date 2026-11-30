@@ -79,6 +79,8 @@ jobs:
     secrets: inherit
     with:
       crysta-sha: ${{ needs.pin.outputs.sha }}
+      # A Windows diagnostic builds and waits for the Windows SDK alone.
+      only: ${{ inputs.windows_only && 'win-64' || '' }}
 
   preview-version:
     if: github.event.pull_request.head.repo.fork == false && inputs.prepare_preview_release && inputs.preview_run == ''
