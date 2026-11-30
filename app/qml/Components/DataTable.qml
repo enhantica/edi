@@ -259,8 +259,7 @@ EaComponents.ListView {
     readonly property real shownHeight: count === 0 ? 2 * tableRowHeight : rowsHeight(roomHeight >= 0 ? roomRowsShown : visibleRowCount) + _headerHeight
     maxRowCountShow: roomColumn && roomShown > 0 ? Math.floor(roomShown) : roomHeight >= 0 ? Math.floor(roomRowsShown) : EaStyle.Sizes.tableMaxRowCountShow
     // Counted in the table's rows: its own rows' heights, where they are another (rowExtras).
-    visibleRowCount: roomColumn && roomShown > 0 ? rowsHeight(Math.min(roomShown, Math.max(count, 1))) / tableRowHeight
-        : roomHeight >= 0 ? rowsHeight(roomRowsShown) / tableRowHeight : hasMoreRows ? maxRowCountShow : count
+    visibleRowCount: roomColumn && roomShown > 0 ? rowsHeight(Math.min(roomShown, Math.max(count, 1))) / tableRowHeight : roomHeight >= 0 ? rowsHeight(roomRowsShown) / tableRowHeight : hasMoreRows ? maxRowCountShow : count
     // Shown only while its rows overflow the height it was given (a dialog may size a table past the row cap):
     // AsNeeded showed a bar for seconds after any move, rows that fit included (the owner, 2026-11-23).
     scrollBarPolicy: contentHeight > height + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff

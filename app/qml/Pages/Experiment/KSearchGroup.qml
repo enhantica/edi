@@ -90,7 +90,8 @@ SideBarGroup {
                     // The header's own MouseArea, over its row of cells, takes every header click for the list's
                     // focus; this row goes above it so the button gets its click, while the labels, which take no
                     // clicks, still let theirs through.
-                    Component.onCompleted: if (parent) parent.z = 1
+                    Component.onCompleted: if (parent)
+                        parent.z = 1
                 }
             }
 

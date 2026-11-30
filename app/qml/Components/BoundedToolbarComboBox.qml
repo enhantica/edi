@@ -35,8 +35,7 @@ ToolbarComboBox {
 
     // The list's own entries, never the closed label (a typed k's summary is not an entry), within the same width.
     readonly property real entryPadding: 32  // EaElements.MenuItem's padding on both sides
-    popup.width: Math.min(Math.max(width, Math.ceil(widestEntryRoom) + entryPadding + popup.leftPadding + popup.rightPadding),
-                          Math.floor(allocatedWidth))
+    popup.width: Math.min(Math.max(width, Math.ceil(widestEntryRoom) + entryPadding + popup.leftPadding + popup.rightPadding), Math.floor(allocatedWidth))
     // Opened under the box, but moved left as far as it needs to end within the row the box is in (the dialog's
     // content), so a box far along the row never opens its list past the dialog's edge.
     popup.x: Math.max(-x, Math.min(0, Math.floor(allocatedWidth) - x - popup.width))

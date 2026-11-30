@@ -36,8 +36,7 @@ Item {
     }
     // The marks stay drawn and listed when marking stops, for the experiment they were made on (owner, 2026-11-27):
     // marking is a mode over them, and only Clear empties them.
-    readonly property bool marksShown: chart.findKPage && chart.axisProject !== null &&
-                                       kState.experiment === chart.axisProject.currentExperimentIndex
+    readonly property bool marksShown: chart.findKPage && chart.axisProject !== null && kState.experiment === chart.axisProject.currentExperimentIndex
     readonly property var peakCandidates: marksShown ? kState.candidates : []
     readonly property var peakMarks: marksShown ? kState.marks : []
     readonly property string peakNote: peakMode ? kState.note : ""
@@ -1222,8 +1221,7 @@ Item {
             property real session: -1
             interval: Qt.styleHints.mouseDoubleClickInterval
             function fire() {
-                if (!chart.peakMode || chart.axisProject === null || chart.axisProject.currentExperimentIndex !== experiment ||
-                    chart.kState.session !== session)
+                if (!chart.peakMode || chart.axisProject === null || chart.axisProject.currentExperimentIndex !== experiment || chart.kState.session !== session)
                     return;
                 chart.togglePeakAt(at, reach);
                 chart.hoveredMark = -1;
@@ -1325,8 +1323,7 @@ Item {
                 x: Math.round(peakLayer.px(modelData.x))  // whole pixels, as the grid lines, so a line stays one pixel
                 // Every observed peak can be marked by a click; only the marked, the forbidden-line and the suggested
                 // ones are drawn.
-                visible: x >= 0 && x <= peakLayer.width &&
-                         (marked || (chart.peakMode && (!modelData.onAllowed || modelData.suggested)))
+                visible: x >= 0 && x <= peakLayer.width && (marked || (chart.peakMode && (!modelData.onAllowed || modelData.suggested)))
                 // A marked peak: a short tick at the top of the plot and a faint line through it; a candidate not
                 // marked: the tick alone, grey.
                 Rectangle {
@@ -1348,7 +1345,6 @@ Item {
             }
         }
     }
-
 
     Component {
         id: kVectorComponent
