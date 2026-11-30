@@ -346,9 +346,6 @@ VOICE_COMPONENT = 'org.easydiffraction.app.voice'
 # The app, its distributed assistant components (tools/release/assistants.py, edi ADR-0108) and
 # voice input (edi ADR-0107), each its own release asset (ADR-0071, ADR-0111).
 APP_COMPONENTS = frozenset({APP_COMPONENT, *distributed_assistants(), VOICE_COMPONENT})
-# The components whose archives the testing channel serves from its prerelease's assets, as stable
-# serves every archive (ADR-0071): voice input's model is larger than a file edi-sites may hold.
-TESTING_ASSET_COMPONENTS = frozenset({VOICE_COMPONENT})
 # macOS and Windows install their separately signed maintenance tool from it, Linux the tool's
 # own runtime (edi ADR-0091, ADR-0109).
 MAINTENANCE_COMPONENT = 'org.easydiffraction.app.maintenancetool'
@@ -377,21 +374,6 @@ ARCHIVE_NAME = r'[A-Za-z][A-Za-z0-9._-]*\.7z'
 # site; the component is published only while its setting says "public": Claude's and GitHub
 # Copilot's (tools/release/assistants.py, edi ADR-0108).
 WITHHOLDING_SETTINGS: dict[str, str] = DISTRIBUTION_SETTINGS
-
-
-def asset_routed_files(repository: Path) -> set[str]:
-    """The testing repository's archives its prerelease serves as assets, as relative paths.
-
-    Those of TESTING_ASSET_COMPONENTS, as the repository's Updates.xml lists them.
-    """
-    updates = ET.fromstring((repository / 'Updates.xml').read_bytes())  # noqa: S314 - qualified output
-    return {
-        f'{package.findtext("Name")}/{package.findtext("Version")}{name}'
-        for package in updates.findall('PackageUpdate')
-        if package.findtext('Name') in TESTING_ASSET_COMPONENTS
-        for name in package.findtext('DownloadableArchives', '').split(',')
-        if name
-    }
 
 
 def require_archive_size(path: Path, limit: int | None = None) -> None:

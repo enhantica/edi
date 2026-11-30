@@ -16,11 +16,9 @@ from promote import (
     PLATFORMS,
     ROOT,
     api,
-    asset_routed_files,
     digest,
     extract,
     installer_name,
-    require_archive_size,
     validate_repository,
 )
 
@@ -160,13 +158,7 @@ def copy_preview(
         allowed = [names | {MAINTENANCE_COMPONENT} for names in allowed]
     if packages not in allowed:
         raise ValueError(f'Unknown preview component set: {platform}')
-    validate_repository(repository, version, expected=packages)
-    # Every file edi-sites receives stays under its limit; the archives the prerelease serves as
-    # assets (voice input's) never go there (pages_update.py).
-    routed = asset_routed_files(repository)
-    for path in sorted(repository.rglob('*')):
-        if path.is_file() and path.relative_to(repository).as_posix() not in routed:
-            require_archive_size(path, PUSHED_ARCHIVE_LIMIT)
+    validate_repository(repository, version, expected=packages, limit=PUSHED_ARCHIVE_LIMIT)
     shutil.copytree(repository, output / 'components' / 'testing' / platform)
     (output / 'assets').mkdir(exist_ok=True)
     shutil.copy2(delivery / name, output / 'assets' / name)

@@ -4,20 +4,14 @@
 import argparse
 import hashlib
 import json
-import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 
 from plan import is_version, markdown_note, note_interfaces, release_body, release_title
 from promote import (
     ROOT,
-    asset_routed_files,
-    component_asset,
-    components_name,
     components_validator,
     digest,
-    extract,
     installer_name,
     validate_cli,
     validate_wheel,
@@ -41,7 +35,7 @@ def testing_repository(platform: str) -> str:
     return policy['primary_base'] + policy['repository_paths']['testing'].format(platform=platform)
 
 
-def prepare(  # noqa: PLR0914 - every platform delivery checked in one pass
+def prepare(
     commit: str,
     deliveries: list[Path],
     *,
@@ -50,7 +44,6 @@ def prepare(  # noqa: PLR0914 - every platform delivery checked in one pass
     """Validate all platform deliveries against their shared release history."""
     expected = PLATFORMS - {'windows-x86_64'} if mac_linux_only else PLATFORMS
     archives = {}
-    routed: list[tuple[Path, str]] = []
     optional = {
         validator: []
         for validator in (validate_cli, validate_wheel, components_validator('testing'))
@@ -92,7 +85,6 @@ def prepare(  # noqa: PLR0914 - every platform delivery checked in one pass
             asset = validator(delivery, version, commit, platform)
             if asset is not None:
                 assets.append((asset, digest(asset)))
-        routed.extend(routed_archives(delivery, version, platform))
     if set(archives) != expected:
         raise ValueError('A qualified platform is missing')
     recorded = json.loads(history)
@@ -109,37 +101,8 @@ def prepare(  # noqa: PLR0914 - every platform delivery checked in one pass
         raise ValueError('Release history differs from the qualified installers')
     if any(assets and len(assets) != len(expected) for assets in optional.values()):
         raise ValueError('The prerelease must carry each asset family for all platforms together')
-    attached = [
-        *archives.values(),
-        *(asset for assets in optional.values() for asset in assets),
-        *routed,
-    ]
+    attached = [*archives.values(), *(asset for assets in optional.values() for asset in assets)]
     return release, _preview_notes(release), [*attached, manifest(deliveries[0].parent, attached)]
-
-
-def routed_archives(delivery: Path, version: str, platform: str) -> list[tuple[Path, str]]:
-    """The testing repository's archives the site redirects to this prerelease (voice input's).
-
-    Each is attached on its own under the name the redirect asks for (component_asset), as a
-    stable release attaches its archives (edi ADR-0071); the site keeps only the small files.
-    """
-    archive = delivery / components_name(version, platform, 'testing')
-    if not archive.is_file():
-        return []
-    found = []
-    with tempfile.TemporaryDirectory() as scratch:
-        repository = Path(scratch) / 'repository'
-        extract(archive, repository)
-        for relative in sorted(asset_routed_files(repository)):
-            component, file_name = relative.split('/', 1)
-            if not file_name.startswith(version):
-                raise ValueError(f'{relative} is not an archive of the testing release {version}')
-            target = delivery / component_asset(
-                platform, component, version, file_name[len(version) :]
-            )
-            shutil.copy2(repository / relative, target)
-            found.append((target, digest(target)))
-    return found
 
 
 def manifest(folder: Path, attached: list[tuple[Path, str]]) -> tuple[Path, str]:
