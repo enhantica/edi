@@ -69,12 +69,15 @@ Column {
                 text: row.index + 1
             }
             EaComponents.ListViewLabel {
-                elide: Text.ElideMiddle
+                elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
                 objectName: `symmetryMode.name.${row.index}`
-                text: row.mode
+                // The short name (`m1(a)`, what follows the site in ISODISTORT's grammar); the full
+                // name is the row's tooltip.
+                text: IrrepLabels.shortMode(row.mode)
                 ToolTip.text: row.mode
-                ToolTip.visible: hovered && truncated
+                ToolTip.visible: hovered
+                ToolTip.delay: 300
             }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight

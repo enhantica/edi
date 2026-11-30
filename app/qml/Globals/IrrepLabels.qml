@@ -12,4 +12,12 @@ QtObject {
         return String(s).replace(/GM/g, "Γ").replace(/DT/g, "Δ").replace(/LD/g, "Λ").replace(/SM/g, "Σ").replace(/OM/g, "Ω")
             .replace(/(\d)\+(?![\d\/,])/g, "$1⁺").replace(/(\d)-(?![\d\/,])/g, "$1⁻");
     }
+
+    // A mode's short name: what follows the site in ISODISTORT's grammar
+    // (`Pnma[0,0,0]mGM1+(a)[Co1:a:mag]Ag_1(a)` → `Ag_1(a)`); the full name stays the tooltip.
+    function shortMode(name) {
+        const text = String(name);
+        const at = text.lastIndexOf("]");
+        return at < 0 ? text : text.substring(at + 1);
+    }
 }
