@@ -348,6 +348,27 @@ class PropagationVectorListModel : public RowTableModel {
 };
 
 // The structure's custom neutron scattering lengths.
+// The structure's magnetic symmetry modes (edi ADR-0078, 2026-11-30): one row per mode of its group, the amplitude
+// derived from the current moments by crysta on every publish. Read-only; crysta's reason when it computes none.
+class SymmetryModeListModel : public RowTableModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Belongs to a structure")
+    Q_PROPERTY(QString refusal READ refusal NOTIFY refusalChanged)
+
+   public:
+    SymmetryModeListModel(edi::Structure& structure, QObject* parent);
+    void sync();
+    QString refusal() const { return refusal_; }
+
+   signals:
+    void refusalChanged();
+
+   private:
+    edi::Structure& structure_;
+    QString refusal_;
+};
+
 class ScatteringLengthListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
@@ -387,6 +408,7 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(edi_app::AtomSiteMomentListModel* atomSiteMoments READ atomSiteMoments CONSTANT)
     Q_PROPERTY(edi_app::MagneticFormFactorListModel* magneticFormFactors READ magneticFormFactors CONSTANT)
     Q_PROPERTY(edi_app::PropagationVectorListModel* propagationVectors READ propagationVectors CONSTANT)
+    Q_PROPERTY(edi_app::SymmetryModeListModel* symmetryModes READ symmetryModes CONSTANT)
     Q_PROPERTY(edi_app::ScatteringLengthListModel* scatteringLengths READ scatteringLengths CONSTANT)
     Q_PROPERTY(edi_app::CategoryListModel* categories READ categories CONSTANT)
     Q_PROPERTY(edi_app::BlockText* text READ text CONSTANT)
@@ -435,6 +457,7 @@ class StructureViewModel : public QObject {
     AtomSiteMomentListModel* atomSiteMoments() const { return atom_site_moments_; }
     MagneticFormFactorListModel* magneticFormFactors() const { return magnetic_form_factors_; }
     PropagationVectorListModel* propagationVectors() const { return propagation_vectors_; }
+    SymmetryModeListModel* symmetryModes() const { return symmetry_modes_; }
     ScatteringLengthListModel* scatteringLengths() const { return scattering_lengths_; }
     CategoryListModel* categories() const { return categories_; }
     BlockText* text() const { return text_; }
@@ -509,6 +532,7 @@ class StructureViewModel : public QObject {
     AtomSiteMomentListModel* atom_site_moments_;
     MagneticFormFactorListModel* magnetic_form_factors_;
     PropagationVectorListModel* propagation_vectors_;
+    SymmetryModeListModel* symmetry_modes_;
     ScatteringLengthListModel* scattering_lengths_;
     CategoryListModel* categories_;
     BlockText* text_;

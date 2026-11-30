@@ -39,7 +39,7 @@ const std::vector<edi::SpaceGroupSettingName>& space_group_settings() {
 }
 // The categories as the Structure page shows them: the Atomic displacement group lists one row per atom site, of
 // any ADP type, so its count is the sites', not the anisotropic tensors' the core loop holds (the owner, 2026-11-04).
-std::vector<edi::Category> shown_categories(edi::Structure& structure) {
+std::vector<edi::Category> shown_categories(edi::Structure& structure, std::size_t symmetry_modes) {
     std::vector<edi::Category> categories = edi::structure_categories(structure);
     // Crystal or Magnetic (edi ADR-0078): a Crystal structure shows no magnetic group, the moments included; a Magnetic
     // one shows its Magnetic space group in place of Space group, its derived symbols and parent group on Extra.
@@ -62,6 +62,8 @@ std::vector<edi::Category> shown_categories(edi::Structure& structure) {
         if (!has("space_group_symop_magn_operation"))
             categories.push_back({"space_group_symop_magn_operation", true, structure.magnetic->operations.size()});
         categories.push_back({"space_group_magn_symbols"});
+        // The symmetry modes crysta computes for the structure's own group (edi ADR-0078, 2026-11-30).
+        if (symmetry_modes > 0) categories.push_back({"iso_magneticmode", true, symmetry_modes});
     }
     // The bond cutoffs and the bonds they give: a designed group in Extra (GeomGroup.qml).
     edi::Category geom;
@@ -840,6 +842,37 @@ QString AtomSiteMomentListModel::setComponent(int row, const QString& form, int 
 
 // ---- PropagationVectorListModel -----------------------------------------------------------------
 
+SymmetryModeListModel::SymmetryModeListModel(edi::Structure& structure, QObject* parent)
+    : RowTableModel({"mode", "irrep", "direction", "k", "site", "primary", "amplitude", "uncertainty"}, parent),
+      structure_(structure) {
+    sync();
+}
+
+void SymmetryModeListModel::sync() {
+    QList<Row> rows;
+    QString refusal;
+    if (edi::structure_magnetic(structure_)) {
+        try {
+            const std::vector<edi::SymmetryModeRow> modes = edi::symmetry_modes(structure_);
+            for (std::size_t i = 0; i < modes.size(); ++i) {
+                const edi::SymmetryModeRow& mode = modes[i];
+                // The key is the row's position: the rows are rebuilt whole on every publish.
+                rows.append({reinterpret_cast<const void*>(i + 1),
+                             {QString::fromStdString(mode.name), QString::fromStdString(mode.irrep),
+                              QString::fromStdString(mode.direction), QString::fromStdString(mode.k),
+                              QString::fromStdString(mode.orbit), mode.primary, mode.amplitude_as, mode.uncertainty_as}});
+            }
+        } catch (const std::exception& why) {
+            refusal = QString::fromUtf8(why.what());
+        }
+    }
+    setTableRows(rows);
+    if (refusal != refusal_) {
+        refusal_ = refusal;
+        emit refusalChanged();
+    }
+}
+
 PropagationVectorListModel::PropagationVectorListModel(edi::Structure& structure, ProjectEditor& editor, QObject* parent)
     : RowTableModel({"id", "vector"}, parent), structure_(structure), editor_(editor) {
     sync();
@@ -970,12 +1003,13 @@ StructureViewModel::StructureViewModel(const SavedFile& saved, edi::Structure& s
       atom_site_moments_(new AtomSiteMomentListModel(structure, editor, registry, this)),
       magnetic_form_factors_(new MagneticFormFactorListModel(structure, editor, registry, this)),
       propagation_vectors_(new PropagationVectorListModel(structure, editor, this)),
+      symmetry_modes_(new SymmetryModeListModel(structure, this)),
       scattering_lengths_(new ScatteringLengthListModel(structure, editor, this)),
       categories_(new CategoryListModel(this)),
       text_(new BlockText([saved, &structure] { return saved(std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string()); }, this,
                           [&structure] { return std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string(); }, {},
                           [saved, &structure] { return saved.discovered(std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string()); })) {
-    categories_->setCategories(shown_categories(structure_), [this] { return text_->discoveryText().toStdString(); },
+    categories_->setCategories(shown_categories(structure_, static_cast<std::size_t>(symmetry_modes_->count())), [this] { return text_->discoveryText().toStdString(); },
                                [this] { return edi::calculated_categories(structure_); });
     syncAtomTypes();
     captureScene();
@@ -1244,6 +1278,7 @@ void StructureViewModel::sync() {
     atom_site_moments_->sync();
     magnetic_form_factors_->sync();
     propagation_vectors_->sync();
+    symmetry_modes_->sync();
     scattering_lengths_->sync();
     emit magneticChanged();
     emit derivedPropagationVectorChanged();
@@ -1256,7 +1291,7 @@ void StructureViewModel::sync() {
     emit minBondDistanceChanged();
     emit bondDistanceIncrementChanged();
     emit bondsChanged();
-    categories_->setCategories(shown_categories(structure_), [this] { return text_->discoveryText().toStdString(); },
+    categories_->setCategories(shown_categories(structure_, static_cast<std::size_t>(symmetry_modes_->count())), [this] { return text_->discoveryText().toStdString(); },
                                [this] { return edi::calculated_categories(structure_); });
 }
 

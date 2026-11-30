@@ -53,6 +53,7 @@
 #include "crysta/derived_values.hpp"
 #include "crysta/magnetic.hpp"
 #include "crysta/magnetic_irreps.hpp"
+#include "crysta/magnetic_modes.hpp"
 #include "crysta/magnetic_subgroups.hpp"
 #include "crysta/k_search.hpp"
 #include "crysta/magnetic_type_iv.hpp"
@@ -10719,6 +10720,17 @@ std::vector<MagneticPreset> magnetic_presets(const Structure& parent) {
             cell.clear();  // beyond the cell limit: the popup says so when it is chosen
         }
         out.push_back({p.k_text, p.label, cell});
+    }
+    return out;
+}
+
+std::vector<SymmetryModeRow> symmetry_modes(const Structure& structure) {
+    const crysta::SymmetryModes modes = crysta::magnetic_modes(to_crysta_structure(structure));
+    std::vector<SymmetryModeRow> out;
+    out.reserve(modes.modes.size());
+    for (const crysta::SymmetryMode& mode : modes.modes) {
+        out.push_back({mode.name, mode.irrep, mode.direction, mode.k_text, mode.orbit, mode.primary,
+                       mode.amplitude_as, mode.amplitude_ap, mode.uncertainty_as, mode.norm});
     }
     return out;
 }

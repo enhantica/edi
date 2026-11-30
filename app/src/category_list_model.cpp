@@ -29,6 +29,8 @@ CategoryPresentation category_presentation(const QString& id) {
         // The magnetic structure's Main groups (edi ADR-0078); its operators, parent group and form factors are Extra.
         {QStringLiteral("space_group_magn"), {T::Basic}},
         {QStringLiteral("parent_propagation_vector"), {T::Basic}},
+        // The magnetic symmetry modes, read-only, on Extras (edi ADR-0078, 2026-11-30).
+        {QStringLiteral("iso_magneticmode"), {T::Extras}},
         {QStringLiteral("atom_site_moment"), {T::Basic}},
         {QStringLiteral("data_range"), {T::Basic}},       {QStringLiteral("instrument"), {T::Basic}},
         {QStringLiteral("peak"), {T::Basic, true}},

@@ -36,6 +36,7 @@ WorkflowPage {
             "space_group_magn_symbols": magneticSymbolsContent,
             "parent_space_group": parentSpaceGroupContent,
             "parent_propagation_vector": propagationVectorsContent,
+            "iso_magneticmode": symmetryModesContent,
             "scattering_length": scatteringLengthsContent,
             "geom": geomContent
         })
@@ -172,6 +173,12 @@ WorkflowPage {
     Component {
         id: propagationVectorsContent
         PropagationVectorsGroup {
+            structure: page.structure
+        }
+    }
+    Component {
+        id: symmetryModesContent
+        SymmetryModesGroup {
             structure: page.structure
         }
     }

@@ -127,6 +127,14 @@ without computing any of them itself.
   a second call after the subgroup graph, so a refusal there reaches only this mode, as the note under the toolbar. The
   dialog shows labels with Greek letters and superscript signs and keeps ISODISTORT's ASCII spelling (`mGM1+`) in files
   and comparisons; a label with `~` is crysta's own numbering, not yet confirmed against ISODISTORT.
+- **Symmetry modes** (2026-11-30). On the Structure page's Extras tier a Magnetic structure whose modes crysta computes
+  (a parent record with its child transform, one propagation vector, a group whose pure translations are the vector's
+  kernel) shows **Symmetry modes**: one row per magnetic mode of its own group over every Fourier sector of its cell,
+  with the mode's ISODISTORT name, its irrep and order-parameter direction, its site and its amplitude As with the s.u.
+  the moments carry. The amplitudes are derived from the current moments through the structure's mode basis (crysta
+  ADR-0139 and ADR-0140) and recomputed when a moment changes, by an edit or a fit; no row is edited here, and fitting
+  by amplitude is a later task. A structure built from the magnetic dialog carries crysta's canonical basis; an imported
+  ISODISTORT file keeps its own when crysta's checks accept it.
 - **Find k from data.** Beside the k list, Find k from data offers each powder experiment linking the parent whose
   kept fit still matches its inputs (recorded when a fit is kept, compared again before a row is chosen; Calculate
   records nothing). It lists the peaks the fit leaves unexplained, ticked by default, and ranks propagation vectors

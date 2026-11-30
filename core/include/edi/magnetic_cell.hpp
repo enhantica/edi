@@ -68,6 +68,26 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
                                                 const std::vector<std::string>& sites,
                                                 bool with_zero_moment_groups);
 
+/// One symmetry mode of a Magnetic structure (crysta's magnetic_modes, ADR-0078 and crysta ADR-0139),
+/// its amplitude derived from the current moments.
+struct SymmetryModeRow {
+    std::string name;       ///< ISODISTORT's mode name
+    std::string irrep;      ///< the irrep's label as crysta spells it (ASCII, `mGM1+`)
+    std::string direction;  ///< the group's order-parameter direction in the irrep, `(a)`
+    std::string k;          ///< the sector the irrep is listed at, `0,0,0`
+    std::string orbit;      ///< the parent site the mode lives on
+    bool primary = false;   ///< on the arm ±k of the propagation vector
+    double amplitude_as = 0.0;    ///< ISODISTORT's As, μB
+    double amplitude_ap = 0.0;    ///< Ap = As √(Vp/Vs)
+    double uncertainty_as = 0.0;  ///< through the free moment parameters' s.u.; 0 when none
+    double norm = 0.0;            ///< ISODISTORT's modenorm
+};
+/// The modes of a Magnetic structure's own group over every Fourier sector of its cell, in crysta's
+/// order. Throws std::invalid_argument with crysta's reason for a structure whose modes crysta does not
+/// compute (no parent record, several propagation vectors, a lattice that is not a single-k magnetic
+/// cell). Reads only `structure`, so it runs where the caller is.
+std::vector<SymmetryModeRow> symmetry_modes(const Structure& structure);
+
 /// One node's allowed moment components per magnetic site, `Mn1_1 Mx,My,Mz · Mn2 0,0,Mz`.
 /// Safe to call off the GUI thread: it reads only `graph`.
 std::string magnetic_candidate_moments(const MagneticCandidateGraph& graph, std::size_t node);
