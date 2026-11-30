@@ -2666,6 +2666,7 @@ int ProjectViewModel::previewSeriesGroups(const QList<QUrl>& files) {
 }
 
 bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, const QList<QUrl>& files, bool copy) {
+    started_load_ = 0;
     const QPointer<ProjectViewModel> self(this);
     if (retired_ || listing_dataset_folder_) return false;
     const auto refuse = [&](const QString& message) {
@@ -2696,7 +2697,11 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     if (!self || retired_) return false;
     auto base = std::make_shared<const edi::Project>(*project_);
     const quint64 revision = revision_;
-    run_in_background([self, base, revision, folder, names = std::move(names), copy]() mutable {
+    // Numbered like every other Load data route: dataLoadSettled carries it when the series is in or refused.
+    load_serial_ = load_serial_ == std::numeric_limits<int>::max() ? 1 : load_serial_ + 1;
+    const int id = load_serial_;
+    started_load_ = id;
+    run_in_background([self, base, revision, folder, names = std::move(names), copy, id]() mutable {
         auto next = std::make_shared<edi::Project>(*base);
         QString error, freshRoot, target;
         const auto discard = [&] {
@@ -2774,7 +2779,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
         if (!error.isEmpty()) discard();
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, base, revision, next, error, freshRoot, target]() mutable {
+            [self, base, revision, next, error, freshRoot, target, id]() mutable {
                 const auto discardCopy = [&] {
                     if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
                     else if (!target.isEmpty()) QDir(target).removeRecursively();
@@ -2795,6 +2800,11 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                 if (refusal.isEmpty() && self->revision_ != revision) {
                     refusal = tr("The project changed while the series was read: load it again");
                 }
+                // Save As moves the folder a copied series is recorded against; its copies stay in the old one.
+                if (refusal.isEmpty() && !target.isEmpty() && self->project_->path != base->path) {
+                    refusal = tr("The project was saved to another folder while the files were copied, so nothing was "
+                                 "loaded. Load them again.");
+                }
                 if (refusal.isEmpty()) {
                     const PublicationScope publication(*self);
                     refusal = self->apply(edi::Edit::replace_project(*self->project_, std::move(*next)), true);
@@ -2807,6 +2817,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                         self->syncUndo();
                         if (!self || self->retired_) return;
                         self->syncLoadState();
+                        if (self && !self->retired_) emit self->dataLoadSettled(id, true);
                         return;
                     }
                 }
@@ -2815,6 +2826,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                 self->setLastError(refusal);
                 if (!self || self->retired_) return;
                 self->announceRefused(refusal);
+                if (self && !self->retired_) emit self->dataLoadSettled(id, false);
             },
             Qt::QueuedConnection);
     });
@@ -3084,6 +3096,14 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
         else QDir(target).removeRecursively();
     };
+    // Save As can give the project another folder while the job copies: the scan is recorded relative to the folder
+    // the project resolves it in, so that has to be the folder holding the copies.
+    if (prepared && !project.path.empty() &&
+        QDir(QString::fromStdString(project.path)).canonicalPath() != root.canonicalPath()) {
+        discard();
+        return refuse(tr("The project was saved to another folder while the files were copied, so nothing was loaded. "
+                         "Load them again."));
+    }
     if (!prepared && !root.mkpath(folder)) {
         discard();
         return refuse(tr("The folder %1 could not be made in the project").arg(folder));
@@ -3811,14 +3831,16 @@ bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl&
 namespace {
 // The automatic background estimate of a load, run in its job (edi ADR-0110): the experiment at `target` of a copy of
 // `project` given the read rows, then the refresh every calculation runs first (ADR-0040). Nothing when the experiment
-// does not need one or the engine refuses it; the edit then refreshes as before.
+// does not need one or the engine refuses it; the edit then refreshes as before. `basis` gets what it estimated from.
 std::optional<edi::BackgroundState> estimated_background(const edi::Project& project, std::size_t target,
-                                                         const edi::DataFileRead& read, bool take_file_name) {
+                                                         const edi::DataFileRead& read, bool take_file_name,
+                                                         std::uint64_t& basis) {
     try {
         edi::Project copy(project);
         edi::PlainDataLoad load =
             edi::experiment_with_read(*copy.experiments[target], edi::DataFileRead(read), take_file_name);
         if (!edi::background_estimate_due(load.experiment)) return std::nullopt;
+        basis = edi::background_estimate_basis(load.experiment);
         std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
         held.reserve(copy.experiments.size());
         for (std::size_t i = 0; i < copy.experiments.size(); ++i)
@@ -4033,7 +4055,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
             if (outcome.read && wanted.context && wanted.target < wanted.context->experiments.size() &&
                 !cancelled->load()) {
                 outcome.background = estimated_background(*wanted.context, wanted.target, *outcome.read,
-                                                          wanted.take_file_name);
+                                                          wanted.take_file_name, outcome.background_basis);
             }
             outcomes[wanted.reader] = std::move(outcome);
         }
@@ -4150,8 +4172,9 @@ edi::PlainDataLoad ProjectViewModel::readDataFile(const edi::BraggPdExperiment& 
                                .toStdString());
     edi::PlainDataLoad load = edi::experiment_with_read(experiment, std::move(*outcome.read), take_file_name);
     // The automatic estimate the job ran on the same data and settings: taken, so the edit's refresh finds nothing
-    // due. Anything that changed meanwhile leaves it due, and the refresh estimates as before.
-    if (outcome.background && edi::background_estimate_due(load.experiment)) {
+    // due. A type, setting or row that changed meanwhile leaves it due, and the refresh estimates as before.
+    if (outcome.background && edi::background_estimate_due(load.experiment) &&
+        edi::background_estimate_basis(load.experiment) == outcome.background_basis) {
         edi::restore_background(load.experiment, *outcome.background);
     }
     return load;

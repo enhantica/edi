@@ -11687,6 +11687,17 @@ bool refresh_background_estimates(Project& project, std::vector<std::pair<std::s
     return changed;
 }
 
+std::uint64_t background_estimate_basis(const ExperimentBase& experiment) {
+    std::uint64_t basis = inputs_digest(experiment, background_estimate_options(experiment));
+    const auto mix = [&basis](std::uint64_t value) { basis = (basis ^ value) * 0x100000001b3ULL; };
+    mix(points_digest(experiment));
+    mix(experiment.background_estimate_inputs);
+    mix(experiment.background_estimate_points);
+    mix(std::hash<std::string>{}(experiment.background_type));
+    mix(std::hash<std::string>{}(experiment.background_estimate_mode.value_or(std::string())));
+    return basis;
+}
+
 BackgroundState capture_background(const ExperimentBase& experiment) {
     BackgroundState state;
     state.type = experiment.background_type;
