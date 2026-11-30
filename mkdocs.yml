@@ -143,6 +143,7 @@ nav:
           - "ADR-0106 Versions and checksum updates": dev/adrs/0106-versions-and-checksum-updates.md
           - "ADR-0107 Voice input with a local Whisper model": dev/adrs/0107-voice-input-with-a-local-whisper-model.md
           - "ADR-0109 Replacing the Maintenance Tool's own files": dev/adrs/0109-replacing-the-maintenance-tools-own-files.md
+          - "ADR-0115 Merge trains on dev": dev/adrs/0115-merge-trains-on-dev.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md
