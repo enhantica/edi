@@ -360,7 +360,20 @@ void AssistantRuntimeTranslator::notify(const QString& method, const QJsonObject
     post([this, method, params] { emit event(method, params); });
 }
 
+void AssistantRuntimeTranslator::closeQuestions() {
+    // An open question card ends as the runtime giving up on it, so the view model shows that and keeps what was typed.
+    for (auto it = requests_.begin(); it != requests_.end(); ++it) {
+        auto& request = it.value();
+        if (request.closed || !request.question) continue;
+        request.closed = true;
+        notify(QStringLiteral("serverRequest/resolved"),
+               {{"threadId", request.params.value(QLatin1StringView("threadId"))}, {"requestId", request.id}});
+    }
+}
+
 void AssistantRuntimeTranslator::bindTools() {
+    // A new binding drops the current bridge and its calls: a question asked over it can take no answer now.
+    closeQuestions();
     tools_listed_ = false;  // the next runtime process must list edi's tools itself
     if (tools_) tools_->bindGeneration(++bind_serial_);
 }
@@ -373,15 +386,8 @@ void AssistantRuntimeTranslator::onToolsListed() {
 
 void AssistantRuntimeTranslator::onToolsDisconnected() {
     if (!live_ || failed_) return;
-    // Whatever the provider, the calls that came over the lost bridge can take no answer now: an open question card
-    // ends as the runtime giving up on it, so the view model shows that and keeps what was typed.
-    for (auto it = requests_.begin(); it != requests_.end(); ++it) {
-        auto& request = it.value();
-        if (request.closed || !request.question) continue;
-        request.closed = true;
-        notify(QStringLiteral("serverRequest/resolved"),
-               {{"threadId", request.params.value(QLatin1StringView("threadId"))}, {"requestId", request.id}});
-    }
+    // Whatever the provider, the calls that came over the lost bridge can take no answer now.
+    closeQuestions();
     // Copilot starts one bridge per session and never reconnects it, so a conversation that lost its bridge (or one
     // being opened) would go on without edi's tools: it ends here, and Try again opens it with a new bridge.
     if (provider_ == AssistantProviderId::Copilot && (!thread_.isEmpty() || !thread_rpc_.isEmpty())) {

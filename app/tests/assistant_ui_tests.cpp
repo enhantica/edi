@@ -813,16 +813,23 @@ private slots:
                                           return failure.contains("edi's tools disconnected");
                                       }),
                                       qPrintable(errors.join(u'\n')), 3000);
-            QFile receipt(qEnvironmentVariable("EDI_PROVIDER_TEST_RECEIPT"));
-            QVERIFY(receipt.open(QIODevice::ReadOnly));
+            // The fixture records the close once its bridge has gone, which may come just after edi saw it go.
             QString closed;
-            while (!receipt.atEnd()) {
-                const auto event = QJsonDocument::fromJson(receipt.readLine()).object();
-                if (event.value("event") == "copilot-bridge-closed") closed = event.value("session").toString();
-                else if (!closed.isEmpty() && event.value("event") == "prompt")
-                    QVERIFY2(event.value("session").toString() != closed, "No message may reach the session that lost its bridge");
-            }
-            QVERIFY2(!closed.isEmpty(), "The fixture must have closed the conversation's bridge");
+            bool leaked = false;
+            const auto readReceipt = [&] {
+                QFile receipt(qEnvironmentVariable("EDI_PROVIDER_TEST_RECEIPT"));
+                if (!receipt.open(QIODevice::ReadOnly)) return false;
+                closed.clear();
+                while (!receipt.atEnd()) {
+                    const auto event = QJsonDocument::fromJson(receipt.readLine()).object();
+                    if (event.value("event") == "copilot-bridge-closed") closed = event.value("session").toString();
+                    else if (!closed.isEmpty() && event.value("event") == "prompt" && event.value("session").toString() == closed)
+                        leaked = true;
+                }
+                return !closed.isEmpty();
+            };
+            QTRY_VERIFY2_WITH_TIMEOUT(readReceipt(), "The fixture must have closed the conversation's bridge", 3000);
+            QVERIFY2(!leaked, "No message may reach the session that lost its bridge");
             return;
         }
         QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 3000);

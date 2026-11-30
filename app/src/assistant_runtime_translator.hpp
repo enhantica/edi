@@ -140,6 +140,8 @@ private:
     void onSignedOut();
     void onModelsListed(const QJsonArray& models);
     void onThreadOpened(const QString& thread);
+    // Ends every open question card whose call can take no answer now (a lost or replaced bridge).
+    void closeQuestions();
     // The question tool's questions, each with its text (questionsWithText fills a missing one).
     static QJsonValue questionsWithText(const QJsonObject& arguments);
     void onSettingsApplied(const QString& thread, const QString& model, const QString& effort, const QString& error);
