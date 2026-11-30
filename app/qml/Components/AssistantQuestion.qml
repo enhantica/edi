@@ -70,6 +70,8 @@ Column {
         horizontalAlignment: TextInput.AlignLeft
         placeholderText: qsTr("Or write your answer")
         Accessible.name: placeholderText
+        // Kept as it is typed, so the text survives a card that ends before Enter.
+        onTextChanged: card.assistant.setQuestionDraft(card.assistant.pendingQuestion.question_id, text)
         onAccepted: card.assistant.answerQuestion(card.assistant.pendingQuestion.question_id, text)
     }
 }

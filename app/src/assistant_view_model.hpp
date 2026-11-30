@@ -313,6 +313,9 @@ class AssistantViewModel : public QObject {
     Q_INVOKABLE void selectSkill(const QString& id);
     Q_INVOKABLE void approvePlan(const QString& id);
     Q_INVOKABLE void answerQuestion(const QString& id, const QString& answer);
+    /// What the user has typed in the open card's own field for question `id`, kept so a card that ends without taking
+    /// it hands it to the composer.
+    Q_INVOKABLE void setQuestionDraft(const QString& id, const QString& text);
     Q_INVOKABLE bool nativeProjectCreateCurrent(const QString& intent) const;
     Q_INVOKABLE void nativeProjectCreateReady(const QString& intent,bool ready);
     Q_INVOKABLE void nativeProjectCreateAsked(const QString& intent,QObject* form);

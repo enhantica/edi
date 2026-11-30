@@ -1907,15 +1907,9 @@ struct AssistantViewModel::State {
     // A question card whose runtime request is gone: it ends, says so, and what was typed for it becomes an ordinary
     // draft in the composer (a composer answer is still there; a card answer is handed back).
     void question_call_gone(const QString& typed) {
+        if (!typed.isEmpty()) generic_question_draft = typed;  // handed to the composer as the card ends
         (void)generic_detach_question();
         error = stopped_waiting_notice();
-        if (!typed.isEmpty()) {
-            QueuedMessage returned;
-            returned.text = typed;
-            returned.thread = draft_thread();
-            returned.generation = generation;
-            return_queued_messages({returned});
-        }
         notify();
     }
     static QString copilot_removed_notice() {
@@ -14646,6 +14640,7 @@ struct AssistantViewModel::State {
         return true;
     }
     bool generic_present_question(qsizetype index) {
+        generic_question_draft.clear();  // each question starts with an empty field
         Object next=generic_questions.at(index).toObject();
         const auto key=next.take("id").toString();
         const auto public_id=QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -14657,7 +14652,26 @@ struct AssistantViewModel::State {
         row["id"]=generic_question_public_id;row["sessionTurn"]=generic_question_turn;
         return generic_present(std::move(row));
     }
+    // What the user has typed in the open card's own field for its current question (setQuestionDraft).
+    QString generic_question_draft;
     QJsonValue generic_detach_question() noexcept {
+        // No card transition discards what the user typed: text in the card's field that no taken answer consumed goes
+        // to the composer as an ordinary draft, after the current callback has unwound.
+        if (!generic_question_draft.isEmpty()) {
+            try {
+                const auto typed = std::exchange(generic_question_draft, {});
+                const auto thread = draft_thread();
+                const QPointer<AssistantViewModel> receiver(&owner);
+                auto* const self = this;
+                QTimer::singleShot(0, &owner, [receiver, self, typed, thread] {
+                    if (!receiver || receiver->state_.get() != self) return;
+                    QueuedMessage returned;
+                    returned.text = typed;
+                    returned.thread = thread;
+                    self->return_queued_messages({returned});
+                });
+            } catch (...) {}
+        }
         auto rpc = std::move(generic_question_rpc); generic_question_rpc = {};
         question = {}; generic_question_id.clear();
         generic_questions={};generic_question_answers={};generic_question_index=0;
@@ -21317,6 +21331,13 @@ bool AssistantViewModel::nativeProjectCreateSave(const QString& intent) {
 #endif
 }
 void AssistantViewModel::answerQuestion(const QString& id, const QString& answer) { (void)answerQuestionTaken(id, answer, false); }
+void AssistantViewModel::setQuestionDraft(const QString& id, const QString& text) {
+#ifndef __EMSCRIPTEN__
+    if (state_->generic_mode && !id.isEmpty() && id == state_->generic_question_public_id) state_->generic_question_draft = text;
+#else
+    Q_UNUSED(id); Q_UNUSED(text);
+#endif
+}
 bool AssistantViewModel::answerQuestionTaken(const QString& id, const QString& answer, bool fromComposer) {
 #ifndef __EMSCRIPTEN__
     if (state_->generic_mode) {
@@ -21376,7 +21397,9 @@ bool AssistantViewModel::answerQuestionTaken(const QString& id, const QString& a
                 }
                 return false;
             }
-            // The runtime has the answers: only now does the card end and the answer show as sent.
+            // The runtime has the answers: only now does the card end and the answer show as sent; the typed text was
+            // the answer, so nothing is handed back.
+            original->generic_question_draft.clear();
             if(original->generic_question_rpc==rpc)(void)original->generic_detach_question();
             if(!present())return true;
             state_->notify();

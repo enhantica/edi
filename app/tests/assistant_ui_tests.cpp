@@ -721,18 +721,37 @@ private slots:
         if (scenario == "claude-question-write-fails" || scenario == "claude-question-cancelled") {
             QTRY_VERIFY2_WITH_TIMEOUT(!assistant->pendingQuestion().question_id.isEmpty(), qPrintable(assistant->lastError()), 3000);
             const auto question = assistant->pendingQuestion().question_id;
+            // The property for every ordering: no text the user typed is discarded. Text sits in the card's own field
+            // (not yet entered) while the call goes, and a composer answer is sent just after.
+            const QString inCard = "typed in the card, not yet entered";
+            const QString inComposer = "typed in the composer";
+            assistant->setQuestionDraft(question, inCard);
             QTest::qWait(700);  // the fixture ends the call 0.5 s after asking
-            assistant->answerQuestion(question, "Neutron");
+            const bool cardStillShown = assistant->pendingQuestion().question_id == question;
+            const auto admission = assistant->submitDraftAdmission(inComposer);
+            // The card ends and says why (a later ordinary send may clear the line again).
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() &&
-                                          assistant->lastError().contains("stopped waiting for this answer"),
-                                      qPrintable(assistant->lastError()), 3000);
-            QVERIFY2(!assistant->lastError().contains("send it again"), "A call that is gone is never offered a resend");
+                                          std::any_of(errors.cbegin(), errors.cend(), [](const QString& line) {
+                                              return line.contains("stopped waiting for this answer");
+                                          }),
+                                      qPrintable(errors.join(u'\n')), 3000);
+            QVERIFY2(std::none_of(errors.cbegin(), errors.cend(), [](const QString& line) { return line.contains("send it again"); }),
+                     "A call that is gone is never offered a resend");
             auto* rows = assistant->messages();
-            for (int row = 0; row < rows->rowCount(); ++row)
+            bool sentAsMessage = false;
+            for (int row = 0; row < rows->rowCount(); ++row) {
                 QVERIFY2(rows->text(row, "id") != question + "/answer", "An answer the runtime did not get is not shown as sent");
-            // What the user typed for it stays theirs: a card answer given after the call went is handed to the composer.
-            const auto returned = assistant->takeReturnedMessages();
-            QVERIFY2(returned.isEmpty() || returned == "Neutron", qPrintable(returned));
+                if (rows->text(row, "kind") == "user" && rows->text(row, "text") == inComposer) sentAsMessage = true;
+            }
+            // The card's field text comes back to the composer, exactly as typed.
+            QString returned;
+            QTRY_VERIFY2_WITH_TIMEOUT((returned += assistant->takeReturnedMessages(), returned == inCard), qPrintable(returned), 3000);
+            // The composer text is never taken by the dead card: it stays the user's draft (Send not admitted) while the
+            // card still showed, or went as an ordinary new message once the card had ended.
+            if (cardStillShown && admission.row_id.isEmpty()) QVERIFY2(admission.status != "admitted", qPrintable(admission.status));
+            else QVERIFY2(admission.status == "admitted" ? sentAsMessage || !admission.row_id.endsWith("/answer") : true,
+                          qPrintable(admission.status + " " + admission.row_id));
+            QVERIFY2(!admission.row_id.endsWith("/answer"), "The composer text is never an answer to a dead card");
             return;
         }
         // copilot-question-composer: the last answer is typed in the composer and sent, as the owner did (feedback
