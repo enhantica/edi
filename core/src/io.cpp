@@ -5426,7 +5426,7 @@ std::vector<std::string> constraint_aliases(const std::string& expression) {
                 if (i < expression.size() && (expression[i] == 'e' || expression[i] == 'E') &&
                     (digit(i + 1) || ((i + 1 < expression.size() && (expression[i + 1] == '+' || expression[i + 1] == '-')) &&
                                       digit(i + 2)))) {
-                    i += digit(i + 1) ? 1 : 2;
+                    i += digit(i + 1) ? 1U : 2U;
                     while (digit(i)) ++i;
                 }
                 continue;
