@@ -507,6 +507,7 @@
     "app/qml/Components/AssistantComposer.qml",
     "app/qml/Components/AssistantConnectionDialog.qml",
     "app/qml/Components/AssistantPanel.qml",
+    "app/qml/Components/AssistantQuestion.qml",
     "app/qml/Components/BlockSelector.qml",
     "app/qml/Components/ChartLegend.qml",
     "app/qml/Components/OnlineLoadDialog.qml",

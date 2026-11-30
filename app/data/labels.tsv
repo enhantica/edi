@@ -27,6 +27,7 @@ assistant.acknowledgeManagedSettings	I understand		check
 assistant.addAccount	Add account		plus-circle
 assistant.clear	New session		plus
 assistant.closeAccounts	Close		times
+assistant.composer.questionNote	Answer the question above		
 assistant.connection.hostMessage	Enter github.com or a GitHub Enterprise host such as name.ghe.com.		
 assistant.desktopOnly	AI assistant		
 assistant.desktopOnly.download	Open the desktop download page		external-link-alt
@@ -35,6 +36,7 @@ assistant.files.dialog	Add files to the assistant
 assistant.managedClaudeNotice	Your organisation's Claude settings apply to this account.		
 assistant.modelEffort.popup	Model and reasoning effort		
 assistant.plan.approve	Approve plan		
+assistant.question.sending	Sending…		
 assistant.reportPageUnavailable	Report page unavailable		
 assistant.send	Send		arrow-up
 assistant.sessionAccountSwitch	Switch account		
