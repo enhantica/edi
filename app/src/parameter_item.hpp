@@ -26,6 +26,12 @@ class ParameterItem : public QObject {
     Q_PROPERTY(double uncertainty READ uncertainty NOTIFY uncertaintyChanged)
     Q_PROPERTY(bool hasUncertainty READ hasUncertainty NOTIFY hasUncertaintyChanged)
     Q_PROPERTY(bool free READ isFree WRITE setFree NOTIFY freeChanged)
+    // ADR-0116: whether the parametric fit gives this parameter one value for every point; checking it also frees it.
+    Q_PROPERTY(bool shared READ isShared WRITE setShared NOTIFY sharedChanged)
+    // Why it cannot be shared ("already one value for all experiments"), empty when it can.
+    Q_PROPERTY(QString shareReason READ shareReason NOTIFY shareReasonChanged)
+    // Shared, and not its group's leader: the Analysis page shows the group as the leader's one row.
+    Q_PROPERTY(bool sharedFollower READ isSharedFollower NOTIFY sharedFollowerChanged)
     // False while the space group fixes the parameter or ties it to another (edi ADR-0019), and for a
     // descriptor that is no parameter: a page shows it disabled, with the value symmetry implies.
     Q_PROPERTY(bool refinable READ isRefinable NOTIFY refinableChanged)
@@ -33,6 +39,9 @@ class ParameterItem : public QObject {
     // free toggle is enabled while it is fittable or free, so a flag set before a change can still be cleared.
     Q_PROPERTY(bool fittable READ isFittable NOTIFY fittableChanged)
     Q_PROPERTY(QString fitReason READ fitReason NOTIFY fitReasonChanged)
+    // Idle because a Le Bail or Pawley structure's method does not use it (its atoms, its link's scale): drawn fixed with
+    // its Free box disabled whatever its flag, which waits for a switch back to Rietveld (edi ADR-0114).
+    Q_PROPERTY(bool methodIdle READ isMethodIdle NOTIFY methodIdleChanged)
     // Which group of rows no fit can vary it belongs to, the Analysis table's show-filters (FitGroup); None when
     // fittable.
     Q_PROPERTY(int fitGroup READ fitGroup NOTIFY fitGroupChanged)
@@ -84,6 +93,8 @@ class ParameterItem : public QObject {
     // another (edi::su_marks, edi ADR-0085); the reason says which, one line each.
     Q_PROPERTY(bool suFlagged READ suFlagged NOTIFY suFlaggedChanged)
     Q_PROPERTY(QString suReason READ suReason NOTIFY suReasonChanged)
+    // The last fit could not compute its s.u.: the cell reads "undefined" in the warning colour with its icon.
+    Q_PROPERTY(bool suUndefined READ suUndefined NOTIFY suUndefinedChanged)
     // One unit of the last digit the item's display format shows: the slider's step (edi::display_step).
     Q_PROPERTY(double sliderStep READ sliderStep NOTIFY sliderStepChanged)
     // The item's label for its variant and its `.edi` name, as a field's and a cell's tooltip names it (edi ADR-0051);
@@ -91,7 +102,7 @@ class ParameterItem : public QObject {
     Q_PROPERTY(QString toolTip READ toolTip NOTIFY toolTipChanged)
 
    public:
-    enum Field { ValueField = 1, UncertaintyField = 2, FreeField = 4 };
+    enum Field { ValueField = 1, UncertaintyField = 2, FreeField = 4, SharedField = 8 };
     // The Analysis table's groups of rows no fit can vary, by crysta's reason (the owner, 2026-10-26): a value no fitted
     // experiment measures or crysta cannot vary yet, one symmetry fixes, one a constraint sets, a descriptor.
     enum FitGroup { NoGroup = 0, NotMeasured = 1, BySymmetry = 2, ByConstraint = 3, FixedSetting = 4 };
@@ -107,18 +118,26 @@ class ParameterItem : public QObject {
     bool hasUncertainty() const { return uncertainty_.has_value(); }
     bool isFree() const { return free_; }
     void setFree(bool free);
+    bool isShared() const { return shared_; }
+    bool isSharedFollower() const { return shared_follower_; }
+    QString shareReason() const { return share_reason_; }
+    void setShared(bool shared);
     bool isRefinable() const { return refinable_; }
     bool isFittable() const { return fittable_; }
     QString fitReason() const { return fit_reason_; }
     int fitGroup() const { return fit_group_; }
+    bool isMethodIdle() const { return method_idle_; }
     // Set by the registry at each publish from the parameter's mark (edi::refresh_fittability).
-    void setFittability(bool fittable, const QString& reason, int group);
+    void setFittability(bool fittable, const QString& reason, int group, bool method_idle = false);
     bool isDescriptorValue() const { return own_ != nullptr; }
     // A descriptor row's value, as the model holds it now; set by the registry before each publish.
     void setDescriptorValue(double value);
     // Set by the registry at each rebuild and publish: a space-group edit changes it while the parameter
     // stays shown.
     void setRefinable(bool refinable);
+    // A parameter of a disabled linked structure or link, which no parameters view lists (edi::Project::hidden_parameters).
+    bool isHidden() const { return hidden_; }
+    void setHidden(bool hidden) { hidden_ = hidden; }
     bool isEstimated() const { return estimated_; }
     // Set by the registry at each publish, as the mode changes while the parameter stays shown.
     void setEstimated(bool estimated);
@@ -137,6 +156,7 @@ class ParameterItem : public QObject {
         emit fullNameChanged();
     }
     QString uid() const { return uid_; }
+    bool suUndefined() const;
     QString blockKind() const { return block_kind_; }
     QString blockName() const { return block_name_; }
     QString category() const { return category_; }
@@ -203,8 +223,12 @@ class ParameterItem : public QObject {
     void uncertaintyChanged();
     void hasUncertaintyChanged();
     void freeChanged();
+    void sharedChanged();
+    void shareReasonChanged();
+    void sharedFollowerChanged();
     void refinableChanged();
     void fittableChanged();
+    void methodIdleChanged();
     void fitReasonChanged();
     void fitGroupChanged();
     void estimatedChanged();
@@ -223,6 +247,7 @@ class ParameterItem : public QObject {
     void changeDirectionChanged();
     void suFlaggedChanged();
     void suReasonChanged();
+    void suUndefinedChanged();
     void sliderStepChanged();
     void toolTipChanged();
 
@@ -237,8 +262,13 @@ class ParameterItem : public QObject {
     double value_;
     std::optional<double> uncertainty_;
     bool free_;
+    bool shared_ = false;
+    bool shared_follower_ = false;
+    QString share_reason_;
     bool refinable_;
+    bool hidden_ = false;
     bool fittable_ = true;
+    bool method_idle_ = false;
     QString fit_reason_;
     int fit_group_ = NoGroup;
     bool estimated_ = false;

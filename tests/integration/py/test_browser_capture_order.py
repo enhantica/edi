@@ -26,7 +26,8 @@ def test_capture_uses_two_fresh_projects_and_never_carries_historical_settings_i
     monkeypatch,
     historical_bad,
 ):
-    events, projects = [], []
+    events, projects, working_paths = [], [], []
+    input_files = written.files(historical.source)
     real_qualifier = written.qualify_historical
 
     class Analysis:
@@ -41,7 +42,13 @@ def test_capture_uses_two_fresh_projects_and_never_carries_historical_settings_i
             object.__setattr__(self, key, value)
 
     def load(source):
-        assert source == historical.source, 'Each phase loads the exact authenticated source'
+        assert not source.is_relative_to(historical.source), (
+            'Each fit can publish records without touching the authenticated project'
+        )
+        assert written.files(source) == input_files, (
+            'Each fit loads a fresh copy of the exact authenticated source bytes'
+        )
+        working_paths.append(source)
         if projects:
             assert 'historical-qualified' in events, (
                 'Current loading cannot precede successful full historical qualification'
@@ -73,6 +80,7 @@ def test_capture_uses_two_fresh_projects_and_never_carries_historical_settings_i
         raw = copy.deepcopy(historical.raw)
         if historical_bad:
             raw['values'][next(iter(raw['values']))] += 1
+        (working_paths[0] / 'analysis/results.csv').write_text('historical record\n')
         events.append('historical-fit')
         return raw, object()
 
@@ -99,6 +107,12 @@ def test_capture_uses_two_fresh_projects_and_never_carries_historical_settings_i
         )
     assert len(projects) == (1 if historical_bad else 2), (
         'A failed historical reference blocks the fresh current run completely'
+    )
+    assert written.files(historical.source) == input_files, (
+        'The historical fit record must stay outside the authenticated source'
+    )
+    assert all(not source.exists() for source in working_paths), (
+        'Both private project copies are removed when reference capture stops early'
     )
     assert not (destination / 'result.json').exists(), (
         'Control-flow spies stop before Save and can never produce qualification evidence'

@@ -60,7 +60,8 @@ open **Preferences → Updates** and select **Check now**.
 
 When a newer release is available, select the red **Update** button at the bottom left to
 review the release notes and start the update. **Notify about updates** also opens the notes
-automatically when a new version is found. The updater installs into your existing location.
+automatically when a new version is found. The updater installs into your existing location and
+downloads only the components that changed.
 On the next launch, **What's new** shows the changes since your previous version.
 
 ## Open local projects

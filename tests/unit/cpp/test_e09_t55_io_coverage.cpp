@@ -920,8 +920,10 @@ TEST_CASE("E09-T55 live peak registration is idempotent and mode-specific") {
 }
 
 TEST_CASE("E09-T55 refinement refuses a measured pattern wholly removed by exclusions") {
-    edi::Project project =
-        edi::load_project((repo_root() / "tests/fixtures/e02_t2_ncaf_5bank/project").string());
+    TempTree input = temp_tree("excluded-fit-input");
+    std::filesystem::copy(repo_root() / "tests/fixtures/e02_t2_ncaf_5bank/project",
+                          input.path, std::filesystem::copy_options::recursive);
+    edi::Project project = edi::load_project(input.path.string());
     project.experiment().excluded_regions = edi::excluded_region_rows({{-1.0e9, 1.0e9}});
 
     bool raised = false;

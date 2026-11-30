@@ -10,6 +10,7 @@ import pytest
 from tests.conftest import corpus_case_dir
 from tests.fixtures.magnetic_pnma import commensurate as cases
 from tests.fixtures.magnetic_pnma import reference as ref
+from tests.fixtures.magnetic_type_iv.k_binding import binding_mismatches
 
 
 def corpus_variant(root, structure):
@@ -151,6 +152,12 @@ def test_binding_k_edit_refuses_without_mutating_the_warm_model(tmp_path):
     model.analysis.calculate()
     assert np.array_equal(profile, model.experiment.data.intensity_calc, equal_nan=True), (
         'A refused propagation edit leaves the warmed reflection and value caches consistent'
+    )
+
+    mismatches = binding_mismatches(api)
+    assert not mismatches, (
+        'Python row, mapping and pair-list setters agree with the shared exact k table: '
+        + '; '.join(mismatches)
     )
 
 

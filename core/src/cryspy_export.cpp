@@ -119,6 +119,10 @@ void admit_structure(const Structure& structure) {
         unsupported(where + "anisotropic displacements are not part of the cryspy export");
     }
     if (structure.atom_sites.empty()) unsupported(where + "it has no atom sites");
+    // cryspy has no Le Bail or Pawley mode (edi ADR-0114).
+    if (extracts_intensities(structure)) {
+        unsupported(where + "cryspy calculates intensities from the atoms only, not by Le Bail or Pawley");
+    }
 }
 
 void admit_experiment(const BraggPdExperiment& experiment, const Project& project) {
@@ -334,7 +338,7 @@ std::string export_cryspy_project(const Project& project, const std::string& dir
     try {
         const auto output = fs::path(stage) / "export";
         fs::create_directory(output);
-        std::ofstream out(output / "project.rcif");
+        std::ofstream out(output / "project.rcif", std::ios::binary);  // LF line ends on every platform
         out << text.str();
         out.close();
         if (!out) unsupported("cannot write project.rcif");

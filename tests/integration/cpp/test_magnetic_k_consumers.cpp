@@ -1,0 +1,102 @@
+#include <doctest/doctest.h>
+
+#include <algorithm>
+#include <stdexcept>
+#include <string>
+
+#include "../../fixtures/magnetic_type_iv/k_consumers.hpp"
+#include "edi/io.hpp"
+#include "edi/magnetic_cell.hpp"
+#include "edi/symmetry.hpp"
+
+namespace {
+enum class Route { Typed, Preset, Native, KOnly, Cif, Setter, PreviewAdd };
+
+void exercise(Route route, const k_consumers::Witness& w) {
+    const auto check = [&](const edi::Structure& structure) {
+        const auto& vectors = structure.magnetic->propagation_vectors;
+        REQUIRE_MESSAGE(vectors.size() == 1, "The Edi structure exposes one exact vector row");
+        k_consumers::check_written(vectors.front().second, w);
+    };
+
+    if (route == Route::Native || route == Route::KOnly || route == Route::Cif) {
+        const bool cif = route == Route::Cif;
+        check(edi::structure_from_edi_text(
+            k_consumers::file(w, cif, route != Route::KOnly, w.written),
+            cif ? "shared-k.mcif" : "shared-k.edi"));
+        return;
+    }
+    if (route == Route::Setter) {
+        auto model = edi::structure_from_edi_text(k_consumers::file(w, false, true, ""));
+        edi::set_propagation_vectors(model, {{"q", w.written}});
+        check(model);
+        return;
+    }
+
+    auto parent = edi::structure_from_edi_text(k_consumers::file(w, false, false, ""));
+    std::string choice = w.written;
+    if (route == Route::Preset) {
+        const auto presets = edi::magnetic_presets(parent);
+        const auto found = std::find_if(presets.begin(), presets.end(),
+                                        [&](const auto& preset) { return preset.k == w.exact; });
+        if (w.exact != "1/2,0,0") {
+            CHECK_MESSAGE(found == presets.end(),
+                          "The generated list excludes vectors outside its special points");
+            return;
+        }
+        REQUIRE_MESSAGE(found != presets.end(), "The half-wave appears as a selectable preset");
+        CHECK_MESSAGE(found->cell == "2a,b,c",
+                      "The preset label reports the independently established half-wave cell");
+        choice = found->k;
+    }
+    const auto graph = edi::magnetic_candidate_graph(parent, choice, {"Co1"}, true);
+    CHECK_MESSAGE(graph.parent_cells == w.period,
+                  "Typed or preset graph selection publishes the independently counted cell");
+    if (route != Route::PreviewAdd) return;
+
+    REQUIRE_MESSAGE(!graph.nodes.empty(), "The admitted graph offers a real candidate");
+    const auto summary = edi::magnetic_candidate_moments(graph, 0);
+    CHECK_MESSAGE(!summary.empty(), "The card preview computes its moment description");
+    auto project = edi::empty_project("shared_k_parent", "");
+    project.structures.push_back(std::make_shared<edi::Structure>(parent));
+    const auto prepared = edi::prepare_magnetic_candidates(project, 0, graph, {0}, true);
+    REQUIRE_MESSAGE(prepared->size() == 1, "Add prepares the actual selected candidate");
+    check(*prepared->children().front());
+}
+}  // namespace
+
+TEST_CASE("Edi propagation consumers obey the same exact k admission table") {
+    const std::pair<const char*, Route> routes[] = {
+        {"typed graph", Route::Typed},
+        {"preset label and selection", Route::Preset},
+        {"native magnetic load", Route::Native},
+        {"native k-only load", Route::KOnly},
+        {"CIF load", Route::Cif},
+        {"C++ editor setter", Route::Setter},
+        {"card preview and Add", Route::PreviewAdd},
+    };
+    for (const auto& w : k_consumers::cases()) {
+        CAPTURE(w.name);
+        for (const auto& [name, route] : routes) {
+            CAPTURE(std::string(name));
+            const bool graph =
+                route == Route::Typed || route == Route::Preset || route == Route::PreviewAdd;
+            if (graph && (w.routes == "file" || w.routes == "centred")) continue;
+            if (route == Route::Preset) {
+                CHECK_NOTHROW_MESSAGE(exercise(route, w), "Preset choices reach the same graph");
+            } else if (!w.admitted) {
+                CHECK_THROWS_WITH_AS_MESSAGE(
+                    exercise(route, w), doctest::Contains(k_consumers::denominator_diagnostic),
+                    std::exception, "This Edi entrance refuses the same oversized denominator");
+            } else if (graph && w.period > 24) {
+                CHECK_THROWS_WITH_AS_MESSAGE(
+                    exercise(route, w), doctest::Contains("of 48 parent cells"),
+                    std::invalid_argument,
+                    "A valid graph wave still respects the separate 24-cell build limit");
+            } else {
+                CHECK_NOTHROW_MESSAGE(exercise(route, w),
+                                      "The Edi entrance accepts the exact admitted wave");
+            }
+        }
+    }
+}

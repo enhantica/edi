@@ -29,9 +29,7 @@
 #include "stall_probe.hpp"
 #include "ui_probe.hpp"
 #include "test_observer.hpp"
-#if defined(Q_OS_WIN)
-#include <windows.h>  // GetACP, after edi's headers so its macros reach none of them
-#endif
+#include "../core/src/windows_sdk.hpp"  // GetACP, after edi's headers so its macros reach none of them
 #ifndef __EMSCRIPTEN__
 void start_installer_smoke(QQuickWindow&, const QString&);
 #ifdef Q_OS_MACOS

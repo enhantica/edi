@@ -78,18 +78,14 @@ jobs:
           INPUTS_CHANGED: ${{ steps.inputs.outputs.run }}
           SCHEDULE: ${{ github.event.schedule }}
           LINUX_ONLY: ${{ inputs.linux-only }}
-          # The first round of this workflow measures every row on hosted runners before the
-          # cadence is fixed.
-          PROBE: 'true'
         run: |
           set -euo pipefail
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "crysta-sha must be a full 40-hex commit, not '$SHA'" >&2; exit 1; }
+          # `probe` (every row once, to measure hosted runners) runs only when a caller names it.
           if [ "$LINUX_ONLY" = true ]; then
             set_=round  # a task's pull request into dev: the round rows, on Linux (ADR-0115)
           elif [ -n "$SET" ]; then
             set_="$SET"
-          elif [ "$PROBE" = true ]; then
-            set_=probe
           else
             case "$EVENT" in
               pull_request) if [ "$FINAL" = true ]; then set_=final; else set_=round; fi ;;
@@ -106,7 +102,7 @@ jobs:
           case "$set_" in
             round) rows='checks tidy python audit edi-verification' ;;
             final) rows='checks tidy python-full audit edi-verification cpp-full full-macos cppcheck asan release performance' ;;
-            main) rows='checks tidy audit' ;;
+            main) rows='checks tidy python-full audit cpp-full full-macos cppcheck asan release performance coverage' ;;
             night) rows='checks tidy python-full audit cpp-full full-macos cppcheck asan release performance coverage seeded' ;;
             coverage) rows='coverage' ;;
             wheels) rows='wheels' ;;
@@ -173,6 +169,11 @@ jobs:
         with:
           platform: ${{ matrix.sdk }}
           diagnostic: ${{ inputs.diagnostic && 'true' || 'false' }}
+      # The CI evidence reads one receipt per job that consumes the SDK.
+      - name: The SDK this job consumes
+        if: needs.plan.outputs.skip != 'true'
+        shell: bash
+        run: python3 tools/ci/crysta_sdk.py receipt --sha "$CRYSTA_SHA" --platform ${{ matrix.sdk }}
       - &source
         if: needs.plan.outputs.skip != 'true'
         name: crysta's source, whose lines no later step prints or stores
@@ -285,6 +286,12 @@ jobs:
           cd "$RUNNER_TEMP/crysta"
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/symop_shift_bound.log" -- \
             python3 tools/checks/symop_shift_bound.py
+      - name: MAGNDATA examples carry their terms
+        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && matrix.platform == 'Linux') }}
+        run: |
+          cd "$RUNNER_TEMP/crysta"
+          python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/magnetic_examples.log" -- \
+            python3 tools/checks/magnetic_examples.py
       - name: Parameter dictionary sync
         if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled() && matrix.platform == 'Linux') }}
         run: |
@@ -292,7 +299,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/dictionary_sync.log" -- \
             pixi run -e cpp-ci python tools/checks/dictionary_sync.py --check
       - name: Build C++ extension + CLI
-        if: needs.plan.outputs.skip != 'true'
+        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled()) }}
         env:
           SKBUILD_CMAKE_DEFINE: CRYSTA_REQUIRE_SIMD=ON
         run: |
@@ -674,6 +681,10 @@ jobs:
         with:
           platform: linux-64
           diagnostic: ${{ inputs.diagnostic && 'true' || 'false' }}
+      - name: The SDK this job consumes
+        if: needs.plan.outputs.skip != 'true'
+        shell: bash
+        run: python3 tools/ci/crysta_sdk.py receipt --sha "$CRYSTA_SHA" --platform linux-64
       - *source
       - *subject
       # This job runs edi's pixi and crysta's, and the A/B also crysta main's: the launcher runs the

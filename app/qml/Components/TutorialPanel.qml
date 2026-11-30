@@ -569,6 +569,15 @@ Popup {
                     Session.project.setParametersFree([found], name === "tick");
                 return;
             }
+        case "share":
+        case "unshare":
+            {
+                // One parameter's Shared box, in its own row, as its checkbox sets it.
+                const found = panel.parameterNamed(argument);
+                if (found !== null)
+                    found.shared = name === "share";
+                return;
+            }
         case "results-closed":
             panel.closeResults();
             return;
@@ -1041,6 +1050,12 @@ Popup {
             {
                 const found = panel.parameterNamed(argument);
                 return found !== null && found.free === (name === "tick");
+            }
+        case "share":
+        case "unshare":
+            {
+                const found = panel.parameterNamed(argument);
+                return found !== null && found.shared === (name === "share");
             }
         case "results-closed":
             return panel.resultsClosed();
@@ -1607,7 +1622,7 @@ Popup {
         return load !== null && load.visible ? load : panel.locate(`experiments.dataMore.${row}`) as T.AbstractButton;
     }
     // The sidebar's tabs, in their order.
-    readonly property var sidebarTabs: ["sideBar.tab.basic", "sideBar.tab.extras", "sideBar.tab.text", "sideBar.tab.settings"]
+    readonly property var sidebarTabs: ["sideBar.tab.basic", "sideBar.tab.extras", "sideBar.tab.text", "sideBar.tab.tools", "sideBar.tab.settings"]
     // Whether `view` is a page's sidebar (inside its `workflow.<page>.sidebarHost`).
     function inSidebar(view) {
         for (let ancestor = view; ancestor !== null; ancestor = ancestor.parent) {

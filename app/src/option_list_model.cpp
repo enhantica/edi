@@ -6,21 +6,25 @@
 #include <stdexcept>
 
 #include "edi/display.hpp"
+#include "label_registry.hpp"
 
 namespace edi_app {
 
 OptionListModel::OptionListModel(QObject* parent) : QAbstractListModel(parent) {}
 
 void OptionListModel::setOptions(const std::vector<std::string>& tokens, const std::string& default_token,
-                                 const std::vector<std::string>& labels) {
+                                 const std::vector<std::string>& labels, const std::vector<std::string>& short_forms) {
     QStringList next;
     QStringList next_labels;
+    QStringList next_short_forms;
     for (std::size_t index = 0; index < tokens.size(); ++index) {
         next.append(QString::fromStdString(tokens[index]));
         next_labels.append(QString::fromStdString(index < labels.size() ? labels[index] : tokens[index]));
+        next_short_forms.append(index < short_forms.size() ? QString::fromStdString(short_forms[index]) : QString());
     }
     const QString next_default = default_token.empty() ? next.value(0) : QString::fromStdString(default_token);
-    if (next == tokens_ && next_labels == labels_ && next_default == default_token_) {
+    if (next == tokens_ && next_labels == labels_ && next_short_forms == short_forms_ &&
+        next_default == default_token_) {
         return;
     }
     const bool count_changed = next.size() != tokens_.size();
@@ -29,6 +33,7 @@ void OptionListModel::setOptions(const std::vector<std::string>& tokens, const s
     if (!self) return;
     tokens_ = next;
     labels_ = next_labels;
+    short_forms_ = next_short_forms;
     default_token_ = next_default;
     endResetModel();
     if (!self) return;
@@ -43,15 +48,19 @@ void OptionListModel::setOptions(const std::vector<std::string>& tokens, const s
 void OptionListModel::setItemOptions(const std::string& uid, const std::vector<std::string>& tokens,
                                      const std::string& default_token) {
     std::vector<std::string> labels;
+    std::vector<std::string> short_forms;
     labels.reserve(tokens.size());
+    short_forms.reserve(tokens.size());
     for (const std::string& token : tokens) {
         try {
             labels.push_back(edi::option_label(uid, token));
         } catch (const std::invalid_argument&) {
             labels.push_back(token);
         }
+        const LabelForms* forms = find_label_forms(QString::fromStdString(uid + "=" + token));
+        short_forms.push_back(forms != nullptr ? forms->short_text.toStdString() : std::string());
     }
-    setOptions(tokens, default_token, labels);
+    setOptions(tokens, default_token, labels, short_forms);
 }
 
 void OptionListModel::setDisabledTokens(const QStringList& tokens) {

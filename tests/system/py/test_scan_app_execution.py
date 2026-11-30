@@ -3,13 +3,22 @@
 from __future__ import annotations
 
 import copy
+import csv
+import io
 import json
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-from tests.conftest import _build_native_observer  # noqa: PLC2701 - shared native input observer
+from tests.conftest import (
+    _build_native_observer,  # noqa: PLC2701 - shared native input observer
+    corpus_case_dir,
+)
 from tests.fixtures.scan_app.harness import (
     FULL,
     SMALL,
@@ -64,10 +73,16 @@ def assert_work(actual, expected, stage, common_hash=None):
 
 
 @pytest.fixture(scope='module')
-def projection_execution(tmp_path_factory):
+def scan_app_harness(tmp_path_factory):
     root = tmp_path_factory.mktemp('scan-app-execution')
     library, preload = _build_native_observer(root)
-    harness = Harness(root, library, preload)
+    return Harness(root, library, preload)
+
+
+@pytest.fixture(scope='module')
+def projection_execution(scan_app_harness):
+    harness = scan_app_harness
+    root = harness.scratch
     observed = {'harness': harness, 'root': root, 'modes': {}}
     full_observations(harness, root, observed)
     return observed
@@ -183,7 +198,6 @@ def transition_observations(harness, root, observed):
     )
     single = copy_project(FULL, root / 'single', iterations=1)
     observed['single'] = harness.invoke('single', single, 17)
-    observed['joint'] = harness.invoke('joint', copy_project(FULL, root / 'joint'))
     observed['singleReopened'] = harness.invoke('inventory', Path(str(single) + '-saved'))
     observed['bundle'] = harness.invoke(
         'bundle', 'pd-neut-cwl_cosio-d20_scan-213f', root / 'saved-bundle'
@@ -773,11 +787,455 @@ def test_original_bundle_or_readonly_tree_is_unchanged_and_reopens_fresh(executi
             )
 
 
-def test_joint_mode_cannot_be_selected_in_a_scan_project(execution):
-    joint = execution['joint']
-    assert joint['after'] == joint['before'] == 'sequential', (
-        'Stop and continue: joint mode must be refused at the real scan-project edit boundary'
+def test_joint_can_be_selected_in_a_scan_project(tmp_path, scan_app_harness):
+    joint = scan_app_harness.invoke('joint', copy_project(SMALL, tmp_path / 'joint'))
+    assert (joint['before'], joint['after']) == ('sequential', 'joint'), (
+        'The real scan-project model switches from Sequential to Joint'
     )
-    assert joint['error'], (
-        'Stop and continue: a refused joint-mode choice must explain the refusal'
+    assert not joint['error'], 'A valid Joint scan mode selection emits no refusal'
+
+
+def test_cached_scan_reads_require_the_published_row_identity(tmp_path, scan_app_harness):
+    root = copy_project(SMALL, tmp_path / 'rows')
+    observed = scan_app_harness.invoke('cached-row-publication', root, deadline=120)
+    assert observed['original'], 'The cached index must first read its own original row'
+    assert 'changed under the app' in observed['refusal'], (
+        'An atomic same-length replacement at the same offset must refuse the stale row'
     )
+    assert observed['relisted'], 'An explicit reindex admits the new result generation'
+    assert not observed['appendError'] and observed['live'], (
+        'A live appended row added through the real event entry is immediately readable'
+    )
+
+
+def test_continued_scan_only_creates_fit_undo_for_a_new_pass(tmp_path, scan_app_harness):
+    root = copy_project(SMALL, tmp_path / 'passes', iterations=2)
+    observed = scan_app_harness.invoke('scan-pass-undo', root, deadline=120)
+    continuation = observed['continued']
+    assert continuation['entered'] and continuation['before']['continuable'], (
+        'After reopen the stopped prefix must take the real Continue route'
+    )
+    assert continuation['completed'] == len(files(root)) - 1, (
+        'Continuing must process the missing files while retaining the prefix'
+    )
+    assert not continuation['before']['canUndo'] and not continuation['after']['canUndo'], (
+        'A continued pass never installs a Fit Undo record'
+    )
+    refit = observed['refit']
+    assert refit['entered'] and refit['completed'] == len(files(root)), (
+        'A new pass over complete results fits every declared file again'
+    )
+    assert refit['after']['canUndo'] and observed['restored'], (
+        'A new pass installs one Fit Undo that restores the entire prior results generation'
+    )
+
+
+@pytest.mark.skipif(
+    not hasattr(os, 'sched_getaffinity') or not shutil.which('taskset'),
+    reason='requires a Linux scheduler affinity mask',
+)
+def test_cores_choices_and_auto_follow_a_restricted_mask(tmp_path, scan_app_harness):
+    cpu = min(os.sched_getaffinity(0))
+    observed = scan_app_harness.invoke('affinity-cores', tmp_path, deadline=30, cpus=(cpu,))
+    assert (observed['count'], observed['automatic']) == (1, 1), (
+        'Visible cores and Auto both use the one CPU the scheduler admitted'
+    )
+    assert observed['choices'] == [0, 1] and observed['labels'] == ['Auto · 1', 'All · 1'], (
+        'The real Cores list names Auto and All at their admitted counts'
+    )
+
+
+def authored_batch_scan(target, *, mode, count):
+    from tests.fixtures.parametric_series import cases  # noqa: PLC0415
+
+    fixture = Path(cases.__file__).parent / 'cubic'
+    shutil.copytree(fixture, target)
+    experiment = target / 'experiments/0_zeta.edi'
+    fixed = (
+        experiment
+        .read_text()
+        .replace('_peak.broad_gauss_u 0.1()', '_peak.broad_gauss_u 0.12')
+        .replace('_peak.broad_gauss_v -0.02()', '_peak.broad_gauss_v -0.03')
+        .replace('_peak.broad_gauss_w 0.17()', '_peak.broad_gauss_w 0.15')
+    )
+    if mode == 'joint':
+        fixed = fixed.replace('_peak.broad_gauss_w 0.15', '_peak.broad_gauss_w 0.26()')
+    experiment.write_text(fixed)
+    model = target / 'structures/phase.edi'
+    model.write_text(model.read_text().replace('()', ''))
+    analysis = target / 'analysis/analysis.edi'
+    analysis.write_text(
+        '_edi.schema_version 3\n_fitting_mode.type ' + mode + '\n'
+        '_minimizer.max_iterations 40\n_minimizer.chi_square_tolerance 1e-10\n'
+        '_sequential_fit.data_dir scan\n_sequential_fit.file_pattern p?.xy\n'
+    )
+    if mode == 'joint':
+        cases.append_shared(target, ['zeta.peak.broad_gauss_w'])
+    x, y, sigma = np.loadtxt(fixture / 'scan/p0.xy').T
+    for path in (target / 'scan').glob('*.xy'):
+        path.unlink()
+    # The frozen pattern has amplitude 2 and a flat background of 2.
+    amplitudes = (2.3, 1.8, 2.7, 1.95, 2.1, 1.6, 2.85, 1.75, 2.55)
+    for i, amplitude in enumerate(amplitudes[:count]):
+        intensity = 2 + (y - 2) * amplitude / 2
+        np.savetxt(target / 'scan' / f'p{i}.xy', np.column_stack((x, intensity, sigma)))
+    return target
+
+
+def test_app_parallel_fits_matches_the_main_batch_route(tmp_path, scan_app_harness):
+    available = (
+        len(os.sched_getaffinity(0)) if hasattr(os, 'sched_getaffinity') else (os.cpu_count() or 1)
+    )
+    if available < 8:
+        pytest.skip('exercising the app choice of eight needs eight admitted CPUs')
+    source = authored_batch_scan(tmp_path / 'inputs', mode='sequential', count=9)
+    reference = shutil.copytree(source, tmp_path / 'main-batches')
+    chained = shutil.copytree(source, tmp_path / 'pure-chain')
+    observed = scan_app_harness.invoke(
+        'sequential-batch-app', source, reference, chained, deadline=120
+    )
+    assert observed['chosen'] == '8' and observed['run']['entered'], (
+        'The real app analysis setting selects eight simultaneous Sequential fits'
+    )
+    app_rows, main_rows, chain_rows = map(
+        read_csv, (observed['app'], observed['reference'], observed['chain'])
+    )
+    assert len(app_rows) == len(main_rows) == len(chain_rows) == 9, (
+        'Both routes fit one complete eight-file batch and its one-file tail'
+    )
+    for rows in (app_rows, main_rows, chain_rows):
+        for row in rows:
+            row['file_path'] = Path(row['file_path']).name
+    assert len(observed['batchStarts']) == len(observed['chainStarts']) == 9, (
+        'Both core controls report a real input value for every point'
+    )
+    assert observed['chainStarts'] != observed['batchStarts'], (
+        'The fixture distinguishes the eight-file predecessor rule from the pure chain'
+    )
+    assert observed['appStarts'] == observed['batchStarts'], (
+        'The app-selected count reaches the engine starts governed by the main batch route'
+    )
+    assert app_rows == main_rows, 'The app-selected count matches the batch rows from main'
+
+
+def test_joint_result_keeps_accepted_round_history_after_file_publication(
+    tmp_path, scan_app_harness
+):
+    root = authored_batch_scan(tmp_path / 'joint', mode='joint', count=3)
+    observed = scan_app_harness.invoke('joint-round-history', root, deadline=120)
+    assert len(observed['emitted']) >= 2 and 'row' in observed['order'], (
+        'The real Joint solver must accept multiple iterations and replay fitted file rows'
+    )
+    assert observed['order'].index('row') > max(
+        i for i, event in enumerate(observed['order']) if event == 'step'
+    ), 'Joint accepted iterations precede replay and publication of the fitted files'
+    assert observed['saved'] == observed['emitted'], (
+        'The outcome retains precisely the series iteration values after per-file replay'
+    )
+    assert observed['iterations'] == observed['emitted'][-1][0], (
+        'The terminal iteration count names the last accepted Joint round'
+    )
+
+
+@pytest.mark.parametrize('axis', ['native', 'd', 'd-constant'])
+def test_joint_fit_projects_the_actual_iterate_slice_for_the_selected_bank(
+    tmp_path, scan_app_harness, axis
+):
+    import edi  # noqa: PLC0415 - generate the private measured series only for this test
+
+    from tests.fixtures.joint_series import cases  # noqa: PLC0415
+    from tests.fixtures.parametric_series import cases as sharing  # noqa: PLC0415
+
+    root = cases.generated_series(tmp_path / 'joint-banks', edi, mode='joint')
+    sharing.append_shared(root, ['zeta.peak.broad_gauss_w'])
+    experiment = root / 'experiments/0_zeta.edi'
+    experiment.write_text(
+        experiment.read_text().replace('_peak.broad_gauss_w 0.15', '_peak.broad_gauss_w 0.17()')
+    )
+    if axis == 'd-constant':
+        # Hold the later bank's positive phase scale so its accepted curve still varies.
+        later = root / 'experiments/1_alpha.edi'
+        scale = f'phase {cases.SCALES[0][1]}'
+        text = later.read_text()
+        assert scale + '()' in text, 'The later bank declares a positive free scale'
+        later.write_text(text.replace(scale + '()', scale))
+        for path in (root / 'scan').glob('*_b1.xy'):
+            triples = (row.split() for row in path.read_text().splitlines())
+            path.write_text(''.join(f'{x} 30.75 {sigma}\n' for x, _, sigma in triples))
+    observed = scan_app_harness.invoke(
+        'joint-live-slice', root, 'native' if axis == 'native' else 'd', deadline=120
+    )
+    assert observed['entered'] and observed['iteration'] > 0 and observed['emitted'] == 1, (
+        'The live chart must receive a real accepted iterate of the Joint worker'
+    )
+    assert observed['bank'] == cases.BANKS[1] and len(observed['expected']) > 10, (
+        'The chart selects the second experiment and observes its nontrivial fitted grid'
+    )
+    assert observed.get('point') in cases.POINTS, (
+        'The actor compares with the accepted slice for the dataset Follow actually shows'
+    )
+    if axis == 'd-constant':
+        measured = root / 'scan' / f'{observed["point"]}_b1.xy'
+        assert {row.split()[1] for row in measured.read_text().splitlines()} == {'30.75'}, (
+            'The selected later bank has identical positive measured counts at every coordinate'
+        )
+        assert len({value for _, value in observed['expected']}) > 10, (
+            'A varying accepted curve distinguishes the d projection from its reversal'
+        )
+    assert observed['live'], (
+        f'The second experiment uses the accepted intensity on {axis} while the fit is running'
+    )
+    for (x, calculated), (expected_x, accepted) in zip(
+        observed['actual'], observed['expected'], strict=True
+    ):
+        assert x == pytest.approx(expected_x, rel=0, abs=1e-10), 'Use the selected bank grid'
+        assert calculated == accepted, 'The displayed sample is from the accepted iterate'
+
+
+@pytest.mark.parametrize('scenario', ['bank', 'notes', 'staging', 'identical'])
+def test_save_uses_the_generation_the_app_indexed(tmp_path, scan_app_harness, scenario):
+    import edi  # noqa: PLC0415 - generate the private two-bank series for this observer
+
+    from tests.fixtures.joint_series import cases  # noqa: PLC0415
+
+    root = cases.generated_series(tmp_path / 'joint', edi, mode='joint', varying=False)
+    observed = scan_app_harness.invoke('save-generation', root, scenario, deadline=120)
+    assert 'sameRows' in observed, 'The Session-owned generation observation must finish: ' + str(
+        observed.get('error')
+    )
+    assert observed['sameRows'], 'The bytes of the main point table must be identical'
+    if scenario == 'identical':
+        assert observed['second']['entered'] and observed['second']['ended'], (
+            'The second Joint run enters Fit and reaches its terminal state'
+        )
+        assert observed['republished'], (
+            'The second Joint run actually publishes another identical point table'
+        )
+        assert observed['written'] and not observed['error'], (
+            'The app adopts its own second publication and can immediately Save As'
+        )
+    else:
+        assert observed['replaced'], 'The external stimulus changed a generation file'
+        assert observed['error'] and not observed['written'], (
+            'A Save As that would combine different generations must refuse publication'
+        )
+
+
+@pytest.mark.parametrize('route', ['save-as', 'save-after-save-as'])
+@pytest.mark.parametrize(
+    'file',
+    [
+        'results.csv',
+        'results_experiments.csv',
+        'scan-notes.csv',
+        'scan-run.json',
+    ],
+)
+def test_bounded_scan_save_names_the_changed_file(tmp_path, scan_app_harness, file, route):
+    import edi  # noqa: PLC0415 - generate the private observations
+
+    from tests.fixtures.joint_series import cases  # noqa: PLC0415
+
+    root = cases.generated_series(tmp_path / 'bounded', edi, mode='joint', varying=False)
+    observed = scan_app_harness.invoke('bounded-scan-save', root, route, file, deadline=120)
+    assert 'ownSaveError' in observed, 'The bounded save actor must drive a real fitted project'
+    assert not observed['ownSaveError'], 'edi can Save its own completed fit'
+    assert not observed['adoptionError'], 'Save As adopts the fitted generation that edi wrote'
+    assert not observed['cleanSaveError'], 'An immediate Save recognises the adopted generation'
+    assert file in observed['refusal'], (
+        'The refused save names the exact generation file changed since the last read or write'
+    )
+    assert observed['unchanged'], 'Refusing a save preserves the external replacement bytes'
+    assert observed['hasSaveAsOutput'] == (route == 'save-after-save-as'), (
+        'A refused Save As creates no destination and a refused ordinary Save retains its folder'
+    )
+
+
+@pytest.mark.parametrize('shape', ['single', 'series'])
+@pytest.mark.parametrize('mode', ['sequential', 'independent', 'joint'])
+def test_scan_terminal_transfer_failure_keeps_the_published_outcome(
+    tmp_path, scan_app_harness, shape, mode
+):
+    import edi  # noqa: PLC0415 - generate the private observations
+
+    from tests.fixtures.joint_series import cases  # noqa: PLC0415
+
+    control = cases.generated_series(
+        tmp_path / 'control', edi, mode=mode, single=shape == 'single'
+    )
+    fault = shutil.copytree(control, tmp_path / 'fault')
+    native = shutil.copytree(control, tmp_path / 'native') if mode == 'joint' else None
+    healthy = scan_app_harness.invoke('scan-terminal-transfer', control, 'healthy', deadline=120)
+    tested = scan_app_harness.invoke('scan-terminal-transfer', fault, 'fault', deadline=120)
+    for observed in (healthy, tested):
+        assert observed['transfers'] == 1, 'The test reaches one real terminal transfer'
+        assert observed['pointTablePublished'], 'The transfer begins only after real publication'
+        assert observed['bankTablePublished'] or shape == 'single', (
+            'A multi-experiment transfer begins after both state tables are published'
+        )
+        assert observed['keptPublication'], (
+            'The status handoff preserves all committed table bytes'
+        )
+    assert 'threw' not in tested, 'A transfer fault keeps the already committed fit outcome'
+    assert healthy['outcome']['mode'] == mode, 'The healthy control exercises the declared scan'
+    assert healthy['outcome']['iterations'] > 0, (
+        'The control carries real fit work into its outcome'
+    )
+    assert healthy['outcome']['history'] > 0, 'The healthy fit records real accepted iterations'
+    assert not healthy['outcome']['historyUnavailable'], 'A complete transfer carries real history'
+    expected = {**healthy['outcome'], 'history': 0, 'historyUnavailable': True}
+    if native is not None:
+        # The usual Edi Joint presentation selects its own template factors. At the
+        # transfer fault, the committed fit is the engine outcome, including its Rwp.
+        expected['rwp'] = scan_app_harness.python_reference(native, terminal_rwp=True)[
+            'terminal_rwp'
+        ]
+    assert expected['rwp'] is not None and np.isfinite(expected['rwp']), (
+        'The matching reference supplies a finite committed Rwp for every scan mode'
+    )
+    assert tested['outcome'] == expected, (
+        'The fallback preserves committed status, mode, convergence, count and metrics'
+    )
+    assert 'edi.fit.transfer' in tested['warning'], 'The fit warns about the incomplete transfer'
+    assert 'edi.fit.transfer' not in healthy['warning'], (
+        'An ordinary transfer emits no fault warning'
+    )
+
+
+@pytest.mark.parametrize('route', ['copy', 'failed-stage', 'browser', 'changed-run'])
+def test_save_keeps_the_open_scans_own_run_record_baseline(tmp_path, scan_app_harness, route):
+    import edi  # noqa: PLC0415 - generate private scan data
+
+    from tests.fixtures.joint_series import cases  # noqa: PLC0415
+
+    root = cases.generated_series(tmp_path / 'scan', edi, mode='joint', varying=False)
+    observed = scan_app_harness.invoke('scan-save-after-staging', root, route, deadline=120)
+    if route == 'browser':
+        for key in ('browser', 'secondBrowser'):
+            assert key in observed, 'The native browser handoff must reach the Session'
+            assert observed[key]['staged'], 'Browser Save stages the real fitted project'
+            assert observed[key]['taken'], (
+                'Acknowledged browser storage adopts its stage and leaves the next Save usable'
+            )
+    elif route == 'changed-run':
+        assert 'first' in observed, 'The actor completes both native Save attempts'
+        assert 'scan-run.json' in observed['first'], 'The first Save names the changed run record'
+        assert observed['preserved'], 'A refused save leaves the external record in place'
+        assert not observed['repeat'], 'The second Save accepts the re-read run record'
+        assert observed['seconds'] == pytest.approx(12345.6789), (
+            'The second Save keeps the changed timing after rewriting the other documents'
+        )
+    else:
+        assert 'copied' in observed, 'The native actor finishes the staged Save Copy'
+        assert observed['sourceStillOpen'], 'Save Copy leaves the original project open'
+        if route == 'copy':
+            assert observed['copied'] and observed['copyHasSummary'], (
+                'Save Copy publishes its own complete scientific summary'
+            )
+        else:
+            assert observed['enteredStaging'], (
+                'The injected failure happens after Save admits staging'
+            )
+            assert not observed['copied'] and observed['error'], (
+                'The foreign directory causes a real failure at archive publication'
+            )
+        assert not observed['repeat'], 'The original project remains directly saveable afterward'
+
+
+@pytest.mark.parametrize('verbosity', ['compact', 'full'])
+@pytest.mark.parametrize('mode', ['sequential', 'independent', 'joint'])
+def test_native_cli_renders_a_scan_committed_before_a_transfer_fault(
+    tmp_path, scan_app_harness, mode, verbosity
+):
+    source = corpus_case_dir('cosio-d20-scan-3f') / 'project'
+    root = shutil.copytree(source, tmp_path / 'cli')
+    declaration = root / 'analysis/analysis.edi'
+    authored = declaration.read_text().replace(
+        '_fitting_mode.type sequential', f'_fitting_mode.type {mode}'
+    )
+    authored = authored.replace('_minimizer.max_iterations 1000', '_minimizer.max_iterations 5')
+    declaration.write_text(authored + '\n_minimizer.descent ladder\n')
+    control = shutil.copytree(root, tmp_path / 'control')
+    native = shutil.copytree(root, tmp_path / 'native') if mode == 'joint' else None
+    command = [
+        str(scan_app_harness.native_cli()),
+        'fit',
+    ]
+    environment = {**os.environ, 'OMP_NUM_THREADS': '1'}
+    environment.pop('EDI_TEST_FAIL_SCAN_TRANSFER', None)
+    healthy = subprocess.run(
+        [*command, str(control), '--report', 'machine', '--verbosity', 'compact'],
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert healthy.returncode == 0, 'The healthy CLI renders the control: ' + healthy.stderr
+    committed = dict(line.split('=', 1) for line in healthy.stdout.splitlines() if '=' in line)
+    run = subprocess.run(
+        [*command, str(root), '--report', 'machine', '--verbosity', verbosity],
+        env={**environment, 'EDI_TEST_FAIL_SCAN_TRANSFER': '1'},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    with (root / 'analysis/results.csv').open(newline='') as stream:
+        published = {Path(row['file_path']).name for row in csv.DictReader(stream)}
+    expected_points = {path.name for path in (source / 'experiments/d20_scan').glob('*.dat')}
+    assert expected_points and published == expected_points, (
+        'The real CLI publishes each measured corpus point before the transfer failure'
+    )
+    assert 'edi.fit.transfer' in run.stderr, 'The CLI warns about the observed transfer fault'
+    assert run.returncode == 0, 'A published fit produces the actual CLI report: ' + run.stderr
+    report = dict(line.split('=', 1) for line in run.stdout.splitlines() if '=' in line)
+    assert report['record'] == 'fit', 'The terminal machine record remains a committed fit'
+    assert report['mode'] == mode, 'The terminal record names the declared scan mode'
+    assert report['descent'] == 'ladder', 'The terminal record preserves the declared descent'
+    assert int(report['iterations']) > 0, 'The terminal record preserves real solver work'
+    assert report['status'] == committed['status'], 'The terminal record preserves the fit status'
+    expected_rwp = (
+        scan_app_harness.python_reference(native, terminal_rwp=True)['terminal_rwp']
+        if native is not None
+        else float(committed['rwp'])
+    )
+    assert expected_rwp is not None and np.isfinite(expected_rwp), 'The committed Rwp is measured'
+    assert not any(key.startswith('iter.') for key in report), (
+        'The CLI fabricates no missing history'
+    )
+    assert float(report['rwp']) == pytest.approx(expected_rwp, rel=1e-8, abs=0), (
+        'The terminal record preserves the measured Rwp even without history'
+    )
+
+
+def test_scan_consumes_a_start_and_keeps_a_newer_same_value_edit(tmp_path, scan_app_harness):
+    import edi  # noqa: PLC0415 - generate private scan data
+
+    from tests.fixtures.joint_series import cases  # noqa: PLC0415
+
+    root = cases.generated_series(
+        tmp_path / 'edits', edi, mode='sequential', single=True, keys=cases.POINTS[:2]
+    )
+    observed = scan_app_harness.invoke('scan-same-value-reedit', root, deadline=120)
+    assert 'newer' in observed, 'The actor completes both actual pending-start fits'
+    assert observed['newer'], (
+        'A same-value replacement keeps its newer identity across publication'
+    )
+    first, second = (f'{point}_b5.xy' for point in cases.POINTS[:2])
+    assert observed['before'] == {first: 0.95, second: 0.95}, (
+        'Both original edits reach the first real solver at their declared points'
+    )
+    previous = {
+        Path(row['file_path']).name: float(row['zeta.linked_structure.phase.scale'])
+        for row in csv.DictReader(io.StringIO(observed['results']))
+    }
+    assert previous[first] != 0.95, 'The first fit gives a distinct retained row start'
+    assert observed['next'][first] == previous[first], (
+        'The next fit starts from the published row after the prior edit was consumed'
+    )
+    assert {
+        Path(row['file_path']).name
+        for row in csv.DictReader(io.StringIO(observed['afterResults']))
+    } == set(previous), 'The next fit publishes both measured points'
+    assert observed['next'][second] == 0.95, 'The newer same-value edit still reaches the next fit'

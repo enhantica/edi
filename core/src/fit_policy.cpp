@@ -17,6 +17,7 @@
 
 #include "crysta/expression.hpp"
 #include "crysta/model.hpp"
+#include "crysta/tokens.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/model.hpp"
 #include "edi/categories.hpp"
@@ -24,6 +25,7 @@
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/selectors.hpp"
+#include "edi/sharing.hpp"
 
 // Lifted verbatim out of adapter.cpp; see the header for what this file is.
 
@@ -35,7 +37,8 @@ namespace detail {
 // project the fit builds (crysta::fit_participants), so this check and the provider see the same set.
 void require_populated_participants(const crysta::Project& project, const char* surface) {
     for (const crysta::Structure* structure : crysta::fit_participants(project)) {
-        if (structure->atom_sites.empty()) {
+        // A Le Bail or Pawley structure needs no atoms (edi ADR-0114).
+        if (structure->atom_sites.empty() && !crysta::extracts_intensities(crysta::calc_method_of(*structure))) {
             throw std::invalid_argument(std::string(surface) + ": structure has no atom sites ('" +
                                         detail::printable_id(structure->name.value()) + "')");
         }
@@ -257,6 +260,7 @@ FitResultBase fit_measured_experiments(Project& project, const IterationCallback
         for (const auto& source : measured.experiments) {
             if (source->name.value() == target->name.value()) {
                 copy_fit_share(*target, *source);
+                copy_extracted_intensities(*target, *source);  // the rows a Le Bail or Pawley fit left
                 record_fitted_background(*target);  // the fitted values are its background now (ADR-0040)
             }
         }
@@ -450,11 +454,15 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
             }
         }
     }
+    // An experiment takes part when its own fit has something to vary, by crysta's rule: Pawley intensities, always
+    // fitted (edi ADR-0114 §5), count; idle flags do not. One the rule cannot read takes part, so its own
+    // fit says why.
     for (One& one : fits) {
-        const std::vector<ParameterEntry> entries = parameter_entries(one.copy);
-        one.fitted = std::any_of(entries.begin(), entries.end(), [](const ParameterEntry& entry) {
-            return entry.parameter != nullptr && entry.parameter->free.get();
-        });
+        try {
+            one.fitted = one.copy.anything_to_fit();
+        } catch (const std::exception&) {
+            one.fitted = true;
+        }
     }
     if (std::none_of(fits.begin(), fits.end(), [](const One& one) { return one.fitted; })) {
         throw std::invalid_argument("edi fit_independent: no free parameters (mark parameters refinable via their free flags)");
@@ -513,6 +521,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         for (const auto& target : project.experiments) {
             if (target->name.value() == fitted.name.value()) {
                 copy_fit_share(*target, fitted);
+                copy_extracted_intensities(*target, fitted);  // the rows a Le Bail or Pawley fit left
                 record_fitted_background(*target);
             }
         }
@@ -533,6 +542,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         for (const auto& [label, value] : result.engine_uncertainty) {
             combined.engine_uncertainty[fitted.name.value() + "." + label] = value;
         }
+        combined.intensity_columns += result.intensity_columns;
         const FitResultRecord& own = one.copy.fit_result;
         const int own_dof = std::max(0, own.degrees_of_freedom);
         const double own_chi = own.reduced_chi_square.value_or(0.0) * static_cast<double>(own_dof);
@@ -628,7 +638,8 @@ std::vector<std::string> clear_unfittable_free(Project& project) {
     for (const auto& [parameter, name] : parameter_names(project)) {
         if (parameter->free.get() && !parameter->fit_idle && !free_refusal(*parameter).empty()) {
             notes.push_back(name + " " + free_refusal(*parameter) + "; loaded fixed");
-            parameter->free = false;
+            // A shared group keeps one flag (ADR-0116): a copy no fit can vary fixes the group.
+            for (Parameter* member : shared_group(project, *parameter)) member->free = false;
         }
     }
     return notes;
@@ -685,7 +696,7 @@ FitResultBase Project::fit_joint(const IterationCallback& on_iteration,
     // Review-1 F4: the third native entry point gets the same refusal as fit(). A scan
     // project reaching fit_joint() would fit the template's banks once and write no
     // results.csv — the same wrong-answer-to-a-different-question, one function along.
-    if (!fitting_mode.empty() && fitting_mode != "joint") {
+    if ((!fitting_mode.empty() && fitting_mode != "joint") || sequential_fit.declared()) {
         throw std::invalid_argument(
             "edi fit_joint: _fitting_mode.type is '" + fitting_mode +
             "' - this entry point serves exactly the 'joint' mode; use analysis.fit(), which "

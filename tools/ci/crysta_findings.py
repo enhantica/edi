@@ -21,8 +21,7 @@ KIND is
 
 --root makes the paths printed relative to DIR. `run` prints the findings and exits with the
 command's own code; doctest reports older than the command are left out. A command that failed
-without a finding (a warning is not one) shows the end of its output, which the step's filter still
-checks line by line.
+shows the end of its output, which the step's filter still checks line by line.
 """
 
 from __future__ import annotations
@@ -55,8 +54,11 @@ LINKER = re.compile(
     r'|symbol\(s\) not found|\bld(?:\.\w+)?: error|ld returned|linker command failed'
 )
 LOCATED = re.compile(r'^(?P<file>[^\s:]*/[^\s:]+|[^\s:/]+\.[A-Za-z]\w*):(?P<line>\d+)\b')
-# A warning a check prints, such as pytest's summary of them, fails nothing.
-WARNED = re.compile(r'^\S+:\d+: (?:[A-Z]\w*)?Warning\b')
+# A warning a check prints, such as pytest's summary of them, fails nothing; nor does a compiler's
+# note or warning while the check builds, such as a third-party #pragma message.
+WARNED = re.compile(
+    r'^\S+:\d+: (?:[A-Z]\w*)?Warning\b|^\S+:\d+:(?:\d+:)? (?:note|warning):|#pragma message'
+)
 RUFF = re.compile(r'^(?P<file>[^\s:][^:]*):(?P<line>\d+):\d+: (?P<code>[A-Za-z][\w-]*)')
 REFORMAT = re.compile(r'^Would reformat: (?P<file>\S.*)$')
 # ab_perf's verdicts can carry a declared delta's cause; the numbers are what the runs measured.
@@ -239,11 +241,9 @@ def run(kind: str, report: Path, command: list[str], root: Path | None) -> int:
         status = subprocess.run(
             command, stdout=sink, stderr=subprocess.STDOUT, check=False
         ).returncode
-    found = show(kind, report, root, started, named(command))
-    if status and not found:
-        print(
-            f'{kind}: the command ended with exit {status} and no finding; the end of its output:'
-        )
+    show(kind, report, root, started, named(command))
+    if status:
+        print(f'{kind}: the command ended with exit {status}; the end of its output:')
         lines = log.read_text(encoding='utf-8', errors='replace').splitlines()
         for line in lines[-TAIL:]:
             print(f'  {line}')

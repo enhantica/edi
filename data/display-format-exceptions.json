@@ -166,6 +166,26 @@
    "reason": "a lookup key for a JSON-RPC request id, never shown"
   },
   {
+   "file": "app/src/assistant_json_rpc.cpp",
+   "match": "QStringLiteral(\"n:\") + QString::number(number, 'f', 0)",
+   "reason": "a lookup key for a JSON-RPC request id, never shown"
+  },
+  {
+   "file": "app/src/assistant_json_rpc.cpp",
+   "match": "return QString::number(number, 'f', 0);",
+   "reason": "a lookup key for a JSON-RPC request id, never shown"
+  },
+  {
+   "file": "app/src/assistant_runtime_translator.cpp",
+   "match": "QStringLiteral(\"n:\") + QString::number(number, 'f', 0)",
+   "reason": "a lookup key for a JSON-RPC request id, never shown"
+  },
+  {
+   "file": "app/src/assistant_tool_server.cpp",
+   "match": "QLatin1Char('n') + QString::number(id.toDouble(), 'g', 17)",
+   "reason": "a lookup key for a JSON-RPC request id, never shown"
+  },
+  {
    "file": "core/src/fit_inputs.hpp",
    "match": "settings << std::setprecision(17)",
    "reason": "an identity key of the fit settings, compared and never shown"
@@ -373,6 +393,26 @@
    "reason": "the chart's plotted quantity, the structure-factor amplitude, not the observed threshold's basis option"
   },
   {
+   "file": "app/qml/Components/SingleCrystalChart.qml",
+   "literal": "F²",
+   "reason": "the chart's plotted quantity, the squared structure-factor amplitude, not a Le Bail or Pawley extracted intensity"
+  },
+  {
+   "file": "app/qml/Components/PatternChart.qml",
+   "literal": "F²",
+   "reason": "the single-crystal chart's plotted quantity, the squared structure-factor amplitude, not a Le Bail or Pawley extracted intensity"
+  },
+  {
+   "file": "app/src/demo_driver.cpp",
+   "literal": "F²",
+   "reason": "the demo choosing the single-crystal chart's plotted quantity, not a Le Bail or Pawley extracted intensity"
+  },
+  {
+   "file": "app/qml/Components/AppPreferencesDialog.qml",
+   "literal": "Calculation",
+   "reason": "the Performance tab's group of this computer's calculation threads, not a structure's calculation method"
+  },
+  {
    "file": "app/qml/Components/StructureToolbar.qml",
    "literal": "Bonds",
    "reason": "a view toggle tooltip, an app-only setting (I1)"
@@ -508,7 +548,7 @@
    "reason": "the online sources' name for the measured patterns they hold, the app's group title, not the data category"
   },
   {
-   "file": "app/src/codex_agent.cpp",
+   "file": "app/src/assistant_guard_launch.cpp",
    "literal": "start error",
    "reason": "the kind of process failure the assistant's error message names, not a dictionary name"
   },
@@ -581,16 +621,6 @@
    "file": "core/include/edi/model.hpp",
    "literal": "Uiso",
    "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
-  },
-  {
-   "file": "app/qml/Components/AppPreferencesDialog.qml",
-   "literal": "Auto",
-   "reason": "the engine thread count chosen by the machine, not the background estimate's auto choice"
-  },
-  {
-   "file": "app/qml/Components/PerformanceGroup.qml",
-   "literal": "Auto",
-   "reason": "the engine thread count chosen by the machine, not the background estimate's auto choice"
   },
   {
    "file": "core/src/report_json.cpp",

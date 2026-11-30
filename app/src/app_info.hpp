@@ -183,12 +183,15 @@ class ApplicationInfo : public QObject {
     // (a browser without WebAssembly threads cannot), and the largest count it offers.
     Q_PROPERTY(bool engineThreadsSelectable READ engineThreadsSelectable CONSTANT)
     Q_PROPERTY(int engineThreadsMaximum READ engineThreadsMaximum CONSTANT)
+    Q_PROPERTY(int engineThreadsAuto READ engineThreadsAuto CONSTANT)
     // The most scan files fitted at once: the cores the platform reports.
     Q_PROPERTY(int scanWorkersMaximum READ scanWorkersMaximum CONSTANT)
     Q_PROPERTY(bool assistantAvailable READ assistantAvailable CONSTANT)
     /// Whether this build carries the AI assistant at all (EDI_APP_ASSISTANT, off for the web, ADR-0023 §6).
     Q_PROPERTY(bool assistantBuilt READ assistantBuilt CONSTANT)
     Q_PROPERTY(QString assistantUnavailableReason READ assistantUnavailableReason CONSTANT)
+    /// The assistant providers public builds offer, by name, from the bundled distribution policy.
+    Q_PROPERTY(QStringList assistantPublicProviders READ assistantPublicProviders CONSTANT)
 
    public:
     enum EditorKind { ParameterFieldEditor, ParameterCellEditor, TextCellEditor };
@@ -584,6 +587,8 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE QJSValue assistantWidestSentFile() const;
 #endif
     Q_INVOKABLE void panelConnectionActivated() const;
+    // Connects the active account: reopens what can be reopened, else opens the connection offer.
+    Q_INVOKABLE void panelConnect() const;
     Q_INVOKABLE void conversationDetailsChanging() const;
     Q_INVOKABLE QJSValue connectionNaturalButtonsWidth() const;
     Q_INVOKABLE void connectionPresentationChanged(int cause) const;
@@ -973,6 +978,7 @@ class ApplicationInfo : public QObject {
     bool assistantBuilt() const;
     /// Localized desktop-only explanation, or empty when available. No network access.
     QString assistantUnavailableReason() const;
+    QStringList assistantPublicProviders() const;
     // How to cite the app, from the bundled CITATION.cff, the one place its citation is kept.
     Q_INVOKABLE Citation citation() const;
     // The built-in tutorials (app/tutorials/manifest.json), in its order, each opened by the introduction
@@ -983,9 +989,15 @@ class ApplicationInfo : public QObject {
     // What's new, newest first: numbered releases, or the dated changelog for legacy builds.
     Q_INVOKABLE QList<ChangeDay> changes() const;
     bool engineThreadsSelectable() const;
-    // Twice the cores the platform reports, at least 16 and at most 64: a browser may report fewer cores
-    // than the machine has (Brave reports 4 of an M2's 12), so a larger count can still be tried.
+    // The cores this process can run on: the menu's "All", and the most any count is run with.
     int engineThreadsMaximum() const;
+    // The count Auto resolves to (edi::auto_cores).
+    int engineThreadsAuto() const;
+    // The Cores for fitting menu on a machine of `cores` (the owner, 2026-11-29): Auto (0), the powers of two below
+    // `cores`, then `cores` itself; a `saved` count outside that list, up to `cores`, joins it in order.
+    Q_INVOKABLE QList<int> engineThreadsChoices(int cores, int saved) const;
+    // Their labels: "Auto · <autoCount>", the counts, and "All · <cores>".
+    Q_INVOKABLE QStringList engineThreadsLabels(int cores, int autoCount, int saved) const;
     // Sets the engine's thread count for every fill: 0 for Auto, else that many threads.
     Q_INVOKABLE void setEngineThreads(int count) const;
     int scanWorkersMaximum() const;

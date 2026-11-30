@@ -569,6 +569,16 @@
       "mark": "input"
     },
     {
+      "id": "parametric_fit_shared",
+      "edi_name": "_parametric_fit_shared",
+      "title": "Shared parameter",
+      "loop_title": "Shared parameters",
+      "loop": true,
+      "icon": "link",
+      "order": 477,
+      "mark": "input"
+    },
+    {
       "id": "experiment_set",
       "edi_name": "_experiment_set",
       "title": "Experiment set",
@@ -3278,7 +3288,7 @@
         },
         {
           "token": "joint",
-          "display_name": "Joint: all experiments at once"
+          "display_name": "Joint: all patterns as one fit"
         },
         {
           "token": "sequential",
@@ -3826,6 +3836,14 @@
       "options": []
     },
     {
+      "uid": "sequential_fit.parallel_fits",
+      "category": "sequential_fit",
+      "display_name": "parallel fits",
+      "display_units": "",
+      "dtype": "int",
+      "options": []
+    },
+    {
       "uid": "sequential_fit.template_file",
       "category": "sequential_fit",
       "display_name": "template",
@@ -3877,6 +3895,14 @@
       "uid": "sequential_fit_experiment.file_pattern",
       "category": "sequential_fit_experiment",
       "display_name": "file pattern",
+      "display_units": "",
+      "dtype": "string",
+      "options": []
+    },
+    {
+      "uid": "parametric_fit_shared.parameter_unique_name",
+      "category": "parametric_fit_shared",
+      "display_name": "parameter",
       "display_units": "",
       "dtype": "string",
       "options": []
@@ -4416,8 +4442,8 @@
     }
   ],
   "source": {
-    "revision": "4b418f93622ad41bc2fba26ff5f8f531ed9ed884",
+    "revision": "768ed2d5f27f7414b480affb6b2e5b5d1dfa580f",
     "path": "data/dictionary/parameters.yaml",
-    "sha256": "3aaa7bc9309f910435664248688aee90b1ec751772129a33281bf1918b5b6e2f"
+    "sha256": "61cbe3599337e42d583543d0b039bbc73e818e2159130b5fcdba87f50fc0fa1d"
   }
 }

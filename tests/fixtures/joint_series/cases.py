@@ -137,6 +137,23 @@ def generated_series(root, engine, *, keys=POINTS, varying=True, single=False, m
     return root
 
 
+def fit_record_project(root, engine, mode):
+    """Embed the first measured point in an ordinary project with scan inputs nearby."""
+    single = mode == 'single'
+    keys = POINTS[:2]
+    root = generated_series(root, engine, keys=keys, single=single, mode='joint')
+    analysis = root / 'analysis/analysis.edi'
+    text = analysis.read_text().split('_sequential_fit.data_dir', 1)[0]
+    analysis.write_text(text.replace('_fitting_mode.type joint', f'_fitting_mode.type {mode}'))
+    suffixes = ('b5',) if single else ('b5', 'b1')
+    for index, suffix in enumerate(suffixes):
+        experiment = root / 'experiments' / f'{index}_{BANKS[index]}.edi'
+        template, marker, _ = experiment.read_text().partition('_data.intensity_meas_su\n')
+        observations = (root / 'scan' / f'{keys[0]}_{suffix}.xy').read_text()
+        experiment.write_text(template + marker + observations)
+    return root, keys
+
+
 def csv_rows(path):
     with path.open(newline='') as stream:
         reader = csv.DictReader(stream)

@@ -35,11 +35,14 @@ message: `POST /feedback` with `kind` (`feedback`, `question`, `problem` or `ide
   as `contact`, holding only the fields filled in, trimmed; with none filled in it is left out. It is sent as written,
   since the user typed it to be sent.
 - `app/feedback/Payload.js` builds the message (`buildPayload`) and sends it (`submit`). The form shows exactly the
-  object it sends. `app` holds the version, commit, crysta build, Qt, OS and graphics backend from the run log's header;
-  `log` is this run's log, or the crashed run's when the crash popup opened the form, cut to its header and its last
+  object it sends. `app` is always sent and says where the message comes from: `source` (desktop app or web app),
+  `version` and `platform` (owner, 2026-11-30, so an app's message is told from the website's). With "Include app
+  version, system and log" ticked it also holds the commit, crysta build, Qt, OS and graphics backend from the run log's
+  header (`appLines` in `Payload.js`, which the likes prompt sends whole); `log` is this run's log, or the crashed run's when the crash popup opened the form, cut to its header and its last
   40,000 characters.
 - Before anything is shown or sent, the user's home folder and user name become `~` in the text, the app's details and
-  the log, however they are written. Each is matched character by character, every character in any of its forms: as
+  the log, however they are written; only the app's own labels (`source`, `version`, `platform`) are left as made,
+  since they are never the user's and a user named `desktop` or `linux` would otherwise turn them into `~`. Each is matched character by character, every character in any of its forms: as
   written in any case, as a JSON `\u` escape, URL-encoded once or twice (a file URL, a query, a form's `+` for a space,
   a support link), and for the home folder's separators either slash, a doubled backslash or JSON's escaped slash. So a
   value is found however its characters are mixed, as when a JSON writer escapes only the non-ASCII ones. A file URL
@@ -85,9 +88,11 @@ message: `POST /feedback` with `kind` (`feedback`, `question`, `problem` or `ide
   is refused, text files go into the body and only those held whole count as attached. Tests never call GitHub. Its
   201 answer names the files it `attached` and says `logAttached: false` when the whole log did not arrive; the form
   names what did not arrive, never a plain success.
-- **Attach AI work report** (owner, 2026-11-19), a link left of Attach files when the app has the assistant, attaches
-  the assistant's work report as `work-report.json` in one click, with nothing to choose. It replaces an earlier copy
-  of that file, follows the same limits, and says when there is no report yet. The form is 48 units wide (was 40).
+- **Attach AI work report** (owner, 2026-11-19; a check box since 2026-11-29), directly below "Include app version,
+  system and log" in the same style when the app has the assistant, sends the assistant's work report as
+  `work-report.json`. It is checked and enabled when this run has a report and unchecked and disabled when it has none;
+  the report is taken as the form opens, follows the same limits, is named in the note under the form and in Show what
+  will be sent, and has no attached-file line of its own. Attach files stays. The form is 48 units wide (was 40).
 - **The website's Get in touch form** takes the same attachments in the same way (owner, 2026-11-17): Attach files
   with the app's paperclip and tooltip under the message at the left, the file list with Remove below it, a drop on
   the form, the same limits and payload, and the same results (the service's reason, the files not attached).
@@ -99,7 +104,7 @@ message: `POST /feedback` with `kind` (`feedback`, `question`, `problem` or `ide
   2026-11-19).
 - **Copy report.** After a send that fails (any answer but 201, no answer included) the form says why, with the
   service's or the network's own reason when one came, and shows a **Copy report** link beside it: the message as
-  plain text (type, subject, message, contact if filled in, the app's details and the log when that box is ticked),
+  plain text (type, subject, message, contact if filled in, the app's lines, and the log when that box is ticked),
   attached files listed by name, so it can be sent another way (owner, 2026-11-17). The link is hidden before a send
   and after a successful one.
 - **The likes prompt** (`LikesBar.qml`, rule in `app/feedback/Likes.js`). A slim bar above the status bar asks

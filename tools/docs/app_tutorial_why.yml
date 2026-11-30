@@ -33,7 +33,7 @@ pd-xray-cwl_lam7o3-p021:
   background-estimate: With the peaks fitted, an estimate with the calculated peaks subtracted follows the low-angle background better.
 sc-neut-tof_taurine-senju:
   reflection-cutoff: The project fits only the reflections stronger than three times their s.u., as FullProf does for this case.
-  constraints: Every bank measures the same crystal, so banks 2 to 6 share bank 1's extinction.
+  shared: Every bank measures the same crystal, so banks 2 to 6 share bank 1's extinction.
 pd-neut-cwl_yalo3-al2o3-spodi:
   stop-rule: Under Shift/s.u. this fit ends on a knife edge that depends on the machine; the χ² change stops it the same everywhere.
 pd-neut-tof_cecoal-polaris:
