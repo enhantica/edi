@@ -4,7 +4,9 @@
 import hashlib
 import importlib.util
 import json
+import shutil
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -189,6 +191,81 @@ def test_the_committed_setting_ships_claude_and_copilot_in_stable_repositories()
     for provider in (CLAUDE, COPILOT):
         assert provider in PROMOTE.component_names('linux-x86_64')
         assert provider not in PROMOTE.component_names('linux-x86_64', 'testing')
+
+
+def identity(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def first_stable_release_with_both_providers(tmp_path, identities):
+    """Publish 26.18's Linux repository after 26.17, whose record and index lack both providers."""
+    platform, earlier, version = 'linux-x86_64', '26.17', '26.18'
+    before = [APP, ASSISTANT, VOICE, MAINTENANCE]
+    index = repository(tmp_path / 'index' / platform, dict.fromkeys(before, earlier))
+    packed = tmp_path / f'repoindex-stable-{platform}.tar.gz'
+    with tarfile.open(packed, 'w:gz') as archive:
+        archive.add(index, arcname=f'repository/{platform}')
+    previous = {
+        'schema': PROMOTE.RECORD_SCHEMA,
+        'version': earlier,
+        'platforms': {
+            platform: {
+                name: {
+                    'version': earlier,
+                    'identity': identity(name),
+                    'archives': [PROMOTE.component_asset(platform, name, earlier, 'content.7z')],
+                }
+                for name in before
+            }
+        },
+    }
+    fetched = []
+
+    def fetch(tag, name, folder):
+        fetched.append((tag, name))
+        if name == packed.name:
+            shutil.copy2(packed, folder / name)
+        else:
+            component = next(c for c in before if name.endswith(f'-{c}-{earlier}content.7z'))
+            (folder / name).write_bytes((index / component / f'{earlier}content.7z').read_bytes())
+
+    candidate = repository(
+        tmp_path / 'candidate', dict.fromkeys([*before, CLAUDE, COPILOT], version)
+    )
+    entries = PROMOTE.publish_components(
+        candidate, platform, version, {'component_identities': identities}, previous, fetch
+    )
+    return entries, fetched
+
+
+def test_the_first_stable_release_with_claude_and_copilot_publishes_them_and_reuses_the_rest(
+    tmp_path,
+):
+    names = [APP, ASSISTANT, VOICE, MAINTENANCE, CLAUDE, COPILOT]
+    # The app's inputs did not change since 26.17; everything else was rebuilt.
+    identities = {name: identity(name if name == APP else f'{name} 26.18') for name in names}
+    entries, fetched = first_stable_release_with_both_providers(tmp_path, identities)
+    assert set(entries) == set(names)
+    assert entries[APP]['version'] == '26.17'
+    for provider in (CLAUDE, COPILOT):
+        assert entries[provider] == {
+            'version': '26.18',
+            'identity': identities[provider],
+            'archives': [PROMOTE.component_asset('linux-x86_64', provider, '26.18', 'content.7z')],
+        }
+    app_asset = PROMOTE.component_asset('linux-x86_64', APP, '26.17', 'content.7z')
+    assert sorted(fetched) == [
+        ('v26.17', app_asset),
+        ('v26.17', 'repoindex-stable-linux-x86_64.tar.gz'),
+    ]
+
+
+@pytest.mark.parametrize('provider', [CLAUDE, COPILOT])
+def test_a_stable_candidate_without_a_provider_identity_is_refused(tmp_path, provider):
+    names = [APP, ASSISTANT, VOICE, MAINTENANCE, CLAUDE, COPILOT]
+    identities = {name: identity(f'{name} 26.18') for name in names if name != provider}
+    with pytest.raises(ValueError, match="does not name each component's identity"):
+        first_stable_release_with_both_providers(tmp_path, identities)
 
 
 @pytest.mark.parametrize('provider', [CLAUDE, COPILOT])
