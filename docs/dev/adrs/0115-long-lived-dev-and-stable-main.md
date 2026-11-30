@@ -2,8 +2,9 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-30
-- **Implementation:** 🟡 Partially implemented — the branch model and the steps are written down; the full CI request on
-  `dev`, the release proof and the Linux-only task pull requests are pending
+- **Implementation:** 🟡 Partially implemented — task pull requests into `dev` run the Linux jobs, the full CI is requested
+  once per `dev` head and the release proof checks the live head and every accept; the check of what `dev` may contain
+  (point 5) is still done by hand
 - **Priority:** High
 - **Forward constraint (binding on new features):** `main` changes only by a release: the squash of `dev` after `dev`'s
   full CI is green at its head and every task merged into `dev` since the last release has its review accept. No task
