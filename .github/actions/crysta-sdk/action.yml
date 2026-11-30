@@ -1,7 +1,7 @@
 name: crysta SDK
 description: >-
-  Download this run's qualified SDK from .github/workflows/crysta-sdk.yml
-  (edi ADR-0083), and point the build at them. A job using it needs the crysta-sdk job.
+  Wait for and download this run's qualified SDK of one platform from .github/workflows/crysta-sdk.yml
+  (edi ADR-0083), and point the build at it. A job using it needs `actions: read`, not the crysta-sdk job.
 inputs:
   platform:
     description: linux-64, osx-arm64 or win-64
@@ -12,6 +12,12 @@ inputs:
 runs:
   using: composite
   steps:
+    # Only this platform's SDK: a job does not wait for the other platforms' SDK jobs (it needs no crysta-sdk job).
+    - name: Wait for this platform's crysta SDK
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python3 tools/ci/crysta_sdk_wait.py "edi-crysta-sdk-${{ inputs.platform }}${{ inputs.diagnostic == 'true' && '-diagnostic' || '' }}" "${{ inputs.platform }}"
     - uses: actions/download-artifact@v4
       with:
         name: edi-crysta-sdk-${{ inputs.platform }}${{ inputs.diagnostic == 'true' && '-diagnostic' || '' }}

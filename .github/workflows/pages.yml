@@ -23,6 +23,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   CMAKE_BUILD_PARALLEL_LEVEL: 4

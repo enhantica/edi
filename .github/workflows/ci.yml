@@ -40,6 +40,12 @@ on:
         description: Also run the static checks unsplit in the app jobs and keep their output and compile databases
         type: boolean
         default: false
+      # A dispatch, a dev run included, runs a pull request's scope; the release run asks for the full matrix:
+      # edi's system tier and nightly-only files, and crysta's nightly set (crysta.yml `release`).
+      release:
+        description: The release run, with the full matrix of the night
+        type: boolean
+        default: false
 
 # The schedule is part of the key, so a nightly run and a main push never cancel each other.
 # A main push shares one group with the installers' release builds, so the two queue rather than compete for
@@ -54,6 +60,8 @@ concurrency:
 permissions:
   contents: read
   pull-requests: read
+  # A job reads its own platform's SDK artifact as it lands (.github/actions/crysta-sdk).
+  actions: read
 
 jobs:
   changes:
@@ -95,12 +103,13 @@ jobs:
   # crysta's own checks and tests, on the crysta commit this run pins (crysta.yml).
   crysta:
     if: github.event.pull_request.head.repo.fork == false && inputs.core_only != true
-    needs: [changes, crysta-sdk]
+    needs: [changes]
     uses: ./.github/workflows/crysta.yml
     secrets: inherit
     with:
       crysta-sha: ${{ needs.changes.outputs.crysta_sha }}
       linux-only: ${{ needs.changes.outputs.full != 'true' }}
+      set: ${{ inputs.release == true && 'release' || '' }}
 
   lint:
     name: lint
@@ -121,7 +130,7 @@ jobs:
     name: native · ${{ matrix.platform }}
     if: github.event.pull_request.head.repo.fork == false
     environment: crysta-sdk
-    needs: [changes, crysta-sdk]
+    needs: [changes]
     env:
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
     strategy:
@@ -206,7 +215,7 @@ jobs:
     environment: crysta-sdk
     # After the core tests, which take the runners first. It runs even when core fails, so one round lists
     # every failure.
-    needs: [changes, core, crysta-sdk]
+    needs: [changes, core]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -244,9 +253,9 @@ jobs:
 
   core:
     name: core · ${{ matrix.platform }}
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.crysta-sdk.result == 'success' && github.event.pull_request.head.repo.fork == false }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false }}
     environment: crysta-sdk
-    needs: [changes, native, crysta-sdk]
+    needs: [changes, native]
     env:
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
       # edi's own C++ builds without a warning (ADR-0093), MSVC's /W4 set included.
@@ -315,7 +324,7 @@ jobs:
         env:
           # Name every test over a second, so a slow one shows in the log.
           PYTEST_ADDOPTS: --durations=0 --durations-min=1
-          EDI_RUN_NIGHTLY_ONLY: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.core_only != true) }}
+          EDI_RUN_NIGHTLY_ONLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
           EDI_RUN_WEEKLY_ONLY: ${{ github.event.schedule == '15 2 * * 0' }}
       # It takes about 8 minutes, so it runs on main pushes, the nightly and manual runs, not on pull requests.
       - name: The two-thread witness (ThreadSanitizer)
@@ -331,11 +340,11 @@ jobs:
   system:
     name: system · ${{ matrix.platform }} · ${{ matrix.part }}/3
     # The system tier takes 15 to 25 minutes a part, so only the nightly and manual runs take it.
-    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && (github.event_name == 'schedule' || inputs.release == true) }}
     environment: crysta-sdk
     # The tests that drive the app run the app and its test runner the app job built (edi-app-<platform>), so no
     # system job compiles them.
-    needs: [changes, app, app-macos, crysta-sdk]
+    needs: [changes, app, app-macos]
     env:
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
     strategy:
@@ -436,9 +445,9 @@ jobs:
           PYTEST_ADDOPTS: --durations=0 --durations-min=1
           # The nightly-only group's files (tests/test-groups.json) run on the nightly schedule and on a full manual
           # run, so a branch can show the nightly before it merges.
-          EDI_RUN_NIGHTLY_ONLY: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.core_only != true) }}
+          EDI_RUN_NIGHTLY_ONLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
       - name: Seeded series (slow cadence)
-        if: ${{ !cancelled() && matrix.part == 1 && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.core_only != true)) }}
+        if: ${{ !cancelled() && matrix.part == 1 && (github.event_name == 'schedule' || inputs.release == true) }}
         run: pixi run slow-seeded-series
       - name: Keep the nightly project-opening frame report
         if: ${{ !cancelled() && github.event_name == 'schedule' }}
@@ -539,10 +548,10 @@ jobs:
     environment: crysta-sdk
     # After the native build and the core tests of this run, which take the runners first. Each job still
     # validates and restores this run's default native build before notebook execution.
-    needs: [changes, native, core, crysta-sdk]
+    needs: [changes, native, core]
     env:
       # Pull requests and main pushes run only the marker step below; the nightly and manual runs do the work.
-      NIGHTLY: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+      NIGHTLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
     defaults:
       run:
@@ -602,7 +611,7 @@ jobs:
     environment: crysta-sdk
     # After the core tests, which take the runners first. It runs even when core fails, so one round lists
     # every failure.
-    needs: [changes, core, crysta-sdk]
+    needs: [changes, core]
     env:
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
     strategy:
@@ -667,10 +676,10 @@ jobs:
     environment: crysta-sdk
     # After the core tests, which take the runners first. It runs even when core fails, so one round lists
     # every failure.
-    needs: [changes, core, crysta-sdk]
+    needs: [changes, core]
     env:
       # Pull requests and main pushes run only the marker step below; the nightly and manual runs do the work.
-      NIGHTLY: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+      NIGHTLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
     defaults:
       run:
@@ -747,7 +756,7 @@ jobs:
     environment: crysta-sdk
     # It starts as soon as the native build and the SDK are ready, beside the core tests, so one round lists every
     # failure sooner.
-    needs: &app-needs [changes, native, crysta-sdk]
+    needs: &app-needs [changes, native]
     env:
       APP_PLATFORM: Linux
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -1328,7 +1337,7 @@ jobs:
     environment: crysta-sdk
     # Browser qualification restores the native producer artifact after it finishes;
     # its own scientific checks remain independent of the native test outcome.
-    needs: [changes, native, crysta-sdk]
+    needs: [changes, native]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}

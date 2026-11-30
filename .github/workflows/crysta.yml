@@ -7,9 +7,10 @@ name: crysta
 # (tools/ci/crysta_findings.py).
 # Nothing a job stores holds the source (.github/actions/store).
 #
-# `set` names the rows to run: round (every crysta round of a pull request), final (the round
-# before crysta merges), main (a push to main that moved the pin), night, coverage, wheels, and
-# probe, which runs every row once to measure hosted runners.
+# `set` names the rows to run: round (every crysta round of a pull request, and a dispatch such as a
+# dev run), final (the round before crysta merges), main (a push to main that moved the pin), night,
+# release (the release run's full matrix, as the night), coverage, wheels, and probe, which runs every
+# row once to measure hosted runners. crysta's nightly group runs at night and in the release run.
 
 on:
   workflow_call:
@@ -36,6 +37,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   plan:
@@ -45,6 +47,7 @@ jobs:
       skip: ${{ steps.plan.outputs.skip }}
       probe: ${{ steps.plan.outputs.probe }}
       performance: ${{ steps.plan.outputs.performance }}
+      python_full: ${{ steps.plan.outputs.python_full }}
       edi: ${{ steps.plan.outputs.edi }}
       pr: ${{ steps.plan.outputs.pr }}
     steps:
@@ -92,6 +95,8 @@ jobs:
               push) set_=main ;;
               # The Sunday run beside the daily one is edi's weekly round; crysta's night is the daily one.
               schedule) if [ "$SCHEDULE" = '15 2 * * 0' ]; then set_=none; else set_=night; fi ;;
+              # A dispatch, a dev run included, takes a pull request's scope; `release` is asked for by name.
+              workflow_dispatch) set_=round ;;
               *) set_=night ;;
             esac
           fi
@@ -103,7 +108,7 @@ jobs:
             round) rows='checks tidy python audit edi-verification' ;;
             final) rows='checks tidy python-full audit edi-verification cpp-full full-macos cppcheck asan release performance' ;;
             main) rows='checks tidy python-full audit cpp-full full-macos cppcheck asan release performance coverage' ;;
-            night) rows='checks tidy python-full audit cpp-full full-macos cppcheck asan release performance coverage seeded' ;;
+            night | release) rows='checks tidy python-full audit cpp-full full-macos cppcheck asan release performance coverage seeded' ;;
             coverage) rows='coverage' ;;
             wheels) rows='wheels' ;;
             probe) rows='checks tidy python python-full audit edi-verification cpp-full full-macos cppcheck asan release performance coverage wheels seeded' ;;
@@ -113,12 +118,16 @@ jobs:
           if [ "$set_" = probe ]; then
             # Ten A/A runs on ten Linux runners; macOS performance runs on main and at night only.
             performance='[{"platform":"Linux","runner":"ubuntu-24.04","part":"1"},{"platform":"Linux","runner":"ubuntu-24.04","part":"2"},{"platform":"Linux","runner":"ubuntu-24.04","part":"3"},{"platform":"Linux","runner":"ubuntu-24.04","part":"4"},{"platform":"Linux","runner":"ubuntu-24.04","part":"5"},{"platform":"Linux","runner":"ubuntu-24.04","part":"6"},{"platform":"Linux","runner":"ubuntu-24.04","part":"7"},{"platform":"Linux","runner":"ubuntu-24.04","part":"8"},{"platform":"Linux","runner":"ubuntu-24.04","part":"9"},{"platform":"Linux","runner":"ubuntu-24.04","part":"10"}]'
-          elif [ "$set_" = night ] || [ "$set_" = main ]; then
+          elif [ "$set_" = night ] || [ "$set_" = main ] || [ "$set_" = release ]; then
             performance='[{"platform":"Linux","runner":"ubuntu-24.04","part":""},{"platform":"macOS","runner":"macos-15","part":""}]'
           else
             # As crysta's own CI: macOS performance on main and at night, not on pull requests.
             performance='[{"platform":"Linux","runner":"ubuntu-24.04","part":""}]'
           fi
+          # crysta's nightly group runs at night and in the release run only; elsewhere the full tier is its other files.
+          others='{"group":"others","select":"!nightly","part":"1/2","skip":"--skip web-parallel-observers --skip web-simd-witness"},{"group":"others","select":"!nightly","part":"2/2","skip":"--skip web-parallel-observers --skip web-simd-witness"}'
+          nightly='{"group":"nightly","select":"nightly","part":"1/4"},{"group":"nightly","select":"nightly","part":"2/4"},{"group":"nightly","select":"nightly","part":"3/4"},{"group":"nightly","select":"nightly","part":"4/4"}'
+          case "$set_" in night | release | probe) python_full="[$nightly,$others]" ;; *) python_full="[$others]" ;; esac
           json=$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1].split()))' "$rows")
           echo "crysta rows ($set_): ${rows:-none}; inputs changed: $INPUTS_CHANGED"
           {
@@ -126,6 +135,7 @@ jobs:
             echo "skip=$skip"
             echo "probe=$([ "$set_" = probe ] && echo true || echo false)"
             echo "performance=$performance"
+            echo "python_full=$python_full"
             echo "edi=$EDI"
             echo "pr=$PR"
           } >> "$GITHUB_OUTPUT"
@@ -540,13 +550,7 @@ jobs:
       # builds take most of a cold part, so the parts of the other files skip them, as crysta's
       # pull requests do.
       matrix:
-        include:
-          - {group: nightly, select: nightly, part: 1/4}
-          - {group: nightly, select: nightly, part: 2/4}
-          - {group: nightly, select: nightly, part: 3/4}
-          - {group: nightly, select: nightly, part: 4/4}
-          - {group: others, select: '!nightly', part: 1/2, skip: --skip web-parallel-observers --skip web-simd-witness}
-          - {group: others, select: '!nightly', part: 2/2, skip: --skip web-parallel-observers --skip web-simd-witness}
+        include: ${{ fromJSON(needs.plan.outputs.python_full) }}
     # Ubuntu 22.04, as crysta's own runners: its byte pins were taken with that release's C library.
     runs-on: ubuntu-22.04
     timeout-minutes: 180

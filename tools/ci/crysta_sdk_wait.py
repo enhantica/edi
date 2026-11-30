@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Wait until this run holds the crysta SDK artifact of one platform (edi ADR-0083).
+
+    python3 tools/ci/crysta_sdk_wait.py ARTIFACT PLATFORM
+
+A job that builds against the SDK waits for its own platform's artifact only, so the Linux jobs
+start when the Linux SDK is ready however long another platform takes. The artifact comes from the
+`crysta-sdk / resolve` job on a cache hit or from `crysta-sdk / crysta SDK · <platform>` after a
+build. It refuses when the job that should hand it on ended without it, and after a deadline.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+import urllib.request
+
+DEADLINE = 4 * 3600  # an SDK build's own timeout and its queue
+PAUSE = 15
+GRACE = 180
+
+
+def api(path: str) -> dict:
+    """One read of GitHub's REST API with the job's token."""
+    url = f'{os.environ.get("GITHUB_API_URL", "https://api.github.com")}/{path}'
+    request = urllib.request.Request(url)  # noqa: S310 - GitHub's API over https
+    request.add_header('Authorization', f'Bearer {os.environ["GH_TOKEN"]}')
+    request.add_header('Accept', 'application/vnd.github+json')
+    with urllib.request.urlopen(request, timeout=60) as answer:  # noqa: S310 - GitHub's API
+        return json.load(answer)
+
+
+def jobs(run: str) -> list[dict]:
+    """The latest attempt of every job of this run."""
+    found, page = [], 1
+    while True:
+        listed = api(
+            f'repos/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{run}/jobs?filter=latest&per_page=100&page={page}'
+        )
+        found += listed.get('jobs') or []
+        if len(found) >= listed.get('total_count', 0) or not listed.get('jobs'):
+            return found
+        page += 1
+
+
+def ended_without(run: str, platform: str, alone: dict) -> str:
+    """Why the SDK can no longer come ('' while it can); `alone` times a lone resolve."""
+    named = {job.get('name'): job for job in jobs(run)}
+    resolve = named.get('crysta-sdk / resolve') or {}
+    build = named.get(f'crysta-sdk / crysta SDK · {platform}') or {}
+    for job in (resolve, build):
+        if job.get('status') == 'completed' and job.get('conclusion') != 'success':
+            return f'{job.get("name")} ended {job.get("conclusion")}'
+    if resolve.get('status') == 'completed' and build.get('status') == 'completed':
+        return 'both jobs ended and neither handed the SDK on'
+    if resolve.get('status') == 'completed' and not build:  # a build job appears within seconds
+        alone.setdefault('since', time.monotonic())
+        if time.monotonic() - alone['since'] > GRACE:
+            return 'the resolve job ended without the SDK and no build job started'
+    return ''
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 2:
+        print(__doc__, file=sys.stderr)
+        return 2
+    artifact, platform = argv
+    run, started, alone = os.environ['GITHUB_RUN_ID'], time.monotonic(), {}
+    path = f'repos/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{run}/artifacts?name={artifact}'
+    while True:
+        if api(path).get('total_count', 0) > 0:
+            print(f'crysta SDK: {artifact} is ready after {time.monotonic() - started:.0f} s')
+            return 0
+        if why := ended_without(run, platform, alone):
+            # The artifact can land a moment after its job reports completion.
+            if api(path).get('total_count', 0) > 0:
+                continue
+            print(f'crysta SDK: {artifact} will not come: {why}', file=sys.stderr)
+            return 1
+        if time.monotonic() - started > DEADLINE:
+            print(f'crysta SDK: {artifact} did not come within {DEADLINE} s', file=sys.stderr)
+            return 1
+        time.sleep(PAUSE)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main(sys.argv[1:]))
