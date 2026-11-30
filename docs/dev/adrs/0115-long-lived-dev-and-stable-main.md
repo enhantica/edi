@@ -1,110 +1,95 @@
-# 0115. Merge trains on `dev`
+# 0115. A long-lived `dev` branch and a stable `main`
 
 - **Status:** Accepted
 - **Date:** 2026-11-30
-- **Implementation:** 🟡 Partially implemented — the branch model and the route are written down; the train proof in
-  the merge guard, the `merge proof` status in the rulesets and the Linux-only pull-request CI are pending
+- **Implementation:** 🟡 Partially implemented — the branch model and the steps are written down; the full CI request on
+  `dev`, the release proof and the Linux-only task pull requests are pending
 - **Priority:** High
-- **Forward constraint (binding on new features):** a change reaches `main` only as the squash of a reviewed task
-  pull request, merged as one step of a train whose final tree is the tree CI tested; `main` is never rewritten, and
-  only `dev` takes a force push.
+- **Forward constraint (binding on new features):** `main` changes only by a release: the squash of `dev` after `dev`'s
+  full CI is green at its head and every task merged into `dev` since the last release has its review accept. No task
+  merges into `main` directly, and `main` is never rewritten.
 
 ## Context
 
-Every task used to take its own full CI round before it merged: Linux, macOS, Windows, the installers and crysta's
-checks ([ADR-0112](0112-crysta-checks-run-in-edi-ci.md)). The macOS jobs share one queue, so a round waited one to three
-hours, and tasks took their rounds one after another: the first ready merged first, and every later task merged `main`
-and ran a full round again before its own merge. The maintainers decided on 2026-11-30 to test the accepted tasks
-together, once, on an integration branch `dev`, to merge them from that one run, and to run only the Linux jobs on task
-pull requests.
+Every task used to take its own full CI round before it merged into `main`: Linux, macOS, Windows, the installers and
+crysta's checks ([ADR-0112](0112-crysta-checks-run-in-edi-ci.md)). The macOS jobs share one queue, so a round waited one
+to three hours, and tasks took their rounds one after another, each merging `main` and running a full round again before
+its own merge. Conflicts between tasks surfaced only at the end, one task at a time.
 
-`dev` existed before as an untested preview of open work. It is not a develop branch in the sense of
-[ADR-0101](0101-issue-labels.md): nothing merges from `dev` to `main`, and it is rebuilt for each train.
+The maintainers decided on 2026-11-30 to keep `main` stable and released, and to integrate on a long-lived `dev` that
+may be red while it is being fixed: tasks merge into `dev` as soon as their code is done, conflicts are solved there,
+early, and `dev` reaches `main` only when it is green and every task in it is accepted.
+
+`dev` is not a develop branch in the sense [ADR-0101](0101-issue-labels.md) rejected: it carries no release branches
+and no backmerges of hotfixes; the labels and the release plan still read pull requests into `main`.
 
 ## Decision
 
 1. **Three kinds of branch.**
-   - `main` is the released branch: pull requests only, squash merges only, never rewritten.
-   - `dev` is `main` plus the members of the current train. Before each train it is reset to `main`; it is the only
-     branch a force push may move.
-   - A task branch carries one task, in each repository it changes (crysta, edi and the maintainers' tooling repository
-     on branches of the same name). Its pull request is reviewed and accepted on its own.
-2. **Two CI routes, two required sets.** A task pull request runs the **task route**: in edi the Linux jobs (crysta's
-   checks among them when crysta's inputs changed), in the tooling repository its full set. The review accepts a task on
-   its code and on a green task route at the accepted head. The **train route** is the full matrix (macOS, Windows, the
-   installers, crysta's full set) at `dev`'s tip; it is a condition of the merge, not of the accept. The CI contract
-   declares each route's required jobs. A task alone rides a train of one, so every task merge has a full-matrix run
-   behind it.
-3. **The member is its prepared pull request.** When a task is accepted, its close-out (tracker flips, ledger rows,
-   coordination fold) is committed to its branches, and the ship check passes at those heads. Those heads, one per
-   repository, are the member's **candidates**, recorded when the train is built. During the train a candidate changes
-   in one way only: a merge of `main` into it that adds nothing of its own, whose resulting tree must equal the tree
-   of the member's `dev` commit. Any other change to a candidate takes the member out of the train.
-4. **Who rides a train.** Accepted members, in the order in which they became ready, ties settled by the maintainers'
-   recorded merge order. At most one member per train changes crysta, because an edi head pins one crysta commit: that
-   member's edi candidate already pins its own crysta head (ADR-0112), and that head must already contain crysta's
-   `main`, so the crysta tree edi tested is the tree crysta lands. A second crysta change waits for the next train.
-   A task accepted after the train is built joins the next one.
-5. **How `dev` is built.** From `main`, one merge commit per member in train order: commit *i* merges member *i*'s
-   candidate into commit *i*−1. A member whose merge does not apply cleanly (`git merge-tree`) leaves the train; its
-   owning lane resolves the conflict on its branch, which needs a new accept, and it rides a later train. Nothing is
-   resolved on `dev` alone, so every `dev` tree is a tree the members' own pull requests can reach. No train-only
-   commit exists: the edi pin on `dev` is the crysta member's own pin.
-6. **What the train run proves, and what it does not.** One CI run per repository at `dev`'s tip proves the final tree
-   of the train, and counts only while its commit is still `dev`'s tip and its tree is that tip's tree. It does not
-   prove the trees in between: `main` passes through `dev` commits 1 to *k*−1 while the members merge, and none of those
-   trees was run. They are bounded instead: the members merge in one uninterrupted sequence under one ship lease, with
-   no other merge and no release in between, and the runs `main`'s pushes start at those prefixes are not evidence.
-   A train that stops after member *j* < *k* leaves `main` at an untested tree, so the next step is a full run at `main`,
-   and nothing else merges until it is read.
-7. **How a member merges.** In train order, one member at a time, all inside one ship lease:
-   - `main`'s tree equals the tree of `dev` commit *i*−1 (the train's base for the first);
-   - the candidate is brought up to date by merging `main` into it, and the updated head's tree equals the tree of
-     `dev` commit *i*;
-   - GitHub's merge preview of the pull request (`refs/pull/<n>/merge`) has that same tree, so the squash is proven
-     before it lands;
-   - the guard posts `merge proof` on the head and squash-merges it;
-   - the landed commit's tree equals the tree of `dev` commit *i*.
+   - `main` is the released branch: pull requests only, squash merges only, never rewritten. It changes only by a
+     release (point 5).
+   - `dev` is long-lived and never reset. It holds `main` plus every task merged since the last release, and it may be
+     red.
+   - A task branch carries one task, in each repository it changes (crysta and edi on branches of the same name). It
+     merges `dev` into itself regularly.
+2. **A task merges into `dev` when its code is done.** Its pull request targets `dev` and runs the Linux jobs only
+   (crysta's checks among them when crysta's inputs changed). When they are green the task is merged into `dev` with a
+   merge commit, without waiting for a full CI round or for its review accept. A task that merges later solves any
+   conflict in its own branch, by merging `dev` first; nothing is resolved on `dev` itself. Later fixes and review
+   changes reach `dev` the same way, as further merges of the task branch.
+3. **`dev` may be red, and each task fixes its own reds.** A full CI run on `dev` is requested at its head when tasks
+   have merged into it. Every red goes to the task that owns it, which fixes it on its branch and merges again.
+4. **The review is unchanged.** Each task still needs its own review accept, given on its code and its green Linux jobs
+   at the accepted head. A task merged into `dev` and not yet accepted holds the next release, nothing else.
+5. **What `dev` may contain.** Every commit `dev` gains between releases is one of three: a merge of a task branch
+   that git made without a resolution (an empty combined diff), so all code in `dev` is code of a task branch; a pin
+   commit that changes only edi's crysta pin lines (point 7); or the merge of `main` back into `dev` after a release,
+   which adds nothing.
+6. **A release moves `dev` to `main`, on evidence for that exact head.** It is allowed only when all hold at the head
+   `H` of `dev` being released:
+   - the full CI run of the `dev` → `main` pull request ran at `H`, and every job of the full matrix (macOS, Windows,
+     the installers, crysta's full set) is green in it;
+   - every task merged into `dev` since the last release has its review accept, and the head of that task last merged
+     into `dev` is the accepted head or differs from it only by changes that cannot break a test (the ship rule's inert
+     paths). Fixes and conflict resolutions are made in the task branches (point 2), so the accept covers them;
+   - every commit since the last release is of a kind point 5 allows.
 
-   Any difference refuses, naming the member and both trees. After the last member `main`'s tree is the train run's
-   tree; `main`'s own push run is read back once, and only then are the members' sessions closed. A crysta member lands
-   before the edi members, and its head is tagged `build-<sha>` first (ADR-0112), so the edi pin keeps resolving.
-8. **The merge rules ask for the guard's proof, and the proof does not outlive the train.** Each repository's `main`
-   ruleset requires one status, `merge proof`, keeps "up to date before merging" and allows squash only. GitHub counts a
-   commit status as a required check, so the guard satisfies the rule on the exact head it proved and no member needs an
-   administrator bypass. Job names stop being required checks: a head brought up to date has no job runs of its own.
-   A status stays on its commit until replaced, so the guard limits where a success can stand:
-   - it posts the success inside the ship lease, immediately before its merge call;
-   - when the merge does not land, it replaces the success with `error` before releasing the lease;
-   - acquiring the lease first replaces every `merge proof` success on an open pull request's head with `error`, which
-     covers a guard that was killed between the two;
-   - resetting `dev` or removing a member needs the lease, so it does the same first.
-
-   What remains is a merge made by hand between a killed guard and the next lease, the same exposure as an
-   administrator merge today.
+   The proof is computed when the release merges, never stored: the merge call names `H`, and GitHub refuses it if
+   `dev` moved. A release that does not land is proven again from the start. The pull request is squash-merged, and
+   since `H` contains `main`, `main`'s tree is `H`'s tree, the tree the full run tested. `main` is then merged back into
+   `dev`; that merge adds nothing and keeps `dev` up to date with `main`, as the rulesets' "up to date before merging"
+   asks for the next release. edi's required checks are the full matrix's jobs at `H`, so its release needs no
+   administrator bypass and no status outlives its head. crysta's required checks still name its own retired jobs
+   until they move to edi's evidence with ADR-0112's cutover; until then crysta's release is the maintainers' recorded
+   administrator merge over checks that cannot run, on the same proof. The first release from `dev` is 26.18, after the maintainers
+   are asked.
+7. **crysta in a release: edi tests crysta's `dev` head, and crysta releases first.** Before the full run used for a
+   release, edi's `dev` is pinned to the head `C` of crysta's `dev` (`pixi run crysta-sdk-pin C`); `C` is tagged
+   `build-<sha>` so the pin keeps resolving after crysta's squash (ADR-0112). The run's crysta subject lines must name
+   `C` and its tree, and crysta's `dev` must still be at `C` when it is released. crysta is released first, by the same
+   squash, so crysta's `main` gets `C`'s tree, the crysta source edi tested; the edi release then moves edi `main`'s pin
+   to `C`. A release that stops between the two leaves both `main` branches stable: edi's `main` still pins the
+   crysta commit of the previous release, which is still tagged. The edi release is then finished on the same run if
+   edi's `dev` is still at the head it tested, and run again otherwise; crysta's `dev` takes the merge of crysta's
+   `main` meanwhile, which adds nothing.
+8. **Hotfixes.** A fix `main` needs before the next release goes into `dev` like any task and is released with it. A
+   change straight to `main` is the maintainers' exception, followed by merging `main` into `dev`.
 
 ## Consequences
 
-- One full CI round per train instead of one per task; the macOS queue is paid once for every accepted task.
-- A red in the train costs a rebuild and a second run for every member, so a task that is often red is better merged
-  alone, as a train of one.
-- Accepted tasks wait for the train to be built and run, and a task accepted during a run waits for the next train.
-- One crysta change per train, and a conflict between members sends the later member back to its lane.
-- `main` holds untested prefix trees for the minutes the train takes to merge; a stopped train is followed by a run at
-  `main` before anything else.
-- Any account that can write statuses can post `merge proof`, the same accounts that could bypass the rules before.
-  Restricting the status to one source needs a GitHub App, which the guard does not use yet.
-- The rulesets change in the same step as the guard that posts `merge proof`; until then members merge as they do now.
+- Conflicts surface when a task merges into `dev`, one small merge at a time, not all at the end.
+- The macOS queue is paid once per full run on `dev`, not once per task.
+- `dev` can be red for a while; the work to keep it green is the owning tasks', and a red `dev` holds only the release.
+- A task that is never accepted blocks the release until its merge into `dev` is reverted; reverting it is a merge into
+  `dev` like any other.
+- Between releases `main` carries none of the new work; a preview of `dev` is published separately.
+- `main` gets one squash commit per release, so a task's own commits stay in `dev`'s history.
 
 ## Alternatives considered
 
 | Alternative | Verdict (why rejected / deferred) |
 |---|---|
-| GitHub's merge queue | Rejected: private repositories need GitHub Enterprise Cloud, and crysta and the tooling repository are private on the Team plan; a queue is per repository, while a crysta change is tested only by edi's run; and every workflow would have to run on `merge_group`. |
-| A full run at every `dev` commit | Rejected as the default: *k* runs in the one macOS queue cost what the per-task rounds cost. It stays the answer for a train that stopped midway. |
-| A train-only pin commit on edi's `dev` | Rejected: no member lands it, so the tested edi tree would differ from every landed one. |
-| Several crysta members, edi re-pinned on `dev` | Rejected: the re-pin is a change to each member's edi branch after its accept. |
-| Keep the job names as required checks and run them again on each updated head | Rejected: that is the per-task round the train removes. |
-| Drop "up to date before merging" and merge on GitHub's merge preview alone | Rejected: a lone task could then merge a head behind `main` that no run tested. |
-| Remove the check rule and rely on the guard alone | Rejected: nothing on GitHub would then stop a merge made outside the guard. |
-| Administrator merge, citing the train run | Rejected as the route: a bypass skips every rule, not only the checks. It stays the fallback while the rulesets still name job checks. |
+| Merge trains: `dev` reset per train, members merged into `main` one by one | Replaced (2026-11-30): each member needed its tree proven against an untested prefix, conflicts still surfaced at the end, and the reset threw away resolved work. |
+| GitHub's merge queue | Rejected: private repositories need GitHub Enterprise Cloud, and crysta is private on the Team plan; a queue is per repository, while a crysta change is tested only by edi's run. |
+| A full CI round per task before it merges into `main` | Replaced: the round per task is the cost this decision removes. |
+| Squash tasks into `dev` | Rejected: a task merges into `dev` more than once, and a squash would make every later merge of the same branch conflict. |
