@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-11-30T06:07:58Z
+# measured_utc = 2026-11-30T21:18:54Z
 #
-# Recorded from: measured test run (12 node(s) measured once, 188058 banked, 2 stale row(s) dropped)
-# Collected tests: 268380; with a reported duration: 86632
-# Module-scoped fixture costs recorded: 223
+# Recorded from: measured test run at b0567630 (25 red-first nodes carried into dev)
+# Collected tests: 268541; with a reported duration: 86704
+# Module-scoped fixture costs recorded: 227
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 268516
+# inventory_python = 268541
 # inventory_cpp = 13
 # inventory_measured = 188154
-# inventory_unmeasured = 80375
+# inventory_unmeasured = 80400
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 93088
+# inventory_pr_python = 93113
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -531,6 +531,26 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::test_magnetic_preview_uses_rendered_production_controls[visibility_keeps_camera_and_independent_moments]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::test_magnetic_preview_uses_rendered_production_controls[zero_moment_modulus_uses_the_fitted_bound]
 0.000	tests/integration/app/test_magnetic_preview.py::test_zero_magnetic_start_notice_and_minimum_agree
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_batch_acceptance_applies_once
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[batch]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[file]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[replace]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[web]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[background]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[defaults]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[excluded regions]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[scale]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[crystal-cwl]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[crystal-tof]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[powder-tof]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[powder-xray]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[batch]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[file]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[replace]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[web]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_wavelength_is_only_requested_when_missing[experiment]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_wavelength_is_only_requested_when_missing[file]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_wavelength_is_only_requested_when_missing[missing]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_onboarding_capture.py::test_native_capture_is_accepted_by_the_preview_consumer
 0.000	tests/integration/app/test_onboarding_capture.py::test_popup_commit_refuses_wrong_order_and_uncommitted_values[inline-open the popup]
 0.000	tests/integration/app/test_onboarding_capture.py::test_popup_commit_refuses_wrong_order_and_uncommitted_values[missing-open-open the popup]
@@ -183524,6 +183544,11 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_token_readers.p
 0.090	tests/integration/py/test_magnetic_uncertainty_states.py::test_unrelated_undefined_seed_preserves_a_known_correlation_pair_on_second_save
 0.300	tests/integration/py/test_maintenance_update_rollback.py::test_failed_first_linux_update_preserves_the_released_tools_runtime
 0.230	tests/integration/py/test_maintenance_update_rollback.py::test_linux_tool_starts_with_its_original_runtime_after_the_app_update_is_undone
+UNMEASURED:failed-in-this-run	tests/integration/py/test_measured_data_exclusions.py::test_d20_detects_only_the_low_angle_exclusion
+UNMEASURED:failed-in-this-run	tests/integration/py/test_measured_data_exclusions.py::test_single_crystal_load_does_not_exclude_reflections
+UNMEASURED:failed-in-this-run	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_low_angle_pattern[bragg-peak-only]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_low_angle_pattern[direct-beam-edge]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_measured_data_exclusions.py::test_time_of_flight_does_not_exclude_a_beam_shaped_signal
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-s1]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-s4]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-scan-3f]
