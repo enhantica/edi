@@ -137,8 +137,8 @@ enum class IterMode { Keys, Values, Items };
 
 template <typename Owner, typename T, typename KeyClass>
 struct KeyedIter {
-    KeyedView<Owner, T, KeyClass> view;
-    IterMode mode;
+    KeyedView<Owner, T, KeyClass> view{};
+    IterMode mode = IterMode::Keys;
     std::size_t index = 0;
 };
 
@@ -166,7 +166,7 @@ struct BackgroundEstimateView {
 };
 
 struct BackgroundIter {
-    ExperimentBase* experiment;
+    ExperimentBase* experiment = nullptr;
     std::size_t index = 0;
 };
 

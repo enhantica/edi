@@ -13,6 +13,8 @@ Column {
     required property AssistantViewModel assistant
     visible: assistant.pendingQuestion.question_id !== ""
     spacing: AppSizes.unit * 0.5
+    // Sent and waiting for the assistant to read it: nothing on the card can be changed.
+    readonly property bool sending: assistant.pendingQuestion.sending === true
     Repeater {
         model: card.assistant.pendingQuestion.options || []
         T.AbstractButton {
@@ -26,12 +28,13 @@ Column {
             padding: EaStyle.Sizes.fontPixelSize * 0.5 + 1
             hoverEnabled: true
             focusPolicy: Qt.StrongFocus
+            enabled: !card.sending
             Accessible.role: Accessible.Button
             Accessible.name: (index + 1) + ". " + modelData.label
             Accessible.description: modelData.description
             Keys.onReturnPressed: clicked()
             Keys.onEnterPressed: clicked()
-            onClicked: card.assistant.answerQuestion(card.assistant.pendingQuestion.question_id, modelData.id)
+            onClicked: card.assistant.chooseQuestionOption(card.assistant.pendingQuestion.question_id, modelData.id)
             HoverHandler {
                 cursorShape: Qt.PointingHandCursor
             }
@@ -69,7 +72,25 @@ Column {
         width: parent.width
         horizontalAlignment: TextInput.AlignLeft
         placeholderText: qsTr("Or write your answer")
+        readOnly: card.sending
         Accessible.name: placeholderText
+        // Kept as it is typed, so the text survives a card that ends before Enter.
+        onTextChanged: card.assistant.setQuestionDraft(card.assistant.pendingQuestion.question_id, text)
         onAccepted: card.assistant.answerQuestion(card.assistant.pendingQuestion.question_id, text)
+        // A free answer is written here, never in the message box: the field takes focus as each question shows.
+        Connections {
+            target: card.assistant
+            function onPendingQuestionChanged() {
+                if (answer.visible)
+                    answer.forceActiveFocus();
+            }
+        }
+        Component.onCompleted: if (visible) forceActiveFocus()
+    }
+    EaElements.Label {
+        objectName: "assistant.question.sending"
+        visible: card.sending
+        color: EaStyle.Colors.themeForegroundMinor
+        text: qsTr("Sending…")
     }
 }

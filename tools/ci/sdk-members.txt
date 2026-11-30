@@ -20,6 +20,7 @@ header include/crysta/absorptions.hpp
 header include/crysta/absorptions/cylinder_hewat.hpp
 header include/crysta/absorptions/cylinder_lobanov.hpp
 header include/crysta/absorptions/none.hpp
+header include/crysta/admitted_site.hpp
 header include/crysta/adp.hpp
 header include/crysta/analysis.hpp
 header include/crysta/anchors.hpp
@@ -52,11 +53,15 @@ header include/crysta/instruments/cwl_pd_xray.hpp
 header include/crysta/instruments/cwl_sc.hpp
 header include/crysta/instruments/tof_pd.hpp
 header include/crysta/instruments/tof_sc.hpp
+header include/crysta/k_search.hpp
 header include/crysta/keyed.hpp
 header include/crysta/legacy_metadata.hpp
 header include/crysta/magnetic.hpp
+header include/crysta/magnetic_subgroups.hpp
+header include/crysta/magnetic_type_iv.hpp
 header include/crysta/magnetic_types.hpp
 header include/crysta/model.hpp
+header include/crysta/normal_system.hpp
 header include/crysta/owner.hpp
 header include/crysta/parameter.hpp
 header include/crysta/partype.hpp
@@ -79,10 +84,12 @@ header include/crysta/recompute.hpp
 header include/crysta/reflection_admission.hpp
 header include/crysta/report_settings.hpp
 header include/crysta/residual.hpp
+header include/crysta/results_publication.hpp
 header include/crysta/rows.hpp
 header include/crysta/scale_estimate.hpp
 header include/crysta/scattering.hpp
 header include/crysta/schema.hpp
+header include/crysta/sharing.hpp
 header include/crysta/single_crystal.hpp
 header include/crysta/solver_rung.hpp
 header include/crysta/stamped.hpp

@@ -334,7 +334,7 @@ std::string export_cryspy_project(const Project& project, const std::string& dir
     try {
         const auto output = fs::path(stage) / "export";
         fs::create_directory(output);
-        std::ofstream out(output / "project.rcif");
+        std::ofstream out(output / "project.rcif", std::ios::binary);  // LF line ends on every platform
         out << text.str();
         out.close();
         if (!out) unsupported("cannot write project.rcif");

@@ -24,6 +24,7 @@
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QMouseEvent>
+#include <QWheelEvent>
 #include <QPointer>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -63,6 +64,7 @@
 #include "parameter_table_model.hpp"
 #include "pattern_chart_controller.hpp"
 #include "project_view_model.hpp"
+#include "load_wait.hpp"
 #include "scan_session.hpp"
 #include "scan_view_model.hpp"
 #include "session.hpp"
@@ -1233,9 +1235,11 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         if (inventory.isEmpty()) {
             const QList<std::pair<QString, QStringList>> builtin{
                 {QStringLiteral("structure/basic"), {"structures", "space_group", "cell", "atom_site", "atom_site_aniso"}},
-                {QStringLiteral("structure/extras"), {"scattering_length", "geom", "space_group_symop", "expanded_atom_site", "appearance", "polyhedra"}},
+                {QStringLiteral("structure/extras"), {"scattering_length", "geom", "space_group_symop", "expanded_atom_site"}},
+                {QStringLiteral("structure/settings"), {"appearance", "polyhedra"}},
                 {QStringLiteral("experiment/basic"), {"experiments", "background", "instrument", "peak", "excluded_region", "linked_structure"}},
-                {QStringLiteral("experiment/extras"), {"background_estimate", "peak", "absorption", "preferred_orientation", "scattering_source", "data", "refln"}},
+                {QStringLiteral("experiment/extras"), {"peak", "absorption", "preferred_orientation", "scattering_source", "data", "refln"}},
+                {QStringLiteral("experiment/tools"), {"background_estimate"}},
                 {QStringLiteral("analysis/extras"), {"minimizer", "fitting_mode", "alias", "constraint", "fit_parameter", "fit_result", "fit_result_bank", "fit_result_phase"}}};
             for (const auto& [where, groups] : builtin)
                 for (const QString& group : groups) inventory.append({where.section(QLatin1Char('/'), 0, 0), where.section(QLatin1Char('/'), 1), "group." + group});
@@ -1265,7 +1269,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             {QStringLiteral("structure/basic"), {"structures", "space_group", "cell", "atom_site", "atom_site_aniso"}},
             {QStringLiteral("structure/extras"), {"scattering_length", "geom", "space_group_symop", "expanded_atom_site"}},
             {QStringLiteral("experiment/basic"), {"experiments", "background", "instrument", "peak", "excluded_region", "linked_structure"}},
-            {QStringLiteral("experiment/extras"), {"background_estimate", "absorption", "data", "refln"}},
+            {QStringLiteral("experiment/extras"), {"absorption", "data", "refln"}},
+            {QStringLiteral("experiment/tools"), {"background_estimate"}},
             {QStringLiteral("analysis/basic"), {"parameters"}},
             {QStringLiteral("analysis/extras"), {"alias", "constraint", "fit_parameter", "fit_result_bank", "fit_result_phase"}}};
         int n = 0;
@@ -3261,7 +3266,7 @@ bool in_shown_tab(QQuickItem* item) {
 // The assistant panel open and at rest: inside the window, and nothing it draws past its own edge.
 void DemoDriver::check_assistant_panel() {
     QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-    if (!summary.open(QIODevice::Append | QIODevice::Text)) return;
+    if (!summary.open(QIODevice::Append)) return;
     QTextStream line(&summary);
     QQuickItem* panel = nullptr;
     for (QQuickItem* item : visual_items(window_.contentItem()))
@@ -3286,7 +3291,7 @@ void DemoDriver::check_assistant_panel() {
 
 void DemoDriver::check_pane_borders() {
     QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-    if (!summary.open(QIODevice::Append | QIODevice::Text)) return;
+    if (!summary.open(QIODevice::Append)) return;
     QTextStream line(&summary);
     const QImage image = window_.grabWindow();
     const double scale = window_.devicePixelRatio();
@@ -3379,7 +3384,7 @@ void DemoDriver::check_pane_borders() {
 
 void DemoDriver::check_report_figure(QQuickItem* figure, const QImage& drawn) {
     QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-    if (!summary.open(QIODevice::Append | QIODevice::Text) || drawn.isNull() || figure->width() < 1) return;
+    if (!summary.open(QIODevice::Append) || drawn.isNull() || figure->width() < 1) return;
     QTextStream line(&summary);
     const QString name = figure->objectName(), frame = steps_[current_].image;
     // The border is the figure's sibling of its own size.
@@ -3575,7 +3580,7 @@ void DemoDriver::next_action() {
                 *done = true;
                 disconnect(*link);
                 QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-                if (summary.open(QIODevice::Append | QIODevice::Text)) {
+                if (summary.open(QIODevice::Append)) {
                     QTextStream line(&summary);
                     const QString frame = steps_[current_].image;
                     line << frame << "\tF2:checked\t" << name << '\t' << (shown ? QStringLiteral("open in %1 ms%2").arg(elapsed).arg(editor->hasActiveFocus() ? ", value focused" : ", value not focused") : QStringLiteral("not open")) << '\n';
@@ -3627,7 +3632,7 @@ void DemoDriver::next_action() {
             *run = [this, groups, steps, run, opened, offered, tab] {
                 if (steps->isEmpty()) {
                     // The groups the step really opened, so a step that shows another tab's is seen.
-                    if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append | QIODevice::Text)) {
+                    if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append)) {
                         QTextStream line(&summary);
                         line << steps_[current_].image << "\tT7:checked\t" << tab << "\tgroups opened: " << opened->join(QLatin1Char(' ')) << '\n';
                         if (opened->isEmpty() && offered > 0)
@@ -3643,7 +3648,7 @@ void DemoDriver::next_action() {
                     if (groups[i]) groups[i]->setProperty("collapsed", !(i == index || (!alone && i == index - 1)));
                 QTimer::singleShot(1500, this, [this, groups, index, alone, run, opened] {
                     QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-                    if (summary.open(QIODevice::Append | QIODevice::Text) && groups[index]) {
+                    if (summary.open(QIODevice::Append) && groups[index]) {
                         QTextStream line(&summary);
                         // The group really opened: a state that shows the page as it was is not a state.
                         if (groups[index]->property("collapsed").toBool() || groups[index]->height() < groups[index]->property("restingHeight").toDouble() - 1)
@@ -3663,7 +3668,7 @@ void DemoDriver::next_action() {
         }
         // `room-check`: the T7 room check of every open sidebar table as it is shown now.
         if (action == QLatin1String("room-check")) {
-            if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append | QIODevice::Text)) {
+            if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append)) {
                 QTextStream line(&summary);
                 check_table_room(line, steps_[current_].image, action);
             }
@@ -3760,7 +3765,7 @@ void DemoDriver::next_action() {
                     const double topRight = top->mapToScene(QPointF(top->width(), 0)).x();
                     edges->append({left, right});
                     QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-                    if (summary.open(QIODevice::Append | QIODevice::Text)) {
+                    if (summary.open(QIODevice::Append)) {
                         QTextStream line(&summary);
                         const QString where = QStringLiteral("selection %1 row %2..%3, selector row %4..%5").arg(*index).arg(qRound(left)).arg(qRound(right)).arg(qRound(topLeft)).arg(qRound(topRight));
                         line << steps_[current_].image << "\tW8:checked\tevolution\t" << where << '\n';
@@ -3865,7 +3870,7 @@ void DemoDriver::next_action() {
                 disconnect(*link);
                 disconnect(*swapped);
                 QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-                if (summary.open(QIODevice::Append | QIODevice::Text)) {
+                if (summary.open(QIODevice::Append)) {
                     QTextStream line(&summary);
                     const QString frame = steps_[current_].image;
                     line << frame << "\tT6:checked\t" << action << '\t' << first->size() << " tables, every frame for 1.2 s\n";
@@ -3927,7 +3932,7 @@ void DemoDriver::next_action() {
                 disconnect(*swapped);
                 qWarning("unfold-heights: done, %lld tables", static_cast<long long>(first->size()));
                 QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-                if (summary.open(QIODevice::Append | QIODevice::Text)) {
+                if (summary.open(QIODevice::Append)) {
                     QTextStream line(&summary);
                     line << steps_[current_].image << "\tT7:checked\t" << action << '\t' << first->size() << " tables\n";
                     for (const QString& what : *moved) line << steps_[current_].image << "\tT7:grew\t" << action << '\t' << what << '\n';
@@ -4020,7 +4025,7 @@ void DemoDriver::next_action() {
                              samples->where.isEmpty() ? "" : ": ", qPrintable(samples->where));
                     if (samples->cells == 0 || samples->off > 0) {
                         QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-                        if (summary.open(QIODevice::Append | QIODevice::Text))
+                        if (summary.open(QIODevice::Append))
                             QTextStream(&summary) << steps_[current_].image << "\tT6:scroll-column-x\t" << action << '\t'
                                                   << (samples->cells == 0 ? QStringLiteral("no cell sampled")
                                                                           : QStringLiteral("%1 of %2 frames drew a cell off its column, worst %3 px (%4)")
@@ -4242,6 +4247,11 @@ void DemoDriver::next_action() {
             wait_assistant_then([this] { settle_then([this] { next_action(); }); });
             return;
         }
+        // A control that background work makes (a search's results): the step waits until it is shown.
+        if (action.startsWith(QLatin1String("wait-control:"))) {
+            wait_control_then(action.mid(13), [this] { settle_then([this] { next_action(); }); });
+            return;
+        }
         // A From web search or load runs on the network; the dialog says when it is done.
         if (action == QLatin1String("wait-online")) {
             wait_online_then([this] { settle_then([this] { next_action(); }); });
@@ -4344,6 +4354,10 @@ void DemoDriver::next_action() {
 
 bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
     const TutorialStep current = panel->property("current").value<TutorialStep>();
+    // The introduction is the same text in every tutorial and points at nothing: none of a step's checks apply.
+    if (current.kind == QLatin1String("introduction")) return true;
+    // Steps are numbered as the documentation numbers them, the introduction not counted.
+    const int number = step + 1 - panel->property("firstStep").toInt();
     QQmlEngine* engine = qmlEngine(window_.contentItem());
     auto* session = engine != nullptr ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
     ProjectViewModel* project = session != nullptr ? session->project() : nullptr;
@@ -4383,7 +4397,7 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
             }
         }
         for (const QString& problem : problems) {
-            const QString text = QStringLiteral("step %1 (%2): %3").arg(step + 1).arg(current.title, problem);
+            const QString text = QStringLiteral("step %1 (%2): %3").arg(number).arg(current.title, problem);
             if (!qEnvironmentVariableIsSet("EDI_DEMO_REPORT_ONLY")) {
                 fail(text);
                 return false;
@@ -4431,7 +4445,7 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
         fit_seen_running_ = false;
         if (const QString keep = qEnvironmentVariable("EDI_DEMO_KEEP_FIT_PROJECTS"); !keep.isEmpty()) {
             const QString id = panel->property("tutorial").value<Tutorial>().id;
-            try { edi::save_project(project->project(), (keep + QStringLiteral("/%1-step-%2").arg(id).arg(step + 1)).toStdString()); }
+            try { edi::save_project(project->project(), (keep + QStringLiteral("/%1-step-%2").arg(id).arg(number)).toStdString()); }
             catch (const std::exception& error) { std::fprintf(stderr, "keep project: %s\n", error.what()); }
         }
         if (!current.expectFree.isEmpty()) {
@@ -4524,20 +4538,26 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
         return;
     }
     const int now = panel->property("step").toInt();
-    const auto count = static_cast<int>(panel->property("steps").toList().size());
+    // The introduction, step 0 of every tutorial, is not counted: the steps keep the numbers the documentation gives.
+    const int first = panel->property("firstStep").toInt();
+    const bool introduction = panel->property("current").value<TutorialStep>().kind == QLatin1String("introduction");
+    const auto count = static_cast<int>(panel->property("steps").toList().size()) - first;
     const QVariant chosen = panel->property("tutorial");
     QString id = chosen.value<Tutorial>().id;
     if (id.isEmpty()) id = chosen.toMap().value(QStringLiteral("id")).toString();
     if (step >= 0 && now < step) {
         // Next alone must only go forward; a tutorial that steps back loops.
-        fail(QStringLiteral("tutorial %1 went back from step %2 to %3 with only Next").arg(id).arg(step + 1).arg(now + 1));
+        fail(QStringLiteral("tutorial %1 went back from step %2 to %3 with only Next").arg(id).arg(step + 1 - first).arg(now + 1 - first));
         return;
     }
     if (now != step) {
         step = now;
         waited_ms = 0;
         clicked_ms = -1;
-        std::fprintf(stderr, "edi_app --demo: tutorial %s at step %d of %d\n", qPrintable(id), now + 1, count);
+        if (introduction)
+            std::fprintf(stderr, "edi_app --demo: tutorial %s at its introduction\n", qPrintable(id));
+        else
+            std::fprintf(stderr, "edi_app --demo: tutorial %s at step %d of %d\n", qPrintable(id), now + 1 - first, count);
         if (qEnvironmentVariableIsSet("EDI_DEMO_TRACE_LABELS")) {
             std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
                 for (QQuickItem* child : parent->childItems()) {
@@ -4568,9 +4588,10 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
         QDir folder(shots);
         folder.mkpath(id);
         folder.cd(id);
-        grab().save(folder.filePath(QStringLiteral("%1.png").arg(now + 1, 3, 10, QLatin1Char('0'))));
-        if (QFile list(folder.filePath(QStringLiteral("steps.txt"))); list.open(QIODevice::Append | QIODevice::Text))
-            list.write(QStringLiteral("%1\t%2\t%3\n").arg(now + 1, 3, 10, QLatin1Char('0')).arg(shown.title, shown.text).toUtf8());
+        // The introduction is 000, so every step keeps its documented number.
+        grab().save(folder.filePath(QStringLiteral("%1.png").arg(now + 1 - first, 3, 10, QLatin1Char('0'))));
+        if (QFile list(folder.filePath(QStringLiteral("steps.txt"))); list.open(QIODevice::Append))
+            list.write(QStringLiteral("%1\t%2\t%3\n").arg(now + 1 - first, 3, 10, QLatin1Char('0')).arg(shown.title, shown.text).toUtf8());
         shot_step_ = now;
     }
     if (panel->property("atEnd").toBool()) {
@@ -4580,7 +4601,7 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
         for (const QString& entry : done) {
             const QString check = entry.section(u'\t', 1);
             if (const QString file = qEnvironmentVariable("EDI_DEMO_NOOPS"); !file.isEmpty())
-                if (QFile out(file); out.open(QIODevice::Append | QIODevice::Text)) out.write((id + u'\t' + check + u'\n').toUtf8());
+                if (QFile out(file); out.open(QIODevice::Append)) out.write((id + u'\t' + check + u'\n').toUtf8());
             const QString text = QStringLiteral("tutorial %1 step %2 (%3) was already done when it came").arg(id, entry.section(u'\t', 0, 0), check);
             if (!qEnvironmentVariableIsSet("EDI_DEMO_REPORT_ONLY")) {
                 fail(text);
@@ -4589,14 +4610,16 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             std::fprintf(stderr, "edi_app --demo: MISMATCH %s\n", qPrintable(text));
         }
         qInfo().noquote() << QStringLiteral("edi_app --demo: tutorial %1: reached step %2 of %3 by Next alone")
-                                 .arg(id).arg(now + 1).arg(count);
+                                 .arg(id).arg(now + 1 - first).arg(count);
         next();
         return;
     }
     if (!tutorial_fit_check(panel, now)) return;
-    QQuickItem* button = find(QStringLiteral("statusBar.tutorial.next"), false);
+    // The introduction is passed by its own Start, as a user passes it (told by its kind, never its text); the status
+    // bar's strip shows only from the first step.
+    QQuickItem* button = find(introduction ? QStringLiteral("tutorial.start") : QStringLiteral("statusBar.tutorial.next"), false);
     const bool clickable = button != nullptr && button->isVisible() && button->isEnabled() &&
-                           button->property("clickable").toBool() && on_screen(button);
+                           (introduction || button->property("clickable").toBool()) && on_screen(button);
     // One press per step, again only if the step has not moved a while after it.
     if (clickable && (clicked_ms < 0 || waited_ms - clicked_ms > 3000)) {
         click_item(button);
@@ -4605,9 +4628,10 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     if (waited_ms > kStuckMs) {
         // The window as it stands, beside the run's captures, to show where the tutorial stopped.
         grab().save(output_dir_.filePath(steps_[current_].image + QStringLiteral("-stuck.png")));
-        fail(QStringLiteral("step %1: tutorial %2 stays at step %3 of %4: Next %5")
-                 .arg(steps_[current_].image, id).arg(now + 1).arg(count)
-                 .arg(clickable ? QStringLiteral("does not advance it") : QStringLiteral("is off")));
+        fail(QStringLiteral("step %1: tutorial %2 stays at step %3 of %4: %5 %6")
+                 .arg(steps_[current_].image, id).arg(now + 1 - first).arg(count)
+                 .arg(introduction ? QStringLiteral("Start") : QStringLiteral("Next"),
+                      clickable ? QStringLiteral("does not advance it") : QStringLiteral("is off")));
         return;
     }
     QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] {
@@ -4762,7 +4786,7 @@ bool DemoDriver::perform(const QString& action) {
             return true;
         }
         QFile file(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-        if (file.open(QIODevice::Append | QIODevice::Text)) {
+        if (file.open(QIODevice::Append)) {
             QTextStream out(&file);
             out << steps_[current_].image << "\tC2:checked\tchart\tevery series with its legend entry off\n";
             int drawn = 0;
@@ -4825,7 +4849,7 @@ bool DemoDriver::perform(const QString& action) {
         qWarning("check-report-figures-saved: %lld figures saved (%lld evolution of %lld): %s", static_cast<long long>(saved.size()),
                  static_cast<long long>(savedEvolution), static_cast<long long>(evolution), qPrintable(saved.join(QLatin1Char(' '))));
         QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-        if (savedEvolution < evolution && summary.open(QIODevice::Append | QIODevice::Text))
+        if (savedEvolution < evolution && summary.open(QIODevice::Append))
             QTextStream(&summary) << steps_[current_].image << "\treport-figures-missing\t" << savedEvolution << " of " << evolution << " evolution charts\n";
         return true;
     }
@@ -4845,7 +4869,7 @@ bool DemoDriver::perform(const QString& action) {
         // Widths are whole pixels: any difference is a move (the owner's case 59: 0 px).
         if (sidebar_widths_.contains(key) && std::abs(sidebar_widths_.value(key) - width) > 0.5) {
             QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-            if (summary.open(QIODevice::Append | QIODevice::Text))
+            if (summary.open(QIODevice::Append))
                 QTextStream(&summary) << steps_[current_].image << (key.startsWith(QLatin1String("full")) ? "\tW2:sidebar-moved\t" : "\tW1:sidebar-moved\t") << key << '\t' << sidebar_widths_.value(key) << " -> " << width << '\n';
         }
         return true;
@@ -5075,6 +5099,37 @@ bool DemoDriver::perform(const QString& action) {
         QCoreApplication::sendEvent(&window_, &release);
         return true;
     }
+    if (action.startsWith(QLatin1String("wheel:")) || action.startsWith(QLatin1String("double-click:"))) {
+        // wheel:<name>:<x>,<y>,<steps> turns the wheel over the item, at fractions of its size, by whole notches
+        // (positive away from the user); double-click:<name>:<x>,<y> double-clicks the left button there.
+        const bool wheel = action.startsWith(QLatin1String("wheel:"));
+        const QStringList parts = action.mid(wheel ? 6 : 13).split(QLatin1Char(':'));
+        QQuickItem* item = find(parts.value(0), true);
+        const QStringList at = parts.value(1, wheel ? QStringLiteral("0.5,0.5,1") : QStringLiteral("0.5,0.5"))
+                                   .split(QLatin1Char(','));
+        if (item == nullptr || at.size() != (wheel ? 3 : 2)) {
+            fail(QStringLiteral("step %1: cannot %2").arg(steps_[current_].image, action));
+            return false;
+        }
+        const QPointF to = item->mapToScene(QPointF(at[0].toDouble() * item->width(), at[1].toDouble() * item->height()));
+        if (wheel) {
+            QWheelEvent turn(to, window_.mapToGlobal(to), QPoint(), QPoint(0, 120 * at[2].toInt()), Qt::NoButton,
+                             Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(&window_, &turn);
+            return true;
+        }
+        const auto send = [this, &to](QEvent::Type type, Qt::MouseButtons buttons) {
+            QMouseEvent event(type, to, window_.mapToGlobal(to), Qt::LeftButton, buttons, Qt::NoModifier);
+            QCoreApplication::sendEvent(&window_, &event);
+        };
+        // The order a real mouse gives: the second press comes before the double-click event.
+        send(QEvent::MouseButtonPress, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, Qt::NoButton);
+        send(QEvent::MouseButtonPress, Qt::LeftButton);
+        send(QEvent::MouseButtonDblClick, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, Qt::NoButton);
+        return true;
+    }
     if (action.startsWith(QLatin1String("hover:"))) {
         // hover:<name>:<x>,<y> moves the pointer over the item, at fractions of its size, with no button down.
         const QStringList parts = action.mid(6).split(QLatin1Char(':'));
@@ -5139,7 +5194,7 @@ bool DemoDriver::perform(const QString& action) {
             QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
             qWarning("time-keys: '%s' took %lld ms", qPrintable(QString(character)), static_cast<long long>(clock.elapsed()));
             // R3: at most 16 ms a key.
-            if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append | QIODevice::Text)) {
+            if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append)) {
                 QTextStream line(&summary);
                 line << steps_[current_].image << "\tR3:checked\tkey\t'" << character << "' " << clock.elapsed() << " ms\n";
                 if (clock.elapsed() > 16) line << steps_[current_].image << "\tR3:slow\tkey\t'" << character << "' " << clock.elapsed() << " ms, at most 16\n";
@@ -5181,7 +5236,7 @@ bool DemoDriver::perform(const QString& action) {
             }
             if (!qEnvironmentVariable("EDI_SWEEP_SUMMARY").isEmpty()) {
                 QFile file(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-                if (file.open(QIODevice::Append | QIODevice::Text))
+                if (file.open(QIODevice::Append))
                     QTextStream(&file) << steps_[current_].image << "\tmessages\tstatusBar.warnings\t" << count << '\n';
             }
         }
@@ -5215,7 +5270,7 @@ bool DemoDriver::perform(const QString& action) {
                 if (on) shown << QString::number(column);
             }
         QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-        if (!summary.open(QIODevice::Append | QIODevice::Text) || sizes == nullptr) return true;
+        if (!summary.open(QIODevice::Append) || sizes == nullptr) return true;
         QTextStream line(&summary);
         const QString frame = steps_[current_].image;
         const bool below = sizes->property("sideBarBelow").toBool();
@@ -5276,7 +5331,7 @@ bool DemoDriver::perform(const QString& action) {
         qWarning("check-popup %s: %s", qPrintable(name), editor == nullptr ? "no popup" : ok ? "open, focused" : "open, not focused");
         if (!ok) {
             QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-            if (summary.open(QIODevice::Append | QIODevice::Text))
+            if (summary.open(QIODevice::Append))
                 QTextStream(&summary) << steps_[current_].image << "\tF2:popup\t" << name << '\t' << (editor == nullptr ? "no popup" : "not focused") << '\n';
         }
         // F3: the popup's inputs (the editor, s.u., Min, Max) one gap apart, and none wider than its text's room.
@@ -5292,7 +5347,7 @@ bool DemoDriver::perform(const QString& action) {
             }
             std::sort(inputs.begin(), inputs.end(), [](QQuickItem* l, QQuickItem* r) { return l->x() < r->x(); });
             QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-            if (summary.open(QIODevice::Append | QIODevice::Text)) {
+            if (summary.open(QIODevice::Append)) {
                 QTextStream line(&summary);
                 QStringList gaps;
                 for (qsizetype i = 1; i < inputs.size(); ++i) gaps << QString::number(inputs[i]->x() - inputs[i - 1]->x() - inputs[i - 1]->width(), 'f', 1);
@@ -5321,7 +5376,7 @@ bool DemoDriver::perform(const QString& action) {
         qWarning("%s %s", qPrintable(action), qPrintable(widths));
         if (action.startsWith(QLatin1String("note-columns:"))) {
             column_widths_[name] = widths;
-        } else if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append | QIODevice::Text)) {
+        } else if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append)) {
             QTextStream line(&summary);
             line << steps_[current_].image << "\tT6:checked\t" << name << '\t' << widths << '\n';
             if (column_widths_.value(name) != widths)
@@ -5344,7 +5399,7 @@ bool DemoDriver::perform(const QString& action) {
                     if (room > 0 && drawn > room + 0.5) {
                         ++cropped;
                         QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-                        if (summary.open(QIODevice::Append | QIODevice::Text))
+                        if (summary.open(QIODevice::Append))
                             QTextStream(&summary) << steps_[current_].image << "\tF1:field-cropped\t" << child->objectName() << '\t'
                                                   << QStringLiteral("'%1' %2 px in %3 px").arg(child->property("text").toString()).arg(drawn, 0, 'f', 1).arg(room, 0, 'f', 1) << '\n';
                     }
@@ -5410,12 +5465,12 @@ bool DemoDriver::perform(const QString& action) {
                 }
             ++grids;
             if (widths.size() > 1 || !off.isEmpty())
-                if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append | QIODevice::Text))
+                if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append))
                     QTextStream(&summary) << steps_[current_].image << "\tF1:grid\t" << it.key()->objectName() << '\t' << widths.size() << " field widths, off the grid: "
                                           << off.join(QLatin1String(", ")) << '\n';
         }
         qWarning("check-fields: %d fields, %d cropped, %d groups' grids", fields, cropped, grids);
-        if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append | QIODevice::Text))
+        if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append))
             QTextStream(&summary) << steps_[current_].image << "\tF1:checked\tfields\t" << fields << " fields, " << cropped << " cropped\n";
         return true;
     }
@@ -5466,7 +5521,9 @@ bool DemoDriver::perform(const QString& action) {
         QQmlEngine* engine = qmlEngine(window_.contentItem());
         auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
         if (!path.isEmpty() && session != nullptr && session->project() != nullptr) {
-            session->project()->loadDataInto(session->project()->currentExperiment(), QUrl::fromLocalFile(path));
+            // Read off the GUI thread (edi ADR-0110): the capture after this step shows the loaded data.
+            wait_for_load(*session->project(),
+                          session->project()->loadDataInto(session->project()->currentExperiment(), QUrl::fromLocalFile(path)));
         }
         return true;
     }
@@ -5689,7 +5746,19 @@ void DemoDriver::park_pointer() {
     // action: a capture then never shows the hover state of whatever lies under the host's own cursor. Without
     // it the images differed by host: a headless Linux display keeps its cursor at the window's centre, which
     // highlighted the Messages row drawn there, and a macOS runner's cursor did not (edi PR 97).
-    const QPointF corner(1, 1);
+    // A modal dialog takes every move outside it, so the controls a step used inside it would keep their hover; the
+    // pointer then rests just inside the topmost open popup's corner instead, where nothing reacts either.
+    QPointF corner(1, 1);
+    for (QQuickItem* layer : window_.contentItem()->childItems()) {
+        if (QString::fromLatin1(layer->metaObject()->className()) != QLatin1String("QQuickOverlay")) continue;
+        const QList<QQuickItem*> popups = layer->childItems();
+        for (auto it = popups.crbegin(); it != popups.crend(); ++it) {
+            if ((*it)->isVisible() && (*it)->inherits("QQuickPopupItem")) {
+                corner = (*it)->mapToScene(QPointF(2, 2));
+                break;
+            }
+        }
+    }
     QMouseEvent move(QEvent::MouseMove, corner, window_.mapToGlobal(corner), Qt::NoButton, Qt::NoButton,
                      Qt::NoModifier);
     QCoreApplication::sendEvent(&window_, &move);
@@ -5795,7 +5864,7 @@ bool delay_from_environment() {
 
 void DemoDriver::record_time(const QString& label, qint64 ms) {
     QFile file(output_dir_.filePath(QStringLiteral("timings.tsv")));
-    if (file.open(QIODevice::Append | QIODevice::Text)) {
+    if (file.open(QIODevice::Append)) {
         file.write(QStringLiteral("%1\t%2\t%3\n").arg(steps_[current_].image, label).arg(ms).toUtf8());
     }
 }
@@ -5957,7 +6026,7 @@ bool DemoDriver::timed_reset() {
 
 void DemoDriver::record_samples(const QString& label, std::vector<double> samples) {
     QFile all(output_dir_.filePath(QStringLiteral("frames.tsv")));
-    if (all.open(QIODevice::Append | QIODevice::Text)) {
+    if (all.open(QIODevice::Append)) {
         for (const double ms : samples) {
             all.write(QStringLiteral("%1\t%2\t%3\n").arg(steps_[current_].image, label).arg(ms, 0, 'f', 3).toUtf8());
         }
@@ -5969,7 +6038,7 @@ void DemoDriver::record_samples(const QString& label, std::vector<double> sample
         return samples.empty() ? -1.0 : samples[static_cast<std::size_t>(share * static_cast<double>(samples.size() - 1))];
     };
     QFile file(output_dir_.filePath(QStringLiteral("timings.tsv")));
-    if (file.open(QIODevice::Append | QIODevice::Text)) {
+    if (file.open(QIODevice::Append)) {
         file.write(QStringLiteral("%1\t%2 median\t%3\n%1\t%2 p95\t%4\n%1\t%2 max\t%5\n%1\t%2 missing\t%6\n")
                        .arg(steps_[current_].image, label)
                        .arg(at(0.5), 0, 'f', 3)
@@ -6255,7 +6324,7 @@ void DemoDriver::check_layout(const QString& frame) {
     // nothing never reads as one that found nothing.
     if (qEnvironmentVariableIsEmpty("EDI_SWEEP_SUMMARY")) return;
     QFile file(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-    if (!file.open(QIODevice::Append | QIODevice::Text)) {
+    if (!file.open(QIODevice::Append)) {
         fail(QStringLiteral("layout check at %1: cannot write %2").arg(frame, file.fileName()));
         return;
     }
@@ -7432,6 +7501,20 @@ void DemoDriver::wait_assistant_then(const std::function<void()>& next, int wait
         wait_assistant_then(next, waited_ms + 500, idle_polls);
     });
 #endif
+}
+
+void DemoDriver::wait_control_then(const QString& name, const std::function<void()>& next, int waited_ms) {
+    QQuickItem* item = find(name, false);
+    if (item != nullptr && item->isVisible()) {
+        next();
+        return;
+    }
+    if (waited_ms > kFitWaitMs) {
+        fail(QStringLiteral("step %1: control '%2' did not appear").arg(steps_[current_].image, name));
+        return;
+    }
+    QTimer::singleShot(kSettleIntervalMs, this,
+                       [this, name, next, waited_ms] { wait_control_then(name, next, waited_ms + kSettleIntervalMs); });
 }
 
 void DemoDriver::wait_online_then(const std::function<void()>& next, int waited_ms) {
