@@ -23,17 +23,21 @@ def prepared_setups(project, before, links, grid):
         '1 8 93\n2 147 227\n\n'
     )
     link_loop = 'loop_\n_linked_structure.structure_id\n' + links
+    earlier = 'loop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n' + ''.join(
+        f'{x} {40 + x // 4 + max(0, 100 - 10 * abs(x - 42))} 3\n' for x in range(8, 149)
+    )
     prepared = {}
     for kind, setup in {
-        'fresh': '',
-        'regions': regions,
-        'background': background,
-        'scale': link_loop,
-        'order': link_loop + background + '_background_estimate.use_model subtract\n\n',
+        'fresh': grid,
+        'regions': regions + earlier,
+        'background': background + earlier,
+        'scale': link_loop + earlier,
+        'all': link_loop + regions + background + earlier,
+        'order': link_loop + background + '_background_estimate.use_model subtract\n\n' + earlier,
     }.items():
         target = project.parent / kind
         shutil.copytree(project, target)
-        (target / 'experiments/d20.edi').write_text(before + setup + grid, encoding='utf-8')
+        (target / 'experiments/d20.edi').write_text(before + setup, encoding='utf-8')
         prepared[kind] = target.as_uri()
     return prepared
 
@@ -114,9 +118,9 @@ def test_fresh_load_defaults_to_all_three_automatic_steps(options_host):
 
 
 @pytest.mark.parametrize('kind', ['regions', 'background', 'scale'])
-@pytest.mark.parametrize('answer', ['replace', 'keep'])
-def test_prepared_values_show_replace_choice_and_honor_answer(options_host, kind, answer):
-    options_host.check('prepared_choices', f'{kind}-{answer}')
+@pytest.mark.parametrize('selection', ['checked', 'unchecked'])
+def test_reload_honors_each_automatic_checkbox_with_earlier_values(options_host, kind, selection):
+    options_host.check('reload_choices', f'{kind}-{selection}')
 
 
 def test_load_applies_regions_then_background_then_scale(options_host):

@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-11-30T21:48:35Z
+# measured_utc = 2026-11-30T22:04:19Z
 #
-# Recorded from: measured Qt red-first replays at c770a3ee (8 added nodes, earlier records carried)
+# Recorded from: measured Qt red-first replays at c770a3ee (6 reload nodes renamed, earlier records carried)
 # Collected tests: 268549; with a reported duration: 86704
 # Module-scoped fixture costs recorded: 227
 #
@@ -542,16 +542,16 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.p
 UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[scale]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_fresh_load_defaults_to_all_three_automatic_steps
 UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_prepared_values_show_replace_choice_and_honor_answer[keep-background]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_prepared_values_show_replace_choice_and_honor_answer[keep-regions]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_prepared_values_show_replace_choice_and_honor_answer[keep-scale]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_prepared_values_show_replace_choice_and_honor_answer[replace-background]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_prepared_values_show_replace_choice_and_honor_answer[replace-regions]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_prepared_values_show_replace_choice_and_honor_answer[replace-scale]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[crystal-cwl]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[crystal-tof]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[powder-tof]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[powder-xray]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[checked-background]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[checked-regions]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[checked-scale]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[unchecked-background]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[unchecked-regions]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[unchecked-scale]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[batch]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[file]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[replace]

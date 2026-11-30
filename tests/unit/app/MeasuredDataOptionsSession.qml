@@ -51,16 +51,17 @@ ExperimentWorkflowSession {
     function options() {
         tryVerify(() => optionPanel() !== undefined, 5000,
                   "A measured-data route opens the options after reading the selected inputs");
-        return optionPanel();
-    }
-
-    function choices(panel, existing) {
-        for (const step of steps) {
-            const box = stepControl(panel, step);
-            verify(box.checked, "Measured loading checks the " + step + " option by default");
-            compare(/\breplac/i.test(box.text), existing.includes(step),
-                    "The " + step + " option explicitly says Replace when that value already exists");
+        const panel = optionPanel();
+        const names = ["Automatic excluded regions", "Automatic background", "Automatic scale"];
+        for (let i = 0; i < steps.length; ++i) {
+            const box = stepControl(panel, steps[i]);
+            compare(box.text, names[i], "The automatic step uses its plain label on every load");
+            verify(box.checked, "Measured loading checks the " + steps[i] + " option by default");
         }
+        verify(!labels(panel).some(text => /\b(?:replac\w*|keep\w*)\b/i.test(text) &&
+                   steps.some(step => hasStepLabel(text, step))),
+               "Automatic option text leaves out Replace and Keep wording");
+        return panel;
     }
 
     function check_fresh_choices() {
@@ -68,16 +69,14 @@ ExperimentWorkflowSession {
         verify(project.currentExperiment.calculationOnly && project.currentExperiment.scale === null,
                "The fresh witness has neither measured data nor a phase scale");
         loadD20(project);
-        const panel = options();
-        choices(panel, []);
-        answer(panel, "Cancel");
+        answer(options(), "Cancel");
     }
 
-    function check_prepared_choices_data() {
+    function check_reload_choices_data() {
         const cases = [];
         for (const kind of steps)
-            for (const action of ["replace", "keep"])
-                cases.push({tag: kind + "-" + action, kind: kind, action: action});
+            for (const selection of ["checked", "unchecked"])
+                cases.push({tag: kind + "-" + selection, kind: kind, checked: selection === "checked"});
         return cases;
     }
 
@@ -90,10 +89,12 @@ ExperimentWorkflowSession {
         return roles.scale;
     }
 
-    function check_prepared_choices(data) {
+    function check_reload_choices(data) {
         const project = restoreD20(data.kind);
         const before = snapshotOf(project);
         const held = valueOfStep(project.currentExperiment, data.kind);
+        verify(before.measured.length > 0 && before.measured[0][0] === 8,
+               "The reload starts from the independently authored earlier observations");
         if (data.kind === "regions")
             compare(held.length, 2, "The prepared region witness has two independently authored intervals");
         else if (data.kind === "background")
@@ -102,25 +103,24 @@ ExperimentWorkflowSession {
             compare(held.value, 0.03125, "The prepared scale witness has its explicitly entered scale");
         loadD20(project);
         const panel = options();
-        choices(panel, [data.kind]);
-        compare(snapshotOf(project), before, "The replacement choice leaves the prepared state intact until OK");
-        if (data.action === "keep")
+        compare(snapshotOf(project), before, "The open popup leaves the earlier data and values intact until OK");
+        if (!data.checked)
             click(stepControl(panel, data.kind));
         answer(panel, "OK");
         waitForD20(project);
         const experiment = project.currentExperiment;
         const actual = valueOfStep(experiment, data.kind);
-        if (data.action === "keep") {
-            compare(actual, held, "Unchecking the replacement keeps every held " + data.kind + " value");
+        if (!data.checked) {
+            compare(actual, held, "An unchecked step preserves every earlier " + data.kind + " value");
         } else if (data.kind === "regions") {
             directBeamRegion(experiment);
         } else if (data.kind === "background") {
             compare(actual[0], "auto", "Replacing held points enables automatic background");
-            verify(JSON.stringify(actual[1]) !== JSON.stringify(held[1]),
-                   "Automatic background replaces the prepared point table");
+            verify(actual[1].length >= 2 && JSON.stringify(actual[1]) !== JSON.stringify(held[1]),
+                   "The checked background step computes a new envelope for the observations");
         } else {
             verify(Number.isFinite(actual.value) && actual.value > 0 && actual.value !== held.value,
-                   "The checked replacement writes a new finite positive scale");
+                   "The checked scale step computes a new finite positive scale for the new data");
         }
         project.undo();
         compare(snapshotOf(project), before, "One Undo restores the data and the prepared values together");
@@ -293,8 +293,6 @@ ExperimentWorkflowSession {
         if (data.tag === "web")
             verify(!labels(panel).some(text => /^(?:radiation(?: probe)?|probe)\b/i.test(text)),
                    "The collection's explicit neutron metadata does not prompt for radiation");
-        if (data.tag === "replace")
-            choices(panel, steps);
         answer(panel, "Cancel");
         compare(snapshotOf(project), before, "Cancel retains the selected experiment, measurements and Undo history");
         if (data.tag === "replace") {
@@ -329,7 +327,6 @@ ExperimentWorkflowSession {
         compare(priorScale, 0.03125, "The D20 setup carries a distinctive fixed phase scale");
         openMeasured(project, "file");
         const panel = options();
-        choices(panel, ["scale"]);
         if (data.tag !== "defaults")
             click(stepControl(panel, data.tag === "excluded regions" ? "regions" : data.tag));
         answer(panel, "OK");
@@ -444,9 +441,8 @@ ExperimentWorkflowSession {
     }
 
     function check_skip_options(data) {
-        const project = restoreD20("fresh");
-        if (data.tag === "replace")
-            seedReplacement(project);
+        const replacing = data.tag === "replace";
+        const project = restoreD20(replacing ? "all" : "fresh");
         const before = snapshotOf(project);
         const preferencesButton = Ui.find(Ui.windowRoot(app), "appBar.button.preferences");
         verify(preferencesButton !== null, "The production app exposes the Preferences button");
@@ -464,16 +460,28 @@ ExperimentWorkflowSession {
         preferences.close();
         tryCompare(preferences, "visible", false, 3000, "Preferences closes before loading the known-wavelength dataset");
         try {
-            openMeasured(project, data.tag);
-            if (data.tag === "replace") {
-                const replacement = options();
-                choices(replacement, ["regions", "background"]);
-                answer(replacement, "Cancel");
-                compare(snapshotOf(project), before, "The disabled optional popup cannot silently replace existing values");
+            if (replacing)
+                loadD20(project);
+            else
+                openMeasured(project, data.tag);
+            tryCompare(settled, "count", 1, 5000, "A calibrated load applies defaults with the switch off");
+            compare(optionPanel(), undefined, "The opt-out suppresses the optional prompt");
+            if (replacing) {
+                waitForD20(project);
+                const loaded = project.currentExperiment;
+                directBeamRegion(loaded);
+                compare(loaded.backgroundEstimateMode, "auto",
+                        "The silent reload computes background for the new observations");
+                const background = parameters(loaded).background;
+                verify(background.length >= 2 && JSON.stringify(background) !== JSON.stringify(before.roles.background),
+                       "The silent reload computes a new background envelope");
+                verify(Number.isFinite(loaded.scale.value) && loaded.scale.value > 0 &&
+                       loaded.scale.value !== before.roles.scale.value,
+                       "The silent reload recomputes the earlier scale");
+                project.undo();
+                compare(snapshotOf(project), before, "One Undo restores the previous measured data and values");
                 return;
             }
-            tryCompare(settled, "count", 1, 5000, "A fresh known-wavelength load applies defaults with the switch off");
-            compare(optionPanel(), undefined, "The opt-out suppresses the optional prompt");
             if (data.tag === "batch") {
                 compare(project.experiments.count, before.count + 2,
                         "The silent batch adds both requested separate experiments");
