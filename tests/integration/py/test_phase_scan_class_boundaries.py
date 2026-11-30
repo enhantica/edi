@@ -67,51 +67,46 @@ def test_texture_only_scan_records_both_phase_rows(tmp_path, mode):
 
 
 @pytest.mark.parametrize('mode', ['sequential', 'independent'])
-def test_refused_terminal_returns_same_state_as_completed_resume(tmp_path, mode):
+def test_failed_terminal_returns_same_state_as_completed_resume(tmp_path, mode):
     directory = phase_scan.materialize(tmp_path / 'scan', mode)
     (directory / 'experiments/scan/03.xy').unlink()
     project = engine.Project.load(directory)
     project.structures['alpha'].atom_sites[0].adp_iso.free = True
-    completed, failures = [], []
-
-    def refuse_terminal(_record):
-        if len(completed) == 1 and not failures:
-            failures.append('terminal solver step')
-            message = 'Authored terminal refusal after solver entry'
-            raise ValueError(message)
-
+    completed = []
     template = [p.value for p in project.free_parameters]
-    fresh = fit(project, on_iteration=refuse_terminal, on_file_complete=completed.append)
-    assert failures == ['terminal solver step'], (
-        'The terminal refusal must execute after the successful first file and a solver step'
-    )
+    fit(project, should_cancel=lambda: len(completed) == 1, on_file_complete=completed.append)
+    budget = project._minimizer_max_iterations
+    project._minimizer_max_iterations = 1
+    fresh = fit(project, on_file_complete=completed.append)
     recorded = rows(directory / 'analysis/results.csv')
     assert [row['fit_result.success'] for row in recorded] == ['True', 'False'], (
-        'The terminal-state invariant must reach a refused terminal after success'
+        'The terminal-state invariant needs a successful first point and an unsuccessful terminal'
     )
-    assert fresh.values, 'The refused terminal must return its recoverable fitted parameter state'
+    assert (recorded[-1]['fit_result.iterations'], recorded[-1]['fit_result.termination']) == (
+        '1',
+        'max_iter_exhausted',
+    ), 'The terminal solver runs its one step and exhausts the budget'
+    assert len(completed) == 2 and not fresh.converged and fresh.values, (
+        'The unsuccessful terminal emits its row and reports its actual fitted parameter state'
+    )
     raw = dict(fresh.values)
-    # Independent fitting restores the original template after each file. Only
-    # sequential fitting carries the last completed file forward through CSV.
-    expected = (
-        raw
-        if mode == 'independent'
-        else {
-            key: rounded_pair(value, fresh.uncertainty.get(key), 'iucr_99')[0]
-            for key, value in raw.items()
-        }
-    )
+    expected = {
+        key: rounded_pair(value, fresh.uncertainty.get(key), 'iucr_99')[0]
+        for key, value in raw.items()
+    }
     csv_path = directory / 'analysis/results.csv'
-    header, _first, terminal = csv_path.read_bytes().splitlines(keepends=True)
-    retained = header + terminal
+    lines = csv_path.read_bytes().splitlines(keepends=True)
+    retained = lines[0] + lines[-1]
     csv_path.write_bytes(retained)
     completions = []
-    assert fit(project, on_file_complete=completions.append).values == expected, (
-        'Gap fill recovers the exact reported values from the retained terminal row'
+    project._minimizer_max_iterations = budget
+    resumed = fit(project, on_file_complete=completions.append)
+    assert resumed.values == expected and not resumed.converged, (
+        'Gap fill recovers the rounded values and failure status from the retained terminal row'
     )
     assert fresh.values == raw, 'Filling a gap preserves the earlier returned raw fit result'
     assert [p.value for p in project.free_parameters] == template, (
-        'Both the refusing scan and gap fill preserve the caller template values'
+        'Both the unsuccessful scan and gap fill preserve the caller template values'
     )
     assert csv_path.read_bytes().startswith(retained), 'Gap fill retains the exact terminal row'
     assert len(completions) == 1, 'Gap fill fits only the missing point'

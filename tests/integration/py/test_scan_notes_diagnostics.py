@@ -1,5 +1,6 @@
 """Malformed retained notes must produce one explicit CLI diagnostic."""
 
+import csv
 import os
 import shutil
 import stat
@@ -284,29 +285,31 @@ def check_obsolete_sidecar(modern, modern_state, modern_before, surface, modern_
 def test_event_scan_append_refuses_a_replaced_provenance_path(tmp_path, mode, kind):
     if kind == 'fifo' and not hasattr(os, 'mkfifo'):
         pytest.skip('The platform cannot construct the optional FIFO file-kind witness')
-    # A real solver iteration precedes the next provenance append. The public completion
-    # callback runs only after that append and edi's subsequent termination reread.
-    # This witness proves refusal at the first boundary; it does not isolate the reread.
+    # The first committed result creates the stream. Replace it during the next
+    # iteration to exercise the regular-file check on a live append.
     directory = phase_scan.materialize(tmp_path / 'project', mode)
     code = """
 import edi, os, sys
 from pathlib import Path
 project = edi.Project.load(sys.argv[1])
 state = Path(sys.argv[1]) / 'analysis/results.csv'
+completed = 0
 injected = False
 def replace(_):
     global injected
-    if not injected:
-        state.rename(state.with_name('provenance.retained'))
+    if completed == 1 and not injected:
+        state.rename(state.with_name('results.retained'))
         if sys.argv[2] == 'fifo':
             os.mkfifo(state)
         else:
             state.mkdir()
         injected = True
         print('INJECTED', flush=True)
-project.analysis.fit(on_scan_start=lambda _: None, on_iteration=replace,
-                     on_file_complete=lambda _: print(
-                         'ADOPTED-AFTER' if injected else 'BEFORE', flush=True))
+def complete(_):
+    global completed
+    completed += 1
+    print('ADOPTED-AFTER' if injected else 'BEFORE', flush=True)
+project.analysis.fit(on_scan_start=lambda _: None, on_iteration=replace, on_file_complete=complete)
 """
     try:
         result = subprocess.run(
@@ -326,12 +329,17 @@ project.analysis.fit(on_scan_start=lambda _: None, on_iteration=replace,
         pytest.fail(
             'The next scan append must refuse a replaced provenance FIFO before opening it'
         )
-    assert 'INJECTED' in result.stdout, (
-        'A real iteration must replace provenance after native preflight and stream creation'
+    assert result.stdout.splitlines() == ['BEFORE', 'INJECTED'], (
+        'The first point must commit before the next solver iteration replaces its results, '
+        'and no later point may emit a completion: ' + result.stdout + result.stderr
     )
-    assert result.returncode != 0 and 'results.csv' in result.stderr, (
-        'The live scan must diagnose unsupported provenance before its next append'
-    )
-    assert 'ADOPTED-AFTER' not in result.stdout, (
-        'Unsupported live provenance must refuse before publishing a completed file record'
+    assert (
+        result.returncode != 0
+        and 'results.csv' in result.stderr
+        and 'not a regular file' in result.stderr
+    ), 'The live scan must identify the nonregular results path before its next append'
+    with (directory / 'analysis/results.retained').open(newline='') as stream:
+        retained = list(csv.DictReader(stream))
+    assert [row['fit_result.success'] for row in retained] == ['True'], (
+        'The replaced stream must contain just its successfully published predecessor'
     )

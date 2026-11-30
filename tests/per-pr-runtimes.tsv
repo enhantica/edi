@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-11-29T20:55:50Z
+# measured_utc = 2026-11-30T06:07:58Z
 #
-# Recorded from: measured test run (2 node(s) measured once, 188062 banked, 0 stale row(s) dropped)
-# Collected tests: 268376; with a reported duration: 86626
+# Recorded from: measured test run (12 node(s) measured once, 188058 banked, 2 stale row(s) dropped)
+# Collected tests: 268380; with a reported duration: 86632
 # Module-scoped fixture costs recorded: 223
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 268376
+# inventory_python = 268380
 # inventory_cpp = 0
-# inventory_measured = 188064
-# inventory_unmeasured = 80312
+# inventory_measured = 188070
+# inventory_unmeasured = 80310
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 92948
+# inventory_pr_python = 92952
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -184162,24 +184162,28 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_parametric_sharing.py::t
 0.000	tests/integration/py/test_pdf_figure_observer.py::test_saved_pdf_image_bounds_follow_the_independent_affine_reference[nested]
 0.000	tests/integration/py/test_pdf_figure_observer.py::test_saved_pdf_image_bounds_follow_the_independent_affine_reference[rotated]
 0.000	tests/integration/py/test_pdf_figure_observer.py::test_saved_pdf_image_bounds_follow_the_independent_affine_reference[translated]
-0.720	tests/integration/py/test_phase_scan.py::test_failure_after_solver_step_is_recorded_and_scan_continues[independent]
-0.660	tests/integration/py/test_phase_scan.py::test_failure_after_solver_step_is_recorded_and_scan_continues[sequential]
+0.370	tests/integration/py/test_phase_scan.py::test_failure_after_solver_step_is_recorded_and_scan_continues[independent]
+0.450	tests/integration/py/test_phase_scan.py::test_failure_after_solver_step_is_recorded_and_scan_continues[sequential]
 0.610	tests/integration/py/test_phase_scan.py::test_fit_from_fitted_start_keeps_dependent_in_range[phase_sum]
 0.490	tests/integration/py/test_phase_scan.py::test_fit_from_fitted_start_keeps_dependent_in_range[scan]
 0.410	tests/integration/py/test_phase_scan.py::test_fit_from_fitted_start_keeps_dependent_in_range[single]
+0.140	tests/integration/py/test_phase_scan.py::test_iteration_callback_error_stops_scan_and_retains_published_rows[middle-independent]
+0.130	tests/integration/py/test_phase_scan.py::test_iteration_callback_error_stops_scan_and_retains_published_rows[middle-sequential]
+0.120	tests/integration/py/test_phase_scan.py::test_iteration_callback_error_stops_scan_and_retains_published_rows[terminal-independent]
+0.120	tests/integration/py/test_phase_scan.py::test_iteration_callback_error_stops_scan_and_retains_published_rows[terminal-sequential]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_phase_scan.py::test_joint_mode_over_declared_scan_writes_every_point
 0.210	tests/integration/py/test_phase_scan.py::test_refusal_before_solver_stops_scan[independent]
 0.220	tests/integration/py/test_phase_scan.py::test_refusal_before_solver_stops_scan[sequential]
 0.290	tests/integration/py/test_phase_scan.py::test_scan_save_reuses_unchanged_data_inodes[save]
 0.040	tests/integration/py/test_phase_scan.py::test_scan_save_reuses_unchanged_data_inodes[save_as]
+0.360	tests/integration/py/test_phase_scan_class_boundaries.py::test_failed_terminal_returns_same_state_as_completed_resume[independent]
+0.350	tests/integration/py/test_phase_scan_class_boundaries.py::test_failed_terminal_returns_same_state_as_completed_resume[sequential]
 0.170	tests/integration/py/test_phase_scan_class_boundaries.py::test_recorded_columns_equal_every_declared_free_category[chebyshev-independent]
 0.170	tests/integration/py/test_phase_scan_class_boundaries.py::test_recorded_columns_equal_every_declared_free_category[chebyshev-sequential]
 0.190	tests/integration/py/test_phase_scan_class_boundaries.py::test_recorded_columns_equal_every_declared_free_category[line-segment-independent]
 0.300	tests/integration/py/test_phase_scan_class_boundaries.py::test_recorded_columns_equal_every_declared_free_category[line-segment-sequential]
 0.170	tests/integration/py/test_phase_scan_class_boundaries.py::test_recorded_columns_equal_every_declared_free_category[polynomial-independent]
 0.170	tests/integration/py/test_phase_scan_class_boundaries.py::test_recorded_columns_equal_every_declared_free_category[polynomial-sequential]
-0.160	tests/integration/py/test_phase_scan_class_boundaries.py::test_refused_terminal_returns_same_state_as_completed_resume[independent]
-0.160	tests/integration/py/test_phase_scan_class_boundaries.py::test_refused_terminal_returns_same_state_as_completed_resume[sequential]
 0.000	tests/integration/py/test_phase_scan_class_boundaries.py::test_scan_save_excludes_its_own_destination_and_links_source[existing-False]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_phase_scan_class_boundaries.py::test_scan_save_excludes_its_own_destination_and_links_source[existing-True]
 0.000	tests/integration/py/test_phase_scan_class_boundaries.py::test_scan_save_excludes_its_own_destination_and_links_source[nested-False]
@@ -185281,10 +185285,10 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_scan_app_contract
 0.000	tests/integration/py/test_scan_notes_diagnostics.py::test_cli_reports_malformed_notes_once[empty]
 0.000	tests/integration/py/test_scan_notes_diagnostics.py::test_cli_reports_malformed_notes_once[foreign]
 0.000	tests/integration/py/test_scan_notes_diagnostics.py::test_cli_reports_malformed_notes_once[torn]
-0.210	tests/integration/py/test_scan_notes_diagnostics.py::test_event_scan_append_refuses_a_replaced_provenance_path[directory-independent]
-0.220	tests/integration/py/test_scan_notes_diagnostics.py::test_event_scan_append_refuses_a_replaced_provenance_path[directory-sequential]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_scan_notes_diagnostics.py::test_event_scan_append_refuses_a_replaced_provenance_path[fifo-independent]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_scan_notes_diagnostics.py::test_event_scan_append_refuses_a_replaced_provenance_path[fifo-sequential]
+0.180	tests/integration/py/test_scan_notes_diagnostics.py::test_event_scan_append_refuses_a_replaced_provenance_path[directory-independent]
+0.190	tests/integration/py/test_scan_notes_diagnostics.py::test_event_scan_append_refuses_a_replaced_provenance_path[directory-sequential]
+0.210	tests/integration/py/test_scan_notes_diagnostics.py::test_event_scan_append_refuses_a_replaced_provenance_path[fifo-independent]
+0.200	tests/integration/py/test_scan_notes_diagnostics.py::test_event_scan_append_refuses_a_replaced_provenance_path[fifo-sequential]
 0.180	tests/integration/py/test_scan_notes_diagnostics.py::test_nonregular_notes_refuse_on_core_reporting_and_cli[directory-core]
 0.240	tests/integration/py/test_scan_notes_diagnostics.py::test_nonregular_notes_refuse_on_core_reporting_and_cli[directory-dry]
 0.240	tests/integration/py/test_scan_notes_diagnostics.py::test_nonregular_notes_refuse_on_core_reporting_and_cli[directory-fit]
