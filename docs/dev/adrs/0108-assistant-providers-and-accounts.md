@@ -673,6 +673,13 @@ cap, so neither can be published until that choice is made. The eligibility sett
 `data/distribution.json`, read through `tools/release/assistants.py` by packaging, publication, the download site
 update and the installer workflows.
 
+**Amended 2026-11-30:** the owner ships Claude and GitHub Copilot in 26.18, so both settings are `public`. A stable
+online repository carries their archives as release assets, which hold up to 2 GiB
+([ADR-0071](0071-desktop-installers.md), [ADR-0111](0111-updates-carry-only-changed-components.md)), and every
+offline installer carries them. A testing online repository leaves them out, as it does voice input: a testing
+repository on the download site holds no file over 95 MB, and no route serves testing archives from release assets
+(`TESTING_WITHHELD` in `tools/release/promote.py`).
+
 ### 12. Signing
 
 Codex keeps ADR-0091's practice. The `claude` and `copilot` binaries are shipped unmodified, and a new signature

@@ -16,7 +16,7 @@ import zipfile
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
-from assistants import DISTRIBUTION_SETTINGS, distributed_assistants
+from assistants import DISTRIBUTION_SETTINGS, TESTING_WITHHELD_ASSISTANTS, distributed_assistants
 from legacy_feed import write_feeds
 from plan import installer_stem, markdown_notes, validate_history, version_key
 from versions import is_version
@@ -347,9 +347,10 @@ VOICE_COMPONENT = 'org.easydiffraction.app.voice'
 # voice input (edi ADR-0107), each its own release asset (ADR-0071, ADR-0111).
 APP_COMPONENTS = frozenset({APP_COMPONENT, *distributed_assistants(), VOICE_COMPONENT})
 # The components a testing repository leaves out: every index lists only components whose
-# archives can be fetched, and the testing channel has no route for voice input's 190 MB yet (the
-# site holds no file over 100 MiB, and testing archives are not redirected to release assets).
-TESTING_WITHHELD = frozenset({VOICE_COMPONENT})
+# archives can be fetched, and the testing channel has no route for voice input's 190 MB or the
+# Claude and Copilot runtimes yet (the site holds no file over 100 MiB, and testing archives are
+# not redirected to release assets).
+TESTING_WITHHELD = frozenset({VOICE_COMPONENT, *TESTING_WITHHELD_ASSISTANTS})
 # macOS and Windows install their separately signed maintenance tool from it, Linux the tool's
 # own runtime (edi ADR-0091, ADR-0109).
 MAINTENANCE_COMPONENT = 'org.easydiffraction.app.maintenancetool'
