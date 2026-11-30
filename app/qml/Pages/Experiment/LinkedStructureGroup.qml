@@ -16,7 +16,7 @@ import edi.app
 // is picked from the project's structures; a row can be added for a structure not yet linked, removed while
 // another remains, and switched off: a disabled row is kept and saved but neither calculated nor fitted.
 // The weight fraction beside the scale is derived from the scales (Hill-Howard) and cannot be edited; a single
-// enabled structure shows 1. A Le Bail or Pawley structure (edi ADR-0109) has no fitted scale and no amount, so its
+// enabled structure shows 1. A Le Bail or Pawley structure (edi ADR-0114) has no fitted scale and no amount, so its
 // scale cannot be freed and every weight fraction of the experiment shows "—".
 Column {
     id: group
@@ -167,7 +167,7 @@ Column {
             }
             // Numbers right-aligned under their right-aligned headers (ADR-0029; the owner, 2026-11-21). A Le Bail or
             // Pawley structure's scale is kept but not fitted: crysta marks it not fittable, the cell draws it fixed with
-            // its Free box disabled, free flag or not, and says why with crysta's reason (edi ADR-0053, ADR-0109).
+            // its Free box disabled, free flag or not, and says why with crysta's reason (edi ADR-0053, ADR-0114).
             ParameterCell {
                 columnAlignment: Text.AlignRight
                 objectName: `linkedStructure.scale.${row.index}`

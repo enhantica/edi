@@ -189,7 +189,7 @@ void ReflectionListModel::sync() {
         const auto& m_perp = refln.f_m_perp_squared_calc;
         const auto& total = refln.f_squared_total_calc;
         magnetic = m_perp.size() == refln.size() && total.size() == refln.size() && refln.size() > 0;
-        // crysta writes these two only when some row has a value (edi ADR-0109).
+        // crysta writes these two only when some row has a value (edi ADR-0114).
         const bool meas = refln.f_squared_meas.size() == refln.size();
         const bool meas_su = refln.f_squared_meas_su.size() == refln.size();
         for (std::size_t i = 0; i < refln.size(); ++i) {
@@ -739,7 +739,7 @@ void LinkedStructureListModel::sync() {
     }
     // A single enabled structure's fraction is exactly 1, as the saved file writes it; it is shown without asking the
     // engine, which would convert the whole project for a known answer. With a Le Bail or Pawley structure enabled,
-    // crysta gives none (edi ADR-0109), and the cell marks it so (`extracted`).
+    // crysta gives none (edi ADR-0114), and the cell marks it so (`extracted`).
     const auto enabled_links = std::count_if(experiment_.linked_structures.begin(), experiment_.linked_structures.end(),
                                              [](const auto& link) { return link->enabled.get(); });
     const auto fraction = [enabled_links, extracting](const edi::LinkedStructure& link) {

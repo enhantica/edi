@@ -2093,7 +2093,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
     const bool magnetic_only = std::any_of(labels.begin(), labels.end(),
                                            [](const auto& label) { return lower(label) == "mag_only"; });
     const bool spherical = options[jbt] < 0.;
-    // Profile matching with a constant scale (Jbt=2) is a Le Bail fit (ADR-0109). It needs no
+    // Profile matching with a constant scale (Jbt=2) is a Le Bail fit (ADR-0114). It needs no
     // atoms; atoms it has give the intensities FullProf starts from.
     const bool le_bail = options[jbt] == 2.;
     if (count < (le_bail ? 0 : 1) ||

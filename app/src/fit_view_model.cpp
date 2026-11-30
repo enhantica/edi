@@ -133,7 +133,7 @@ void FitResultListModel::setRecord(const edi::Project& project) {
     row(QStringLiteral("stopwatch"), tr("Fitting time"), seconds(result.fitting_time));
     row(QStringLiteral("redo"), tr("Iterations"), QString::number(result.iterations));
     // The extracted intensities, apart from the parameters: Pawley's fitted, Le Bail's shared out from the data (edi
-    // ADR-0109 §5). Named by the registry's row for the category and the dictionary's method names.
+    // ADR-0114 §5). Named by the registry's row for the category and the dictionary's method names.
     const edi::IntensityCounts intensities = edi::extracted_intensity_counts(project);
     const QString label_key = QStringLiteral("extracted_intensity");
     const LabelForms* forms = find_label_forms(label_key);
@@ -277,7 +277,7 @@ void FitAgreementModel::setRecord(const edi::Project& project) {
         return std::find(magnetic.begin(), magnetic.end(), name) != magnetic.end();
     };
     // A Le Bail or Pawley fit records no R factors for the structure: its intensities come from the pattern (edi
-    // ADR-0109). A factor the record holds is shown, so a Rietveld fit's stay after a switch without a new fit.
+    // ADR-0114). A factor the record holds is shown, so a Rietveld fit's stay after a switch without a new fit.
     const auto recorded = [&](const std::string& name) {
         for (const auto& experiment : project.experiments) {
             for (const auto& link : experiment->linked_structures) {

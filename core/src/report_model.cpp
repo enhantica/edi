@@ -279,7 +279,7 @@ ScanTemplate scan_template_of(const Project& scan) {
         out.place = found->second;
     }
     std::vector<Edit::ScanValue> values;
-    // The template dataset's extracted intensities, as the app shows the dataset (edi ADR-0109 §6).
+    // The template dataset's extracted intensities, as the app shows the dataset (edi ADR-0114 §6).
     Edit::ScanIntensities intensities;
     if (index.error.empty()) {
         for (const ScanResultIndex::Row& row : index.rows) {

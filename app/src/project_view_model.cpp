@@ -6731,7 +6731,7 @@ QString ProjectViewModel::rename_structure(edi::Structure& structure, const std:
 QString ProjectViewModel::apply_calc_method(edi::Structure& structure, const std::string& token) {
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
-    // The switch and the scale starts it gives are one Undo step (edi ADR-0109 §2), which puts back the structures, the
+    // The switch and the scale starts it gives are one Undo step (edi ADR-0114 §2), which puts back the structures, the
     // links with their scales and the extracted intensities as they were.
     edi::StructuresUndo before = edi::capture_structure_edit(*project_);
     auto outcome = std::make_shared<edi::CalcMethodOutcome>();
@@ -7666,7 +7666,7 @@ void ProjectViewModel::syncParameterTable(bool refresh_report) {
     const QString scope = scan && selected != nullptr ? selected->name() : QString();
     parameters_->setExperimentScope(scope);
     // The extracted intensities this fit holds, in the scope's experiments, which the status bar names apart from the
-    // rows (edi ADR-0109 §5).
+    // rows (edi ADR-0114 §5).
     const edi::IntensityCounts intensities = edi::extracted_intensity_counts(*project_, scope.toStdString());
     parameters_->setIntensityCounts(intensities.pawley, intensities.le_bail);
     parameters_->sync();

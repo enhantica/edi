@@ -147,7 +147,7 @@ EaElements.StatusBar {
         // What a fit can vary: the free and the fixed; the rows no fit can vary are not counted (edi ADR-0053), so it says
         // "in this fit" beside the parameter table's own count of every row (the owner's sweep, 2026-11-22).
         // Free and fixed only mean something with measured data to fit (the owner, 2026-11-02); a simulation shows the count.
-        // The extracted intensities follow, named apart: the counts are the Analysis table's rows (edi ADR-0109 §5).
+        // The extracted intensities follow, named apart: the counts are the Analysis table's rows (edi ADR-0114 §5).
         readonly property int pawleyCount: bar.project ? bar.project.parameters.pawleyCount : 0
         readonly property int leBailCount: bar.project ? bar.project.parameters.leBailCount : 0
         readonly property string intensitiesText: (pawleyCount > 0 ? qsTr(" + %1 intensities").arg(pawleyCount) : "") + (leBailCount > 0 ? qsTr(" + %1 intensities (extracted)").arg(leBailCount) : "")
@@ -416,7 +416,7 @@ EaElements.StatusBar {
                 keyText: qsTr("χ²")
                 // The values before and after the fit with no spaces round the arrow (the owner, 2026-10-13).
                 valueText: bar.fit ? bar.fit.goodnessOfFit.replace(/\s*→\s*/g, "→") : ""
-                // Its degrees of freedom count the Pawley intensities, which the fit varies (edi ADR-0109 §5).
+                // Its degrees of freedom count the Pawley intensities, which the fit varies (edi ADR-0114 §5).
                 ToolTip.text: (fitArea.scanSummary ? qsTr("Reduced χ² over the scan's files, least to greatest") : qsTr("Reduced χ², before and after the fit")) + (bar.project && bar.project.parameters.pawleyCount > 0 ? qsTr("; its degrees of freedom count the Pawley intensities") : "")
             }
         }

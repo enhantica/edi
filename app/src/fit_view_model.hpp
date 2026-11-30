@@ -59,7 +59,7 @@ struct ScanSummary {
 
 // One column of the agreement factors: `factor` (its name in Qt rich text, with the subscript), `structure` (the
 // structure's name, empty for a profile factor), `place` (the structure's colour place, -1 for none) and `reason` (why
-// the factor is "—" for its structure: a Le Bail or Pawley structure's intensities are extracted, edi ADR-0109; empty
+// the factor is "—" for its structure: a Le Bail or Pawley structure's intensities are extracted, edi ADR-0114; empty
 // otherwise). QML reads a list of them as an array (edi ADR-0030).
 struct AgreementColumn {
     Q_GADGET

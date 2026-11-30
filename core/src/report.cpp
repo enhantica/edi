@@ -973,7 +973,7 @@ std::string parameter_table(const FitResultBase& outcome, const Project* project
         }
         out << '\n';
     }
-    // The structures whose intensities come from the pattern, by name and method (edi ADR-0109); a project whose
+    // The structures whose intensities come from the pattern, by name and method (edi ADR-0114); a project whose
     // structures are all Rietveld prints what it always printed.
     if (project != nullptr) {
         std::string methods;

@@ -249,7 +249,7 @@ void set_background_domain(ExperimentBase& experiment, bool end, double value);
 // An empty token clears the item back to its default.
 void select_scattering_source(ExperimentBase& experiment, ScatteringSourceItem item,
                               const std::string& token);
-// A structure's calculation method (edi ADR-0109): the tokens crysta offers it, Rietveld first; its own token; and
+// A structure's calculation method (edi ADR-0114): the tokens crysta offers it, Rietveld first; its own token; and
 // crysta's reason when it offers Rietveld alone (a link to a single crystal or a total-scattering experiment), else
 // empty. When crysta cannot read the project yet, the structure's own token alone, with crysta's refusal as the reason.
 struct CalcMethodChoice {

@@ -147,7 +147,7 @@ struct StructuresUndo {
         const ExperimentBase* experiment = nullptr;
         std::vector<LinkedStructure> links;
         std::vector<PrefOrient> texture;
-        // The structures' extracted intensities (edi ADR-0109), which a switch of method or a removal changes.
+        // The structures' extracted intensities (edi ADR-0114), which a switch of method or a removal changes.
         std::vector<ExtractedIntensity> extracted{};
     };
     std::vector<Structure> structures;
@@ -888,7 +888,7 @@ class Edit {
         return Edit([&structure, number_bns = std::move(number_bns)] { set_magnetic_space_group(structure, number_bns); });
     }
     // A structure's calculation method (select_calc_method) with the scale starts a switch to Rietveld gives its links,
-    // one step to undo (edi ADR-0109 §2). `outcome`, when given, receives which links took a start.
+    // one step to undo (edi ADR-0114 §2). `outcome`, when given, receives which links took a start.
     static Edit calc_method(Project& project, Structure& structure, std::string token,
                             const std::shared_ptr<CalcMethodOutcome>& outcome = nullptr) {
         return Edit([&project, &structure, token = std::move(token), outcome] {
@@ -1762,7 +1762,7 @@ class Edit {
     // a parameter the template no longer has. The writes are assignments, which cannot fail.
     // A Le Bail or Pawley scan's point also gives each experiment its extracted intensities, `intensities` in project
     // order (scan_point_intensities; none: the rows stay), put after the values, which name the template's rows
-    // (edi ADR-0109 §6).
+    // (edi ADR-0114 §6).
     using ScanValue = detail::ScanViewValue;
     using ScanIntensities = std::optional<std::vector<std::vector<ExtractedIntensity>>>;
     static Edit scan_view(Project& project, ExperimentBase& experiment, std::vector<ScanValue> values, PdDataBase data,

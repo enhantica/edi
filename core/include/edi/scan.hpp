@@ -276,7 +276,7 @@ struct SeriesPointValue {
 };
 std::map<std::string, SeriesPointValue> series_point_values(const Project& project, const std::string& point,
                                                             const SeriesPointCheck& check);
-/// edi ADR-0109 §6: the extracted intensities each experiment holds when a Le Bail or Pawley scan's point `point` is
+/// edi ADR-0114 §6: the extracted intensities each experiment holds when a Le Bail or Pawley scan's point `point` is
 /// shown, from `analysis/results_intensities.csv` and `analysis/results_intensity_counts.csv`, made from `project`'s
 /// (the template's) rows: each group the point counts holds the point's rows by orbit, with the point's values and
 /// s.u., a row the template holds keeping its free flag and a new Pawley row free, and no row where it counts none.

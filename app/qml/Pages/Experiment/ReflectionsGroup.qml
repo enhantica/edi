@@ -15,7 +15,7 @@ import edi.app
 // |M⊥|² and their total F² + |M⊥|², as the calculation gives them, beside F²calc, so a purely magnetic reflection
 // (F²calc 0) shows its intensity (edi ADR-0078); they are the last columns, hidden for a structure without moments.
 // A Le Bail or Pawley structure's rows have no calculated F²: they show the F² extracted from the pattern and, for
-// Pawley, its s.u., in columns after those (edi ADR-0109). A table of such rows alone shows neither F² calc nor the
+// Pawley, its s.u., in columns after those (edi ADR-0114). A table of such rows alone shows neither F² calc nor the
 // magnetic columns.
 DataTable {
     id: table

@@ -36,7 +36,7 @@ namespace detail {
 // project the fit builds (crysta::fit_participants), so this check and the provider see the same set.
 void require_populated_participants(const crysta::Project& project, const char* surface) {
     for (const crysta::Structure* structure : crysta::fit_participants(project)) {
-        // A Le Bail or Pawley structure needs no atoms (edi ADR-0109).
+        // A Le Bail or Pawley structure needs no atoms (edi ADR-0114).
         if (structure->atom_sites.empty() && !crysta::extracts_intensities(crysta::calc_method_of(*structure))) {
             throw std::invalid_argument(std::string(surface) + ": structure has no atom sites ('" +
                                         detail::printable_id(structure->name.value()) + "')");
@@ -454,7 +454,7 @@ FitResultBase fit_experiments_independently(Project& project, const IterationCal
         }
     }
     // An experiment takes part when its own fit has something to vary, by crysta's rule: Pawley intensities, always
-    // fitted (edi ADR-0109 §5), count; idle flags do not. One the rule cannot read takes part, so its own
+    // fitted (edi ADR-0114 §5), count; idle flags do not. One the rule cannot read takes part, so its own
     // fit says why.
     for (One& one : fits) {
         try {

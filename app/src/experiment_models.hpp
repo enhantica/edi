@@ -128,7 +128,7 @@ class BackgroundTermListModel : public RowTableModel {
 // `dSpacing`, `position` (2θ or TOF), `fSquaredCalc` and, for a magnetic structure seen by neutrons,
 // `fMPerpSquaredCalc` (|M⊥|², edi ADR-0078) and `fSquaredTotalCalc` (F² + |M⊥|², as crysta computes it), then for a
 // Le Bail or Pawley structure's row `fSquaredMeas` (F² extracted) and, for Pawley, `fSquaredMeasSu` (its s.u.; edi
-// ADR-0109), numbers as read; NaN where a cell is not one.
+// ADR-0114), numbers as read; NaN where a cell is not one.
 class ReflectionListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
@@ -342,7 +342,7 @@ std::string next_link_target(const edi::Project& project, const edi::ExperimentB
 // `colorIndex` (the structure's place in the project, its colour) and `weightFraction`, the read-only
 // Hill-Howard weight fraction as a map of `value` and `uncertainty` (exactly 1 for a single enabled structure, empty
 // when there is none), then `calcMethod` (the structure's method token) and `extracted` (it is Le Bail or Pawley, so
-// it has no R factors; edi ADR-0109). `structureNames` lists the project's structures, the choices of a row's name,
+// it has no R factors; edi ADR-0114). `structureNames` lists the project's structures, the choices of a row's name,
 // and `structureRefusals`, index for index, why one cannot be linked here (a Le Bail or Pawley structure on a single
 // crystal), empty when it can. `extracting`: an enabled row is extracted, so no row has a weight fraction. A row is
 // added naming a structure not yet linked, removed while another remains, and disabled — kept and saved, but neither

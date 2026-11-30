@@ -823,7 +823,7 @@ bool copy_parameter_states(Project& to, Project& from) {
             return false;
         }
     }
-    // The extracted rows are fit state too, not in the walks above: a fit makes and drops them (edi ADR-0109 §1).
+    // The extracted rows are fit state too, not in the walks above: a fit makes and drops them (edi ADR-0114 §1).
     for (std::size_t i = 0; i < to.experiments.size(); ++i) {
         copy_extracted_intensities(*to.experiments[i], *from.experiments[i]);
     }

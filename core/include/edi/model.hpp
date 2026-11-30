@@ -3097,7 +3097,7 @@ struct Structure : std::enable_shared_from_this<Structure> {
     // How the Structure view shows this structure (`_structure_view`, by item name: atom_view, atom_scale, ...),
     // saved with it; empty: the view's defaults. No calculation reads it. Written whole.
     detail::Written<std::map<std::string, std::string>> view;
-    // How the structure's reflection intensities are calculated (`_structure.calc_method`, edi ADR-0109): crysta's
+    // How the structure's reflection intensities are calculated (`_structure.calc_method`, edi ADR-0114): crysta's
     // token, empty for Rietveld. Le Bail and Pawley take them from the measured pattern; the atoms are kept and
     // saved under every method. Changed through select_calc_method.
     detail::WrittenText calc_method;
@@ -3236,13 +3236,13 @@ bool window_geometry_current(const Structure& structure, const WindowGeometry& r
 double default_min_bond_distance_cutoff();
 double default_bond_distance_inc();
 
-// The structure's calculation method as crysta reads it (edi ADR-0109): `rietveld`, `le_bail` or `pawley`, Rietveld
+// The structure's calculation method as crysta reads it (edi ADR-0114): `rietveld`, `le_bail` or `pawley`, Rietveld
 // when it states none. Throws crysta's refusal for a token crysta does not know.
 std::string calc_method_token(const Structure& structure);
 // Le Bail or Pawley: the structure takes its intensities from the measured pattern.
 bool extracts_intensities(const Structure& structure);
 // The extracted intensity rows of Pawley structures and of Le Bail ones, in `experiment`'s rows or, when it is empty,
-// every experiment's (edi ADR-0109 §5). A structure whose method crysta cannot read counts in neither.
+// every experiment's (edi ADR-0114 §5). A structure whose method crysta cannot read counts in neither.
 struct IntensityCounts {
     int pawley = 0;
     int le_bail = 0;
@@ -3256,7 +3256,7 @@ std::vector<std::array<int, 3>> extracted_intensity_keys(const Structure& struct
 void refresh_fittability(Project& project);
 // Whether a fit has intensities to fit with nothing else free, by crysta's rule (fits_intensities) on the project the
 // fit runs: a Le Bail or a Pawley structure linked to powder data, a Pawley row without a free mark counting as free
-// (edi ADR-0109 §5). False for a project whose structures are all Rietveld, which crosses nothing.
+// (edi ADR-0114 §5). False for a project whose structures are all Rietveld, which crosses nothing.
 bool fits_intensities(Project& project);
 
 // ADR-0016: a structure name is a datablock, compared by its canonical key.
@@ -3382,7 +3382,7 @@ struct RowTraits<ExcludedReflection> {
     static const detail::RowLink* primary(const ExcludedReflection& row) noexcept { return &row.row; }
 };
 
-/// One row of a powder experiment's `_extracted_intensity` loop (edi ADR-0109): the |F|² a Le Bail
+/// One row of a powder experiment's `_extracted_intensity` loop (edi ADR-0114): the |F|² a Le Bail
 /// or Pawley fit holds for one Laue orbit of one structure, in the units of F² calc. The row is named by its
 /// structure and the orbit's indices; its id is its place in the loop and is never written. Only a Pawley
 /// structure's values are fitted.
@@ -4429,7 +4429,7 @@ struct ExperimentBase : std::enable_shared_from_this<ExperimentBase> {
     std::optional<std::string> reflns_absences;
     ItemVec<ExcludedReflection> excluded_reflections;
     // The intensities a Le Bail or Pawley fit holds for the structures of this powder experiment, one row per Laue
-    // orbit (`_extracted_intensity`, edi ADR-0109). Fit state, saved only when there are rows; empty for a project
+    // orbit (`_extracted_intensity`, edi ADR-0114). Fit state, saved only when there are rows; empty for a project
     // whose structures are all Rietveld.
     ItemVec<ExtractedIntensity> extracted_intensities;
     // A data-free constant-wavelength single crystal's resolution limit (`_data_range.sin_theta_over_lambda_max`,
@@ -5932,7 +5932,7 @@ inline void rename_structure_links(Project& project, const std::string& from, co
             }
         }
     }
-    // The structure's extracted intensities name it too (edi ADR-0109); their names are plain texts.
+    // The structure's extracted intensities name it too (edi ADR-0114); their names are plain texts.
     std::vector<detail::WrittenText*> rows;
     for (const auto& experiment : project.experiments) {
         for (const auto& row : experiment->extracted_intensities) {
@@ -5987,7 +5987,7 @@ struct GeomCategory {
 };
 static_assert(detail::one_entry_per_column(GeomCategory::columns, GeomCategory::items));
 
-// How the structure's intensities are calculated (edi ADR-0109). Its CIF name is `_edi_structure`, which a `.edi`
+// How the structure's intensities are calculated (edi ADR-0114). Its CIF name is `_edi_structure`, which a `.edi`
 // block may use too.
 struct StructureCategory {
     using Owner = Structure;
@@ -6820,7 +6820,7 @@ inline std::vector<Parameter*> Project::free_parameters() {
             }
         }
     }
-    // What crysta's fit leaves out of a free set under Le Bail or Pawley is crysta's to say (edi ADR-0109): the
+    // What crysta's fit leaves out of a free set under Le Bail or Pawley is crysta's to say (edi ADR-0114): the
     // parameters it marks idle, such as such a structure's atoms and its links' scales, keep their flags but are not
     // fitted. A project whose structures are all Rietveld keeps the rule above alone.
     const bool extracting = std::any_of(structures.begin(), structures.end(), [](const auto& structure) {

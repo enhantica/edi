@@ -29,7 +29,7 @@ class ParameterTableModel : public RowTableModel {
     // The rows each show-filter adds, by ParameterItem::FitGroup from NotMeasured: the group's rows that are not free.
     Q_PROPERTY(QList<int> groupCounts READ groupCounts NOTIFY groupCountsChanged)
     // The extracted intensities this fit holds, apart from the rows: a Pawley structure's, fitted, and a Le Bail one's,
-    // shared out from the data (edi ADR-0109 §5).
+    // shared out from the data (edi ADR-0114 §5).
     Q_PROPERTY(int pawleyCount READ pawleyCount NOTIFY pawleyCountChanged)
     Q_PROPERTY(int leBailCount READ leBailCount NOTIFY leBailCountChanged)
 
@@ -45,7 +45,7 @@ class ParameterTableModel : public RowTableModel {
     // The one experiment whose parameters are listed; empty lists every experiment's. Takes effect at
     // the next sync.
     void setExperimentScope(const QString& experiment);
-    // The extracted intensities in this fit, by method: never rows, so the totals leave them out (edi ADR-0109 §5).
+    // The extracted intensities in this fit, by method: never rows, so the totals leave them out (edi ADR-0114 §5).
     void setIntensityCounts(int pawley, int le_bail);
     void sync();
     // A parameter's number in the table, from 1; 0 when it is not listed (ProjectViewModel::parameterNumber).

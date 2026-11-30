@@ -70,7 +70,7 @@ void ParameterTableModel::sync() {
         }
         // What a Le Bail or Pawley fit does not use (crysta's method-idle mark: a structure's atom sites, displacements
         // and moments, its link's scale) is not listed; its value and flag stay and come back with Rietveld (edi
-        // ADR-0109; the owner, 2026-11-28).
+        // ADR-0114; the owner, 2026-11-28).
         if (item->isMethodIdle()) continue;
         free_count += item->isFree() ? 1 : 0;
         // An s.u. the column would show: one read or fitted, above zero (an unset or zero one shows nothing).

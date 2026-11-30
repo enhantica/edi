@@ -52,7 +52,7 @@ struct DescriptorEntry {
 std::vector<DescriptorEntry> model_descriptors(Project& project);
 
 // What a fit or an undo worked out on a copy, written onto the project it was copied from. The extracted
-// intensities first (edi ADR-0109 §1), each experiment's rows as `from` holds them; then every parameter's value,
+// intensities first (edi ADR-0114 §1), each experiment's rows as `from` holds them; then every parameter's value,
 // uncertainty and fit start is written from `from` onto `to` where they differ — a value as an admitted write is.
 // Both projects must hold the same experiments and both walks name the same parameters in the same order:
 // otherwise nothing is written and the answer is false.

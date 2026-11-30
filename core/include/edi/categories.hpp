@@ -383,7 +383,7 @@ inline std::vector<Category> structure_categories(Structure& structure) {
     return categories;
 }
 
-// Whether the Structure page leaves a category of the structure out (edi ADR-0109 §3): a Le Bail or Pawley structure's
+// Whether the Structure page leaves a category of the structure out (edi ADR-0114 §3): a Le Bail or Pawley structure's
 // atom sites, their displacements and their moments, which it keeps and saves but its intensities do not use. The
 // Analysis table still lists their parameters, not fittable with crysta's reason.
 inline bool structure_page_hides(const Structure& structure, std::string_view category) {

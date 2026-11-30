@@ -854,7 +854,7 @@ const std::set<std::string>& known_covered_tags() {
         // lengths, fm — the model home of `Structure.scattering_lengths_fm`; absent = the
         // built-in table applies by element lookup)
         "_scattering_length.length_fm", "_scattering_length.type_symbol",
-        // _structure (how the structure's intensities are calculated, edi ADR-0109)
+        // _structure (how the structure's intensities are calculated, edi ADR-0114)
         "_structure.calc_method",
         // _extracted_intensity (the intensities a Le Bail or Pawley fit holds)
         "_extracted_intensity.structure_id", "_extracted_intensity.index_h", "_extracted_intensity.index_k",
@@ -1234,7 +1234,7 @@ Structure structure_from_block(const Block& block, const std::string& where) {
         }
     }
 
-    // How the structure's intensities are calculated (edi ADR-0109), absent for Rietveld. Its CIF name is read
+    // How the structure's intensities are calculated (edi ADR-0114), absent for Rietveld. Its CIF name is read
     // too; crysta decides which tokens there are.
     const std::string* method = block.find("_structure.calc_method");
     if (method == nullptr) {
@@ -1249,7 +1249,7 @@ Structure structure_from_block(const Block& block, const std::string& where) {
         }
     }
 
-    // A Le Bail or Pawley structure needs no atoms (edi ADR-0109); a Rietveld one does.
+    // A Le Bail or Pawley structure needs no atoms (edi ADR-0114); a Rietveld one does.
     const Loop* loop = block.loop_with("_atom_site.id");
     if (loop == nullptr && !extracts_intensities(structure)) {
         fail_schema(where, "missing-atom-site-loop", "missing _atom_site loop");
@@ -2134,7 +2134,7 @@ BraggPdExperiment single_crystal_from_block(const Block& block, const std::strin
             refuse_pattern_category(tag);
         }
     }
-    // Le Bail and Pawley take intensities from a powder pattern only (edi ADR-0109).
+    // Le Bail and Pawley take intensities from a powder pattern only (edi ADR-0114).
     if (block_has_tag(block, "_extracted_intensity.f_squared") || block_has_tag(block, "_extracted_intensity.structure_id")) {
         fail_schema(where, "pattern-category-on-single-crystal",
                     "_extracted_intensity on a single crystal, which has no powder pattern");
@@ -2852,7 +2852,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
         experiment.excluded_regions.assign(std::move(regions));
     }
 
-    // The intensities a Le Bail or Pawley fit holds (edi ADR-0109), read as crysta reads them: one loop, never items,
+    // The intensities a Le Bail or Pawley fit holds (edi ADR-0114), read as crysta reads them: one loop, never items,
     // and no (0 0 0) row. The project's load maps each row to its orbit and checks its structure
     // (settle_extracted_intensities).
     {
@@ -3944,7 +3944,7 @@ void require_held_links(const Project& project, const BraggPdExperiment& experim
     }
 }
 
-// A loaded experiment's extracted rows against the project's structures (edi ADR-0109): each row names a
+// A loaded experiment's extracted rows against the project's structures (edi ADR-0114): each row names a
 // structure the project holds and is moved to its orbit's key, one row per orbit. A Rietveld structure's rows are not
 // read, with one warning.
 static void settle_extracted_intensities(const Project& project, ExperimentBase& experiment, const std::string& where,
@@ -5751,7 +5751,7 @@ bool adopt_values(Project& project, const Project& saved) {
             changed = true;
         }
     }
-    // The extracted intensities take the values their file holds too (edi ADR-0109), row for row.
+    // The extracted intensities take the values their file holds too (edi ADR-0114), row for row.
     for (const auto& experiment : project.experiments) {
         for (const auto& stored : saved.experiments) {
             if (stored->name.value() != experiment->name.value() ||

@@ -1361,7 +1361,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::optional<edi::PdDataBase> data;
         std::vector<edi::PdDataBase> series;  // a series of joint fits' point: each experiment's file, project order
         std::vector<edi::Edit::ScanValue> values;
-        // A Le Bail or Pawley scan's point: each experiment's extracted intensities (edi ADR-0109 §6).
+        // A Le Bail or Pawley scan's point: each experiment's extracted intensities (edi ADR-0114 §6).
         edi::Edit::ScanIntensities intensities;
         std::optional<edi::FitFrame> frame;
         std::optional<edi::PatternSource> d_frame;  // the frame on d, when a chart is on d
@@ -1384,7 +1384,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The values dataset `index` is shown with: its results row's, and a series point's per-experiment row's over them.
     std::vector<edi::Edit::ScanValue> pointValues(int index) const;
     // The extracted intensities dataset `index` is shown with, read from `from` (the template) and its results row
-    // `row` (empty: not fitted); none for a scan whose structures are all Rietveld (edi ADR-0109 §6).
+    // `row` (empty: not fitted); none for a scan whose structures are all Rietveld (edi ADR-0114 §6).
     static edi::Edit::ScanIntensities pointIntensities(const edi::Project& from, const std::vector<std::string>& row);
     // A series point's per-experiment values (`results_experiments.csv`) over `values`, read from `project`.
     // What every row of a series' list shows alike, when it last announced them all (syncDatasets).

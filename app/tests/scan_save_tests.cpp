@@ -1259,7 +1259,7 @@ private slots:
         QVERIFY2(session->save(), qPrintable(session->lastError()));
     }
     // A Pawley structure's intensities are always fitted: with nothing else free and its saved rows unmarked, the Fit
-    // button still starts (edi ADR-0109 §5).
+    // button still starts (edi ADR-0114 §5).
     void pawleyIntensitiesAloneCanFit() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -1302,7 +1302,7 @@ private slots:
         QCOMPARE(refused.size(), 0);
     }
     // A Le Bail scan shows each dataset with its own extracted intensities, read from results_intensities.csv and
-    // counted in results_intensity_counts.csv, on opening and on every choice of a dataset (edi ADR-0109 §6). A
+    // counted in results_intensity_counts.csv, on opening and on every choice of a dataset (edi ADR-0114 §6). A
     // damaged record is an unreadable dataset, never a fitted one with the template's or part of its rows.
     void leBailScanShowsEachDatasetsIntensities() {
         QTemporaryDir root;

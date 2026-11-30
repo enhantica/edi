@@ -2186,7 +2186,7 @@ struct PropagationVectorRef {
     }
 };
 
-// One extracted intensity as Python reads it (edi ADR-0109): a copy, never written back.
+// One extracted intensity as Python reads it (edi ADR-0114): a copy, never written back.
 struct ExtractedIntensityRow {
     std::string structure_id;
     int index_h = 0;
@@ -2821,7 +2821,7 @@ NB_MODULE(_edi, m) {
             [](edi::Structure& self, std::map<std::string, double> value) {
                 self.scattering_lengths_fm = std::move(value);
             })
-        // How the structure's intensities are calculated (edi ADR-0109). A switch follows crysta's rule: one crysta
+        // How the structure's intensities are calculated (edi ADR-0114). A switch follows crysta's rule: one crysta
         // does not offer raises ValueError with its reason, and back on Rietveld the structure's links take
         // crysta's scale start.
         .def_prop_rw(
@@ -3721,7 +3721,7 @@ NB_MODULE(_edi, m) {
             },
             nb::keep_alive<0, 1>(), "The linked structures (phases), keyed by structure_id.")
         .def_rw("dataset_weight", &edi::ExperimentBase::dataset_weight)
-        // The intensities a Le Bail or Pawley fit holds, a copy of each row (edi ADR-0109).
+        // The intensities a Le Bail or Pawley fit holds, a copy of each row (edi ADR-0114).
         .def_prop_ro(
             "extracted_intensities",
             [](const edi::ExperimentBase& self) {

@@ -276,7 +276,7 @@ crysta::Structure to_crysta_structure(const Structure& s) {
                                  built.geom.bond_distance_inc = s.geom.bond_distance_inc.get();
                                  built.atom_site_aniso = detail::to_crysta_atom_site_aniso(s);
                                  detail::to_crysta_magnetic(s, built);
-                                 // How its intensities are calculated (edi ADR-0109), so crysta's
+                                 // How its intensities are calculated (edi ADR-0114), so crysta's
                                  // writer saves a method that is not Rietveld and no other.
                                  built.calc_method = s.calc_method.value();
                              });
@@ -4245,7 +4245,7 @@ std::optional<std::vector<std::vector<ExtractedIntensity>>> scan_point_intensiti
     if (verified.state == crysta::ScanPointIntensities::State::Damaged) {
         throw std::invalid_argument("The scan's intensity record is damaged: " + verified.reason);
     }
-    // The point's rows made from the template's as crysta puts them on a model (edi ADR-0109 §6): a row the template
+    // The point's rows made from the template's as crysta puts them on a model (edi ADR-0114 §6): a row the template
     // holds keeps its free flag and a new Pawley row is free. A group the point counts with no rows shows none, as
     // its fit ended; a group it does not count (no enabled link) keeps the template's rows.
     using Table = std::map<std::array<int, 3>, std::pair<double, std::optional<double>>>;
@@ -5647,7 +5647,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
                               std::array<int, 3>{row.index_h, row.index_k, row.index_l});
     }
     built.preferred_orientations.assign(textures);
-    // The intensities a Le Bail or Pawley fit holds (edi ADR-0109), row by row; crysta decides which rows it
+    // The intensities a Le Bail or Pawley fit holds (edi ADR-0114), row by row; crysta decides which rows it
     // reads. A project whose structures are all Rietveld has none.
     if (!e.extracted_intensities.empty()) {
         std::vector<crysta::ExtractedIntensity> rows;
@@ -6741,7 +6741,7 @@ std::string fit_reason(FitBlocker blocker) {
 }
 
 namespace {
-// A Pawley structure's intensities are always fitted (edi ADR-0109 §5): every row of one is free in the project a fit
+// A Pawley structure's intensities are always fitted (edi ADR-0114 §5): every row of one is free in the project a fit
 // runs, a saved row without a free mark included, and the fit's write-back keeps them free. Every "anything to fit?"
 // question asks it of the same project, so a check never refuses what the fit itself would run.
 void free_pawley_intensities(crysta::Project& project) {
@@ -6802,7 +6802,7 @@ void refresh_fittability(Project& project) {
             mark(*parameter, crysta::FitBlocker::Descriptor);
         }
     }
-    // The extracted rows are in no walk: each is answered through its own crysta parameter (edi ADR-0109), and
+    // The extracted rows are in no walk: each is answered through its own crysta parameter (edi ADR-0114), and
     // one crysta cannot answer is one no fitted experiment can determine.
     std::vector<std::pair<Parameter*, const crysta::ExtractedIntensity*>> rows;
     for (const auto& experiment : project.experiments) {
@@ -7431,7 +7431,7 @@ CalcMethodOutcome select_calc_method(Project& project, Structure& structure, con
     const bool to_rietveld = method == crysta::CalcMethod::Rietveld &&
                              crysta::extracts_intensities(crysta::calc_method_of(converted));
     crysta::set_calc_method(engine, converted, method);
-    // ADR-0109 §2: back on Rietveld, each enabled link with measured data starts from crysta's least-squares scale.
+    // ADR-0114 §2: back on Rietveld, each enabled link with measured data starts from crysta's least-squares scale.
     CalcMethodOutcome outcome;
     std::vector<std::pair<Parameter*, double>> starts;
     if (to_rietveld) {
@@ -8247,7 +8247,7 @@ std::vector<std::string> identity_paths(const IterationCallback& subscriber,
 // series is written, never what the engine computes. It runs LAST, after the value write-back and every
 // completion pass, because the pattern must describe the model a SAVE would serialise. The three paths share
 // one function rather than three agreeing copies: a fourth entry point cannot forget a step it never spells.
-// The extracted rows a fit left in crysta's project, taken into each edi experiment of the same name (edi ADR-0109
+// The extracted rows a fit left in crysta's project, taken into each edi experiment of the same name (edi ADR-0114
 // §1): in place while they are the same rows, else replaced, so a walk of both projects names the same parameters and
 // a Pawley intensity's label names its row. Their values, free flags and s.u. are crysta's.
 void adopt_extracted_intensities(Project& project, const crysta::Project& converted) {
@@ -8307,7 +8307,7 @@ void adopt_extracted_intensities(Project& project, const crysta::Project& conver
 }
 
 // A Pawley intensity is fit state of its row, never an entry of the fit's parameter record or its correlations
-// (edi ADR-0109).
+// (edi ADR-0114).
 bool recorded_in_fit(const Parameter* parameter) {
     return parameter == nullptr || parameter->spec != &spec::extracted_intensity_f_squared;
 }
@@ -8769,7 +8769,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             }
             return build_crysta_project(structure(), experiment());
         }();
-        free_pawley_intensities(project);  // always fitted (edi ADR-0109 §5)
+        free_pawley_intensities(project);  // always fitted (edi ADR-0114 §5)
         fill_crysta_relations(*this, project);
         // The atom-site rule on exactly this fit's participants: the selected bank's enabled phases.
         detail::require_populated_participants(project, "edi fit");
@@ -9378,7 +9378,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             }
             return build_crysta_project(structure(), experiment());
         }();
-        free_pawley_intensities(cproject);  // always fitted (edi ADR-0109 §5)
+        free_pawley_intensities(cproject);  // always fitted (edi ADR-0114 §5)
         detail::require_populated_participants(cproject, "edi fit_sequential");
         fill_crysta_relations(*this, cproject);
         if (!joint) {
@@ -9724,7 +9724,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             }
             return crysta::Project(to_crysta_structure(structure()), experiment_list(built));
         }();
-        free_pawley_intensities(project);  // always fitted (edi ADR-0109 §5)
+        free_pawley_intensities(project);  // always fitted (edi ADR-0114 §5)
         fill_crysta_relations(*this, project);
         // The atom-site rule on exactly this fit's participants: every bank's enabled phases.
         detail::require_populated_participants(project, "edi fit_joint");

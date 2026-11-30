@@ -34,7 +34,7 @@ class ParameterItem : public QObject {
     Q_PROPERTY(bool fittable READ isFittable NOTIFY fittableChanged)
     Q_PROPERTY(QString fitReason READ fitReason NOTIFY fitReasonChanged)
     // Idle because a Le Bail or Pawley structure's method does not use it (its atoms, its link's scale): drawn fixed with
-    // its Free box disabled whatever its flag, which waits for a switch back to Rietveld (edi ADR-0109).
+    // its Free box disabled whatever its flag, which waits for a switch back to Rietveld (edi ADR-0114).
     Q_PROPERTY(bool methodIdle READ isMethodIdle NOTIFY methodIdleChanged)
     // Which group of rows no fit can vary it belongs to, the Analysis table's show-filters (FitGroup); None when
     // fittable.

@@ -737,7 +737,7 @@ void write_atoms(std::ostream& out, Structure& structure, Codes& codes, bool mag
     }
 }
 
-// A magnetic Le Bail phase's reflections in one bank, from the magnetic group as crysta lists them (edi ADR-0109 §9):
+// A magnetic Le Bail phase's reflections in one bank, from the magnetic group as crysta lists them (edi ADR-0114 §9):
 // FullProf's profile matching generates reflections from an ordinary space group only, which drops magnetic
 // reflections that group forbids, so they are written to the phase's reflection file for the pattern (Irf=1,
 // CODFIL<phase>_<pattern>.hkl in the multi-pattern format) with one line and multiplicity per Laue orbit, as crysta

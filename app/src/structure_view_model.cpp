@@ -70,7 +70,7 @@ std::vector<edi::Category> shown_categories(edi::Structure& structure) {
     categories.push_back(std::move(geom));
     for (edi::Category& category : categories)
         if (category.id == "atom_site_aniso") category.rows = structure.atom_sites.size();
-    // A Le Bail or Pawley structure shows no atom sites, displacements or moments; they stay in the model (edi ADR-0109).
+    // A Le Bail or Pawley structure shows no atom sites, displacements or moments; they stay in the model (edi ADR-0114).
     std::erase_if(categories, [&structure](const edi::Category& category) {
         return edi::structure_page_hides(structure, category.id);
     });

@@ -254,7 +254,7 @@ void put_experiment(Output& out, const ExperimentBase& experiment, Scope scope) 
             put_text(out, region->axis.value());
         }
     }
-    // The extracted intensities a Le Bail or Pawley structure is calculated with (edi ADR-0109); none adds nothing.
+    // The extracted intensities a Le Bail or Pawley structure is calculated with (edi ADR-0114); none adds nothing.
     if (!experiment.extracted_intensities.empty()) {
         out += 'I';
         put_u64(out, experiment.extracted_intensities.size());
@@ -447,7 +447,7 @@ void put_structure(Output& out, const Structure& structure, Scope scope) {
         put_text(out, entry.first);
         put_double(out, entry.second);
     }
-    // How the intensities are calculated (edi ADR-0109), an input of the pattern; Rietveld adds nothing, so a
+    // How the intensities are calculated (edi ADR-0114), an input of the pattern; Rietveld adds nothing, so a
     // Rietveld structure's identity is unchanged.
     if (!structure.calc_method.empty()) {
         out += 'C';

@@ -163,7 +163,7 @@ SideBarGroup {
                         }
                     }
                 }
-                // How the reflection intensities are calculated (edi ADR-0109): crysta's options for the structure.
+                // How the reflection intensities are calculated (edi ADR-0114): crysta's options for the structure.
                 // Where only Rietveld applies (a link to a single crystal or to total scattering) crysta's reason is the
                 // tooltip, and the box is disabled unless the structure is still Le Bail or Pawley: it then shows that
                 // method and offers Rietveld. Switching keeps the atoms; Undo switches back.
