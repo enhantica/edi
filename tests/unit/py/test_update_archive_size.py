@@ -19,7 +19,8 @@ PLATFORM = 'macos-arm64'
 APP = 'org.easydiffraction.app'
 ASSISTANT = APP + '.assistant'
 MAINTENANCE = APP + '.maintenancetool'
-COMPONENTS = frozenset({APP, ASSISTANT, MAINTENANCE})
+TESTING_COMPONENTS = frozenset({APP, ASSISTANT, MAINTENANCE})
+STABLE_COMPONENTS = TESTING_COMPONENTS | {APP + '.voice'}
 PREVIEW_LIMIT = 95_000_000
 STABLE_LIMIT = 2_000_000_000
 
@@ -29,10 +30,10 @@ def checksum(path):
         return hashlib.file_digest(stream, 'sha1').hexdigest()
 
 
-def repository(folder):
+def repository(folder, components):
     folder.mkdir(parents=True)
     records = []
-    for component in sorted(COMPONENTS):
+    for component in sorted(components):
         target = folder / component
         target.mkdir()
         hashes = {}
@@ -96,7 +97,7 @@ def preview_delivery(tmp_path):
 def test_admit_current_and_boundary_archive_sizes(tmp_path, preview_delivery, size, monkeypatch):
     delivery, commit = preview_delivery
     components = tmp_path / 'components'
-    folder = repository(components / 'testing' / PLATFORM)
+    folder = repository(components / 'testing' / PLATFORM, TESTING_COMPONENTS)
     archive = folder / APP / f'{VERSION}content.7z'
     set_archive_size(archive, size, monkeypatch)
     output = tmp_path / 'out'
@@ -114,7 +115,7 @@ def test_refuse_any_component_archive_over_publishing_limit(
 ):
     delivery, commit = preview_delivery
     components = tmp_path / 'components'
-    folder = repository(components / 'testing' / PLATFORM)
+    folder = repository(components / 'testing' / PLATFORM, TESTING_COMPONENTS)
     set_archive_size(folder / component / (VERSION + member), PREVIEW_LIMIT + 1, monkeypatch)
     output = tmp_path / 'out'
     with pytest.raises(ValueError, match=r'95,000,001 bytes, over the 95,000,000-byte limit'):
@@ -124,15 +125,15 @@ def test_refuse_any_component_archive_over_publishing_limit(
 
 @pytest.mark.parametrize('size', [STABLE_LIMIT, STABLE_LIMIT + 1])
 def test_stable_archive_size_boundary(tmp_path, monkeypatch, size):
-    folder = repository(tmp_path / 'repository')
+    folder = repository(tmp_path / 'repository', STABLE_COMPONENTS)
     archive = folder / APP / f'{VERSION}content.7z'
     set_archive_size(archive, size, monkeypatch)
     if size == STABLE_LIMIT:
-        assert PROMOTE.validate_repository(folder, VERSION, expected=COMPONENTS) is None, (
+        assert PROMOTE.validate_repository(folder, VERSION, expected=STABLE_COMPONENTS) is None, (
             'ADR-0071: stable promotion must admit an archive at its 2 GB release-asset limit'
         )
     else:
         with pytest.raises(
             ValueError, match=r'2,000,000,001 bytes, over the 2,000,000,000-byte limit'
         ):
-            PROMOTE.validate_repository(folder, VERSION, expected=COMPONENTS)
+            PROMOTE.validate_repository(folder, VERSION, expected=STABLE_COMPONENTS)

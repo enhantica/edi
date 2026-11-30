@@ -20,11 +20,12 @@ CHATGPT = 'org.easydiffraction.app.assistant'
 MAINTENANCE = 'org.easydiffraction.app.maintenancetool'
 CLAUDE = 'org.easydiffraction.app.claude'
 COPILOT = 'org.easydiffraction.app.copilot'
+VOICE = 'org.easydiffraction.app.voice'
 CURRENT, PREVIOUS, ORIGINAL = '26.20', '26.19', '26.17'
 PLATFORM_COMPONENTS = {
-    'linux-x86_64': (APP, CHATGPT),
-    'macos-arm64': (APP, CHATGPT, MAINTENANCE),
-    'windows-x86_64': (APP, CHATGPT, MAINTENANCE),
+    'linux-x86_64': (APP, CHATGPT, VOICE),
+    'macos-arm64': (APP, CHATGPT, VOICE, MAINTENANCE),
+    'windows-x86_64': (APP, CHATGPT, VOICE, MAINTENANCE),
 }
 ARCHIVES = ('content.7z', 'translations-extra.7z')
 
@@ -219,7 +220,7 @@ def damage_installer_identities(metadata, damage):
 
 
 def prior_matrix(tmp_path, platform, identities, damage):
-    owning_versions = {APP: PREVIOUS, CHATGPT: ORIGINAL, MAINTENANCE: PREVIOUS}
+    owning_versions = {APP: PREVIOUS, CHATGPT: ORIGINAL, VOICE: PREVIOUS, MAINTENANCE: PREVIOUS}
     prior_entries = {}
     release_files = {}
     component_payloads = {}
@@ -287,7 +288,7 @@ def promotion(tmp_path, request, monkeypatch):
         repository(tmp_path / 'withheld', {hidden: CURRENT})
         shutil.copytree(tmp_path / 'withheld' / hidden, candidate / hidden)
 
-    identities = {APP: 'a' * 64, CHATGPT: 'b' * 64, MAINTENANCE: 'c' * 64}
+    identities = {APP: 'a' * 64, CHATGPT: 'b' * 64, VOICE: 'f' * 64, MAINTENANCE: 'c' * 64}
     metadata = {'component_identities': identities.copy()}
     damage_installer_identities(metadata, damage)
     record, release_files, component_payloads = prior_matrix(
@@ -327,7 +328,7 @@ def test_promotion_reuses_the_original_component_release(tmp_path, promotion):
     (publication / 'assets').mkdir()
     (publication / 'assets/components.json').write_text(json.dumps(record))
     release = copies(publication, tmp_path / 'copies')
-    versions = {APP: CURRENT, CHATGPT: ORIGINAL, MAINTENANCE: PREVIOUS}
+    versions = {APP: CURRENT, CHATGPT: ORIGINAL, VOICE: PREVIOUS, MAINTENANCE: PREVIOUS}
     check_index(release, platform, versions)
     assert {item.name for item in release.glob('component-*')} == {
         asset_name(platform, APP, CURRENT, archive) for archive in ARCHIVES
@@ -485,7 +486,7 @@ def test_packaged_input_change_changes_only_its_component_version(
     (stage / 'bin').mkdir(parents=True)
     (stage / 'bin/EasyDiffraction.exe').write_bytes(b'fixture app')
     source = tmp_path / 'packages-source'
-    for name in (APP, CHATGPT, CLAUDE, COPILOT, MAINTENANCE):
+    for name in (APP, CHATGPT, CLAUDE, COPILOT, VOICE, MAINTENANCE):
         (source / 'packages' / name / 'meta').mkdir(parents=True)
     for function in (
         'payload_manifest',
@@ -502,7 +503,7 @@ def test_packaged_input_change_changes_only_its_component_version(
     monkeypatch.setattr(PACKAGE, 'deliver_installer', lambda installer, _: installer)
 
     def build(version, day):
-        for name in (APP, CHATGPT, CLAUDE, COPILOT, MAINTENANCE):
+        for name in (APP, CHATGPT, CLAUDE, COPILOT, VOICE, MAINTENANCE):
             package = source / 'packages' / name
             (package / 'meta/package.xml').write_text(
                 f'<Package><Name>{name}</Name><Version>{version}</Version>'
@@ -514,7 +515,7 @@ def test_packaged_input_change_changes_only_its_component_version(
         return json.loads((output / 'installer.json').read_text())
 
     baseline = build(PREVIOUS, '19')['component_identities']
-    assert set(baseline) == {APP, CHATGPT, MAINTENANCE}, (
+    assert set(baseline) == {APP, CHATGPT, VOICE, MAINTENANCE}, (
         'The public installer identity record must cover exactly the distributed components'
     )
     if changed_input == 'runtime-sha256':
@@ -538,7 +539,7 @@ def test_packaged_input_change_changes_only_its_component_version(
     for name, entry in previous['platforms'][platform].items():
         entry['identity'] = baseline[name]
     entries = PROMOTE.publish_components(candidate, platform, CURRENT, metadata, previous, fetch)
-    expected = {APP: CURRENT, CHATGPT: ORIGINAL, MAINTENANCE: PREVIOUS}
+    expected = {APP: CURRENT, CHATGPT: ORIGINAL, VOICE: PREVIOUS, MAINTENANCE: PREVIOUS}
     if changed_component:
         expected[changed_component] = CURRENT
     assert {name: entry['version'] for name, entry in entries.items()} == expected, (
