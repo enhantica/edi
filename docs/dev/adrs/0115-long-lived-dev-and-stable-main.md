@@ -3,8 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-11-30
 - **Implementation:** 🟡 Partially implemented — task pull requests into `dev` run the Linux jobs, the full CI is requested
-  once per `dev` head, and the release command proves points 5–7; the rulesets' `release proof` requirement and the
-  release planner's reading of `dev` are pending
+  once per `dev` head, and the release command proves points 5–7 and 9; the rulesets' `release proof` requirement, applied
+  on the maintainers' go, and the release planner reading `dev` are pending
 - **Priority:** High
 - **Forward constraint (binding on new features):** `main` changes only by a release: the squash of `dev` after `dev`'s
   full CI is green at its head and every task merged into `dev` since the last release has its review accept. No task
@@ -44,63 +44,72 @@ and no backmerges of hotfixes; the labels and the release plan still read pull r
    have merged into it. Every red goes to the task that owns it, which fixes it on its branch and merges again.
 4. **The review is unchanged.** Each task still needs its own review accept, given on its code and its green Linux jobs
    at the accepted head. A task merged into `dev` and not yet accepted holds the next release, nothing else.
-5. **What `dev` may contain.** Following first parents from `dev`'s head back to the last promoted `dev` head (the head
-   of the newest merged `dev` -> `main` pull request), every entry is one of four, each checked by the release proof:
-   - a task merge: the merge commit of a task's pull request into `dev`, whose tree is the tree git makes merging that
-     pull request's head into the entry before it, without help, up to paths no test reads;
+5. **What `dev` may contain.** Following first parents from `dev`'s head back to the last promoted `dev` head exactly
+   (the head of the `dev` -> `main` pull request whose squash is `main`'s tip, with the same tree; before the first
+   release, `dev`'s merge base with `main`), every entry is one of four, each checked by the release proof:
+   - a task merge: the merge commit of a merged, same-repository pull request from a task branch into `dev`, its second
+     parent that pull request's head, and its tree the tree git makes merging that head into the entry before it,
+     without help, up to paths no test reads;
    - a merge of `main` back into `dev`, which leaves the tree unchanged;
-   - a change only to paths no test reads (the ship rule's predicate);
-   - in edi, a commit that changes only the crysta pin in `pixi.toml`; the release proof then requires the pinned crysta
-     commit to be the one edi's run tested (point 7).
+   - a change only to paths no test reads (the ship rule's predicate, renames counted as two paths);
+   - in edi, a commit whose only change is the crysta pin lines in `pixi.toml` (point 7).
 
-   Anything else, a hand resolution on `dev` among them, refuses.
+   A task merged more than once must have each earlier merged head inside its later ones, so its last merged head
+   carries everything it put into `dev`. Anything else, a hand resolution on `dev` among them, refuses.
 6. **A release moves `dev` to `main`, on evidence for that exact head.** For each release a fresh `dev` -> `main` pull
    request is opened. The release is allowed only when all hold at the head `H` of `dev` being released:
-   - that pull request's own full CI run ran at `H` (a dispatched run is a diagnostic, never this evidence), and every
-     job of the full matrix (macOS, Windows, the installers, crysta's full set) is green in it;
+   - that pull request's own run ran at `H` against the proved `main` (the run lists that pull request and that base;
+     a dispatched run is a diagnostic, never this evidence), and every job of the full matrix (macOS, Windows, the
+     installers, crysta's full set) is green in it;
    - `dev` is still at `H`, and `main` is an ancestor of `H`;
-   - every task with a merge in point 5's walk has its review accept as its latest committed verdict, and the head of
-     that task last merged into `dev` differs from the accepted source only on paths no test reads. The accepted source
-     is the accepted commit for the tooling repository, and for crysta and edi the head that repository's green row,
-     the one the accept rests on, names. A reverted task still needs its accept: its merge stays in the walk;
+   - every task with a merge in point 5's walk has a review accept as its latest committed verdict, at a commit with a
+     green row of its own; the head of that task last merged into `dev` differs from the accepted source only on paths
+     no test reads. The accepted source is the accepted commit for the tooling repository, and for crysta and edi the
+     head that green row names for the repository. A reverted task still needs its accept: its merge stays in the walk;
    - every entry of the walk is of a kind point 5 allows.
 
-   The proof is computed when the release merges, never stored. The release command proves all of the above, checks
-   that GitHub's merge preview of the pull request has `H`'s tree on the proved `main`, posts the commit status
-   `release proof` on `H`, squash-merges bound to `H` (`--match-head-commit`), and checks that the landed tree is `H`'s.
-   When the merge does not land it replaces the status with `error`. Each repository's `main` ruleset requires both the
-   full matrix's jobs and `release proof`, keeping "up to date before merging", so an ordinary merge of a green `dev`
-   without the proof cannot land; for crysta, whose own checks are retired by ADR-0112, `release proof` is its required
-   check after that cutover, and until then its release is the maintainers' recorded administrator merge, made by the
-   same release command. `main` is then merged back into `dev`; that merge adds nothing and keeps `dev` up to date with
-   `main`. The first release from `dev` is 26.18, after the maintainers are asked.
+   The proof is computed when the release merges, never stored. The release command takes only a `dev` -> `main` pull
+   request from the same repository, holds the ship lease, and first withdraws any `release proof` success left on an
+   open release pull request. It proves all of the above, checks that GitHub's merge preview has `H`'s tree on the
+   proved `main`, posts the commit status `release proof` on `H`, squash-merges bound to `H` (`--match-head-commit`), and
+   then requires the pull request to be merged with a landed commit whose parent is the proved `main` and whose tree is
+   `H`'s. Whenever it stops before that, the status is replaced with `error`. Each repository's `main` ruleset requires
+   `release proof` (edi also the full matrix's jobs), keeping "up to date before merging", so an ordinary merge of a
+   green `dev` cannot land. There is no administrator route: crysta's first release waits until its retired checks
+   leave its ruleset (ADR-0112's cutover) and `release proof` replaces them. `main` is then merged back into `dev`; that
+   merge adds nothing. The first release from `dev` is 26.18, after the maintainers are asked, and it also waits for
+   the release planner to read the tasks merged into `dev` in the released interval (point 9).
 7. **crysta in a release: edi tests crysta's `dev` head, and crysta releases first.** Before the full run used for a
    release, edi's `dev` pins crysta's `dev` head `C` (`pixi run crysta-sdk-pin C`), tagged `build-<sha>` so the pin keeps
    resolving after crysta's squash (ADR-0112). The run's crysta subject lines must name `C` and its tree.
-   - When crysta has new content (its `dev` tree differs from its `main` tree), crysta is released first, at `C`, by
-     the same command, and read back through the paired edi proof (ADR-0112).
-   - edi's release then accepts the pinned `C` only when `C`'s tree is crysta `main`'s tree and `build-<sha>` names `C`.
-     That holds after crysta's release, when crysta has nothing new, and when an earlier release stopped after crysta;
-     a merge of crysta's `main` back into its `dev` changes the sha, not the tree, so edi keeps the tagged `C` it
-     tested. The edi release moves edi `main`'s pin to `C`.
+   - When crysta has new content (its `dev` tree differs from its `main` tree), crysta is released first, at `C`. Before
+     crysta's squash the release command proves edi's whole release too (its run, its walk and its accepts), with only
+     crysta's landing still pending, so crysta never lands while edi's release could not follow.
+   - edi's release accepts the pinned `C` only when `C`'s tree is crysta `main`'s CURRENT tree and `build-<sha>` names
+     `C`, checked at edi's merge. That holds after crysta's release, when crysta has nothing new, and when an earlier
+     release stopped after crysta; a merge of crysta's `main` back into its `dev` changes the sha, not the tree, so edi
+     keeps the tagged `C` it tested. The edi release moves edi `main`'s pin to `C`.
 
    A release that stops between the two leaves both `main` branches stable: edi's `main` still pins the previously
    released crysta, which is still tagged. The edi release is finished on the same run if edi's `dev` is still at the
    head it tested, and on a new run otherwise.
 8. **Hotfixes go through `dev`.** A fix `main` needs goes into `dev` like any task and is released with what `dev`
    holds. No change goes to `main` any other way.
+9. **Task evidence on `dev`, and the release notes.** A task's crysta change is proven by its edi pull request into
+   `dev`, open or merged, whose run built that crysta head; the tooling repository's task ship requires the task's
+   crysta and edi heads to be inside `dev`, not `main`. edi's release notes come from the tasks merged into `dev` in the
+   released interval, read by the release planner (`tools/release/`); that change belongs to the release process, and
+   the first release waits for it.
 
 ## Consequences
 
 - Conflicts surface when a task merges into `dev`, one small merge at a time, not all at the end.
-- The macOS queue is paid once per full run on `dev`, not once per task.
+- The macOS queue is paid once per full run on `dev`, not once per task, and installers are qualified once per release.
 - `dev` can be red for a while; the work to keep it green is the owning tasks', and a red `dev` holds only the release.
-- A task that is never accepted blocks every release that would carry its merge, a revert included; it is accepted, or
-  `dev` is rebuilt without it by the maintainers' decision.
+- A task that is never accepted blocks every release that would carry its merge, a revert included, until it is
+  accepted.
 - Between releases `main` carries none of the new work; a preview of `dev` is published separately.
-- `main` gets one squash commit per release, so a task's own commits stay in `dev`'s history. edi's release planner
-  still reads the pull requests into `main` (`tools/release/`); until it reads the tasks merged into `dev` in the
-  released interval, the release pull request lists them (the release proof's `tasks`).
+- `main` gets one squash commit per release, so a task's own commits stay in `dev`'s history.
 
 ## Alternatives considered
 
