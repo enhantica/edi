@@ -423,7 +423,7 @@ SideBarGroup {
             // bounds, which are short (0, 1, inf). A fitted run changes values, never a column, so a fit measures no row.
             // Its columns by kind, measured from their content (DataTable.columnKinds); the widths are this table's
             // own rule below, which drops columns in a narrow sidebar.
-            columnKinds: ["index", "name", "value", "value", "unit", "uncertainty", "change", "number", "number"].concat(group.measured ? ["control", "control"] : []).concat(group.sharedShown ? ["control"] : [])
+            columnKinds: ["index", "name", "value", "value", "unit", "uncertainty", "change", "number", "number"].concat(group.measured ? ["control", "control", "control"] : [])
             onRowActivated: row => group.selected = parameterFilter.parameterAt(row)
 
             // A layout of its own (the owner, 2026-10-27): every column as wide as its type (ADR-0103 decision 4), the
@@ -656,7 +656,9 @@ SideBarGroup {
             readonly property bool spares: !group.sharedShown && afterName > EaStyle.Sizes.tableColumnSpacing + 1
             readonly property real spareWidth: group.measured && spares ? afterName - EaStyle.Sizes.tableColumnSpacing : 0
             readonly property real nameWidth: baseColumns[1] + nameGrow + (spares ? 0 : Math.max(0, afterName))
-            readonly property var wantedColumns: [shows(0) ? numberColumnWidth : 0, nameWidth].concat(fittedColumns.map(column => fittedColumn(column))).concat(group.measured ? [spareWidth] : []).concat(group.sharedShown ? [group.sharedColumnWidth] : []).concat(group.measured ? [freeWidth] : [])
+            // A row's cells take these widths by position, hidden cells included, so a hidden Shared keeps its place
+            // before Free at width 0. Without it Free got no width and showed no box (owner report of 2026-11-30).
+            readonly property var wantedColumns: [shows(0) ? numberColumnWidth : 0, nameWidth].concat(fittedColumns.map(column => fittedColumn(column))).concat(group.measured ? [spareWidth, group.sharedColumnWidth, freeWidth] : [])
             // Applied a moment later: new widths remake rows and measure them again, which would otherwise feed back
             // into the widths while they are being worked out.
             function applyColumns() {
