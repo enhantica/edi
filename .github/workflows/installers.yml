@@ -115,7 +115,8 @@ jobs:
           PYTHON
 
   installers:
-    needs: [preview-version, crysta-sdk]
+    # Each installer waits for its own platform's SDK (.github/actions/crysta-sdk), not the whole SDK call.
+    needs: [preview-version]
     if: >-
       github.event.pull_request.head.repo.fork == false && !cancelled() && inputs.preview_run == '' && !inputs.capture_pages
       && (needs.preview-version.result == 'success' || needs.preview-version.result == 'skipped')

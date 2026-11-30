@@ -13,9 +13,9 @@
 # Compatible native consumers share this run's validated Edi artifacts and qualified SDK.
 # Qt and browser configurations keep their own builds; compiler caches cover both.
 name: Tests
-# A scheduled run names its cron, so a reader can tell the daily night from the Sunday round; other events keep
-# GitHub's own title (a blank run-name).
-run-name: ${{ github.event_name == 'schedule' && format('Tests at {0}', github.event.schedule) || ' ' }}
+# A scheduled run names its cron, so a reader can tell the daily night from the Sunday round, and the release
+# dispatch says so, the evidence reader judging it by the full matrix; other runs keep GitHub's own title.
+run-name: ${{ github.event_name == 'schedule' && format('Tests at {0}', github.event.schedule) || inputs.release == true && 'Tests release' || ' ' }}
 
 on:
   push:
