@@ -480,6 +480,16 @@ def acquire_sdk(crysta: Path) -> Path:
     return prefix
 
 
+def check_windows_code_page(stage: Path) -> None:
+    """Windows: edi's own programs run with UTF-8 as their code page (ADR-0113).
+
+    The assistant runtime's programs are not edi's.
+    """
+    if SYSTEM == 'windows':
+        own = [stage / 'bin/EasyDiffraction.exe', *sorted(stage.rglob('edi_*.exe'))]
+        run([sys.executable, ROOT / 'tools/ci/windows_manifest.py', *own])
+
+
 def build(
     crysta: Path,
     work: Path,
@@ -575,6 +585,7 @@ def build(
     # The runtime's upstream bytes are checked before the release signature changes them.
     verify_assistant_payload(stage, app / 'app/assistant-runtime-installed.json')
     sign_release_executables(stage)
+    check_windows_code_page(stage)
     # The voice component's model, which package.py moves out of the app's payload (ADR-0107).
     stage_voice_model(stage)
     (stage / 'bundle-audit.json').write_text(

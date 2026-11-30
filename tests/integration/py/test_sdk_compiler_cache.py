@@ -10,6 +10,7 @@ import yaml
 
 from tests.fixtures.e09_t75_workflow import active
 from tests.fixtures.native_process import environment_bash
+from tests.fixtures.public_artifact_contract import CRYSTA_SDK_ARTIFACT
 
 ROOT = Path(__file__).resolve().parents[3]
 STORE = './.github/actions/store'
@@ -75,6 +76,7 @@ def object_cache_boundary(job):
                 },
                 states={'qualification': 'failure'},
                 cancelled=cancelled,
+                bindings={'inputs.diagnostic': False},
             )
             == expected
         ), 'Only valid cold restores save objects after a noncancelled failure'
@@ -100,9 +102,21 @@ def object_cache_boundary(job):
             'workflow_dispatch',
             outputs={('cache', 'cache-hit'): hit},
             states={'qualification': qualification},
+            bindings={'inputs.diagnostic': False},
         ) == (hit == 'false' and qualification == 'success'), (
             'The archive save must not publish a warm restore or a failed qualification'
         )
+    for save_step in (save, archive_save):
+        assert not active(
+            save_step,
+            'workflow_dispatch',
+            outputs={
+                ('cache', 'cache-hit'): 'false',
+                ('compiler-inputs', 'outcome'): 'success',
+                ('compiler-cache', 'outcome'): 'success',
+            },
+            bindings={'inputs.diagnostic': True},
+        ), 'A diagnostic run cannot publish shared SDK or compiler caches'
     assert install['with'].get('cache') is False, (
         'SDK archives and compiler objects survive without redundant whole builder environments'
     )
@@ -278,12 +292,13 @@ def test_failed_native_observations_are_retained_without_promoting_an_sdk():
         step
         for step in steps
         if step.get('with', {}).get('artifact')
-        == 'crysta-sdk-red-${{ matrix.platform }}-${{ needs.resolve.outputs.sha }}'
+        == (
+            'crysta-sdk-red-${{ matrix.platform }}-${{ needs.resolve.outputs.sha }}'
+            "${{ inputs.diagnostic && '-diagnostic' || '' }}"
+        )
     )
     artifact = next(
-        step
-        for step in steps
-        if step.get('with', {}).get('artifact') == 'crysta-sdk-${{ matrix.platform }}'
+        step for step in steps if step.get('with', {}).get('artifact') == CRYSTA_SDK_ARTIFACT
     )
     assert evidence['uses'] == artifact['uses'] == STORE, (
         'Failed observations and qualified SDKs undergo checked publication'
