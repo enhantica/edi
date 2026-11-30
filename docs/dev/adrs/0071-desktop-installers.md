@@ -546,10 +546,10 @@ does not attach again ([ADR-0111](0111-updates-carry-only-changed-components.md)
 GitHub forwards to, which expires.
 
 No repository index lists a component whose archive cannot be fetched at that moment. The testing channel has no
-route for voice input's archive yet: its repositories are still pushed to edi-sites, which holds no file over 100 MiB,
-and testing archives are not redirected to release assets. So a testing online repository withholds voice input
-(`TESTING_WITHHELD` in `tools/release/promote.py`); the testing offline installer still carries it. It joins the
-testing repository once the testing channel has a route for it.
+route for the archives of voice input, Claude or GitHub Copilot yet: its repositories are still pushed to edi-sites,
+which holds no file over 100 MiB, and testing archives are not redirected to release assets. So a testing online
+repository withholds those three (`TESTING_WITHHELD` in `tools/release/promote.py`); the testing offline installer
+still carries them. They join the testing repository once the testing channel has a route for them.
 
 The `.sha1` files and `Updates.xml` are never redirected. Qt Installer Framework 4.11 downloads an archive from the
 address its `.sha1` finally came from, minus `.sha1`, so a redirected `.sha1` makes it fetch the `.sha1` asset as the

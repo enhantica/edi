@@ -930,6 +930,29 @@ def test_voice_is_its_own_component_unless_the_testing_repository_withholds_it(t
         assert (voice / 'meta/package.xml').is_file()
 
 
+@pytest.mark.parametrize(
+    ('internal', 'testing_online', 'withheld'),
+    [
+        (False, False, []),
+        (True, True, []),
+        (False, True, ['org.easydiffraction.app.claude', 'org.easydiffraction.app.copilot']),
+    ],
+    ids=['public', 'internal-testing-online', 'public-testing-online'],
+)
+def test_testing_online_repository_withholds_claude_and_copilot(
+    tmp_path, internal, testing_online, withheld
+):
+    # Both are public since 26.18, but their archives are over what a testing repository on the
+    # download site holds, so only a public testing online repository leaves them out
+    # (edi ADR-0108).
+    for name in PACKAGE.ASSISTANT_COMPONENTS:
+        (tmp_path / name).mkdir()
+    assert (
+        PACKAGE.withheld_components(tmp_path, internal=internal, testing_online=testing_online)
+        == withheld
+    )
+
+
 def test_voice_row_sorts_after_the_assistant(tmp_path):
     PACKAGE.write_voice_metadata(tmp_path, '26.18')
     voice = ElementTree.parse(tmp_path / 'package.xml')

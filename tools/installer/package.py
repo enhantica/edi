@@ -28,6 +28,7 @@ from assistants import (  # noqa: E402
     CHATGPT_COMPONENT,
     CLAUDE_COMPONENT,
     COPILOT_COMPONENT,
+    TESTING_WITHHELD_ASSISTANTS,
     distributed_assistants,
 )
 from promote import require_archive_size  # noqa: E402
@@ -1530,13 +1531,18 @@ def require_content_checksums(updates: Path, packages: list) -> None:
         )
 
 
-def withheld_components(packages: Path, *, internal: bool = False) -> list[str]:
+def withheld_components(
+    packages: Path, *, internal: bool = False, testing_online: bool = False
+) -> list[str]:
     """Built components this installer and its repository leave out.
 
-    That is each assistant whose distribution is not public yet (Claude, GitHub Copilot), except
-    in an internal build.
+    That is each assistant whose distribution is not public (data/distribution.json), and in a
+    testing online repository the assistants no testing route serves (TESTING_WITHHELD_ASSISTANTS).
+    An internal build leaves out none.
     """
     carried = distributed_assistants(internal=internal)
+    if testing_online and not internal:
+        carried = tuple(name for name in carried if name not in TESTING_WITHHELD_ASSISTANTS)
     return [
         name for name in ASSISTANT_COMPONENTS if name not in carried and (packages / name).is_dir()
     ]
@@ -1694,7 +1700,11 @@ def package_app(  # noqa: PLR0913, PLR0914 - the stage's identity and how it shi
     source, template_args, tool_environment, runtime = prepare_installer_source(
         stage, tools, output, version, repository_url, mirrors, channel
     )
-    excluded = withheld_components(source / 'packages', internal=internal)
+    excluded = withheld_components(
+        source / 'packages',
+        internal=internal,
+        testing_online=repository_url is not None and channel == 'testing',
+    )
     maintenance_sha256 = None
     if SYSTEM in {'macos', 'windows'}:
         maintenance_sha256 = add_maintenance_tool(
