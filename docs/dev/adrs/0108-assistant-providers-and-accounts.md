@@ -194,20 +194,20 @@ starts the server as its own child, so the server is a small bridge to the app:
   the schema; Claude's and Copilot's MCP clients do not, so an option may arrive as its label alone or without a
   description, and the card takes it the same; a question without its own text (Copilot with MAI Code 2 sent one
   shared text beside the list) reads its header followed by that shared text, or the shared text alone when it is the
-  only question or when the header would take it over the card's text limit. While a card waits, what the user sends from the composer is the free answer to its current question,
-  as the card's own field takes it: sent as a new message it would retire the card and lose the answers already given.
-  Send reports it as admitted only when the answer was kept for the card's next question or the runtime took the card.
-  The card's answers are written to the runtime first; only then does the card end and the answer show as sent. The
-  card follows its runtime request: while that can still take an answer, a failed write keeps the card, its answers
-  and the draft for another try; once the runtime cancelled or closed it, its turn ended, or the bridge it came over
-  went, the card ends with "The assistant stopped waiting for this answer. Send it as a new message.", offers no
-  resend, and what was typed for it stays an ordinary draft in the composer. No card transition discards typed text,
-  for any provider. The card field's draft and the composer's draft are separate, each kept for the conversation it was
-  typed in. The field's draft is cleared only when exactly that text was the answer a confirmed write took; a choice,
-  a composer answer, an advance or any end of the card (cancel, closed call, lost or replaced bridge, turn end) moves it
-  into that conversation's composer, beside what is typed there; a transport failure hands it over before the
-  conversation is torn down. ChatGPT reports an answer taken only once it is written: earlier writes are flushed
-  first, and an answer still queued behind them is not taken; a queued message keeps its own intent and waits while a card is open.
+  only question or when the header would take it over the card's text limit. While a card waits, the composer does not
+  send: Send is off and the composer shows "Answer the question above". A free answer goes in the card's own field,
+  which takes the focus as each question shows. An answer is recorded by the control that gave it, a choice or the
+  field, never by comparing text. The card's answers stay in edi until the provider acknowledges the final write of the
+  whole card: Codex's `serverRequest/resolved` for ChatGPT; for Claude and Copilot, the bridge having taken every byte of
+  the tool result. Only then does the card end, the answers show as sent, and field text that no answer took (a choice
+  answered that question) go to the composer. While the request can still take an answer, a failed write keeps the
+  card and its answers for another try. Once the runtime cancelled or closed it, its turn ended before the answers
+  were sent, the bridge went, or the transport failed, the card ends: the field text of all its questions goes to that
+  conversation's composer, once, beside what is typed there, with "The assistant stopped waiting for this answer. What
+  you typed in the card is in the message box; send it as a new message." (or, on a transport failure, the failure
+  with "What you typed in the question card is in the message box."). On a transport failure the text is handed over,
+  and the conversation's draft saved, before anything is torn down. A queued message keeps its own intent and waits
+  while a card is open.
 - **Names.** The server is called `edi`; the models see `mcp__edi__<tool>` (Claude) and `edi-<tool>` (Copilot), and
   ChatGPT gets the tools natively under their own names. edi keeps one tool list; every allow-list and filter it hands
   a runtime is made from it by one name function per provider (`assistant_provider_tool_name`), and a shared test
