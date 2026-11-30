@@ -2,11 +2,14 @@
 """Wait until this run holds the crysta SDK artifact of one platform (edi ADR-0083).
 
     python3 tools/ci/crysta_sdk_wait.py ARTIFACT PLATFORM
+    python3 tools/ci/crysta_sdk_wait.py --job ARTIFACT JOB
 
 A job that builds against the SDK waits for its own platform's artifact only, so the Linux jobs
 start when the Linux SDK is ready however long another platform takes. The artifact comes from the
 `crysta-sdk / resolve` job on a cache hit or from `crysta-sdk / crysta SDK · <platform>` after a
 build. It refuses when the job that should hand it on ended without it, and after a deadline.
+`--job` waits the same way for an artifact one named job of the run hands on, such as the native
+build of `native · Linux`.
 """
 
 from __future__ import annotations
@@ -62,18 +65,32 @@ def ended_without(run: str, platform: str, alone: dict) -> str:
     return ''
 
 
+def ended_job(run: str, name: str, alone: dict) -> str:
+    """Why `name`'s artifact can no longer come: the job failed, or ended without it."""
+    job = {j.get('name'): j for j in jobs(run)}.get(name) or {}
+    if job.get('status') != 'completed':
+        return ''
+    if job.get('conclusion') != 'success':
+        return f'{name} ended {job.get("conclusion")}'
+    alone.setdefault('since', time.monotonic())  # an upload is listed a moment after its job ends
+    return f'{name} ended without it' if time.monotonic() - alone['since'] > GRACE else ''
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) != 2:
+    job = argv[1:] if argv[:1] == ['--job'] else []
+    if len(argv) != 2 + (len(job) > 0):
         print(__doc__, file=sys.stderr)
         return 2
-    artifact, platform = argv
+    artifact, platform = job or argv
     run, started, alone = os.environ['GITHUB_RUN_ID'], time.monotonic(), {}
     path = f'repos/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{run}/artifacts?name={artifact}'
     while True:
         if api(path).get('total_count', 0) > 0:
             print(f'crysta SDK: {artifact} is ready after {time.monotonic() - started:.0f} s')
             return 0
-        if why := ended_without(run, platform, alone):
+        if why := (
+            ended_job(run, platform, alone) if job else ended_without(run, platform, alone)
+        ):
             # The artifact can land a moment after its job reports completion.
             if api(path).get('total_count', 0) > 0:
                 continue

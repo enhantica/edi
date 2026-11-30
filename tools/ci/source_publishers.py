@@ -108,6 +108,11 @@ CACHES = {
         **DURATIONS,
         **{path: key for path, key in APP.items() if not key.startswith('ccache2-')},
     },
+    'ci.yml/system-macos': {
+        **CORE,
+        **DURATIONS,
+        **{path: key for path, key in APP.items() if not key.startswith('ccache2-')},
+    },
     'ci.yml/system-durations': DURATIONS,
     **dict.fromkeys(
         [f'ci.yml/{job}' for job in ('app', 'app-macos', 'app-windows')], APP | SCAN_ARCHIVE

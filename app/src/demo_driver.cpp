@@ -3216,23 +3216,6 @@ void DemoDriver::trace_issue(const QString& action) {
                             {"before_selection", now.value(QStringLiteral("selection"))}});
 }
 
-void DemoDriver::wait_joint_then(const std::function<void()>& next, int round, int left) {
-    const ProjectViewModel* project = open_project(window_);
-    const FitViewModel* fit = project != nullptr ? project->fit() : nullptr;
-    const bool reached = fit != nullptr && fit->running() &&
-                         (round >= 0 ? fit->roundDone() >= round && fit->iterations().isEmpty() : !fit->iterations().isEmpty());
-    if (reached) {
-        next();
-        return;
-    }
-    if (left <= 0 || (fit != nullptr && !fit->running() && left < 1180)) {
-        fail(QStringLiteral("step %1: the Joint fit never reached %2 while it ran")
-                 .arg(steps_[current_].image, round >= 0 ? QStringLiteral("%1 points of its first round").arg(round) : QStringLiteral("its first iteration")));
-        return;
-    }
-    QTimer::singleShot(50, this, [this, next, round, left] { wait_joint_then(next, round, left - 1); });
-}
-
 void DemoDriver::trace_issued(const Step&) {
     if (!ui_trace_on() || pending_.empty()) return;
     // The press's target is the selection it made, read from the model at once.
@@ -3602,6 +3585,23 @@ void DemoDriver::trace_issue(const QString&) {}
 void DemoDriver::trace_issued(const Step&) {}
 bool DemoDriver::trace_complete(int) { return false; }
 #endif
+
+void DemoDriver::wait_joint_then(const std::function<void()>& next, int round, int left) {
+    const ProjectViewModel* project = open_project(window_);
+    const FitViewModel* fit = project != nullptr ? project->fit() : nullptr;
+    const bool reached = fit != nullptr && fit->running() &&
+                         (round >= 0 ? fit->roundDone() >= round && fit->iterations().isEmpty() : !fit->iterations().isEmpty());
+    if (reached) {
+        next();
+        return;
+    }
+    if (left <= 0 || (fit != nullptr && !fit->running() && left < 1180)) {
+        fail(QStringLiteral("step %1: the Joint fit never reached %2 while it ran")
+                 .arg(steps_[current_].image, round >= 0 ? QStringLiteral("%1 points of its first round").arg(round) : QStringLiteral("its first iteration")));
+        return;
+    }
+    QTimer::singleShot(50, this, [this, next, round, left] { wait_joint_then(next, round, left - 1); });
+}
 
 namespace {
 QString item_path(const QQuickItem* item);
