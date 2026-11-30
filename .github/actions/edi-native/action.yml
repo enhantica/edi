@@ -10,6 +10,16 @@ inputs:
 runs:
   using: composite
   steps:
+    # Within this run, only this platform's native job: a job needs no `native` matrix (and `actions: read`).
+    - name: Wait for this platform's native build
+      if: inputs.run-id == ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PLATFORM: ${{ inputs.platform }}
+      run: |
+        case "$PLATFORM" in linux-64) job='native · Linux' ;; osx-arm64) job='native · macOS' ;; win-64) job='native · Windows' ;; *) echo "unknown platform $PLATFORM" >&2; exit 1 ;; esac
+        python3 tools/ci/crysta_sdk_wait.py --job "edi-native-$PLATFORM" "$job"
     - uses: actions/download-artifact@v4
       with:
         github-token: ${{ inputs.run-id != '' && github.token || '' }}
