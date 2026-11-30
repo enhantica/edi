@@ -125,46 +125,45 @@ def jobs(run: str) -> list[dict]:
         page += 1
 
 
-def ended_without(run: str, platform: str, alone: dict) -> str:
-    """Why the SDK can no longer come ('' while it can); `alone` times a lone resolve."""
+def grace(clock: dict, key: str) -> bool:
+    """Whether `key`'s condition has held longer than GRACE since it was first seen."""
+    clock.setdefault(key, time.monotonic())
+    return time.monotonic() - clock[key] > GRACE
+
+
+def sdk_state(run: str, platform: str, clock: dict, *, listed: bool) -> tuple[str, str]:
+    """('ready' | 'wait' | 'refuse', why) for one platform's SDK.
+
+    It is handed on by its build job when the platform has one, else by the resolve job. A failed
+    or cancelled producer refuses at once, whatever is listed; a listed artifact counts once its
+    producer succeeded; a producer that succeeded with nothing listed has GRACE for the listing.
+    """
     named = {job.get('name'): job for job in jobs(run)}
     resolve = named.get('crysta-sdk / resolve') or {}
     build = named.get(f'crysta-sdk / crysta SDK · {platform}') or {}
     for job in (resolve, build):
         if job.get('status') == 'completed' and job.get('conclusion') != 'success':
-            return f'{job.get("name")} ended {job.get("conclusion")}'
-    if resolve.get('status') == 'completed' and build.get('status') == 'completed':
-        return 'both jobs ended and neither handed the SDK on'
-    if resolve.get('status') == 'completed' and not build:  # a build job appears within seconds
-        alone.setdefault('since', time.monotonic())
-        if time.monotonic() - alone['since'] > GRACE:
-            return 'the resolve job ended without the SDK and no build job started'
-    return ''
+            return 'refuse', f'{job.get("name")} ended {job.get("conclusion")}'
+    producer = build or resolve
+    if producer.get('status') != 'completed':
+        return 'wait', ''
+    if listed:
+        return 'ready', ''
+    if grace(clock, producer.get('name', '')):
+        return 'refuse', f'{producer.get("name")} ended without handing on the SDK'
+    return 'wait', ''  # the listing, or a build job just started, may still come
 
 
-def handed_on(run: str, platform: str) -> bool:
-    """Whether the job handing on the SDK finished: its build job, else the resolve job.
-
-    An artifact is listed a moment before it can be downloaded; its job ends after the upload.
-    """
-    named = {job.get('name'): job for job in jobs(run)}
-    job = (
-        named.get(f'crysta-sdk / crysta SDK · {platform}')
-        or named.get('crysta-sdk / resolve')
-        or {}
-    )
-    return (job.get('status'), job.get('conclusion')) == ('completed', 'success')
-
-
-def ended_job(run: str, name: str, alone: dict) -> str:
-    """Why `name`'s artifact can no longer come: the job failed, or ended without it."""
+def job_state(run: str, name: str, clock: dict, *, listed: bool) -> tuple[str, str]:
+    """('ready' | 'wait' | 'refuse', why) for an artifact one named job hands on mid-job."""
+    if listed:
+        return 'ready', ''  # it uploads before its own tests; the download retries cover the lag
     job = {j.get('name'): j for j in jobs(run)}.get(name) or {}
     if job.get('status') != 'completed':
-        return ''
+        return 'wait', ''
     if job.get('conclusion') != 'success':
-        return f'{name} ended {job.get("conclusion")}'
-    alone.setdefault('since', time.monotonic())  # an upload is listed a moment after its job ends
-    return f'{name} ended without it' if time.monotonic() - alone['since'] > GRACE else ''
+        return 'refuse', f'{name} ended {job.get("conclusion")}'
+    return ('refuse', f'{name} ended without it') if grace(clock, name) else ('wait', '')
 
 
 def main(argv: list[str]) -> int:
@@ -172,19 +171,17 @@ def main(argv: list[str]) -> int:
     if len(argv) != 2 + (len(job) > 0):
         print(__doc__, file=sys.stderr)
         return 2
-    artifact, platform = job or argv
-    run, started, alone = os.environ['GITHUB_RUN_ID'], time.monotonic(), {}
+    artifact, producer = job or argv
+    run, started, clock = os.environ['GITHUB_RUN_ID'], time.monotonic(), {}
     path = f'repos/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{run}/artifacts?name={artifact}'
+    state = job_state if job else sdk_state
     while True:
-        if api(path).get('total_count', 0) > 0 and (job or handed_on(run, platform)):
+        listed = api(path).get('total_count', 0) > 0
+        now, why = state(run, producer, clock, listed=listed)
+        if now == 'ready':
             print(f'crysta SDK: {artifact} is ready after {time.monotonic() - started:.0f} s')
             return 0
-        if why := (
-            ended_job(run, platform, alone) if job else ended_without(run, platform, alone)
-        ):
-            # The artifact can land a moment after its job reports completion.
-            if api(path).get('total_count', 0) > 0:
-                continue
+        if now == 'refuse':
             print(f'crysta SDK: {artifact} will not come: {why}', file=sys.stderr)
             return 1
         if time.monotonic() - started > DEADLINE:
