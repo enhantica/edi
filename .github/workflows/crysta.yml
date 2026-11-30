@@ -298,7 +298,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/tools/ci/crysta_findings.py" --root "$RUNNER_TEMP/crysta" run check "$RUNNER_TEMP/findings/dictionary_sync.log" -- \
             pixi run -e cpp-ci python tools/checks/dictionary_sync.py --check
       - name: Build C++ extension + CLI
-        if: needs.plan.outputs.skip != 'true'
+        if: ${{ needs.plan.outputs.skip != 'true' && (!cancelled()) }}
         env:
           SKBUILD_CMAKE_DEFINE: CRYSTA_REQUIRE_SIMD=ON
         run: |
