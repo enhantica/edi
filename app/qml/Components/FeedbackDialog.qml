@@ -29,8 +29,18 @@ AppDialog {
     // Files sent with the message (Payload.attachmentsFor): each `name`, `type`, `size`, base64 `data` and whether it
     // was `cut` to the limit for one file.
     property var attachedFiles: []
-    // Why the attached files cannot be sent, naming the limit; Send waits until a file is removed.
-    readonly property string attachmentError: Payload.filesProblem(attachedFiles)
+    // The AI assistant's work report as the form opened, sent as work-report.json while its box is checked (owner,
+    // 2026-11-29); without a report in this run the box is unchecked and disabled.
+    property var workReportFile: null
+    readonly property bool workReportAvailable: workReportFile !== null && !!workReportFile.name
+    readonly property var sentFiles: attachedFiles.concat(workReportBox.checked && workReportAvailable ? [workReportFile] : [])
+    // The report as the form opens: checked when there is one, unchecked and disabled when there is none.
+    function takeWorkReport(document) {
+        workReportFile = document ? ApplicationInfo.textAttachment("work-report.json", document) : null;
+        workReportBox.checked = workReportAvailable;
+    }
+    // Why the files cannot be sent, naming the limit; Send waits until a file is removed.
+    readonly property string attachmentError: Payload.filesProblem(sentFiles)
     // This run's log as the form opened, so the message does not change while it is shown.
     property string logSnapshot: ""
     property bool sending: false
@@ -55,7 +65,7 @@ AppDialog {
         "name": Preferences.feedbackName,
         "email": Preferences.feedbackEmail,
         "affiliation": Preferences.feedbackAffiliation
-    }, "", attachmentError === "" ? attachedFiles : [])
+    }, "", attachmentError === "" ? sentFiles : [])
     readonly property string payloadText: Payload.wireText(payload, true)
     // The message as plain text, what Copy report copies after a failed send.
     readonly property string reportText: Payload.reportText(payload)
@@ -135,7 +145,8 @@ AppDialog {
             "kind": dialog.kind,
             "attachedLog": dialog.attachedLog,
             "text": textArea.text,
-            "files": dialog.attachmentError === "" ? dialog.attachedFiles.map(file => file.name) : []
+            "files": dialog.attachmentError === "" ? dialog.sentFiles.map(file => file.name) : [],
+            "attached": dialog.attachedFiles.map(file => file.name)
         };
         dialog.sending = true;
         dialog.lastStatus = -1;
@@ -158,7 +169,7 @@ AppDialog {
                 if (textArea.text === request.text)
                     textArea.text = "";
                 const names = dialog.attachedFiles.map(file => file.name);
-                if (names.length === request.files.length && names.every((name, at) => name === request.files[at]))
+                if (request.files.length > 0 && names.length === request.attached.length && names.every((name, at) => name === request.attached[at]))
                     dialog.attachedFiles = [];
             }
         });
@@ -193,6 +204,8 @@ AppDialog {
     onAboutToShow: {
         newDraft();
         logSnapshot = RunLog.logText();
+        // A report exists once the assistant has a conversation to report; before that the document holds settings only.
+        takeWorkReport(ApplicationInfo.assistantBuilt && Session.assistant && Session.assistant.messages.count > 0 ? Session.assistant.workReportDocument() : "");
         lastStatus = -1;
         previewBox.shown = false;
         bodyView.contentY = 0;
@@ -329,8 +342,7 @@ AppDialog {
                         // the same. Two lines: a placeholder does not wrap, and the field is at most 48 units wide.
                         placeholderText: qsTr("Feedback, a question, a problem or an idea: tell us what it is about.\nFor a problem, what did you do, what happened, and what did you expect?")
                     }
-                    // The log box, and Attach files at the right of the same row (owner, 2026-11-17), with the AI
-                    // work report link left of it (owner, 2026-11-19).
+                    // The log box, and Attach files at the right of the same row (owner, 2026-11-17).
                     Item {
                         width: parent.width
                         height: Math.max(includeBox.implicitHeight, attachLink.implicitHeight)
@@ -346,31 +358,6 @@ AppDialog {
                             leftPadding: 0
                             checked: true
                             text: qsTr("Include app version, system and log")
-                        }
-                        // Attaches the assistant's work report as a file in one click, nothing to choose.
-                        IconLink {
-                            id: workReportLink
-
-                            objectName: "feedback.files.workReport"
-                            visible: ApplicationInfo.assistantBuilt
-                            anchors.right: attachLink.left
-                            anchors.rightMargin: EaStyle.Sizes.fontPixelSize
-                            anchors.verticalCenter: parent.verticalCenter
-                            enabled: !dialog.sending
-                            fontIcon: "file"
-                            text: qsTr("Attach AI work report")
-                            ToolTip.text: qsTr("Attach the AI assistant's work report as a file")
-                            onClicked: {
-                                const name = "work-report.json";
-                                const report = Session.assistant ? Session.assistant.workReportDocument() : "";
-                                const file = ApplicationInfo.textAttachment(name, report);
-                                if (!file.name) {
-                                    dialog.unreadableFiles = qsTr("AI work report (none yet)");
-                                    return;
-                                }
-                                dialog.unreadableFiles = "";
-                                dialog.attachedFiles = dialog.attachedFiles.filter(attached => attached.name !== name).concat([file]);
-                            }
                         }
                         IconLink {
                             id: attachLink
@@ -390,6 +377,16 @@ AppDialog {
                                     filePicker.open();
                             }
                         }
+                    }
+                    // The AI work report, below the log box in the same style (owner, 2026-11-29).
+                    EaElements.CheckBox {
+                        id: workReportBox
+
+                        objectName: "feedback.workReport"
+                        visible: ApplicationInfo.assistantBuilt
+                        enabled: dialog.workReportAvailable && !dialog.sending
+                        leftPadding: 0
+                        text: qsTr("Attach AI work report")
                     }
                     // The attached files, each with its size and a way to remove it; past a limit, the limit named.
                     Column {
@@ -444,7 +441,7 @@ AppDialog {
                         width: parent.width
                         wrapMode: Text.WordWrap
                         color: EaStyle.Colors.themeForegroundMinor
-                        text: (includeBox.checked ? qsTr("Your text, the app version, your system and the log of this run are sent. Your home folder and user name are replaced by ~.") : qsTr("Only your text and the files you attach are sent.")) + " " + qsTr("Your name, e-mail and affiliation are sent only if you fill them in.")
+                        text: (includeBox.checked ? (workReportBox.checked && dialog.workReportAvailable ? qsTr("Your text, the app version, your system, the log of this run and the AI work report are sent. Your home folder and user name are replaced by ~.") : qsTr("Your text, the app version, your system and the log of this run are sent. Your home folder and user name are replaced by ~.")) : (workReportBox.checked && dialog.workReportAvailable ? qsTr("Only your text, the AI work report and the files you attach are sent.") : qsTr("Only your text and the files you attach are sent."))) + " " + qsTr("Your name, e-mail and affiliation are sent only if you fill them in.")
                     }
                     IconLink {
                         id: previewBox

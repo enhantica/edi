@@ -24,7 +24,13 @@ PROMOTE = module(Path('tools/release/promote.py'))
 PAGES = module(Path('tools/ci/pages_update.py'))
 APP = 'org.easydiffraction.app'
 ASSISTANT = 'org.easydiffraction.app.assistant'
+CLAUDE = 'org.easydiffraction.app.claude'
+COPILOT = 'org.easydiffraction.app.copilot'
 MAINTENANCE = 'org.easydiffraction.app.maintenancetool'
+# Voice input, its own component in every release repository (edi ADR-0107, ADR-0111).
+VOICE = 'org.easydiffraction.app.voice'
+# The assistant components a public repository holds while Claude and Copilot stay internal.
+ASSISTANTS = (ASSISTANT,)
 
 
 def sha1(path):
@@ -54,9 +60,9 @@ def repository(folder, versions):
 @pytest.mark.parametrize(
     ('platform', 'names'),
     [
-        ('macos-arm64', {APP, ASSISTANT, MAINTENANCE}),
-        ('linux-x86_64', {APP, ASSISTANT, MAINTENANCE}),
-        ('windows-x86_64', {APP, ASSISTANT, MAINTENANCE}),
+        ('macos-arm64', {APP, *ASSISTANTS, VOICE, MAINTENANCE}),
+        ('linux-x86_64', {APP, *ASSISTANTS, VOICE, MAINTENANCE}),
+        ('windows-x86_64', {APP, *ASSISTANTS, VOICE, MAINTENANCE}),
     ],
 )
 def test_release_admits_exactly_each_platform_component_set(tmp_path, platform, names):
@@ -67,7 +73,7 @@ def test_release_admits_exactly_each_platform_component_set(tmp_path, platform, 
 # Linux's tool component carries the tool's runtime (ADR-0109).
 @pytest.mark.parametrize('platform', ['macos-arm64', 'linux-x86_64', 'windows-x86_64'])
 def test_release_refuses_a_platform_without_its_maintenance_component(tmp_path, platform):
-    folder = repository(tmp_path / 'r', dict.fromkeys([APP, ASSISTANT], '2026.11.3'))
+    folder = repository(tmp_path / 'r', dict.fromkeys([APP, *ASSISTANTS, VOICE], '2026.11.3'))
     with pytest.raises(ValueError, match='does not match'):
         PROMOTE.validate_repository(
             folder, '2026.11.3', expected=PROMOTE.component_names(platform)
@@ -75,7 +81,12 @@ def test_release_refuses_a_platform_without_its_maintenance_component(tmp_path, 
 
 
 def test_release_refuses_a_maintenance_component_of_another_version(tmp_path):
-    versions = {APP: '2026.11.3', ASSISTANT: '2026.11.3', MAINTENANCE: '4.11.0'}
+    versions = {
+        APP: '2026.11.3',
+        ASSISTANT: '2026.11.3',
+        VOICE: '2026.11.3',
+        MAINTENANCE: '4.11.0',
+    }
     folder = repository(tmp_path / 'r', versions)
     with pytest.raises(ValueError, match='does not match'):
         PROMOTE.validate_repository(
@@ -85,7 +96,9 @@ def test_release_refuses_a_maintenance_component_of_another_version(tmp_path):
 
 @pytest.mark.parametrize('archive', ['2026.11.3content.7z', '2026.11.3meta.7z'])
 def test_release_refuses_a_corrupt_maintenance_archive(tmp_path, archive):
-    folder = repository(tmp_path / 'r', dict.fromkeys([APP, ASSISTANT, MAINTENANCE], '2026.11.3'))
+    folder = repository(
+        tmp_path / 'r', dict.fromkeys([APP, *ASSISTANTS, VOICE, MAINTENANCE], '2026.11.3')
+    )
     (folder / MAINTENANCE / archive).write_bytes(b'changed after repogen')
     with pytest.raises(ValueError, match='checksum differs'):
         PROMOTE.validate_repository(
@@ -126,11 +139,13 @@ def preview_delivery(tmp_path, platform, names):
     ('platform', 'names', 'accepted'),
     [
         ('macos-arm64', {APP, MAINTENANCE}, True),
-        ('macos-arm64', {APP, ASSISTANT, MAINTENANCE}, True),
-        ('linux-x86_64', {APP, ASSISTANT, MAINTENANCE}, True),
-        ('linux-x86_64', {APP, ASSISTANT}, False),
-        ('windows-x86_64', {APP, ASSISTANT, MAINTENANCE}, True),
-        ('windows-x86_64', {APP, ASSISTANT}, False),
+        ('macos-arm64', {APP, *ASSISTANTS, MAINTENANCE}, True),
+        ('linux-x86_64', {APP, *ASSISTANTS, MAINTENANCE}, True),
+        ('linux-x86_64', {APP, *ASSISTANTS}, False),
+        ('windows-x86_64', {APP, *ASSISTANTS, MAINTENANCE}, True),
+        ('windows-x86_64', {APP, *ASSISTANTS}, False),
+        # A testing repository never lists voice input: no route serves its archive there.
+        ('macos-arm64', {APP, *ASSISTANTS, VOICE, MAINTENANCE}, False),
     ],
 )
 def test_preview_recovery_admits_the_maintenance_component_on_every_platform(
@@ -158,3 +173,72 @@ def test_pages_trims_old_maintenance_archives_with_the_app(tmp_path):
     PAGES.trim_testing_archives(folder, {'2026.11.3'})
     for name in [APP, MAINTENANCE]:
         assert [path.name for path in (folder / name).iterdir()] == ['2026.11.3content.7z']
+
+
+def test_the_committed_setting_keeps_claude_and_copilot_internal():
+    policy = json.loads((ROOT / 'data/distribution.json').read_text())
+    assert policy['claude_distribution'] == 'internal'
+    assert policy['copilot_distribution'] == 'internal'
+    assert CLAUDE not in PROMOTE.component_names('linux-x86_64')
+    assert COPILOT not in PROMOTE.component_names('linux-x86_64')
+
+
+@pytest.mark.parametrize('provider', [CLAUDE, COPILOT])
+@pytest.mark.parametrize('platform', ['macos-arm64', 'linux-x86_64', 'windows-x86_64'])
+def test_release_refuses_a_provider_while_its_distribution_is_internal(
+    tmp_path, platform, provider
+):
+    names = set(PROMOTE.component_names(platform)) | {provider}
+    folder = repository(tmp_path / 'r', dict.fromkeys(names, '2026.11.3'))
+    with pytest.raises(ValueError, match='does not match'):
+        PROMOTE.validate_repository(
+            folder, '2026.11.3', expected=PROMOTE.component_names(platform)
+        )
+
+
+@pytest.mark.parametrize(('provider', 'label'), [(CLAUDE, 'Claude'), (COPILOT, 'GitHub Copilot')])
+def test_pages_refuses_a_provider_while_its_distribution_is_internal(tmp_path, provider, label):
+    incoming = tmp_path / 'incoming'
+    repository(
+        incoming / 'testing/linux-x86_64', dict.fromkeys([APP, *ASSISTANTS, provider], '26.17')
+    )
+    with pytest.raises(RuntimeError, match=f'{label} is not distributed'):
+        PAGES.overlay_installers(tmp_path / 'site', incoming)
+
+
+def test_pages_trims_old_provider_archives(tmp_path):
+    folder = tmp_path / 'linux-x86_64'
+    for version in ['26.16', '26.17']:
+        for name in [CLAUDE, COPILOT]:
+            (folder / name).mkdir(parents=True, exist_ok=True)
+            (folder / name / f'{version}content.7z').write_bytes(b'data')
+    PAGES.trim_testing_archives(folder, {'26.17'})
+    for name in [CLAUDE, COPILOT]:
+        assert [path.name for path in (folder / name).iterdir()] == ['26.17content.7z']
+
+
+@pytest.mark.parametrize('platform', ['linux-x86_64', 'macos-arm64', 'windows-x86_64'])
+def test_only_stable_repositories_list_voice(platform):
+    assert VOICE in PROMOTE.component_names(platform), 'A stable repository carries voice input'
+    assert VOICE not in PROMOTE.component_names(platform, 'testing'), (
+        'A testing repository withholds voice input'
+    )
+
+
+@pytest.mark.parametrize(('names', 'accepted'), [({VOICE}, False), (set(), True)])
+def test_testing_prerelease_refuses_a_repository_listing_voice(tmp_path, names, accepted):
+    platform, version = 'linux-x86_64', '2026.11.3'
+    folder = repository(
+        tmp_path / 'repository', dict.fromkeys({APP, *ASSISTANTS, MAINTENANCE, *names}, version)
+    )
+    delivery = tmp_path / 'delivery'
+    delivery.mkdir()
+    PROMOTE.pack_components(
+        folder, delivery / PROMOTE.components_name(version, platform, 'testing')
+    )
+    validate = PROMOTE.components_validator('testing')
+    if accepted:
+        assert validate(delivery, version, 'a' * 40, platform) is not None
+    else:
+        with pytest.raises(ValueError, match='does not match'):
+            validate(delivery, version, 'a' * 40, platform)

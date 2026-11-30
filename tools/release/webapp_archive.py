@@ -2,9 +2,13 @@
 """Archive the web app the Pages workflow built from the release commit, for the release.
 
 Run as ``python tools/release/webapp_archive.py --repo <repo> --publication publication``.
+
+A rerun after the release was published takes the archive that release already carries: a Pages
+artifact rebuilt at the same commit can hold other bytes, and an older one may have expired.
 """
 
 import argparse
+import hashlib
 import json
 import operator
 import subprocess
@@ -13,6 +17,7 @@ import zipfile
 from pathlib import Path
 
 from promote import extract
+from publish_assets import optional_api
 
 ARTIFACT = 'pages-webapp'
 
@@ -54,18 +59,52 @@ def write_archive(site: Path, archive: Path) -> None:
             target.writestr(member, path.read_bytes())
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--repo', required=True)
-    parser.add_argument('--publication', required=True, type=Path)
-    args = parser.parse_args()
-    release = json.loads((args.publication / 'release.json').read_text(encoding='utf-8'))
-    artifact = find_artifact(args.repo, release['commit'])
+def download_asset(repo: str, tag: str, name: str, folder: Path) -> None:
+    """One asset of a published release, downloaded into a folder."""
+    subprocess.run(
+        ['gh', 'release', 'download', tag, '--repo', repo, '--pattern', name],
+        cwd=folder,
+        check=True,
+    )
+
+
+def recover_published(repo: str, release: dict, target: Path) -> bool:
+    """Take the archive this version's published release carries; False when it is not published.
+
+    The bytes must match the digest GitHub records for that asset, else the retry stops.
+    """
+    tag = 'v' + release['version']
+    published = optional_api(repo, f'releases/tags/{tag}')  # published releases only
+    if published is None or published.get('draft'):
+        return False
+    if published.get('target_commitish') != release['commit']:
+        raise ValueError(f'{tag} is published from another source')
+    assets = [asset for asset in published.get('assets', []) if asset['name'] == target.name]
+    if len(assets) != 1 or not str(assets[0].get('digest', '')).startswith('sha256:'):
+        raise ValueError(f'{tag} is published without a verifiable {target.name}')
+    download_asset(repo, tag, target.name, target.parent)
+    if not target.is_file():
+        raise ValueError(f'{tag} has no asset {target.name}')
+    with target.open('rb') as stream:
+        actual = hashlib.file_digest(stream, 'sha256').hexdigest()
+    if 'sha256:' + actual != assets[0]['digest']:
+        target.unlink()
+        raise ValueError(f'The downloaded {target.name} differs from the one {tag} published')
+    return True
+
+
+def attach(repo: str, publication: Path) -> str:
+    """Put the release's web app archive into the publication's assets; returns its name."""
+    release = json.loads((publication / 'release.json').read_text(encoding='utf-8'))
+    name = f'EasyDiffraction-{release["version"]}-webapp.zip'
+    if recover_published(repo, release, publication / 'assets' / name):
+        return name
+    artifact = find_artifact(repo, release['commit'])
     with tempfile.TemporaryDirectory() as scratch:
         download = Path(scratch) / 'webapp.zip'
         with download.open('wb') as stream:
             subprocess.run(
-                ['gh', 'api', f'repos/{args.repo}/actions/artifacts/{artifact}/zip'],
+                ['gh', 'api', f'repos/{repo}/actions/artifacts/{artifact}/zip'],
                 stdout=stream,
                 check=True,
             )
@@ -77,9 +116,16 @@ def main() -> None:
         folders = json.loads(build.read_text(encoding='utf-8'))
         folders['release'] = {'version': release['version'], 'commit': release['commit']}
         build.write_text(json.dumps(folders, indent=2) + '\n', encoding='utf-8')
-        name = f'EasyDiffraction-{release["version"]}-webapp.zip'
-        write_archive(Path(scratch) / 'site', args.publication / 'assets' / name)
-    print(name)
+        write_archive(Path(scratch) / 'site', publication / 'assets' / name)
+    return name
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--repo', required=True)
+    parser.add_argument('--publication', required=True, type=Path)
+    args = parser.parse_args()
+    print(attach(args.repo, args.publication))
 
 
 if __name__ == '__main__':

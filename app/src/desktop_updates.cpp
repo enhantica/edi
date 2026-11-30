@@ -213,7 +213,7 @@ QString maintenance_path() {
 #endif
 #endif
 }
-QList<QUrl> feed_urls() {
+bool testing_channel() {
     const QDir installation(QFileInfo(maintenance_path()).absoluteDir());
 #ifdef Q_OS_MACOS
     const auto channelPath = installation.absoluteFilePath(QStringLiteral("../../../update-channel.txt"));
@@ -221,7 +221,10 @@ QList<QUrl> feed_urls() {
     const auto channelPath = installation.absoluteFilePath(QStringLiteral("update-channel.txt"));
 #endif
     QFile channelFile(channelPath);
-    const bool testing = channelFile.open(QIODevice::ReadOnly) && channelFile.read(32).trimmed() == "testing";
+    return channelFile.open(QIODevice::ReadOnly) && channelFile.read(32).trimmed() == "testing";
+}
+QList<QUrl> feed_urls() {
+    const bool testing = testing_channel();
     QFile policy(QStringLiteral(":/edi/distribution.json"));
     if (!policy.open(QIODevice::ReadOnly)) return {};
     const auto object = QJsonDocument::fromJson(policy.readAll()).object();
@@ -297,6 +300,22 @@ QVariantList release_changes(const QByteArray& content, const QString& current, 
     return result;
 }
 
+bool desktop_installation_managed() {
+#ifdef __EMSCRIPTEN__
+    return false;
+#else
+    const auto maintenance = maintenance_path();
+    return release_version_key(QString::fromUtf8(app_version())).has_value() &&
+           (QFileInfo(maintenance).isExecutable() || kept_maintenance_tool(maintenance));
+#endif
+}
+bool desktop_testing_channel() {
+#ifdef __EMSCRIPTEN__
+    return false;
+#else
+    return testing_channel();
+#endif
+}
 DesktopUpdates::DesktopUpdates(QObject* parent)
     : DesktopUpdates(QString::fromUtf8(app_version()), maintenance_path(), feed_urls(), true, parent) {}
 DesktopUpdates::DesktopUpdates(QString version, QString maintenance, QList<QUrl> feeds, bool automatic, QObject* parent)
