@@ -4,6 +4,8 @@
 
 #include "edi/io.hpp"
 
+#include <string_view>
+
 namespace edi::detail {
 std::optional<SpaceGroupSettingName> fullprof_default_space_group(const std::string& symbol);
 Project import_fullprof_project(const std::string& path, const WarningSink& on_warning = {});
@@ -52,6 +54,10 @@ FullProfMagneticOperators fullprof_magnetic_operators(const Structure& structure
 // The size of each reflection's Laue orbit, {±hR} over the rotations of the structure's magnetic operations, counting
 // only the members crysta files under the same extracted-intensity key: FullProf's multiplicity for a reflection list.
 std::vector<int> fullprof_orbit_multiplicities(const Structure& structure, const std::vector<std::array<int, 3>>& hkls);
+// Leads the comment lines that carry a magnetic Le Bail phase's magnetic group beside its
+// reflection list (Irf=1). FullProf skips them; the import rebuilds the group from them.
+inline constexpr std::string_view fullprof_listed_group_marker =
+    "Magnetic group of the reflection list:";
 crysta::MagneticGroupName fullprof_magnetic_group(const std::string& bns);
 }
 

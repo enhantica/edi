@@ -23,6 +23,7 @@
 #include <numeric>
 #include <ostream>
 #include <set>
+#include <sstream>
 #include <string_view>
 
 namespace edi {
@@ -841,6 +842,17 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
         out << " 1 0 0 0\n";
     }
     write_atoms(out, structure, codes, magnetic && !listed, !listed);
+    if (listed) {
+        // The family space group alone cannot say which reflections the magnetic group adds, so
+        // the group follows as comment lines: FullProf skips them and the import rebuilds the
+        // structure from them.
+        std::ostringstream group;
+        write_magnetic_group(group, structure);
+        std::istringstream lines(group.str());
+        for (std::string line; std::getline(lines, line);) {
+            out << '!' << detail::fullprof_listed_group_marker << ' ' << line << '\n';
+        }
+    }
     for (std::size_t i = 0; i < banks.size(); ++i) {
         if (links[i]) {
             write_profile(out, structure, banks[i], i + 1, number, *links[i], codes);

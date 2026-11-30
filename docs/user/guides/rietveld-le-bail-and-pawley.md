@@ -77,7 +77,9 @@ For a Le Bail or Pawley structure:
   `_refln.F_squared_meas`.
 - **FullProf:** a phase with `Jbt=2` imports as Le Bail, with its atoms when it has any, and a Le Bail structure exports
   as `Jbt=2`. A magnetic one exports without its atoms, with the reflections of its magnetic group in a reflection
-  file beside the `.pcr`. FullProf has no Pawley mode, so a Pawley structure does not export.
+  file beside the `.pcr` and the group itself in comment lines, and imports back the same way. FullProf's own `.new`
+  file after a run drops those lines, so it imports under the plain space group without the magnetic-only
+  reflections. FullProf has no Pawley mode, so a Pawley structure does not export.
 - **cryspy:** the export writes Rietveld phases only, so it refuses a Le Bail or Pawley structure.
 
 Two example projects show the methods: `docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail` (Le Bail, with the atoms kept for

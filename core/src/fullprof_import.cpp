@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -141,17 +142,29 @@ struct PCR {
         auto file = input(path);
         std::size_t i = 0;
         for (std::string line; std::getline(file, line);) {
-            ++i;
-            const auto bang = line.find('!');
-            std::string comment = bang == line.npos ? "" : trim(std::string_view(line).substr(bang + 1));
-            const auto end = std::min({bang, line.find('#'), line.find("<-")});
-            auto text = trim(std::string_view(line).substr(0, end));
-            if (!text.empty() || !comment.empty()) {
-                lines.push_back({std::move(text), heading(comment), std::move(comment), i});
-            }
+            add(line, ++i);
         }
         if (file.bad()) {
             fail("Could not finish reading the control file");
+        }
+    }
+
+    // Lines found elsewhere in the file, each keeping its own line number for messages.
+    PCR(fs::path source, const std::vector<std::pair<std::string, std::size_t>>& raw)
+        : path(std::move(source)) {
+        for (const auto& [line, i] : raw) {
+            add(line, i);
+        }
+    }
+
+    void add(const std::string& line, std::size_t i) {
+        const auto bang = line.find('!');
+        std::string comment =
+            bang == line.npos ? "" : trim(std::string_view(line).substr(bang + 1));
+        const auto end = std::min({bang, line.find('#'), line.find("<-")});
+        auto text = trim(std::string_view(line).substr(0, end));
+        if (!text.empty() || !comment.empty()) {
+            lines.push_back({std::move(text), heading(comment), std::move(comment), i});
         }
     }
 
@@ -1888,8 +1901,167 @@ void combined_magnetic_symmetry(const PCR& pcr, Structure& structure, std::size_
     structure.magnetic = std::move(magnetic);
 }
 
-void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& patterns, Refinement& refine,
-                     std::size_t start, std::size_t end, bool multi) {
+// One reflection list (Irf=1) of a magnetic Le Bail phase: h, k, l and multiplicity per line, for
+// one pattern.
+struct ReflectionList {
+    std::string structure;
+    std::size_t pattern = 0;
+    fs::path file;
+    std::size_t line = 0;
+    std::vector<std::array<int, 4>> rows;
+};
+
+// The CODFILn.hkl layout for Irf=1 (FullProf manual): two title lines, then h k l m in free
+// format.
+std::vector<std::array<int, 4>> reflection_rows(const PCR& pcr, const fs::path& file,
+                                                const std::string& phase, std::size_t line) {
+    std::error_code error;
+    if (!fs::is_regular_file(file, error)) {
+        pcr.fail("Missing FullProf reflection list " + file.filename().string() + " of phase '" +
+                     phase + "' (Irf=1)",
+                 line);
+    }
+    std::ifstream in(file);
+    in.imbue(std::locale::classic());
+    std::vector<std::array<int, 4>> rows;
+    std::size_t number = 0;
+    for (std::string text; std::getline(in, text);) {
+        if (++number <= 2 || trim(text).empty()) {
+            continue;
+        }
+        const auto fields = words(text);
+        const auto where = file.string() + ":" + std::to_string(number);
+        std::array<int, 4> row{};
+        bool valid = fields.size() >= 4;
+        for (std::size_t i = 0; valid && i < row.size(); ++i) {
+            const auto [end, result] =
+                std::from_chars(fields[i].data(), fields[i].data() + fields[i].size(), row[i]);
+            valid = result == std::errc{} && end == fields[i].data() + fields[i].size();
+        }
+        if (!valid || row[3] < 1 || (row[0] == 0 && row[1] == 0 && row[2] == 0)) {
+            throw IoError(
+                where +
+                ": expected h k l and a positive multiplicity in a FullProf reflection list");
+        }
+        rows.push_back(row);
+    }
+    if (in.bad()) {
+        throw IoError("Could not finish reading the FullProf reflection list " + file.string());
+    }
+    if (rows.empty()) {
+        pcr.fail("The FullProf reflection list " + file.filename().string() + " of phase '" +
+                     phase + "' lists no reflections",
+                 line);
+    }
+    return rows;
+}
+
+// The magnetic group EDI writes as comment lines beside a reflection list, read as the magnetic
+// Rietveld block is.
+void listed_magnetic_group(const PCR& pcr, Structure& structure, std::size_t start,
+                           std::size_t end) {
+    std::vector<std::pair<std::string, std::size_t>> raw;
+    for (std::size_t i = start; i < end; ++i) {
+        const auto& comment = pcr.lines[i].original_comment;
+        if (pcr.lines[i].text.empty() && comment.starts_with(fullprof_listed_group_marker)) {
+            raw.emplace_back(comment.substr(fullprof_listed_group_marker.size()),
+                             pcr.lines[i].number);
+        }
+    }
+    if (raw.empty()) {
+        // Without it the list could hold reflections no group EDI can build gives, which a fit
+        // would drop.
+        pcr.fail("FullProf reflection list (Irf=1) of phase '" + structure.name.value() +
+                     "' without the magnetic group EDI writes beside it: EDI generates "
+                     "reflections from symmetry",
+                 start);
+    }
+    const auto family = structure.space_group;
+    combined_magnetic_symmetry(PCR(pcr.path, raw), structure, 0, raw.size());
+    if (!structure.magnetic->group.number_bns.empty() &&
+        space_group_it_number(structure.space_group) != space_group_it_number(family)) {
+        pcr.fail("The magnetic group of phase '" + structure.name.value() +
+                     "' disagrees with its space group",
+                 start);
+    }
+}
+
+// A listed phase is rebuilt from its magnetic group, so crysta's reflections for it in each
+// pattern must be the listed ones with the same multiplicities; an edited list, or one for another
+// group, is refused rather than replaced.
+void check_reflection_lists(const PCR& pcr, const Project& project,
+                            const std::vector<Pattern>& patterns,
+                            const std::vector<ReflectionList>& lists) {
+    if (lists.empty()) {
+        return;
+    }
+    auto probe = project;
+    probe.calculate(DueEstimates::Defer);
+    for (const auto& list : lists) {
+        const auto key = datablock_key(list.structure, "structure");
+        std::size_t index = 0;
+        while (index < project.experiments.size() &&
+               project.experiments[index] != patterns[list.pattern].model) {
+            ++index;
+        }
+        const auto held = std::find_if(
+            probe.structures.begin(), probe.structures.end(), [&](const auto& structure) {
+                return datablock_key(structure->name.value(), "structure") == key;
+            });
+        if (index == project.experiments.size() || held == probe.structures.end()) {
+            continue;
+        }
+        const auto& refln = probe.experiments[index]->refln;
+        std::set<std::array<int, 3>> generated;
+        for (std::size_t row = 0; row < refln.size(); ++row) {
+            if (datablock_key(refln.structure_id[row], "structure") == key) {
+                generated.insert({refln.index_h[row], refln.index_k[row], refln.index_l[row]});
+            }
+        }
+        std::vector<std::array<int, 3>> hkls;
+        for (const auto& row : list.rows) {
+            hkls.push_back({row[0], row[1], row[2]});
+        }
+        const std::set<std::array<int, 3>> listed(hkls.begin(), hkls.end());
+        const auto text = [](const std::array<int, 3>& hkl) {
+            return std::to_string(hkl[0]) + " " + std::to_string(hkl[1]) + " " +
+                   std::to_string(hkl[2]);
+        };
+        const auto where = list.file.filename().string() + " of phase '" + list.structure + "'";
+        if (listed.size() != hkls.size()) {
+            pcr.fail("The FullProf reflection list " + where + " gives a reflection twice",
+                     list.line);
+        }
+        for (const auto& hkl : listed) {
+            if (!generated.contains(hkl)) {
+                pcr.fail("The FullProf reflection list " + where + " gives " + text(hkl) +
+                             ", which its magnetic group does not generate in the pattern's range",
+                         list.line);
+            }
+        }
+        for (const auto& hkl : generated) {
+            if (!listed.contains(hkl)) {
+                pcr.fail("The FullProf reflection list " + where + " leaves out " + text(hkl) +
+                             ", which its magnetic group generates in the pattern's range",
+                         list.line);
+            }
+        }
+        const auto multiplicities = fullprof_orbit_multiplicities(**held, hkls);
+        for (std::size_t i = 0; i < hkls.size(); ++i) {
+            if (multiplicities[i] != list.rows[i][3]) {
+                pcr.fail("The FullProf reflection list " + where + " gives " + text(hkls[i]) +
+                             " the multiplicity " + std::to_string(list.rows[i][3]) +
+                             " where its magnetic group gives " +
+                             std::to_string(multiplicities[i]),
+                         list.line);
+            }
+        }
+    }
+}
+
+void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& patterns,
+                     Refinement& refine, std::size_t start, std::size_t end, bool multi,
+                     std::size_t ordinal, std::vector<ReflectionList>& lists) {
     auto structure = std::make_shared<Structure>();
     const auto phase = pcr.require("nat ", start + 1, end);
     const auto name = std::find_if(pcr.lines.begin() + static_cast<std::ptrdiff_t>(start + 1),
@@ -1933,20 +2105,25 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         structure->calc_method = "le_bail";
     }
     // Irf=2 reads the intensities a previous Le Bail run left in its .hkl file. They are not read:
-    // the fit starts them again.
-    const auto intensity_file = [&](double irf, std::size_t line) {
+    // the fit starts them again. Irf=1 is the reflection list EDI writes for a magnetic Le Bail
+    // phase.
+    std::vector<double> reflection_files(patterns.size(), 0.);
+    const auto reflection_file = [&](double irf, std::size_t pattern, std::size_t line) {
         if (!le_bail || irf == 0.) {
             return false;
         }
-        if (irf != 2.) {
+        if (irf != 1. && irf != 2.) {
             pcr.fail("Unsupported FullProf reflection file for a profile-matching phase", line);
         }
-        note("The FullProf intensity file of phase '" + structure->name.value() +
-             "' is not read; its Le Bail intensities start again");
+        if (irf == 2.) {
+            note("The FullProf intensity file of phase '" + structure->name.value() +
+                 "' is not read; its Le Bail intensities start again");
+        }
+        reflection_files[pattern] = irf;
         return true;
     };
     if (!multi) {
-        (void)intensity_file(options[7], phase);
+        (void)reflection_file(options[7], 0, phase);
     }
     if (options[1] != 0. || options[2] != 0.) {
         pcr.fail("FullProf restrained phases need manual conversion", phase);
@@ -1968,7 +2145,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             if (contributions[i] == 1.) {
                 const auto ref = pcr.require("irf ", options_line + 1, end);
                 const auto pattern_flags = pcr.after(ref, end, 3);
-                if ((pattern_flags[0] != 0. && !intensity_file(pattern_flags[0], ref)) ||
+                if ((pattern_flags[0] != 0. && !reflection_file(pattern_flags[0], i, ref)) ||
                     (pattern_flags[1] != 0. && pattern_flags[1] != patterns[i].profile) ||
                     (pattern_flags.size() > 3 && pattern_flags[3] != 0.) ||
                     (pattern_flags.size() > 4 && pattern_flags[4] != 0.)) {
@@ -1986,6 +2163,20 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
         if (!patterns.front().single_crystal() && options[13] != 0. && options[13] != patterns.front().profile) {
             pcr.fail("Unsupported FullProf phase-specific profile family", phase);
         }
+    }
+    // A structure has one set of reflections, so a list read for one pattern holds for all of
+    // them.
+    const bool listed =
+        std::find(reflection_files.begin(), reflection_files.end(), 1.) != reflection_files.end();
+    for (std::size_t i = 0; listed && i < patterns.size(); ++i) {
+        if (contributions[i] == 1. && reflection_files[i] != 1.) {
+            pcr.fail("FullProf phase '" + structure->name.value() +
+                         "' lists its reflections (Irf=1) for some patterns only",
+                     phase);
+        }
+    }
+    if (listed && count != 0) {
+        pcr.fail("EDI reads a FullProf phase with a reflection list (Irf=1) without atoms", phase);
     }
     auto atom_header = pcr.header("atom ", phase, end);
     if (atom_header == end && le_bail && count == 0) {
@@ -2026,13 +2217,35 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
             pcr.fail("Unsupported FullProf space group " + symbol, group);
         }
         assign_space_group_setting(structure->space_group, *setting, true);
+        if (listed) {
+            listed_magnetic_group(pcr, *structure, phase, end);
+        }
     }
 
     auto first_cell = pcr.require("a ", atom_header, end);
     const auto cell = pair_after(pcr, first_cell, end, 6);
     refine.set(structure->cell.parameters(), cell.values, cell.codes);
-    if (magnetic) {
+    if (magnetic || listed) {
         (void)adopt_magnetic_family_setting(*structure);
+    }
+    for (std::size_t i = 0; listed && i < patterns.size(); ++i) {
+        if (contributions[i] != 1.) {
+            continue;
+        }
+        // FullProf's names: CODFILn.hkl (or hkln.hkl) for one pattern, CODFILn_p.hkl for pattern p
+        // of several.
+        const auto stem = pcr.path.stem().string() + std::to_string(ordinal);
+        auto file = pcr.path.parent_path() /
+                    (multi ? stem + "_" + std::to_string(i + 1) + ".hkl" : stem + ".hkl");
+        std::error_code error;
+        if (!multi && !fs::exists(file, error)) {
+            const auto other = pcr.path.parent_path() / ("hkl" + std::to_string(ordinal) + ".hkl");
+            if (fs::exists(other, error)) {
+                file = other;
+            }
+        }
+        lists.push_back({structure->name.value(), i, file, phase,
+                         reflection_rows(pcr, file, structure->name.value(), phase)});
     }
     auto atom_line = atom_header;
     std::vector<std::pair<std::shared_ptr<AtomSite>, Coded>> occupancies;
@@ -2723,7 +2936,9 @@ std::vector<Pattern> patterns_from_header(const PCR& pcr, const std::vector<std:
         const auto phase_flags = pcr.after(phase, pcr.lines.size(), 15);
         if (phase_flags[7] == 4. && patterns.front().profile == 0) {
             patterns.front().model->reflections.emplace();
-        } else if (phase_flags[7] != 0.) {
+        } else if (phase_flags[7] != 0. &&
+                   !(phase_flags[6] == 2. && (phase_flags[7] == 1. || phase_flags[7] == 2.))) {
+            // A profile-matching phase's reflection or intensity file is read with the phase.
             pcr.fail("Unsupported FullProf external reflection model (Irf)", phase);
         }
     }
@@ -3011,6 +3226,7 @@ Project import_fullprof_project(const std::string& path, const WarningSink& on_w
             pcr.fail("FullProf integrated-intensity settings Cry and Irf disagree", phase_declaration);
         }
         std::vector<std::size_t> overlays;
+        std::vector<ReflectionList> lists;
         for (std::size_t i = 0; i < phases.size(); ++i) {
             const auto end = i + 1 < phases.size() ? phases[i + 1] : pcr.lines.size();
             if (!multi) {
@@ -3020,7 +3236,7 @@ Project import_fullprof_project(const std::string& path, const WarningSink& on_w
                     continue;
                 }
             }
-            structure_block(pcr, project, patterns, refine, phases[i], end, multi);
+            structure_block(pcr, project, patterns, refine, phases[i], end, multi, i + 1, lists);
         }
         for (const auto i : overlays) {
             const auto end = i + 1 < phases.size() ? phases[i + 1] : pcr.lines.size();
@@ -3054,6 +3270,7 @@ Project import_fullprof_project(const std::string& path, const WarningSink& on_w
         neutron_scattering_tables(pcr, project, patterns);
         refresh_relations(project);
         refinement_flags(pcr, project, refine, pcr.refinement_enabled);
+        check_reflection_lists(pcr, project, patterns, lists);
         return project;
     } catch (const IoError&) {
         throw;

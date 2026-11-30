@@ -103,7 +103,16 @@ Python, command line and importers.
    `Irf=1` and the `CODFILn.hkl` format). Each file lists the reflections crysta calculates for the structure in that
    bank, one per Laue orbit with the orbit's multiplicity, so FullProf fits one total intensity per orbit, as crysta
    does. Moments have no place in a `Jbt=2` phase, and atoms alone would start the magnetic reflections at zero, so
-   FullProf starts every intensity alike. A relation between parameters a Le Bail fit leaves idle is not exported.
+   FullProf starts every intensity alike. The magnetic group follows the space group as comment lines, which FullProf
+   skips, because the family group alone cannot say which reflections the magnetic one adds. Import reads such a
+   phase (`Jbt=2`, `Irf=1`, with one pattern as `<code><n>.hkl` or `hkl<n>.hkl`, with several as
+   `<code><n>_<pattern>.hkl`) back as a magnetic Le Bail structure under that group, without atoms, and checks that
+   the reflections and multiplicities crysta generates for it in each pattern are the listed ones. A missing or
+   malformed list, a list for some patterns only, atoms beside a list, an `Irf=1` list without the group lines (one
+   another program wrote) and an edited list are refused with the reason, since EDI generates reflections from
+   symmetry and cannot keep an arbitrary list. After a FullProf run the `.new` file has dropped the comment lines and
+   set `Irf=2`; it imports as any `Irf=2` phase does, under its space group, so its magnetic-only reflections are not
+   kept. A relation between parameters a Le Bail fit leaves idle is not exported.
    cryspy (ADR-0099) refuses a Le Bail or Pawley structure as well as one without atoms, since it has neither mode.
    GSAS-II's `LeBail` and `doPawley` stay refused (ADR-0097).
 10. **Labels** (ADR-0104). `structure.calc_method` "Calculation", short "Calc."; `structure.calc_method=rietveld`
