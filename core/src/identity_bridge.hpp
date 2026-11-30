@@ -46,6 +46,13 @@ std::string current_edi_name(const std::string& tag, bool every_name);
 // range the view draws), or empty when it can.
 std::string structure_view_refusal(const std::string& item, const std::string& value);
 
+// Whether `item` is one of crysta's `_structure_view` items; another program's (diffraction-lib's `show_labels`) is not.
+bool is_structure_view_item(const std::string& item);
+
+// One propagation vector row read as crysta admits it (its exact value, its denominator bound); throws
+// std::invalid_argument naming why not.
+void check_propagation_vector(const std::string& text, const std::string& id);
+
 // Replaces `file`, inside the folder `root`, with `text`, whole or not at all, by crysta's writer (its
 // output::replace_file); throws std::invalid_argument when it cannot write.
 void replace_file(const std::string& root, const std::string& file, const std::string& text);
