@@ -33,6 +33,14 @@ public:
     QString code, name;
 };
 
+/// Where an installation without the voice model gets it (ADR-0107 §3): Maintenance Tool on a managed stable
+/// installation, whose repository carries the component; otherwise the offline installer, since a testing repository
+/// withholds it and an unmanaged copy has no tool (ADR-0071).
+enum class VoiceRoute { MaintenanceTool, OfflineInstaller };
+VoiceRoute voice_install_route(bool managed, bool testing);
+/// The missing-model note for that route.
+QString voice_missing_text(VoiceRoute route);
+
 /// Voice input for the assistant's message box (ADR-0107): records from the microphone, then turns the recording into
 /// text on this computer and hands it to the message box. Nothing is written to disk or sent anywhere.
 ///
@@ -51,6 +59,9 @@ class VoiceInput : public QObject {
     Q_PROPERTY(bool installed READ installed CONSTANT)
     /// Why voice input is unavailable, in plain words; empty when it is available.
     Q_PROPERTY(QString unavailableReason READ unavailableReason CONSTANT)
+    /// The model is missing and this installation's Maintenance Tool can add it (voice_install_route); otherwise the
+    /// offline installer is the route.
+    Q_PROPERTY(bool maintenanceRoute READ maintenanceRoute CONSTANT)
     Q_PROPERTY(State state READ state NOTIFY stateChanged)
     /// The item that started the current recording or recognition; null when idle or started without one.
     Q_PROPERTY(QObject* owner READ owner NOTIFY ownerChanged)
@@ -82,6 +93,7 @@ public:
     bool available() const;
     bool installed() const { return !model_.isEmpty() && !detectorFile_.isEmpty(); }
     QString unavailableReason() const;
+    bool maintenanceRoute() const { return !installed() && route_ == VoiceRoute::MaintenanceTool; }
     State state() const { return state_; }
     QObject* owner() const { return owner_; }
     QString message() const { return message_; }
@@ -135,6 +147,7 @@ private:
 
     std::unique_ptr<AudioCapture> capture_;
     QString model_;
+    VoiceRoute route_ = VoiceRoute::OfflineInstaller;  // this installation's (voice_install_route), set by the app's constructor
     QString detectorFile_;
     std::unique_ptr<SpeechDetector> detector_;  // loaded at the first recording, on this thread
     State state_ = State::Idle;

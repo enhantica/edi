@@ -5,6 +5,8 @@
 - **Implementation:** ✅ Implemented
 - **Priority:** High
 
+**Amended 2026-11-27 (ADR-0108):** the runtime helpers signed here are Codex's. The Claude and GitHub Copilot binaries are shipped unmodified and keep their vendor signatures; packaging checks those signatures and the pinned SHA-256 instead.
+
 **Amended 2026-11-27 ([ADR-0109](0109-replacing-the-maintenance-tools-own-files.md)):** Linux has the maintenance
 tool's component too, carrying only the tool's runtime and no separately signed binary.
 

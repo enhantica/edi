@@ -312,6 +312,16 @@ links the real marker in a release build and reads it from the resulting binary.
 
 ## Optional assistant component
 
+**Amended 2026-11-27 (ADR-0108):** the one checkbox becomes three optional components, ChatGPT, Claude and GitHub Copilot, each added or removed on its own; Claude's and Copilot's runtimes sit beside Codex's under `libexec/edi/`.
+
+**Amended 2026-11-28:** every component row on the install page and the Change components page is built the same way,
+so a new optional component (the voice model next) is one more row of the same kind. A row is a box named after its
+component, with the component's own name and description (from `package.py`, shown as the box's tooltip) and its size
+on the right. EasyDiffraction and the Maintenance Tool are ticked and fixed; the others are choices. `Installer.qs`
+lists the rows in their order (`componentRows`), and spacing, sizes and descriptions follow that list;
+`assistantscript.qs` lists the choices with whether each starts ticked. A new component adds its row to
+`AssistantForm.ui` and its entry to both lists.
+
 The required EasyDiffraction component contains the application, Qt, crysta and the small process
 lifetime guard. The separate AI assistant component contains the complete verified Codex runtime
 under `libexec/edi/codex`, including on macOS where it sits beside the signed application bundle.
@@ -319,8 +329,8 @@ The installer ticks it by default (the command line installs it only when named)
 installation or add and remove it with Maintenance Tool.
 
 The choice is one checkbox, "AI assistant", on the installation folder page: under the folder and
-the space line, after EasyDiffraction's and the Maintenance Tool's boxes (both ticked and fixed, the
-tool's tooltip "Updates and uninstalls EasyDiffraction"), each with its size on the right, as the
+the space line, after EasyDiffraction's and the Maintenance Tool's boxes (both ticked and fixed, each box's tooltip its component's
+description), each with its size on the right, as the
 update summary lists them; then the licence and, on Windows and Linux, the desktop shortcut boxes.
 Every page and list orders the components EasyDiffraction, Maintenance Tool, AI assistant (their
 sorting priorities 200, 150, 100). The optional voice input component (ADR-0107) follows as the last row,
@@ -517,3 +527,39 @@ so no draft such as `v2026.11.21` is left holding a number that is never publish
 fails after reserving deletes its reservation if it is still empty (`--withdraw stable-reservation`), and a
 publication that fails or is cancelled before publishing deletes the release commit's draft (`--withdraw
 stable`); running the publication again makes the draft again. Published releases are never touched.
+
+
+## Component archives on release assets
+
+**Amended 2026-11-28 (the owner):** each stable release attaches every component archive of every platform as its
+own asset, `component-<platform>-<component>-<version><archive>.7z`, using only the characters GitHub keeps in asset
+names. A release asset may be up to 2 GiB, so the 100 MiB limit that GitHub puts on files pushed to edi-sites no longer
+caps an archive. Installers and installed apps keep their repository URLs.
+
+The download site keeps only the small files. Per platform the release carries `repoindex-stable-<platform>.tar.gz`
+with `Updates.xml`, every `.sha1` and `meta.7z`, and `redirect.htaccess`, rules written at the tag that edi-download
+puts in the site's `.htaccess`. They answer a request for an archive the site does not hold with a 302 to
+`https://github.com/enhantica/edi/releases/download/v<version>/<asset>`.
+The version in the archive's file name names the tag, so an earlier release's archives resolve for as long as that
+release exists. A component that did not change keeps the earlier release's version and archives, which the release
+does not attach again ([ADR-0111](0111-updates-carry-only-changed-components.md)). A file the site holds is always served first. The redirect names github.com, never the signed address
+GitHub forwards to, which expires.
+
+No repository index lists a component whose archive cannot be fetched at that moment. The testing channel has no
+route for voice input's archive yet: its repositories are still pushed to edi-sites, which holds no file over 100 MiB,
+and testing archives are not redirected to release assets. So a testing online repository withholds voice input
+(`TESTING_WITHHELD` in `tools/release/promote.py`); the testing offline installer still carries it. It joins the
+testing repository once the testing channel has a route for it.
+
+The `.sha1` files and `Updates.xml` are never redirected. Qt Installer Framework 4.11 downloads an archive from the
+address its `.sha1` finally came from, minus `.sha1`, so a redirected `.sha1` makes it fetch the `.sha1` asset as the
+archive and fail the hash check.
+
+New installers list only `https://download.easydiffraction.org/` as their repository (`repository_mirror_bases` is
+empty); the Pages site keeps the update feeds and the package index and drops `repository/`. A mirror with older
+metadata would win: the installer keeps the higher component version, and it ranks 2026.11.31 above 26.17. Installers
+already in use still list the Pages site and skip it once its `Updates.xml` is gone.
+
+Rollback: releases no longer attach the complete `repository-stable-<platform>.tar.gz`, which would upload every
+reused archive again ([ADR-0111](0111-updates-carry-only-changed-components.md)). The complete repositories are in
+the publish run's `offsite` artifact (kept 90 days), the tree to serve when the redirects cannot be used.
