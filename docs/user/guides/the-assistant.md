@@ -51,7 +51,8 @@ The account button at the top of the assistant, named after the provider, opens 
 accounts by provider, each once, and marks the active one. **Add account** starts a new sign-in for that provider, **Switch** makes another account the
 active one and starts an empty conversation. Each account has its own button: **Sign out** signs it out, and a
 Copilot account or an existing Codex login shows **Remove from edi**, which removes it from the app only. If a connection fails, the panel says so in one line with **Try again**; while an account is not connected,
-**Sign out** is beside it. Each account keeps its own
+the same button for that account is beside it: **Sign out**, or **Remove from edi** for a Copilot account or an
+existing Codex login, which leaves GitHub's keychain sign-in or the Codex tool signed in. Each account keeps its own
 conversations: opening one that belongs to another account asks whether to switch to it.
 
 Claude and GitHub Copilot use only the app's own actions: their own file, command and web tools are off. Claude's
