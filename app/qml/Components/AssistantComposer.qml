@@ -442,8 +442,10 @@ Rectangle {
         id: voiceMissingDialog
         objectName: "assistant.voiceMissing"
         title: qsTr("Voice input")
-        // No link to Updates: Maintenance Tool cannot add voice input until it is online (ADR-0107).
+        // Maintenance Tool adds the component (ADR-0107 §3); a processor without AVX2 has nothing to add.
         message: VoiceInput.unavailableReason
+        updatesText: qsTr("Open Updates in Preferences to add voice input")
+        updatesShown: !VoiceInput.installed && DesktopUpdates.managed
     }
     // Escape from anywhere in the composer stops voice input; otherwise it goes on to the usual Escape action.
     Keys.onEscapePressed: event => {

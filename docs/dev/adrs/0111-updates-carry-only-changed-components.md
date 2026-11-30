@@ -28,7 +28,8 @@ upload only those.
    - the files `COMPONENT_INPUTS` in `tools/installer/package.py` declares for it, by their content: for the
      AI assistants (ChatGPT, Claude, GitHub Copilot) each runtime's recipe, which pins its version and archive
      checksums, and ChatGPT's licences;
-     for the Maintenance Tool the Installer Framework pin and the tool's pages and resources;
+     for the Maintenance Tool the Installer Framework pin and the tool's pages and resources; voice input declares
+     no file but the pinned checksums of its model and detector and the whisper.cpp version (ADR-0107);
    - a build number from the same table, raised when a component's build changes in a way its files do not show.
 
    The app declares no files and its build number is the release version, so every release changes it. A

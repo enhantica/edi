@@ -196,7 +196,7 @@ def copy_bundles(command, **_):
 
 @pytest.mark.parametrize('channel', ['stable', 'testing'])
 @pytest.mark.parametrize('internal', [False, True], ids=['public', 'internal'])
-def test_offline_installer_retains_default_update_repositories(
+def test_offline_installer_retains_default_update_repositories(  # noqa: PLR0914 - one installer, checked whole
     tmp_path, channel, internal, monkeypatch
 ):
     monkeypatch.delenv('EDI_CODESIGN', raising=False)
@@ -898,8 +898,9 @@ def test_voice_stage_needs_the_pinned_detector_and_its_manifest_entry(tmp_path):
         PACKAGE.check_voice_model(tmp_path, pin, vad_pin)
 
 
-@pytest.mark.parametrize('online', [False, True])
-def test_voice_ships_in_the_offline_installer_only(tmp_path, online):
+def test_voice_is_its_own_component_for_both_installers(tmp_path):
+    # Both installers carry it, the online one through its repository like the assistants
+    # (edi ADR-0071, ADR-0111); before, the online repository had none.
     data, packages = tmp_path / 'data', tmp_path / 'packages'
     folder = data / PACKAGE.VOICE_MODEL
     folder.mkdir(parents=True)
@@ -916,16 +917,13 @@ def test_voice_ships_in_the_offline_installer_only(tmp_path, online):
         mock.patch.object(PACKAGE, 'release_voice_pin', return_value=pins[0]),
         mock.patch.object(PACKAGE, 'release_vad_pin', return_value=pins[1]),
     ):
-        PACKAGE.place_voice(data, packages, '26.18', online=online)
+        PACKAGE.place_voice(data, packages, '26.18')
     assert not (data / 'share').exists(), 'The model never stays in the app payload'
     voice = packages / PACKAGE.VOICE_COMPONENT
-    if online:
-        assert not voice.exists(), 'The online repository has no voice component'
-    else:
-        assert (voice / 'data' / PACKAGE.VOICE_MODEL / 'model.bin').is_file(), (
-            'The offline installer carries the model in its voice component'
-        )
-        assert (voice / 'meta/package.xml').is_file()
+    assert (voice / 'data' / PACKAGE.VOICE_MODEL / 'model.bin').is_file(), (
+        'The installers carry the model in its voice component'
+    )
+    assert (voice / 'meta/package.xml').is_file()
 
 
 def test_voice_row_sorts_after_the_assistant(tmp_path):

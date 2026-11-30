@@ -147,9 +147,9 @@ bool VoiceInput::available() const { return installed() && SpeechRecogniser::cpu
 
 QString VoiceInput::unavailableReason() const {
     if (!installed())
-        // Maintenance Tool cannot add it: the online repository has no voice component yet (ADR-0107).
-        return tr("The voice input component is not installed. For now it comes only with the offline installer: "
-                  "tick Voice input when you install EasyDiffraction with it.");
+        // Both installers and Maintenance Tool offer it (ADR-0107 §3).
+        return tr("The voice input component is not installed. Add Voice input with Maintenance Tool, or tick it when "
+                  "you install EasyDiffraction.");
     if (!SpeechRecogniser::cpu_supported())
         return tr("This computer's processor cannot run voice input: it needs AVX2.");
     return {};
