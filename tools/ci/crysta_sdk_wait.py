@@ -14,6 +14,7 @@ build of `native · Linux`.
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import sys
@@ -26,39 +27,50 @@ PAUSE = 15
 GRACE = 180
 TRIES, BACKOFF = 6, 6  # 6, 12, 24, 48, 96 s between six tries
 RATE_BUDGET = 3600  # GitHub's primary limit resets within the hour
+# A read that may succeed when tried again: a network failure, a timeout, a response broken off
+TRANSIENT = (
+    urllib.error.URLError,
+    http.client.HTTPException,
+    TimeoutError,
+    ConnectionError,
+    OSError,
+    ValueError,
+)
 
 
 class ReadError(Exception):
     """GitHub's API could not be read; the message says how."""
 
 
-def throttled(error: urllib.error.HTTPError, body: str, untimed: int = 0) -> int | None:
-    """Seconds GitHub asks a rate-limited caller to wait, or None when this is no rate limit.
+def throttled(error: urllib.error.HTTPError, untimed: int) -> tuple[int | None, bool]:
+    """How long GitHub asks a rate-limited caller to wait, and whether GitHub gave that time.
 
-    A limit without timing headers waits a minute, doubled for each such limit before it
-    (`untimed`).
+    GitHub's own timing comes first: `Retry-After`, or the primary limit's reset once no request is
+    left. Without it, a 429, or a 403 whose body names a rate limit (a secondary limit), waits a
+    minute doubled for each such limit before it (`untimed`). (None, False): no rate limit. A body
+    that breaks off raises, and the caller retries it as a transient failure.
     """
+    if error.code not in {403, 429}:
+        return None, False
     headers = error.headers or {}
     names = ('Retry-After', 'X-RateLimit-Remaining', 'X-RateLimit-Reset')
     after, left, reset = (headers.get(name) or '' for name in names)
-    limited = error.code == 429 or (
-        error.code == 403 and (after or left == '0' or 'rate limit' in body)
-    )
-    if not limited:
-        return None
     if after.isdigit():
-        return int(after)
+        return int(after), True
     if left == '0' and reset.isdigit():
-        return max(1, int(reset) - int(time.time()) + 1)
-    return 60 * 2**untimed  # GitHub: without either header, wait at least a minute, then back off
+        return max(1, int(reset) - int(time.time()) + 1), True
+    if error.code == 429 or 'rate limit' in error.read().decode('utf-8', 'replace').lower():
+        return 60 * 2**untimed, False
+    return None, False
 
 
 def api(path: str) -> dict:
     """One read of GitHub's REST API with the job's token.
 
-    A rate limit waits as long as GitHub says (within RATE_BUDGET); a server error or a network
-    failure is tried again after a growing pause, TRIES times; any other refusal, such as a 403 for
-    a missing permission or a 404, ends the read at once. ReadError says which happened.
+    A rate limit waits as long as GitHub says (within RATE_BUDGET); a server error, a network
+    failure or a response that breaks off is tried again after a growing pause, TRIES times; any
+    other refusal, such as a 403 for a missing permission or a 404, ends the read at once.
+    ReadError says which.
     """
     url = f'{os.environ.get("GITHUB_API_URL", "https://api.github.com")}/{path}'
     request = urllib.request.Request(url)  # noqa: S310 - GitHub's API over https
@@ -70,15 +82,12 @@ def api(path: str) -> dict:
             with urllib.request.urlopen(request, timeout=60) as answer:  # noqa: S310 - GitHub's API
                 return json.load(answer)
         except urllib.error.HTTPError as error:
-            try:  # the body names a rate limit only on a 403 without headers; read nothing else
-                body = error.read().decode('utf-8', 'replace').lower() if error.code == 403 else ''
-            # an interrupted body is a transient failure like any other
-            except (OSError, ValueError):
-                body, interrupted = '', True
+            try:
+                wait, timed = throttled(error, untimed)
+            except TRANSIENT:
+                wait, timed, why = None, False, f'HTTP {error.code} with a broken-off body'
             else:
-                interrupted = False
-            timed = any((error.headers or {}).get(h) for h in ('Retry-After', 'X-RateLimit-Reset'))
-            wait = None if interrupted else throttled(error, body, untimed)
+                why = ''
             if wait is not None:
                 untimed = 0 if timed else untimed + 1
                 if time.monotonic() + wait > deadline:
@@ -88,17 +97,12 @@ def api(path: str) -> dict:
                 )
                 time.sleep(wait)
                 continue
-            if error.code < 500 and not interrupted:
+            if error.code < 500 and not why:
                 raise ReadError(
                     f'GitHub refused {path}: HTTP {error.code} {error.reason}'
                 ) from None
-            why = f'HTTP {error.code}' + (' with an interrupted body' if interrupted else '')
-        except (
-            urllib.error.URLError,
-            TimeoutError,
-            ConnectionError,
-            json.JSONDecodeError,
-        ) as error:
+            why = why or f'HTTP {error.code}'
+        except TRANSIENT as error:
             why = type(error).__name__
         failures += 1
         if failures == TRIES:
