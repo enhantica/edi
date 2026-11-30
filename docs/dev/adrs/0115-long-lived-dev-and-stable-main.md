@@ -3,8 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-11-30
 - **Implementation:** 🟡 Partially implemented — task pull requests into `dev` run the Linux jobs, the full CI is requested
-  once per `dev` head, and the release command proves points 5–7 and 9; the release App with its `main` protection,
-  applied on the maintainers' go, and the release planner reading `dev` are pending
+  once per `dev` head; the release proof and command (points 5–7, drafted, not finished), the release App with its
+  `main` protection, and the release planner reading `dev` are pending, and the first release waits for them
 - **Priority:** High
 - **Forward constraint (binding on new features):** `main` changes only by a release: the squash of `dev` after `dev`'s
   full CI is green at its head and every task merged into `dev` since the last release has its review accept. No task
@@ -61,7 +61,9 @@ and no backmerges of hotfixes; the labels and the release plan still read pull r
    A task merged more than once must have each earlier merged head inside its later ones, so its last merged head
    carries everything it put into `dev`. Anything else, a hand resolution on `dev` among them, refuses.
 6. **A release moves `dev` to `main`: one candidate, one source rule, one route.** For each release a fresh `dev` ->
-   `main` pull request is opened.
+   `main` pull request is opened. The release command and its proof described here are not finished. Until the
+   maintainers mark them done, no `dev` -> `main` pull request is merged by any route, and the first release waits for
+   them.
 
    **One candidate.** The release command freezes one candidate when it starts: the pull request, its head `H` and base
    `main`, the runs that prove it, and for a crysta release edi's release pull request and head. It also freezes one
