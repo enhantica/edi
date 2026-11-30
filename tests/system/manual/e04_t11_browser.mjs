@@ -1304,16 +1304,11 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
         assert.deepEqual(selection.result.value, [{name: 'over-limit.xye', size: bytes}],
           `${action} must deliver the oversized file to the app's browser input`);
         const explain = `${message} 50 MB. The web app opens data files up to 50 MB; open it in the desktop app.`;
-        const deadline = Date.now() + 10000;
-        let shown = false;
-        do {
-          assert.equal(await evaluate('window.__ediBoundReads'), 0,
-            `${action} must check the selected size before the browser reads any bytes`);
-          const tree = await send('Accessibility.getFullAXTree');
-          shown = tree.nodes.some(node => !node.ignored && node.name?.value?.includes(explain));
-          if (!shown) await frame();
-        } while (!shown && Date.now() < deadline);
-        assert(shown, `${action} must show the desktop alternative for this selected file`);
+        const refusal = await waitControlGeometry(evaluate, frame, 'webFiles.error.message');
+        assert.equal(refusal.text, explain,
+          `${action} must show the desktop alternative for this selected file`);
+        assert.equal(await evaluate('window.__ediBoundReads'), 0,
+          `${action} must check the selected size before the browser reads any bytes`);
         await send('Input.dispatchKeyEvent', {type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
         await send('Input.dispatchKeyEvent', {type:'keyUp', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
         await waitAX(/Experiments \(1\)/);
