@@ -28,13 +28,17 @@ The assistant after it fitted La₀.₅Ba₀.₅CoO₃ on HRPT ([the tutorial](.
 
 ### Install and connect
 
-1. Keep **Also install the AI assistant** ticked in the [desktop installer](../../application/desktop.md#download). To add it to
-   an existing installation, open **Preferences → Updates → Open Maintenance Tool**, choose **Add or remove components**,
-   select **Install the AI assistant**, then restart the application.
+1. Keep **ChatGPT** ticked in the [desktop installer](../../application/desktop.md#download). To add it to an existing
+   installation, open **Preferences → Updates → Open Maintenance Tool**, choose **Add or remove components**, tick
+   **ChatGPT**, then restart the application.
 2. Open a project workflow page and select the robot button in the toolbar.
-3. Select **Connect**, keep **ChatGPT** as the assistant, select **Connect** and complete the OpenAI
-   sign-in if prompted. The assistant needs an internet connection and a ChatGPT account with access to a
-   compatible Codex model.
+3. Select **Connect**, then **Add account**. **Connect assistant** names ChatGPT as the provider. Select **Connect**
+   and complete the OpenAI sign-in in your browser. The assistant needs an internet connection and a ChatGPT account
+   with access to a compatible Codex model.
+
+Later, **Connect** opens the account table: it lists your accounts and marks the active one. Pick an account there to
+connect it, or **Add account** for a new one. **Sign out** signs out the active account. Each account keeps its own
+conversations.
 
 The assistant uses your ChatGPT plan’s Codex allowance. Model access and usage limits depend on the
 plan and workspace settings. OpenAI offers limited Codex access on some free accounts. Your account’s
@@ -60,9 +64,10 @@ Inspect the resulting pattern and fitted parameters before relying on the result
 
 ### Voice input
 
-Speak to the assistant instead of typing. Voice input is an optional part of the desktop app, about 190 MB. For now
-only the offline installer, attached to each release, carries it: tick **Voice input** there. The online installer and
-the Maintenance Tool will offer it in a later release.
+Speak to the assistant instead of typing. Voice input is an optional part of the desktop app, about 190 MB. Tick
+**Voice input for AI assistant** in the installer, below the assistants. To add it to an existing installation, open
+**Preferences → Updates → Open Maintenance Tool**, choose **Add or remove components** and tick it. A testing release
+offers it only in its offline installer, attached to the release.
 
 Select the microphone button beside **Send** and speak. Select it again, or pause for two seconds, and the text appears
 in the message box at the cursor. It is never sent by itself, so you can correct it first. The × button beside the
