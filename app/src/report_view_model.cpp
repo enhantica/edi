@@ -630,7 +630,7 @@ void ReportViewModel::setFigure(const QString& name, const QImage& image) {
 void ReportViewModel::saveReport(const QString& fontFamily) {
     const ProjectViewModel::PublicationScope publication(project_);
     if (const auto refusal = project_.criticalEditRefusal(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
-    if (const auto refusal = project_.saveRefusal(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
+    if (const auto refusal = project_.prepareSave(); !refusal.isEmpty()) { emit saveFailed(refusal); return; }
     project_.editing_ = true;
     const auto release = qScopeGuard([this] { project_.editing_ = false; });
     project_.notifyProjectEdited();

@@ -20,6 +20,7 @@
 #include "parameter_registry.hpp"
 #include "edi/edits.hpp"
 #include "edi/selectors.hpp"
+#include "edi/threading.hpp"
 #include "project_editor.hpp"
 
 namespace edi_app {
@@ -421,6 +422,7 @@ AnalysisViewModel::AnalysisViewModel(edi::Project& project, ProjectEditor& edito
       project_(project),
       editor_(editor),
       fitting_mode_options_(new OptionListModel(this)),
+      parallel_fits_options_(new OptionListModel(this)),
       descent_options_(new OptionListModel(this)),
       stop_rule_options_(new OptionListModel(this)),
       moments_near_zero_options_(new OptionListModel(this)),
@@ -459,6 +461,17 @@ void AnalysisViewModel::setFittingMode(const QString& mode) {
     edi::Project& project = project_;
     qCInfo(lcApp, "fitting mode: %s", qPrintable(mode));
     setLastError(editor_.apply_setting(edi::Edit::fitting_mode(project, mode.toStdString())));
+}
+
+void AnalysisViewModel::setParallelFits(const QString& count) {
+    if (count == parallel_fits_) {
+        return;
+    }
+    bool ok = false;
+    const int number = count.toInt(&ok);
+    if (!ok) return;
+    edi::Project& project = project_;
+    setLastError(editor_.apply_setting(edi::Edit::parallel_fits(project, number)));
 }
 
 void AnalysisViewModel::setDescent(const QString& id) {
@@ -516,6 +529,35 @@ void AnalysisViewModel::setLastError(const QString& error) {
     }
 }
 
+// Parallel fits: Auto · 1 (the chain), then the powers of two below the cores edi may use and that budget itself, and a
+// saved count off that list as its own entry, so the project's choice always shows. Called again when Preferences
+// change the cores, so the list follows them without reopening.
+void AnalysisViewModel::refreshParallelFits() {
+    // A saved count above the budget shows, and runs, at the budget, as a saved Cores count above the machine's shows its
+    // cores; the project keeps its count, so a larger budget shows it again.
+    const int budget = std::max(1, edi::cores_for_fitting());
+    const int saved = std::min(project_.sequential_fit.parallel_fits, budget);
+    std::vector<std::string> tokens{"1"};
+    for (int n = 2; n < budget; n *= 2) tokens.push_back(std::to_string(n));
+    if (budget > 1) tokens.push_back(std::to_string(budget));
+    if (std::find(tokens.begin(), tokens.end(), std::to_string(saved)) == tokens.end()) {
+        tokens.push_back(std::to_string(saved));
+        std::sort(tokens.begin(), tokens.end(), [](const std::string& a, const std::string& b) { return std::stoi(a) < std::stoi(b); });
+    }
+    if (tokens != parallel_fits_tokens_) {
+        parallel_fits_tokens_ = tokens;
+        std::vector<std::string> labels;
+        labels.reserve(tokens.size());
+        for (const std::string& token : tokens) labels.push_back(token == "1" ? std::string("Auto · 1") : token);
+        parallel_fits_options_->setOptions(tokens, "1", labels);
+    }
+    const QString shown = QString::number(saved);
+    if (shown != parallel_fits_) {
+        parallel_fits_ = shown;
+        emit parallelFitsChanged();
+    }
+}
+
 void AnalysisViewModel::sync() {
     // Only the modes that apply are offered, by their descriptive names (the owner, 2026-10-11): a scan's two and
     // single (a fit of the shown dataset), joint for several experiments, single for one. A mode that no longer applies (an experiment added or removed) gives way
@@ -547,6 +589,7 @@ void AnalysisViewModel::sync() {
         fitting_mode_ = mode;
         emit fittingModeChanged();
     }
+    refreshParallelFits();
     const QString descent = QString::fromStdString(project_.descent.empty() ? edi::default_descent() : edi::current_descent_id(project_.descent));
     if (descent != descent_) {
         descent_ = descent;

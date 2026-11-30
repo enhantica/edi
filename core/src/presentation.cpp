@@ -693,6 +693,14 @@ PatternSource single_crystal_pattern(const Project& project, std::size_t experim
     return source;
 }
 
+bool d_projection_reversed(const Project& project, std::size_t experiment_index) {
+    if (experiment_index >= project.experiments.size()) return false;
+    const ExperimentBase& experiment = *project.experiments[experiment_index];
+    if (!experiment.data.has_value()) return false;
+    const std::vector<double>& d = experiment.data->d_spacing.values();
+    return !d.empty() && d.front() > d.back();  // to_d_axis's own rule
+}
+
 PatternSource capture_pattern(const Project& project, std::size_t experiment_index, PatternAxis axis) {
     PatternSource source;
     const ExperimentBase& experiment = *project.experiments[experiment_index];

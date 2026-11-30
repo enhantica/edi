@@ -237,6 +237,9 @@ var frozen = {
     "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_4_7.edi": "eb403a405d4ed37f9f49c6caaf0aa56961e04547aa260d0ee52cffb15e91b77e",
     "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/experiments/wish_5_6.edi": "86ba7e25c01e9f7e34f443f6d3a5f7ba6a6f10a9bf65cb79be8682e5ca7aa5d5",
     "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/analysis/analysis.edi": "21b5c98f5c19e096c7e3f034a525b9cfdb868ac76fdcfe8a58657c74b179a2e2",
+    "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project/structures/cosio.edi": "cbc2ba0b5d6242ea14082ddc0d96cd3a81c6b6ef5fec7b1fe04b3542b0a21269",
+    "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project/experiments/d20.edi": "f647dd3cc5b10ab31a05ed5660f635c9df6090c44986cc8c0857db992fe4076f",
+    "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project/analysis/analysis.edi": "8c378fd4d0ef97fd247452ed0de4e6717a52fa3a7dc1284068f59f14a571ce08",
     "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/structures/lbco.edi": "4755fff9d90143ea1635c080e8788d36a315569df0faaea7167e9ce20a2c835d",
     "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/experiments/hrpt.edi": "f0c0e3839ffa3b6043992fb768eef3794ced6c869ceb7da52a57b8a387cac3f2",
     "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/analysis/analysis.edi": "ae205ba68be6b6b68ba2350d8b4ca0f931ed5f7a228ab4186be120f55de7899c",
@@ -9742,6 +9745,116 @@ var frozen = {
     {
       "tag": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project:engines",
       "path": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project",
+      "page": "analysis",
+      "tier": "extras",
+      "group": "engines",
+      "selection": null,
+      "fields": [
+        [
+          "statusBar.calculator",
+          "crysta",
+          "label"
+        ],
+        [
+          "statusBar.minimizer",
+          "crysta",
+          "label"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project:space_group:cosio",
+      "path": "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project",
+      "page": "structure",
+      "tier": "basic",
+      "group": "space_group",
+      "selection": "cosio",
+      "fields": [
+        [
+          "spaceGroup.crystalSystem",
+          "orthorhombic",
+          "readonly"
+        ],
+        [
+          "spaceGroup.itNumber",
+          "62",
+          "text"
+        ],
+        [
+          "spaceGroup.nameHM",
+          "P n m a",
+          "text"
+        ],
+        [
+          "spaceGroup.coordSystemCode",
+          "abc",
+          "text"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project:experiment_type:d20",
+      "path": "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project",
+      "page": "experiment",
+      "tier": "basic",
+      "group": "experiment_type",
+      "selection": "d20",
+      "fields": [
+        [
+          "experimentType.sampleForm",
+          "powder",
+          "disabled"
+        ],
+        [
+          "experimentType.beamMode",
+          "constant wavelength",
+          "disabled"
+        ],
+        [
+          "experimentType.radiationProbe",
+          "neutron",
+          "disabled"
+        ],
+        [
+          "experimentType.scatteringType",
+          "bragg",
+          "disabled"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project:data:d20",
+      "path": "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project",
+      "page": "experiment",
+      "tier": "extras",
+      "group": "data",
+      "selection": "d20",
+      "fields": [
+        [
+          "range.minimum",
+          0.0953,
+          "number"
+        ],
+        [
+          "range.maximum",
+          150.6953,
+          "number"
+        ],
+        [
+          "range.step",
+          "0.1\u20130.2",
+          "readonly"
+        ],
+        [
+          "range.points",
+          1506,
+          "number"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project:engines",
+      "path": "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project",
       "page": "analysis",
       "tier": "extras",
       "group": "engines",

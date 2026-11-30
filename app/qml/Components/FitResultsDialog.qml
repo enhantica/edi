@@ -178,7 +178,10 @@ AppDialog {
 
         // As the table measures its rows (DataTable.rowsWidth), its border included, so it never scrolls sideways (the
         // owner, 2026-11-16).
-        width: table.numberColumnWidth + AppSizes.iconOnlyColumnWidth + dialog.metricColumnWidth + dialog.valueColumnWidth + 3 * EaStyle.Sizes.tableColumnSpacing + 2 * table.rowPadding + 2 * EaStyle.Sizes.borderThickness
+        readonly property real naturalWidth: table.numberColumnWidth + AppSizes.iconOnlyColumnWidth + dialog.metricColumnWidth + dialog.valueColumnWidth + 3 * EaStyle.Sizes.tableColumnSpacing + 2 * table.rowPadding + 2 * EaStyle.Sizes.borderThickness
+        // As wide as the Dataset table below it, the Metric column taking the room (the owner, 2026-11-29: both tables
+        // one width).
+        width: Math.max(naturalWidth, agreementArea.width)
         height: table.contentHeight
 
         DataTable {
@@ -192,7 +195,7 @@ AppDialog {
             selectable: false
             sourceModel: dialog.results
 
-            columns: [numberColumnWidth, AppSizes.iconOnlyColumnWidth, dialog.metricColumnWidth, dialog.valueColumnWidth]
+            columns: [numberColumnWidth, AppSizes.iconOnlyColumnWidth, dialog.metricColumnWidth + listArea.width - listArea.naturalWidth, dialog.valueColumnWidth]
 
             header: EaComponents.ListViewHeader {
                 EaComponents.ListViewLabel {
@@ -204,6 +207,7 @@ AppDialog {
                     horizontalAlignment: Text.AlignHCenter
                 }
                 EaComponents.ListViewLabel {
+                    objectName: "fit.results.header.metric"
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
                     text: qsTr("Metric")
@@ -211,6 +215,7 @@ AppDialog {
                 // The value column is padded on the right as the metric column is on the left (the owner,
                 // 2026-10-02), as diffraction-lib's table is.
                 EaComponents.ListViewLabel {
+                    objectName: "fit.results.header.value"
                     elide: Text.ElideRight
                     rightPadding: EaStyle.Sizes.fontPixelSize
                     horizontalAlignment: Text.AlignRight
@@ -280,8 +285,9 @@ AppDialog {
         readonly property bool scrolls: naturalWidth > widthCap
 
         y: listArea.y + listArea.height + (shown ? EaStyle.Sizes.fontPixelSize : 0)
-        // As wide as the table needs, within the window: the dialog takes the width of its tables (owner, 2026-11-27).
-        width: shown ? Math.min(naturalWidth, widthCap) : 0
+        // As wide as the table needs, within the window: the dialog takes the width of its tables (owner, 2026-11-27),
+        // and as wide as the summary table above it (the owner, 2026-11-29: both tables one width).
+        width: shown ? Math.max(Math.min(naturalWidth, widthCap), Math.min(listArea.naturalWidth, widthCap)) : 0
         height: shown ? agreementScroll.height + unitNote.height + EaStyle.Sizes.fontPixelSize * 0.5 : 0
         visible: shown
 

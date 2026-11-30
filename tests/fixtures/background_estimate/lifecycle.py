@@ -172,21 +172,34 @@ def scan_probe(package, source, fail_first):
     mode = re.search(
         r'(?m)^_fitting_mode.type (\w+)', (source / 'analysis/analysis.edi').read_text()
     )[1]
-    fitter = project.fit if package == 'crysta' else getattr(project, 'fit_' + mode)
-    callbacks = {'on_scan_start': lambda _record: None} if package == 'edi' else {}
-    injected = False
-
-    def iteration(_record):
-        nonlocal injected
-        if fail_first and not injected:
-            injected = True
-            message = 'Authored failed predecessor after a solver step'
-            raise RuntimeError(message)
+    fitter = getattr(project, 'fit_' + mode)
+    callbacks = {'on_scan_start': lambda _record: None}
+    csv_path = source / 'analysis/results.csv'
 
     def run():
-        fitter(on_iteration=iteration, on_file_complete=calls.append, **callbacks)
-        csv_path = source / 'analysis/results.csv'
-        initial = csv_path.read_bytes()
+        failed_prefix = b''
+        if fail_first:
+            iterations = project._minimizer_max_iterations
+            descent = project.descent
+            try:
+                project._minimizer_max_iterations = 1
+                project.descent = 'ladder'
+                fitter(
+                    should_cancel=lambda: len(calls) == 1,
+                    on_file_complete=calls.append,
+                    **callbacks,
+                )
+            finally:
+                project._minimizer_max_iterations = iterations
+                project.descent = descent
+            with csv_path.open() as stream:
+                (failed,) = csv.DictReader(stream)
+            assert failed['fit_result.termination'] == 'max_iter_exhausted', (
+                'The predecessor exhausts the real solver budget: ' + str(failed)
+            )
+            failed_prefix = csv_path.read_bytes()
+
+        fitter(on_file_complete=calls.append, **callbacks)
         with csv_path.open() as stream:
             rows = list(csv.DictReader(stream))
         result = {
@@ -197,21 +210,26 @@ def scan_probe(package, source, fail_first):
             'identity': all(
                 a is b for a, b in zip(held, project.experiment.background, strict=False)
             ),
-            'injected': injected,
+            'first_prefix_retained': csv_path.read_bytes().startswith(failed_prefix),
             'first_failed': rows[0]['fit_result.success'] == 'False',
         }
         fitter(on_file_complete=calls.append, **callbacks)
-        result['resume_unchanged'] = csv_path.read_bytes() == initial
+        with csv_path.open() as stream:
+            repeated = list(csv.DictReader(stream))
+        result['refit_files'] = [row['file_path'] for row in repeated]
         result['completed_before_restart'] = len(calls)
-        csv_path.write_bytes(b''.join(initial.splitlines(keepends=True)[:-1]))
+        result['refit_template'] = points(project)
+        retained = b''.join(csv_path.read_bytes().splitlines(keepends=True)[:-1])
+        csv_path.write_bytes(retained)
         fitter(on_file_complete=calls.append, **callbacks)
         result['completed_after_restart'] = len(calls)
+        result['retained_prefix'] = csv_path.read_bytes().startswith(retained)
         return result
 
     try:
         result = run()
     except (ValueError, RuntimeError) as error:
-        return {'error': str(error), 'injected': injected, 'completed': len(calls)}
+        return {'error': str(error), 'completed': len(calls)}
 
     return result
 

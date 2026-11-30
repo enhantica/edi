@@ -149,6 +149,7 @@ nav:
           - "ADR-0112 crysta's checks in edi's CI": dev/adrs/0112-crysta-checks-run-in-edi-ci.md
           - "ADR-0113 UTF-8 paths on Windows": dev/adrs/0113-utf-8-paths-on-windows.md
           - "ADR-0114 Le Bail and Pawley fits": dev/adrs/0114-le-bail-and-pawley.md
+          - "ADR-0116 Shared parameters and the joint fit of a scan": dev/adrs/0116-shared-parameters-and-the-parametric-mode.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md
@@ -223,6 +224,7 @@ nav:
           - user/guides/reading-cif-files.md
           - user/guides/sequential-fitting-in-the-app.md
           - user/guides/series-of-joint-fits.md
+          - "Shared parameters": user/guides/shared-parameters-and-the-parametric-fit.md
           - "Project from scratch": user/guides/projects-from-scratch-in-the-app.md
           - user/guides/the-report.md
           - user/guides/background-estimate.md

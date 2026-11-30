@@ -984,9 +984,9 @@ QString ApplicationInfo::diagnostics() const {
     // The engine's own report: which backend its parallel fill runs on, with how many threads, and SIMD.
     const edi::EngineThreading engine = edi::engine_threading();
     add(QStringLiteral("Engine backend"), QString::fromLatin1(engine.backend));
-    const int threads = edi::engine_threads_setting();
-    add(QStringLiteral("Threads per calculation (preference)"), threads > 0 ? QString::number(threads) : QStringLiteral("Auto"));
-    add(QStringLiteral("Parallel fits in a scan (preference)"), QString::number(edi::scan_workers_setting()));
+    add(QStringLiteral("Cores for fitting (in effect)"), QString::number(edi::cores_for_fitting()));
+    add(QStringLiteral("Threads per calculation (engine)"), QString::number(edi::engine_threads_setting()));
+    add(QStringLiteral("Parallel fits in a scan (engine)"), QString::number(edi::scan_workers_setting()));
     add(QStringLiteral("Engine workers"), QString::number(engine.workers));
     add(QStringLiteral("WebAssembly SIMD"), engine.wasm_simd ? QStringLiteral("on") : QStringLiteral("off"));
 #ifdef Q_OS_WASM
@@ -5060,7 +5060,6 @@ void ApplicationInfo::applyPreferences() const {
     // The app folds its sidebar groups itself, leaving pinned ones open (SideBarGroup).
     assistantMemberWrite(f, globals, "autoCollapseSideBarGroups", QJSValue(false));
     projectInvoke(f, "ApplicationInfo", "setEngineThreads", {assistantContextField(f, "preferences", "engineThreads")});
-    projectInvoke(f, "ApplicationInfo", "setScanWorkers", {assistantContextField(f, "preferences", "scanWorkersApplied")});
     globals = assistantContextField(f, "EaGlobals", "Vars");
     assistantMemberWrite(f, globals, "checkUpdateOnAppStart", QJSValue(false));
     const auto sizes = assistantContextField(f, "EaStyle", "Sizes");
@@ -8618,6 +8617,21 @@ QJSValue ApplicationInfo::statusProgressText() const {
     const auto f = panelUsageEngine(this);
     if (panelUsageTruth(assistantContextField(f, "fitArea", "scanning"))) return panelUsageRead(f, assistantContextField(f, "bar", "fit"), "scanText");
     const auto fitting = panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(QT_TRANSLATE_NOOP("StatusBar", "fitting")))}); QJSValue iterations(QStringLiteral(""));
+    // A Joint fit of a scan before its first iteration is fitting each pattern at the shared start (ADR-0116).
+    if (const auto fit = assistantContextField(f, "bar", "fit"); panelUsageTruth(fit) &&
+        panelUsageTruth(panelUsageRead(f, fit, "parametric")) &&
+        panelUsageRead(f, fit, "iterations").strictlyEquals(QJSValue(QStringLiteral("")))) {
+        // What runs: the first round fits each pattern's own parameters, the shared values held, before the Joint
+        // iterations; the bar says it short and its tooltip in full.
+        const auto format = panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(QT_TRANSLATE_NOOP("StatusBar", "Own parameters · %1/%2")))});
+        const auto first = panelUsageMemberCall(f, format, "arg", {panelUsageRead(f, fit, "roundDone")});
+        return panelUsageMemberCall(f, first, "arg", {panelUsageRead(f, fit, "scanTotal")});
+    }
+    if (const auto fit = assistantContextField(f, "bar", "fit"); panelUsageTruth(fit) &&
+        panelUsageTruth(panelUsageRead(f, fit, "parametric"))) {
+        const auto format = panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(QT_TRANSLATE_NOOP("StatusBar", "Joint iteration %1")))});
+        return panelUsageMemberCall(f, format, "arg", {panelUsageRead(f, fit, "iterations")});
+    }
     if (panelUsageTruth(assistantContextField(f, "bar", "fit"))
         && !panelUsageRead(f, assistantContextField(f, "bar", "fit"), "iterations").strictlyEquals(QJSValue(QStringLiteral("")))) {
         const auto format = panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(QT_TRANSLATE_NOOP("StatusBar", "it %1")))});
@@ -8769,10 +8783,11 @@ QJSValue ApplicationInfo::preferenceEngineThreads() const {
     const auto f = panelUsageEngine(this);
     if (!panelUsageTruth(assistantContextField(f, "ApplicationInfo", "engineThreadsSelectable")))
         return assistantGeometryArray(f, {preferenceText(f, QT_TRANSLATE_NOOP("AppPreferencesDialog", "1 (single-thread build)"))});
-    const auto counts = assistantGeometryArray(f, {preferenceText(f, QT_TRANSLATE_NOOP("AppPreferencesDialog", "Auto"))});
-    for (int count = 1; panelUsageReady(f) && assistantRelation(f, QJSValue(double(count)), assistantContextField(f, "ApplicationInfo", "engineThreadsMaximum"), 3); ++count)
-        panelUsageMemberCall(f, counts, "push", {panelUsageGlobalCall(f, "String", {QJSValue(double(count))})});
-    return counts;
+    // As the Preferences menu lists them (AppPreferencesDialog.qml).
+    const int saved = std::min(panelUsageContextRead(f, "Preferences").property(QStringLiteral("engineThreads")).toInt(), engineThreadsMaximum());
+    QList<QJSValue> labels;
+    for (const QString& label : engineThreadsLabels(engineThreadsMaximum(), engineThreadsAuto(), saved)) labels.append(QJSValue(label));
+    return assistantGeometryArray(f, labels);
 }
 void ApplicationInfo::preferenceActivated(const QJSValue& index, int setting) const {
     const auto f = panelUsageEngine(this);
@@ -8783,8 +8798,13 @@ void ApplicationInfo::preferenceActivated(const QJSValue& index, int setting) co
         assistantMemberWrite(f, colors, "theme", selected); return;
     }
     if (setting == 9) {
-        if (panelUsageTruth(assistantContextField(f, "ApplicationInfo", "engineThreadsSelectable")))
-            projectWrite(f, "Preferences", "engineThreads", index);
+        if (panelUsageTruth(assistantContextField(f, "ApplicationInfo", "engineThreadsSelectable"))) {
+            // The entry's count, as the menu writes it.
+            const int saved = std::min(panelUsageContextRead(f, "Preferences").property(QStringLiteral("engineThreads")).toInt(), engineThreadsMaximum());
+            const QList<int> values = engineThreadsChoices(engineThreadsMaximum(), saved);
+            const int at = index.toInt();
+            if (at >= 0 && at < values.size()) projectWrite(f, "Preferences", "engineThreads", QJSValue(values[at]));
+        }
         return;
     }
     const auto preferences = panelUsageContextRead(f, "Preferences");
@@ -11920,7 +11940,9 @@ void ApplicationInfo::windowWebDownloaded(const QJSValue& name, const QJSValue& 
     projectInvoke(f, "webNotice", "show", {text});
 }
 void ApplicationInfo::windowFailure(int kind, const QJSValue& message) const {
-    const auto f = panelUsageEngine(this); const char* popup = kind == 0 ? "webFilesError" : kind == 3 ? "fitError" : "refusal";
+    const auto f = panelUsageEngine(this); const char* popup = kind == 0 ? "webFilesError" : kind == 3 || kind == 4 ? "fitError" : "refusal";
+    // A fit refused before it ran, or one that ran and whose results could not be read back: the title names which.
+    if (kind == 3 || kind == 4) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 3 ? QT_TRANSLATE_NOOP("Main", "The fit did not run") : QT_TRANSLATE_NOOP("Main", "The fit ran, but its results could not be read"))); }
     if (kind == 1 || kind == 2) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 1 ? QT_TRANSLATE_NOOP("Main", "The project was not opened") : QT_TRANSLATE_NOOP("Main", "The change was not made"))); }
     projectWrite(f, popup, "message", message); projectInvoke(f, popup, "open");
 }
@@ -13045,9 +13067,33 @@ bool ApplicationInfo::engineThreadsSelectable() const {
     return std::string_view(edi::engine_threading().backend) != "serial";
 }
 
-int ApplicationInfo::engineThreadsMaximum() const { return std::clamp(2 * QThread::idealThreadCount(), 16, 64); }
+int ApplicationInfo::engineThreadsMaximum() const { return edi::machine_cores(); }
 
-void ApplicationInfo::setEngineThreads(int count) const { edi::set_engine_threads(count); }
+int ApplicationInfo::engineThreadsAuto() const { return edi::auto_cores(); }
+
+QList<int> ApplicationInfo::engineThreadsChoices(int cores, int saved) const {
+    cores = std::max(1, cores);
+    QList<int> counts{0};
+    for (int count = 1; count < cores; count *= 2) counts.append(count);
+    counts.append(cores);
+    if (saved > 0 && saved <= cores && !counts.contains(saved)) {
+        counts.append(saved);
+        std::sort(counts.begin() + 1, counts.end());
+    }
+    return counts;
+}
+
+QStringList ApplicationInfo::engineThreadsLabels(int cores, int autoCount, int saved) const {
+    QStringList labels;
+    for (const int count : engineThreadsChoices(cores, saved)) {
+        labels.append(count == 0                       ? tr("Auto · %1").arg(autoCount)
+                      : count == std::max(1, cores) ? tr("All · %1").arg(count)
+                                                    : QString::number(count));
+    }
+    return labels;
+}
+
+void ApplicationInfo::setEngineThreads(int count) const { edi::set_cores_for_fitting(count); }
 
 int ApplicationInfo::scanWorkersMaximum() const { return std::max(1, QThread::idealThreadCount()); }
 

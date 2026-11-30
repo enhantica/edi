@@ -1,6 +1,7 @@
 """Main regression pins: exact inputs and numeric fitted outputs at parity precision."""
 
 import base64
+import csv
 import importlib
 import json
 import re
@@ -204,6 +205,16 @@ def test_main_fitted_descriptor_bytes_regression_pin(tmp_path, case, rule):
         REFERENCE['fit_projects'][case][rule]['experiments/experiment.edi'],
         name='experiments/experiment.edi',
     )
+    for name, key in (('results.csv', 'point'), ('results_experiments.csv', 'experiment')):
+        relative = 'analysis/' + name
+        assert relative in actual, 'Every completed ordinary fit saves both result files'
+        with (tmp_path / 'saved' / relative).open(newline='') as source:
+            rows = list(csv.DictReader(source))
+        assert len(rows) == 1 and rows[0]['point'] == 'fit' and rows[0][key], (
+            'A single-experiment fit record describes precisely one completed fit'
+        )
+        assert None not in rows[0], 'The record contains exactly the declared CSV columns'
+        actual.pop(relative)
     assert actual == REFERENCE['fit_projects'][case][rule], (
         'The fitted crystal-radius regression preserves every saved path and non-fitted byte '
         'under both s.u. rules, with checked fitted numbers, clocks and hash-verified '

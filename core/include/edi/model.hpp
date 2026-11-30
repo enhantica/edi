@@ -4652,6 +4652,25 @@ struct IterationRecord {
 };
 
 
+// ADR-0116: one accepted iteration of a parametric fit, for live charts. Per point: its data file, its free
+// parameters' values by unique name, and its calculated pattern on its fitted grid; for a series point, each
+// experiment's name and where its slice of the grid and pattern starts.
+struct ParametricIterate {
+    struct IteratePoint {
+        std::string name;
+        std::map<std::string, double> values;
+        std::vector<double> grid;
+        std::vector<double> calculated;
+        std::vector<std::string> experiments;
+        std::vector<std::size_t> offsets;
+    };
+    int iteration = 0;
+    double reduced_chi_square = 0.0;
+    std::vector<IteratePoint> points;
+};
+// Building an iterate costs one pattern per point; with no subscriber none is built.
+using ParametricIterateCallback = std::function<void(const ParametricIterate&)>;
+
 // Optional per-iteration progress subscriber. Passing none costs nothing: with no subscriber there
 // is no host crossing at all, while the history below is populated either way.
 using IterationCallback = std::function<void(const IterationRecord&)>;
@@ -4780,9 +4799,28 @@ using FileFittedCallback =
 // aggregate a consumer forms is a fold over one population. The one quantity history cannot
 // supply is TIME — a committed row records iterations, never duration — so elapsed-based
 // quantities stay explicitly current-run and say so (report.hpp `measured_completed`).
+// A Joint fit of a scan fits every pattern at the shared start before its first iteration: the patterns done so far
+// and their total, on the thread that runs the fit (crysta's JointRoundScope).
+using JointRoundCallback = std::function<void(std::size_t done, std::size_t total)>;
+struct JointRoundHeld;
+// While one lives, a Joint fit of a scan started on this thread reports its first round through `callback`.
+class JointRoundScope {
+   public:
+    explicit JointRoundScope(JointRoundCallback callback);
+    ~JointRoundScope();
+    JointRoundScope(const JointRoundScope&) = delete;
+    JointRoundScope& operator=(const JointRoundScope&) = delete;
+    JointRoundScope(JointRoundScope&&) = delete;
+    JointRoundScope& operator=(JointRoundScope&&) = delete;
+
+   private:
+    std::unique_ptr<JointRoundHeld> held_;
+};
+
 struct ScanPreamble {
     int total_files = 0;
     std::vector<ScanFileRecord> completed_rows;
+    bool new_pass = false;  // the scan's own decision: it fits every file anew, replacing the rows there
 };
 
 // Optional whole-scan preamble subscriber. Passing none costs nothing (no host crossing); it
@@ -4820,7 +4858,8 @@ struct FitResultBase {
     // refinement only — empty for a single-bank fit**, mirroring crysta exactly: its
     // single-file result carries no per-bank block, and its `full` per-bank line is joint-only.
     std::vector<BankMetric> banks;
-    // `independent` for experiments fitted alone (ADR-0081); empty for every other fit, whose mode `banks` tells.
+    // `independent` for experiments fitted alone (ADR-0081), a scan's declared mode (sequential, independent, joint);
+    // empty for every other fit, whose mode `banks` tells.
     std::string mode;
     // The free parameters' correlations, as the project's record keeps them (FitResultRecord::correlations); empty
     // for a scan, whose files each keep their own.
@@ -4850,10 +4889,14 @@ struct FitResultBase {
     // first-class fields precisely so both paths can answer.
     std::size_t n_points_loaded = 0;
     std::size_t n_points_fitted = 0;
+    std::size_t n_free = 0;  // a parametric series: every point's and the shared ones; 0: the values' count
     // Per-iteration history. ALWAYS populated, callback or not: a notebook caller cannot consume a
     // streaming callback after the fact, so the history has to be readable off the result. Collected
     // by crysta::IterationHistoryCollector, the one place rwp/reduced-chi2/elapsed are derived.
     std::vector<IterationRecord> iterations_history;
+    // The fit ran but its history did not reach this outcome (the transfer after a committed scan failed); its
+    // metrics are the fit's own.
+    bool history_unavailable = false;
     // The pre-fit record (iteration 0) — the initial model's Rwp/reduced-chi2 evaluated at the
     // start params BEFORE any refinement step (crysta::pre_fit_record). ALWAYS populated, callback
     // or not, so the post-hoc human report can render the pre-fit starting row and seed iteration
@@ -5062,6 +5105,40 @@ struct KeyTraits<SequentialFitExperiment> {
     static const char* category() { return "sequential-fit experiment"; }
 };
 
+// ADR-0116: one parameter the parametric fit gives one value for every point, by its unique name.
+struct ParametricSharedParameter {
+    ItemKey parameter_unique_name;
+};
+
+template <>
+struct KeyTraits<ParametricSharedParameter> {
+    static ItemKey& key(ParametricSharedParameter& row) { return row.parameter_unique_name; }
+    static const ItemKey& key(const ParametricSharedParameter& row) { return row.parameter_unique_name; }
+    static std::string canonical(const std::string& name) { return name; }
+    static const char* category() { return "shared parameter"; }
+};
+
+// ADR-0116 decision 13: one point's own start for one parameter of a scan fit, made by a value edit while the scan had
+// results, in every scan mode: pending in the running model only, never written to the
+// project files, until a fit uses it and writes the point's row (crysta's apply_point_starts, ADR-0136 decision 9). The
+// point is its data file relative to the scan folder, or the text the `*` matches in a series of joint fits; a shared
+// parameter's start is the whole series' one start. Its row schema is the collection's in-memory layout only.
+// Each edit's own number, so a fit removes exactly the edits it used and never a later one with the same point, name and
+// value (an SDK callback can make one during the fit).
+inline std::uint64_t next_fit_start_serial() noexcept {
+    static std::atomic<std::uint64_t> serials{0};
+    return ++serials;
+}
+
+// The serial of a pending edit a fit has used but not yet removed (its removal needs memory): no fit takes it.
+inline constexpr std::uint64_t kConsumedFitStart = 0;
+struct ParametricFitStart {
+    detail::WrittenText point;
+    detail::WrittenText parameter_unique_name;
+    detail::Written<double> value{0.0};
+    std::uint64_t serial = next_fit_start_serial();  // not saved: an edit lives in memory only; a copy keeps it
+};
+
 // ADR-0087: an experiment set, a template experiment and its members, each an ordinary experiment.
 struct ExperimentSet {
     ItemKey id;
@@ -5106,6 +5183,20 @@ struct RowSchema<edi::SequentialFitExperiment> {
     static constexpr auto fields =
         std::tuple{&edi::SequentialFitExperiment::experiment_id, &edi::SequentialFitExperiment::file_pattern};
     static constexpr std::array items{"experiment_id", "file_pattern"};
+};
+template <>
+struct RowSchema<edi::ParametricSharedParameter> {
+    static constexpr const char* name = "_parametric_fit_shared";
+    static constexpr auto fields = std::tuple{&edi::ParametricSharedParameter::parameter_unique_name};
+    static constexpr std::array items{"parameter_unique_name"};
+};
+template <>
+struct RowSchema<edi::ParametricFitStart> {
+    static constexpr const char* name = "_parametric_fit_start";
+    static constexpr auto fields = std::tuple{&edi::ParametricFitStart::point,
+                                              &edi::ParametricFitStart::parameter_unique_name,
+                                              &edi::ParametricFitStart::value};
+    static constexpr std::array items{"point", "parameter_unique_name", "value"};
 };
 template <>
 struct RowSchema<edi::ExperimentSet> {
@@ -5219,12 +5310,20 @@ struct SequentialFitConfig {
     std::string data_dir;
     std::string file_pattern = "*";
     bool reverse = false;
+    // A Sequential scan's parallel fits (crysta's SequentialFitConfig::parallel_fits): 1 is the chain; N fits the
+    // files in batches of N, each batch from the previous batch's last file. Saved, since it changes the results.
+    int parallel_fits = 1;
     // The template dataset: the scan file whose data the template experiment holds (set_scan_template_file).
     std::string template_file;
     ItemVec<SequentialExtractRule> extract;  // Ids unique by construction
     // ADR-0088: a series of joint fits, one file pattern per experiment; empty for a scan of one
     // experiment, which reads `file_pattern`.
     ItemVec<SequentialFitExperiment> experiments;
+    // ADR-0116: the `_parametric_fit_shared` names, the parameters a parametric fit gives one value for every
+    // point (each also free). Kept in every mode; only `parametric` reads them.
+    ItemVec<ParametricSharedParameter> shared;
+    // ADR-0116 decision 13: the pending point starts, in memory only (never saved).
+    ItemVec<ParametricFitStart> starts;
     bool declared() const { return !data_dir.empty(); }
     bool joint() const { return !experiments.empty(); }
     // ADR-0018: the row of this object's non-loop categories.
@@ -5297,18 +5396,20 @@ struct FitResultRecord {
 //   joint        several banks, one simultaneous fit
 //   sequential   scan: each file seeded from the previous fit's converged parameters
 //   independent  scan: each file seeded from the SAME initial parameters
-// Both scan modes execute SERIALLY; the distinction is the starting point, never concurrency.
+//   joint over a declared scan: every file in one fit, the shared parameters one value for all
+//                (ADR-0116); the fit kind `parametric` (fit_kind) names it inside edi
+// The scan modes execute SERIALLY; the distinction is the starting point, never concurrency.
 inline bool is_declared_fitting_mode(const std::string& mode) {
     return mode == "single" || mode == "joint" || mode == "sequential" || mode == "independent";
 }
-// True for the two modes driven by crysta's scan driver over a declared `_sequential_fit` block.
+// True for the three fit kinds (fit_kind) driven by crysta's scan driver over a declared `_sequential_fit` block.
 // A site that means "a scan" asks this instead of comparing against `sequential` and forgetting
 // `independent` — which is exactly how the mode contract drifted in the first place.
 inline bool is_scan_fitting_mode(const std::string& mode) {
-    return mode == "sequential" || mode == "independent";
+    return mode == "sequential" || mode == "independent" || mode == "parametric";
 }
 inline std::string declared_fitting_modes() {
-    return "'single', 'joint', 'sequential', 'independent'";
+    return "'single', 'joint', 'sequential', 'independent', 'parametric'";
 }
 
 // The SPELLING half of the scan-directory containment rule, mirroring crysta's
@@ -5485,6 +5586,15 @@ class Project : public detail::ProjectAnchor {
                                      const FileCompleteCallback& on_file_complete = {},
                                      const CancelCallback& should_cancel = {},
                                      const FileFittedCallback& on_file_fitted = {});
+    // The `parametric` scan mode's entry point (ADR-0116): the whole scan as one fit, the shared parameters one value
+    // for every file. Same driver and refusals; the mode must be exactly `parametric`.
+    FitResultBase fit_parametric(const IterationCallback& on_iteration = {},
+                                 const PreambleCallback& on_start = {},
+                                 const ScanStartCallback& on_scan_start = {},
+                                 const FileCompleteCallback& on_file_complete = {},
+                                 const CancelCallback& should_cancel = {},
+                                 const FileFittedCallback& on_file_fitted = {},
+                                 const ParametricIterateCallback& on_iterate = {});
     // The shared scan implementation both public scan entries delegate to AFTER each has
     // proved its own exact mode token. It is deliberately not bound to Python — making the
     // public entries aliases of one another is exactly what let an `independent` project
@@ -6274,9 +6384,10 @@ static_assert(detail::one_entry_per_column(FitResultPhaseCategory::columns, FitR
 struct SequentialFitCategory {
     using Owner = SequentialFitConfig;
     static constexpr const char* name = "_sequential_fit";
-    static constexpr auto columns = std::tuple{&SequentialFitConfig::data_dir, &SequentialFitConfig::file_pattern,
-                                               &SequentialFitConfig::reverse, &SequentialFitConfig::template_file};
-    static constexpr std::array items{"data_dir", "file_pattern", "reverse", "template_file"};
+    static constexpr auto columns =
+        std::tuple{&SequentialFitConfig::data_dir, &SequentialFitConfig::file_pattern, &SequentialFitConfig::reverse,
+                   &SequentialFitConfig::parallel_fits, &SequentialFitConfig::template_file};
+    static constexpr std::array items{"data_dir", "file_pattern", "reverse", "parallel_fits", "template_file"};
 };
 static_assert(detail::one_entry_per_column(SequentialFitCategory::columns, SequentialFitCategory::items));
 

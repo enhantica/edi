@@ -9,6 +9,7 @@
 #include <deque>
 #include <functional>
 #include <memory>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -58,6 +59,15 @@ class ScanSession : public QObject {
     void relocate(std::shared_ptr<const edi::Project> snapshot, const QString& from, const QString& to);
     // Indexes the results again (after a run or an undo); the refusal, if any.
     QString reindex(const edi::Project& project, bool writing = false);
+    // Whether analysis/results.csv is no longer the file the index was read from, or last extended to: its size or
+    // modification time moved since (a fit elsewhere, an archive restored, an Undo's restore). Everything the app shows
+    // of the scan, and every Save, then waits for a reindex, so no summary of another generation is kept.
+    bool changedOnDisk(const edi::Project& project) const { return !changedFile(project).isEmpty(); }
+    // The first results file (analysis/<name>) changed on disk since edi last read or wrote it, empty when none did
+    // (edi is the only writer while it has the project open).
+    QString changedFile(const edi::Project& project) const;
+    // edi wrote the whole set (a save): what is on disk now is the set it knows.
+    void adoptWrittenSet(const edi::Project& project);
     const edi::ScanDatasets& datasets() const { return datasets_; }
     // The same listing, shared and read-only, for work off the GUI thread: a capture of it copies no file names.
     std::shared_ptr<const edi::ScanDatasets> sharedDatasets() const {
@@ -104,6 +114,9 @@ class ScanSession : public QObject {
     // in-memory provenance goes with them. The refusal, if any; a refusal that could not put everything back says
     // where the files were kept.
     QString takeFiles(const edi::Project& project, Files& taken);
+    // A complete scan fitted again: reads the three result files for Undo and leaves them where they are, since the
+    // run starts each dataset from its own row. The refusal, if any.
+    QString copyFiles(const edi::Project& project, Files& copied);
     // Prepared provenance and bounded rename ledgers precede file writes. committed
     // latches actual reversal; later cleanup cannot turn it into an unperformed Undo.
     QString putFiles(const edi::Project& project, const Files& files, bool* committed = nullptr);
@@ -153,6 +166,15 @@ class ScanSession : public QObject {
     // Every change goes through writableIndex.
     edi::ScanResultIndex& writableIndex();
     std::shared_ptr<edi::ScanResultIndex> index_ = std::make_shared<edi::ScanResultIndex>();
+    // The results file as indexed: its size and modification time, none when it was not there.
+    // One results generation: each scan state file's size and modification time (absent: none), taken
+    // under the publication lock the index was read under.
+    std::vector<std::optional<std::pair<std::uintmax_t, std::filesystem::file_time_type>>> indexed_stamp_;
+    std::vector<std::optional<std::pair<std::uintmax_t, std::filesystem::file_time_type>>> stampOf(
+        const edi::Project& project) const;
+    void noteIndexedStamp(const edi::Project& project);
+    // The analysis folder the stamp belongs to: the open project's own, never a staged copy's.
+    std::filesystem::path stamped_dir_;
     // A series' rule for its results_experiments.csv rows (edi::SeriesBankRule), made once per load when first asked.
     mutable edi::SeriesBankRule bank_rule_;
     Run run_;

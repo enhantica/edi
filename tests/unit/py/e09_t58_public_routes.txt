@@ -285,6 +285,7 @@ Project.parameters	other-public
 Project.fit	model-operation
 Project.fit_independent	model-operation
 Project.fit_joint	model-operation
+Project.fit_joint_scan	model-operation
 Project.fit_sequential	model-operation
 Project.save	other-public
 Project.save_as	other-public
@@ -501,6 +502,7 @@ PrefOrients.values	other-public
 BraggPdExperiment.refln	other-public
 FitStatus.SUPERSEDED	other-public
 Parameter.is_attached	other-public
+Parameter.shared	other-public
 PdCwlData.calc_status	other-public
 PdCwlData.d_spacing	other-public
 PdCwlData.intensity_bkg	other-public
@@ -855,6 +857,7 @@ Analysis.sequential_fit_extract	other-public
 SequentialFit	other-public
 SequentialFit.data_dir	other-public
 SequentialFit.file_pattern	other-public
+SequentialFit.parallel_fits	other-public
 SequentialFit.reverse	other-public
 SequentialFitExtract	other-public
 SequentialFitExtract.create	other-public

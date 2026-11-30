@@ -447,6 +447,7 @@ std::string machine_report(const Project& /*project*/, const FitResultBase& outc
     // the number of `param.*` rows below it.
     report.n_free = outcome.engine_values.size();
     report.iterations = outcome.iterations;
+    report.history_unavailable = outcome.history_unavailable;
     // Schema 7: a fit record must name the descent flow that ran; carried verbatim from
     // the engine result.
     report.descent = outcome.descent;

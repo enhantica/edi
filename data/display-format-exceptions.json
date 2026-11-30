@@ -623,16 +623,6 @@
    "reason": "the ADP type token a site declares, not the expanded-site U iso column name"
   },
   {
-   "file": "app/qml/Components/AppPreferencesDialog.qml",
-   "literal": "Auto",
-   "reason": "the engine thread count chosen by the machine, not the background estimate's auto choice"
-  },
-  {
-   "file": "app/qml/Components/PerformanceGroup.qml",
-   "literal": "Auto",
-   "reason": "the engine thread count chosen by the machine, not the background estimate's auto choice"
-  },
-  {
    "file": "core/src/report_json.cpp",
    "literal": "All",
    "reason": "the exported structure view's atoms choice, named as the app's Structure toolbar names it: a view setting, not a dictionary option"

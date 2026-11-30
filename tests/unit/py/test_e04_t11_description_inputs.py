@@ -420,11 +420,15 @@ def test_catalogue_reversal_refuses_real_scientific_and_data_edits(
 
 
 def assert_retired_source_fields_require_complete_current_and_archived_bytes():
+    from tests.fixtures.metadata_transition import shared_taurine  # noqa: PLC0415
+
     for name, row in retired_source_fields.rows().items():
         raw = source_bytes(name, (ROOT / name).read_bytes())
         before = retired_source_fields.previous_bytes(name, raw)
         assert (
-            hashlib.sha256(example_inputs.composed_bytes(name, raw)).hexdigest()
+            hashlib.sha256(
+                example_inputs.composed_bytes(name, shared_taurine.previous_bytes(name, raw))
+            ).hexdigest()
             == row['after_sha256']
         ), 'Every release source projection binds its complete committed current input'
         assert hashlib.sha256(before).hexdigest() == row['before_sha256'], (

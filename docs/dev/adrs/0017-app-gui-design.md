@@ -550,20 +550,15 @@ one selected row, and the row's number in the first column, bold in the accent c
   default, or embedded; a project's own is the Report page's Embed box).
 - **Updates and Experimental**: shown disabled (§4).
 - **Performance** (the owner, 2026-11-04): how the app runs on this machine, never saved in a project.
-  - **Threads per calculation** (the owner, 2026-10-10, then named Engine threads under Develop): "Auto", the
-    engine's own thread policy, or a count from 1 to twice the cores the platform reports (at least 16, at most 64;
-    a browser can report fewer cores than the machine has), for a single calculation, a single fit and the
-    Experiment page. It replaces `OMP_NUM_THREADS` and never changes a result. Saved under `develop/engineThreads`
-    (0 is Auto), the key it had under Develop, and applied when the window is complete and on every change; the
-    diagnostics show the preference and the resulting engine workers. How the engine applies it: ADR-0020 §10.
-  - **Parallel fits in a scan**: how many files of a sequential or independent scan are fitted at once, default 1.
-    The box lists 1 to 5 and also takes a typed whole number, taken at 1 and at the cores the platform reports when
-    past them (`RowNumberBox`, the dialog's box with typing). Each file of a group starts from where the previous
-    group ended, so the count can change a scan's results; 1 fits the files one after another. Saved under
-    `develop/scanWorkers` and handed to the engine with `edi::set_scan_workers`.
-  - While parallel fits is above 1 each scan fit runs on one thread, and the threads box says so after its value
-    ("Auto · 1 per scan fit").
-  - Where the app runs single-threaded (a browser without WebAssembly threads), both show 1, disabled, with a tooltip
+  - **Cores for fitting** (it replaced Threads per calculation and Parallel fits in a scan): "Auto", every core the
+    platform reports, or a count from 1 to twice the cores (at least 16, at most 64; a browser can report fewer cores
+    than the machine has). Every calculation runs on that many threads, and each fit spends them by its mode: a
+    single or Joint fit and a Sequential scan inside each calculation, an Independent scan as that many files at
+    once, each on one thread, a Parametric fit as that many patterns at once (edi ADR-0116 decision 11). Saved under
+    `develop/engineThreads` (0 is Auto), the key the thread count had; on the first start after the change a saved
+    Parallel fits count larger than a saved thread count is taken instead (Auto stays Auto, the larger), and
+    `develop/coresMigrated` records it. Handed to the engine with `edi::set_cores_for_fitting`.
+  - Where the app runs single-threaded (a browser without WebAssembly threads), it shows 1, disabled, with a tooltip
     saying why, and a scan fits one file at a time.
   - The pages' Settings tabs show the count that applies there, read-only, linking here (ADR-0031 §2).
 - **Persistence**: tool tips, auto collapse and the sidebar's side persist in the app's settings file (the
@@ -651,10 +646,10 @@ Saving is active:
   dismissed message leaves the list and stays away until it is raised again: a refusal is raised again by the
   next recalculation that is refused (after a model change); a load warning by the next open.
 - **The status bar's first item, always present** (owner, 2026-10-05; it was the last before): the `exclamation-triangle` icon, the key *Messages*, and
-  the number of messages **not viewed yet** (`WarningListModel.unviewedCount`; idea 24, *"the number of
-  not-viewed warning messages"*), in the status bar's own style: in the theme's red while it is above 0, and
-  0 in the normal value colour once the dialog has been opened, although the list keeps its messages until
-  they are dismissed. A message raised later counts again. Each message carries its own viewed state and
+  the number of messages the dialog lists, so the two always agree (owner record of 2026-11-29; it was the number
+  not viewed yet, idea 24), in the status bar's own style: in the theme's red while any of them is not viewed yet
+  (`WarningListModel.unviewedCount`), and in the normal value colour once the dialog has been opened; the list keeps
+  its messages until they are dismissed. A message raised later counts again. Each message carries its own viewed state and
   the count is derived from them, so a removed message (a dismissal, a refusal that no longer holds) takes
   away exactly its own share: a viewed one leaves the count as it is, a not-viewed one lowers it by one. Named *Messages*, not *Warnings*, since it holds
   errors too.
