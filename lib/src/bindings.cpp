@@ -40,6 +40,7 @@
 #include "edi/online_fetch.hpp"
 #include "edi/online_index.hpp"
 #include "edi/background_estimate.hpp"
+#include "edi/data_load.hpp"
 #include "edi/categories.hpp"
 #include "edi/display.hpp"
 #include "edi/edit.hpp"
@@ -4065,6 +4066,34 @@ NB_MODULE(_edi, m) {
             }
             return nb::tuple(ids);
         })
+        // The direct-beam region crysta detects in a constant-wavelength powder pattern (edi ADR-0117 §4, crysta
+        // ADR-0139), as (start, end) rows, none when the edge is not clearly present; excluded_regions.auto_detect()
+        // writes them.
+        .def("_direct_beam_regions", [](const edi::ExperimentBase& self) {
+            nb::list out;
+            if (const std::optional<edi::DetectedRegion> found = edi::detect_direct_beam(self))
+                out.append(nb::make_tuple(found->start, found->end));
+            return nb::tuple(out);
+        })
+        .def(
+            "essential_values",
+            [](const edi::ExperimentBase& self) {
+                nb::list out;
+                for (const edi::EssentialValue& value : edi::essential_values(self)) {
+                    nb::dict row;
+                    row["item"] = value.item;
+                    row["label"] = value.label;
+                    row["unit"] = value.unit;
+                    row["value"] = value.value;
+                    row["known"] = value.known;
+                    out.append(row);
+                }
+                return nb::tuple(out);
+            },
+            "The values this experiment's type needs that a measured-data file cannot supply (edi ADR-0117): the "
+            "wavelength of constant-wavelength data, the linear d-to-TOF conversion (DIFC) of time-of-flight powder "
+            "data; each a dict of item, label, unit, value and known (set by the user, a file or a project, so not "
+            "the start value a new experiment is built with). The app's load popup asks the ones not known.")
         // A single crystal's reflections left out of the fit by their indices, as (h, k, l) rows; under a
         // merge mode the indices name their equivalents too. Assigning a list of rows replaces them all.
         .def_prop_rw(

@@ -899,6 +899,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "essential_values": {
+     "need": {
+      "by": "deviation",
+      "ref": "D101",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "excluded_reflections": {
      "need": {
       "by": "deviation",
@@ -4076,6 +4085,15 @@
      "need": {
       "by": "deviation",
       "ref": "D7",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "essential_values": {
+     "need": {
+      "by": "deviation",
+      "ref": "D101",
       "verdict": "keep"
      },
      "reason": "C",
@@ -8186,6 +8204,7 @@
     "data",
     "data_range",
     "dataset_weight",
+    "essential_values",
     "excluded_reflections",
     "excluded_region_ids",
     "excluded_regions",
@@ -8756,6 +8775,7 @@
     "data",
     "data_range",
     "dataset_weight",
+    "essential_values",
     "excluded_reflections",
     "excluded_region_ids",
     "excluded_regions",
