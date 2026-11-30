@@ -531,6 +531,7 @@ entity-path-check = { cmd = ["python", "tools/checks/entity_path_convention.py"]
 # ADR-0018: every category has its schema, and the committed census is the generated one —
 # in verify-quick, verify-full and the CI lint job's static policy step.
 category-census-check = { cmd = ["python", "tools/checks/category_census.py"] }
+parameter-links-check = { cmd = ["python", "tools/checks/parameter_links.py"] }
 # ADR-0104: every visible label has a registry row, and the rows match their sources, crysta's dictionary among them,
 # which core-build fetches at the pinned commit — in verify-quick, verify-full and CI's checks after the native build.
 label-registry-check = { cmd = "python tools/checks/label_registry.py && python tools/data/build_labels.py --check", depends-on = ["core-build"] }
