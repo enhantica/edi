@@ -7051,6 +7051,7 @@ inline void point_parameters(ExtractedIntensity& row) { point_at_row(row); }
 inline void point_parameters(PeakBase& peak) { point_at_row(peak); }
 inline void point_parameters(InstrumentBase& instrument) { point_at_row(instrument); }
 inline void point_parameters(AbsorptionBase& absorption) { point_at_row(absorption); }
+inline void point_parameters(ExtinctionBase& extinction) { point_at_row(extinction); }
 inline void point_parameters(Structure& structure) {
     point_parameters(structure.cell);
     for (const std::shared_ptr<AtomSite>& site : structure.atom_sites) {
@@ -7076,6 +7077,7 @@ inline void point_parameters(ExperimentBase& experiment) {
         point_parameters(*link);
     }
     point_parameters(experiment.absorption);
+    point_parameters(experiment.extinction);
     for (const std::shared_ptr<PrefOrient>& row : experiment.preferred_orientation) {
         point_parameters(*row);
     }
