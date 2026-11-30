@@ -35,8 +35,10 @@ message: `POST /feedback` with `kind` (`feedback`, `question`, `problem` or `ide
   as `contact`, holding only the fields filled in, trimmed; with none filled in it is left out. It is sent as written,
   since the user typed it to be sent.
 - `app/feedback/Payload.js` builds the message (`buildPayload`) and sends it (`submit`). The form shows exactly the
-  object it sends. `app` holds the version, commit, crysta build, Qt, OS and graphics backend from the run log's header;
-  `log` is this run's log, or the crashed run's when the crash popup opened the form, cut to its header and its last
+  object it sends. `app` is always sent and says where the message comes from: `source` (desktop app or web app),
+  `version` and `platform` (owner, 2026-11-30, so an app's message is told from the website's). With "Include app
+  version, system and log" ticked it also holds the commit, crysta build, Qt, OS and graphics backend from the run log's
+  header (`appLines` in `Payload.js`, which the likes prompt sends whole); `log` is this run's log, or the crashed run's when the crash popup opened the form, cut to its header and its last
   40,000 characters.
 - Before anything is shown or sent, the user's home folder and user name become `~` in the text, the app's details and
   the log, however they are written. Each is matched character by character, every character in any of its forms: as
@@ -101,7 +103,7 @@ message: `POST /feedback` with `kind` (`feedback`, `question`, `problem` or `ide
   2026-11-19).
 - **Copy report.** After a send that fails (any answer but 201, no answer included) the form says why, with the
   service's or the network's own reason when one came, and shows a **Copy report** link beside it: the message as
-  plain text (type, subject, message, contact if filled in, the app's details and the log when that box is ticked),
+  plain text (type, subject, message, contact if filled in, the app's lines, and the log when that box is ticked),
   attached files listed by name, so it can be sent another way (owner, 2026-11-17). The link is hidden before a send
   and after a successful one.
 - **The likes prompt** (`LikesBar.qml`, rule in `app/feedback/Likes.js`). A slim bar above the status bar asks
