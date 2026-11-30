@@ -6299,7 +6299,8 @@ edi::Edit ProjectViewModel::valueEdit(edi::Parameter& parameter, double value) {
         }
     }
     // No results: the value is the template's.
-    return group ? edi::Edit::group_value(*project_, parameter, value) : edi::Edit::value(parameter, value);
+    if (group) return edi::Edit::group_value(*project_, parameter, value);
+    return edi::Edit::value(parameter, value);
 }
 
 QString ProjectViewModel::assign_parameter_value(edi::Parameter& parameter, double value) {
