@@ -18,7 +18,28 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: python3 tools/ci/crysta_sdk_wait.py "edi-crysta-sdk-${{ inputs.platform }}${{ inputs.diagnostic == 'true' && '-diagnostic' || '' }}" "${{ inputs.platform }}"
-    - uses: actions/download-artifact@v4
+    # A just-finished upload can still be out of the download's reach for a few seconds: try twice more.
+    - id: first
+      uses: actions/download-artifact@v4
+      continue-on-error: true
+      with:
+        name: edi-crysta-sdk-${{ inputs.platform }}${{ inputs.diagnostic == 'true' && '-diagnostic' || '' }}
+        path: crysta-sdk-archives
+    - if: steps.first.outcome == 'failure'
+      shell: bash
+      run: sleep 20
+    - id: second
+      if: steps.first.outcome == 'failure'
+      uses: actions/download-artifact@v4
+      continue-on-error: true
+      with:
+        name: edi-crysta-sdk-${{ inputs.platform }}${{ inputs.diagnostic == 'true' && '-diagnostic' || '' }}
+        path: crysta-sdk-archives
+    - if: steps.first.outcome == 'failure' && steps.second.outcome == 'failure'
+      shell: bash
+      run: sleep 60
+    - if: steps.first.outcome == 'failure' && steps.second.outcome == 'failure'
+      uses: actions/download-artifact@v4
       with:
         name: edi-crysta-sdk-${{ inputs.platform }}${{ inputs.diagnostic == 'true' && '-diagnostic' || '' }}
         path: crysta-sdk-archives

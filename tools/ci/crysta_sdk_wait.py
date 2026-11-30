@@ -142,6 +142,20 @@ def ended_without(run: str, platform: str, alone: dict) -> str:
     return ''
 
 
+def handed_on(run: str, platform: str) -> bool:
+    """Whether the job handing on the SDK finished: its build job, else the resolve job.
+
+    An artifact is listed a moment before it can be downloaded; its job ends after the upload.
+    """
+    named = {job.get('name'): job for job in jobs(run)}
+    job = (
+        named.get(f'crysta-sdk / crysta SDK · {platform}')
+        or named.get('crysta-sdk / resolve')
+        or {}
+    )
+    return (job.get('status'), job.get('conclusion')) == ('completed', 'success')
+
+
 def ended_job(run: str, name: str, alone: dict) -> str:
     """Why `name`'s artifact can no longer come: the job failed, or ended without it."""
     job = {j.get('name'): j for j in jobs(run)}.get(name) or {}
@@ -162,7 +176,7 @@ def main(argv: list[str]) -> int:
     run, started, alone = os.environ['GITHUB_RUN_ID'], time.monotonic(), {}
     path = f'repos/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{run}/artifacts?name={artifact}'
     while True:
-        if api(path).get('total_count', 0) > 0:
+        if api(path).get('total_count', 0) > 0 and (job or handed_on(run, platform)):
             print(f'crysta SDK: {artifact} is ready after {time.monotonic() - started:.0f} s')
             return 0
         if why := (
