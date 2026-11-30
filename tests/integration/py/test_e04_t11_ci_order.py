@@ -103,6 +103,7 @@ def test_pages_visibility_and_webapp_default_retention_follow_the_public_profile
         pages = yaml.safe_load((ROOT / '.github/workflows/pages.yml').read_text())['jobs']
         # Publish either component while preserving its deployed counterpart.
         assert set(pages) == {
+            'pin',
             'crysta-sdk',
             'docs',
             'wasm',
@@ -114,6 +115,9 @@ def test_pages_visibility_and_webapp_default_retention_follow_the_public_profile
             job.get('steps') or job.get('uses') == './.github/workflows/crysta-sdk.yml'
             for job in pages.values()
         ), 'Every Pages route must do real work'
+        assert pages['crysta-sdk']['needs'] == 'pin' and (
+            pages['crysta-sdk']['with']['crysta-sha'] == '${{ needs.pin.outputs.sha }}'
+        ), 'Pages passes its selected source commit to the common SDK producer'
         for event in ('push', 'workflow_dispatch'):
             for component in ('docs', 'wasm', 'all'):
                 for kind in ('docs', 'wasm'):
