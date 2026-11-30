@@ -8284,11 +8284,14 @@ void require_auto_background_for(const ExperimentBase& experiment, const std::ve
 
 // A single or Joint fit records itself in the two results files, from the
 // engine project that holds its fitted values. Nothing reads the record back as the model.
+// A project opened from a zip without a folder of its own (the web app's) works in the folder it was unpacked into;
+// the record goes there, where its Save reads the project from.
 void write_engine_fit_record(const Project& model, crysta::Project& engine, const crysta::FitResultBase& result) {
-    if (model.path.empty() || model.sequential_fit.declared()) {
+    const std::string& root = model.path.empty() ? model.scan_data_root : model.path;
+    if (root.empty() || model.sequential_fit.declared()) {
         return;
     }
-    engine.path = model.path;
+    engine.path = root;
     engine.fitting_mode = model.fitting_mode.empty() ? std::string("single") : model.fitting_mode;
     engine.minimizer_max_iterations = model.minimizer_max_iterations;
     crysta::write_fit_record(engine, result);
