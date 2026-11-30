@@ -201,7 +201,10 @@ starts the server as its own child, so the server is a small bridge to the app:
   card follows its runtime request: while that can still take an answer, a failed write keeps the card, its answers
   and the draft for another try; once the runtime cancelled or closed it, its turn ended, or the bridge it came over
   went, the card ends with "The assistant stopped waiting for this answer. Send it as a new message.", offers no
-  resend, and what was typed for it stays an ordinary draft in the composer; a queued message keeps its own intent and waits while a card is open.
+  resend, and what was typed for it stays an ordinary draft in the composer. No card transition discards typed text,
+  for any provider: the card's own field reports its text as it is typed, and any end of the card that no taken answer
+  consumed (cancel, closed call, lost or replaced bridge, turn end, a transport failure) hands that text to the
+  composer; a queued message keeps its own intent and waits while a card is open.
 - **Names.** The server is called `edi`; the models see `mcp__edi__<tool>` (Claude) and `edi-<tool>` (Copilot), and
   ChatGPT gets the tools natively under their own names. edi keeps one tool list; every allow-list and filter it hands
   a runtime is made from it by one name function per provider (`assistant_provider_tool_name`), and a shared test
