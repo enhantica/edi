@@ -4545,6 +4545,8 @@ int ProjectViewModel::findMagneticGroups(int index, const QString& k, const QStr
         for (const edi::MagneticCandidateNode& n : magnetic_graph_->nodes) {
             QVariantList subgroups;
             for (const std::size_t s : n.subgroups) subgroups.push_back(static_cast<int>(s));
+            QVariantList isotropy;
+            for (const std::string& label : n.isotropy) isotropy.push_back(QString::fromStdString(label));
             nodes.push_back(QVariantMap{{QStringLiteral("bns"), QString::fromStdString(n.bns)},
                                         {QStringLiteral("name"), QString::fromStdString(n.name)},
                                         {QStringLiteral("type"), n.type},
@@ -4555,7 +4557,8 @@ int ProjectViewModel::findMagneticGroups(int index, const QString& k, const QStr
                                         {QStringLiteral("momentAllowed"), n.moment_allowed},
                                         {QStringLiteral("transform"), QString::fromStdString(n.transform_to_bns)},
                                         {QStringLiteral("moments"), QString::fromStdString(n.moments)},
-                                        {QStringLiteral("subgroups"), subgroups}});
+                                        {QStringLiteral("subgroups"), subgroups},
+                                        {QStringLiteral("isotropy"), isotropy}});
         }
         emit magneticGroupsFound(QVariantMap{{QStringLiteral("graphId"), static_cast<int>(search)},
                                              {QStringLiteral("snapshot"), snapshot},
@@ -4565,6 +4568,7 @@ int ProjectViewModel::findMagneticGroups(int index, const QString& k, const QStr
                                              {QStringLiteral("parent"), QVariantMap{{QStringLiteral("bns"), QString::fromStdString(magnetic_graph_->parent.bns)},
                                                                                     {QStringLiteral("name"), QString::fromStdString(magnetic_graph_->parent.name)},
                                                                                     {QStringLiteral("type"), magnetic_graph_->parent.type}}},
+                                             {QStringLiteral("isotropyRefusal"), QString::fromStdString(magnetic_graph_->isotropy_refusal)},
                                              {QStringLiteral("nodes"), nodes}});
     });
     watcher->setFuture(QtConcurrent::run(magneticPool(), [parent, k = searched.toStdString(), ticked, withZeroMomentGroups]() -> Result {

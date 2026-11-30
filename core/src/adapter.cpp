@@ -52,6 +52,7 @@
 #include "identity_bridge.hpp"  // The loader's reach into crysta's identity rules
 #include "crysta/derived_values.hpp"
 #include "crysta/magnetic.hpp"
+#include "crysta/magnetic_irreps.hpp"
 #include "crysta/magnetic_subgroups.hpp"
 #include "crysta/k_search.hpp"
 #include "crysta/magnetic_type_iv.hpp"
@@ -10815,6 +10816,29 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
         } catch (const std::exception& refusal) {
             out.nodes[i].moments = refusal.what();
         }
+    }
+    // A second call after the graph, so a refusal here leaves the graph itself intact: only the popup's
+    // Isotropy mode reads it.
+    try {
+        const crysta::MagneticIrreps irreps = crysta::magnetic_irreps(engine->parent, engine->graph, sites);
+        std::set<std::string> inactive;
+        for (const crysta::MagneticIrrep& irrep : irreps.irreps) {
+            if (std::all_of(irrep.modes_per_orbit.begin(), irrep.modes_per_orbit.end(),
+                            [](std::size_t modes) { return modes == 0; })) {
+                inactive.insert(irrep.label);
+            }
+        }
+        for (std::size_t i = 0; i < out.nodes.size() && i < irreps.isotropy.size(); ++i) {
+            for (const crysta::IsotropyEntry& entry : irreps.isotropy[i]) {
+                std::string text = entry.irrep + " " + entry.direction;
+                if (inactive.count(entry.irrep) != 0) {
+                    text += " · inactive";
+                }
+                out.nodes[i].isotropy.push_back(std::move(text));
+            }
+        }
+    } catch (const std::exception& refusal) {
+        out.isotropy_refusal = refusal.what();
     }
     return out;
 }

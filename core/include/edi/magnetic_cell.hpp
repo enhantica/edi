@@ -39,6 +39,11 @@ struct MagneticCandidateNode {
     std::vector<std::size_t> subgroups;  ///< covering edges
     std::string transform_to_bns;
     std::string moments;  ///< per ticked site, `Mn1_1 Mx,My,Mz · Mn2 0,0,Mz`
+    /// The irreps of the little group on the arm ±k this group is the isotropy subgroup of, each
+    /// `<label> <direction>` in ISODISTORT's ASCII spelling (`mGM1+ (a)`, `mX~2 (a,0)`; crysta's
+    /// magnetic_irreps), ` · inactive` after one with no magnetic mode on the ticked sites; empty when
+    /// the group is no single irrep's.
+    std::vector<std::string> isotropy;
 };
 struct MagneticEngineGraph;  // crysta's graph and the parent it was built from (adapter.cpp)
 struct MagneticCandidateGraph {
@@ -50,6 +55,8 @@ struct MagneticCandidateGraph {
     std::string parent_key;  ///< magnetic_parent_key of the parent it was built from
     /// The parent's grey group G1' (crysta's parent_grey), above every maximal group; empty when not identified.
     MagneticCandidateNode parent;
+    /// crysta's reason when the irreps could not be computed; empty when every node's `isotropy` is set.
+    std::string isotropy_refusal;
 };
 /// Everything of `structure` a magnetic search or Add reads (name, cell, group, sites, tensors and its magnetic
 /// description), exactly, as one text: two structures with the same key give the same graph and candidates.

@@ -119,6 +119,14 @@ without computing any of them itself.
   keeps the parent's link disabled, and carries a March-Dollase texture row with its axis in the child's basis. A
   texture axis component above 1000, a child that cannot be built, or a link to a single-crystal experiment refuses
   the whole Add, naming the reason.
+- **Isotropy lines** (2026-11-30). The popup's toolbar box `lines: Subgroups | Isotropy` chooses what the graph's
+  lines mean. Subgroups is the graph above. Isotropy draws one line from the parent grey card to each shown group that
+  is the isotropy subgroup of a single irrep of the little group on the arm ±k, the card carrying the irrep and its
+  order-parameter direction (`mΓ1⁺ (a)`) on a third line, and greys every other group, which cannot be chosen in that
+  mode; the List view adds an Irrep column. crysta computes the irreps and their isotropy subgroups (crysta ADR-0139) in
+  a second call after the subgroup graph, so a refusal there reaches only this mode, as the note under the toolbar. The
+  dialog shows labels with Greek letters and superscript signs and keeps ISODISTORT's ASCII spelling (`mGM1+`) in files
+  and comparisons; a label with `~` is crysta's own numbering, not yet confirmed against ISODISTORT.
 - **Find k from data.** Beside the k list, Find k from data offers each powder experiment linking the parent whose
   kept fit still matches its inputs (recorded when a fit is kept, compared again before a row is chosen; Calculate
   records nothing). It lists the peaks the fit leaves unexplained, ticked by default, and ranks propagation vectors

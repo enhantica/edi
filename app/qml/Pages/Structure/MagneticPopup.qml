@@ -52,6 +52,9 @@ AppDialog {
     property int netMoment: 0
     property bool startMoments: true
     property bool listMode: false
+    // The lines (owner, 2026-11-29 decision on the offline irreps): the covering edges of a group's lineage, or one
+    // line from the parent grey card to each group that is the isotropy subgroup of a single irrep on the arm ±k.
+    property bool isotropyMode: false
 
     readonly property var nodes: found ? found.nodes : []
 
@@ -85,7 +88,24 @@ AppDialog {
 
     function selectable(i) {
         const n = nodes[i];
-        return n !== undefined && n.bns !== "" && n.momentAllowed && (!maximalOnly || Math.max(1, n.row) === 1) && netShown(n);
+        return n !== undefined && n.bns !== "" && n.momentAllowed && (!maximalOnly || Math.max(1, n.row) === 1) && netShown(n)
+               && (!isotropyMode || isotropyOf(n).length > 0);
+    }
+    // The irreps a group is the isotropy subgroup of; none for every group when crysta could not compute them.
+    function isotropyOf(n) {
+        return found !== null && (found.isotropyRefusal ?? "") === "" && n !== undefined && n.isotropy !== undefined ? n.isotropy : [];
+    }
+    // Isotropy mode's one line under the toolbar: what the lines mean, or why none is drawn.
+    readonly property string isotropyNote: {
+        if (found === null)
+            return "";
+        const refused = found.isotropyRefusal ?? "";
+        if (refused !== "")
+            return qsTr("The irreps were not computed: %1. Every group is greyed; Subgroups mode is unaffected.").arg(refused);
+        let note = qsTr("Only isotropy subgroups of one irrep on the arm ±k are drawn; a group needing another arm or two irreps is greyed.");
+        if (!graphView.rootShown)
+            note += " " + qsTr("The parent grey group is not in the table, so no lines are drawn.");
+        return note;
     }
     // The net-moment filter: ferromagnetic groups (FM on the cards), or the others.
     function netShown(n) {
@@ -465,6 +485,19 @@ AppDialog {
                         popup.selected = popup.selected.filter(i => popup.selectable(i));
                     }
                 }
+                BoundedToolbarComboBox {
+                    objectName: "magnetic.lines"
+                    allocatedWidth: popup.availableWidth
+                    baseToolTip: qsTr("Which lines are drawn: a group's covering edges, or the irrep each group is the isotropy subgroup of")
+                    model: [qsTr("Subgroups"), qsTr("Isotropy")]
+                    closedTexts: [qsTr("lines: Subgroups"), qsTr("lines: Isotropy")]
+                    fitShown: true
+                    shownIndex: popup.isotropyMode ? 1 : 0
+                    onActivated: index => {
+                        popup.isotropyMode = index === 1;
+                        popup.selected = popup.selected.filter(i => popup.selectable(i));
+                    }
+                }
                 Item {
                     width: toolbar.groupGap
                     height: 1
@@ -512,6 +545,13 @@ AppDialog {
             visible: popup.busy
             text: qsTr("Finding the magnetic groups…")
         }
+        EaElements.Label {
+            objectName: "magnetic.isotropyNote"
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            visible: popup.isotropyMode && text !== ""
+            text: popup.isotropyNote
+        }
 
         // The groups, as a graph or a list; the only part that scrolls.
         StackLayout {
@@ -540,6 +580,8 @@ AppDialog {
                     selected: popup.selected
                     maximalOnly: popup.maximalOnly
                     netMoment: popup.netMoment
+                    isotropyMode: popup.isotropyMode
+                    isotropyRefusal: popup.found ? (popup.found.isotropyRefusal ?? "") : ""
                     parentCell: popup.found ? popup.found.cell : ""
                     onShownNodeChanged: popup.hovered = shownNode
                     onToggled: index => popup.toggle(index)
@@ -586,7 +628,7 @@ AppDialog {
                             return rows;
                         }
                         defaultInfoText: qsTr("No magnetic group")
-                        columnKinds: ["index", "control", "name", "short", "short", "short", "short"].concat(sites.map(() => "short"))
+                        columnKinds: ["index", "control", "name", "short", "short", "short", "short"].concat(popup.isotropyMode ? ["short"] : []).concat(sites.map(() => "short"))
                         header: EaComponents.ListViewHeader {
                             EaComponents.ListViewLabel {}
                             EaComponents.ListViewLabel {}
@@ -609,6 +651,13 @@ AppDialog {
                             EaComponents.ListViewLabel {
                                 horizontalAlignment: Text.AlignHCenter
                                 text: qsTr("Net moment")
+                            }
+                            Repeater {
+                                model: popup.isotropyMode ? 1 : 0
+                                delegate: EaComponents.ListViewLabel {
+                                    horizontalAlignment: Text.AlignLeft
+                                    text: qsTr("Irrep")
+                                }
                             }
                             Repeater {
                                 model: listView.sites
@@ -665,6 +714,14 @@ AppDialog {
                             EaComponents.ListViewLabel {
                                 horizontalAlignment: Text.AlignHCenter
                                 text: listRow.data_.netMoment ? qsTr("yes") : ""
+                            }
+                            Repeater {
+                                model: popup.isotropyMode ? 1 : 0
+                                delegate: EaComponents.ListViewLabel {
+                                    horizontalAlignment: Text.AlignLeft
+                                    elide: Text.ElideRight
+                                    text: popup.isotropyOf(listRow.data_).map(s => graphView.displayLabel(s)).join(" · ")
+                                }
                             }
                             Repeater {
                                 model: listView.columns(listRow.data_)
