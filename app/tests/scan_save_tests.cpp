@@ -1301,8 +1301,9 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!fit->running(), 120000);
         QCOMPARE(refused.size(), 0);
     }
-    // A Le Bail scan shows each dataset with its own extracted intensities, read from results_intensities.csv, on
-    // opening and on every choice of a dataset (edi ADR-0109 §6).
+    // A Le Bail scan shows each dataset with its own extracted intensities, read from results_intensities.csv and
+    // counted in results_intensity_counts.csv, on opening and on every choice of a dataset (edi ADR-0109 §6). A
+    // damaged record is an unreadable dataset, never a fitted one with the template's or part of its rows.
     void leBailScanShowsEachDatasetsIntensities() {
         QTemporaryDir root;
         QVERIFY(root.isValid());
@@ -1319,19 +1320,34 @@ private slots:
         QVERIFY(structure.open(QIODevice::Append));
         structure.write("_structure.calc_method le_bail\n");
         structure.close();
+        // The template's own row, which a fitted point never shows.
+        QFile bank(destination.filePath("experiments/bank.edi"));
+        QVERIFY(bank.setPermissions(bank.permissions() | QFileDevice::WriteOwner));
+        QVERIFY(bank.open(QIODevice::Append));
+        bank.write("\nloop_\n_extracted_intensity.structure_id\n_extracted_intensity.index_h\n"
+                   "_extracted_intensity.index_k\n_extracted_intensity.index_l\n_extracted_intensity.f_squared\n"
+                   "phase 2 0 0 7\n");
+        bank.close();
         QFile rows(destination.filePath("analysis/results.csv"));
         QVERIFY(rows.open(QIODevice::WriteOnly));
         rows.write("file_path,fit_result.reduced_chi_square,fit_result.success,fit_result.iterations,bank.background.base.coef,bank.background.base.coef.uncertainty,bank.background.ramp.coef,bank.background.ramp.coef.uncertainty,bank.background.curve.coef,bank.background.curve.coef.uncertainty,fit_result.descent,fit_result.chi_square_tolerance,fit_result.max_iterations,fit_result.termination\n"
                    "experiments/scan/01.xy,0.12,True,6,4.98151,0.00013,2.00,0.56,3.00,0.68,fast,0.000001,80,chi_converged\n"
                    "experiments/scan/02.xy,0.016,True,6,5.300,0.065,0.800,0.096,1.70,0.14,fast,0.000001,80,chi_converged\n");
         rows.close();
-        QFile intensities(destination.filePath("analysis/results_intensities.csv"));
-        QVERIFY(intensities.open(QIODevice::WriteOnly));
-        intensities.write("point,experiment,structure,h,k,l,f_squared,f_squared_su\n"
-                          "experiments/scan/01.xy,bank,phase,1,0,0,100,\n"
-                          "experiments/scan/01.xy,bank,phase,1,1,0,50,\n"
-                          "experiments/scan/02.xy,bank,phase,1,0,0,200,\n");
-        intensities.close();
+        const auto write = [&destination](const char* name, const QByteArray& text) {
+            QFile file(destination.filePath(QString::fromUtf8(name)));
+            QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            QCOMPARE(file.write(text), text.size());
+        };
+        const QByteArray intact = "point,experiment,structure,h,k,l,f_squared,f_squared_su\n"
+                                  "experiments/scan/01.xy,bank,phase,1,0,0,100,\n"
+                                  "experiments/scan/01.xy,bank,phase,1,1,0,50,\n"
+                                  "experiments/scan/02.xy,bank,phase,1,0,0,200,\n";
+        const QByteArray counted = "point,experiment,structure,rows\n"
+                                   "experiments/scan/01.xy,bank,phase,2\n"
+                                   "experiments/scan/02.xy,bank,phase,1\n";
+        write("analysis/results_intensities.csv", intact);
+        write("analysis/results_intensity_counts.csv", counted);
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
@@ -1360,6 +1376,52 @@ private slots:
             QTRY_COMPARE_WITH_TIMEOUT(held(), index == 0 ? first : second, 10000);
             QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 10000);
         }
+        // Each damaged record of dataset 0, chosen after dataset 1: crysta's resume refuses the same files.
+        const QByteArray cut = "point,experiment,structure,h,k,l,f_squared,f_squared_su\n"
+                               "experiments/scan/01.xy,bank,phase,1,0,0,100,\n"
+                               "experiments/scan/02.xy,bank,phase,1,0,0,200,\n";
+        struct Damage {
+            QByteArray intensities, counts;
+            QString reason;
+        };
+        const QList<Damage> damages = {
+            {cut, counted, QStringLiteral("has 1 of its 2 extracted intensities")},
+            {intact, "point,experiment,structure,rows\nexperiments/scan/02.xy,bank,phase,1\n",
+             QStringLiteral("holds no count of its extracted intensities for structure 'phase' in experiment 'bank'")},
+            {intact + "experiments/scan/01.xy,bank,phase,1,0,0,100,\n",
+             "point,experiment,structure,rows\nexperiments/scan/01.xy,bank,phase,3\nexperiments/scan/02.xy,bank,phase,1\n",
+             QStringLiteral("records (1 0 0) twice")},
+            {intact + "experiments/scan/01.xy,other,phase,2,0,0,9,\n", counted,
+             QStringLiteral("naming experiment 'other'")},
+            {intact, QByteArray(), QStringLiteral("results_intensity_counts.csv, which counts its extracted intensities, is missing")},
+        };
+        for (const Damage& damage : damages) {
+            write("analysis/results_intensities.csv", damage.intensities);
+            if (damage.counts.isEmpty()) {
+                QVERIFY(QFile::remove(destination.filePath("analysis/results_intensity_counts.csv")));
+            } else {
+                write("analysis/results_intensity_counts.csv", damage.counts);
+            }
+            project->setCurrentExperimentIndex(0);
+            QTRY_VERIFY2_WITH_TIMEOUT(project->lastError().contains(damage.reason), qPrintable(project->lastError()), 10000);
+            QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 10000);
+            QCOMPARE(held(), second);  // dataset 1's rows stay: none of dataset 0's are shown
+            write("analysis/results_intensities.csv", intact);
+            write("analysis/results_intensity_counts.csv", counted);
+            project->setCurrentExperimentIndex(1);
+            QTRY_COMPARE_WITH_TIMEOUT(held(), second, 10000);
+            QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 10000);
+        }
+        // A point whose structure has no orbit in range records the group with no rows: it shows none, not the
+        // template's.
+        write("analysis/results_intensities.csv", "point,experiment,structure,h,k,l,f_squared,f_squared_su\n"
+                                                  "experiments/scan/02.xy,bank,phase,1,0,0,200,\n");
+        write("analysis/results_intensity_counts.csv", "point,experiment,structure,rows\n"
+                                                       "experiments/scan/01.xy,bank,phase,0\n"
+                                                       "experiments/scan/02.xy,bank,phase,1\n");
+        project->setCurrentExperimentIndex(0);
+        QTRY_COMPARE_WITH_TIMEOUT(held(), QString(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 10000);
     }
     // A target read from a file may hold what the editor refuses (the fit's reserved prefix, a comma); Duplicate still
     // gives the copy a target the editor accepts.

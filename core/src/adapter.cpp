@@ -69,6 +69,7 @@
 #include "crysta/parameter.hpp"
 #include "crysta/reflection_admission.hpp"
 #include "crysta/scale_estimate.hpp"
+#include "crysta/scan_intensities.hpp"
 #include "crysta/partype.hpp"
 #include "crysta/pattern.hpp"
 #include "crysta/peak.hpp"
@@ -4112,6 +4113,62 @@ std::map<std::string, SeriesPointValue> series_point_values(const Project& proje
     return values;
 }
 
+namespace {
+// The rows of `point` in one of a Le Bail or Pawley scan's intensity files, read through `kept` (the file's line
+// index); none when the file is absent. Refuses a file without the header a scan writes.
+std::optional<std::vector<std::vector<std::string>>> point_intensity_file_rows(const std::filesystem::path& path,
+                                                                                const std::string& point,
+                                                                                const std::vector<std::string>& expected,
+                                                                                std::mutex& mutex, PointLineIndex& kept) {
+    const std::string label = "analysis/" + path.filename().string();
+    if (!scan_state_present(path, label)) {
+        return std::nullopt;
+    }
+    const auto refuse = [&label, &point](const std::string& why) {
+        throw std::invalid_argument(label + ": point " + point + " " + why);
+    };
+    std::vector<std::vector<std::string>> cells_of;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        std::vector<std::string> header;
+        std::vector<std::int64_t> starts;
+        {
+            const std::scoped_lock lock(mutex);
+            const auto admit = [&refuse, &expected](const std::vector<std::string>& names) {
+                if (names != expected) {
+                    refuse("cannot be read: the file's header is not the one a scan writes");
+                }
+            };
+            if (!point_line_starts(path, point, kept, attempt > 0, admit, header, starts)) {
+                // A recorded point's rows were written before its results.csv row, header first.
+                refuse("cannot be read: the file has no header line");
+            }
+        }
+        bool stale = false;
+        std::ifstream input(path, std::ios::binary);
+        std::string line;
+        for (const std::int64_t start : starts) {
+            const bool read = static_cast<bool>(input.seekg(start)) && static_cast<bool>(std::getline(input, line));
+            std::vector<std::string> cells = read ? split_scan_row(line) : std::vector<std::string>{};
+            if (cells.empty() || cells[0] != point) {
+                stale = true;
+                break;
+            }
+            cells_of.push_back(std::move(cells));
+            input.clear();
+        }
+        if (stale) {
+            cells_of.clear();
+            if (attempt > 0) {
+                refuse("could not be found again");
+            }
+            continue;
+        }
+        break;  // the index reaches the file's end: a point without rows recorded none
+    }
+    return cells_of;
+}
+}  // namespace
+
 std::optional<std::vector<std::vector<ExtractedIntensity>>> scan_point_intensities(const Project& project,
                                                                                     const std::string& point,
                                                                                     bool recorded) {
@@ -4135,95 +4192,78 @@ std::optional<std::vector<std::vector<ExtractedIntensity>>> scan_point_intensiti
             own.push_back(*row);
         }
     }
-    const std::filesystem::path path = scan_results_path(project).parent_path() / "results_intensities.csv";
-    // An unfitted point, or results from before the structure extracted, show the template's rows.
-    if (!recorded || !scan_state_present(path, "analysis/results_intensities.csv")) {
+    // Only a point results.csv does not record shows the template's rows.
+    if (!recorded) {
         return rows;
     }
-    const auto refuse = [&point](const std::string& why) {
-        throw std::invalid_argument("analysis/results_intensities.csv: point " + point + " " + why);
-    };
-    static const std::vector<std::string> kHeader = {"point", "experiment", "structure",   "h", "k",
-                                                     "l",     "f_squared",  "f_squared_su"};
-    static std::mutex mutex;
-    static PointLineIndex kept;
-    std::vector<std::vector<std::string>> cells_of;
-    for (int attempt = 0; attempt < 2; ++attempt) {
-        std::vector<std::string> header;
-        std::vector<std::int64_t> starts;
-        {
-            const std::scoped_lock lock(mutex);
-            const auto admit = [&refuse](const std::vector<std::string>& names) {
-                if (names != kHeader) {
-                    refuse("cannot be read: the file's header is not the one a scan writes");
-                }
-            };
-            if (!point_line_starts(path, point, kept, attempt > 0, admit, header, starts)) {
-                return rows;
-            }
+    const std::filesystem::path analysis = scan_results_path(project).parent_path();
+    crysta::ScanIntensityRecord record;
+    {
+        static std::mutex mutex;
+        static PointLineIndex kept;
+        record.intensities = point_intensity_file_rows(analysis / crysta::kScanIntensitiesFile, point,
+                                                       crysta::scan_intensities_header(), mutex, kept);
+    }
+    {
+        static std::mutex mutex;
+        static PointLineIndex kept;
+        record.counts = point_intensity_file_rows(analysis / crysta::kScanIntensityCountsFile, point,
+                                                  crysta::scan_intensity_counts_header(), mutex, kept);
+    }
+    // crysta's resume checks the same record with the same call, so a point it would refuse is refused here too.
+    crysta::ScanIntensityLayout layout;
+    for (const auto& experiment : project.experiments) {
+        layout.experiments.push_back(datablock_key(experiment->name, "experiment"));
+    }
+    std::map<std::string, crysta::Structure> engine;  // for the orbit keys
+    for (const auto& [key, structure] : extracting) {
+        layout.structures.push_back(key);
+        try {
+            engine.emplace(key, to_crysta_structure(*structure));
+        } catch (const std::exception&) {
+            // a structure crysta cannot build: its fit refuses it, and its rows are taken without the key check
         }
-        bool stale = false;
-        std::ifstream input(path, std::ios::binary);
-        std::string line;
-        for (const std::int64_t start : starts) {
-            const bool read = static_cast<bool>(input.seekg(start)) && static_cast<bool>(std::getline(input, line));
-            std::vector<std::string> cells = read ? split_scan_row(line) : std::vector<std::string>{};
-            if (cells.empty() || cells[0] != point) {
-                stale = true;
-                break;
-            }
-            if (cells.size() != kHeader.size()) {
-                refuse("has a malformed row");
-            }
-            cells_of.push_back(std::move(cells));
-            input.clear();
-        }
-        if (stale) {
-            cells_of.clear();
-            if (attempt > 0) {
-                refuse("could not be found again");
-            }
+    }
+    for (const auto& experiment : project.experiments) {
+        const ExperimentType& type = experiment->experiment_type;
+        if (experiment->reflections || type.effective_sample_form() == SampleFormEnum::SINGLE_CRYSTAL ||
+            type.effective_scattering_type() == ScatteringTypeEnum::TOTAL) {
             continue;
         }
-        break;  // the index reaches the file's end: a point without rows recorded none
-    }
-    // crysta's start of the next point from these rows (edi ADR-0109 §6): each Le Bail or Pawley structure holds the
-    // point's rows, a row the template holds keeping its free flag and a new Pawley row free; one the point records no
-    // row for holds none.
-    std::map<std::pair<std::string, std::string>, std::map<std::array<int, 3>, std::pair<double, std::optional<double>>>>
-        recorded_rows;  // (experiment, structure) keys
-    for (const std::vector<std::string>& cells : cells_of) {
-        const std::string structure = datablock_key(cells[2], "structure");
-        if (!extracting.contains(structure)) {
-            refuse("names structure '" + cells[2] + "', which is no Le Bail or Pawley structure of the project");
-        }
-        std::array<int, 3> hkl{};
-        for (std::size_t i = 0; i < 3; ++i) {
-            double index = 0.0;
-            if (!parse_scan_number(cells[3 + i], index) || index != std::trunc(index) || std::abs(index) > 1.0e6) {
-                refuse("has a row without three whole indices");
+        for (const auto& link : experiment->linked_structures) {
+            const std::string structure = datablock_key(link->structure_id.value(), "structure");
+            if (link->enabled.get() && extracting.contains(structure)) {
+                layout.linked.push_back({datablock_key(experiment->name, "experiment"), structure});
             }
-            hkl[i] = static_cast<int>(index);
         }
-        double value = 0.0;
-        double su = 0.0;
-        if (!parse_scan_number(cells[6], value) || !std::isfinite(value)) {
-            refuse("has a row without a finite f_squared");
-        }
-        const bool has_su = !cells[7].empty();
-        if (has_su && (!parse_scan_number(cells[7], su) || !std::isfinite(su) || su < 0.0)) {
-            refuse("has a row whose f_squared_su is neither empty nor a finite number at least 0");
-        }
-        recorded_rows[{datablock_key(cells[1], "experiment"), structure}][hkl] = {
-            value, has_su ? std::optional<double>(su) : std::nullopt};
+    }
+    layout.is_orbit_key = [&engine](const std::string& structure, const std::array<int, 3>& hkl) {
+        const auto found = engine.find(structure);
+        return found == engine.end() || crysta::extracted_intensity_key(found->second, hkl) == hkl;
+    };
+    const crysta::ScanPointIntensities verified = crysta::verify_scan_point_intensities(layout, point, true, record);
+    if (verified.state == crysta::ScanPointIntensities::State::Damaged) {
+        throw std::invalid_argument("The scan's intensity record is damaged: " + verified.reason);
+    }
+    // The point's rows made from the template's as crysta puts them on a model (edi ADR-0109 §6): a row the template
+    // holds keeps its free flag and a new Pawley row is free. A group the point counts with no rows shows none, as
+    // its fit ended; a group it does not count (no enabled link) keeps the template's rows.
+    using Table = std::map<std::array<int, 3>, std::pair<double, std::optional<double>>>;
+    std::map<std::pair<std::string, std::string>, Table> recorded_rows;  // (experiment, structure) keys
+    for (const auto& [group, count] : verified.groups) {
+        recorded_rows[{group.experiment, group.structure}];
+    }
+    for (const crysta::ScanIntensityRow& row : verified.rows) {
+        recorded_rows[{row.experiment, row.structure}][row.hkl] = {row.f_squared, row.f_squared_su};
     }
     for (std::size_t e = 0; e < project.experiments.size(); ++e) {
         const std::string experiment = datablock_key(project.experiments[e]->name, "experiment");
         std::vector<ExtractedIntensity>& own = rows[e];
         for (const auto& [structure, held] : extracting) {
             const auto found = recorded_rows.find({experiment, structure});
-            static const std::map<std::array<int, 3>, std::pair<double, std::optional<double>>> kNone;
-            const auto& table = found != recorded_rows.end() ? found->second : kNone;
+            if (found == recorded_rows.end()) {
+                continue;
+            }
             std::map<std::array<int, 3>, const ExtractedIntensity*> previous;
             std::vector<ExtractedIntensity> kept_rows;
             for (const ExtractedIntensity& row : own) {
@@ -4234,7 +4274,7 @@ std::optional<std::vector<std::vector<ExtractedIntensity>>> scan_point_intensiti
                 }
             }
             const bool pawley = calc_method_token(*held) == "pawley";
-            for (const auto& [hkl, cell] : table) {
+            for (const auto& [hkl, cell] : found->second) {
                 const auto was = previous.find(hkl);
                 ExtractedIntensity row = was != previous.end() ? ExtractedIntensity(*was->second) : ExtractedIntensity();
                 if (was == previous.end()) {

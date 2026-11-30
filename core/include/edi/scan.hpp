@@ -277,11 +277,13 @@ struct SeriesPointValue {
 std::map<std::string, SeriesPointValue> series_point_values(const Project& project, const std::string& point,
                                                             const SeriesPointCheck& check);
 /// edi ADR-0109 §6: the extracted intensities each experiment holds when a Le Bail or Pawley scan's point `point` is
-/// shown, from `analysis/results_intensities.csv`, made from `project`'s (the template's) rows as crysta starts the next
-/// point from them: a Le Bail or Pawley structure holds the point's rows by orbit, with the point's values and s.u., a
-/// row the template holds keeping its free flag and a new Pawley row free, and no row where the point records none.
-/// The template's rows for a point results.csv does not record (`recorded`) or without the file; nullopt for a scan
-/// whose structures are all Rietveld. In project order. Throws for a damaged row of the point.
+/// shown, from `analysis/results_intensities.csv` and `analysis/results_intensity_counts.csv`, made from `project`'s
+/// (the template's) rows: each group the point counts holds the point's rows by orbit, with the point's values and
+/// s.u., a row the template holds keeping its free flag and a new Pawley row free, and no row where it counts none.
+/// The template's rows only for a point results.csv does not record (`recorded`); nullopt for a scan whose structures
+/// are all Rietveld. In project order. A recorded point's record is checked by crysta's own resume check
+/// (crysta::verify_scan_point_intensities): a lost file, a lost or cut group, a duplicate orbit or a row of an unknown
+/// experiment or structure throws, saying which.
 std::optional<std::vector<std::vector<ExtractedIntensity>>> scan_point_intensities(const Project& project,
                                                                                     const std::string& point,
                                                                                     bool recorded);

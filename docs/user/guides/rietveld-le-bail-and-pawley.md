@@ -67,8 +67,10 @@ For a Le Bail or Pawley structure:
 
 - **Joint fits** share the cell; each experiment keeps its own intensities.
 - **Sequential scans** carry the intensities from one dataset to the next. Each dataset's values are saved in
-  `analysis/results_intensities.csv`, so a resumed scan continues where it stopped. The app draws each dataset with
-  its own intensities, also while it follows a running scan.
+  `analysis/results_intensities.csv`, and `analysis/results_intensity_counts.csv` says how many each structure has in
+  each experiment, so a resumed scan continues where it stopped. The app draws each dataset with its own
+  intensities, also while it follows a running scan. If either file is lost or cut, the dataset shows an error
+  instead of values, and Continue refuses until Reset starts the scan over.
 - **Magnetic structures** use the reflections of their magnetic group, whatever the moments are. Where a magnetic
   reflection falls on a nuclear one, as for a zero propagation vector, the two cannot be told apart.
 - **Files:** the structure block holds `_structure.calc_method le_bail` (or `pawley`); it is left out for Rietveld.

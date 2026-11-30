@@ -40,7 +40,7 @@ class ScanSession : public QObject {
     // The result files a fresh run replaces, as they were (absent: none): a series' bank rows and a Le Bail or Pawley
     // scan's intensities among them.
     struct Files {
-        std::optional<std::string> results, provenance, run, skipped, experiments, intensities;
+        std::optional<std::string> results, provenance, run, skipped, experiments, intensities, intensity_counts;
         std::string kept;  // where the taken files wait on disk until they are put back
     };
 
