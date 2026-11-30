@@ -323,24 +323,37 @@ int WebFiles::openFiles(const QString& accept, bool multiple) {
     if (request == 0) return 0; // Receiver retirement/reentry admitted no request.
     auto batch = std::make_shared<Batch>();
     batch->directory = freshDirectory(QStringLiteral("files"));
+    // A batch that is not handed out (cancelled, refused, unwritable or superseded) reads no more bytes, and the copies
+    // it already wrote go with their folder, as a refused folder's do.
+    const auto retire = [](Batch& batch) {
+        batch.refused = true;
+        batch.files.clear();
+        if (!batch.directory.isEmpty()) QDir(batch.directory).removeRecursively();
+    };
     const QPointer<WebFiles> self(this);
     QString qtFilter = accept;
     qtFilter.replace(QLatin1Char(','), QLatin1Char(' '));
     QWasmLocalFileAccess::openFiles(
         qtFilter.toStdString(),
         multiple ? QWasmLocalFileAccess::FileSelectMode::MultipleFiles : QWasmLocalFileAccess::FileSelectMode::SingleFile,
-        [self, request, batch](int count) {
+        [self, request, batch, retire](int count) {
             batch->expected = count;
-            if (count == 0 && !self.isNull() && self->finish(request)) {
-                emit self->cancelled(request);
+            if (count == 0) {
+                retire(*batch);
+                if (!self.isNull() && self->finish(request)) emit self->cancelled(request);
             }
         },
-        [self, request, batch](uint64_t size, const std::string& name) -> char* {
-            // Asked before the browser reads a byte: a file over the bound gets no buffer, so it is never read.
+        [self, request, batch, retire](uint64_t size, const std::string& name) -> char* {
+            // Asked before the browser reads a byte: a file over the bound, or of a request nobody waits for any
+            // more, gets no buffer, so it is never read.
             if (batch->refused) return nullptr;
+            if (self.isNull() || self->m_active != request) {
+                retire(*batch);
+                return nullptr;
+            }
             if (over_web_bound(static_cast<qint64>(size))) {
-                batch->refused = true;
-                if (!self.isNull() && self->finish(request))
+                retire(*batch);
+                if (self->finish(request))
                     emit self->failed(request, too_large(QString::fromStdString(name), static_cast<qint64>(size), false));
                 return nullptr;
             }
@@ -348,9 +361,11 @@ int WebFiles::openFiles(const QString& accept, bool multiple) {
             batch->files.back().data.resize(static_cast<qsizetype>(size));
             return batch->files.back().data.data();
         },
-        [self, request, batch] {
+        [self, request, batch, retire] {
+            if (batch->refused) return;
             if (self.isNull() || self->m_active != request) {
-                return;  // superseded, failed or cancelled: the rest of the batch is not kept
+                retire(*batch);  // superseded, failed or cancelled: the rest of the batch is not kept
+                return;
             }
             Incoming& file = batch->files.back();
             const QString path = QDir(batch->directory).filePath(QFileInfo(file.name).fileName());
@@ -360,8 +375,10 @@ int WebFiles::openFiles(const QString& accept, bool multiple) {
             out.close();
             file.data = QByteArray();  // the copy in the page's file system is the one kept: held once, not twice
             if (!kept) {
+                const QString name = file.name;
+                retire(*batch);
                 self->finish(request);
-                emit self->failed(request, QStringLiteral("cannot keep %1 in memory").arg(file.name));
+                emit self->failed(request, QStringLiteral("cannot keep %1 in memory").arg(name));
                 return;
             }
             batch->written.append(QUrl::fromLocalFile(path));
