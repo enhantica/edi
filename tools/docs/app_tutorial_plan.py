@@ -721,13 +721,20 @@ def plan(case: str) -> dict:  # noqa: PLR0912, PLR0914, PLR0915 - one plan, step
     shares = re.findall(r'^(\w+\.[\w.]+)\.shared = True$', source[:start], flags=re.MULTILINE)
     if shares and not scan:
         actions = ['appBar.tab.analysis', 'sideBar.tab.basic']
+        chosen = ''
         for expression in shares:
-            actions += [
-                'reveal:parameters.nameFilter',
-                'fill:parameters.nameFilter=' + value_path(expression, named),
-                'parameters.shared.0',
-                'parameters.clearFilters',
-            ]
+            var, rest = expression.split('.', 1)
+            block = named[var]
+            if len(roots) > 1 and block != chosen:
+                # The table filtered to the parameter's datablock, as a stage ticking rows does.
+                actions += [
+                    'reveal:parameters.datablock',
+                    'parameters.datablock',
+                    'choose:' + block,
+                ]
+                chosen = block
+            actions.append('share:' + roots[block] + rest)
+        # The picture shows the shared rows; the filter is cleared after it, for the stages.
         shot(
             'shared-start',
             'analysis',
@@ -737,6 +744,15 @@ def plan(case: str) -> dict:  # noqa: PLR0912, PLR0914, PLR0915 - one plan, step
             'Main',
             phase='setup',
         )
+        if chosen:
+            shot(
+                'shared-start-clear',
+                'analysis',
+                'Share parameters',
+                ['parameters.clearFilters'],
+                capture=False,
+                phase='setup',
+            )
     estimates = re.findall(
         r'^(\w+)\.background\.auto_estimate\((.*)\)$', source[:start], flags=re.MULTILINE
     )

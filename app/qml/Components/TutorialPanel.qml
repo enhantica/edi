@@ -569,6 +569,15 @@ Popup {
                     Session.project.setParametersFree([found], name === "tick");
                 return;
             }
+        case "share":
+        case "unshare":
+            {
+                // One parameter's Shared box, in its own row, as its checkbox sets it.
+                const found = panel.parameterNamed(argument);
+                if (found !== null)
+                    found.shared = name === "share";
+                return;
+            }
         case "results-closed":
             panel.closeResults();
             return;
@@ -1041,6 +1050,12 @@ Popup {
             {
                 const found = panel.parameterNamed(argument);
                 return found !== null && found.free === (name === "tick");
+            }
+        case "share":
+        case "unshare":
+            {
+                const found = panel.parameterNamed(argument);
+                return found !== null && found.shared === (name === "share");
             }
         case "results-closed":
             return panel.resultsClosed();

@@ -4744,17 +4744,17 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
                     problems << QStringLiteral("a menu (%1) is still open").arg(popup->objectName().isEmpty() ? QString::fromLatin1(popup->metaObject()->className()) : popup->objectName());
             }
         }
-        // A Free tick asks for a click that changes the box, and names the row as the table does.
-        if (const auto tick = QRegularExpression(QStringLiteral("^(un)?tick:(.+)$")).match(current.check); tick.hasMatch() && project != nullptr) {
+        // A Free or Shared tick asks for a click that changes the box, and names the row as the table does.
+        if (const auto tick = QRegularExpression(QStringLiteral("^(un)?(tick|share):(.+)$")).match(current.check); tick.hasMatch() && project != nullptr) {
             if (panel->property("heldAtStart").toBool())
-                problems << QStringLiteral("its Free box is already as the step asks");
+                problems << QStringLiteral("its %1 box is already as the step asks").arg(tick.captured(2) == u"tick" ? QStringLiteral("Free") : QStringLiteral("Shared"));
             ParameterTableModel* table = project->parameters();
             const int parameter_role = table->roleNames().key("parameter"), path_role = table->roleNames().key("path");
             static const QRegularExpression bracket(QStringLiteral("\\[([^\\]]*)\\]"));
             for (int row = 0; row < table->rowCount(); ++row) {
                 QString dotted = table->data(table->index(row, 0), path_role).toString();
                 dotted.replace(bracket, QStringLiteral(".\\1"));
-                if (dotted != tick.captured(2)) continue;
+                if (dotted != tick.captured(3)) continue;
                 const QObject* item = table->data(table->index(row, 0), parameter_role).value<QObject*>();
                 const QString label = item->property("rowLabel").toString(), name = item->property("shortName").toString();
                 const QString shown = label.isEmpty() ? name : label + u' ' + name;
@@ -6195,14 +6195,14 @@ bool DemoDriver::perform(const QString& action) {
         }
         return true;
     }
-    if (const auto tick = QRegularExpression(QStringLiteral("^(un)?tick:(.+)$")).match(action); tick.hasMatch()) {
-        // One parameter's Free box set in its own row, as the built-in tutorial's step does.
+    if (const auto tick = QRegularExpression(QStringLiteral("^(un)?(tick|share):(.+)$")).match(action); tick.hasMatch()) {
+        // One parameter's Free or Shared box set in its own row, as the built-in tutorial's step does.
         QQmlEngine* engine = qmlEngine(window_.contentItem());
         auto* session = engine != nullptr ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
         ProjectViewModel* project = session != nullptr ? session->project() : nullptr;
         ParameterItem* found = nullptr;
         // The plan names a row as the table's path does (`linked_structures[hs]`); compared with dots on both sides.
-        QString wanted = tick.captured(2);
+        QString wanted = tick.captured(3);
         wanted.replace(QRegularExpression(QStringLiteral("\\[([^\\]]*)\\]")), QStringLiteral(".\\1"));
         if (project != nullptr) {
             ParameterTableModel* table = project->parameters();
@@ -6215,8 +6215,17 @@ bool DemoDriver::perform(const QString& action) {
                     found = qobject_cast<ParameterItem*>(table->data(table->index(row, 0), parameter_role).value<QObject*>());
             }
         }
-        if (found == nullptr || !project->setParametersFree({found}, tick.captured(1).isEmpty())) {
-            fail(QStringLiteral("step %1: cannot set the Free box of '%2'").arg(steps_[current_].image, tick.captured(2)));
+        const bool on = tick.captured(1).isEmpty();
+        if (found != nullptr && tick.captured(2) == u"share") {
+            found->setShared(on);
+            if (found->isShared() != on) {
+                fail(QStringLiteral("step %1: cannot set the Shared box of '%2'").arg(steps_[current_].image, tick.captured(3)));
+                return false;
+            }
+            return true;
+        }
+        if (found == nullptr || !project->setParametersFree({found}, on)) {
+            fail(QStringLiteral("step %1: cannot set the Free box of '%2'").arg(steps_[current_].image, tick.captured(3)));
             return false;
         }
         return true;
