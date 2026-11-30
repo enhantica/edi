@@ -197,8 +197,11 @@ starts the server as its own child, so the server is a small bridge to the app:
   only question or when the header would take it over the card's text limit. While a card waits, what the user sends from the composer is the free answer to its current question,
   as the card's own field takes it: sent as a new message it would retire the card and lose the answers already given.
   Send reports it as admitted only when the answer was kept for the card's next question or the runtime took the card.
-  The card's answers are written to the runtime first; only then does the card end and the answer show as sent, so a
-  write that fails keeps the card, its answers and the draft; a queued message keeps its own intent and waits while a card is open.
+  The card's answers are written to the runtime first; only then does the card end and the answer show as sent. The
+  card follows its runtime request: while that can still take an answer, a failed write keeps the card, its answers
+  and the draft for another try; once the runtime cancelled or closed it, its turn ended, or the bridge it came over
+  went, the card ends with "The assistant stopped waiting for this answer. Send it as a new message.", offers no
+  resend, and what was typed for it stays an ordinary draft in the composer; a queued message keeps its own intent and waits while a card is open.
 - **Names.** The server is called `edi`; the models see `mcp__edi__<tool>` (Claude) and `edi-<tool>` (Copilot), and
   ChatGPT gets the tools natively under their own names. edi keeps one tool list; every allow-list and filter it hands
   a runtime is made from it by one name function per provider (`assistant_provider_tool_name`), and a shared test
