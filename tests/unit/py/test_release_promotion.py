@@ -308,6 +308,7 @@ def test_release_history_progression_refuses_stale_candidates(damage):
         'archive',
         'assistant_archive',
         'version',
+        'recorded-earlier',
         'missing',
         'declaration',
         'legacy-app',
@@ -316,27 +317,31 @@ def test_release_history_progression_refuses_stale_candidates(damage):
 )
 def test_component_identity_and_original_checksums_are_verified(tmp_path, damage):
     content = '<Updates>'
-    for name in ['org.easydiffraction.app', 'org.easydiffraction.app.assistant']:
-        optional = name.endswith('.assistant')
-        if optional and damage == 'missing':
+    app = 'org.easydiffraction.app'
+    assistant = app + '.assistant'
+    archive_damage = {app: 'archive', assistant: 'assistant_archive'}
+    for name in (app, assistant, app + '.voice'):
+        if name == assistant and damage == 'missing':
             continue
         component = tmp_path / name
         component.mkdir()
-        archive = component / '2026.11.0content.7z'
+        version = '2026.11.0'
+        if name == assistant and damage in {'version', 'recorded-earlier'}:
+            version = '2026.11.1' if damage == 'version' else '2026.10.31'
+        archive = component / f'{version}content.7z'
         archive.write_bytes(b'qualified component bytes')
-        metadata = component / '2026.11.0meta.7z'
+        metadata = component / f'{version}meta.7z'
         metadata.write_bytes(b'qualified component metadata')
         for path in [archive, metadata]:
             with path.open('rb') as stream:
                 checksum = hashlib.file_digest(stream, 'sha1').hexdigest()
             path.with_suffix(path.suffix + '.sha1').write_text(checksum)
-        version = '2026.11.1' if optional and damage == 'version' else '2026.11.0'
         content += (
             f'<PackageUpdate><Name>{name}</Name>'
             f'<Version>{version}</Version><DownloadableArchives>content.7z</DownloadableArchives>'
             f'<SHA1>{metadata.with_suffix(".7z.sha1").read_text()}</SHA1></PackageUpdate>'
         )
-        if damage == ('assistant_archive' if optional else 'archive'):
+        if damage == archive_damage.get(name):
             archive.write_bytes(b'rebuilt component')
     content += '</Updates>'
     if damage == 'legacy-app':
@@ -353,16 +358,27 @@ def test_component_identity_and_original_checksums_are_verified(tmp_path, damage
     (tmp_path / 'Updates.xml').write_text(content)
     if damage == 'none':
         PROMOTE.validate_repository(tmp_path, '2026.11.0')
+    elif damage == 'recorded-earlier':
+        PROMOTE.validate_repository(
+            tmp_path, '2026.11.0', reused={'org.easydiffraction.app.assistant': '2026.10.31'}
+        )
+        with pytest.raises(ValueError, match='does not match'):
+            PROMOTE.validate_repository(tmp_path, '2026.11.0')
     else:
         with pytest.raises(ValueError, match=r'checksum|match|declarations'):
             PROMOTE.validate_repository(tmp_path, '2026.11.0')
 
 
-def component_repository(folder, version='2026.11.0', *, platform='linux-x86_64'):
+def component_repository(folder, *, channel):
+    version = '2026.11.0'
     content = '<Updates>'
-    names = ['org.easydiffraction.app', 'org.easydiffraction.app.assistant']
-    if platform in {'macos-arm64', 'windows-x86_64'}:
-        names.append('org.easydiffraction.app.maintenancetool')
+    names = (
+        'org.easydiffraction.app',
+        'org.easydiffraction.app.assistant',
+        'org.easydiffraction.app.maintenancetool',
+    )
+    if channel == 'stable':
+        names += ('org.easydiffraction.app.voice',)
     for name in names:
         component = folder / name
         component.mkdir(parents=True)
@@ -384,7 +400,7 @@ def component_repository(folder, version='2026.11.0', *, platform='linux-x86_64'
 
 
 def test_component_archive_keeps_the_repository_paths_and_is_verified(tmp_path):
-    repository = component_repository(tmp_path / 'repository')
+    repository = component_repository(tmp_path / 'repository', channel='testing')
     delivery = tmp_path / 'delivery'
     delivery.mkdir()
     validate = PROMOTE.components_validator('testing')
@@ -413,7 +429,7 @@ def test_component_archive_keeps_the_repository_paths_and_is_verified(tmp_path):
         PROMOTE.components_validator('stable')(delivery, '2026.11.0', 'a' * 40, 'linux-x86_64')
         is None
     ), 'A component archive belongs to one channel.'
-    damaged = component_repository(tmp_path / 'damaged')
+    damaged = component_repository(tmp_path / 'damaged', channel='testing')
     (damaged / 'org.easydiffraction.app/2026.11.0content.7z').write_bytes(b'rebuilt')
     (delivery / name).unlink()
     PROMOTE.pack_components(damaged, delivery / name)
@@ -430,14 +446,14 @@ def test_stable_release_attaches_every_platform_component_archive(tmp_path):
         delivery.mkdir()
         if index:
             PROMOTE.pack_components(
-                component_repository(tmp_path / f'repo-{platform}', platform=target),
+                component_repository(tmp_path / f'repo-{platform}', channel='stable'),
                 delivery / PROMOTE.components_name('2026.11.0', target, 'stable'),
             )
     with pytest.raises(ValueError, match='all platforms together'):
         PROMOTE.stage_optional_assets(tmp_path, assets, release)
     first, target = next(iter(PROMOTE.PLATFORMS.items()))
     PROMOTE.pack_components(
-        component_repository(tmp_path / 'repo-first', platform=target),
+        component_repository(tmp_path / 'repo-first', channel='stable'),
         tmp_path / f'installer-{first}' / PROMOTE.components_name('2026.11.0', target, 'stable'),
     )
     PROMOTE.stage_optional_assets(tmp_path, assets, release)

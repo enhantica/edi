@@ -355,7 +355,7 @@ void ParameterItem::setFree(bool free) {
 }
 
 void ParameterItem::setShared(bool shared) {
-    // Shared and Free are independent; a parameter that cannot be shared says why (edi ADR-0107).
+    // Shared and Free are independent; a parameter that cannot be shared says why (edi ADR-0116).
     if (const QString refusal = own_ == nullptr ? editor_.parameter_share_refusal(*parameter_) : tr("a setting");
         shared && !refusal.isEmpty()) {
         setLastError(tr("Cannot be shared: %1").arg(refusal));

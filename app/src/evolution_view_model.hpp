@@ -86,7 +86,7 @@ class EvolutionViewModel : public QObject {
     // The scan's results (the session's index and the project they belong to) and its first extract rule's title,
     // after a load or a refresh: the chart reads the selected parameter's column from the file. Neither is copied.
     void setScan(const ScanSession* session, const edi::Project* project, const QString& extracted_title);
-    // A parametric fit's latest iterate (ADR-0107): the chosen parameter's every point redrawn from it, without s.u.
+    // A parametric fit's latest iterate (ADR-0116): the chosen parameter's every point redrawn from it, without s.u.
     // A parameter the iterate does not carry keeps its points. The fit's end or cancel rebuilds from the files.
     void showIterate(const edi::ParametricIterate& iterate);
     // The fit has ended: the chart goes back to the results files.

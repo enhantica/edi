@@ -32,11 +32,13 @@ if(EDI_APP_ASSISTANT)
         qml/Components/AssistantMessage.qml
         qml/Components/AssistantSteps.qml
         qml/Components/AssistantComposer.qml
+        qml/Components/AssistantVoiceMeter.qml
         qml/Components/AssistantPlan.qml
         qml/Components/AssistantQuestion.qml
         qml/Components/AssistantTrial.qml
         qml/Components/AssistantSkillsDialog.qml
-        qml/Components/AssistantConnectionDialog.qml)
+        qml/Components/AssistantConnectionDialog.qml
+        qml/Components/AssistantAccountList.qml)
     set(EDI_APP_ASSISTANT_RESOURCES resources/logo/AssistantWorking.svg resources/logo/AssistantSpinner.svg)
     set(EDI_APP_ASSISTANT_LICENCES ${PROJECT_SOURCE_DIR}/third_party/jkqtmathtext/LICENSE
                                    ${PROJECT_SOURCE_DIR}/third_party/jkqtmathtext/lib/jkqtmathtext/resources/xits/OFL.txt)
@@ -45,6 +47,26 @@ else()
     set(EDI_APP_ASSISTANT_QML)
     set(EDI_APP_ASSISTANT_RESOURCES)
     set(EDI_APP_ASSISTANT_LICENCES)
+endif()
+
+# Voice input in the assistant's message box (ADR-0107): the speech recogniser and the microphone, built with the
+# assistant. The model is an optional installer component; without it the button says how to add it.
+set(EDI_APP_VOICE ${EDI_APP_ASSISTANT})
+if(EDI_APP_VOICE)
+    include(${PROJECT_SOURCE_DIR}/cmake/EdiWhisper.cmake)
+    set(EDI_APP_VOICE_SOURCES
+        src/speech_recogniser.hpp src/speech_recogniser.cpp
+        src/audio_capture.hpp src/audio_capture.cpp
+        src/voice_input.hpp src/voice_input.cpp)
+    # Where the voice component puts the model, from the app's executable: beside the signed bundle on macOS, as the
+    # assistant runtime (ADR-0071).
+    if(EDI_DEPLOY_APP AND APPLE)
+        set(EDI_VOICE_INSTALL_RELATIVE "../../../share/edi/voice")
+    else()
+        set(EDI_VOICE_INSTALL_RELATIVE "../share/edi/voice")
+    endif()
+else()
+    set(EDI_APP_VOICE_SOURCES)
 endif()
 
 # What the app tells its user about itself (ApplicationInfo). Its version and date come from git at every build, as the
@@ -102,6 +124,7 @@ qt_add_qml_module(edi_app_module
         src/assistant_data.hpp
         src/assistant_data_summary.hpp
         ${EDI_APP_ASSISTANT_SOURCES}
+        ${EDI_APP_VOICE_SOURCES}
         src/example_list_model.hpp src/example_list_model.cpp
         src/engine_setup.hpp src/engine_setup.cpp
         src/demo_driver.hpp src/demo_driver.cpp src/demo_documentation.cpp
@@ -225,6 +248,8 @@ qt_add_qml_module(edi_app_module
         qml/Components/ParameterField.qml
         qml/Components/ParameterGrid.qml
         qml/Components/PaletteStrip.qml
+        qml/Components/KVectorPopup.qml
+        qml/Components/MagneticAddedDialog.qml
         qml/Components/PatternChart.qml
         qml/Components/ProjectPatternChart.qml
         qml/Components/EvolutionChart.qml
@@ -243,6 +268,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/HomeIntro.qml
         qml/Components/IconLink.qml
         qml/Components/AssistantDownloadLink.qml
+        qml/Components/MissingComponentDialog.qml
         qml/Components/StatusBarButton.qml
         qml/Components/StatusBarFitButton.qml
         qml/Components/StatusBarItem.qml
@@ -258,6 +284,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/TutorialControls.qml
         qml/Components/WhatsNewDialog.qml
         qml/Components/UpdateButton.qml
+        qml/Components/BoundedToolbarComboBox.qml
         qml/Components/ToolbarComboBox.qml
         qml/Components/ToolbarLines.qml
         qml/Components/ValueField.qml
@@ -299,6 +326,8 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Experiment/ReflectionAdmissionRow.qml
         qml/Pages/Experiment/BackgroundGroup.qml
         qml/Pages/Experiment/ExcludedRegionsGroup.qml
+        qml/Pages/Experiment/KSearchGroup.qml
+        qml/Pages/Structure/MagneticAnalysisGroup.qml
         qml/Pages/Experiment/ExperimentPage.qml
         qml/Pages/Experiment/ExperimentTypeGroup.qml
         qml/Pages/Experiment/ExperimentsGroup.qml
@@ -335,7 +364,10 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Structure/AtomSiteAdpGroup.qml
         qml/Pages/Structure/AtomSiteMomentGroup.qml
         qml/Pages/Structure/MagneticFormFactorsGroup.qml
+        qml/Pages/Structure/MagneticPopup.qml
+        qml/Pages/Structure/MagneticSitesBox.qml
         qml/Pages/Structure/MagneticSpaceGroupGroup.qml
+        qml/Pages/Structure/MagneticSubgroupGraph.qml
         qml/Pages/Structure/MagneticSymbolsGroup.qml
         qml/Pages/Structure/ParentSpaceGroupGroup.qml
         qml/Pages/Structure/PolyhedraGroup.qml
@@ -354,6 +386,11 @@ qt_add_qml_module(edi_app_module
         ${EDI_APP_ASSISTANT_RESOURCES}
 )
 target_compile_definitions(edi_app_module PUBLIC EDI_APP_ASSISTANT=$<IF:$<BOOL:${EDI_APP_ASSISTANT}>,1,0>)
+target_compile_definitions(edi_app_module PUBLIC EDI_APP_VOICE=$<IF:$<BOOL:${EDI_APP_VOICE}>,1,0>)
+if(EDI_APP_VOICE)
+    target_compile_definitions(edi_app_module PRIVATE EDI_VOICE_INSTALL_RELATIVE="${EDI_VOICE_INSTALL_RELATIVE}")
+    target_link_libraries(edi_app_module PUBLIC Qt6::Multimedia PRIVATE whisper)
+endif()
 target_sources(edi_app_module PRIVATE "${EDI_APP_BUILD_VERSION_CPP}")
 add_dependencies(edi_app_module edi_app_build_version)
 # The Stacked view's line shader (edi ADR-0041), compiled for every graphics API Qt Quick runs on.
@@ -497,6 +534,12 @@ if(APPLE)
 endif()
 target_link_libraries(edi_app PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS} Qt6::Svg)
 set_target_properties(edi_app PROPERTIES MACOSX_BUNDLE FALSE WIN32_EXECUTABLE TRUE)
+# Qt links its macOS microphone permission plugin when the target is finalized, and only if this Info.plist already
+# has the microphone's usage text (ADR-0107).
+if(APPLE AND NOT EMSCRIPTEN AND EDI_APP_VOICE)
+    set_target_properties(edi_app PROPERTIES
+        MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/resources/macos/Info.plist.in)
+endif()
 if(NOT EMSCRIPTEN)
     qt_add_executable(edi_scan_refresh_tests EXCLUDE_FROM_ALL tests/scan_refresh_tests.cpp
         src/scan_view_model.hpp src/scan_view_model.cpp src/scan_session.hpp src/scan_session.cpp)
@@ -542,6 +585,7 @@ if(WIN32)
     file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/edi-app-icon.rc"
         CONTENT "1 ICON \"${CMAKE_CURRENT_SOURCE_DIR}/resources/logo/App.ico\"\n")
     target_sources(edi_app PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/edi-app-icon.rc")
+    target_sources(edi_app PRIVATE windows_title_bar.cpp)
 endif()
 # ADR-0023: the browser build's stacks. A fit runs crysta on the calculation worker's thread, which Emscripten sizes
 # at 64 KiB by default, or, in the single-thread build, on the main thread, which Qt sizes at 5 MiB; both get 8 MiB.
@@ -743,15 +787,28 @@ if(TARGET edi_assistant_native AND EDI_APP_ASSISTANT)
     target_link_libraries(edi_app_tests PRIVATE edi_assistant_native)
 endif()
 if(NOT EMSCRIPTEN)
-    target_sources(edi_app_module PRIVATE src/codex_agent.hpp src/codex_agent.cpp
+    target_sources(edi_app_module PRIVATE src/assistant_provider.hpp src/codex_agent.hpp src/codex_agent.cpp
+        src/assistant_guard_launch.hpp src/assistant_guard_launch.cpp
+        src/assistant_process.hpp src/assistant_process.cpp
+        src/assistant_json_rpc.hpp src/assistant_json_rpc.cpp
+        src/assistant_providers.hpp src/assistant_providers.cpp
+        src/assistant_accounts.hpp src/assistant_accounts.cpp
+        src/assistant_runtime_translator.hpp src/assistant_runtime_translator.cpp
+        src/native_chatgpt_provider.hpp src/native_chatgpt_provider.cpp
+        src/assistant_runtime_session.hpp src/claude_session.hpp src/claude_session.cpp
+        src/assistant_tool_server.hpp src/assistant_tool_server.cpp
         src/assistant_native_tools.hpp src/assistant_native_tools.cpp
         src/assistant_native_create.hpp src/assistant_native_create.cpp)
+    target_sources(edi_app_module PRIVATE src/copilot_session.hpp src/copilot_session.cpp)
     file(GLOB_RECURSE EDI_RUNTIME_SKILL_FILES CONFIGURE_DEPENDS
          ${PROJECT_SOURCE_DIR}/data/assistant/skills/*)
     qt_add_resources(edi_app_module edi_runtime_skills PREFIX "/edi/assistant/skills"
         BASE ${PROJECT_SOURCE_DIR}/data/assistant/skills FILES ${EDI_RUNTIME_SKILL_FILES})
     include(${PROJECT_SOURCE_DIR}/cmake/assistant_runtime.cmake)
     edi_bundle_assistant_runtime()
+    foreach(runtime claude copilot)
+        edi_bundle_runtime(${runtime})
+    endforeach()
 endif()
 # Read-only documentation export, using the same linked dictionary as the app (ADR-0061).
 if(NOT EMSCRIPTEN)
@@ -781,6 +838,31 @@ if(TARGET edi_assistant_native)
     target_link_libraries(edi_load_attempt_tests PRIVATE edi_assistant_native)
 endif()
 
+# Voice input from a recorded speech through the tiny model, with no microphone (ADR-0107).
+if(EDI_APP_VOICE)
+    qt_add_executable(edi_voice_input_tests EXCLUDE_FROM_ALL tests/voice_input_tests.cpp)
+    target_link_libraries(edi_voice_input_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS} Qt6::Test)
+    target_compile_definitions(edi_voice_input_tests PRIVATE EDI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    target_sources(edi_voice_input_tests PRIVATE "${EDI_APP_BUILD_COMMIT_CPP}")
+    add_dependencies(edi_voice_input_tests edi_app_build_commit)
+    set_target_properties(edi_voice_input_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE)
+    if(TARGET edi_assistant_native)
+        target_link_libraries(edi_voice_input_tests PRIVATE edi_assistant_native)
+    endif()
+endif()
+
+# The microphone's conversion to 16 kHz mono, on computed sine waves (ADR-0107).
+if(EDI_APP_VOICE)
+    qt_add_executable(edi_audio_capture_tests EXCLUDE_FROM_ALL tests/audio_capture_tests.cpp)
+    target_link_libraries(edi_audio_capture_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS} Qt6::Test)
+    target_sources(edi_audio_capture_tests PRIVATE "${EDI_APP_BUILD_COMMIT_CPP}")
+    add_dependencies(edi_audio_capture_tests edi_app_build_commit)
+    set_target_properties(edi_audio_capture_tests PROPERTIES AUTOMOC ON WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE)
+    if(TARGET edi_assistant_native)
+        target_link_libraries(edi_audio_capture_tests PRIVATE edi_assistant_native)
+    endif()
+endif()
+
 qt_add_executable(edi_assistant_ui_tests tests/assistant_ui_tests.cpp)
 target_link_libraries(edi_assistant_ui_tests PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS} Qt6::QuickTest)
 target_compile_definitions(edi_assistant_ui_tests PRIVATE EDI_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
@@ -807,11 +889,14 @@ endif()
 
 if(NOT EMSCRIPTEN)
     qt_add_executable(edi_assistant_guard tools/assistant_guard.cpp)
-    target_link_libraries(edi_assistant_guard PRIVATE Qt6::Core)
+    target_link_libraries(edi_assistant_guard PRIVATE Qt6::Core Qt6::Network)
     set_target_properties(edi_assistant_guard PROPERTIES WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE)
     add_dependencies(edi_app_module edi_assistant_guard)
     add_dependencies(edi_app edi_assistant_guard)
     add_dependencies(edi_app_tests edi_assistant_guard)
+    # The assistant UI tests run the offline provider probe cases themselves, through the real guard.
+    add_dependencies(edi_assistant_ui_tests edi_assistant_guard)
+    target_compile_definitions(edi_assistant_ui_tests PRIVATE EDI_ASSISTANT_GUARD_PATH="$<TARGET_FILE:edi_assistant_guard>")
     qt_add_executable(edi_assistant_lifetime_host tests/assistant_lifetime_host.cpp)
     target_link_libraries(edi_assistant_lifetime_host PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS})
     if(TARGET edi_assistant_native)
@@ -844,9 +929,17 @@ if(EDI_DEPLOY_APP)
         list(APPEND edi_deploy_filters POST_EXCLUDE_REGEXES "^/lib/" "^/lib64/" "^/usr/lib/"
             INCLUDE_PLUGINS qoffscreen qwayland)
     endif()
+    # Voice input records through Qt Multimedia's own audio input; its media plugins and their FFmpeg are not shipped
+    # (ADR-0107). macdeployqt cannot skip a plugin type, so tools/installer/build.py removes them on macOS.
+    if(NOT APPLE)
+        list(APPEND edi_deploy_filters EXCLUDE_PLUGIN_TYPES multimedia)
+    endif()
     qt_generate_deploy_qml_app_script(TARGET edi_app OUTPUT_SCRIPT edi_deploy_script ${edi_deploy_filters})
     install(SCRIPT ${edi_deploy_script} COMPONENT desktop)
     edi_install_assistant_runtime("${EDI_ASSISTANT_RUNTIME_INSTALL_CHECK}" "${EDI_ASSISTANT_RUNTIME_INSTALL_ROOT}")
+    foreach(runtime claude copilot)
+        edi_install_runtime(${runtime})
+    endforeach()
 endif()
 
 set(EDI_RELEASE_HISTORY "${PROJECT_SOURCE_DIR}/data/releases.json" CACHE FILEPATH "Release history selected by release preparation")

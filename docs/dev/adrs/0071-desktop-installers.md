@@ -108,9 +108,15 @@ building a custom helper or packaging a replacement system C library for older s
 
 The Linux IFW bootstrap itself links portable X11 and utility libraries, even when its CLI uses the
 offscreen platform. Relocate a copy of `installerbase` before the framework appends its payload. Ship
-its non-glibc library closure and licence files beside the bootstrap in the Linux download ZIP and inside
-the component for the installed maintenance tool. Do not patch an already appended installer or
-rely on Pixi paths in the user's environment. The operating system still supplies glibc.
+its non-glibc library closure and licence files as `installer-runtime/` beside the bootstrap in the
+Linux download ZIP and, for the installed maintenance tool, in the tool's own component
+(`org.easydiffraction.app.maintenancetool`, which on Linux carries only this runtime). An update swaps
+the new runtime in and keeps the installed one until it has succeeded, a rollback puts that one back,
+and no undo ever removes the runtime in use; the control script removes it when the installation is
+purged ([ADR-0109](0109-replacing-the-maintenance-tools-own-files.md)). Earlier releases kept it in the
+app component, where a failed update's rollback deleted it and left the tool without its libraries.
+Do not patch an already appended installer or rely on Pixi paths in the user's environment. The
+operating system still supplies glibc.
 
 Before compiling the application, CI exercises the real framework with tiny marker components:
 unpack the distribution ZIP, install offline, update from a local file repository, uninstall, then
@@ -306,6 +312,16 @@ links the real marker in a release build and reads it from the resulting binary.
 
 ## Optional assistant component
 
+**Amended 2026-11-27 (ADR-0108):** the one checkbox becomes three optional components, ChatGPT, Claude and GitHub Copilot, each added or removed on its own; Claude's and Copilot's runtimes sit beside Codex's under `libexec/edi/`.
+
+**Amended 2026-11-28:** every component row on the install page and the Change components page is built the same way,
+so a new optional component (the voice model next) is one more row of the same kind. A row is a box named after its
+component, with the component's own name and description (from `package.py`, shown as the box's tooltip) and its size
+on the right. EasyDiffraction and the Maintenance Tool are ticked and fixed; the others are choices. `Installer.qs`
+lists the rows in their order (`componentRows`), and spacing, sizes and descriptions follow that list;
+`assistantscript.qs` lists the choices with whether each starts ticked. A new component adds its row to
+`AssistantForm.ui` and its entry to both lists.
+
 The required EasyDiffraction component contains the application, Qt, crysta and the small process
 lifetime guard. The separate AI assistant component contains the complete verified Codex runtime
 under `libexec/edi/codex`, including on macOS where it sits beside the signed application bundle.
@@ -313,12 +329,17 @@ The installer ticks it by default (the command line installs it only when named)
 installation or add and remove it with Maintenance Tool.
 
 The choice is one checkbox, "AI assistant", on the installation folder page: under the folder and
-the space line, after EasyDiffraction's and the Maintenance Tool's boxes (both ticked and fixed, the
-tool's tooltip "Updates and uninstalls EasyDiffraction"), each with its size on the right, as the
+the space line, after EasyDiffraction's and the Maintenance Tool's boxes (both ticked and fixed, each box's tooltip its component's
+description), each with its size on the right, as the
 update summary lists them; then the licence and, on Windows and Linux, the desktop shortcut boxes.
 Every page and list orders the components EasyDiffraction, Maintenance Tool, AI assistant (their
-sorting priorities 200, 150, 100). The tool's component has no payload on Linux, so its row shows
-the size of the Framework's binary the installation writes as the tool. In Maintenance Tool's Change components flow
+sorting priorities 200, 150, 100). The optional voice input component (ADR-0107) follows as the last row,
+"Voice input for AI assistant", on the same page and in the same Change components page, unticked, with sorting
+priority 70. Every row is built the same way: a box named after its component (`<Row>Box`, `<Row>CheckBox`, its size
+label), whose name and tooltip are the component's own `DisplayName` and `Description` from `package.py`;
+`Installer.qs` lists the rows in their order (`componentRows`), and `assistantscript.qs` lists the optional ones with
+whether each starts ticked. On Linux the tool's component carries only the installer runtime (ADR-0109), and the Framework
+writes the tool from its own binary. In Maintenance Tool's Change components flow
 it is a page of its own whose box shows whether the assistant is installed; Update has no such page and goes straight
 to Ready to update, updating everything installed (owner, 2026-11-26). Ready to update lists the tool only when the update
 changes it: with checksum updates (ADR-0106) it can stay unchanged while EasyDiffraction changes, or be the only change.
@@ -343,7 +364,7 @@ holding the `.run` beside its runtime libraries. The website still finds the old
 before each change. The disk image's volume is `EasyDiffraction Installer` and holds only `EasyDiffraction
 Installer.app`; the branding licence the installer's icon asks for (BSD, its notice with the binaries) is
 `Contents/Resources/BRANDING-LICENSE.txt` inside the app. `dmgbuild` writes its Finder window into the image: 400 by
-250 points of content on a white background, as the website's, reading "Double-click to install" in the app's dark
+272 points of content on a white background, as the website's, reading "Double-click to install" in the app's dark
 text colour (PT Sans, `#333333`), the website's network (its two banks, at 0.42 of their size, in its light grey a
 little stronger) in the top-right and bottom-left corners with three blue charges along its lines, two crossing in
 the top-right and one in the bottom-left (`DiskImageBackground.png` and its `@2x` copy, written by
@@ -354,7 +375,9 @@ picture white (a macOS capture, 2026-11-26), and draws the icon's label black, w
 recolour nor hide; a light background is what reads in both,
 every bar off (toolbar, status, path, sidebar and tab bar), and the installer's icon as the volume icon.
 A Finder whose tab bar the user turned on shows it in this window too: the window setting cannot override
-it, so the icon sits high enough to keep its label in view under a tab bar. The volume icon is
+it, so the window is tall enough that, under a tab bar (40 points), the space below the icon's label equals the
+space above the text, about 36 points each (owner, 2026-11-27); without one the space below is 40 points larger.
+The volume icon is
 `.VolumeIcon.icns` with the volume's custom icon flag, both inside the image, so a downloaded image shows
 it once mounted (on the desktop, in the Finder sidebar and in the window's title); packaging mounts the
 image and refuses one without either. The image file gets the same icon on the build machine, but a file's
@@ -381,8 +404,9 @@ payload manifests and share the release version. Publication verifies the archiv
 
 At startup, the desktop app uses its existing runtime manifest and executable checks to determine
 assistant availability. When the component is unavailable, Preferences disables AI assistance and
-the toolbar robot opens a message about installing it through Maintenance Tool. Restart the app
-after changing the installed components. The web toolbar continues to describe the desktop app and
+the toolbar robot opens a message about installing it through Maintenance Tool. Without the voice input
+component the message box's microphone opens the same message for it (`MissingComponentDialog`, one design for
+both). Restart the app after changing the installed components. The web toolbar continues to describe the desktop app and
 offer its download page.
 
 The local IFW protocol test adds and removes the optional component without disturbing the
@@ -503,3 +527,39 @@ so no draft such as `v2026.11.21` is left holding a number that is never publish
 fails after reserving deletes its reservation if it is still empty (`--withdraw stable-reservation`), and a
 publication that fails or is cancelled before publishing deletes the release commit's draft (`--withdraw
 stable`); running the publication again makes the draft again. Published releases are never touched.
+
+
+## Component archives on release assets
+
+**Amended 2026-11-28 (the owner):** each stable release attaches every component archive of every platform as its
+own asset, `component-<platform>-<component>-<version><archive>.7z`, using only the characters GitHub keeps in asset
+names. A release asset may be up to 2 GiB, so the 100 MiB limit that GitHub puts on files pushed to edi-sites no longer
+caps an archive. Installers and installed apps keep their repository URLs.
+
+The download site keeps only the small files. Per platform the release carries `repoindex-stable-<platform>.tar.gz`
+with `Updates.xml`, every `.sha1` and `meta.7z`, and `redirect.htaccess`, rules written at the tag that edi-download
+puts in the site's `.htaccess`. They answer a request for an archive the site does not hold with a 302 to
+`https://github.com/enhantica/edi/releases/download/v<version>/<asset>`.
+The version in the archive's file name names the tag, so an earlier release's archives resolve for as long as that
+release exists. A component that did not change keeps the earlier release's version and archives, which the release
+does not attach again ([ADR-0111](0111-updates-carry-only-changed-components.md)). A file the site holds is always served first. The redirect names github.com, never the signed address
+GitHub forwards to, which expires.
+
+No repository index lists a component whose archive cannot be fetched at that moment. The testing channel has no
+route for voice input's archive yet: its repositories are still pushed to edi-sites, which holds no file over 100 MiB,
+and testing archives are not redirected to release assets. So a testing online repository withholds voice input
+(`TESTING_WITHHELD` in `tools/release/promote.py`); the testing offline installer still carries it. It joins the
+testing repository once the testing channel has a route for it.
+
+The `.sha1` files and `Updates.xml` are never redirected. Qt Installer Framework 4.11 downloads an archive from the
+address its `.sha1` finally came from, minus `.sha1`, so a redirected `.sha1` makes it fetch the `.sha1` asset as the
+archive and fail the hash check.
+
+New installers list only `https://download.easydiffraction.org/` as their repository (`repository_mirror_bases` is
+empty); the Pages site keeps the update feeds and the package index and drops `repository/`. A mirror with older
+metadata would win: the installer keeps the higher component version, and it ranks 2026.11.31 above 26.17. Installers
+already in use still list the Pages site and skip it once its `Updates.xml` is gone.
+
+Rollback: releases no longer attach the complete `repository-stable-<platform>.tar.gz`, which would upload every
+reused archive again ([ADR-0111](0111-updates-carry-only-changed-components.md)). The complete repositories are in
+the publish run's `offsite` artifact (kept 90 days), the tree to serve when the redirects cannot be used.

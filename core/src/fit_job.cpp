@@ -225,7 +225,7 @@ bool FitJob::start(const Project* scan_template) {
     std::vector<std::uint64_t> starts_before;
     for (const auto& row : snapshot->project.sequential_fit.starts) starts_before.push_back(row->serial);
     auto inputs = std::make_shared<FitInputs>(inputs_of(state_->live));
-    // The cores are the preference's and the mode's when the fit is asked for (edi ADR-0107 decision 11).
+    // The cores are the preference's and the mode's when the fit is asked for (edi ADR-0116 decision 11).
     const CoresBudget budget = cores_budget_for_mode(fit_kind(snapshot->project));
     state_->frame_wanted.store(true, std::memory_order_release);
     const std::shared_ptr<State> self = state_;
@@ -345,7 +345,7 @@ bool FitJob::start(const Project* scan_template) {
                 return token.cancelled() || (self->checkpoint && self->checkpoint());
             };
             // A parametric fit's iterates reach the owner at most every 250 ms; the one held back is sent at the end, so
-            // the last is always shown (ADR-0107).
+            // the last is always shown (ADR-0116).
             std::optional<ParametricIterate> held_iterate;
             auto sent_at = std::chrono::steady_clock::time_point{};
             const auto send_iterate = [&self, &emit](ParametricIterate iterate) {

@@ -794,7 +794,7 @@ SINGLE_RADIUS = (
 def shared_extinction(runs: list[str], items: tuple[str, ...]) -> str:
     """The shared parameters giving every experiment one value of each extinction item.
 
-    A joint fit's shared group is listed once, under the first experiment (edi ADR-0107); sharing
+    A joint fit's shared group is listed once, under the first experiment (edi ADR-0116); sharing
     never adds a constraint.
     """
     if not items or len(runs) < 2:

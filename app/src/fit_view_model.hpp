@@ -39,7 +39,7 @@ QString recorded_outcome(const edi::FitResultRecord& result);
 // What a scan's results say about the run as a whole: the files, those fitted, converged and not, the χ² range,
 // the run's outcome (its own Failed or Stopped, else the worst file's) and its time (negative: not known).
 struct ScanSummary {
-    // A parametric fit (ADR-0107): one fit of every pattern, shown with its one outcome, its iterations and its
+    // A parametric fit (ADR-0116): one fit of every pattern, shown with its one outcome, its iterations and its
     // joint χ², never as files converged or failed.
     bool parametric = false;
     QString iterations;
@@ -140,7 +140,7 @@ class FitViewModel : public QObject {
     Q_PROPERTY(bool scanMode READ scanMode NOTIFY scanModeChanged)
     // A scan is running: Follow is enabled. `following`: the pattern tab shows the file being fitted.
     Q_PROPERTY(bool scanning READ scanning NOTIFY scanningChanged)
-    // A scan fitted in the parametric mode (ADR-0107): one fit of every pattern, shown as a joint fit is, by its
+    // A scan fitted in the parametric mode (ADR-0116): one fit of every pattern, shown as a joint fit is, by its
     // iterations and χ², not by files.
     Q_PROPERTY(bool parametric READ parametric NOTIFY parametricChanged)
     Q_PROPERTY(bool following READ following WRITE setFollowing NOTIFY followingChanged)

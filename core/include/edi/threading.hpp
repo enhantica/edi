@@ -52,7 +52,7 @@ int cores_for_fitting() noexcept;
 int machine_cores() noexcept;
 int auto_cores() noexcept;
 // Before a fit of `mode`, once the preference is set: Independent fits that many files at once and Parametric that many
-// points (ADR-0107 decision 11); Sequential, single and Joint fit one at a time, each calculation on that many threads.
+// points (ADR-0116 decision 11); Sequential, single and Joint fit one at a time, each calculation on that many threads.
 void apply_cores_for_mode(const std::string& mode) noexcept;
 
 // One fit's cores, taken from the preference and the fit's mode when the fit is asked for, so a preference or mode

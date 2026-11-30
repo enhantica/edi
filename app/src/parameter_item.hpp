@@ -26,7 +26,7 @@ class ParameterItem : public QObject {
     Q_PROPERTY(double uncertainty READ uncertainty NOTIFY uncertaintyChanged)
     Q_PROPERTY(bool hasUncertainty READ hasUncertainty NOTIFY hasUncertaintyChanged)
     Q_PROPERTY(bool free READ isFree WRITE setFree NOTIFY freeChanged)
-    // ADR-0107: whether the parametric fit gives this parameter one value for every point; checking it also frees it.
+    // ADR-0116: whether the parametric fit gives this parameter one value for every point; checking it also frees it.
     Q_PROPERTY(bool shared READ isShared WRITE setShared NOTIFY sharedChanged)
     // Why it cannot be shared ("already one value for all experiments"), empty when it can.
     Q_PROPERTY(QString shareReason READ shareReason NOTIFY shareReasonChanged)
@@ -131,6 +131,9 @@ class ParameterItem : public QObject {
     // Set by the registry at each rebuild and publish: a space-group edit changes it while the parameter
     // stays shown.
     void setRefinable(bool refinable);
+    // A parameter of a disabled linked structure or link, which no parameters view lists (edi::Project::hidden_parameters).
+    bool isHidden() const { return hidden_; }
+    void setHidden(bool hidden) { hidden_ = hidden; }
     bool isEstimated() const { return estimated_; }
     // Set by the registry at each publish, as the mode changes while the parameter stays shown.
     void setEstimated(bool estimated);
@@ -258,6 +261,7 @@ class ParameterItem : public QObject {
     bool shared_follower_ = false;
     QString share_reason_;
     bool refinable_;
+    bool hidden_ = false;
     bool fittable_ = true;
     QString fit_reason_;
     int fit_group_ = NoGroup;

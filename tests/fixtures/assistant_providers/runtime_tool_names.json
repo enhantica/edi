@@ -1,0 +1,27 @@
+{
+  "server": "edi",
+  "providers": [
+    {
+      "provider": "chatgpt",
+      "program": "Codex app-server, edi's pinned runtime",
+      "how": "edi sends its tools with thread/start (dynamicTools); the runtime calls one by the name edi sent (item/tool/call params.tool)",
+      "tools": ["echo", "run_fit"],
+      "reported": ["echo", "run_fit"]
+    },
+    {
+      "provider": "claude",
+      "program": "Claude Code 2.1.326",
+      "how": "system/init tools of a stream-json run with --mcp-config naming a server edi that offers echo, --tools Skill",
+      "tools": ["echo"],
+      "reported": ["Skill", "mcp__edi__echo"]
+    },
+    {
+      "provider": "copilot",
+      "program": "GitHub Copilot CLI 1.0.116",
+      "how": "session.tools.getCurrentMetadata in server mode, --additional-mcp-config naming a server edi that offers echo and run_fit, tools.availableTools [skill, edi-run_fit, edi-echo]",
+      "tools": ["echo", "run_fit"],
+      "reported": ["edi-echo", "edi-run_fit", "skill"]
+    }
+  ],
+  "loaders": ["Skill", "skill"]
+}

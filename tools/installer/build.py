@@ -6,6 +6,7 @@ import datetime
 import json
 import os
 import platform
+import plistlib
 import shutil
 import struct
 import subprocess
@@ -27,6 +28,8 @@ from package import (
     run,
     sha256,
     sign_windows,
+    signtool,
+    stage_voice_model,
     windows_signing,
 )
 
@@ -222,6 +225,79 @@ def check_macos_load_paths(bundle: Path) -> None:
         )
 
 
+# The signature's permission to use the microphone (ADR-0107). The text macOS shows when the app
+# first asks for it comes from the app's own Info.plist (app/resources/macos/Info.plist.in).
+APP_ENTITLEMENTS = {'com.apple.security.device.audio-input': True}
+
+
+APP_INFO_PLIST = ROOT / 'app/resources/macos/Info.plist.in'
+
+
+def check_microphone_use() -> None:
+    """Require the microphone's usage text in the app's Info.plist template.
+
+    macOS refuses the microphone without it. CMake makes the bundle's Info.plist from this file,
+    and Qt links its microphone permission plugin only when the text is there; the installed app's
+    smoke receipt reports that plugin.
+    """
+    with APP_INFO_PLIST.open('rb') as handle:
+        text = plistlib.load(handle).get('NSMicrophoneUsageDescription')
+    if not isinstance(text, str) or not text.strip():
+        raise RuntimeError(
+            f'{APP_INFO_PLIST.relative_to(ROOT)} has no NSMicrophoneUsageDescription; '
+            'macOS would refuse voice input'
+        )
+
+
+# Qt Multimedia's media plugins play and record media files through FFmpeg and its codecs. The app
+# only records from the microphone, which Qt Multimedia does without a plugin (ADR-0107). Linux and
+# Windows never deploy them (EXCLUDE_PLUGIN_TYPES in app/CMakeLists.txt); macdeployqt cannot skip a
+# plugin type, so on macOS the plugins and the libraries only they load are removed here.
+def drop_media_plugins(bundle: Path) -> list[str]:
+    """Remove the bundle's media plugins and every library only they load; return what went."""
+    plugins = bundle / 'Contents/PlugIns/multimedia'
+    if not plugins.is_dir():
+        return []
+    native = {
+        path.resolve()
+        for path in bundle.rglob('*')
+        if path.is_file() and not path.is_symlink() and path.read_bytes()[:4] in MACHO_MAGIC
+    }
+    by_name = {}
+    for path in bundle.rglob('*'):
+        if path.exists() and path.resolve() in native:
+            by_name.setdefault(path.name, set()).add(path.resolve())
+    loads = {
+        path: {
+            library
+            for _, names, _ in macho_commands(path)
+            for name in names
+            for library in by_name.get(Path(name).name, ())
+        }
+        for path in native
+    }
+
+    def reached(roots: set) -> set:
+        found, todo = set(roots), list(roots)
+        while todo:
+            for library in loads.get(todo.pop(), ()):
+                if library not in found:
+                    found.add(library)
+                    todo.append(library)
+        return found
+
+    from_plugins = reached({path for path in native if path.is_relative_to(plugins.resolve())})
+    dropped = from_plugins - reached(native - from_plugins)
+    for path in sorted(dropped):
+        if path.exists():
+            path.unlink()
+    shutil.rmtree(plugins)
+    for path in sorted(bundle.rglob('*')):
+        if path.is_symlink() and not path.exists():
+            path.unlink()
+    return sorted(path.relative_to(bundle.resolve()).as_posix() for path in dropped)
+
+
 def macos_signing_args() -> list[str]:
     """Ad hoc by default; the Developer ID with a timestamp when signing is on (ADR-0091).
 
@@ -236,7 +312,7 @@ def macos_signing_args() -> list[str]:
 
 
 def sign_macos_app(bundle: Path) -> None:
-    """Sign the application bundle. The upstream runtime is staged outside it."""
+    """Sign the application bundle, with its entitlements. The upstream runtime is outside it."""
     signing = macos_signing_args()
     signatures = MACHO_MAGIC
     paths = sorted(bundle.rglob('*'), key=lambda path: len(path.parts), reverse=True)
@@ -254,7 +330,10 @@ def sign_macos_app(bundle: Path) -> None:
             and path.suffix in {'.framework', '.app', '.bundle', '.xpc'}
         ):
             run(['codesign', '--force', *signing, path])
-    run(['codesign', '--force', *signing, bundle])
+    with tempfile.TemporaryDirectory() as directory:
+        entitlements = Path(directory) / 'EasyDiffraction.entitlements'
+        entitlements.write_bytes(plistlib.dumps(APP_ENTITLEMENTS))
+        run(['codesign', '--force', *signing, '--entitlements', entitlements, bundle])
     run(['codesign', '--verify', '--deep', '--strict', bundle])
 
 
@@ -264,19 +343,34 @@ MACHO_MAGIC = frozenset({
 })  # fmt: skip
 
 
+# Claude Code and the Copilot CLI ship unmodified: release signing never touches them (ADR-0108).
+VENDOR_RUNTIMES = ('libexec/edi/claude', 'libexec/edi/copilot')
+
+
+def vendor_runtime(stage: Path, path: Path) -> bool:
+    """True for a file inside a runtime that keeps its vendor's bytes and signature."""
+    relative = path.relative_to(stage).as_posix()
+    return any(relative == root or relative.startswith(root + '/') for root in VENDOR_RUNTIMES)
+
+
 def release_executables(stage: Path) -> list[Path]:
     """The programs a release signs outside the macOS app bundle (edi ADR-0091).
 
-    Windows: every .exe in the stage (the app, the assistant guard and the assistant runtime's
-    helpers). macOS: every Mach-O file of the assistant runtime, which lives beside the app.
+    Windows: every .exe in the stage (the app, the assistant guard and the Codex runtime's
+    helpers). macOS: every Mach-O file of the Codex runtime, which lives beside the app.
+    Claude's and Copilot's binaries are left out.
     """
     if SYSTEM == 'windows':
-        return sorted(path for path in stage.rglob('*.exe') if path.is_file())
+        return sorted(
+            path
+            for path in stage.rglob('*.exe')
+            if path.is_file() and not vendor_runtime(stage, path)
+        )
     if SYSTEM != 'macos':
         return []
     found = []
     for path in sorted((stage / 'libexec').rglob('*')):
-        if path.is_symlink() or not path.is_file():
+        if path.is_symlink() or not path.is_file() or vendor_runtime(stage, path):
             continue
         with path.open('rb') as stream:
             if stream.read(4) in MACHO_MAGIC:
@@ -298,6 +392,102 @@ def sign_release_executables(stage: Path) -> list[Path]:
             run(['codesign', '--force', *macos_signing_args(), path])
             run(['codesign', '--verify', '--strict', '--verbose=2', path])
     return executables
+
+
+# Who signs each vendor binary, checked on release builds: codesign's first Authority line and
+# signtool's "Issued to" name. The owner's trial confirms both at each new pin.
+VENDOR_SIGNERS = {
+    'claude': {
+        'macos': 'Developer ID Application: Anthropic PBC (Q6L2SF6YDW)',
+        'windows': 'Anthropic, PBC',
+    },
+    'copilot': {
+        'macos': 'Developer ID Application: GitHub (VEKTX9H2N7)',
+        'windows': 'GitHub, Inc.',
+    },
+}
+
+
+def provisioned_prefix() -> Path:
+    """The environment the runtime packages were installed into (cmake/assistant_runtime.cmake)."""
+    value = os.environ.get('PIXI_ENVIRONMENT_PREFIX') or os.environ.get('CONDA_PREFIX')
+    return Path(value) if value else Path(sys.prefix)
+
+
+def vendor_pins(root: Path, prefix: Path) -> tuple[dict[str, str], str]:
+    """The pinned member hashes of one vendor runtime and its executable's name.
+
+    The package's input.json records them; its recipe checked the binary against its pin.
+    """
+    runtime = root.name
+    identity = json.loads((root / 'edi-runtime.json').read_text(encoding='utf-8'))
+    manifest = prefix / 'share/edi/assistant' / runtime / identity['version'] / 'input.json'
+    if manifest.is_symlink() or not manifest.is_file():
+        raise RuntimeError(f'The pinned {runtime} package is not installed: {manifest}')
+    pins = json.loads(manifest.read_text(encoding='utf-8'))
+    entrypoint = identity['entrypoint']
+    if (
+        pins.get('runtime') != runtime
+        or pins.get('version') != identity['version']
+        or not pins.get('files', {}).get(entrypoint)
+        # Claude's download is the binary itself, so its pin is the binary's hash.
+        or (runtime == 'claude' and pins['files'][entrypoint] != pins.get('archive_sha256'))
+    ):
+        raise RuntimeError(f'The staged {runtime} runtime does not match its pinned package')
+    return pins['files'], entrypoint
+
+
+def verify_vendor_signature(path: Path, signer: dict[str, str]) -> None:
+    """The vendor's own signature, unchanged: codesign on macOS, signtool on Windows."""
+    if SYSTEM == 'macos':
+        run(['codesign', '--verify', '--strict', '--verbose=2', path])
+        result = subprocess.run(
+            ['codesign', '--display', '--verbose=2', str(path)],
+            check=True, capture_output=True, text=True,
+        )  # fmt: skip
+        authorities = [
+            line.removeprefix('Authority=')
+            for line in (result.stdout + result.stderr).splitlines()
+            if line.startswith('Authority=')
+        ]
+        if not authorities or authorities[0] != signer['macos']:
+            raise RuntimeError(f'{path.name} is signed by {authorities}, not {signer["macos"]}')
+    elif SYSTEM == 'windows':
+        result = subprocess.run(
+            [str(signtool()), 'verify', '/pa', '/v', str(path)],
+            check=True, capture_output=True, text=True,
+        )  # fmt: skip
+        print(result.stdout, flush=True)
+        if f'Issued to: {signer["windows"]}' not in result.stdout:
+            raise RuntimeError(f'{path.name} is not signed by {signer["windows"]}')
+
+
+def verify_vendor_runtimes(stage: Path, prefix: Path, *, signatures: bool) -> list[str]:
+    """Check Claude's and Copilot's staged files against their pins (edi ADR-0108).
+
+    On a release each binary must still carry its vendor's signature. Run after staging and again
+    after signing.
+    """
+    checked = []
+    for relative in VENDOR_RUNTIMES:
+        root = stage / relative
+        if not root.exists():
+            continue
+        if root.is_symlink() or not root.is_dir():
+            raise RuntimeError(f'{relative} is not a staged directory')
+        pins, entrypoint = vendor_pins(root, prefix)
+        actual = {}
+        for path in sorted(root.rglob('*')):
+            if path.is_symlink():
+                raise RuntimeError(f'{relative} holds a link: {path.name}')
+            if path.is_file():
+                actual[path.relative_to(root).as_posix()] = sha256(path)
+        if actual != pins:
+            raise RuntimeError(f'{relative} differs from its pinned package')
+        if signatures:
+            verify_vendor_signature(root / entrypoint, VENDOR_SIGNERS[root.name])
+        checked.append(relative)
+    return checked
 
 
 def verify_assistant_payload(stage: Path, expected: Path) -> None:
@@ -402,7 +592,7 @@ def acquire_sdk(crysta: Path) -> Path:
     return prefix
 
 
-def build(
+def build(  # noqa: PLR0915 - the build's steps in order, each one call
     crysta: Path,
     work: Path,
     qt: Path | None,
@@ -488,12 +678,20 @@ def build(
         strip_linux_cpp_debug(stage, qt / 'bin/strip')
     collect_notices(stage, qt, crysta, work / 'licence-inputs')
     if SYSTEM == 'macos':
+        check_microphone_use()
+        for name in drop_media_plugins(stage / 'EasyDiffraction.app'):
+            print('left out with the media plugins:', name, flush=True)
         drop_macos_build_rpaths(stage / 'EasyDiffraction.app')
         check_macos_load_paths(stage / 'EasyDiffraction.app')
         sign_macos_app(stage / 'EasyDiffraction.app')
     # The runtime's upstream bytes are checked before the release signature changes them.
     verify_assistant_payload(stage, app / 'app/assistant-runtime-installed.json')
+    release = macos_signing() or windows_signing()
+    verify_vendor_runtimes(stage, provisioned_prefix(), signatures=release)
     sign_release_executables(stage)
+    verify_vendor_runtimes(stage, provisioned_prefix(), signatures=release)
+    # The voice component's model, which package.py moves out of the app's payload (ADR-0107).
+    stage_voice_model(stage)
     (stage / 'bundle-audit.json').write_text(
         json.dumps(audit_bundle(stage), indent=2) + '\n', encoding='utf-8'
     )

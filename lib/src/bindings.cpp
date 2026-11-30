@@ -809,7 +809,7 @@ static void def_free_parameters(nb::class_<Class>& cls) {
             edi::detail::point_parameters(self);  // X12: each handle's row
             std::vector<edi::Parameter*> free = self.free_parameters();
             if constexpr (std::is_same_v<Class, edi::Project>) {
-                // A Joint shared group is one fitted coordinate, free if any copy is (ADR-0107): listed once, by its
+                // A Joint shared group is one fitted coordinate, free if any copy is (ADR-0116): listed once, by its
                 // listed copy, as the fit's ties count it.
                 if (!self.sequential_fit.declared() && self.fitting_mode == "joint" && !self.sequential_fit.shared.empty()) {
                     std::vector<edi::Parameter*> out;
@@ -2490,7 +2490,7 @@ NB_MODULE(_edi, m) {
                     throw;
                 }
                 complete_tensors_of(p.category.get());
-                // ADR-0107: a shared group has one value.
+                // ADR-0116: a shared group has one value.
                 if (edi::Project* owner = project_of(p); owner != nullptr) {
                     for (edi::Parameter* member : edi::shared_group(*owner, p)) {
                         if (member != &p) member->value = value;
@@ -2529,7 +2529,7 @@ NB_MODULE(_edi, m) {
                 if (const std::string refusal = edi::free_refusal(p); free && !refusal.empty()) {
                     throw std::invalid_argument(parameter_name(p) + " " + refusal);
                 }
-                edi::Project* owner = project_of(p);  // a shared group has one free flag (ADR-0107)
+                edi::Project* owner = project_of(p);  // a shared group has one free flag (ADR-0116)
                 if (!(owner != nullptr ? edi::set_group_free(*owner, p, free) : edi::set_free(p, free))) {
                     const std::string name = p.spec != nullptr ? p.spec->name : std::string("parameter");
                     const std::string message =
@@ -2544,7 +2544,7 @@ NB_MODULE(_edi, m) {
                     }
                 }
             })
-        // ADR-0107: whether the parametric fit gives this parameter one value for every point, fixed or free. It is
+        // ADR-0116: whether the parametric fit gives this parameter one value for every point, fixed or free. It is
         // independent of `free`.
         .def_prop_rw(
             "shared",
@@ -5188,7 +5188,7 @@ NB_MODULE(_edi, m) {
                                                 edi::declared_fitting_modes());
                 }
                 // The stored shared groups are admitted again for the mode now in effect, as the app's mode
-                // edit admits them (ADR-0107): a group no longer whole is dropped and said. Worked out on a copy and
+                // edit admits them (ADR-0116): a group no longer whole is dropped and said. Worked out on a copy and
                 // said first, so a warning raised as an error leaves the project as it was.
                 edi::Project trial = self;
                 trial.fitting_mode = value;

@@ -1,4 +1,4 @@
-# 0107. Shared parameters and the joint fit of a scan
+# 0116. Shared parameters and the joint fit of a scan
 
 - **Status:** Proposed
 - **Date:** 2026-11-26

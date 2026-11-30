@@ -19,6 +19,7 @@ SIDEBAR = {
     'basic': 'basicItem',
     'extras': 'extrasItem',
     'text': 'textItem',
+    'tools': 'toolsItem',
     'settings': 'settingsItem',
 }
 

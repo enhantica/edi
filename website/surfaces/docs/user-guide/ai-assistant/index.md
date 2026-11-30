@@ -32,8 +32,9 @@ The assistant after it fitted La₀.₅Ba₀.₅CoO₃ on HRPT ([the tutorial](.
    an existing installation, open **Preferences → Updates → Open Maintenance Tool**, choose **Add or remove components**,
    select **Install the AI assistant**, then restart the application.
 2. Open a project workflow page and select the robot button in the toolbar.
-3. Select **Connect ChatGPT** and complete the OpenAI sign-in if prompted. The assistant needs
-   an internet connection and a ChatGPT account with access to a compatible Codex model.
+3. Select **Connect**, keep **ChatGPT** as the assistant, select **Connect** and complete the OpenAI
+   sign-in if prompted. The assistant needs an internet connection and a ChatGPT account with access to a
+   compatible Codex model.
 
 The assistant uses your ChatGPT plan’s Codex allowance. Model access and usage limits depend on the
 plan and workspace settings. OpenAI offers limited Codex access on some free accounts. Your account’s
@@ -56,6 +57,20 @@ Inspect the resulting pattern and fitted parameters before relying on the result
 ### Show actions
 
 **Show actions**, in the chat's composer, shows each action the assistant takes in the app as it works, on the control it uses. Off, the assistant works in the background and reports in the chat.
+
+### Voice input
+
+Speak to the assistant instead of typing. Voice input is an optional part of the desktop app, about 190 MB. For now
+only the offline installer, attached to each release, carries it: tick **Voice input** there. The online installer and
+the Maintenance Tool will offer it in a later release.
+
+Select the microphone button beside **Send** and speak. Select it again, or pause for two seconds, and the text appears
+in the message box at the cursor. It is never sent by itself, so you can correct it first. The × button beside the
+microphone, or Esc, cancels. The first time, your system asks whether EasyDiffraction may use the microphone.
+
+Speech is recognised on your computer. The recording stays in memory, is never saved or sent anywhere, and is
+discarded once the text is ready. The language is detected from what you say; to fix it, choose it in
+**Preferences → AI assistance → Speech language**, which also makes recognition faster.
 
 ## Your own assistant
 

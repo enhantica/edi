@@ -9,14 +9,17 @@ import re
 import shutil
 import stat
 import subprocess
+import tarfile
 import tempfile
 import xml.etree.ElementTree as ET  # noqa: S405 - bounded metadata rejects DTDs before parsing
 import zipfile
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
+from assistants import DISTRIBUTION_SETTINGS, distributed_assistants
 from legacy_feed import write_feeds
 from plan import installer_stem, markdown_notes, validate_history, version_key
+from versions import is_version
 
 PLATFORMS = {'Linux': 'linux-x86_64', 'macOS': 'macos-arm64', 'Windows': 'windows-x86_64'}
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,7 +42,13 @@ def installer_name(version: str, platform: str, kind: str) -> str:
 
 def api(repo: str, suffix: str) -> dict:
     """Read GitHub's own workflow and artifact evidence."""
-    return json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/{suffix}']))
+    command = ['gh', 'api', f'repos/{repo}/{suffix}']
+    result = subprocess.run(command, capture_output=True, check=False)
+    if result.returncode:
+        raise subprocess.CalledProcessError(
+            result.returncode, command, result.stdout, result.stderr
+        )
+    return json.loads(result.stdout)
 
 
 def qualified_artifacts(run: dict, artifacts: list[dict], jobs: list[dict]) -> dict[str, int]:
@@ -301,7 +310,7 @@ def components_validator(channel: str) -> Callable[[Path, str, str, str], Path |
         with tempfile.TemporaryDirectory() as scratch:
             extract(archive, Path(scratch) / 'repository')
             validate_repository(
-                Path(scratch) / 'repository', version, expected=component_names(platform)
+                Path(scratch) / 'repository', version, expected=component_names(platform, channel)
             )
         return archive
 
@@ -333,77 +342,379 @@ def stage_optional_assets(output: Path, assets: Path, release: dict) -> None:
 
 
 APP_COMPONENT = 'org.easydiffraction.app'
-APP_COMPONENTS = frozenset({APP_COMPONENT, 'org.easydiffraction.app.assistant'})
-# macOS and Windows install their separately signed maintenance tool from it (edi ADR-0091).
+VOICE_COMPONENT = 'org.easydiffraction.app.voice'
+# The app, its distributed assistant components (tools/release/assistants.py, edi ADR-0108) and
+# voice input (edi ADR-0107), each its own release asset (ADR-0071, ADR-0111).
+APP_COMPONENTS = frozenset({APP_COMPONENT, *distributed_assistants(), VOICE_COMPONENT})
+# The components a testing repository leaves out: every index lists only components whose
+# archives can be fetched, and the testing channel has no route for voice input's 190 MB yet (the
+# site holds no file over 100 MiB, and testing archives are not redirected to release assets).
+TESTING_WITHHELD = frozenset({VOICE_COMPONENT})
+# macOS and Windows install their separately signed maintenance tool from it, Linux the tool's
+# own runtime (edi ADR-0091, ADR-0109).
 MAINTENANCE_COMPONENT = 'org.easydiffraction.app.maintenancetool'
-MAINTENANCE_PLATFORMS = frozenset({'macos-arm64', 'windows-x86_64'})
+MAINTENANCE_PLATFORMS = frozenset({'linux-x86_64', 'macos-arm64', 'windows-x86_64'})
 
 
-def component_names(platform: str) -> frozenset[str]:
-    """The components a release repository holds for one platform."""
+def component_names(platform: str, channel: str = 'stable') -> frozenset[str]:
+    """The components a repository of `channel` holds for one platform."""
+    names = APP_COMPONENTS - TESTING_WITHHELD if channel == 'testing' else APP_COMPONENTS
     if platform in MAINTENANCE_PLATFORMS:
-        return APP_COMPONENTS | {MAINTENANCE_COMPONENT}
-    return APP_COMPONENTS
+        return names | {MAINTENANCE_COMPONENT}
+    return names
 
 
-# The download site's host refuses a file over 100 MB, which stopped v2026.11.24 at the site
-# push after its release was published; a repository archive over 95 MB (decimal, as the host
-# counts) stops the release here instead.
-ARCHIVE_LIMIT = 95_000_000
+# Each stable component archive is attached to the release as its own asset, which GitHub keeps
+# under 2 GiB (edi ADR-0071). The earlier 95 MB cap was for GitHub's 100 MiB limit on files pushed
+# to edi-sites, which used to hold the archives; the download site's host never refused one.
+ARCHIVE_LIMIT = 2_000_000_000
+
+# A component archive's release asset is component-<platform>-<component>-<version><archive>,
+# in the characters GitHub keeps in asset names. The archive name starts with a letter so the
+# download site's redirect can tell it from the version in front of it.
+COMPONENT_ID = r'org\.easydiffraction(?:\.[A-Za-z0-9_-]+)+'
+ARCHIVE_NAME = r'[A-Za-z][A-Za-z0-9._-]*\.7z'
+
+# The data/distribution.json setting that can keep a component off the release and the download
+# site; the component is published only while its setting says "public": Claude's and GitHub
+# Copilot's (tools/release/assistants.py, edi ADR-0108).
+WITHHOLDING_SETTINGS: dict[str, str] = DISTRIBUTION_SETTINGS
 
 
-def require_archive_size(path: Path) -> None:
-    size = path.stat().st_size
-    if size > ARCHIVE_LIMIT:
-        raise ValueError(
-            f'{path.name} is {size:,} bytes, over the {ARCHIVE_LIMIT:,}-byte limit'
-            ' the download site can hold'
-        )
+def require_archive_size(path: Path, limit: int | None = None) -> None:
+    size, limit = path.stat().st_size, ARCHIVE_LIMIT if limit is None else limit
+    if size > limit:
+        raise ValueError(f'{path.name} is {size:,} bytes, over the {limit:,}-byte limit')
+
+
+def component_asset(platform: str, component: str, version: str, archive: str) -> str:
+    """The release asset name of one component archive."""
+    if (
+        platform not in INSTALLER_PLATFORMS
+        or not re.fullmatch(COMPONENT_ID, component)
+        or not re.fullmatch(ARCHIVE_NAME, archive)
+    ):
+        raise ValueError(f'{component}/{version}{archive} cannot be named as a release asset')
+    return f'component-{platform}-{component}-{version}{archive}'
+
+
+def withheld(component: str) -> bool:
+    """Whether the distribution policy keeps this component off every public download."""
+    setting = WITHHOLDING_SETTINGS.get(component)
+    if setting is None:
+        return False
+    policy = json.loads((ROOT / 'data/distribution.json').read_text(encoding='utf-8'))
+    return policy.get(setting) != 'public'
 
 
 def validate_repository(
-    folder: Path, version: str, *, expected: frozenset[str] = APP_COMPONENTS
+    folder: Path,
+    version: str,
+    *,
+    expected: frozenset[str] = APP_COMPONENTS,
+    limit: int | None = None,
+    reused: dict[str, str] | None = None,
 ) -> None:
-    """Require matching component identity and the framework's original archive checksums."""
+    """Require matching component identity and the framework's original archive checksums.
+
+    Every component is at `version`, except those in `reused`, which keep the earlier version the
+    record names (reuse_unchanged).
+    """
+    reused = reused or {}
+    if any(version_key(earlier) >= version_key(version) for earlier in reused.values()):
+        raise ValueError('A reused component must come from an earlier release')
     # Publication copies the whole tree, so every file in it meets the size limit, listed or not.
     for path in sorted(folder.rglob('*')):
         if path.is_file():
-            require_archive_size(path)
+            require_archive_size(path, limit)
     content = (folder / 'Updates.xml').read_bytes()
     if len(content) > 1024 * 1024 or b'<!' in content:
         raise ValueError('Component metadata must be bounded without declarations')
     root = ET.fromstring(content)  # noqa: S314 - declarations rejected above
     packages = root.findall('PackageUpdate')
-    if len(packages) != len(expected) or {p.findtext('Name') for p in packages} != expected:
+    # Publication copies the whole folder, so a held assistant's files left in it unlisted would be
+    # published all the same.
+    unlisted = {path.name for path in folder.iterdir()} - expected - {'Updates.xml'}
+    names = {p.findtext('Name') for p in packages}
+    if len(packages) != len(expected) or names != expected or unlisted:
         raise ValueError('Component repository does not match the qualified release')
     for package in packages:
-        if package.findtext('Version') != version:
+        own = reused.get(package.findtext('Name'), version)
+        if package.findtext('Version') != own:
             raise ValueError('Component repository does not match the qualified release')
         component = folder / package.findtext('Name')
         archives = package.findtext('DownloadableArchives', '').split(',')
-        if not archives or any(
-            not name
-            or Path(name).name != name
-            or '\\' in name
-            or ':' in name
-            or not name.endswith('.7z')
-            for name in archives
+        # Each archive becomes a release asset, so its name must fit one (component_asset).
+        if not re.fullmatch(COMPONENT_ID, package.findtext('Name')) or any(
+            not re.fullmatch(ARCHIVE_NAME, name) for name in archives
         ):
             raise ValueError('Component archive names are invalid')
         for name in archives:
-            path = component / (version + name)
-            require_archive_size(path)
+            path = component / (own + name)
+            require_archive_size(path, limit)
             with path.open('rb') as stream:
                 actual = hashlib.file_digest(stream, 'sha1').hexdigest()
             if actual != path.with_suffix(path.suffix + '.sha1').read_text().strip():
                 raise ValueError('Component archive checksum differs')
-        require_archive_size(component / (version + 'meta.7z'))
-        with (component / (version + 'meta.7z')).open('rb') as stream:
+        require_archive_size(component / (own + 'meta.7z'), limit)
+        with (component / (own + 'meta.7z')).open('rb') as stream:
             if hashlib.file_digest(stream, 'sha1').hexdigest() != package.findtext('SHA1'):
                 raise ValueError('Component metadata archive checksum differs')
 
 
-def stage(repo: str, identity: int, output: Path) -> None:
+# Each stable release attaches this record of its components: per platform and component, the
+# release that last changed it, its input identity and its archive assets (edi ADR-0111).
+RECORD = 'components.json'
+RECORD_SCHEMA = 'edi.components/1'
+IDENTITY = re.compile(r'[0-9a-f]{64}')
+
+Fetch = Callable[[str, str, Path], None]
+
+
+def component_identities(metadata: dict, platform: str) -> dict[str, str]:
+    """The input identity installer.json names for each component of the platform."""
+    identities = metadata.get('component_identities')
+    if (
+        not isinstance(identities, dict)
+        or set(identities) != component_names(platform)
+        or not all(isinstance(v, str) and IDENTITY.fullmatch(v) for v in identities.values())
+    ):
+        raise ValueError(f"{platform}: the installer does not name each component's identity")
+    return identities
+
+
+def archive_assets(platform: str, package: ET.Element) -> list[str]:
+    """The release assets of one Updates.xml entry's archives."""
+    name, version = package.findtext('Name'), package.findtext('Version')
+    archives = package.findtext('DownloadableArchives', '').split(',')
+    return [component_asset(platform, name, version, archive) for archive in archives if archive]
+
+
+def read_record(path: Path, version: str) -> dict:
+    """The component record of release `version`, refused unless every entry is well formed."""
+    record = json.loads(path.read_text(encoding='utf-8'))
+    platforms = record.get('platforms') if isinstance(record, dict) else None
+    if (
+        not isinstance(platforms, dict)
+        or (record.get('schema'), record.get('version')) != (RECORD_SCHEMA, version)
+        or not set(platforms) <= set(INSTALLER_PLATFORMS)
+        or not all(isinstance(c, dict) and c for c in platforms.values())
+    ):
+        raise ValueError(f'The {RECORD} of {version} is malformed')
+    for platform, components in record['platforms'].items():
+        for component, entry in components.items():
+            if not (
+                isinstance(entry, dict)
+                and set(entry) == {'version', 'identity', 'archives'}
+                and isinstance(entry['version'], str)
+                and is_version(entry['version'])
+                and version_key(entry['version']) <= version_key(version)
+                and isinstance(entry['identity'], str)
+                and IDENTITY.fullmatch(entry['identity'])
+                and isinstance(entry['archives'], list)
+                and all(isinstance(name, str) for name in entry['archives'])
+            ):
+                raise ValueError(f'The {RECORD} of {version} is malformed: {platform} {component}')
+    return record
+
+
+def release_asset(repo: str) -> Fetch:
+    """Download one asset of a published release into a folder."""
+
+    def fetch(tag: str, name: str, folder: Path) -> None:
+        subprocess.run(
+            ['gh', 'release', 'download', tag, '--repo', repo, '--pattern', name],
+            cwd=folder,
+            check=True,
+        )
+        if not (folder / name).is_file():
+            raise ValueError(f'{tag} has no asset {name}')
+
+    return fetch
+
+
+def listed_releases(repo: str) -> list[dict]:
+    """Every release of the repository the token can see, as GitHub lists them."""
+    pages = json.loads(
+        subprocess.check_output([
+            'gh',
+            'api',
+            '--paginate',
+            '--slurp',
+            f'repos/{repo}/releases?per_page=100',
+        ])
+    )
+    return [item for page in pages for item in page]
+
+
+def predecessor(releases: list[dict], version: str) -> dict | None:
+    """The latest published stable release before `version`; None when none is published.
+
+    This version's own release is left out: a publication that failed after making it the latest
+    release is retried against the same predecessor, and so stages the same record and assets.
+    """
+    published = [
+        item
+        for item in releases
+        if not item.get('draft')
+        and not item.get('prerelease')
+        and item.get('tag_name') != f'v{version}'
+    ]
+    for item in published:
+        earlier = item['tag_name'].removeprefix('v')
+        if not is_version(earlier) or version_key(earlier) >= version_key(version):
+            raise ValueError(f'The release {item["tag_name"]} is not older than {version}')
+    if not published:
+        return None
+    return max(published, key=lambda item: version_key(item['tag_name'].removeprefix('v')))
+
+
+def previous_record(repo: str, version: str, fetch: Fetch) -> dict | None:
+    """The record of the latest published release; None if it was published without one.
+
+    A present record must name every installer platform, and that release must attach every
+    platform's repository index, so nothing missing can make components look changed
+    (reuse_unchanged checks each platform's components against its index the same way).
+    """
+    try:
+        latest = api(repo, 'releases/latest')
+    except subprocess.CalledProcessError as error:
+        # GitHub answers 404 when no stable release is published; the list confirms it.
+        if b'HTTP 404' not in (error.stderr or b''):
+            raise
+        latest = None
+    if latest is None or latest.get('tag_name') == f'v{version}':
+        releases = listed_releases(repo)
+        # This version as the latest release is a retry only if the list shows it published too.
+        if latest is not None and not any(
+            item.get('tag_name') == latest['tag_name'] and not item.get('draft')
+            for item in releases
+        ):
+            tag = latest['tag_name']
+            raise ValueError(f'The latest release {tag} is not older than {version}')
+        latest = predecessor(releases, version)
+    if latest is None:
+        return None
+    earlier = latest['tag_name'].removeprefix('v')
+    if not is_version(earlier) or version_key(earlier) >= version_key(version):
+        raise ValueError(f'The latest release {latest["tag_name"]} is not older than {version}')
+    names = {asset['name'] for asset in latest['assets']}
+    if RECORD not in names:
+        return None
+    with tempfile.TemporaryDirectory() as scratch:
+        fetch(latest['tag_name'], RECORD, Path(scratch))
+        record = read_record(Path(scratch) / RECORD, earlier)
+    # Every release this path publishes stages all of INSTALLER_PLATFORMS, so its record and its
+    # repository indexes cover them all; a record or an index missing a platform, or both, cannot
+    # make that platform's components look new (reuse_unchanged checks each against its index).
+    unrecorded = sorted(set(INSTALLER_PLATFORMS) - set(record['platforms']))
+    if unrecorded:
+        raise ValueError(f'The {RECORD} of {earlier} leaves out {", ".join(unrecorded)}')
+    unindexed = sorted(
+        platform
+        for platform in INSTALLER_PLATFORMS
+        if f'repoindex-stable-{platform}.tar.gz' not in names
+    )
+    if unindexed:
+        raise ValueError(
+            f'{latest["tag_name"]} attaches no repository index for {", ".join(unindexed)}'
+        )
+    return record
+
+
+def reuse_unchanged(
+    repository: Path,
+    platform: str,
+    version: str,
+    identities: dict[str, str],
+    previous: dict | None,
+    fetch: Fetch,
+) -> dict[str, dict]:
+    """Give each unchanged component the files of the release that last changed it.
+
+    `repository` is this release's repository for `platform`, every component built at `version`.
+    A component whose identity equals the one the latest release's record (`previous`) holds takes
+    that release's Updates.xml entry, meta.7z and .sha1 files from its repository index, and its
+    archives from the release its version names. The Maintenance Tool then sees the version and
+    content checksum already installed and does not offer it. Returns this platform's record.
+    """
+    earlier = previous['platforms'].get(platform, {}) if previous else {}
+    tag = f'v{previous["version"]}' if previous else ''
+    updates = ET.fromstring((repository / 'Updates.xml').read_bytes())  # noqa: S314 - validated
+    record = {}
+    with tempfile.TemporaryDirectory() as scratch:
+        # The earlier record must agree with that release's index for every component it names,
+        # rebuilt ones included: a record that drifted from its index is not trusted for any.
+        olds = {}
+        if earlier:
+            fetch(tag, f'repoindex-stable-{platform}.tar.gz', Path(scratch))
+            with tarfile.open(Path(scratch) / f'repoindex-stable-{platform}.tar.gz') as opened:
+                opened.extractall(Path(scratch) / 'index', filter='data')
+            index = Path(scratch) / 'index/repository' / platform
+            listed = ET.fromstring((index / 'Updates.xml').read_bytes())  # noqa: S314
+            # A component the index lists but the record leaves out would be rebuilt and
+            # uploaded again although it did not change.
+            if {p.findtext('Name') for p in listed.findall('PackageUpdate')} != set(earlier):
+                raise ValueError(f'The record of {tag} does not name each {platform} component')
+            for name, entry in earlier.items():
+                old = [p for p in listed.findall('PackageUpdate') if p.findtext('Name') == name]
+                if (
+                    len(old) != 1
+                    or old[0].findtext('Version') != entry['version']
+                    or archive_assets(platform, old[0]) != entry['archives']
+                ):
+                    raise ValueError(f'The record of {tag} disagrees with its index: {name}')
+                olds[name] = old
+        for package in updates.findall('PackageUpdate'):
+            name = package.findtext('Name')
+            entry = earlier.get(name)
+            if entry is None or entry['identity'] != identities[name]:
+                record[name] = {
+                    'version': version,
+                    'identity': identities[name],
+                    'archives': archive_assets(platform, package),
+                }
+                continue
+            old = olds[name]
+            shutil.rmtree(repository / name)
+            (repository / name).mkdir()
+            prefix = entry['version']
+            shutil.copy2(index / name / f'{prefix}meta.7z', repository / name)
+            names = [a for a in old[0].findtext('DownloadableArchives', '').split(',') if a]
+            for archive, asset in zip(names, entry['archives'], strict=True):
+                shutil.copy2(index / name / f'{prefix}{archive}.sha1', repository / name)
+                fetch(f'v{prefix}', asset, repository / name)
+                (repository / name / asset).rename(repository / name / f'{prefix}{archive}')
+            updates.insert(list(updates).index(package), old[0])
+            updates.remove(package)
+            record[name] = dict(entry)
+    if any(entry['version'] != version for entry in record.values()):
+        ET.ElementTree(updates).write(
+            repository / 'Updates.xml', encoding='UTF-8', xml_declaration=True
+        )
+    return record
+
+
+def publish_components(
+    repository: Path,
+    platform: str,
+    version: str,
+    metadata: dict,
+    previous: dict | None,
+    fetch: Fetch,
+) -> dict[str, dict]:
+    """Turn a qualified repository into the one the release publishes; return its record.
+
+    `metadata` is the platform's installer.json, `previous` the latest release's record.
+    """
+    identities = component_identities(metadata, platform)
+    entries = reuse_unchanged(repository, platform, version, identities, previous, fetch)
+    reused = {name: e['version'] for name, e in entries.items() if e['version'] != version}
+    validate_repository(repository, version, expected=component_names(platform), reused=reused)
+    return entries
+
+
+def stage(repo: str, identity: int, output: Path) -> None:  # noqa: PLR0914 - one step after another
     """Download immutable qualified artifacts and assemble publication inputs."""
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo) or identity <= 0:
         raise ValueError('Expected a repository and positive qualified run ID')
@@ -450,6 +761,9 @@ def stage(repo: str, identity: int, output: Path) -> None:
     assets, incoming = output / 'assets', output / 'incoming'
     assets.mkdir()
     engine_sources = set()
+    fetch = release_asset(repo)
+    previous = previous_record(repo, release['version'], fetch)
+    record: dict = {'schema': RECORD_SCHEMA, 'version': release['version'], 'platforms': {}}
     for platform, target in PLATFORMS.items():
         archive = validate_delivery(
             output / f'installer-{platform}',
@@ -469,6 +783,15 @@ def stage(repo: str, identity: int, output: Path) -> None:
             components / 'stable' / target, release['version'], expected=component_names(target)
         )
         shutil.copytree(components / 'stable' / target, incoming / 'repository/stable' / target)
+        record['platforms'][target] = publish_components(
+            incoming / 'repository/stable' / target,
+            target,
+            release['version'],
+            json.loads((output / f'installer-{platform}' / 'installer.json').read_text()),
+            previous,
+            fetch,
+        )
+    (assets / RECORD).write_text(json.dumps(record, indent=2, sort_keys=True) + '\n')
     stage_optional_assets(output, assets, release)
     if len(engine_sources) != 1 or not re.fullmatch(r'[0-9a-f]{40}', next(iter(engine_sources))):
         raise ValueError('All qualified platforms must build the same exact engine source')

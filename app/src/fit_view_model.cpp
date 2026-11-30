@@ -206,9 +206,11 @@ void FitAgreementModel::setRecord(const edi::Project& project) {
         const std::string& linked = link.structure_id.value();
         return linked.empty() && !project.structures.empty() ? project.structures.front()->name.value() : linked;
     };
+    // A disabled link appears nowhere: only enabled links give columns.
     std::vector<std::string> structures;
     for (const auto& experiment : project.experiments) {
         for (const auto& link : experiment->linked_structures) {
+            if (!link->enabled.get()) continue;
             const std::string name = structure_of(*link);
             if (std::find(structures.begin(), structures.end(), name) == structures.end()) {
                 structures.push_back(name);
@@ -227,7 +229,7 @@ void FitAgreementModel::setRecord(const edi::Project& project) {
     std::vector<std::string> magnetic;
     for (const auto& experiment : project.experiments) {
         for (const auto& link : experiment->linked_structures) {
-            if (link->fit_magnetic_r_factor.has_value() &&
+            if (link->enabled.get() && link->fit_magnetic_r_factor.has_value() &&
                 std::find(magnetic.begin(), magnetic.end(), structure_of(*link)) == magnetic.end()) {
                 magnetic.push_back(structure_of(*link));
             }
@@ -287,7 +289,7 @@ void FitAgreementModel::setRecord(const edi::Project& project) {
         for (const auto& [name, place] : ordered) {
             QString bragg, f, mag;
             for (const auto& link : experiment.linked_structures) {
-                if (structure_of(*link) == name) {
+                if (link->enabled.get() && structure_of(*link) == name) {
                     bragg = percent("fit_result_phase.bragg_r_factor", link->fit_bragg_r_factor);
                     f = percent("fit_result_phase.f_r_factor", link->fit_f_r_factor);
                     mag = percent("fit_result_phase.magnetic_r_factor", link->fit_magnetic_r_factor);
@@ -439,7 +441,7 @@ FitViewModel::FitViewModel(edi::Project& project, edi::work::Worker& worker, Pro
     };
     hooks.file_completed = [this](const edi::ScanFileRecord& record) { fileCompleted(record); };
     hooks.file_frame = [this](const std::string& file, const edi::FitFrame& shown) { scanFrame(file, shown); };
-    // ADR-0107: a parametric fit redraws from its latest iterate (the job sends at most four a second, and the last).
+    // ADR-0116: a parametric fit redraws from its latest iterate (the job sends at most four a second, and the last).
     hooks.parametric_iterate = [this](const edi::ParametricIterate& iterate) { owner_.showParametricIterate(iterate); };
     job_ = std::make_unique<edi::FitJob>(project_, worker, std::move(hooks));
     job_->wait_for_patterns(waitsForView(pattern_updates_));
@@ -998,7 +1000,7 @@ void FitViewModel::scanStarted(const edi::ScanPreamble& preamble) {
     }
 }
 
-// The summary the results window shows: a parametric fit's with its iterations and joint χ² (ADR-0107).
+// The summary the results window shows: a parametric fit's with its iterations and joint χ² (ADR-0116).
 ScanSummary FitViewModel::jointView(const ScanSummary& summary) const {
     ScanSummary view = summary;
     view.parametric = parametric_;
@@ -1034,7 +1036,7 @@ void FitViewModel::fileCompleted(const edi::ScanFileRecord& record) {
     }
     setScanCounts(counts, QString::fromStdString(record.file_name));
     // A parametric fit writes every file's row at its end: its progress stays the fit's last iteration and the
-    // selection stays where the user put it (ADR-0107).
+    // selection stays where the user put it (ADR-0116).
     if (parametric_) {
         return;
     }
@@ -1050,7 +1052,7 @@ void FitViewModel::fileCompleted(const edi::ScanFileRecord& record) {
 void FitViewModel::scanFrame(const std::string& file, const edi::FitFrame& frame) {
     frame_requested_ = false;
     // A parametric fit's files are written at its end: their patterns are not followed, and each is acknowledged at
-    // once so the job never waits for one (ADR-0107).
+    // once so the job never waits for one (ADR-0116).
     if (parametric_) {
         if (job_) job_->frame_shown();
         return;
@@ -1384,7 +1386,7 @@ void FitViewModel::ended(const edi::FitReport& report) {
     const bool visible = !owner_.retired_;
     pending_accept_.reset();
     ++fit_writing_;
-    // A scan used some pending starts; the model and the template lose exactly those (ADR-0107 decision 13).
+    // A scan used some pending starts; the model and the template lose exactly those (ADR-0116 decision 13).
     if (visible && !report.used_starts.empty()) {
         try { owner_.dropUsedStarts(report.used_starts); } catch (...) { failure = std::current_exception(); }
     }
@@ -1400,6 +1402,7 @@ void FitViewModel::ended(const edi::FitReport& report) {
     if (auto accepted = std::exchange(pending_accept_, nullptr); accepted && !failure && !stop_rollback_ && visible && !owner_.retired_) {
         accepted_fit_ = std::make_shared<const edi::Project>(project_);
         accepted_history_depth_ = owner_.undo_history_.size();
+        owner_.recordFitAdoption();  // Find k reads which experiments this kept fit covers (edi ADR-0078)
         candidate_ = stop_rollback_ = manual_since_accepted_ = false;
         trial_files_.clear();
     }

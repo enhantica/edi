@@ -539,7 +539,7 @@ std::string ScanSession::templateIdentity(const std::vector<std::pair<std::strin
             start = end + 1;
             // A fit's results (its summary, its banks, the start values it began from) are what a run writes, not
             // the template it ran from: a finished scan leaves its results current.
-            // Nor is the Shared list (ADR-0107 decision 13): sharing changes how the next fit continues, not which
+            // Nor is the Shared list (ADR-0116 decision 13): sharing changes how the next fit continues, not which
             // results are current, so it never removes the rows a next fit continues from.
             if (line.starts_with("_fit_parameter_correlation.") || line.starts_with("_fit_parameter.") ||
                 line.starts_with("_fit_result.") || line.starts_with("_fit_result_bank.") ||

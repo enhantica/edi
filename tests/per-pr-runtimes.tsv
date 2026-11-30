@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 268380
-# inventory_cpp = 0
-# inventory_measured = 188070
-# inventory_unmeasured = 80310
+# inventory_python = 268498
+# inventory_cpp = 13
+# inventory_measured = 188154
+# inventory_unmeasured = 80357
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 92952
+# inventory_pr_python = 93070
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -121,6 +121,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/app/test_assistant_startu
 0.000	tests/integration/app/test_assistant_startup_reopen.py::test_different_account_reopen_does_not_authorize_fresh_context
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_assistant_startup_reopen.py::test_fallback_refusal_settles_the_original_startup_selection
 0.000	tests/integration/app/test_assistant_startup_reopen.py::test_intentional_startup_cancel_does_not_report_failed_open
+0.002	tests/integration/app/test_assistant_startup_reopen.py::test_pre_account_chatgpt_conversation_reopens_with_the_default_login
 0.000	tests/integration/app/test_assistant_startup_reopen.py::test_reopen_retired_during_failure_publication_cannot_authorize_context
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_assistant_startup_reopen.py::test_startup_failure_publication_rechecks_ownership_after_sessions_changed
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_assistant_startup_reopen.py::test_startup_local_reconnect_failure_settles_original_recovery[reconnect-start-words1]
@@ -641,6 +642,14 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_phase_scan_state.py::te
 0.580	tests/integration/app/test_phase_scan_state.py::test_description_tab_keeps_literal_authors_including_cif_nulls[.]
 0.690	tests/integration/app/test_phase_scan_state.py::test_description_tab_keeps_literal_authors_including_cif_nulls[?]
 0.580	tests/integration/app/test_phase_scan_state.py::test_description_tab_keeps_literal_authors_including_cif_nulls[A. Author; B. Author]
+0.520	tests/integration/app/test_provider_runtime.py::test_claude_identity_mismatch_refuses_before_a_prompt
+0.690	tests/integration/app/test_provider_runtime.py::test_copilot_denies_permission_and_stops_an_unlisted_tool
+0.840	tests/integration/app/test_provider_runtime.py::test_copilot_recognizes_tool_and_skill_titles_without_an_acp_name
+0.430	tests/integration/app/test_provider_runtime.py::test_copilot_refuses_input_for_a_different_account[wrong-host]
+0.390	tests/integration/app/test_provider_runtime.py::test_copilot_refuses_input_for_a_different_account[wrong-login]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_provider_runtime.py::test_copilot_shows_edi_tool_reply_after_account_readback
+UNMEASURED:failed-in-this-run	tests/integration/app/test_provider_runtime.py::test_runtime_instructions_name_only_tools_the_provider_has[claude]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_provider_runtime.py::test_runtime_instructions_name_only_tools_the_provider_has[copilot]
 0.000	tests/integration/app/test_report_deferred_save.py::test_real_save_route_keeps_finished_content_and_completed_rows[deferred-excluded]
 0.000	tests/integration/app/test_report_deferred_save.py::test_real_save_route_keeps_finished_content_and_completed_rows[deferred-html]
 0.000	tests/integration/app/test_report_deferred_save.py::test_real_save_route_keeps_finished_content_and_completed_rows[deferred-pdf]
@@ -1348,6 +1357,19 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_transformed_control_extent_is_independent_of_ink_and_clip[populated]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_transformed_control_extent_is_independent_of_ink_and_clip[unclipped]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_visual_children_remain_discoverable_without_qobject_parentage
+UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::An invalid disabled second candidate row refuses the whole transaction
+0.034	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::The candidate transaction accepts three independently valid staged rows
+0.064	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type I native and FullProf editor paths
+0.023	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type III native and FullProf editor paths
+UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi save and reopen preserve a type IV site's written general position
+UNMEASURED:failed-in-this-run	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Edi type IV CIF loading detects a mirror only when its letter is absent
+UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Equivalent type IV signed rows retain verified metadata in the native editor
+UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::Native type IV ADP conversion and new atoms use magnetic site geometry
+UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::The native structure page accepts verified type IV Wyckoff letters
+UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::The native type IV anisotropic input reaches the structure page
+UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::The native type IV mirror exposes its two free coordinates
+UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::The native type IV mirror projects a near-special imported coordinate
+UNMEASURED:expected-red-on-499909374	tests/integration/cpp/test_type_iv_site_symmetry.cpp::The native type IV setting edit derives its letter in the requested axes
 UNMEASURED:failed-in-this-run	tests/integration/py/test_adp_exact_zeros.py::test_isotropic_tensor_preserves_exact_zeros_and_oblique_values[change-Bani-cubic]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_adp_exact_zeros.py::test_isotropic_tensor_preserves_exact_zeros_and_oblique_values[change-Bani-hexagonal]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_adp_exact_zeros.py::test_isotropic_tensor_preserves_exact_zeros_and_oblique_values[change-Bani-monoclinic]
@@ -1634,6 +1656,14 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_anisotropic_shipment.py:
 0.000	tests/integration/py/test_app_fixture_host_isolation.py::test_configure_fixture_passes_the_provisioned_sdk[core-system-present]
 0.000	tests/integration/py/test_app_fixture_host_isolation.py::test_configure_fixture_passes_the_provisioned_sdk[explicit-app-system-absent]
 0.000	tests/integration/py/test_app_fixture_host_isolation.py::test_configure_fixture_passes_the_provisioned_sdk[explicit-app-system-present]
+0.010	tests/integration/py/test_assistant_voice_installer.py::test_core_installer_prepares_without_a_voice_model[linux]
+0.010	tests/integration/py/test_assistant_voice_installer.py::test_core_installer_prepares_without_a_voice_model[macos]
+0.010	tests/integration/py/test_assistant_voice_installer.py::test_core_installer_prepares_without_a_voice_model[windows]
+0.000	tests/integration/py/test_assistant_voice_installer.py::test_desktop_composer_registers_voice_controls_for_native_input
+0.010	tests/integration/py/test_assistant_voice_installer.py::test_model_is_installed_only_with_the_opt_in_voice_component[linux]
+0.010	tests/integration/py/test_assistant_voice_installer.py::test_model_is_installed_only_with_the_opt_in_voice_component[macos]
+0.010	tests/integration/py/test_assistant_voice_installer.py::test_model_is_installed_only_with_the_opt_in_voice_component[windows]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_assistant_voice_installer.py::test_voice_choice_follows_all_assistant_choices
 UNMEASURED:failed-in-this-run	tests/integration/py/test_background_basis_presence.py::test_clearing_minus_one_basis_refreshes_derives_and_round_trips[reload-chebyshev-x_max]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_background_basis_presence.py::test_clearing_minus_one_basis_refreshes_derives_and_round_trips[reload-chebyshev-x_min]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_background_basis_presence.py::test_clearing_minus_one_basis_refreshes_derives_and_round_trips[reload-polynomial-origin]
@@ -177836,6 +177866,30 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_collection_bundle
 0.000	tests/integration/py/test_compiler_launcher_probes.py::test_real_initial_and_nested_compiler_configuration_preserves_launcher_policy[CXX-default]
 0.000	tests/integration/py/test_compiler_launcher_probes.py::test_real_initial_and_nested_compiler_configuration_preserves_launcher_policy[CXX-empty]
 0.000	tests/integration/py/test_compiler_launcher_probes.py::test_real_initial_and_nested_compiler_configuration_preserves_launcher_policy[CXX-list]
+0.110	tests/integration/py/test_component_release_delivery.py::test_a_held_runtimes_recipe_checksum_still_governs_its_identity[org.easydiffraction.app.claude-claude-runtime]
+0.100	tests/integration/py/test_component_release_delivery.py::test_a_held_runtimes_recipe_checksum_still_governs_its_identity[org.easydiffraction.app.copilot-copilot-runtime]
+0.270	tests/integration/py/test_component_release_delivery.py::test_packaged_input_change_changes_only_its_component_version[valid-build-number-org.easydiffraction.app.maintenancetool]
+0.310	tests/integration/py/test_component_release_delivery.py::test_packaged_input_change_changes_only_its_component_version[valid-maintenance-page-org.easydiffraction.app.maintenancetool]
+0.270	tests/integration/py/test_component_release_delivery.py::test_packaged_input_change_changes_only_its_component_version[valid-release-date-and-built-bytes-None]
+0.270	tests/integration/py/test_component_release_delivery.py::test_packaged_input_change_changes_only_its_component_version[valid-runtime-sha256-org.easydiffraction.app.assistant]
+0.020	tests/integration/py/test_component_release_delivery.py::test_promotion_refuses_a_damaged_release[archive]
+0.020	tests/integration/py/test_component_release_delivery.py::test_promotion_refuses_a_damaged_release[changed-record-archive]
+0.010	tests/integration/py/test_component_release_delivery.py::test_promotion_refuses_a_damaged_release[extra-identity]
+0.010	tests/integration/py/test_component_release_delivery.py::test_promotion_refuses_a_damaged_release[invalid-identity]
+0.020	tests/integration/py/test_component_release_delivery.py::test_promotion_refuses_a_damaged_release[metadata]
+0.010	tests/integration/py/test_component_release_delivery.py::test_promotion_refuses_a_damaged_release[missing-identities]
+0.010	tests/integration/py/test_component_release_delivery.py::test_promotion_refuses_a_damaged_release[missing-identity]
+0.010	tests/integration/py/test_component_release_delivery.py::test_promotion_refuses_a_damaged_release[missing-prior-index]
+0.010	tests/integration/py/test_component_release_delivery.py::test_promotion_refuses_a_damaged_release[missing-prior-platform]
+0.010	tests/integration/py/test_component_release_delivery.py::test_promotion_refuses_a_damaged_release[record-archive]
+0.010	tests/integration/py/test_component_release_delivery.py::test_promotion_refuses_a_damaged_release[record-version]
+0.010	tests/integration/py/test_component_release_delivery.py::test_promotion_refuses_a_damaged_release[too-new]
+0.010	tests/integration/py/test_component_release_delivery.py::test_promotion_refuses_a_damaged_release[unlisted-claude]
+0.010	tests/integration/py/test_component_release_delivery.py::test_promotion_refuses_a_damaged_release[unlisted-copilot]
+0.010	tests/integration/py/test_component_release_delivery.py::test_promotion_refuses_a_damaged_release[withheld-claude]
+0.010	tests/integration/py/test_component_release_delivery.py::test_promotion_refuses_a_damaged_release[withheld-copilot]
+0.030	tests/integration/py/test_component_release_delivery.py::test_promotion_reuses_the_original_component_release[valid]
+0.050	tests/integration/py/test_component_release_delivery.py::test_release_attaches_flat_assets_and_serves_framework_index
 0.350	tests/integration/py/test_constraint_alias_lifetime.py::test_alias_first_handle_owns_storage_and_obeys_detachment[destroy-background]
 0.180	tests/integration/py/test_constraint_alias_lifetime.py::test_alias_first_handle_owns_storage_and_obeys_detachment[destroy-cell]
 0.160	tests/integration/py/test_constraint_alias_lifetime.py::test_alias_first_handle_owns_storage_and_obeys_detachment[destroy-instrument]
@@ -182400,17 +182454,19 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_independent_heidi_case.p
 0.100	tests/integration/py/test_installer_identity.py::test_failed_release_workflow_reaches_owned_draft_cleanup[release-plan.yml]
 0.020	tests/integration/py/test_installer_identity.py::test_failed_release_workflow_reaches_owned_draft_cleanup[release-publish.yml]
 0.000	tests/integration/py/test_installer_identity.py::test_installed_windows_maintenance_tool_requires_signature
+UNMEASURED:failed-in-this-run	tests/integration/py/test_installer_identity.py::test_installer_component_rows_expose_descriptions[built-in]
+0.170	tests/integration/py/test_installer_identity.py::test_installer_component_rows_expose_descriptions[component]
 0.000	tests/integration/py/test_installer_identity.py::test_macos_bundle_declares_the_project_owned_identifier
 0.000	tests/integration/py/test_installer_identity.py::test_metadata_preserves_existing_component_updates[linux]
 0.000	tests/integration/py/test_installer_identity.py::test_metadata_preserves_existing_component_updates[macos]
 0.000	tests/integration/py/test_installer_identity.py::test_metadata_preserves_existing_component_updates[windows]
-0.000	tests/integration/py/test_installer_identity.py::test_release_signs_assistant_executables_outside_the_app[macos]
-0.000	tests/integration/py/test_installer_identity.py::test_release_signs_assistant_executables_outside_the_app[windows]
+0.010	tests/integration/py/test_installer_identity.py::test_release_signs_assistant_executables_outside_the_app[macos]
+0.040	tests/integration/py/test_installer_identity.py::test_release_signs_assistant_executables_outside_the_app[windows]
 0.000	tests/integration/py/test_installer_identity.py::test_signing_enablement_keeps_pr_builds_unsigned[macos-1]
 0.000	tests/integration/py/test_installer_identity.py::test_signing_enablement_keeps_pr_builds_unsigned[macos-]
 0.000	tests/integration/py/test_installer_identity.py::test_signing_enablement_keeps_pr_builds_unsigned[windows-1]
 0.000	tests/integration/py/test_installer_identity.py::test_signing_enablement_keeps_pr_builds_unsigned[windows-]
-0.680	tests/integration/py/test_installer_identity.py::test_three_page_install_choices_gate_components_license_and_sizes
+0.340	tests/integration/py/test_installer_identity.py::test_three_page_install_choices_gate_components_license_and_sizes
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[AdminTargetDir-@ApplicationsDirX64@/EasyDiffraction]
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[StartMenuDir-EasyDiffraction]
 0.000	tests/integration/py/test_installer_identity.py::test_windows_installation_defaults[TargetDir-@ApplicationsDirUser@/EasyDiffraction]
@@ -183457,6 +183513,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_token_readers.p
 0.260	tests/integration/py/test_magnetic_uncertainty_states.py::test_dependent_uncertainty_comes_from_the_relation_graph_after_reload[tied-0.2]
 0.300	tests/integration/py/test_magnetic_uncertainty_states.py::test_dependent_uncertainty_comes_from_the_relation_graph_after_reload[undefined-tied-None]
 0.090	tests/integration/py/test_magnetic_uncertainty_states.py::test_unrelated_undefined_seed_preserves_a_known_correlation_pair_on_second_save
+0.300	tests/integration/py/test_maintenance_update_rollback.py::test_failed_first_linux_update_preserves_the_released_tools_runtime
+0.230	tests/integration/py/test_maintenance_update_rollback.py::test_linux_tool_starts_with_its_original_runtime_after_the_app_update_is_undone
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-s1]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-s4]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-scan-3f]
@@ -184333,6 +184391,9 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_project_load_messages.py
 0.630	tests/integration/py/test_project_load_messages.py::test_every_project_load_route_has_a_per_attempt_visible_failure_channel[zip-GetStartedGroup.qml-openProject]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_project_save_final_write.py::test_final_save_write_contains_the_adopted_complement_and_optional_dependent[calculated]
 UNMEASURED:not-completed-in-this-run	tests/integration/py/test_project_save_final_write.py::test_final_save_write_contains_the_adopted_complement_and_optional_dependent[uncalculated]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_provider_installer.py::test_each_provider_is_an_independent_installer_payload
+UNMEASURED:failed-in-this-run	tests/integration/py/test_provider_installer.py::test_release_signing_preserves_vendor_binary_bytes[macos--\xcf\xfa\xed\xfe]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_provider_installer.py::test_release_signing_preserves_vendor_binary_bytes[windows-.exe-MZ\x00\x00]
 0.150	tests/integration/py/test_public_trial_provenance.py::test_exported_trial_provenance_requires_its_real_committed_document[absolute]
 0.190	tests/integration/py/test_public_trial_provenance.py::test_exported_trial_provenance_requires_its_real_committed_document[dirty]
 0.190	tests/integration/py/test_public_trial_provenance.py::test_exported_trial_provenance_requires_its_real_committed_document[missing-argument]
@@ -187266,22 +187327,27 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_all_tabs.py::test_ci_
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-analysis-extras]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-analysis-settings]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-analysis-text]
+0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-analysis-tools]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-experiment-basic]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-experiment-extras]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-experiment-settings]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-experiment-text]
+0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-experiment-tools]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-project-basic]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-project-extras]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-project-settings]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-project-text]
+0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-project-tools]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-report-basic]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-report-extras]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-report-settings]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-report-text]
+0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-report-tools]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-structure-basic]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-structure-extras]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-structure-settings]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-structure-text]
+0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-structure-tools]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_all_tabs.py::test_production_checker_judges_the_complete_declared_tab_scenario[blocking-control]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_all_tabs.py::test_production_checker_judges_the_complete_declared_tab_scenario[within-bound]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_runtime_inventory_cannot_replace_or_shrink_the_declaration_reference[foreign]
@@ -187784,6 +187850,20 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_cif_attachm
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_project_replacement.py::test_saved_project_awaits_user_confirmation[quiet]
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_project_replacement.py::test_saved_project_awaits_user_confirmation[shown]
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_step_folding.py::test_different_finished_steps_share_one_expandable_row
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input.py::test_cancel_discards_captured_audio_and_leaves_the_draft_unsent
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input.py::test_microphone_refusals_explain_the_problem_without_editing[no-device]
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input.py::test_microphone_refusals_explain_the_problem_without_editing[permission-denied]
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input.py::test_missing_model_opens_installation_note_and_preserves_send
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input.py::test_pressing_microphone_twice_inserts_editable_speech_at_the_cursor
+2.830	tests/system/app/test_claude_account_journey.py::test_claude_discloses_inherited_credential_before_input
+0.170	tests/system/app/test_claude_account_journey.py::test_claude_interactive_login_stays_owned_until_callback_or_cancel[cancel]
+0.210	tests/system/app/test_claude_account_journey.py::test_claude_interactive_login_stays_owned_until_callback_or_cancel[delayed-callback]
+UNMEASURED:failed-in-this-run	tests/system/app/test_claude_account_journey.py::test_claude_shows_edi_tool_reply_and_switches_accounts
+UNMEASURED:failed-in-this-run	tests/system/app/test_claude_account_journey.py::test_claude_waits_for_the_mcp_catalogue_before_input
+1.930	tests/system/app/test_claude_account_journey.py::test_first_turn_reaches_the_connected_runtime_after_attaching_files[claude]
+0.700	tests/system/app/test_claude_account_journey.py::test_first_turn_reaches_the_connected_runtime_after_attaching_files[copilot]
+0.790	tests/system/app/test_claude_account_journey.py::test_refused_conversation_open_keeps_the_account_connected
+0.005	tests/system/app/test_disabled_phase_projection.py::test_active_phase_projection_reaches_every_scientific_consumer
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_feedback_attachment_typing.py::test_typing_with_a_real_attachment_stays_responsive
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_large_collection_open.py::test_collection_first_open[large_offline]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_large_collection_open.py::test_collection_first_open[large_online]
@@ -187808,9 +187888,48 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::te
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::test_likes_bar_actions[h_opt_out_survives_a_new_bar_instance]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::test_likes_bar_actions[i_preferences_offer_both_feedback_switches:likes]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_likes_feedback.py::test_likes_bar_actions[i_preferences_offer_both_feedback_switches:survey]
+0.550	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[a10_refusal_ignores_renamed_and_reused_parent_name]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[a_setting_presets]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[add_links_and_undo]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[add_unlinked]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[added_children_reopen]
+1.130	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[bns_field_refusal_is_atomic]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[candidate_toggle_preserves_profile_and_free_set]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[equivalent_signed_rows_retain_derived_identity]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[f_cubic_presets]
+3.240	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_disabled_parent_refuses]
+3.920	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_gamma_labels_forbidden_and_allowed_marks]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_late_choice_after_calibration_edit_refuses]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_late_choice_after_link_edit_refuses]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_late_choice_after_mask_edit_refuses]
+4.190	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_marks_without_kept_fit]
+4.380	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_mask_excludes_observed_peak]
+3.800	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_multiple_crystal_links_refuse]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[find_k_table_analyse_add_stays_on_pattern]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[half_graph]
+1.190	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[k_field_refusal_is_atomic]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[legacy_grey_fields_obey_current_cell_admission]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[rendered_bns_name_refusal]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[rendered_bns_number_refusal]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[single_crystal_disabled_refuses]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[single_crystal_enabled_refuses]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[start_above_cancellation_cutoff]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[start_batch_notes_are_per_candidate]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[start_below_cancellation_cutoff]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[start_longitudinal_note]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[start_mn3o4_has_no_note]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[start_uniform_dilution_has_no_note]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[start_unlinked_has_no_note]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[structure_analysis_entry_keeps_k_in_popup]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[texture_overflow_is_atomic]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[third_graph]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[three_candidate_texture_failure_is_atomic]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[type_iv_adp_cell_and_new_atom_edits_complete]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[type_iv_letters_and_coordinate_edit]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[unverified_letter_is_retracted]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[a_create_defaults_to_crystal]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[b_magnetic_cif_selects_magnetic]
-UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[c_switch_to_magnetic_uses_the_grey_group]
+UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[c_switch_to_magnetic_opens_the_parent_popup]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[d_return_to_crystal_requires_confirmation]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[e_bns_fields_are_linked_and_searchable]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_structure_type_native.py::test_magnetic_structure_controls[f_setting_shows_the_nontrivial_transform]
@@ -251089,7 +251208,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_distribution_licences.py::tes
 UNMEASURED:failed-in-this-run	tests/system/py/test_distribution_licences.py::test_delivered_surface_lists_only_its_bundled_components[desktop-EDI_DESKTOP_BUNDLE]
 UNMEASURED:failed-in-this-run	tests/system/py/test_distribution_licences.py::test_delivered_surface_lists_only_its_bundled_components[python-EDI_PYTHON_BUNDLE]
 UNMEASURED:failed-in-this-run	tests/system/py/test_distribution_licences.py::test_delivered_surface_lists_only_its_bundled_components[web-EDI_WEB_BUNDLE]
-0.010	tests/system/py/test_distribution_licences.py::test_web_licence_staging_replaces_old_serial_delivery
+0.000	tests/system/py/test_distribution_licences.py::test_licence_staging_replaces_old_serial_delivery
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_capture_command_manifest_covers_every_theme_image
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_declared_capture_command_freshly_produces_the_required_app_images
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_docs_image_reference.py::test_every_content_image_resolves_distinct_scheme_variants
@@ -255213,8 +255332,16 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_locked_dependencies.py::test_
 UNMEASURED:failed-in-this-run	tests/system/py/test_locked_dependencies.py::test_sdk_fingerprint_equals_configured_dependencies[system-present]
 UNMEASURED:failed-in-this-run	tests/system/py/test_log_startup_ownership.py::test_reserved_marker_before_log_creation_never_grants_another_run_ownership
 UNMEASURED:failed-in-this-run	tests/system/py/test_log_startup_ownership.py::test_two_simultaneous_launches_keep_separate_logs_markers_and_three_retained_runs
+1.080	tests/system/py/test_macos_disk_image_spacing.py::test_disk_image_has_equal_margins_with_finder_tab_bar[retina]
+0.300	tests/system/py/test_macos_disk_image_spacing.py::test_disk_image_has_equal_margins_with_finder_tab_bar[standard]
 UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_field_and_consumer_has_qualified_route_witnesses
 UNMEASURED:failed-in-this-run	tests/system/py/test_magnetic_token_consumer_inventory.py::test_every_magnetic_value_path_reaches_the_decoder_and_strict_number_boundary
+1.055	tests/system/py/test_maintenance_update_macos.py::test_app_opens_the_kept_tool_after_a_stopped_swap
+0.030	tests/system/py/test_maintenance_update_macos.py::test_starting_app_during_live_swap_leaves_the_kept_bundle
+0.290	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[protected-2026.11.27]
+0.280	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[protected-current]
+0.280	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[writable-2026.11.27]
+0.280	tests/system/py/test_maintenance_update_macos.py::test_success_removes_maintenance_tool_update_debris[writable-current]
 0.030	tests/system/py/test_metadata_build_policy.py::test_an_innocently_named_target_cannot_hide_app_compilation[cmake]
 0.020	tests/system/py/test_metadata_build_policy.py::test_an_innocently_named_target_cannot_hide_app_compilation[ninja]
 0.090	tests/system/py/test_metadata_build_policy.py::test_metadata_permission_follows_commands_even_with_an_app_target_name[cmake-edi_app]
@@ -256804,7 +256931,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_project_creation_overw
 0.670	tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_invalid_edits_are_atomic:short-loop-row]
 0.760	tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_invalid_edits_are_atomic:unknown-category]
 0.750	tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_invalid_edits_are_atomic:unknown-item]
-1.070	tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_per_structure_appearance]
+UNMEASURED:failed-in-this-run	tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_legacy_appearance_migrates_first_structure_once]
+UNMEASURED:failed-in-this-run	tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_project_appearance_survives_structure_switch_and_reopen]
 0.800	tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_report_asks_for_location]
 0.910	tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_report_is_written_inside_opened_zip]
 0.740	tests/system/py/test_project_file_text_contract.py::test_real_text_tab_actor[ProjectText::test_syntax_colours]
@@ -267692,20 +267820,20 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_project_save_owned_alias
 0.000	tests/unit/py/test_publication_transport_mapping.py::test_native_atomic_publication_requires_its_actual_platform_import[missing-linux-syscall-publication_syscall]
 0.000	tests/unit/py/test_release_presentation.py::test_generated_notes_start_at_the_first_change_section_without_an_inner_title
 0.000	tests/unit/py/test_release_presentation.py::test_interface_pills_and_legend_use_short_labels_and_the_public_label_descriptions
-0.000	tests/unit/py/test_release_presentation.py::test_release_title_is_the_tag_and_unpadded_day_without_a_repeated_year[2026.11.14-2026-11-13-v2026.11.14 (13 Nov)-False]
-0.000	tests/unit/py/test_release_presentation.py::test_release_title_is_the_tag_and_unpadded_day_without_a_repeated_year[2026.11.14-2026-11-13-v2026.11.14 (13 Nov)-True]
-0.000	tests/unit/py/test_release_presentation.py::test_release_title_is_the_tag_and_unpadded_day_without_a_repeated_year[2026.12.4-2027-01-03-v2026.12.4 (3 Jan)-False]
-0.000	tests/unit/py/test_release_presentation.py::test_release_title_is_the_tag_and_unpadded_day_without_a_repeated_year[2026.12.4-2027-01-03-v2026.12.4 (3 Jan)-True]
-0.000	tests/unit/py/test_release_presentation.py::test_release_title_is_the_tag_and_unpadded_day_without_a_repeated_year[2027.12.0-2027-12-31-v2027.12.0 (31 Dec)-False]
-0.000	tests/unit/py/test_release_presentation.py::test_release_title_is_the_tag_and_unpadded_day_without_a_repeated_year[2027.12.0-2027-12-31-v2027.12.0 (31 Dec)-True]
-0.000	tests/unit/py/test_release_presentation.py::test_release_title_is_the_tag_and_unpadded_day_without_a_repeated_year[2028.02.9-2028-02-29-v2028.02.9 (29 Feb)-False]
-0.000	tests/unit/py/test_release_presentation.py::test_release_title_is_the_tag_and_unpadded_day_without_a_repeated_year[2028.02.9-2028-02-29-v2028.02.9 (29 Feb)-True]
+0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2026.11.14-2026-11-13-v2026.11.14 \xb7 13 Nov 2026-False]
+0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2026.11.14-2026-11-13-v2026.11.14 \xb7 13 Nov 2026-True]
+0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2026.12.4-2027-01-03-v2026.12.4 \xb7 3 Jan 2027-False]
+0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2026.12.4-2027-01-03-v2026.12.4 \xb7 3 Jan 2027-True]
+0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2027.12.0-2027-12-31-v2027.12.0 \xb7 31 Dec 2027-False]
+0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2027.12.0-2027-12-31-v2027.12.0 \xb7 31 Dec 2027-True]
+0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2028.02.9-2028-02-29-v2028.02.9 \xb7 29 Feb 2028-False]
+0.000	tests/unit/py/test_release_presentation.py::test_release_title_shows_the_tag_and_full_date[2028.02.9-2028-02-29-v2028.02.9 \xb7 29 Feb 2028-True]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[False-False]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[False-True]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[True-False]
 0.000	tests/unit/py/test_release_presentation.py::test_whats_new_links_the_release_title_directly_to_its_change_sections[True-True]
 0.000	tests/unit/py/test_release_promotion.py::test_cli_delivery_requires_the_executed_identity_and_unchanged_zip
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_release_promotion.py::test_component_archive_keeps_the_repository_paths_and_is_verified
+0.010	tests/unit/py/test_release_promotion.py::test_component_archive_keeps_the_repository_paths_and_is_verified
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_release_promotion.py::test_component_identity_and_original_checksums_are_verified[archive]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_release_promotion.py::test_component_identity_and_original_checksums_are_verified[assistant_archive]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_release_promotion.py::test_component_identity_and_original_checksums_are_verified[declaration]
@@ -267713,6 +267841,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_release_promotion.py::te
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_release_promotion.py::test_component_identity_and_original_checksums_are_verified[legacy-assistant]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_release_promotion.py::test_component_identity_and_original_checksums_are_verified[missing]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_release_promotion.py::test_component_identity_and_original_checksums_are_verified[none]
+0.000	tests/unit/py/test_release_promotion.py::test_component_identity_and_original_checksums_are_verified[recorded-earlier]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_release_promotion.py::test_component_identity_and_original_checksums_are_verified[version]
 0.000	tests/unit/py/test_release_promotion.py::test_delivery_compares_download_and_executed_app_to_prepared_identity[linux-x86_64-.zip-bytes]
 0.000	tests/unit/py/test_release_promotion.py::test_delivery_compares_download_and_executed_app_to_prepared_identity[linux-x86_64-.zip-channel]
@@ -267751,7 +267880,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_release_promotion.py::te
 0.000	tests/unit/py/test_release_promotion.py::test_release_retry_never_overwrites_an_existing_identity[notes]
 0.000	tests/unit/py/test_release_promotion.py::test_release_retry_never_overwrites_an_existing_identity[published-missing]
 0.000	tests/unit/py/test_release_promotion.py::test_release_retry_never_overwrites_an_existing_identity[source]
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_release_promotion.py::test_stable_release_attaches_every_platform_component_archive
+0.020	tests/unit/py/test_release_promotion.py::test_stable_release_attaches_every_platform_component_archive
 0.000	tests/unit/py/test_rendered_caption_contract.py::test_a_caption_without_valid_rendered_evidence_cannot_satisfy_the_census[changes0]
 0.000	tests/unit/py/test_rendered_caption_contract.py::test_a_caption_without_valid_rendered_evidence_cannot_satisfy_the_census[changes10]
 0.000	tests/unit/py/test_rendered_caption_contract.py::test_a_caption_without_valid_rendered_evidence_cannot_satisfy_the_census[changes11]
@@ -268236,15 +268365,17 @@ UNMEASURED:failed-in-this-run	tests/unit/py/test_tutorial_package.py::test_tutor
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_redundant_literal_still_has_to_control_its_actual_target_and_operand[choose-token:experimentType.sampleForm=powder]
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_redundant_literal_still_has_to_control_its_actual_target_and_operand[fill:peak.broad_gauss_v=-0.1]
 0.000	tests/unit/py/test_tutorial_recipe_effects.py::test_redundant_literal_still_has_to_control_its_actual_target_and_operand[type:a:]
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_update_archive_size.py::test_admit_current_and_boundary_archive_sizes[61000000]
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_update_archive_size.py::test_admit_current_and_boundary_archive_sizes[71000000]
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_update_archive_size.py::test_admit_current_and_boundary_archive_sizes[95000000]
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_update_archive_size.py::test_refuse_any_component_archive_over_publishing_limit[content.7z-org.easydiffraction.app.assistant]
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_update_archive_size.py::test_refuse_any_component_archive_over_publishing_limit[content.7z-org.easydiffraction.app.maintenancetool]
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_update_archive_size.py::test_refuse_any_component_archive_over_publishing_limit[content.7z-org.easydiffraction.app]
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_update_archive_size.py::test_refuse_any_component_archive_over_publishing_limit[meta.7z-org.easydiffraction.app.assistant]
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_update_archive_size.py::test_refuse_any_component_archive_over_publishing_limit[meta.7z-org.easydiffraction.app.maintenancetool]
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_update_archive_size.py::test_refuse_any_component_archive_over_publishing_limit[meta.7z-org.easydiffraction.app]
+0.000	tests/unit/py/test_update_archive_size.py::test_admit_current_and_boundary_archive_sizes[61000000]
+0.000	tests/unit/py/test_update_archive_size.py::test_admit_current_and_boundary_archive_sizes[71000000]
+0.000	tests/unit/py/test_update_archive_size.py::test_admit_current_and_boundary_archive_sizes[95000000]
+0.000	tests/unit/py/test_update_archive_size.py::test_refuse_any_component_archive_over_publishing_limit[content.7z-org.easydiffraction.app.assistant]
+0.000	tests/unit/py/test_update_archive_size.py::test_refuse_any_component_archive_over_publishing_limit[content.7z-org.easydiffraction.app.maintenancetool]
+0.000	tests/unit/py/test_update_archive_size.py::test_refuse_any_component_archive_over_publishing_limit[content.7z-org.easydiffraction.app]
+0.000	tests/unit/py/test_update_archive_size.py::test_refuse_any_component_archive_over_publishing_limit[meta.7z-org.easydiffraction.app.assistant]
+0.000	tests/unit/py/test_update_archive_size.py::test_refuse_any_component_archive_over_publishing_limit[meta.7z-org.easydiffraction.app.maintenancetool]
+0.000	tests/unit/py/test_update_archive_size.py::test_refuse_any_component_archive_over_publishing_limit[meta.7z-org.easydiffraction.app]
+0.000	tests/unit/py/test_update_archive_size.py::test_stable_archive_size_boundary[2000000000]
+0.000	tests/unit/py/test_update_archive_size.py::test_stable_archive_size_boundary[2000000001]
 0.000	tests/unit/py/test_verification_helpers.py::test_agreeing_pair_passes_the_default_gate
 0.000	tests/unit/py/test_verification_helpers.py::test_array_layout_bac_reconstructs_grid_from_header
 0.000	tests/unit/py/test_verification_helpers.py::test_bac_zero_shift_realigns_axis_before_subtraction
@@ -268430,7 +268561,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 30.584	tests/integration/app/test_assistant_misfit_workflow.py
 # module-cost: 70.695	tests/integration/app/test_assistant_review_receipts.py
 # module-cost: 16.504	tests/integration/app/test_assistant_shown_fit_details.py
-# module-cost: 65.778	tests/integration/app/test_assistant_startup_reopen.py
+# module-cost: 17.088	tests/integration/app/test_assistant_startup_reopen.py
 # module-cost: 14.161	tests/integration/app/test_assistant_status_order.py
 # module-cost: 119.960	tests/integration/app/test_assistant_trial_lock.py
 # module-cost: 216.944	tests/integration/app/test_assistant_trial_retirement.py
@@ -268482,7 +268613,10 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 6.489	tests/integration/py/test_tutorial_strategy.py
 # module-cost: 2.933	tests/integration/py/test_weight_fraction_app.py
 # module-cost: 4.815	tests/system/app/test_assistant_cif_attachment.py
+# module-cost: 136.195	tests/system/app/test_disabled_phase_projection.py
 # module-cost: 0.951	tests/system/app/test_likes_feedback.py
+# module-cost: 1.390	tests/system/app/test_magnetic_operator_workflow.py
+# module-cost: 1.325	tests/system/app/test_magnetic_structure_type_native.py
 # module-cost: 12.650	tests/system/app/test_rendered_caption_capitalisation.py
 # module-cost: 84.777	tests/system/app/test_replaced_data_drawn.py
 # module-cost: 52.130	tests/system/app/test_shown_assistant_create_draft.py
@@ -268556,6 +268690,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 1.692	tests/system/py/test_linked_save_inventory.py
 # module-cost: 15.301	tests/system/py/test_load_project_native_controls.py
 # module-cost: 1.504	tests/system/py/test_magnetic_token_consumer_inventory.py
+# module-cost: 24.655	tests/system/py/test_maintenance_update_macos.py
 # module-cost: 28.190	tests/system/py/test_onboarding_extra_tables.py
 # module-cost: 1.011	tests/system/py/test_online_collection.py
 # module-cost: 2.041	tests/system/py/test_online_file_loading.py

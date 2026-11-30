@@ -9,7 +9,7 @@ import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
-// The "Shared" column title's menu (edi ADR-0107), a copy of the Free title's (FreeHeaderMenu): whether the rows the
+// The "Shared" column title's menu (edi ADR-0116), a copy of the Free title's (FreeHeaderMenu): whether the rows the
 // filters show are all shared, none shared or mixed, and Shared or Not shared to make them so at once, one Undo step.
 // Mixed is a state, never a choice. A parameter set by a relation or by symmetry is not counted.
 EaElements.Menu {

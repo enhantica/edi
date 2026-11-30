@@ -21,22 +21,91 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/release'))
+sys.path.insert(0, str(ROOT / 'tools/deps/voice'))
+import fetch as voice_models  # noqa: E402
 import versions  # noqa: E402
+from assistants import (  # noqa: E402
+    CHATGPT_COMPONENT,
+    CLAUDE_COMPONENT,
+    COPILOT_COMPONENT,
+    distributed_assistants,
+)
+from promote import require_archive_size  # noqa: E402
 
 sys.path.insert(0, str(ROOT / 'tools/installer'))
 import maintenance_resource  # noqa: E402
 
 SYSTEM = {'Linux': 'linux', 'Darwin': 'macos', 'Windows': 'windows'}[platform.system()]
 APP_COMPONENT = 'org.easydiffraction.app'
-ASSISTANT_COMPONENT = 'org.easydiffraction.app.assistant'
+ASSISTANT_COMPONENT = CHATGPT_COMPONENT
 ASSISTANT_RUNTIME = Path('libexec/edi/codex')
-# macOS and Windows ship their maintenance tool as a signed, app-versioned component (ADR-0091).
+# The optional assistant components, one per provider, in the pages' order (edi ADR-0108): the
+# runtime each holds, the name the pages show, its payload manifest and its sorting priority.
+ASSISTANT_COMPONENTS = {
+    ASSISTANT_COMPONENT: {
+        'runtime': ASSISTANT_RUNTIME,
+        'name': 'ChatGPT',
+        'description': 'Optional runtime for the ChatGPT assistant in EasyDiffraction.',
+        'manifest': 'assistant-payload-manifest.json',
+        'priority': '100',
+    },
+    CLAUDE_COMPONENT: {
+        'runtime': Path('libexec/edi/claude'),
+        'name': 'Claude',
+        'description': 'Optional runtime for the Claude assistant in EasyDiffraction.',
+        'manifest': 'claude-payload-manifest.json',
+        'priority': '90',
+    },
+    COPILOT_COMPONENT: {
+        'runtime': Path('libexec/edi/copilot'),
+        'name': 'GitHub Copilot',
+        'description': 'Optional runtime for the GitHub Copilot assistant in EasyDiffraction.',
+        'manifest': 'copilot-payload-manifest.json',
+        'priority': '80',
+    },
+}
+# The speech model for voice input and its manifest, an optional component (ADR-0107). On macOS
+# it sits beside the signed application bundle, as the assistant runtime does.
+VOICE_COMPONENT = 'org.easydiffraction.app.voice'
+VOICE_MODEL = Path('share/edi/voice')
+# macOS and Windows ship their maintenance tool as a signed, app-versioned component (ADR-0091);
+# Linux ships only the tool's runtime in it (ADR-0109).
 MAINTENANCE_COMPONENT = 'org.easydiffraction.app.maintenancetool'
+# Where the tool component unpacks the tool's new files on macOS and Linux before they go in place
+# (ADR-0109): a folder named unlike the tool even on a case-insensitive disk. Windows stages the
+# tool in maintenancetool/, which the Framework writes the installed tool from (ADR-0091).
+MAINTENANCE_STAGING = 'maintenance-update'
 # The id each component replaced, so an install made before edi ADR-0091 updates in place.
 REPLACED_COMPONENTS = {
     APP_COMPONENT: 'org.easyscience.edi',
     ASSISTANT_COMPONENT: 'org.easyscience.edi.assistant',
     MAINTENANCE_COMPONENT: 'org.easyscience.edi.maintenancetool',
+}
+# What each component is built from besides its metadata folder, as a build number and paths in
+# this repository (edi ADR-0111). A release ships a component again only when these change, so
+# raise its build number when its build changes in a way the files do not show. The app is not
+# listed: its build number is the release version, so every release ships it.
+COMPONENT_INPUTS = {
+    # The recipe pins the runtime's version and archive checksums.
+    ASSISTANT_COMPONENT: (1, ('tools/deps/assistant-runtime', 'data/assistant/runtime')),
+    CLAUDE_COMPONENT: (1, ('tools/deps/claude-runtime',)),
+    COPILOT_COMPONENT: (1, ('tools/deps/copilot-runtime',)),
+    # The Framework pin, and the pages and resources the tool is built with.
+    MAINTENANCE_COMPONENT: (
+        1,
+        (
+            'tools/installer/ifw.json',
+            'tools/installer/Installer.qs',
+            'tools/installer/Installer.qss',
+            'tools/installer/InstallerChrome.qss',
+            'tools/installer/ifw_en.qm',
+            'tools/installer/CheckMark.png',
+            'tools/installer/icons',
+            'tools/installer/Installer.icns',
+            'tools/installer/Installer.ico',
+            'tools/installer/windows_icon.py',
+        ),
+    ),
 }
 SUFFIX = '.exe' if SYSTEM == 'windows' else ''
 PLATFORM_ID = {'linux': 'linux-x86_64', 'macos': 'macos-arm64', 'windows': 'windows-x86_64'}[
@@ -86,12 +155,15 @@ def read_release_plan(directory: Path, source_commit: str | None = None) -> dict
 
 
 def repository_urls(channel: str) -> tuple[str, ...]:
-    """Return the primary repository and configured mirrors for this build platform."""
+    """Return the primary repository and its mirrors for this build platform.
+
+    The feed mirrors (mirror_bases) are not listed: a mirror without the archives, or with older
+    metadata, would fail or hold back an update (edi ADR-0071).
+    """
     policy = json.loads((ROOT / 'data/distribution.json').read_text(encoding='utf-8'))
     tail = policy['repository_paths'][channel].format(platform=PLATFORM_ID)
-    return tuple(
-        base.rstrip('/') + '/' + tail for base in [policy['primary_base'], *policy['mirror_bases']]
-    )
+    bases = [policy['primary_base'], *policy['repository_mirror_bases']]
+    return tuple(base.rstrip('/') + '/' + tail for base in bases)
 
 
 def run(args, **kwargs: object) -> None:
@@ -306,8 +378,9 @@ def write_resources(config: Path, configuration: ET.ElementTree) -> Path:
 def write_controller(config: Path, tool_bytes: int = 0) -> None:
     """Write the window's stylesheet and the controller, holding both wordmarks and page themes.
 
-    `tool_bytes` is the maintenance tool's size, which its component (it has no payload on Linux)
-    cannot say: the pages show it on the tool's row.
+    `tool_bytes` is the size of the Framework's binary, which the installation writes as the tool
+    on Linux and on a fresh install elsewhere. No component holds it: on Linux the tool's component
+    carries only its runtime. The pages show it on the tool's row.
 
     The Framework loads one stylesheet for the whole app, before scripts run, so the window around
     the pages follows the system palette (InstallerChrome.qss); the controller gives each page
@@ -359,13 +432,15 @@ def write_metadata(
             # (InstallerChrome.qss), the logo heading each page's content (Installer.qs).
             'WizardStyle': 'Modern',
             'WizardDefaultWidth': '640',
-            # The tallest page, the install page, at 14 px text (a 19 px line in Segoe UI, 17 in
-            # DejaVu Sans and Helvetica Neue): the logo 44 and its 32 px step, "Install to", 8, the
-            # folder 39, 8, the space line, 24, two check box rows with 8 between, 24, the licence
-            # and shortcut rows: 309 px on Windows. An installation already in the folder adds its
-            # two-line warning and 24 (62 on Windows). Qt's margins around the page and its buttons
-            # (11 and 9 px, the buttons 39) add 101: 472 on Windows with the warning.
-            'WizardDefaultHeight': '480',
+            # The tallest page is the install page with an installation already in the folder: the
+            # two-line warning and all four component rows. At 14 px text: the logo 44 and its 32
+            # px step, the warning's two lines and 24, "Install to", 8, the folder 39, 8, the space
+            # line, 24, four check box rows with 8 between, 24, the licence and shortcut rows. Qt's
+            # margins and its buttons add about 100. Windows (Segoe UI, 19 px lines and rows):
+            # 425 + 101 = 526. Linux (DejaVu Sans, 17 px): 405 + 100 = 505, measured. macOS draws
+            # check box rows 24 high, has no shortcut row and larger margins: 419 + 118 = 537,
+            # measured. A few pixels spare on each.
+            'WizardDefaultHeight': {'macos': '540', 'windows': '530'}.get(SYSTEM, '510'),
             # One centred column, no step list (the owner's three-page design, edi ADR-0071).
             'WizardShowPageList': 'false',
             'ControlScript': 'Installer.qs',
@@ -422,41 +497,172 @@ def write_metadata(
             # Listed first wherever components are (the Framework orders by this, higher first).
             'SortingPriority': '200',
             'Script': 'installscript.qs',
+            # Linux installations from before ADR-0109 have no tool component, and an update only
+            # offers components already installed; as a dependency of the app it comes with the
+            # update that takes the runtime out of the app component.
+            **({'Dependencies': MAINTENANCE_COMPONENT} if SYSTEM == 'linux' else {}),
         },
     )
-    shutil.copy2(ROOT / 'tools/installer/installscript.qs', meta / 'installscript.qs')
+    (meta / 'installscript.qs').write_text(app_script(), encoding='utf-8')
     # No <Licenses>: the GPL needs no acceptance page, so the install page has a ticked box and a
     # link to read it (Installer.qs); the licence text ships with the app.
     ET.indent(root)
     root.write(meta / 'package.xml', encoding='utf-8', xml_declaration=True)
 
 
-def write_assistant_metadata(meta: Path, version: str) -> None:
-    root = xml_file(
+def write_assistant_metadata(
+    meta: Path, version: str, component: str = ASSISTANT_COMPONENT
+) -> None:
+    """One optional assistant component; ChatGPT's carries the pages' forms and their script."""
+    details = ASSISTANT_COMPONENTS[component]
+    fields = {
+        'DisplayName': details['name'],
+        'Description': details['description'],
+        'Version': version,
+        'ReleaseDate': datetime.datetime.now(datetime.UTC).date().isoformat(),
+        'Dependencies': APP_COMPONENT,
+        'Default': 'false',
+        'RequiresAdminRights': 'false',
+    }
+    if component in REPLACED_COMPONENTS:
+        fields['Replaces'] = REPLACED_COMPONENTS[component]
+    fields['SortingPriority'] = details['priority']  # after EasyDiffraction
+    if component == ASSISTANT_COMPONENT:
+        fields['Script'] = 'assistantscript.qs'
+    root = xml_file(meta / 'package.xml', 'Package', fields)
+    if component == ASSISTANT_COMPONENT:
+        # The checkboxes that replace the component tree (edi ADR-0071).
+        interfaces = ET.SubElement(root.getroot(), 'UserInterfaces')
+        ET.SubElement(interfaces, 'UserInterface').text = 'AssistantForm.ui'
+        ET.SubElement(interfaces, 'UserInterface').text = 'ProgressForm.ui'
+        ET.SubElement(interfaces, 'UserInterface').text = 'DoneForm.ui'
+    ET.indent(root)
+    root.write(meta / 'package.xml', encoding='utf-8', xml_declaration=True)
+    if component == ASSISTANT_COMPONENT:
+        for name in ('assistantscript.qs', 'AssistantForm.ui', 'ProgressForm.ui', 'DoneForm.ui'):
+            shutil.copy2(ROOT / 'tools/installer' / name, meta / name)
+
+
+def write_voice_metadata(meta: Path, version: str) -> None:
+    """Voice input's component; its row is the last on the assistant's form (Installer.qs)."""
+    xml_file(
         meta / 'package.xml',
         'Package',
         {
-            'DisplayName': 'AI assistant',
-            'Description': 'Optional runtime for the ChatGPT assistant in EasyDiffraction.',
+            'DisplayName': 'Voice input for AI assistant',
+            # The row's tooltip, as every row's; the row itself shows only the name and size.
+            'Description': 'Speech recognition on this computer for the AI assistant.',
             'Version': version,
             'ReleaseDate': datetime.datetime.now(datetime.UTC).date().isoformat(),
             'Dependencies': APP_COMPONENT,
             'Default': 'false',
             'RequiresAdminRights': 'false',
-            'Replaces': REPLACED_COMPONENTS[ASSISTANT_COMPONENT],
-            'SortingPriority': '100',  # after EasyDiffraction
-            'Script': 'assistantscript.qs',
+            # Below every assistant (100 and lower), the last row.
+            'SortingPriority': '70',
         },
     )
-    # The checkbox that replaces the component tree (edi ADR-0071).
-    interfaces = ET.SubElement(root.getroot(), 'UserInterfaces')
-    ET.SubElement(interfaces, 'UserInterface').text = 'AssistantForm.ui'
-    ET.SubElement(interfaces, 'UserInterface').text = 'ProgressForm.ui'
-    ET.SubElement(interfaces, 'UserInterface').text = 'DoneForm.ui'
-    ET.indent(root)
-    root.write(meta / 'package.xml', encoding='utf-8', xml_declaration=True)
-    for name in ('assistantscript.qs', 'AssistantForm.ui', 'ProgressForm.ui', 'DoneForm.ui'):
-        shutil.copy2(ROOT / 'tools/installer' / name, meta / name)
+
+
+def voice_component_inputs() -> dict:
+    """What decides whether the voice component changed between releases (edi ADR-0107).
+
+    The pinned checksums of the speech model and the speech detector and the whisper.cpp release
+    that reads them, never a file as a whole: the pin file also holds the test model and the
+    download addresses, and the CMake file the engine's build options, none of which change what
+    this component installs.
+    """
+    whisper = re.search(
+        r'^set\(EDI_WHISPER_VERSION ([0-9.]+)\)$',
+        (ROOT / 'cmake/EdiWhisper.cmake').read_text(encoding='utf-8'),
+        re.MULTILINE,
+    )
+    if not whisper:
+        raise RuntimeError('cmake/EdiWhisper.cmake pins no whisper.cpp version')
+    return {
+        'model_sha256': release_voice_pin()['sha256'],
+        'vad_sha256': release_vad_pin()['sha256'],
+        'whisper_cpp': whisper.group(1),
+    }
+
+
+def release_voice_pin() -> dict:
+    """The committed pin of the model the voice component ships (models.json).
+
+    Tests replace this function to package placeholder bytes; packaging always checks against it.
+    """
+    return voice_models.pins()['models']['small']
+
+
+def release_vad_pin() -> dict:
+    """The committed pin of the speech detector the voice component ships (models.json).
+
+    Tests replace this function as they do release_voice_pin().
+    """
+    return voice_models.pins()['models']['vad']
+
+
+# The voice component in COMPONENT_INPUTS (edi ADR-0111): its build is its declared inputs and a
+# number to raise when its build changes in a way they do not show; it declares no files.
+COMPONENT_INPUTS[VOICE_COMPONENT] = ({'build': 1, **voice_component_inputs()}, ())
+
+
+def write_voice_manifest(folder: Path, pin: dict, vad: dict | None = None) -> None:
+    """Write the voice-model.json the app reads beside the model and detector, from the pins."""
+    vad = release_vad_pin() if vad is None else vad
+    manifest = {
+        'schema': voice_models.MANIFEST_SCHEMA,
+        'file': pin['file'],
+        'bytes': pin['bytes'],
+        'sha256': pin['sha256'],
+        'vad': {'file': vad['file'], 'bytes': vad['bytes'], 'sha256': vad['sha256']},
+    }
+    path = folder / voice_models.MANIFEST
+    # A staged manifest is replaced, never written through (it could be a link).
+    path.unlink(missing_ok=True)
+    path.write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
+
+
+def stage_voice_model(stage: Path) -> Path:
+    """Put the pinned speech model, detector and manifest under share/edi/voice in the stage.
+
+    Each file is downloaded once into the shared cache and checked against its pin there; the app
+    never downloads them.
+    """
+    pin, vad = release_voice_pin(), release_vad_pin()
+    folder = stage / VOICE_MODEL
+    folder.mkdir(parents=True)
+    for name in ('small', 'vad'):
+        model = voice_models.fetch(name)
+        shutil.copy2(model, folder / model.name)
+    check_voice_model(folder, pin, vad)
+    write_voice_manifest(folder, pin, vad)
+    return folder
+
+
+def check_voice_model(folder: Path, pin: dict, vad: dict | None = None) -> None:
+    """Require the pinned model and detector, and no other file but a manifest.
+
+    Each must have its pinned size and SHA-256. A staged manifest is not trusted: packaging writes
+    it again from the pins.
+    """
+    vad = release_vad_pin() if vad is None else vad
+    names = [pin.get('file', ''), vad.get('file', '')]
+    for name in names:
+        if not name or Path(name).name != name or name == voice_models.MANIFEST:
+            raise RuntimeError('The voice model pin names no plain model file')
+    if names[0] == names[1]:
+        raise RuntimeError('The voice model and detector pins name the same file')
+    for name in names:
+        model = folder / name
+        if model.is_symlink() or not model.is_file():
+            raise RuntimeError(f'The stage has no voice model {name}')
+    if not {path.name for path in folder.iterdir()} <= {*names, voice_models.MANIFEST}:
+        raise RuntimeError('The voice model folder holds other files')
+    for name, expected in zip(names, (pin, vad), strict=True):
+        model = folder / name
+        size, digest = model.stat().st_size, sha256(model)
+        if size != expected.get('bytes') or digest != expected.get('sha256'):
+            raise RuntimeError(f'The staged {name} differs from its pinned size or SHA-256')
 
 
 def write_maintenance_tool_metadata(meta: Path, version: str) -> None:
@@ -472,7 +678,7 @@ def write_maintenance_tool_metadata(meta: Path, version: str) -> None:
             'ForcedInstallation': 'true',
             'RequiresAdminRights': 'false',
             'Replaces': REPLACED_COMPONENTS[MAINTENANCE_COMPONENT],
-            # Between EasyDiffraction (200) and the AI assistant (100) where a capture lists it.
+            # Between EasyDiffraction (200) and the assistants (100 and lower) in a capture.
             'SortingPriority': '150',
             'Script': 'maintenancescript.qs',
         },
@@ -480,23 +686,56 @@ def write_maintenance_tool_metadata(meta: Path, version: str) -> None:
     (meta / 'maintenancescript.qs').write_text(maintenance_script(), encoding='utf-8')
 
 
-def maintenance_script() -> str:
-    """The tool component's script, the macOS swap and its undo written in as string literals."""
+SHELL_SCRIPTS = {
+    'EDI_SWAP_SCRIPT': 'maintenance_swap.sh',
+    'EDI_RESTORE_SCRIPT': 'maintenance_restore.sh',
+    'EDI_CLEANUP_SCRIPT': 'maintenance_cleanup.sh',
+}
+
+
+def with_shell_scripts(name: str, markers: tuple[str, ...]) -> str:
+    """A component script with the named shell scripts written in as string literals (ADR-0109)."""
     folder = ROOT / 'tools/installer'
-    script = (folder / 'maintenancescript.qs').read_text(encoding='utf-8')
-    for marker, name in (
-        ('EDI_SWAP_SCRIPT', 'maintenance_swap.sh'),
-        ('EDI_RESTORE_SCRIPT', 'maintenance_restore.sh'),
-    ):
+    script = (folder / name).read_text(encoding='utf-8')
+    for marker in markers:
         quoted = f'"@{marker}@"'
         if script.count(quoted) != 1:
-            raise RuntimeError(f'maintenancescript.qs must name {quoted} once')
-        script = script.replace(quoted, json.dumps((folder / name).read_text(encoding='utf-8')))
+            raise RuntimeError(f'{name} must name {quoted} once')
+        text = (folder / SHELL_SCRIPTS[marker]).read_text(encoding='utf-8')
+        script = script.replace(quoted, json.dumps(text))
     return script
+
+
+def maintenance_script() -> str:
+    """The tool component's script with the swap, its undo and the cleanup after an update."""
+    return with_shell_scripts('maintenancescript.qs', tuple(SHELL_SCRIPTS))
+
+
+def app_script() -> str:
+    """The app component's script with the swap and its undo.
+
+    They keep the Linux tool's runtime through the first update off a release whose app component
+    carried it.
+    """
+    return with_shell_scripts('installscript.qs', ('EDI_SWAP_SCRIPT', 'EDI_RESTORE_SCRIPT'))
 
 
 def maintenance_tool_name() -> str:
     return 'MaintenanceTool.app' if SYSTEM == 'macos' else 'MaintenanceTool.exe'
+
+
+def maintenance_item() -> str:
+    """The folder an update swaps in place of the installed one (maintenance_swap.sh, ADR-0109).
+
+    Windows swaps no folder; the Framework replaces the tool there.
+    """
+    return {'macos': 'MaintenanceTool.app', 'linux': 'installer-runtime'}.get(SYSTEM, '')
+
+
+def maintenance_probe() -> str:
+    """The file inside the swapped folder that makes it usable."""
+    probes = {'macos': 'Contents/MacOS/MaintenanceTool', 'linux': 'dependencies.json'}
+    return probes.get(SYSTEM, '')
 
 
 def maintenance_tool_executable(bundle: Path) -> Path:
@@ -630,13 +869,46 @@ def add_maintenance_tool(
     meta = packages / MAINTENANCE_COMPONENT / 'meta'
     meta.mkdir(parents=True)
     write_maintenance_tool_metadata(meta, version)
-    target = meta.parent / 'data/maintenancetool' / maintenance_tool_name()
+    if SYSTEM == 'windows':
+        target = meta.parent / 'data/maintenancetool' / maintenance_tool_name()
+    else:
+        target = meta.parent / 'data' / MAINTENANCE_STAGING / maintenance_tool_name()
     target.parent.mkdir(parents=True)
     if SYSTEM == 'macos':
         run(['ditto', bundle, target])
     else:
         shutil.copy2(bundle, target)
     return sha256(maintenance_tool_executable(target))
+
+
+def add_maintenance_runtime(packages: Path, runtime: Path, version: str) -> None:
+    """Linux: put the tool's runtime into the tool component, staged for the swap (ADR-0109).
+
+    The app component no longer carries it, so undoing the app's operations never takes the
+    libraries the tool loads through its rpath ($ORIGIN/installer-runtime/lib).
+    """
+    meta = packages / MAINTENANCE_COMPONENT / 'meta'
+    meta.mkdir(parents=True)
+    write_maintenance_tool_metadata(meta, version)
+    target = meta.parent / 'data' / MAINTENANCE_STAGING / maintenance_item()
+    target.parent.mkdir(parents=True)
+    shutil.copytree(runtime, target, symlinks=True)
+    if not (target / maintenance_probe()).is_file():
+        raise RuntimeError(f'The tool runtime has no {maintenance_probe()}')
+
+
+def check_maintenance_runtime(target: Path) -> None:
+    """Linux: require the tool and every library its runtime lists, with the listed bytes."""
+    if not (target / 'MaintenanceTool').is_file():
+        raise RuntimeError(f'Maintenance tool is missing: {target / "MaintenanceTool"}')
+    runtime = target / maintenance_item()
+    listing = runtime / maintenance_probe()
+    if not listing.is_file():
+        raise RuntimeError(f'The maintenance tool has no runtime: {listing} is missing')
+    for name, expected in json.loads(listing.read_text(encoding='utf-8')).items():
+        library = runtime / 'lib' / name
+        if not library.is_file() or sha256(library) != expected:
+            raise RuntimeError(f'The maintenance tool runtime lacks or changed lib/{name}')
 
 
 def add_maintenance_resource(source: Path, tools: Path, environment: dict | None) -> None:
@@ -660,19 +932,25 @@ def add_maintenance_resource(source: Path, tools: Path, environment: dict | None
 
 
 def verify_installed_maintenance_tool(target: Path, metadata: dict) -> None:
-    """Before running it, require the installed tool to be the shipped one (edi ADR-0091)."""
-    if SYSTEM not in {'macos', 'windows'}:
-        return
-    bundle = target / maintenance_tool_name()
-    check_maintenance_tool(bundle)
-    expected = metadata.get('maintenance_tool_sha256')
-    if expected and sha256(maintenance_tool_executable(bundle)) != expected:
-        raise RuntimeError(
-            'The installer wrote its own maintenance tool instead of the signed one'
-        )
-    if SYSTEM == 'macos' and (target / 'maintenancetool').exists():
+    """Before running it, require the installed tool to be the shipped one (edi ADR-0091).
+
+    Linux has no signed tool: its runtime must be complete instead. On macOS and Linux no staging
+    folder and no backup may be left (ADR-0109); Windows keeps its tool staged in maintenancetool/.
+    """
+    if SYSTEM == 'linux':
+        check_maintenance_runtime(target)
+    else:
+        bundle = target / maintenance_tool_name()
+        check_maintenance_tool(bundle)
+        expected = metadata.get('maintenance_tool_sha256')
+        if expected and sha256(maintenance_tool_executable(bundle)) != expected:
+            raise RuntimeError(
+                'The installer wrote its own maintenance tool instead of the signed one'
+            )
+    if SYSTEM != 'windows' and (target / MAINTENANCE_STAGING).exists():
         raise RuntimeError('The installer left the shipped maintenance tool in place')
-    if SYSTEM == 'macos' and (target / 'MaintenanceTool.app.old').exists():
+    item = maintenance_item()
+    if item and any((target / (item + suffix)).exists() for suffix in ('.old', '.old-token')):
         raise RuntimeError('The update left the replaced maintenance tool behind')
 
 
@@ -997,10 +1275,12 @@ def macos_installer_template(tools: Path, output: Path) -> Path:
     return thin
 
 
-# The disk image window in points: its content 400 wide and 250 high under a 28-point title bar,
-# centred on a 1440 by 900 screen, and the installer's icon in the window's middle, under the
-# background's "Double-click to install" (disk_image_background.qml), its label below.
-DISK_IMAGE_WINDOW = ((520, 311), (400, 278))
+# The disk image window in points: its content 400 wide and 272 high under a 28-point title bar,
+# centred on a 1440 by 900 screen, the installer's icon under the background's "Double-click to
+# install" (disk_image_background.qml), its label below. A Finder showing its tab bar hides the
+# content's bottom 40 points, leaving 232: the text's top 36 points down and the label's bottom
+# at 196 then leave about 36 above and below.
+DISK_IMAGE_WINDOW = ((520, 300), (400, 300))
 DISK_IMAGE_ICON = (200, 125)
 
 
@@ -1163,13 +1443,25 @@ def deliver_installer(installer: Path, runtime: Path | None, *, ad_hoc: bool = T
     return archive
 
 
-def write_repository(tools: Path, packages: Path, repository: Path, environment: dict) -> None:
+def write_repository(
+    tools: Path,
+    packages: Path,
+    repository: Path,
+    environment: dict,
+    excluded: list[str] = (),
+    *,
+    public: bool = True,
+) -> None:
     """The online repository, every component with its content checksum (edi ADR-0106).
 
     repogen takes the argument after --sha-update as the components to checksum: every package of
-    this platform's repository, by its id.
+    this platform's repository, by its id. Excluded components (withheld_components) stay out.
+    A public repository also meets the download site's file size limit, so an oversized
+    component fails here instead of at release staging; an internal one is never published.
     """
-    names = sorted(path.name for path in packages.iterdir() if path.is_dir())
+    names = sorted(
+        path.name for path in packages.iterdir() if path.is_dir() and path.name not in excluded
+    )
     run(
         [
             tools / ('bin/repogen' + SUFFIX),
@@ -1179,6 +1471,7 @@ def write_repository(tools: Path, packages: Path, repository: Path, environment:
             '--component-metadata',
             '--compression',
             '5',
+            *(['--exclude', ','.join(excluded)] if excluded else []),
             '-p',
             packages,
             repository,
@@ -1186,6 +1479,41 @@ def write_repository(tools: Path, packages: Path, repository: Path, environment:
         env=environment,
     )
     require_content_checksums(repository / 'Updates.xml', names)
+    if public:
+        for path in sorted(repository.rglob('*')):
+            if path.is_file():
+                require_archive_size(path)
+
+
+def component_identity(package: Path, version: str) -> str:
+    """The input identity of one component's package folder (edi ADR-0111).
+
+    A sha256 over its metadata without the release's version and date, the files COMPONENT_INPUTS
+    declares for it and its build number. Built bytes are left out: archive times and signing
+    change them when nothing else did.
+    """
+    build, declared = COMPONENT_INPUTS.get(package.name, (version, ()))
+    files = {}
+    for path in sorted(p for p in (package / 'meta').rglob('*') if p.is_file()):
+        data = path.read_bytes()
+        if path.name == 'package.xml':
+            root = ET.fromstring(data)  # noqa: S314 - written by this script
+            for name in ('Version', 'ReleaseDate'):
+                for item in root.findall(name):
+                    root.remove(item)
+            data = ET.tostring(root)
+        files['meta/' + path.relative_to(package / 'meta').as_posix()] = hashlib.sha256(
+            data
+        ).hexdigest()
+    for name in declared:
+        # Tracked files only, so stray local files cannot change the identity.
+        tracked = subprocess.check_output(['git', 'ls-files', '-z', '--', name], cwd=ROOT)
+        if not tracked:
+            raise RuntimeError(f'{package.name} declares {name}, which holds no tracked file')
+        for relative in sorted(tracked.decode().split('\0')[:-1]):
+            files[relative] = sha256(ROOT / relative)
+    document = json.dumps({'build': build, 'files': files}, sort_keys=True)
+    return hashlib.sha256(document.encode()).hexdigest()
 
 
 def require_content_checksums(updates: Path, packages: list) -> None:
@@ -1202,10 +1530,64 @@ def require_content_checksums(updates: Path, packages: list) -> None:
         )
 
 
+def withheld_components(packages: Path, *, internal: bool = False) -> list[str]:
+    """Built components this installer and its repository leave out.
+
+    That is each assistant whose distribution is not public yet (Claude, GitHub Copilot), except
+    in an internal build.
+    """
+    carried = distributed_assistants(internal=internal)
+    return [
+        name for name in ASSISTANT_COMPONENTS if name not in carried and (packages / name).is_dir()
+    ]
+
+
 def installerbase_bytes(tools: Path) -> int:
     """The Framework's installerbase, which the installation writes as its maintenance tool."""
     base = tools / 'bin' / ('installerbase.exe' if SYSTEM == 'windows' else 'installerbase')
     return base.stat().st_size if base.exists() else 0
+
+
+def remove_empty_voice_parents(data: Path) -> None:
+    """Where share/edi held only the model, no empty folder stays in the app's payload."""
+    for folder in [data / VOICE_MODEL.parent, data / VOICE_MODEL.parent.parent]:
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
+
+
+def place_voice(data: Path, packages: Path, version: str, *, withheld: bool = False) -> None:
+    """Move voice input from build.py's stage into its own component, or leave it out.
+
+    A stable online repository carries it like the assistants, its archive a release asset and
+    shipped again only when its inputs change (edi ADR-0071, ADR-0111); every offline installer
+    carries it. A testing online repository leaves it out (`withheld`), because no route serves its
+    archive there (tools/release/promote.py TESTING_WITHHELD). A marker stage without the model
+    makes an installer without the component, which the qualification run with --with-voice
+    refuses.
+    """
+    if not (data / VOICE_MODEL).exists():
+        return
+    if withheld:
+        shutil.rmtree(data / VOICE_MODEL)
+        remove_empty_voice_parents(data)
+    else:
+        prepare_voice_component(data, packages / VOICE_COMPONENT, version)
+
+
+def prepare_voice_component(data: Path, package: Path, version: str) -> None:
+    """Move the staged model and detector from the app's payload into the voice component."""
+    pin, vad = release_voice_pin(), release_vad_pin()
+    check_voice_model(data / VOICE_MODEL, pin, vad)
+    write_voice_manifest(data / VOICE_MODEL, pin, vad)
+    voice_data = package / 'data'
+    (package / 'meta').mkdir(parents=True)
+    (voice_data / VOICE_MODEL).parent.mkdir(parents=True)
+    shutil.move(data / VOICE_MODEL, voice_data / VOICE_MODEL)
+    remove_empty_voice_parents(data)
+    (voice_data / 'voice-payload-manifest.json').write_text(
+        json.dumps(payload_manifest(voice_data), indent=2) + '\n'
+    )
+    write_voice_metadata(package / 'meta', version)
 
 
 def prepare_installer_source(
@@ -1217,7 +1599,11 @@ def prepare_installer_source(
     mirrors: tuple[str, ...],
     channel: str,
 ) -> tuple:
-    """Prepare the payload and platform bootstrap runtime before framework packaging."""
+    """Prepare the payload and platform bootstrap runtime before framework packaging.
+
+    Each assistant runtime in the stage becomes its own optional component and never stays in
+    the required one. Every component is built; package_app decides which ones ship.
+    """
     source = output / 'source'
     if source.exists():
         raise RuntimeError('Installer source already exists; choose a fresh output directory')
@@ -1225,25 +1611,32 @@ def prepare_installer_source(
     packages = source / 'packages'
     meta = packages / APP_COMPONENT / 'meta'
     data = meta.parent / 'data'
-    assistant_meta = packages / ASSISTANT_COMPONENT / 'meta'
-    assistant_data = assistant_meta.parent / 'data'
     config.mkdir(parents=True)
     meta.mkdir(parents=True)
     shutil.copytree(stage, data, symlinks=True)
-    assistant_meta.mkdir(parents=True)
-    optional_runtime = assistant_data / ASSISTANT_RUNTIME
-    optional_runtime.parent.mkdir(parents=True)
-    shutil.move(data / ASSISTANT_RUNTIME, optional_runtime)
-    (assistant_data / 'assistant-payload-manifest.json').write_text(
-        json.dumps(payload_manifest(assistant_data), indent=2) + '\n'
+    for component, details in ASSISTANT_COMPONENTS.items():
+        runtime = data / details['runtime']
+        if not runtime.is_dir():
+            if component == ASSISTANT_COMPONENT:
+                raise RuntimeError('Stage does not contain the ChatGPT assistant runtime')
+            continue
+        component_meta = packages / component / 'meta'
+        component_data = component_meta.parent / 'data'
+        component_meta.mkdir(parents=True)
+        (component_data / details['runtime']).parent.mkdir(parents=True)
+        shutil.move(runtime, component_data / details['runtime'])
+        (component_data / details['manifest']).write_text(
+            json.dumps(payload_manifest(component_data), indent=2) + '\n'
+        )
+        write_assistant_metadata(component_meta, version, component)
+    place_voice(
+        data, packages, version, withheld=repository_url is not None and channel == 'testing'
     )
-    write_assistant_metadata(assistant_meta, version)
     template_args, tool_environment = [], None
     runtime = None
     if SYSTEM == 'linux':
         template, runtime, tool_environment = linux_installer_runtime(tools, output)
         template_args = ['-t', template]
-        shutil.copytree(runtime, data / runtime.name)
     elif SYSTEM == 'macos':
         template_args = ['-t', macos_installer_template(tools, output)]
     (data / 'update-channel.txt').write_text(channel + '\n', encoding='utf-8')
@@ -1265,7 +1658,7 @@ def prepare_installer_source(
     return source, template_args, tool_environment, runtime
 
 
-def package_app(
+def package_app(  # noqa: PLR0913, PLR0914 - the stage's identity and how it ships
     stage: Path,
     tools: Path,
     output: Path,
@@ -1273,7 +1666,10 @@ def package_app(
     repository_url: str | None = None,
     mirrors: tuple[str, ...] = (),
     maintenance_tool: Path | None = None,
+    *,
+    internal: bool = False,
 ) -> Path:
+    """Package the stage; an internal build carries every assistant, distributed or not."""
     if not re.fullmatch(r'[0-9]+(?:[.-][0-9]+)*', version):
         raise RuntimeError('Installer version must contain only numeric components')
     stage, tools, output = stage.resolve(), tools.resolve(), output.resolve()
@@ -1298,20 +1694,30 @@ def package_app(
     source, template_args, tool_environment, runtime = prepare_installer_source(
         stage, tools, output, version, repository_url, mirrors, channel
     )
-    maintenance_sha256 = (
-        add_maintenance_tool(source / 'packages', maintenance_tool, tools, output, version)
-        if SYSTEM in {'macos', 'windows'}
-        else None
-    )
+    excluded = withheld_components(source / 'packages', internal=internal)
+    maintenance_sha256 = None
+    if SYSTEM in {'macos', 'windows'}:
+        maintenance_sha256 = add_maintenance_tool(
+            source / 'packages', maintenance_tool, tools, output, version
+        )
+    else:
+        add_maintenance_runtime(source / 'packages', runtime, version)
     if repository_url:
         # Every online release, Linux included: only an update can refresh the tool's pages.
         add_maintenance_resource(source, tools, tool_environment)
         # --sha-update writes each component's content checksum into the feed, and the Maintenance
         # Tool then offers a component whose checksum differs from the installed one instead of
         # one with a higher version. That is how 2026.11.x installs take 26.17, a lower number
-        # (edi ADR-0106). So a component with the same content in two releases is not offered,
-        # one rebuilt with other bytes but the same content is, and Version is only shown.
-        write_repository(tools, source / 'packages', output / 'repository', tool_environment)
+        # (edi ADR-0106). The checksum is the archive's, which a rebuild changes, so promotion
+        # publishes an unchanged component's earlier copy instead (edi ADR-0111).
+        write_repository(
+            tools,
+            source / 'packages',
+            output / 'repository',
+            tool_environment,
+            excluded,
+            public=not internal,
+        )
     kind = 'online' if repository_url else 'offline'
     name = installer_stem(version, kind)
     installer = output / (
@@ -1325,6 +1731,9 @@ def package_app(
             '--compression',
             '1',
             '--online-only' if repository_url else '--hybrid',
+            # An online-only installer carries no component, and binarycreator refuses --exclude
+            # with it; its repository already leaves the withheld ones out.
+            *(['--exclude', ','.join(excluded)] if excluded and not repository_url else []),
             '-r',
             source / 'config/resources/resources.qrc',
             '-c',
@@ -1362,6 +1771,20 @@ def package_app(
                 'edi_commit': inputs.get('edi_commit'),
                 'release_history_sha256': inputs.get('release_history_sha256'),
                 'maintenance_tool_sha256': maintenance_sha256,
+                # An internal build may carry an assistant before its distribution is public,
+                # so publication refuses it (tools/release/assistants.py).
+                'internal': internal,
+                'assistants': [
+                    name
+                    for name in ASSISTANT_COMPONENTS
+                    if (source / 'packages' / name).is_dir() and name not in excluded
+                ],
+                # Promotion keeps an earlier copy of a component whose identity is unchanged.
+                'component_identities': {
+                    package.name: component_identity(package, version)
+                    for package in sorted((source / 'packages').iterdir())
+                    if package.is_dir() and package.name not in excluded
+                },
             },
             indent=2,
         )
@@ -1605,13 +2028,29 @@ def installer_from_download(download: Path, output: Path) -> Path:
     return download
 
 
-def verify_installed_payload(target: Path, *, with_assistant: bool) -> None:
+def verify_installed_payload(
+    target: Path,
+    *,
+    with_assistant: bool = False,
+    assistants: tuple[str, ...] = (),
+    with_voice: bool = False,
+) -> None:
+    """The installed bytes with exactly the chosen assistants (with_assistant: ChatGPT), voice."""
+    chosen = set(assistants) | ({ASSISTANT_COMPONENT} if with_assistant else set())
     manifest = json.loads((target / 'payload-manifest.json').read_text(encoding='utf-8'))
-    optional_manifest = target / 'assistant-payload-manifest.json'
-    if with_assistant:
-        manifest.update(json.loads(optional_manifest.read_text(encoding='utf-8')))
-    elif optional_manifest.exists() or (target / ASSISTANT_RUNTIME).exists():
-        raise RuntimeError('The default installation includes the optional assistant')
+    for component, details in ASSISTANT_COMPONENTS.items():
+        optional_manifest = target / details['manifest']
+        if component in chosen:
+            manifest.update(json.loads(optional_manifest.read_text(encoding='utf-8')))
+        elif optional_manifest.exists() or (target / details['runtime']).exists():
+            raise RuntimeError(
+                f'The installation includes the unselected {details["name"]} assistant'
+            )
+    voice_manifest = target / 'voice-payload-manifest.json'
+    if with_voice:
+        manifest.update(json.loads(voice_manifest.read_text(encoding='utf-8')))
+    elif voice_manifest.exists() or (target / VOICE_MODEL).exists():
+        raise RuntimeError('The installation includes voice input without asking for it')
     for name, expected in manifest.items():
         path = target / name
         if 'sha256' in expected and (not path.is_file() or sha256(path) != expected['sha256']):
@@ -1632,8 +2071,19 @@ def verify_installed_identity(metadata: dict, receipt: dict) -> None:
 
 
 def exercise_installer(
-    installer: Path, output: Path, repository: str | None = None, *, with_assistant: bool = False
+    installer: Path,
+    output: Path,
+    repository: str | None = None,
+    *,
+    with_assistant: bool = False,
+    assistants: tuple[str, ...] = (),
+    with_voice: bool = False,
 ) -> None:
+    chosen = tuple(
+        name
+        for name in ASSISTANT_COMPONENTS
+        if name in assistants or (with_assistant and name == ASSISTANT_COMPONENT)
+    )
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     metadata_path = installer.parent / 'installer.json'
@@ -1661,7 +2111,8 @@ def exercise_installer(
                 '--default-answer',
                 '--confirm-command',
                 'install',
-                *([ASSISTANT_COMPONENT] if with_assistant else []),
+                *chosen,
+                *([VOICE_COMPONENT] if with_voice else []),
             ],
             env=env,
             stdout=log,
@@ -1674,7 +2125,7 @@ def exercise_installer(
         else 'bin/EasyDiffraction' + SUFFIX
     )
     try:
-        verify_installed_payload(target, with_assistant=with_assistant)
+        verify_installed_payload(target, assistants=chosen, with_voice=with_voice)
         app = target / (
             'EasyDiffraction.app/Contents/MacOS/EasyDiffraction'
             if SYSTEM == 'macos'
@@ -1683,13 +2134,34 @@ def exercise_installer(
         smoke_installed_app(app, output, env, home)
         receipt = json.loads((output / 'smoke/result.json').read_text(encoding='utf-8'))
         verify_installed_identity(metadata, receipt)
+        # The app finds exactly the assistant runtimes installed (installer_smoke.cpp).
+        available = {
+            name: receipt.get(key)
+            for name, key in (
+                (ASSISTANT_COMPONENT, 'assistant_available'),
+                (CLAUDE_COMPONENT, 'claude_available'),
+                (COPILOT_COMPONENT, 'copilot_available'),
+            )
+        }
         if (
             not receipt.get('passed')
-            or receipt.get('assistant_available') is not with_assistant
+            or available != {name: name in chosen for name in available}
+            or receipt.get('voice_available') is not with_voice
             or not receipt.get('svg_images')
             or not (output / 'smoke/window.png').is_file()
         ):
             raise RuntimeError('Installed application smoke check failed')
+        # With voice input the installed model must load and recognise a second of silence, and
+        # macOS needs its microphone permission plugin linked (true elsewhere).
+        if with_voice and not (
+            receipt.get('voice_recognition') is True
+            and receipt.get('microphone_permission_backend') is True
+        ):
+            raise RuntimeError(
+                'Installed voice input failed: no recognition or no microphone permission plugin'
+            )
+        if not with_voice and receipt.get('voice_recognition') is not False:
+            raise RuntimeError('Installed application recognises speech without voice input')
         if windows_signing():
             verify_windows_signature(app)
         if SYSTEM == 'linux':
@@ -1760,7 +2232,11 @@ def relocate_linux(stage: Path, patchelf: Path, qt_prefix: Path) -> None:
     for path in sorted(stage.rglob('*')):
         if path.is_symlink() or not path.is_file():
             continue
-        if path.is_relative_to(stage / 'libexec/edi/codex'):
+        # The assistant runtimes keep their published bytes (edi ADR-0108).
+        if any(
+            path.is_relative_to(stage / details['runtime'])
+            for details in ASSISTANT_COMPONENTS.values()
+        ):
             continue
         with path.open('rb') as stream:
             if stream.read(4) != b'\x7fELF':
@@ -1769,7 +2245,7 @@ def relocate_linux(stage: Path, patchelf: Path, qt_prefix: Path) -> None:
         run([patchelf, '--set-rpath', '$ORIGIN/' + relative, path])
 
 
-def main() -> None:
+def main() -> None:  # noqa: PLR0915 - one parser and one branch per subcommand
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     relocate = commands.add_parser('relocate-linux')
@@ -1790,6 +2266,11 @@ def main() -> None:
     package.add_argument('--repository-url')
     package.add_argument('--channel', choices=['testing', 'stable'])
     package.add_argument('--maintenance-tool', type=Path)
+    package.add_argument(
+        '--internal',
+        action='store_true',
+        help='Also carry the assistants whose distribution is internal; never published',
+    )
     maintenance = commands.add_parser('maintenance-tool')
     for option in ['--tools', '--output']:
         maintenance.add_argument(option, type=Path, required=True)
@@ -1797,7 +2278,15 @@ def main() -> None:
     test.add_argument('--installer', type=Path, required=True)
     test.add_argument('--output', type=Path, required=True)
     test.add_argument('--repository')
-    test.add_argument('--with-assistant', action='store_true')
+    test.add_argument('--with-assistant', action='store_true', help='Install ChatGPT')
+    test.add_argument(
+        '--assistant',
+        action='append',
+        default=[],
+        choices=list(ASSISTANT_COMPONENTS),
+        help='Install this assistant component too (repeatable)',
+    )
+    test.add_argument('--with-voice', action='store_true', help='Install voice input')
     seal = commands.add_parser('seal')
     seal.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
@@ -1826,6 +2315,7 @@ def main() -> None:
             (args.repository_url or urls[0]) if args.kind == 'online' else None,
             urls[1:] if args.kind == 'online' else (),
             args.maintenance_tool,
+            internal=args.internal,
         )
     elif args.command == 'maintenance-tool':
         build_maintenance_tool(args.tools, args.output)
@@ -1833,7 +2323,12 @@ def main() -> None:
         seal_installer(args.output)
     else:
         exercise_installer(
-            args.installer, args.output, args.repository, with_assistant=args.with_assistant
+            args.installer,
+            args.output,
+            args.repository,
+            with_assistant=args.with_assistant,
+            assistants=tuple(args.assistant),
+            with_voice=args.with_voice,
         )
 
 

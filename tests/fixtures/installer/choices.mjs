@@ -6,11 +6,15 @@ import {join} from 'node:path';
 import {createContext, runInContext} from 'node:vm';
 
 const root = process.argv[2];
+const carriesClaude = process.argv.includes('--with-claude');
+const carriesMaintenance = process.argv.includes('--with-maintenance');
+const descriptionsFlag = process.argv.indexOf('--check-descriptions');
+const maintenanceForm = descriptionsFlag === -1 ? null : JSON.parse(process.argv[descriptionsFlag + 1]);
 const source = name => readFileSync(join(root, name), 'utf8');
 const ui = source('AssistantForm.ui');
-for (const name of ['AssistantCheckBox', 'LicenseCheckBox'])
+for (const name of ['AssistantCheckBox', 'ClaudeCheckBox', 'CopilotCheckBox', 'VoiceCheckBox', 'LicenseCheckBox'])
   assert.match(ui, new RegExp('<widget class="QCheckBox" name="' + name + '"'),
-    'Both install choices are actual checkbox widgets');
+    'Every install choice is an actual checkbox widget');
 assert.doesNotMatch(ui, /<widget class="QTree(?:View|Widget)"/,
   'The embedded choices contain no replacement component tree');
 
@@ -24,11 +28,27 @@ function signal() {
 }
 
 const assistantName = 'org.easydiffraction.app.assistant';
+const claudeName = 'org.easydiffraction.app.claude';
+const copilotName = 'org.easydiffraction.app.copilot';
+const voiceName = 'org.easydiffraction.app.voice';
 const appName = 'org.easydiffraction.app';
+const maintenanceName = 'org.easydiffraction.app.maintenancetool';
 const selected = new Set([appName]);
 const fields = {
   AppBox: {},
+  AppCheckBox: {},
+  MaintenanceCheckBox: {...maintenanceForm?.initial},
+  AssistantBox: {},
   AssistantCheckBox: {checked: false, toggled: signal()},
+  ClaudeBox: {},
+  ClaudeCheckBox: {checked: false, toggled: signal()},
+  ClaudeSizeLabel: {},
+  CopilotBox: {},
+  CopilotCheckBox: {checked: false, toggled: signal()},
+  CopilotSizeLabel: {},
+  VoiceBox: {},
+  VoiceCheckBox: {checked: false, toggled: signal()},
+  VoiceSizeLabel: {},
   FolderBox: {},
   LicenseCheckBox: {checked: false, toggled: signal()},
   LicenseLink: {},
@@ -50,7 +70,9 @@ const pages = Object.fromEntries(frameworkPages.map(name => [name + 'Page', {
 }]));
 pages.DynamicAssistantForm = {
   fields: {
-    AppBox: {}, AssistantCheckBox: {toggled: signal()}, LicenseBox: {}, ShortcutBox: {},
+    AppBox: {}, AssistantBox: {}, AssistantCheckBox: {toggled: signal()}, ClaudeBox: {},
+    ClaudeCheckBox: {toggled: signal()}, CopilotBox: {}, CopilotCheckBox: {toggled: signal()},
+    VoiceBox: {}, VoiceCheckBox: {toggled: signal()}, LicenseBox: {}, ShortcutBox: {},
     NoticeBox: {}, NoticeLabel: {}, SpaceBox: {},
   },
 };
@@ -68,13 +90,21 @@ const embedded = [];
 const extraPages = [];
 let mode = 'install';
 const records = [
-  [appName, 'EasyDiffraction', 123500000],
-  [assistantName, 'AI assistant', 27500000],
+  [appName, 'AppCheckBox', 'EasyDiffraction', 'Analyze a fixture crystal structure.', 123500000],
+  [assistantName, 'AssistantCheckBox', 'ChatGPT', 'ChatGPT fixture description.', 27500000],
+  ...(carriesClaude ? [[claudeName, 'ClaudeCheckBox', 'Claude', 'Claude fixture description.', 40000000]] : []),
+  [copilotName, 'CopilotCheckBox', 'GitHub Copilot', 'Copilot fixture description.', 60000000],
+  [voiceName, 'VoiceCheckBox', 'Voice input for AI assistant', 'Voice fixture description.', 190000000],
+  ...(carriesMaintenance ? [[maintenanceName, 'MaintenanceCheckBox',
+    'Maintenance Tool', 'Updates the fixture in place.', 0]] : []),
 ];
-const components = records.map(([name, displayName, bytes]) => ({
+const components = records.map(([name, , displayName, description, bytes]) => ({
   name,
-  value(key) { return {DisplayName: displayName, UncompressedSize: String(bytes)}[key]; },
+  value(key) {
+    return {DisplayName: displayName, Description: description, UncompressedSize: String(bytes)}[key];
+  },
   installationRequested: () => selected.has(name),
+  updateRequested: () => false,
   uninstallationRequested: () => false,
 }));
 
@@ -155,9 +185,34 @@ assert.equal(visibility.get('start-menu'), false, 'The Start menu page is absent
 wizard.IntroductionPageCallback();
 assert.deepEqual(buttonClicks.splice(0), ['Next'], 'Introduction passes without a visible choice');
 wizard.TargetDirectoryPageCallback();
+if (maintenanceForm) {
+  const expected = records.map(([, row, , description]) => [row, description]);
+  if (!carriesMaintenance)
+    expected.push(['MaintenanceCheckBox', maintenanceForm.description]);
+  for (const [row, description] of expected) {
+    assert.equal(fields[row].toolTip, description, row + ' exposes its component description on hover');
+    assert.equal(fields[row].accessibleDescription, description,
+      row + ' exposes its component description to assistive technology');
+  }
+}
 assert.deepEqual(buttonClicks, [], 'Install waits for the user on the first stop');
-assert.equal(fields.AssistantCheckBox.checked, true, 'The assistant starts selected');
-assert.match(fields.SpaceLabel.text, /^151\.00 MB needed/, 'Install space includes both components');
+assert.equal(fields.AssistantCheckBox.checked, true, 'ChatGPT starts selected');
+assert.equal(fields.AssistantCheckBox.text, 'ChatGPT', 'The first assistant row is ChatGPT');
+assert.equal(fields.CopilotCheckBox.checked, false, 'GitHub Copilot starts unselected');
+assert.equal(fields.CopilotCheckBox.text, 'GitHub Copilot', 'The Copilot row names it');
+assert.equal(fields.CopilotBox.visible, true, 'A carried assistant has its row');
+assert.equal(fields.ClaudeBox.visible, carriesClaude, 'The Claude row follows component availability');
+if (carriesClaude) {
+  assert.equal(fields.ClaudeCheckBox.checked, false, 'Claude starts unselected');
+  assert.equal(fields.ClaudeCheckBox.text, 'Claude', 'The Claude row names it');
+  assert.equal(fields.ClaudeSizeLabel.text, '40.00 MB', 'Claude has its own size');
+}
+assert.equal(fields.CopilotSizeLabel.text, '60.00 MB', 'Each assistant row shows its own size');
+assert.equal(fields.VoiceCheckBox.checked, false, 'Voice input starts unselected');
+assert.equal(fields.VoiceBox.visible, true, 'A carried voice component has its row, below the assistants');
+assert.equal(fields.VoiceCheckBox.text, 'Voice input for AI assistant', 'The voice row takes its component name');
+assert.equal(fields.VoiceSizeLabel.text, '190.00 MB', 'The voice row shows its own size');
+assert.match(fields.SpaceLabel.text, /^151\.00 MB needed/, 'Install space counts only the ticked components');
 assert.match(fields.LicenseLink.text, /https:\/\/www\.gnu\.org\/licenses\/gpl-3\.0\.html/, 'The checkbox has a link to the GPL');
 
 fields.LicenseCheckBox.checked = false;
@@ -166,6 +221,11 @@ assert.deepEqual(buttonClicks.splice(0), ['Back'], 'An unchecked license returns
 assert.equal(fields.NoticeBox.visible, true, 'The refusal displays its explanation on the Install page');
 assert.match(fields.NoticeLabel.text, /accept.*license/i, 'The refusal names the unmet license choice');
 
+fields.VoiceCheckBox.checked = true;
+fields.VoiceCheckBox.toggled.emit(true);
+assert.match(fields.SpaceLabel.text, /^341\.00 MB needed/, 'Ticking voice input adds its bytes');
+fields.VoiceCheckBox.checked = false;
+fields.VoiceCheckBox.toggled.emit(false);
 fields.AssistantCheckBox.checked = false;
 fields.AssistantCheckBox.toggled.emit(false);
 assert.match(fields.SpaceLabel.text, /^123\.50 MB needed/, 'Unticking the assistant removes its bytes');
@@ -175,7 +235,7 @@ fields.LicenseCheckBox.checked = true;
 wizard.ReadyForInstallationPageCallback();
 assert.deepEqual(buttonClicks.splice(0), ['Commit'], 'An accepted license permits commit');
 assert.match(summary.RemoveAllMsgLabel.text, /EasyDiffraction<\/td><td[^>]*>123\.50 MB/, 'The summary lists the base size');
-assert.doesNotMatch(summary.RemoveAllMsgLabel.text, /AI assistant/, 'The summary omits the unchecked assistant');
+assert.doesNotMatch(summary.RemoveAllMsgLabel.text, /ChatGPT|Claude|Copilot/, 'The summary omits the unchecked assistants');
 assert.equal(summary.InstallComponentsWidget.visible, false, 'The install component tree is hidden from the summary');
 assert.equal(summary.UninstallComponentsWidget.visible, false, 'The uninstall component tree is hidden from the summary');
 
@@ -184,8 +244,34 @@ fields.AssistantCheckBox.toggled.emit(true);
 pages.TargetDirectoryPage.left.emit();
 wizard.ReadyForInstallationPageCallback();
 assert.deepEqual([...selected], [appName, assistantName], 'Ticking selects the assistant at commit');
-assert.match(summary.RemoveAllMsgLabel.text, /AI assistant<\/td><td[^>]*>27\.50 MB/, 'The summary lists the selected assistant size');
+assert.match(summary.RemoveAllMsgLabel.text, /ChatGPT<\/td><td[^>]*>27\.50 MB/, 'The summary lists the selected assistant size');
+
 assert.deepEqual(buttonClicks.splice(0), ['Commit'], 'The summary advances directly to Installing');
+
+fields.CopilotCheckBox.checked = true;
+fields.CopilotCheckBox.toggled.emit(true);
+assert.match(fields.SpaceLabel.text, /^211\.00 MB needed/, 'Ticking Copilot adds its bytes');
+pages.TargetDirectoryPage.left.emit();
+wizard.ReadyForInstallationPageCallback();
+buttonClicks.splice(0);
+assert.deepEqual([...selected], [appName, assistantName, copilotName], 'Each ticked assistant is requested');
+assert.match(summary.RemoveAllMsgLabel.text, /ChatGPT<\/td>.*GitHub Copilot<\/td><td[^>]*>60\.00 MB/,
+  'The summary lists the assistants in the rows\' order');
+assert.ok(!selected.has(claudeName), 'An unchecked or absent Claude component is never requested');
+
+if (carriesClaude) {
+  fields.ClaudeCheckBox.checked = true;
+  fields.ClaudeCheckBox.toggled.emit(true);
+  assert.match(fields.SpaceLabel.text, /^251\.00 MB needed/, 'Every selected assistant adds its own bytes');
+  pages.TargetDirectoryPage.left.emit();
+  wizard.ReadyForInstallationPageCallback();
+  buttonClicks.splice(0);
+  assert.deepEqual([...selected].sort(), [appName, assistantName, claudeName, copilotName].sort(),
+    'All three assistants can be installed together');
+  assert.match(summary.RemoveAllMsgLabel.text, /ChatGPT<\/td>.*Claude<\/td><td[^>]*>40\.00 MB.*GitHub Copilot<\/td>/,
+    'The summary lists all selected providers in page order');
+}
+
 wizard.PerformInstallationPageCallback();
 wizard.FinishedPageCallback();
 assert.deepEqual(buttonClicks, [], 'The progress and Done pages add no intermediate choice or component tree');

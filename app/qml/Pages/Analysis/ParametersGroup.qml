@@ -52,7 +52,7 @@ SideBarGroup {
     readonly property color freeTitleColor: !measured ? EaStyle.Colors.themeForegroundMinor : freeTitleHovered ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
     // A cell's margin on the left, so "Max" and "Free" are an em apart (T1).
     readonly property real freeColumnWidth: Math.ceil(AppSizes.tableCellMargin + freeTitleText.advanceWidth + freeGap + freeArrowText.advanceWidth + freeInset)
-    // Shared (edi ADR-0107): one value for every dataset of the scan or for every experiment, in a Joint fit.
+    // Shared (edi ADR-0116): one value for every dataset of the scan or for every experiment, in a Joint fit.
     // Shown in that mode only, beside Free, and independent of it: a shared parameter has one value for every dataset,
     // fixed or free (owner, 2026-11-26).
     readonly property bool sharedShown: measured && project !== null && project.analysis !== null && project.analysis.fittingMode === "joint"
@@ -739,7 +739,7 @@ SideBarGroup {
                     visible: group.measured && table.spareWidth > 0
                     height: 1
                 }
-                // Shared (edi ADR-0107) copies Free's title: the same word-and-arrow button, colours and menu kind.
+                // Shared (edi ADR-0116) copies Free's title: the same word-and-arrow button, colours and menu kind.
                 EaComponents.ListViewLabel {
                     id: sharedTitle
                     elide: Text.ElideRight

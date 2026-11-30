@@ -629,7 +629,7 @@ std::vector<std::string> clear_unfittable_free(Project& project) {
     for (const auto& [parameter, name] : parameter_names(project)) {
         if (parameter->free.get() && !parameter->fit_idle && !free_refusal(*parameter).empty()) {
             notes.push_back(name + " " + free_refusal(*parameter) + "; loaded fixed");
-            // A shared group keeps one flag (ADR-0107): a copy no fit can vary fixes the group.
+            // A shared group keeps one flag (ADR-0116): a copy no fit can vary fixes the group.
             for (Parameter* member : shared_group(project, *parameter)) member->free = false;
         }
     }

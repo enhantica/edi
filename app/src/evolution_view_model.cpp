@@ -208,7 +208,7 @@ std::optional<EvolutionViewModel::Point> EvolutionViewModel::templatePoint() con
 }
 
 void EvolutionViewModel::syncFitted() {
-    // A running parametric fit's iterate counts as fitted values (ADR-0107).
+    // A running parametric fit's iterate counts as fitted values (ADR-0116).
     const bool fitted = scanRows() || templatePoint().has_value() || live_.has_value();
     if (fitted != fitted_) {
         fitted_ = fitted;
@@ -315,7 +315,7 @@ bool EvolutionViewModel::syncNames() {
         }
     } else if (project_ != nullptr) {
         static const edi::ScanResultIndex kNoResults;
-        // ADR-0107: a parameter shared across the series has one value, so it is no curve.
+        // ADR-0116: a parameter shared across the series has one value, so it is no curve.
         std::set<std::string> series_shared;
         if (edi::fit_kind(*project_) == "parametric") {
             for (const auto& row : project_->sequential_fit.shared) series_shared.insert(row->parameter_unique_name.value());

@@ -420,13 +420,13 @@ std::optional<std::pair<std::string, std::string>> experiment_part(const Project
     return std::nullopt;
 }
 
-// ADR-0107: the shared names take effect in the parametric fit of a scan and in a joint fit; in every other mode they
+// ADR-0116: the shared names take effect in the parametric fit of a scan and in a joint fit; in every other mode they
 // are kept and do nothing.
 bool active(const Project& project) {
     return project.fitting_mode == "joint";
 }
 
-// ADR-0107: in a scan a name is its own group (the points repeat it); in a joint fit the group is the same path in every
+// ADR-0116: in a scan a name is its own group (the points repeat it); in a joint fit the group is the same path in every
 // experiment, kept under the first experiment in project order holding it as an independent parameter.
 std::string group_key(const Project& project, const std::vector<NamedParameter>& named, const std::string& name) {
     if (project.sequential_fit.declared()) {
@@ -636,7 +636,7 @@ void set_parametric_shared(Project& project, Parameter& parameter, bool shared) 
         }
     }
     // One value and one free flag for the group (only where sharing takes effect): the shown row's value, and free if
-    // any copy was free (ADR-0107).
+    // any copy was free (ADR-0116).
     if (!active(project)) {
         return;
     }
@@ -744,7 +744,7 @@ std::vector<std::string> settle_parametric_shared(Project& project) {
             }
         }
     }
-    // ADR-0107: a start for a name the project does not hold or a dependent's is dropped. A shared parameter's start is
+    // ADR-0116: a start for a name the project does not hold or a dependent's is dropped. A shared parameter's start is
     // kept: it is the whole series' one start.
     for (std::size_t i = project.sequential_fit.starts.size(); i-- > 0;) {
         const std::string name = project.sequential_fit.starts[i]->parameter_unique_name.value();

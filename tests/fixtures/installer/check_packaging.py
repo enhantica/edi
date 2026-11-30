@@ -6,6 +6,7 @@ import io
 import json
 import os
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -132,28 +133,51 @@ def test_invalid_version_cannot_escape_installer_output(tmp_path, version):
 
 
 @pytest.mark.parametrize(('channel', 'prefix'), [('stable', ''), ('testing', 'testing/')])
+def test_installers_list_only_the_download_host(channel, prefix):
+    # The Pages site keeps the feeds but no repository (edi ADR-0071).
+    tail = f'repository/{prefix}{PACKAGE.PLATFORM_ID}/'
+    assert PACKAGE.repository_urls(channel) == (f'https://download.easydiffraction.org/{tail}',), (
+        'Installers list only the download host as their repository.'
+    )
+
+
+@pytest.mark.parametrize(('channel', 'prefix'), [('stable', ''), ('testing', 'testing/')])
 def test_mirror_is_enabled_only_for_production(tmp_path, channel, prefix):
     config, meta = tmp_path / 'config', tmp_path / 'meta'
     config.mkdir()
     meta.mkdir()
-    urls = PACKAGE.repository_urls(channel)
+    tail = f'repository/{prefix}{PACKAGE.PLATFORM_ID}/'
+    urls = (*PACKAGE.repository_urls(channel), f'https://mirror.example.org/{tail}')
     PACKAGE.write_metadata(
         config, meta, '2026.11.0', urls[0], urls[1:], enable_mirrors=channel == 'stable'
     )
     xml = ElementTree.parse(config / 'config.xml')
     repositories = xml.findall('RemoteRepositories/Repository')
     assert repositories[0].findtext('Enabled') == '1', 'Mirror is enabled only for production.'
-    tail = f'repository/{prefix}{PACKAGE.PLATFORM_ID}/'
     assert repositories[0].findtext('Url') == f'https://download.easydiffraction.org/{tail}', (
         'Mirror is enabled only for production.'
     )
-    assert repositories[1].findtext('Url') == f'https://enhantica.github.io/edi-download/{tail}', (
+    assert repositories[1].findtext('Url') == f'https://mirror.example.org/{tail}', (
         'Mirror is enabled only for production.'
     )
     assert repositories[1].find('DisplayName') is None, 'Mirror is enabled only for production.'
     assert repositories[1].findtext('Enabled') == ('1' if channel == 'stable' else '0'), (
         'Mirror is enabled only for production.'
     )
+
+
+@pytest.mark.parametrize('system', ['linux', 'macos', 'windows'])
+def test_the_linux_app_brings_the_tool_component_with_an_update(tmp_path, monkeypatch, system):
+    # An update offers only installed components, but adds a missing dependency of one it updates;
+    # Linux installations from before ADR-0109 have no tool component, which now holds the runtime.
+    monkeypatch.setattr(PACKAGE, 'SYSTEM', system)
+    config, meta = tmp_path / 'config', tmp_path / 'meta'
+    config.mkdir()
+    meta.mkdir()
+    PACKAGE.write_metadata(config, meta, '26.18', None, [], enable_mirrors=False)
+    dependencies = ElementTree.parse(meta / 'package.xml').findtext('Dependencies')
+    expected = PACKAGE.MAINTENANCE_COMPONENT if system == 'linux' else None
+    assert dependencies == expected, 'Only the Linux app component depends on the tool component'
 
 
 def copy_bundles(command, **_):
@@ -171,7 +195,10 @@ def copy_bundles(command, **_):
 
 
 @pytest.mark.parametrize('channel', ['stable', 'testing'])
-def test_offline_installer_retains_default_update_repositories(tmp_path, channel, monkeypatch):
+@pytest.mark.parametrize('internal', [False, True], ids=['public', 'internal'])
+def test_offline_installer_retains_default_update_repositories(  # noqa: PLR0914 - one installer, checked whole
+    tmp_path, channel, internal, monkeypatch
+):
     monkeypatch.delenv('EDI_CODESIGN', raising=False)
     stage = tmp_path / 'stage'
     marker = stage / (
@@ -181,15 +208,15 @@ def test_offline_installer_retains_default_update_repositories(tmp_path, channel
     )
     marker.parent.mkdir(parents=True)
     marker.write_text('application marker')
-    assistant = stage / PACKAGE.ASSISTANT_RUNTIME / 'assistant.txt'
-    assistant.parent.mkdir(parents=True)
-    assistant.write_text('optional marker')
+    for runtime in ('codex', 'claude', 'copilot'):
+        assistant = stage / 'libexec/edi' / runtime / 'assistant.txt'
+        assistant.parent.mkdir(parents=True)
+        assistant.write_text(runtime, encoding='utf-8')
     if channel == 'stable':
         (stage / 'build-inputs.json').write_text(json.dumps({'release_history_sha256': 'fixture'}))
     archive = tmp_path / 'installer.zip'
     archive.write_bytes(b'archive fixture')
-    runtime = tmp_path / 'runtime'
-    runtime.mkdir()
+    runtime = installer_runtime(tmp_path)
     output = tmp_path / 'output'
     with (
         mock.patch.object(
@@ -209,6 +236,7 @@ def test_offline_installer_retains_default_update_repositories(tmp_path, channel
             output,
             '2026.11.0',
             maintenance_tool=signed_bundle(tmp_path),
+            internal=internal,
         )
     repositories = ElementTree.parse(output / 'source/config/config.xml').findall(
         'RemoteRepositories/Repository'
@@ -216,10 +244,9 @@ def test_offline_installer_retains_default_update_repositories(tmp_path, channel
     assert tuple(item.findtext('Url') for item in repositories) == PACKAGE.repository_urls(
         channel
     ), 'Offline maintenance retains the selected channel repositories.'
-    assert [item.findtext('Enabled') for item in repositories] == [
-        '1',
-        '1' if channel == 'stable' else '0',
-    ], 'Offline maintenance retains channel mirror policy.'
+    assert [item.findtext('Enabled') for item in repositories] == ['1'], (
+        'Offline maintenance lists the download host alone, enabled.'
+    )
     creators = [
         call.args[0]
         for call in builder.call_args_list
@@ -227,17 +254,75 @@ def test_offline_installer_retains_default_update_repositories(tmp_path, channel
     ]
     assert len(creators) == 1, 'Offline packaging builds one installer.'
     assert '--hybrid' in creators[0], 'Offline maintenance permits updates.'
-    packages = output / 'source/packages'
-    if PACKAGE.SYSTEM in {'macos', 'windows'}:
-        tool = packages / PACKAGE.MAINTENANCE_COMPONENT / 'data/maintenancetool'
-        assert PACKAGE.maintenance_tool_executable(
-            tool / PACKAGE.maintenance_tool_name()
-        ).is_file(), 'The installer carries the separately built maintenance tool.'
+    policy = json.loads((PACKAGE.ROOT / 'data/distribution.json').read_text(encoding='utf-8'))
+    held = [
+        component
+        for component, setting in (
+            ('org.easydiffraction.app.claude', 'claude_distribution'),
+            ('org.easydiffraction.app.copilot', 'copilot_distribution'),
+        )
+        if not internal and policy[setting] != 'public'
+    ]
+    expected = {
+        'org.easydiffraction.app.assistant',
+        'org.easydiffraction.app.claude',
+        'org.easydiffraction.app.copilot',
+    } - set(held)
+    if not held:
+        assert '--exclude' not in creators[0], (
+            'The authorised installer carries all three providers.'
+        )
     else:
-        assert not (packages / PACKAGE.MAINTENANCE_COMPONENT).exists(), (
-            'Only macOS and Windows ship the maintenance tool component.'
+        excluded = creators[0][creators[0].index('--exclude') + 1]
+        assert excluded == ','.join(held), (
+            'A public installer excludes each provider whose distribution is internal.'
+        )
+    metadata = json.loads((output / 'installer.json').read_text(encoding='utf-8'))
+    assert set(metadata['assistants']) == expected, (
+        'The installer identifies every carried provider.'
+    )
+    packages = output / 'source/packages'
+    data = packages / PACKAGE.MAINTENANCE_COMPONENT / 'data'
+    if PACKAGE.SYSTEM == 'windows':
+        tool = data / 'maintenancetool' / PACKAGE.maintenance_tool_name()
+        assert tool.is_file(), 'The installer carries the separately built maintenance tool.'
+    elif PACKAGE.SYSTEM == 'macos':
+        tool = data / PACKAGE.MAINTENANCE_STAGING / PACKAGE.maintenance_tool_name()
+        assert PACKAGE.maintenance_tool_executable(tool).is_file(), (
+            'The installer carries the separately built maintenance tool.'
+        )
+    else:
+        # Linux: the tool component carries only the tool's runtime, staged for the swap, and the
+        # app component no longer does (ADR-0109).
+        # Staged under a name unlike the tool's even on a case-insensitive disk.
+        assert sorted(path.relative_to(data).as_posix() for path in data.rglob('*')) == [
+            'maintenance-update',
+            'maintenance-update/installer-runtime',
+            'maintenance-update/installer-runtime/dependencies.json',
+            'maintenance-update/installer-runtime/lib',
+            'maintenance-update/installer-runtime/lib/library.so',
+        ], 'The Linux tool component carries only the staged runtime.'
+        app_data = packages / PACKAGE.APP_COMPONENT / 'data'
+        assert not (app_data / 'installer-runtime').exists(), (
+            'The app component does not carry the tool runtime.'
+        )
+        manifest = json.loads((app_data / 'payload-manifest.json').read_text())
+        assert not any(name.startswith('installer-runtime/') for name in manifest), (
+            'The app payload manifest lists no tool runtime file.'
         )
     assert not (output / 'repository').exists(), 'Offline packaging publishes no repository.'
+
+
+def installer_runtime(folder):
+    """A Linux tool runtime as linux_installer_runtime leaves it: one library and its listing."""
+    runtime = folder / 'installer-runtime'
+    (runtime / 'lib').mkdir(parents=True)
+    library = runtime / 'lib/library.so'
+    library.write_bytes(b'portable dependency')
+    (runtime / 'dependencies.json').write_text(
+        json.dumps({library.name: PACKAGE.sha256(library)}) + '\n'
+    )
+    return runtime
 
 
 def test_download_archive_keeps_bootstrap_libraries_and_permissions(tmp_path):
@@ -385,12 +470,33 @@ def test_packaging_uses_acquired_licenses_when_the_original_cache_is_absent(tmp_
             )
 
 
+# Voice input links Qt Multimedia itself (ADR-0107); its QML part is still refused.
 @pytest.mark.parametrize(
-    'name', ['libQt6WebEngineCore.so.6', 'Qt6Multimedia.dll', 'QtWebEngineCore']
+    'name', ['libQt6WebEngineCore.so.6', 'Qt6MultimediaQuick.dll', 'QtWebEngineCore']
 )
 def test_bundle_audit_rejects_unrelated_native_qt_components(tmp_path, name):
     (tmp_path / name).write_bytes(b'\x7fELFunneeded module')
     with pytest.raises(RuntimeError, match='Unused Qt component'):
+        AUDIT.audit_bundle(tmp_path)
+
+
+# Qt Multimedia's FFmpeg plugin and FFmpeg's libraries are left out of every bundle (ADR-0107).
+@pytest.mark.parametrize(
+    ('name', 'magic'),
+    [
+        (
+            'EasyDiffraction.app/Contents/PlugIns/multimedia/libffmpegmediaplugin.dylib',
+            b'\xcf\xfa\xed\xfe',
+        ),
+        ('plugins/multimedia/ffmpegmediaplugin.dll', b'MZ'),
+        ('lib/libavcodec.so.61', b'\x7fELF'),
+        ('bin/avformat-61.dll', b'MZ'),
+    ],
+)
+def test_bundle_audit_rejects_deployed_ffmpeg(tmp_path, name, magic):
+    (tmp_path / name).parent.mkdir(parents=True)
+    (tmp_path / name).write_bytes(magic + b'media library')
+    with pytest.raises(RuntimeError, match=f'^FFmpeg was deployed: {re.escape(name)}$'):
         AUDIT.audit_bundle(tmp_path)
 
 
@@ -687,7 +793,7 @@ def test_installed_maintenance_tool_must_be_the_shipped_one(tmp_path, monkeypatc
     if damage == 'written':
         PACKAGE.maintenance_tool_executable(bundle).write_bytes(b'written by the installer')
     else:
-        (tmp_path / 'maintenancetool').mkdir()
+        (tmp_path / 'maintenance-update').mkdir()
     with mock.patch.object(PACKAGE, 'run'), pytest.raises(RuntimeError, match='maintenance tool'):
         PACKAGE.verify_installed_maintenance_tool(tmp_path, {'maintenance_tool_sha256': expected})
 
@@ -700,6 +806,27 @@ def test_installed_maintenance_tool_check_passes_for_the_shipped_tool(tmp_path, 
     with mock.patch.object(PACKAGE, 'run') as verify:
         PACKAGE.verify_installed_maintenance_tool(tmp_path, {'maintenance_tool_sha256': expected})
     assert verify.call_args.args[0][:3] == ['codesign', '--verify', '--strict']
+
+
+@pytest.mark.parametrize('damage', [None, 'library', 'listing', 'staged', 'backup'])
+def test_installed_linux_tool_needs_its_whole_runtime(tmp_path, monkeypatch, damage):
+    # Linux has no signed tool: the check is the runtime the tool loads, swapped in (ADR-0109).
+    monkeypatch.setattr(PACKAGE, 'SYSTEM', 'linux')
+    (tmp_path / 'MaintenanceTool').write_bytes(b'tool')
+    runtime = installer_runtime(tmp_path)
+    if damage == 'library':
+        (runtime / 'lib/library.so').write_bytes(b'changed')
+    elif damage == 'listing':
+        (runtime / 'dependencies.json').unlink()
+    elif damage == 'staged':
+        (tmp_path / 'maintenance-update').mkdir()
+    elif damage == 'backup':
+        (tmp_path / 'installer-runtime.old').mkdir()
+    if damage is None:
+        PACKAGE.verify_installed_maintenance_tool(tmp_path, {})
+    else:
+        with pytest.raises(RuntimeError, match='maintenance tool'):
+            PACKAGE.verify_installed_maintenance_tool(tmp_path, {})
 
 
 # The installed app's smoke run: two minutes, one more try after a timeout, never after a failure.
@@ -731,3 +858,84 @@ def test_smoke_run_retries_once_after_a_timeout(tmp_path, outcomes, calls, raise
                 PACKAGE.smoke_installed_app(tmp_path / 'app', tmp_path, {}, tmp_path)
     assert seen == [120] * calls
     assert (tmp_path / 'app.log').read_text().count('--- smoke run') == calls
+
+
+def test_voice_component_inputs_are_the_model_pin_and_whisper_release():
+    pins = json.loads((PACKAGE.ROOT / 'tools/deps/voice/models.json').read_text(encoding='utf-8'))
+    cmake = (PACKAGE.ROOT / 'cmake/EdiWhisper.cmake').read_text(encoding='utf-8')
+    whisper = re.search(r'^set\(EDI_WHISPER_VERSION (\S+)\)$', cmake, re.MULTILINE).group(1)
+    expected = {
+        'model_sha256': pins['models']['small']['sha256'],
+        'vad_sha256': pins['models']['vad']['sha256'],
+        'whisper_cpp': whisper,
+    }
+    build, files = PACKAGE.COMPONENT_INPUTS[PACKAGE.VOICE_COMPONENT]
+    assert {k: v for k, v in build.items() if k != 'build'} == expected, (
+        'The voice component is decided by its model and detector checksums and whisper.cpp '
+        'release only'
+    )
+    assert isinstance(build['build'], int), 'The voice build carries a number to raise by hand'
+    assert files == (), 'No whole file decides the voice component'
+
+
+def test_voice_stage_needs_the_pinned_detector_and_its_manifest_entry(tmp_path):
+    model, vad = tmp_path / 'model.bin', tmp_path / 'vad.bin'
+    model.write_bytes(b'speech model')
+    vad.write_bytes(b'speech detector')
+    pin = {'file': model.name, 'bytes': model.stat().st_size, 'sha256': PACKAGE.sha256(model)}
+    vad_pin = {'file': vad.name, 'bytes': vad.stat().st_size, 'sha256': PACKAGE.sha256(vad)}
+    PACKAGE.check_voice_model(tmp_path, pin, vad_pin)
+    PACKAGE.write_voice_manifest(tmp_path, pin, vad_pin)
+    manifest = json.loads((tmp_path / 'voice-model.json').read_text(encoding='utf-8'))
+    assert manifest == {'schema': 'edi.voice-model/1', **pin, 'vad': vad_pin}, (
+        'The manifest keeps the model fields and adds the detector'
+    )
+    for changed in [{'bytes': vad_pin['bytes'] + 1}, {'sha256': '0' * 64}]:
+        with pytest.raises(RuntimeError, match='differs from its pinned size or SHA-256'):
+            PACKAGE.check_voice_model(tmp_path, pin, {**vad_pin, **changed})
+    vad.unlink()
+    with pytest.raises(RuntimeError, match=r'no voice model vad\.bin'):
+        PACKAGE.check_voice_model(tmp_path, pin, vad_pin)
+
+
+@pytest.mark.parametrize('withheld', [False, True], ids=['carried', 'testing-online'])
+def test_voice_is_its_own_component_unless_the_testing_repository_withholds_it(tmp_path, withheld):
+    # Every offline installer and a stable online repository carry it (edi ADR-0071, ADR-0111); a
+    # testing online repository has no route for its archive, so it leaves it out entirely.
+    data, packages = tmp_path / 'data', tmp_path / 'packages'
+    folder = data / PACKAGE.VOICE_MODEL
+    folder.mkdir(parents=True)
+    pins = []
+    for name in ['model.bin', 'vad.bin']:
+        (folder / name).write_bytes(name.encode())
+        pins.append({
+            'file': name,
+            'bytes': (folder / name).stat().st_size,
+            'sha256': PACKAGE.sha256(folder / name),
+        })
+    (data / 'bin').mkdir()
+    with (
+        mock.patch.object(PACKAGE, 'release_voice_pin', return_value=pins[0]),
+        mock.patch.object(PACKAGE, 'release_vad_pin', return_value=pins[1]),
+    ):
+        PACKAGE.place_voice(data, packages, '26.18', withheld=withheld)
+    assert not (data / 'share').exists(), 'The model never stays in the app payload'
+    voice = packages / PACKAGE.VOICE_COMPONENT
+    if withheld:
+        assert not voice.exists(), 'A testing online repository lists no voice component'
+    else:
+        assert (voice / 'data' / PACKAGE.VOICE_MODEL / 'model.bin').is_file(), (
+            'The installer carries the model in its voice component'
+        )
+        assert (voice / 'meta/package.xml').is_file()
+
+
+def test_voice_row_sorts_after_the_assistant(tmp_path):
+    PACKAGE.write_voice_metadata(tmp_path, '26.18')
+    voice = ElementTree.parse(tmp_path / 'package.xml')
+    assert int(voice.findtext('SortingPriority')) < 100, (
+        'Voice input sorts below the AI assistant (100)'
+    )
+    assert voice.findtext('DisplayName') == 'Voice input for AI assistant', (
+        'The row names voice input'
+    )
