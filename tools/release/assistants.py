@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """The installers' optional assistant components and which of them public artifacts carry.
 
-One component per provider (edi ADR-0108). Claude is distributed only once enhantica's
-acceptance of Anthropic's Commercial Terms is recorded, and GitHub Copilot only once its input
-opens and its component fits the download site: until then data/distribution.json sets
-claude_distribution and copilot_distribution to "internal", and the offline installers, the
-component repositories, their publication and the installer pages all leave that provider out.
-Each of them asks here.
+One component per provider (edi ADR-0108). data/distribution.json sets claude_distribution and
+copilot_distribution: "public" ships the provider, "internal" leaves it out of the offline
+installers, the component repositories, their publication and the installer pages. Each of them
+asks here. Both are public since 26.18 (the owner, 2026-11-30).
 """
 
 import json
@@ -18,6 +16,10 @@ CHATGPT_COMPONENT = 'org.easydiffraction.app.assistant'
 CLAUDE_COMPONENT = 'org.easydiffraction.app.claude'
 COPILOT_COMPONENT = 'org.easydiffraction.app.copilot'
 ASSISTANT_COMPONENTS = (CHATGPT_COMPONENT, CLAUDE_COMPONENT, COPILOT_COMPONENT)
+# The providers a public testing online repository leaves out: their archives are over the 95 MB
+# a testing repository pushed to edi-sites may hold (edi ADR-0108), and testing archives are not
+# served from release assets. Stable repositories and every offline installer carry them.
+TESTING_WITHHELD_ASSISTANTS = (CLAUDE_COMPONENT, COPILOT_COMPONENT)
 # The data/distribution.json setting that holds each provider back; ChatGPT has none.
 DISTRIBUTION_SETTINGS = {
     CLAUDE_COMPONENT: 'claude_distribution',
