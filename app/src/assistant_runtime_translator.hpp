@@ -45,6 +45,7 @@ public:
     QString request(const QString& method, const QJsonObject& params,
                     const std::function<bool(const QString&)>& prepare = {}) override;
     bool notification(const QString& method, const QJsonObject& params = {}) override;
+    bool requestOpen(const QJsonValue& originalId) const override;
     bool answer(const QJsonValue& originalId, const QJsonObject& result, void* preparation = nullptr,
                 bool (*handoff)(void*) noexcept = nullptr, const std::function<bool()>& admit = {}) override;
     bool reject(const QJsonValue& originalId) override;

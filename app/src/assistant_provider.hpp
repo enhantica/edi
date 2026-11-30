@@ -62,6 +62,9 @@ public:
     virtual bool answer(const QJsonValue& originalId, const QJsonObject& result, void* preparation = nullptr,
                         bool (*handoff)(void*) noexcept = nullptr, const std::function<bool()>& admit = {}) = 0;
     virtual bool reject(const QJsonValue& originalId) = 0;
+    /// Whether the runtime's request can still take an answer: false once the runtime cancelled or closed it, its turn
+    /// ended, or the connection it came over is gone. A question card follows this state.
+    virtual bool requestOpen(const QJsonValue& originalId) const { Q_UNUSED(originalId); return true; }
     virtual void resolved(const QJsonValue& originalId) = 0;
     virtual bool deferServerRequest(const QJsonValue& originalId, quint64 originalGeneration) = 0;
     virtual void resumeDeferredRequests(quint64 originalGeneration) = 0;

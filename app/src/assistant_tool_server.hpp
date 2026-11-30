@@ -54,6 +54,8 @@ public:
 
     /// Answers a pending `tools/call` with the tool's outgoing JSON as text. False when the id is not pending.
     bool reply(const QJsonValue& requestId, bool success, const QByteArray& outgoingJson);
+    /// True while the call `requestId` is still waiting for its result on a connected bridge.
+    bool callOpen(const QJsonValue& requestId) const;
     /// Answers a pending `tools/call` as a tool error carrying the message. False when the id is not pending.
     bool refuse(const QJsonValue& requestId, const QString& message);
 

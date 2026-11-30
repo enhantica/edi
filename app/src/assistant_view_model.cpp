@@ -1901,6 +1901,23 @@ struct AssistantViewModel::State {
             sync();
         });
     }
+    static QString stopped_waiting_notice() {
+        return QObject::tr("The assistant stopped waiting for this answer. Send it as a new message.");
+    }
+    // A question card whose runtime request is gone: it ends, says so, and what was typed for it becomes an ordinary
+    // draft in the composer (a composer answer is still there; a card answer is handed back).
+    void question_call_gone(const QString& typed) {
+        (void)generic_detach_question();
+        error = stopped_waiting_notice();
+        if (!typed.isEmpty()) {
+            QueuedMessage returned;
+            returned.text = typed;
+            returned.thread = draft_thread();
+            returned.generation = generation;
+            return_queued_messages({returned});
+        }
+        notify();
+    }
     static QString copilot_removed_notice() {
         return QObject::tr("The GitHub Copilot account was removed from edi. Its GitHub sign-in stays in the system keychain until you remove it there or revoke it on GitHub.");
     }
@@ -16830,7 +16847,11 @@ struct AssistantViewModel::State {
             }
             if (!generic_authenticated || params.value("threadId") != generic_thread) return;
             agent->resolved(params.value("requestId"));
-            if (params.value("requestId") == generic_question_rpc) (void)generic_detach_question();
+            if (params.value("requestId") == generic_question_rpc) {
+                // The runtime gave up on the card (cancelled, closed, or its connection went): it takes no answer now.
+                (void)generic_detach_question();
+                error = stopped_waiting_notice();
+            }
             diagnostic.stage = "REQUEST_PRESENT";
             notify(); return;
         }
@@ -20918,7 +20939,7 @@ QString AssistantViewModel::composerAnswer(const QString& text,bool* handled) {
     *handled=true;
     const auto id=state_->generic_question_public_id;
     // The row id only when the answer was taken: kept for a later question of the card, or written to the runtime.
-    return answerQuestionTaken(id,text.trimmed())?id+QStringLiteral("/answer"):QString();
+    return answerQuestionTaken(id,text.trimmed(),true)?id+QStringLiteral("/answer"):QString();
 #else
     Q_UNUSED(text);
     return {};
@@ -21295,8 +21316,8 @@ bool AssistantViewModel::nativeProjectCreateSave(const QString& intent) {
     Q_UNUSED(intent);return false;
 #endif
 }
-void AssistantViewModel::answerQuestion(const QString& id, const QString& answer) { (void)answerQuestionTaken(id, answer); }
-bool AssistantViewModel::answerQuestionTaken(const QString& id, const QString& answer) {
+void AssistantViewModel::answerQuestion(const QString& id, const QString& answer) { (void)answerQuestionTaken(id, answer, false); }
+bool AssistantViewModel::answerQuestionTaken(const QString& id, const QString& answer, bool fromComposer) {
 #ifndef __EMSCRIPTEN__
     if (state_->generic_mode) {
         const auto publication = state_->file_projection();
@@ -21310,6 +21331,8 @@ bool AssistantViewModel::answerQuestionTaken(const QString& id, const QString& a
                 state_->error=tr("The current account is being verified. Your question and answer remain available.");state_->notify();return false;
             }
             const auto key=state_->generic_question_id;const auto rpc=state_->generic_question_rpc;
+            // The card follows its runtime request: once that is gone, no answer can reach it.
+            if(!state_->agent || !state_->agent->requestOpen(rpc)) {state_->question_call_gone(fromComposer?QString():answer);return false;}
             const QPointer<AssistantViewModel> receiver(this);auto* const original=state_.get();bool admitted=false;
             auto answers=original->generic_question_answers;
             answers[key]=Object{{"answers",QJsonArray{answer}}};State::generic_measured_size(answers);
@@ -21343,10 +21366,13 @@ bool AssistantViewModel::answerQuestionTaken(const QString& id, const QString& a
                 original->error=tr("The current account is being verified. Your question and answer remain available.");original->notify();return false;
             }
             if(!delivered) {
-                // Not written: the card keeps this question and the answers already given, and the draft stays.
                 if(admitted && original->generic_question_rpc==rpc) {
-                    original->error=tr("The answer could not be sent to the assistant. It is kept; send it again.");
-                    original->notify();
+                    // Not written. A request that can still take it keeps the card, its answers and the draft for another
+                    // try; one that is gone ends the card, and the typed text stays as an ordinary draft.
+                    if(original->agent && original->agent->requestOpen(rpc)) {
+                        original->error=tr("The answer could not be sent to the assistant. It is kept; send it again.");
+                        original->notify();
+                    } else original->question_call_gone(fromComposer?QString():answer);
                 }
                 return false;
             }

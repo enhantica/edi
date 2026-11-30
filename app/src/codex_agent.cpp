@@ -594,6 +594,11 @@ QString CodexAgent::request(const QString& method, const QJsonObject& params, co
 bool CodexAgent::notification(const QString& method, const QJsonObject& params) {
     return write({{QStringLiteral("method"), method}, {QStringLiteral("params"), params}});
 }
+bool CodexAgent::requestOpen(const QJsonValue& originalId) const {
+    const auto key = idKey(originalId);
+    return !key.isEmpty() && server_requests_.contains(key) && !failed_;
+}
+
 bool CodexAgent::answer(const QJsonValue& originalId,const QJsonObject& result,void* preparation,
                         bool (*handoff)(void*) noexcept,const std::function<bool()>& admit) {
     const auto key=idKey(originalId);const QPointer<CodexAgent> receiver(this);const QPointer<QProcess> process(process_);const auto epoch=generation_;

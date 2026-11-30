@@ -373,6 +373,15 @@ void AssistantRuntimeTranslator::onToolsListed() {
 
 void AssistantRuntimeTranslator::onToolsDisconnected() {
     if (!live_ || failed_) return;
+    // Whatever the provider, the calls that came over the lost bridge can take no answer now: an open question card
+    // ends as the runtime giving up on it, so the view model shows that and keeps what was typed.
+    for (auto it = requests_.begin(); it != requests_.end(); ++it) {
+        auto& request = it.value();
+        if (request.closed || !request.question) continue;
+        request.closed = true;
+        notify(QStringLiteral("serverRequest/resolved"),
+               {{"threadId", request.params.value(QLatin1StringView("threadId"))}, {"requestId", request.id}});
+    }
     // Copilot starts one bridge per session and never reconnects it, so a conversation that lost its bridge (or one
     // being opened) would go on without edi's tools: it ends here, and Try again opens it with a new bridge.
     if (provider_ == AssistantProviderId::Copilot && (!thread_.isEmpty() || !thread_rpc_.isEmpty())) {
@@ -1529,6 +1538,13 @@ void AssistantRuntimeTranslator::onToolCancelled(const QJsonValue& toolId) {
     }
 }
 
+bool AssistantRuntimeTranslator::requestOpen(const QJsonValue& originalId) const {
+    const auto key = idKey(originalId);
+    if (key.isEmpty() || !requests_.contains(key) || failed_ || !live_) return false;
+    const auto& request = requests_[key];
+    return !request.closed && tools_ && tools_->callOpen(request.toolId);
+}
+
 bool AssistantRuntimeTranslator::answer(const QJsonValue& originalId, const QJsonObject& result, void* preparation,
                                         bool (*handoff)(void*) noexcept, const std::function<bool()>& admit) {
     const auto key = idKey(originalId);
@@ -1538,6 +1554,8 @@ bool AssistantRuntimeTranslator::answer(const QJsonValue& originalId, const QJso
     const auto current = [&] { return self && generation_ == scope && !failed_ && live_ && requests_.contains(key); };
     // As CodexAgent::answer: admission, then the waits end and the request retires, then the borrowed handoff runs,
     // and only then is the answer delivered. A failed handoff leaves the request retired, never repeated.
+    // A question whose call the runtime closed, cancelled or lost can take no answer: nothing is written or retired.
+    if (requests_.value(key).question && !requestOpen(originalId)) return false;
     if (admit && !admit()) return false;
     if (!current()) return false;
     // A question's answers are written first: only once the runtime has them do the wait and the request end, so a

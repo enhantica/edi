@@ -50,6 +50,7 @@ public:
     // Borrowed synchronous preparation runs only after the original wire peak fits.
     // No callback/context is retained. The native handoff remains a borrowed
     // function pointer; human answers may add a synchronous admission predicate.
+    bool requestOpen(const QJsonValue& originalId) const override;
     bool answer(const QJsonValue& originalId, const QJsonObject& result, void* preparation = nullptr,
                 bool (*handoff)(void*) noexcept = nullptr,
                 const std::function<bool()>& admit = {}) override;

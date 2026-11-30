@@ -714,19 +714,25 @@ private slots:
             QTRY_VERIFY2_WITH_TIMEOUT(appearsInTranscript() && assistant->state() == "idle", qPrintable(assistant->lastError()), 3000);
             return;
         }
-        // claude-question-write-fails: the bridge to edi's tools ends while the card is open, so the answer cannot be
-        // written: the card keeps its question, the answer is not shown as sent, and Send reports it was not taken.
-        if (scenario == "claude-question-write-fails") {
+        // claude-question-write-fails: the bridge to edi's tools ends while the card is open; claude-question-cancelled:
+        // the runtime cancels the card's call. Either way the card follows its call: it ends, says the assistant stopped
+        // waiting, offers no resend and never shows an answer as sent; an answer given just as the call went changes
+        // nothing.
+        if (scenario == "claude-question-write-fails" || scenario == "claude-question-cancelled") {
             QTRY_VERIFY2_WITH_TIMEOUT(!assistant->pendingQuestion().question_id.isEmpty(), qPrintable(assistant->lastError()), 3000);
             const auto question = assistant->pendingQuestion().question_id;
-            QTest::qWait(1500);  // the fixture ends the bridge 0.5 s after asking
-            const auto admission = assistant->submitDraftAdmission("Neutron");
-            QVERIFY2(admission.status != "admitted" && admission.row_id.isEmpty(), qPrintable(admission.status));
-            QVERIFY2(assistant->lastError().contains("could not be sent"), qPrintable(assistant->lastError()));
-            QCOMPARE(assistant->pendingQuestion().question_id, question);
+            QTest::qWait(700);  // the fixture ends the call 0.5 s after asking
+            assistant->answerQuestion(question, "Neutron");
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() &&
+                                          assistant->lastError().contains("stopped waiting for this answer"),
+                                      qPrintable(assistant->lastError()), 3000);
+            QVERIFY2(!assistant->lastError().contains("send it again"), "A call that is gone is never offered a resend");
             auto* rows = assistant->messages();
             for (int row = 0; row < rows->rowCount(); ++row)
                 QVERIFY2(rows->text(row, "id") != question + "/answer", "An answer the runtime did not get is not shown as sent");
+            // What the user typed for it stays theirs: a card answer given after the call went is handed to the composer.
+            const auto returned = assistant->takeReturnedMessages();
+            QVERIFY2(returned.isEmpty() || returned == "Neutron", qPrintable(returned));
             return;
         }
         // copilot-question-composer: the last answer is typed in the composer and sent, as the owner did (feedback

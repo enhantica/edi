@@ -133,6 +133,10 @@ void AssistantToolServer::retire() {
     bound_ = false;
 }
 
+bool AssistantToolServer::callOpen(const QJsonValue& requestId) const {
+    return isConnected() && calls_.contains(idKey(requestId));
+}
+
 bool AssistantToolServer::reply(const QJsonValue& requestId, bool success, const QByteArray& outgoingJson) {
     return answerCall(requestId, !success, QString::fromUtf8(outgoingJson));
 }

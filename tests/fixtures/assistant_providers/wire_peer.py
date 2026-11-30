@@ -420,7 +420,37 @@ def claude_question_bridge_lost(request):
 CLAUDE_DURING_MESSAGE = {
     'claude-late-hook': lambda session, _request: claude_hook(session),
     'claude-question-write-fails': lambda _session, request: claude_question_bridge_lost(request),
+    'claude-question-cancelled': lambda _session, request: claude_question_cancelled(request),
 }
+
+
+def claude_question_cancelled(request):
+    # A question card the runtime cancels (MCP notifications/cancelled) half a second later; the
+    # turn then goes on without its answer.
+    question = {
+        'questions': [
+            {
+                'header': 'Probe',
+                'id': 'radiation_probe',
+                'question': 'Which probe was used?',
+                'options': [{'label': 'Neutron'}, {'label': 'X-ray'}],
+            }
+        ]
+    }
+    asking = threading.Thread(
+        target=lambda: request(
+            'tools/call', {'name': 'request_user_input', 'arguments': question}, 6
+        ),
+        daemon=True,
+    )
+    asking.start()
+    time.sleep(0.5)
+    write(
+        {'jsonrpc': '2.0', 'method': 'notifications/cancelled', 'params': {'requestId': 6}},
+        request.process.stdin,
+    )
+    observe('claude-question-cancelled')
+    time.sleep(1.5)
 
 
 def claude_later_process():
@@ -522,7 +552,11 @@ def claude(argv, identity, skills, tools, request):
         if not hooked and scenario in CLAUDE_DURING_MESSAGE:
             hooked = True
             CLAUDE_DURING_MESSAGE[scenario](session, request)
-        leaf = call_tool(request, prompt)
+        leaf = (
+            'visible reply after the cancelled question'
+            if scenario == 'claude-question-cancelled'
+            else call_tool(request, prompt)
+        )
         if os.environ.get('EDI_PROVIDER_TEST_SCENARIO') == 'misnamed-tool':
             claude_misnamed_calls(session)
         write({
