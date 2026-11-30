@@ -25,25 +25,60 @@ DEADLINE = 4 * 3600  # an SDK build's own timeout and its queue
 PAUSE = 15
 GRACE = 180
 TRIES, BACKOFF = 6, 6  # 6, 12, 24, 48, 96 s between six tries
+RATE_BUDGET = 3600  # GitHub's primary limit resets within the hour
 
 
-def api(path: str, tries: int = TRIES) -> dict:
-    """One read of GitHub's REST API with the job's token, retried on a transient failure.
+class ReadError(Exception):
+    """GitHub's API could not be read; the message says how."""
 
-    A server error, a rate limit or a network failure is tried again after a growing pause, about
-    three minutes in all, before it refuses.
+
+def throttled(error: urllib.error.HTTPError, body: str) -> int | None:
+    """Seconds GitHub asks a rate-limited caller to wait, or None when this is no rate limit."""
+    headers = error.headers or {}
+    names = ('Retry-After', 'X-RateLimit-Remaining', 'X-RateLimit-Reset')
+    after, left, reset = (headers.get(name) or '' for name in names)
+    limited = error.code == 429 or (
+        error.code == 403 and (after or left == '0' or 'rate limit' in body)
+    )
+    if not limited:
+        return None
+    if after.isdigit():
+        return int(after)
+    if left == '0' and reset.isdigit():
+        return max(1, int(reset) - int(time.time()) + 1)
+    return 60  # GitHub: without either header, wait at least a minute
+
+
+def api(path: str) -> dict:
+    """One read of GitHub's REST API with the job's token.
+
+    A rate limit waits as long as GitHub says (within RATE_BUDGET); a server error or a network
+    failure is tried again after a growing pause, TRIES times; any other refusal, such as a 403 for
+    a missing permission or a 404, ends the read at once. ReadError says which happened.
     """
     url = f'{os.environ.get("GITHUB_API_URL", "https://api.github.com")}/{path}'
     request = urllib.request.Request(url)  # noqa: S310 - GitHub's API over https
     request.add_header('Authorization', f'Bearer {os.environ["GH_TOKEN"]}')
     request.add_header('Accept', 'application/vnd.github+json')
-    for attempt in range(1, tries + 1):
+    deadline, failures = time.monotonic() + RATE_BUDGET, 0
+    while True:
         try:
             with urllib.request.urlopen(request, timeout=60) as answer:  # noqa: S310 - GitHub's API
                 return json.load(answer)
         except urllib.error.HTTPError as error:
-            if (error.code < 500 and error.code != 429) or attempt == tries:
-                raise
+            body = error.read().decode('utf-8', 'replace').lower() if error.fp else ''
+            if (wait := throttled(error, body)) is not None:
+                if time.monotonic() + wait > deadline:
+                    raise ReadError(f'GitHub rate-limited {path} past {RATE_BUDGET} s') from None
+                print(
+                    f'crysta SDK: GitHub rate-limits this read; waiting {wait} s', file=sys.stderr
+                )
+                time.sleep(wait)
+                continue
+            if error.code < 500:
+                raise ReadError(
+                    f'GitHub refused {path}: HTTP {error.code} {error.reason}'
+                ) from None
             why = f'HTTP {error.code}'
         except (
             urllib.error.URLError,
@@ -51,13 +86,13 @@ def api(path: str, tries: int = TRIES) -> dict:
             ConnectionError,
             json.JSONDecodeError,
         ) as error:
-            if attempt == tries:
-                raise
             why = type(error).__name__
-        pause = BACKOFF * 2 ** (attempt - 1)
+        failures += 1
+        if failures == TRIES:
+            raise ReadError(f'GitHub could not be read after {TRIES} tries ({why})')
+        pause = BACKOFF * 2 ** (failures - 1)
         print(f'crysta SDK: GitHub answered {why}; trying again in {pause} s', file=sys.stderr)
         time.sleep(pause)
-    raise AssertionError('unreachable')
 
 
 def jobs(run: str) -> list[dict]:
@@ -130,8 +165,6 @@ def main(argv: list[str]) -> int:
 if __name__ == '__main__':
     try:
         raise SystemExit(main(sys.argv[1:]))
-    except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError) as failure:
-        print(
-            f'crysta SDK: GitHub could not be read after {TRIES} tries: {failure}', file=sys.stderr
-        )
+    except ReadError as failure:
+        print(f'crysta SDK: {failure}', file=sys.stderr)
         raise SystemExit(1) from None
