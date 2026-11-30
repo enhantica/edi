@@ -56,7 +56,7 @@ Claude and GitHub Copilot use only the app's own actions: their own file, comman
 and Copilot's past conversations list only the ones started in this app. A Claude conversation started with a key
 that names no person is kept as history but cannot be continued later.
 
-A microphone button sits beside Send. Select it and speak: blue dots beside it move while it listens and rise with your voice. Select it again, or pause for two seconds, and the recognised text is inserted at the cursor in the message box, never sent by itself. Esc cancels. Recognition runs on this computer with a local Whisper model (ADR-0107): the recording stays in memory and is never saved or sent. **Speech language** in the AI assistance preferences is English unless you choose another language or detection. Voice input is an optional component, offered below the assistants in the installer and by the Maintenance Tool: without it, the microphone opens a note saying how to add it.
+A microphone button sits beside Send. Select it and speak: blue dots beside it move while it listens and rise with your voice. Select it again, or pause for two seconds, and the recognised text is inserted at the cursor in the message box, never sent by itself. Esc cancels. Recognition runs on this computer with a local Whisper model (ADR-0107): the recording stays in memory and is never saved or sent. **Speech language** in the AI assistance preferences is English unless you choose another language or detection. Voice input is an optional component, offered below the assistants in the installer and, for stable releases, by the Maintenance Tool: without it, the microphone opens a note saying how to add it to your installation.
 
 ## Try the generic desktop candidate
 
