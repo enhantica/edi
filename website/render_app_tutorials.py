@@ -544,6 +544,22 @@ def render(case: str) -> Path:  # noqa: PLR0912, PLR0914, PLR0915 - one page, se
             ),
             shown(by_id['relations-start']),
         ]
+    if 'shared-start' in by_id:
+        shared = re.findall(
+            r'^(\w+\.[\w.]+)\.shared = True$',
+            source[: source.find('## Perform the analysis')],
+            flags=re.MULTILINE,
+        )
+        body += [
+            '## Share parameters\n',
+            (
+                'A shared parameter has one value for every experiment and is fitted against all '
+                'of them. On **Analysis**, tick **Shared** in the **Parameters** table for '
+                + ', '.join(f'`{expression}`' for expression in shared)
+                + ". The other experiments' copies then leave the table.\n"
+            ),
+            shown(by_id['shared-start']),
+        ]
     for key in sorted(k for k in by_id if k.startswith('background-estimate-')):
         body += [
             '## Estimate the background\n',

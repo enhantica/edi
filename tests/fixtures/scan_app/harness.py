@@ -195,7 +195,14 @@ class Harness:
                 'Scan execution: observed engine source differs from the linked SDK identity'
             )
 
-    def python_reference(self, project):
+    def native_cli(self):
+        cli = self.receipt['cli']
+        executable = Path(cli['path'])
+        if cli['sha256'] != hashlib.sha256(executable.read_bytes()).hexdigest():
+            raise RuntimeError('The native CLI differs from the observer build receipt')
+        return executable
+
+    def python_reference(self, project, *, terminal_rwp=False):
         producer = ROOT / 'tests/fixtures/scan_app/python_reference.py'
         command = [
             sys.executable,
@@ -206,6 +213,8 @@ class Harness:
             '--sdk-digest',
             self.receipt['sdk_library'],
         ]
+        if terminal_rwp:
+            command.append('--terminal-rwp')
         if cache := os.environ.get('EDI_SCAN_APP_REFERENCE_CACHE'):
             command.extend(['--cache', cache])
         result = subprocess.run(
@@ -222,7 +231,7 @@ class Harness:
             )
         return json.loads(result.stdout.strip().splitlines()[-1])
 
-    def invoke(self, command, project, *arguments, observe=False, deadline=7200):
+    def invoke(self, command, project, *arguments, observe=False, deadline=7200, cpus=()):
         self.serial += 1
         if progress := os.environ.get('SCAN_CONTRACT_PROGRESS_LOG'):
             with Path(progress).open('a', encoding='utf-8') as log_stream:
@@ -248,8 +257,9 @@ class Harness:
             if sys.platform == 'darwin':
                 environment['DYLD_FORCE_FLAT_NAMESPACE'] = '1'
         with stem.with_suffix('.stderr').open('w', encoding='utf-8') as error_log:
+            prefix = ['taskset', '-c', ','.join(map(str, cpus))] if cpus else []
             result = subprocess.run(
-                [str(self.executable), command, str(project), *map(str, arguments)],
+                [*prefix, str(self.executable), command, str(project), *map(str, arguments)],
                 env=environment,
                 text=True,
                 check=False,

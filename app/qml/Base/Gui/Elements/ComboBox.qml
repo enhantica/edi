@@ -168,6 +168,15 @@ T.ComboBox {
         topMargin: EaStyle.Sizes.fontPixelSize
         bottomMargin: EaStyle.Sizes.fontPixelSize
 
+        // A list too long to open downwards moves up until it fits inside the window; one longer than the window
+        // is as tall as the window allows and scrolls (the owner, 2026-11-29).
+        onAboutToShow: {
+            const wanted = control.editable ? control.height - 5 : 0;
+            const top = control.mapToItem(null, 0, 0).y;
+            const lowest = control._windowHeight() - bottomMargin - height - top;
+            y = Math.max(Math.min(wanted, lowest), topMargin - top);
+        }
+
         enter: Transition {
             // grow_fade_in
             NumberAnimation {

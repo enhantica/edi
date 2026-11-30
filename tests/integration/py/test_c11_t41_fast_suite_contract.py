@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.e09_t75_workflow import ci_jobs
 from tests.fixtures.native_process import environment_bash
 
 
@@ -599,7 +600,7 @@ def test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces() -> None:
     )
 
     declared = yaml.safe_load(workflow)
-    jobs = declared['jobs']
+    jobs = ci_jobs(declared['jobs'])
     triggers = declared.get('on', declared.get(True))
     assert {'pull_request', 'push', 'schedule', 'workflow_dispatch'} <= set(triggers), (
         'complete system selections retain PR, main, nightly and on-demand workflow triggers'

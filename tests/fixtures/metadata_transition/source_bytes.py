@@ -12,6 +12,7 @@ from tests.fixtures.metadata_transition import (
     pin_sources,
     release_pin_bytes,
     retired_source_fields,
+    shared_taurine,
     task_inputs,
 )
 from tests.fixtures.path_keys import repository_key
@@ -35,6 +36,7 @@ def historical_source_archive():
 
 
 def previous_bytes(name, data):
+    data = shared_taurine.previous_bytes(name, data)
     data = uncertainties(repository_key(name), data)
     data = example_inputs.composed_bytes(name, data)
     data = seed_updates.previous_bytes(name, data)

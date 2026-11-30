@@ -16,6 +16,7 @@ import yaml
 from tests.fixtures.e09_t75_workflow import active
 from tests.fixtures.fast_ci.workflow import run_shell, workflow_shell
 from tests.fixtures.native_process import environment_bash
+from tests.fixtures.public_artifact_contract import CRYSTA_SDK_ARTIFACT
 
 ROOT = Path(__file__).resolve().parents[3]
 PRODUCER = '.github/workflows/crysta-sdk.yml'
@@ -49,9 +50,10 @@ def current_run_download(action):
         'A consumer uses its producer artifact rather than cache availability'
     )
     selected = downloads[0]['with']
-    assert selected.get('name') == 'crysta-sdk-${{ inputs.platform }}', (
-        'Consumers select the exact platform SDK artifact'
-    )
+    assert selected.get('name') == (
+        'edi-crysta-sdk-${{ inputs.platform }}'
+        "${{ inputs.diagnostic == 'true' && '-diagnostic' || '' }}"
+    ), 'Consumers select the exact platform SDK artifact for the requested run mode'
     assert selected.get('path') == 'crysta-sdk-archives', (
         'Consumers download SDK archives into their declared directory'
     )
@@ -73,8 +75,8 @@ def current_run_download(action):
 def test_sdk_producer_serializes_platform_pin_and_recipe_without_cancelling_waiters():
     workflow = document(PRODUCER)
     triggers = workflow.get('on', workflow.get(True))
-    assert {'workflow_dispatch', 'workflow_call'} <= set(triggers), (
-        'The producer supports both reusable and manually dispatched runs'
+    assert set(triggers) == {'workflow_call'}, (
+        'The SDK producer receives its immutable pin from a calling workflow'
     )
     build = workflow['jobs']['build']
     assert build['needs'] == 'resolve', (
@@ -115,12 +117,12 @@ def test_sdk_cold_and_warm_producers_publish_required_artifacts_only_after_succe
         step
         for step in steps
         if step.get('uses') == './.github/actions/store'
-        and step.get('with', {}).get('artifact') == 'crysta-sdk-${{ matrix.platform }}'
+        and step.get('with', {}).get('artifact') == CRYSTA_SDK_ARTIFACT
     )
     assert steps.index(package) < steps.index(upload), (
         'SDK packaging finishes before its artifacts are uploaded'
     )
-    assert upload['with']['artifact'] == 'crysta-sdk-${{ matrix.platform }}', (
+    assert upload['with']['artifact'] == CRYSTA_SDK_ARTIFACT, (
         'Producers publish the artifact for their exact matrix platform'
     )
     assert upload['with']['path'] == 'crysta-sdk-archives', (
@@ -166,7 +168,7 @@ def test_sdk_producer_rejects_missing_empty_changed_and_misdirected_outputs(  # 
         step
         for step in steps
         if step.get('uses') == './.github/actions/store'
-        and step.get('with', {}).get('artifact') == 'crysta-sdk-${{ matrix.platform }}'
+        and step.get('with', {}).get('artifact') == CRYSTA_SDK_ARTIFACT
     )
     assert steps.index(guard) < steps.index(upload), (
         'Complete output validation precedes every SDK artifact upload'
@@ -240,7 +242,8 @@ def test_sdk_producer_rejects_missing_empty_changed_and_misdirected_outputs(  # 
 def test_sdk_recipe_invalidates_every_local_producer_build_input(tmp_path, changed):
     steps = document(PRODUCER)['jobs']['resolve']['steps']
     recipe = next(step['run'] for step in steps if step.get('id') == 'recipe')
-    for name in INPUTS:
+    added_inputs = ('tools/ci/crysta_sdk_record.py', 'tools/ci/crysta_subject.py')
+    for name in (*INPUTS, *added_inputs):
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / name, path)
@@ -265,9 +268,15 @@ def test_sdk_recipe_invalidates_every_local_producer_build_input(tmp_path, chang
         return fields['sha']
 
     before = resolve()
-    path = tmp_path / changed
-    path.write_bytes(path.read_bytes() + b'\n# independent recipe invalidation control\n')
-    assert resolve() != before, 'Changed producer build inputs cannot reuse an older SDK recipe'
+    challenges = (changed, *added_inputs) if changed == PRODUCER else (changed,)
+    for name in challenges:
+        path = tmp_path / name
+        original = path.read_bytes()
+        path.write_bytes(original + b'\n# independent recipe invalidation control\n')
+        assert resolve() != before, (
+            f'Changed producer input {name} cannot reuse the old SDK recipe'
+        )
+        path.write_bytes(original)
 
 
 def test_sdk_consumers_bind_same_run_artifacts_and_refuse_foreign_transport():
@@ -295,7 +304,7 @@ def test_release_sdk_download_uses_the_exact_qualified_installer_run():
         step
         for step in steps
         if step.get('uses') == 'actions/download-artifact@v4'
-        and step.get('with', {}).get('pattern') == 'crysta-sdk-*'
+        and step.get('with', {}).get('pattern') == '*crysta-sdk-[low]*'
     )
     assert steps.index(promotion) < steps.index(download), (
         'Installer promotion is validated before downloading qualified SDK artifacts'
@@ -321,7 +330,11 @@ def test_release_sdk_download_uses_the_exact_qualified_installer_run():
 
 
 def test_native_sdk_matrix_and_windows_compiler_match_the_declared_platform_contract():
-    build = document(PRODUCER)['jobs']['build']
+    from tests.fixtures.e09_t75_workflow import resolve_runner_matrix  # noqa: PLC0415
+
+    build = resolve_runner_matrix(
+        document(PRODUCER)['jobs']['build'], None, bindings={'inputs.linux-only': False}
+    )
     matrix = {row['platform']: row['runner'] for row in build['strategy']['matrix']['include']}
     assert matrix == {
         'linux-64': 'ubuntu-24.04',

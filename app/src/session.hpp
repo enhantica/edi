@@ -72,8 +72,8 @@ class WarningListModel : public RowTableModel {
     QML_ELEMENT
     QML_UNCREATABLE("Belongs to the session")
     // How many of the listed warnings and errors have not been viewed yet, information notes left out (the status
-    // bar's Messages item; edi ADR-0017 §14): all of a fresh open's, none once the Messages dialog has shown them, and a message
-    // raised later again. Each message carries its own viewed state and the count is derived from them, so
+    // bar's Messages alert; edi ADR-0017 §14, whose number is now every listed row, owner record 2026-11-29): all of a fresh
+    // open's, none once the Messages dialog has shown them, and a message raised later again. Each message carries its own viewed state and the count is derived from them, so
     // removing one (a dismissal, a withdrawn refusal) takes away exactly its own share.
     Q_PROPERTY(int unviewedCount READ unviewedCount NOTIFY unviewedCountChanged)
 
@@ -681,6 +681,8 @@ class Session : public QObject {
     // confirmed, or it is moved back and nothing is replaced; only that folder is removed after.
     bool publishStaged(const QString& stage, const QString& destination, bool replace,
                        const UntitledOperation::Destination* approved = nullptr);
+    bool publishStagedOrThrow(const QString& stage, const QString& destination, bool replace,
+                              const UntitledOperation::Destination* approved);
     // What a Save writes (round, adopt, recalculate, write), done on a copy in `name` inside a new folder (the folder
     // itself for an empty name), once the project may be saved; the open project is left as it is.
     bool stageCopy(const SaveOperation& operation, const char* purpose, const QString& name, Staged& staged,

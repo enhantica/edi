@@ -28,6 +28,10 @@ class ParameterTableModel : public RowTableModel {
     Q_PROPERTY(int notFittableCount READ notFittableCount NOTIFY notFittableCountChanged)
     // The rows each show-filter adds, by ParameterItem::FitGroup from NotMeasured: the group's rows that are not free.
     Q_PROPERTY(QList<int> groupCounts READ groupCounts NOTIFY groupCountsChanged)
+    // The extracted intensities this fit holds, apart from the rows: a Pawley structure's, fitted, and a Le Bail one's,
+    // shared out from the data (edi ADR-0114 §5).
+    Q_PROPERTY(int pawleyCount READ pawleyCount NOTIFY pawleyCountChanged)
+    Q_PROPERTY(int leBailCount READ leBailCount NOTIFY leBailCountChanged)
 
    public:
     ParameterTableModel(ParameterRegistry& registry, QObject* parent);
@@ -36,9 +40,15 @@ class ParameterTableModel : public RowTableModel {
     bool anyUncertainty() const { return any_uncertainty_; }
     int notFittableCount() const { return not_fittable_count_; }
     QList<int> groupCounts() const { return group_counts_; }
+    int pawleyCount() const { return pawley_; }
+    int leBailCount() const { return le_bail_; }
     // The one experiment whose parameters are listed; empty lists every experiment's. Takes effect at
     // the next sync.
     void setExperimentScope(const QString& experiment);
+    // The extracted intensities in this fit, by method: never rows, so the totals leave them out (edi ADR-0114 §5).
+    void setIntensityCounts(int pawley, int le_bail);
+    // The structures the scoped experiment does not enable: their rows are not shown in its view.
+    void setScopeHiddenStructures(const QSet<QString>& structures) { scope_hidden_structures_ = structures; }
     void sync();
     // A parameter's number in the table, from 1; 0 when it is not listed (ProjectViewModel::parameterNumber).
     int numberOf(const ParameterItem* parameter) const;
@@ -49,6 +59,8 @@ class ParameterTableModel : public RowTableModel {
     void anyUncertaintyChanged();
     void notFittableCountChanged();
     void groupCountsChanged();
+    void pawleyCountChanged();
+    void leBailCountChanged();
 
    protected:
     // `value` and `free` write through the row's ParameterItem (assign_value, D5).
@@ -57,6 +69,9 @@ class ParameterTableModel : public RowTableModel {
    private:
     ParameterRegistry& registry_;
     QString experiment_scope_;
+    int pawley_ = 0;
+    int le_bail_ = 0;
+    QSet<QString> scope_hidden_structures_;
     int free_count_ = 0;
     int fixed_count_ = 0;
     bool any_uncertainty_ = false;

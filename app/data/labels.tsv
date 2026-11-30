@@ -23,21 +23,37 @@ appBar.tab.project	Project		archive
 appBar.tab.report	Report		clipboard-list
 appBar.tab.structure	Structure		layer-group
 assistant.accountDialog	Account		
+assistant.acknowledgeManagedSettings	I understand		check
+assistant.addAccount	Add account		plus-circle
 assistant.clear	New session		plus
-assistant.connectionFailure	ChatGPT connection was not completed		
+assistant.closeAccounts	Close		times
+assistant.composer.questionNote	Answer the question above		
+assistant.connection.hostMessage	Enter github.com or a GitHub Enterprise host such as name.ghe.com.		
 assistant.desktopOnly	AI assistant		
 assistant.desktopOnly.download	Open the desktop download page		external-link-alt
 assistant.desktopOnly.updates	Open Updates in Preferences to add the AI assistant		cog
 assistant.files.dialog	Add files to the assistant		
+assistant.managedClaudeNotice	Your organisation's Claude settings apply to this account.		
 assistant.modelEffort.popup	Model and reasoning effort		
 assistant.plan.approve	Approve plan		
+assistant.question.sending	Sending…		
 assistant.reportPageUnavailable	Report page unavailable		
 assistant.send	Send		arrow-up
+assistant.sessionAccountSwitch	Switch account		
+assistant.sessionAccountSwitch.cancel	Cancel		
+assistant.sessionAccountSwitch.switch	Switch account		
 assistant.sessions	Sessions		history
 assistant.sessionsDialog	Assistant sessions		
 assistant.showActions	Show actions		eye
+assistant.signInAnswerNo	No		times
+assistant.signInAnswerYes	Yes		check
+assistant.signInCopyCode	Copy		copy
+assistant.signInOpenPage	Open sign-in page		external-link-alt
+assistant.signInSubmitCode	Submit		sign-in-alt
 assistant.signOut	Sign out		sign-out-alt
 assistant.stop	Stop		stop
+assistant.switchAccount	Switch		exchange-alt
+assistant.tryAgain	Try again		redo
 assistant.usageDialog	Usage		
 assistant.voiceMissing	Voice input		
 assistant.voiceMissing.updates	Open Updates in Preferences to add voice input		cog
@@ -315,6 +331,7 @@ experiment_type.sample_form=single crystal	Single crystal
 experiment_type.scattering_type	Scattering type		
 experiment_type.scattering_type=bragg	Bragg		
 experiment_type.scattering_type=total	Total		
+experiments.cancelReading	Cancel		
 experiments.create	Create experiment	Create	plus-circle
 experiments.downloadData	Download		
 experiments.duplicate	Duplicate experiment	Duplicate	clone
@@ -348,6 +365,12 @@ extinction.type=becker-coppens-type-2	Isotropic Becker-Coppens type II
 extinction.type=larson-anisotropic	Anisotropic Larson		
 extinction.type=larson-isotropic	Isotropic Larson		
 extinction.type=none	None		
+extracted_intensity	Extracted intensities		list
+extracted_intensity.f_squared	F²		
+extracted_intensity.index_h	h		
+extracted_intensity.index_k	k		
+extracted_intensity.index_l	l		
+extracted_intensity.structure_id	Structure		
 feedback.copyReport	Copy report		copy
 feedback.files.add	Attach files		paperclip
 feedback.files.workReport	Attach AI work report		file
@@ -356,10 +379,13 @@ feedback.include	Include app version, system and log
 feedback.intro	We'd love to hear from you to make EasyDiffraction better.		
 feedback.send	Send		paper-plane
 feedback.unavailable	Sending is off: the feedback address in Preferences is empty.		
+feedback.workReport	Attach AI work report		
 fit.error	The fit did not run		
 fit.results	Least-squares fit results		
 fit.results.agreement.note	All R values are in %.		
 fit.results.evolution	Show evolution		chart-line
+fit.results.header.metric	Metric		
+fit.results.header.value	Value		
 fit_parameter	Fit start values		history
 fit_parameter.id	Parameter		
 fit_parameter.start_tied	Start tied		
@@ -420,7 +446,7 @@ fit_result_phase.magnetic_r_factor	R mag
 fitting_mode	Fitting mode		sliders-h
 fitting_mode.type	Mode		
 fitting_mode.type=independent	Independent: each from the same start		
-fitting_mode.type=joint	Joint: all experiments at once		
+fitting_mode.type=joint	Joint: all patterns as one fit		
 fitting_mode.type=sequential	Sequential: each from the previous		
 fitting_mode.type=single	Single experiment		
 geom	Bond settings		ruler-combined
@@ -457,7 +483,6 @@ header.id	ID
 header.last_modified	Last modified		
 header.licence	Licence		
 header.max	Max		
-header.metric	Metric		
 header.min	Min		
 header.name	Name		
 header.name_description	Name / description		
@@ -563,7 +588,10 @@ onlineLoad.clear	Clear		eraser
 onlineLoad.close	Close		times
 onlineLoad.retry	Retry		redo
 parameters.freeHeader	Free		
-parameters.sameHeader	Same for all		
+parameters.sharedHeader	Shared		
+parametric_fit_shared	Shared parameters		link
+parametric_fit_shared.parameter_unique_name	Parameter		
+parametric_fit_start	Point starts		flag
 parent_propagation_vector	Propagation vectors		long-arrow-alt-right
 parent_propagation_vector.id	ID		
 parent_propagation_vector.kxkykz	k		
@@ -585,6 +613,7 @@ pd_calc.component_intensities_magnetic	Structure magnetic calc
 pd_calc.component_intensities_net	Structure calc		
 pd_calc_overall	Structure curves		chart-area
 pd_calc_overall.component_presentation_order	Structure order		
+pd_calc_overall.method	Method		
 peak	Peak profile		shapes
 peak.asym_beba_a0	A₀		balance-scale-left
 peak.asym_beba_a1	A₁		balance-scale-left
@@ -673,6 +702,8 @@ refln.f_calc	F calc
 refln.f_m_perp_squared_calc	|F_M⊥|² calc		
 refln.f_meas	F meas		
 refln.f_squared_calc	F² calc		
+refln.f_squared_meas	F² extracted		
+refln.f_squared_meas_su	s.u.		
 refln.f_squared_total_calc	F² total calc		
 refln.index_h	h		
 refln.index_k	k		
@@ -745,6 +776,7 @@ sequentialExtract.duplicate	Duplicate selected rule	Duplicate	clone
 sequential_fit	Sequential fit		list-ol
 sequential_fit.data_dir	Data directory		
 sequential_fit.file_pattern	Files		
+sequential_fit.parallel_fits	Parallel fits		
 sequential_fit.reverse	Reverse		
 sequential_fit.template_file	Template		
 sequential_fit_experiment	Scan experiments		list-ol
@@ -791,11 +823,16 @@ space_group_symop_magn_centering.xyz	Operation
 space_group_symop_magn_operation	Magnetic operators		sync-alt
 space_group_symop_magn_operation.id	ID		
 space_group_symop_magn_operation.xyz	Operation		
+structure	Calculation		calculator
 structure.appearance.axes	Axes		
 structure.appearance.bonds	Bonds		
 structure.appearance.cell	Cell		
 structure.appearance.labels	Labels		
 structure.appearance.polyhedra	Polyhedra		
+structure.calc_method	Calculation	Calc.	
+structure.calc_method=le_bail	Le Bail		
+structure.calc_method=pawley	Pawley		
+structure.calc_method=rietveld	Rietveld		
 structure.view.unavailable	The structure view needs a 3D graphics API, which this display does not provide		
 structure_view	Appearance		palette
 structure_view.adp_probability	Probability		arrows-alt

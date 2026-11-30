@@ -33,6 +33,7 @@
 #include <vector>
 
 #include "edi/calculation.hpp"
+#include "edi/magnetic_cell.hpp"
 #include "analysis_view_model.hpp"
 #include "block_text.hpp"
 #include "category_list_model.hpp"
@@ -221,6 +222,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(edi_app::ReportViewModel* report READ report CONSTANT)
     Q_PROPERTY(int currentStructureIndex READ currentStructureIndex WRITE setCurrentStructureIndex NOTIFY currentStructureIndexChanged)
     Q_PROPERTY(int currentExperimentIndex READ currentExperimentIndex WRITE setCurrentExperimentIndex NOTIFY currentExperimentIndexChanged)
+    // The k search of the current experiment: {active, experiment, parent, note, candidates, marks, roles}. The
+    // marks belong to it, not to the chart that draws them: the chart and the Experiment page's k search group read
+    // and change this one state.
+    Q_PROPERTY(QVariantMap kSearch READ kSearch NOTIFY kSearchChanged)
     Q_PROPERTY(edi_app::StructureViewModel* currentStructure READ currentStructure NOTIFY currentStructureChanged)
     Q_PROPERTY(edi_app::ExperimentViewModel* currentExperiment READ currentExperiment NOTIFY currentExperimentChanged)
     // The most rows of Bragg ticks a pattern of the project's has: one per linked structure, two for a magnetic one.
@@ -256,6 +261,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(int seriesRevision READ seriesRevision NOTIFY seriesChanged)
     Q_PROPERTY(QString missingDataFolder READ missingDataFolder NOTIFY missingDataFolderChanged)
     Q_PROPERTY(QString missingDataFile READ missingDataFile NOTIFY missingDataFileChanged)
+    // A Load data whose files are being read off the GUI thread, and what the Experiments group shows for it: "Reading
+    // <file>, <size> MB, <n> s", empty while none runs.
+    Q_PROPERTY(bool loadingData READ loadingData NOTIFY loadingDataChanged)
+    Q_PROPERTY(QString readingData READ readingData NOTIFY readingDataChanged)
     Q_PROPERTY(QString pendingCollectionData READ pendingCollectionData NOTIFY pendingCollectionDataChanged)
     Q_PROPERTY(QStringList scanColumns READ scanColumns NOTIFY scanColumnsChanged)
     // The template dataset's place among the datasets (`_sequential_fit.template_file`), or -1.
@@ -357,6 +366,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::shared_ptr<ScanSession> listing;
         QString refusal;  // why the listing refused, if it did: the scan shows it, the save goes ahead
         std::optional<std::vector<edi::Edit::ScanValue>> shown;
+        edi::Edit::ScanIntensities shownIntensities;  // the shown dataset's extracted intensities over the staged copy
         bool wroteRun = false;  // stageScan generated the run record in this staged tree
         bool includedData = false;  // the staged save included linked data
         QString included;           // the linked scan folder whose files it copied in, if it did
@@ -550,9 +560,84 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Duplicate structure: a copy of the current structure (edi::structure_copy) named `<name>_copy`, selected and
     // linked to no experiment. One undoable step.
     Q_INVOKABLE bool duplicateStructure();
+    // The magnetic popup (edi ADR-0078 "The magnetic popup"). The presets of structure `index` as {k, label} maps, k = 0
+    // first; its site ids with whether each is ticked by default ({id, type, magnetic}).
+    Q_INVOKABLE QVariantList magneticPresets(int index) const;
+    Q_INVOKABLE QVariantList magneticSites(int index) const;
+    // Finds the magnetic groups `k` allows for structure `index` off the GUI thread; magneticGroupsFound or
+    // magneticGroupsRefused answers. A newer search supersedes an older one. Returns the request's identity;
+    // magneticGroupsFound carries it as the graph's `graphId` and magneticGroupsRefused as its second argument, so each
+    // popup settles on its own request. From Find k, `snapshot` and `row` name the ranked row the analysis was opened
+    // for: the graph is then searched for that row's k (the `k` text is not read) and carries both, and Add accepts it
+    // only while that snapshot is current.
+    Q_INVOKABLE int findMagneticGroups(int index, const QString& k, const QStringList& sites, bool withZeroMomentGroups,
+                                       qint64 snapshot = 0, int row = -1);
+    // The allowed moment components of found group `node`, per magnetic site.
+    Q_INVOKABLE QString magneticGroupMoments(int node);
+    // Adds found groups `nodes` as structures, one undoable step; false and `refused` on a refusal, nothing changed.
+    // `select`: the first new structure becomes the current one (the popup opened from the Structure page).
+    // Adds nodes of graph `graph`, the result object the popup shows: everything published, the parent, the Find k
+    // snapshot if any and the nodes' meaning, comes from that graph, which must still be the one held and, from Find k,
+    // still current; otherwise it refuses and nothing changes.
+    Q_INVOKABLE bool addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool select = true);
+    QVariantMap kSearch() const;
+    // Turns marking on for the current experiment (its parent, its candidate peaks, the pre-marks) or off.
+    Q_INVOKABLE void setKSearchActive(bool on);
+    // Marks or unmarks the candidate peak nearest `x` within its half width; drops candidate `index`; drops them all.
+    // `tolerance`: how near a mark, on the axis, a click drops it (a few pixels on the chart).
+    Q_INVOKABLE void toggleKMarkAt(double x, double tolerance = 0.0);
+    // The one place a mark's identity is decided: the marked peak whose line is within `reach` of x on the chart's
+    // axis, the nearest, else -1. A click's removal, the chart's hover, a new mark's check against the kept ones and a
+    // re-measure all ask it, so they cannot disagree.
+    Q_INVOKABLE int kMarkAt(double x, double reach) const;
+    // The marks' roles under row `rank` of snapshot `id`'s search, the row the k dialog shows selected (owner,
+    // 2026-11-27): until a row is selected the marks show why they were marked.
+    Q_INVOKABLE void showKRoles(qint64 id, int rank);
+    Q_INVOKABLE void removeKMark(int index);
+    Q_INVOKABLE void clearKMarks();
+    // Find k's snapshot, taken when the user presses Find k: one immutable object the project keeps, holding the
+    // parent by row, name and content key, the experiment by row, name and inputs, whether its calculation was
+    // current, and the marks with their generation. Every later step receives its identity, never a copy: {id, parent,
+    // experiment, marks} for display, the id for every call. Empty and `refused` when nothing is marked.
+    Q_INVOKABLE QVariantMap kSnapshot();
+    // Whether snapshot `id` exists and still describes the project and the current marks (a Clear and the same marks
+    // again is another generation).
+    Q_INVOKABLE bool kSnapshotCurrent(qint64 id) const;
+    // Find k from data: each experiment linking structure `index`, {index, name, eligible, reason}; eligible while a
+    // kept fit's inputs still match (recordFitAdoption).
+    Q_INVOKABLE QVariantList magneticDataChoices(int index) const;
+    // Find k on the pattern chart (owner, 2026-11-27): the Crystal structure experiment `experiment` links and enables,
+    // the parent of its k search, or -1.
+    Q_INVOKABLE int magneticParentOf(int experiment) const;
+    // Find k on Experiment → Pattern: the candidate peaks for structure `index` in experiment `experiment`
+    // ({x, d, tolerance, significance, halfWidth, suggestion}), the ones at forbidden reflections first; the search
+    // that follows (findPropagationVectors) takes indices into this list. Empty and `refused` on a refusal.
+    Q_INVOKABLE QVariantList magneticMarkCandidates(int index, int experiment);
+    // After Add from the chart: the first new structure's name, and its magnetic curve's largest value within
+    // `halfWidths` of each of `xs` in experiment `experiment`, with the curve's largest value anywhere
+    // ({structure, values, max}); empty while the experiment's calculation does not hold that structure yet. The
+    // last magnetic Add's A7 note: each candidate without magnetic intensity at the reflections of the experiments
+    // linking its parent, or empty.
+    Q_INVOKABLE QString lastMagneticNote() const { return last_magnetic_note_; }
+    // The last Add's structures, in the order of its groups: each {name} (the after-Add dialog).
+    Q_INVOKABLE QVariantList lastMagneticAdded() const { return last_magnetic_added_list_; }
+    // The structure model at `index`, or null.
+    Q_INVOKABLE edi_app::StructureViewModel* structureAt(int index) const { return structure_models_.value(index); }
+    // The peaks experiment `experiment`'s kept fit leaves unexplained, {x, d, tolerance, significance}; empty and
+    // `refused` on a refusal.
+    Q_INVOKABLE QVariantList magneticPeaks(int index, int experiment);
+    // Ranks propagation vectors for the ticked peaks off the GUI thread; propagationVectorsFound or
+    // propagationVectorsRefused answers.
+    // The search runs on snapshot `id`'s own peaks; propagationVectorsFound or propagationVectorsRefused answers with
+    // the same id, a stale snapshot's search with a refusal.
+    Q_INVOKABLE void findPropagationVectors(qint64 id);
+    // Called when a fit is kept: the inputs of every experiment it calculated.
+    void recordFitAdoption();
     // The parameter table's "free" header: free or fix every one of `parameters` (the rows the filters show) that can
     // be fitted, as one edit with one Undo step (the owner, 2026-10-11).
     Q_INVOKABLE bool setParametersFree(const QList<ParameterItem*>& parameters, bool free);
+    // ADR-0116: share or unshare the given rows (the Shared header menu), one undo step; dependents are left out.
+    Q_INVOKABLE bool setParametersShared(const QList<ParameterItem*>& parameters, bool shared);
     struct EditOutcome {
         bool applied = false;
         bool published = false;
@@ -592,7 +677,17 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // made with Create experiment; its type then locks and its range shows the data's. An experiment still named
     // experiment1, experiment2, … takes the file's name. A second load replaces the data. One undoable step, and
     // one message saying what the reader skipped or changed.
+    //
+    // Every Load data route reads its files off the GUI thread (edi ADR-0110): it returns false when it refused in the
+    // call, and true when the data is in or a load started. startedDataLoad, read right after the call, names the load
+    // it started (0 when it started none), and dataLoadSettled carries that number when the load ends. The assistant's
+    // pre-armed input is loaded in the call that consumes it.
     Q_INVOKABLE bool loadData(int index, const QUrl& file);
+    Q_INVOKABLE int startedDataLoad() const { return started_load_; }
+    // Stops the running load: its result is dropped, nothing changes, and it settles as not loaded.
+    Q_INVOKABLE void cancelDataLoad();
+    bool loadingData() const { return pending_load_.has_value(); }
+    QString readingData() const;
     // Load data for the experiment a chooser was opened for, wherever its row is now: refused when that experiment
     // is no longer in the project (removed, or replaced by an Undo or a type change since).
     Q_INVOKABLE bool loadDataInto(edi_app::ExperimentViewModel* experiment, const QUrl& file);
@@ -605,7 +700,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// A series of joint fits from `files` (edi ADR-0088 point 1): the names grouped into one file pattern per
     /// experiment, `experiment` the template and a copy of it for each further group, the experiments an experiment set,
     /// the folder linked and each experiment holding its first point's data. One undoable change; a project of more than
-    /// one experiment, files from several folders or names that do not group refuse with why.
+    /// one experiment, files from several folders or names that do not group refuse with why. It runs on a worker and
+    /// is numbered like the Load data routes: startedDataLoad names it, dataLoadSettled carries it when it ends.
     Q_INVOKABLE bool loadSeriesOfJointFits(edi_app::ExperimentViewModel* experiment, const QList<QUrl>& files, bool copy = false);
     // The files grouped by name on a worker, as loadSeriesOfJointFits will group them, for the dialog to show before it
     // loads (edi ADR-0088 point 1); the answer comes as seriesGroupsPreviewed with the returned request number.
@@ -745,10 +841,15 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     QString apply(const edi::Edit& change, bool structural) override;
     QString assign_parameter_value(edi::Parameter& parameter, double value) override;
     QString assign_parameter_free(edi::Parameter& parameter, bool free) override;
+    bool parameter_shared(const edi::Parameter& parameter) const override;
+    const edi::Parameter* parameter_shared_leader(const edi::Parameter& parameter) const override;
+    QString parameter_share_refusal(const edi::Parameter& parameter) const override;
+    QString assign_parameter_shared(edi::Parameter& parameter, bool shared) override;
     QString apply_relation_edit(const edi::Edit& change) override;
     QString apply_relation_control(const edi::Edit& change, const ProjectEditor::RelationAction& action) override;
     RelationOutcome append_constraint(edi::Project&, edi::ParameterConstraint&&, const ProjectEditor::RelationAction&) override;
     QString rename_structure(edi::Structure& structure, const std::string& name) override;
+    QString apply_calc_method(edi::Structure& structure, const std::string& token) override;
     QString rename_experiment(edi::Project& project, edi::ExperimentBase& experiment, const std::string& name) override;
     bool canUndo() const { return can_undo_; }
     Q_INVOKABLE void undo();
@@ -763,12 +864,13 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // to what the project holds (a fit that wrote nothing).
     void publishFit();
     // A fit's or a shown dataset's patterns; a dataset's may bring the first experiment's d-spacing capture.
-    void showFitFrame(const edi::FitFrame& frame, std::optional<edi::PatternSource> d_frame = std::nullopt);
+    // Each experiment's pattern of `frame`, and on d its `d_frames` entry where it has one.
+    void showFitFrame(const edi::FitFrame& frame, std::vector<edi::PatternSource> d_frames = {});
     void restorePatterns();
     // A scan run's owner-thread steps (FitViewModel): before a fresh run, the previous results set aside, which
     // Undo restores; each file it fits; the file it shows while followed; its end, after which the shown dataset is
     // viewed again from the rows on disk. The shown dataset stays in the model while the scan runs from the template.
-    QString prepareScan(bool fresh);
+    QString prepareScan(bool fresh, bool refit = false);
     // Reset fits (FitViewModel::reset): every dataset's fit result cleared, one Undo step; the refusal, if any.
     QString resetScan();
     // Why an edit or a single or joint fit waits: a chosen dataset is still being read, so the model still shows the
@@ -784,6 +886,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A followed file with its pattern as the fit left it: shown like followScanFile, its pattern not calculated
     // again (edi ADR-0029).
     void followScanFrame(const std::string& file, const edi::FitFrame& frame, std::uint64_t token);
+    // A parametric fit's latest iterate (ADR-0116), drawn as one snapshot; the selection stays where it is.
+    void showParametricIterate(const edi::ParametricIterate& iterate);
     // Every pattern with no pattern chart shown (the Stacked or the Map view): the file is presented by becoming the
     // current dataset, counted once a frame is synchronised with it.
     void followScanSelection(const std::string& file, std::uint64_t token);
@@ -871,6 +975,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Each edit, as it is made: what keeps unsaved work follows it (the web app, edi ADR-0052 §9).
     void edited();
     void refused(const QString& message);
+    void magneticGroupsFound(const QVariantMap& graph);
+    void magneticGroupsRefused(const QString& message, int request);
+    void propagationVectorsFound(const QVariantList& rows, qint64 snapshot);
+    void kSearchChanged();
+    void propagationVectorsRefused(const QString& message, qint64 snapshot);
     // A grouping previewSeriesGroups worked out: what it found, and whether the files make a series.
     void seriesGroupsPreviewed(int request, const QString& text, bool valid);
     // A message for the status bar's Messages (Session lists it): a load's account, a removal's links.
@@ -906,6 +1015,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void missingDataFolderChanged();
     void scanColumnsChanged();
     void missingDataFileChanged();
+    void loadingDataChanged();
+    void readingDataChanged();
+    // Exactly once for every load a route started, with its number: applied (true), or refused, cancelled, replaced
+    // by a newer load or its experiment removed (false). A view-model destroyed first settles nothing: a waiter watches
+    // its `destroyed` too.
+    void dataLoadSettled(int load, bool loaded);
     void pendingCollectionDataChanged();
     void colourSchemeChanged();
     void experimentColourPositionsChanged();
@@ -918,6 +1033,85 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void calculationFinished();
 
    private:
+    // The popup's last found graph, and the search it answers (a newer search drops an older result).
+    std::optional<edi::MagneticCandidateGraph> magnetic_graph_;
+    int magnetic_graph_structure_ = -1;
+    unsigned magnetic_search_ = 0;
+    // Find k: the inputs hash of each experiment at its last kept fit, by name, and the last search's snapshot.
+    std::map<std::string, std::uint64_t> fit_stamps_;
+    std::string last_magnetic_added_;  // the first structure the last magnetic Add made
+    QString last_magnetic_note_;       // A7: the candidates of the last Add without magnetic intensity
+    QVariantList last_magnetic_added_list_;
+    // Find k's inputs, fixed when the peaks are extracted: the parent by row, name and content, the experiment by
+    // row, name and inputs hash, and the peaks. A search, its result and the chooser all read this one snapshot; a
+    // new extraction retires every search still running on an older one.
+    struct KSnapshot {
+        int parent = -1;
+        std::string parent_name;
+        std::string parent_key;
+        int experiment = -1;
+        std::string experiment_name;
+        std::uint64_t stamp = 0;
+        std::vector<edi::MagneticPeak> peaks;
+    };
+    std::shared_ptr<const KSnapshot> k_snapshot_;  // the last extraction (the Structure page's data route)
+    unsigned k_search_ = 0;
+    void takeKSnapshot(int index, int experiment, std::vector<edi::MagneticPeak> peaks);
+    // The current experiment's k search: its parent, candidate peaks, marks and the roles the last current search
+    // gave them. Any edit retires the marks. The one owner of marking state: whether marking is on, its experiment
+    // and admitted parent, the candidates and marks. Every path that acts on it, a tap, a snapshot, a search or a
+    // role update, first asks
+    // kMarkingCurrent() whether that parent is still the experiment's one enabled crystal, by index and by name; Add's
+    // own edit keeps the marks shown, and the next action finds the parent gone and ends marking.
+    struct KMarks {
+        bool active = false;
+        int experiment = -1;
+        int parent = -1;
+        std::string parent_name;
+        // The bank the candidates were measured on, by identity, and its scientific inputs then: a mark kept for
+        // display is measured again before a search when either changed.
+        std::weak_ptr<const edi::BraggPdExperiment> bank;
+        std::uint64_t inputs = 0;
+        std::vector<edi::MagneticPeak> candidates;
+        std::vector<int> marks;
+        QStringList roles;  // per mark, after a search on exactly these marks
+        QString note;
+    };
+    KMarks k_marks_;
+    bool kMarkingCurrent() const;
+    // Each marking session's id, which a pending tap must still match.
+    quint64 k_session_ = 0;
+    // The kept marks measured again on the bank and inputs they are now shown with, when those changed.
+    void kRemeasure();
+    // Whether a mark may stand at `x` on that bank: inside the measured range and outside every excluded region. A
+    // tap, a remap and a snapshot all ask it.
+    bool kMeasurable(int experiment, double x) const;
+    std::uint64_t kInputs(int experiment) const;
+    quint64 k_generation_ = 1;  // every change of the marks
+    struct KSearchSnapshot {
+        qint64 id = 0;
+        quint64 generation = 0;
+        int parent = -1;
+        std::string parent_name;
+        std::string parent_key;
+        int experiment = -1;
+        std::string experiment_name;
+        std::uint64_t inputs = 0;
+        bool calculated = false;
+        std::vector<edi::MagneticPeak> marks;
+    };
+    std::map<qint64, std::shared_ptr<const KSearchSnapshot>> k_snapshots_;
+    // The rows each snapshot's search ranked, by their k, kept with the snapshot.
+    std::map<qint64, std::vector<std::string>> k_rows_;
+    std::map<qint64, std::vector<QStringList>> k_row_roles_;  // each ranked row's roles for the snapshot's marks
+    qint64 k_next_snapshot_ = 0;
+    int magnetic_graph_id_ = 0;  // the request the held graph answered
+    qint64 magnetic_graph_snapshot_ = 0;  // the Find k snapshot and ranked row it was searched for, if any
+    int magnetic_graph_row_ = -1;
+    void changeKMarks();
+    bool adding_k_ = false;  // an Add from Find k is publishing: its own edit does not retire the marks
+    void setKNote(const QString& note);
+    void retireKMarks();
     // The information entry for an estimate with the calculated peaks set to auto (none for another setting).
     void postAutoModelReason(const std::string& experiment, const std::string& reason);
     void publish(bool structural);
@@ -1085,6 +1279,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // `ownSave`: the save operation holding the project asks for its own write, which its hold admits.
     QString criticalEditRefusal(bool restoring = false, bool trial = false, bool ownSave = false) const;
     QString saveRefusal(bool admitted) const;
+    // saveRefusal, after reading the scan's results again when they changed on disk (that refuses this save).
+    QString prepareSave(bool admitted = false);
     void recordReportFiles(const std::vector<edi::ReportFile>& rows, bool admitted);
     // The trial lock's own plain message while an assistant trial is open, else empty (edi ADR-0055).
     QString trialLockRefusal() const;
@@ -1138,6 +1334,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::optional<FitRecords> fit_records;  // Reset fits only
         int shown_dataset = -1;                 // Reset fits only: the dataset the model showed, and its values
         std::vector<edi::Edit::ScanValue> shown_values;
+        // Reset fits and a fresh or new-pass run: the pending edits as they were, which Reset clears and a run may use;
+        // Undo puts them back with the earlier rows.
+        std::optional<edi::ItemVec<edi::ParametricFitStart>> starts;
     };
     // Load data: the experiment as it was before (a simulation, or its earlier data, with its file name).
     struct LoadedData {
@@ -1298,6 +1497,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool view_reading_ = false;  // a read is in flight
     // A followed file's pattern from the scan's fit (its dataset and the frame), until its dataset is shown.
     std::optional<std::pair<int, edi::FitFrame>> follow_frame_;
+    // A running parametric fit's latest iterate (ADR-0116): the shown dataset is drawn with its point's values.
+    std::optional<edi::ParametricIterate> live_iterate_;
     // A followed file handed over while a scan runs, its dataset and name, until the chart is drawn with it: once
     // its dataset is applied, the main window's first frame synchronised after that, which draws it; or never, when
     // the read or the application fails, or the read or the drawing takes longer than kRenderWaitMs (edi ADR-0029).
@@ -1339,6 +1540,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::string run_identity_;
     // A Continue's earlier provenance (its rows stay), for the run's own at its end.
     std::optional<ScanSession::Run> previous_run_;
+    bool provisional_run_ = false;  // the last Undo record is prepareScan's copy, awaiting the scan's decision
     void loadScan();
     // The scan declaration (_sequential_fit and its extraction rules) as one string, and the result columns it names.
     static std::string scanDeclaration(const edi::Project& project);
@@ -1359,8 +1561,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::optional<edi::PdDataBase> data;
         std::vector<edi::PdDataBase> series;  // a series of joint fits' point: each experiment's file, project order
         std::vector<edi::Edit::ScanValue> values;
+        // A Le Bail or Pawley scan's point: each experiment's extracted intensities (edi ADR-0114 §6).
+        edi::Edit::ScanIntensities intensities;
         std::optional<edi::FitFrame> frame;
-        std::optional<edi::PatternSource> d_frame;  // the frame on d, when a chart is on d
+        std::vector<edi::PatternSource> d_frames;  // each experiment's frame on d, when a chart is on d
         QString error;
     };
     // Applies a projection read for request `request`, unless a newer one was asked for since.
@@ -1379,6 +1583,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     static int startDataset(const edi::Project& from, const edi::ScanResultIndex& index, int dataset);
     // The values dataset `index` is shown with: its results row's, and a series point's per-experiment row's over them.
     std::vector<edi::Edit::ScanValue> pointValues(int index) const;
+    // The extracted intensities dataset `index` is shown with, read from `from` (the template) and its results row
+    // `row` (empty: not fitted); none for a scan whose structures are all Rietveld (edi ADR-0114 §6).
+    static edi::Edit::ScanIntensities pointIntensities(const edi::Project& from, const std::vector<std::string>& row);
     // A series point's per-experiment values (`results_experiments.csv`) over `values`, read from `project`.
     // What every row of a series' list shows alike, when it last announced them all (syncDatasets).
     QString dataset_rows_signature_;
@@ -1412,6 +1619,66 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // when the project closes, then the worker, which waits for a calculation in flight.
     std::unique_ptr<edi::work::Worker> worker_;
     std::unique_ptr<edi::LivePreview> preview_;
+    // Load data in two phases (edi ADR-0089 point 7): the route's checks, then one background job reads every file it
+    // needs (a copied scan's files copied first), then the route's own code runs again here with those reads.
+    struct DataReadOrder {
+        DataReadOrder(std::string reader_path, std::string source_path, edi::DataKind read_kind)
+            : reader(std::move(reader_path)), source(std::move(source_path)), kind(read_kind) {}
+        std::string reader;  // the file read, the key the second phase asks for
+        std::string source;  // the user's file, for its name
+        edi::DataKind kind;
+        // An experiment whose background is estimated automatically: the project as the load started and the
+        // experiment's row in it, so the job also runs the estimate the edit would otherwise run on the GUI thread.
+        std::shared_ptr<const edi::Project> context;
+        std::size_t target = 0;
+        bool take_file_name = false;
+    };
+    struct PreparedScan {  // a copied scan's folder, made by the first phase and filled by the job
+        QString directory;
+        QString fresh_root;  // a working folder made for a project not yet saved
+        QString folder;      // relative to `directory`
+    };
+    struct DataLoadOrder {
+        QPointer<ExperimentViewModel> target;  // null for a new experiment
+        QStringList files;
+        std::vector<DataReadOrder> reads;
+        std::optional<PreparedScan> scan;
+        std::function<bool()> second;
+    };
+    struct PendingLoad {
+        int id = 0;
+        QString text;
+        qint64 started_ms = 0;
+        std::optional<PreparedScan> scan;
+        std::function<bool()> second;
+        std::shared_ptr<std::atomic<bool>> cancelled;
+        QMetaObject::Connection watch;  // the target experiment's removal
+    };
+    struct ReadOutcome {
+        std::optional<edi::DataFileRead> read;
+        QString error;
+        std::optional<edi::BackgroundState> background;  // the estimate the job ran, if it ran one
+        std::uint64_t background_basis = 0;  // what it ran on, edi::background_estimate_basis
+    };
+    bool startDataLoad(DataLoadOrder order);
+    void finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes, const QString& copy_error);
+    // Drops the running load and settles it as not loaded.
+    void dropDataLoad();
+    // The file's rows as the route's second phase takes them from the job, or read now for a synchronous caller.
+    edi::PlainDataLoad readDataFile(const edi::BraggPdExperiment& experiment, const std::string& reader,
+                                    const std::string& source, bool take_file_name);
+    bool loadDataNow(int index, const QUrl& file);
+    bool loadDataIntoNewExperimentNow(const QUrl& file, const QString& sampleForm, const QString& beamMode,
+                                      const QString& radiationProbe);
+    bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
+                         const QList<CollectionOrigin>& origins);
+    std::optional<PendingLoad> pending_load_;
+    int load_serial_ = 0;
+    int started_load_ = 0;  // the load the latest route call started, 0 when it started none
+    QTimer load_clock_;  // the reading text's seconds
+    std::map<std::string, ReadOutcome> preread_;
+    bool second_phase_ = false;
+    std::optional<PreparedScan> prepared_scan_;
     bool pending_structural_ = false;
     bool editing_ = false;
     bool edit_publication_failed_ = false;
@@ -1442,6 +1709,23 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool modified_held_ = false;  // a drag step changed the project: modified and `edited` are announced on release  // a drag step changed a scan's template: its identity is hashed on release
     bool template_promotion_held_ = false;  // a drag step changed a shown dataset: the template takes it on release
     void promoteShownToTemplate();
+    // The shown scan point while the scan has results: its name (file, or series key).
+    struct ShownPoint {
+        std::string point;
+    };
+    std::optional<ShownPoint> shownPoint() const;
+   public:
+    // After a scan fit: the point starts it used go from the model and the template, exactly those (an edit made while
+    // it ran is kept); the project is modified when that changed it.
+    void dropUsedStarts(const std::vector<std::uint64_t>& used);
+    // The scan's own decision, reported before its first fit: keeps the Undo copy prepareScan took for a run over
+    // retained rows when the scan fits every file anew, drops it when it continues them.
+    void scanPassDecided(bool new_pass);
+    // Before a save: says how many pending scan edits it will not keep (they live in the running model only).
+    void announceUnfittedEdits();
+
+   private:
+    edi::Edit valueEdit(edi::Parameter& parameter, double value);
     // What a held slider deferred, done once (release, or a save during the hold).
     void settleHeld();
     // On release the edit's and the calculation's publications run as one: the fields, texts and report once.

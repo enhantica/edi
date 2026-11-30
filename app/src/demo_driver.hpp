@@ -2,6 +2,7 @@
 #ifndef EDI_APP_DEMO_DRIVER_HPP
 #define EDI_APP_DEMO_DRIVER_HPP
 
+#include <QDateTime>
 #include <QTextStream>
 #include <QDir>
 #include <QHash>
@@ -115,6 +116,11 @@ class DemoDriver : public QObject {
     void settle_then(const std::function<void()>& next);
     // Waits until the fit has ended or, with `files`, until a running scan has fitted that many files.
     void wait_fit_then(const std::function<void()>& next, int waited_ms = 0, int files = -1);
+    // A running Joint fit of a scan: until its first round has `round` points (round >= 0), or until its first Joint
+    // iteration (round < 0), polled every 50 ms for at most `left` polls; the step is captured with the fit running.
+    void wait_joint_then(const std::function<void()>& next, int round, int left = 1200);
+    // A running fit reaching iteration `iteration` (or ending): the step is captured while it runs.
+    void wait_iteration_then(const std::function<void()>& next, int iteration, int waited_ms = 0);
     // Presses only the status bar's Next until the running tutorial's last step; fails on a step Next cannot leave.
     void tutorial_next_then(const std::function<void()>& next, int step = -1, int waited_ms = 0, int clicked_ms = -1);
     // A fit step of a tutorial replay: the free set before the fit and the fit's outcome after it, each checked
@@ -141,6 +147,8 @@ class DemoDriver : public QObject {
     QElapsedTimer mark_;  // `mark`: when a timed click began
     qint64 popup_shown_ms_ = -1;  // the first frame drawing a parameter popup after the last click
     void wait_online_then(const std::function<void()>& next, int waited_ms = 0);
+    // A control that appears when background work ends (the magnetic popup's groups): waits until it is shown.
+    void wait_control_then(const QString& name, const std::function<void()>& next, int waited_ms = 0);
     void wait_assistant_then(const std::function<void()>& next, int waited_ms = 0, int idle_polls = 0);
     // Applies `change` and waits for the first frame swapped after a scene synchronisation that follows it, and
     // follows `ready()` turning true when given; the milliseconds from the change to that swap, or -1 when none came.
@@ -164,6 +172,9 @@ class DemoDriver : public QObject {
     qsizetype action_ = 0;
     QImage previous_frame_;
     int settle_attempts_ = 0;
+    // When the last fit was asked for, and the cores it runs on (`mark-fit-start`).
+    QDateTime fit_started_;
+    int fit_cores_ = 0;
     int preparing_attempts_ = 0;
     QTemporaryDir loaded_files_;
     // The UI trace's hooks (ui_probe.hpp): no-ops, with no state, where EDI_UI_INSTRUMENTATION is off.

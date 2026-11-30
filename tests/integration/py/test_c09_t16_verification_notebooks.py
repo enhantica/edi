@@ -570,7 +570,9 @@ def test_ci_runs_notebooks_for_every_result_changing_surface() -> None:
     # Before: successful upstream jobs implied reachability. After: declared upstream
     # results drive scheduling; a failed core/native no longer cancels later reporting.
     from tests.fixtures.e09_t75_workflow import (  # noqa: PLC0415 - avoid test-module import cycles
+        CI_ROUTES,
         active,
+        ci_route,
     )
     from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415 - defer cross-module test wiring
         jobs,
@@ -583,9 +585,15 @@ def test_ci_runs_notebooks_for_every_result_changing_surface() -> None:
         active(
             data['notebooks'],
             event,
-            states={'changes': 'success', 'native': 'failure', 'core': 'failure'},
+            states={
+                'changes': 'success',
+                'native': 'failure',
+                'core': 'failure',
+                'crysta-sdk': 'success',
+            },
+            **ci_route(data, event, base),
         )
-        for event in ('push', 'pull_request', 'workflow_dispatch')
+        for event, base in CI_ROUTES
     ), '/ notebooks run for every result-changing surface'
     assert 'uses: ./.github/actions/setup-pixi' in notebook_job
     assert 'pixi run notebook-tests' in notebook_job
@@ -595,9 +603,15 @@ def test_ci_runs_notebooks_for_every_result_changing_surface() -> None:
         active(
             data['docs'],
             event,
-            states={'changes': 'success', 'native': 'failure', 'core': 'failure'},
+            states={
+                'changes': 'success',
+                'native': 'failure',
+                'core': 'failure',
+                'crysta-sdk': 'success',
+            },
+            **ci_route(data, event, base),
         )
-        for event in ('push', 'pull_request', 'workflow_dispatch')
+        for event, base in CI_ROUTES
     ), '/ required docs execution cannot be path-filtered'
     if not public:
         for name in ('notebooks', 'docs'):

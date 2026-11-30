@@ -7,6 +7,12 @@ sites:
   # exact gate file and a whole canonical example tree; never arbitrary scratch models.
   - file: tests/system/py/test_case_regression_pins.py
     catalogue: true
+  - file: tests/system/py/test_powder_calculation_cli.py
+    catalogue: true
+    executing_projects: [pd-neut-cwl_lbco-hrpt_le-bail, pd-xray-cwl_pbso4-lab_pawley]
+    why: The standalone CLI fits disposable byte-identical copies of two declared powder examples.
+    assertion_feed: The persisted structure method and uniquely keyed intensities, with Pawley uncertainties.
+    audit: The Le Bail and Pawley examples run through the ordinary fit command.
   - file: tests/system/py/test_cosio_heidi_case.py
     catalogue: true
     why: Unit 9 fits a disposable byte-identical canonical three-temperature example.
@@ -60,6 +66,10 @@ sites:
   #  disposable scan controls; single/joint controls also use declared corpus cases.
   - file: tests/system/py/test_c34_t24_declared_fit_conditions.py
     case: cosio-d20-scan-3f
+  - file: tests/system/py/test_scan_app_execution.py
+    case: cosio-d20-scan-3f
+    why: The native CLI transfer witness changes mode and iteration settings in a disposable copy with unchanged observations.
+    assertion_feed: Published corpus point identities and the committed SDK fit outcome.
   - file: tests/system/py/test_c11_t62_scan_contract.py
     case: cosio-d20-scan-3f
   - file: tests/system/py/test_c11_t62_cli_cancel.py
@@ -341,3 +351,15 @@ sites:
     case: cosio-d20-scan-3f
     why: Both real CLI hosts fit a disposable pinned scan to exercise pipe and PTY progress routing.
     assertion_feed: Actual completion cardinality, fixed numeric fields, bounded terminal writes and saved failure totals.
+
+  - file: tests/system/py/test_parametric_linear.py
+    case: constraint-covariance
+    # why: Authored series extension exercises shared linear coordinates and cancellation on small background-only patterns.
+    # assertion_feed: Closed-form weighted normal equations, authored endpoint values, independent decimal rounding and publication invariants.
+    # audit: 2026-11-26; three five-row blocks with orthogonal residuals and independently counted local and shared columns.
+
+  - file: tests/system/py/test_parametric_cubic.py
+    case: constraint-covariance
+    # why: A cubic five-point series extends the authored inverse-fit family with shared peak widths and local cell, scale and displacement.
+    # assertion_feed: Frozen noiseless forward patterns and independently declared input parameter truth.
+    # audit: 2026-11-26; expected values are the generator inputs, fixed before a parametric solve.

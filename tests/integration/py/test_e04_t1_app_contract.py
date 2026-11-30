@@ -20,7 +20,7 @@ import pytest
 import yaml
 
 from tests.fixtures.e04_t1.project_actor import is_verification
-from tests.fixtures.e09_t75_workflow import active, load_workflow
+from tests.fixtures.e09_t75_workflow import CI_ROUTES, active, ci_route, load_workflow
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.stop_defaults import example_inputs
 from tests.integration.py.ci_runner_contract import self_hosted_runners
@@ -789,12 +789,15 @@ def test_local_and_ci_gates_reach_app_tests():
         assert [runner[1] for runner in self_hosted_runners(job)] == [platform], (
             f'gate 7: {platform} executes once on its declared OS and architecture'
         )
-        for event in APP_EVENTS:
+        for event, base in CI_ROUTES:
             assert active(
                 job,
                 event,
+                **ci_route(workflow['jobs'], event, base),
                 states={'changes': 'success', 'core': 'success', 'crysta-sdk': 'success'},
-            ), f'gate 7: {platform} participates in each full event'
+            ) == (base != 'dev' or platform == 'Linux'), (
+                f'gate 7: {platform} participates on the full route or the Linux task route'
+            )
         if platform == 'Windows':
             continue
         assert_nightly_app_steps(job)

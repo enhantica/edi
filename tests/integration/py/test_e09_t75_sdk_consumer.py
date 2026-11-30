@@ -381,12 +381,20 @@ def test_d2_pin_is_platform_complete_and_osx64_is_retired():
         'The root environments must retain both supported native host platforms'
     )
     producer = yaml.safe_load((ROOT / '.github/workflows/crysta-sdk.yml').read_text())
-    declared = {
-        leg['platform'] for leg in producer['jobs']['build']['strategy']['matrix']['include']
-    }
-    assert declared == {'linux-64', 'osx-arm64', 'win-64'}, (
-        'The single source pin must produce every supported Unix and Windows SDK'
-    )
+    from tests.fixtures.e09_t75_workflow import resolve_runner_matrix  # noqa: PLC0415
+
+    call = producer.get('on', producer.get(True))['workflow_call']
+    full_default = call['inputs']['linux-only']['default']
+    assert full_default is False, 'Shared SDK callers default to the full platform set'
+    build = producer['jobs']['build']
+    for linux_only, expected in (
+        (True, {'linux-64'}),
+        (False, {'linux-64', 'osx-arm64', 'win-64'}),
+    ):
+        matrix = resolve_runner_matrix(build, None, bindings={'inputs.linux-only': linux_only})
+        assert {leg['platform'] for leg in matrix['strategy']['matrix']['include']} == expected, (
+            'The single source pin produces exactly the SDKs required by each route'
+        )
     for target in doc.get('target', {}).values():
         assert not {'CRYSTA_SDK_TAG', 'CRYSTA_SDK_SHA256'} & set(
             target.get('activation', {}).get('env', {})
@@ -399,9 +407,15 @@ def test_d3_update_token_and_trigger_are_distinct_from_the_readonly_app():
         'The SDK producer must retain a read-only repository token'
     )
     trigger = doc.get('on', doc.get(True))
-    assert {'workflow_call', 'workflow_dispatch'} <= set(trigger), (
-        'The SDK producer must support ordinary consumers and explicit diagnostic dispatch'
-    )
+    assert set(trigger) == {'workflow_call'}, 'Only a caller selects the SDK source commit'
+    diagnostic = yaml.safe_load((ROOT / '.github/workflows/crysta-diagnostic.yml').read_text())
+    dispatch = diagnostic.get('on', diagnostic.get(True))
+    assert set(dispatch) == {'workflow_dispatch'}, 'Diagnostics use their dedicated dispatch route'
+    assert any(
+        job.get('uses') == './.github/workflows/crysta-sdk.yml'
+        and job.get('with', {}).get('diagnostic') is True
+        for job in diagnostic['jobs'].values()
+    ), 'Diagnostic SDK builds use the common producer with diagnostic cache isolation'
     source_calls = [
         (name, step)
         for name, job in doc['jobs'].items()

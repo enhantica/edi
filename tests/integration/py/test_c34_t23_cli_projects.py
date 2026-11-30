@@ -21,7 +21,6 @@ import sys
 import tomllib
 from pathlib import Path
 
-import edi
 import pytest
 import yaml
 from mkdocs.config import load_config
@@ -32,6 +31,7 @@ from tests.fixtures.c34_t23_cli_projects.retaken_pins import retained_pin_bytes
 from tests.fixtures.constraint_expressions.cosio_seed_bytes import legacy_seed
 from tests.fixtures.constraint_expressions.ncaf_follower_bytes import historical_followers
 from tests.fixtures.cwl_family.historical import original_tokens
+from tests.fixtures.e09_t75_workflow import CI_ROUTES, active, ci_jobs, ci_route
 from tests.fixtures.example_catalogue.retained_bytes import retained_bytes
 from tests.fixtures.excluded_display.historical_bytes import historical_excluded_bytes
 from tests.fixtures.metadata_transition import retired_source_fields
@@ -153,6 +153,8 @@ def restore_seed_pin(project_id, live_directory, path):
 
 
 def _assert_live_stop_rules(live_directory):
+    import edi  # noqa: PLC0415 - only the live model check requires the extension
+
     live_analysis = (live_directory / 'project/analysis/analysis.edi').read_text()
     assert not re.search(r'(?m)^_minimizer\.stop_rule\s', live_analysis), (
         'The current seed must use the canonical stop-rule set instead of the legacy scalar'
@@ -546,7 +548,7 @@ def test_pull_request_ci_and_verify_execute_the_complete_registry():
     )
 
 
-def assert_registry_wiring(manifest, workflow):
+def assert_registry_wiring(manifest, workflow, *, routes=CI_ROUTES):
     # : before, string-only dependencies and any one CI invocation sufficed.
     # After, resolve environment-qualified edges and require every native OS runner.
     runner = 'tools/checks/cli_projects.py'
@@ -557,55 +559,52 @@ def assert_registry_wiring(manifest, workflow):
         )
     triggers = workflow.get('on', workflow.get(True, {}))
     assert 'pull_request' in triggers, ' CLI CI must run on pull requests'
-    platforms = set()
-    for job in workflow.get('jobs', {}).values():
-        # Private CI is unconditional. Public SDK jobs run on trusted pull requests
-        # under the owner's positive fork guard and protected SDK environment.
-        if job.get('continue-on-error'):
-            continue
-        if 'if' in job:
-            condition = job['if']
+    raw = workflow.get('jobs', {})
+    for event, base in routes:
+        route = ci_route(raw, event, base)
+        platforms = set()
+        for job in ci_jobs(raw, event, base).values():
+            if job.get('continue-on-error') or not job.get('steps'):
+                continue
             runners = self_hosted_runners(job)
-            private_full = condition == '${{ !inputs.core_only }}' and all(
-                runner[0] == 'self-hosted' for runner in runners
-            )
-            trusted_public = job.get('environment') == 'crysta-sdk' and all(
-                runner[0] == 'github-hosted' for runner in runners
-            )
-            if trusted_public:
-                from tests.fixtures.e09_t75_workflow import active  # noqa: PLC0415
-
-                try:
-                    trusted_public = active(
-                        job, 'pull_request', states={'changes': 'success', 'core': 'success'}
-                    ) and all(
-                        not active(
-                            job,
-                            'pull_request',
-                            states={'changes': 'success', 'core': 'success'},
-                            fork=True,
-                            core_only=repair,
+            if 'if' in job:
+                states = {'changes': 'success', 'core': 'success', 'crysta-sdk': 'success'}
+                private = job['if'] == '${{ !inputs.core_only }}' and all(
+                    row[0] == 'self-hosted' for row in runners
+                )
+                trusted = job.get('environment') == 'crysta-sdk' and all(
+                    row[0] == 'github-hosted' for row in runners
+                )
+                if trusted:
+                    try:
+                        trusted = active(job, event, states=states, **route) and all(
+                            not active(
+                                job,
+                                'pull_request',
+                                states=states,
+                                fork=True,
+                                core_only=repair,
+                                **ci_route(raw, 'pull_request', 'main'),
+                            )
+                            for repair in (False, True)
                         )
-                        for repair in (False, True)
-                    )
-                except AssertionError:
-                    trusted_public = False
-            if not (private_full or trusted_public):
-                continue
-        for step in job.get('steps', []):
-            if step.get('continue-on-error') or 'if' in step:
-                continue
-            # Fail closed on shell guards, arguments selecting a subset, and matrix
-            # command interpolation: only a concrete full task invocation proves it.
-            invoked = re.fullmatch(r'\s*pixi run ([a-z][a-z0-9-]*)\s*', step.get('run', ''))
-            if invoked and invoked[1] in manifest['tasks']:
-                commands = task_commands(manifest, invoked[1])
-                if any(runner in item and '--project' not in item for item in commands):
-                    platforms.update(runner[1] for runner in self_hosted_runners(job))
-    assert platforms == {'Linux', 'macOS', 'Windows'}, (
-        'required private or trusted public pull-request CI executes the full CLI registry '
-        'on every OS'
-    )
+                    except AssertionError:
+                        trusted = False
+                if not (private or trusted):
+                    continue
+            for step in job['steps']:
+                if step.get('continue-on-error') or 'if' in step:
+                    continue
+                invoked = re.fullmatch(r'\s*pixi run ([a-z][a-z0-9-]*)\s*', step.get('run', ''))
+                if invoked and invoked[1] in manifest['tasks']:
+                    commands = task_commands(manifest, invoked[1])
+                    if any(runner in item and '--project' not in item for item in commands):
+                        platforms.update(row[1] for row in runners)
+        expected = {'Linux'} if base == 'dev' else {'Linux', 'macOS', 'Windows'}
+        assert platforms == expected, (
+            'required private or trusted public CI executes the full CLI registry '
+            f'on every prescribed OS for {event} into {base or "its target"}'
+        )
 
 
 @pytest.fixture
@@ -777,7 +776,7 @@ def test_hosted_registry_wiring_refuses_optional_and_wrong_platform_escapes(esca
     }
     workflow = {'on': {'pull_request': {}}, 'jobs': {'cli': job}}
     if escape == 'none':
-        assert_registry_wiring(manifest, workflow)
+        assert_registry_wiring(manifest, workflow, routes=(('pull_request', 'main'),))
         return
     if escape == 'negated-guard':
         job['if'] = 'github.event.pull_request.head.repo.fork != false'
@@ -798,7 +797,7 @@ def test_hosted_registry_wiring_refuses_optional_and_wrong_platform_escapes(esca
     elif escape == 'missing-windows':
         job['strategy']['matrix']['include'].pop()
     with pytest.raises(AssertionError):
-        assert_registry_wiring(manifest, workflow)
+        assert_registry_wiring(manifest, workflow, routes=(('pull_request', 'main'),))
 
 
 @pytest.mark.parametrize('template', ['latp_312.dat', 'latp_304.dat'])

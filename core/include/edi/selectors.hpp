@@ -249,15 +249,54 @@ void set_background_domain(ExperimentBase& experiment, bool end, double value);
 // An empty token clears the item back to its default.
 void select_scattering_source(ExperimentBase& experiment, ScatteringSourceItem item,
                               const std::string& token);
+// A structure's calculation method (edi ADR-0114): the tokens crysta offers it, Rietveld first; its own token; and
+// crysta's reason when it offers Rietveld alone (a link to a single crystal or a total-scattering experiment), else
+// empty. When crysta cannot read the project yet, the structure's own token alone, with crysta's refusal as the reason.
+struct CalcMethodChoice {
+    std::vector<std::string> tokens;
+    std::string current;
+    std::string reason;
+};
+CalcMethodChoice calc_method_choice(const Project& project, const Structure& structure);
+// What a switch did to the scales: after a switch to Rietveld, the experiments in which an enabled link of the structure,
+// with measured data, took crysta's scale start, and those in which it kept its scale because crysta gives none.
+struct CalcMethodOutcome {
+    std::vector<std::string> scaled;
+    std::vector<std::string> unscaled;
+};
+// Switch the structure's method through crysta's set_calc_method: a token crysta does not offer is refused with its
+// reason and nothing changes. The structure's extracted rows follow crysta (cleared in every experiment on a switch to
+// Rietveld, freed from Le Bail to Pawley). After a switch to Rietveld every enabled link of the structure, in an
+// experiment with measured data, takes crysta's rietveld_scale_start. Atoms, displacements, moments and their free
+// flags are never changed.
+CalcMethodOutcome select_calc_method(Project& project, Structure& structure, const std::string& token);
+// The same through the project that holds the structure (the Python `Structure.calc_method` setter). A structure no
+// project holds has no links or rows: it takes any token crysta knows.
+CalcMethodOutcome select_calc_method(Structure& structure, const std::string& token);
+// After a change of the structure's space group, setting, magnetic group or propagation vectors: its extracted rows in
+// every experiment of the project holding it move to their orbit keys under the new symmetry, through crysta's
+// rekey (rows that land on one orbit merge). Nothing without a project or rows. It never refuses, so the symmetry
+// edit that calls it stays whole: when crysta cannot read the project the rows stay, and its calculation says why.
+void rekey_extracted_intensities(Structure& structure);
+// Why the structure cannot be linked to the experiment as it is (a Le Bail or Pawley structure on a single crystal or a
+// total-scattering experiment), crysta's reason; empty when it can.
+std::string calc_method_link_refusal(const Project& project, const ExperimentBase& experiment,
+                                     const Structure& structure);
 // The fitting mode a fit runs: the declared one, else `single` (the Python Analysis.fit dispatch's
 // fall-through for an undeclared mode).
 inline std::string effective_fitting_mode(const Project& project) {
     return project.fitting_mode.empty() ? std::string("single") : project.fitting_mode;
 }
+// The fit the mode runs: the mode, except Joint over a declared scan, which fits every pattern of the scan as one
+// fit (`parametric`, the scan kind beside `sequential` and `independent`).
+inline std::string fit_kind(const Project& project) {
+    const std::string mode = effective_fitting_mode(project);
+    return mode == "joint" && project.sequential_fit.declared() ? std::string("parametric") : mode;
+}
 // Whether the project fits a scan: a scan mode with a declared scan. Independent without one fits each experiment
 // alone (ADR-0081).
 inline bool fits_a_scan(const Project& project) {
-    return is_scan_fitting_mode(effective_fitting_mode(project)) && project.sequential_fit.declared();
+    return is_scan_fitting_mode(fit_kind(project)) && project.sequential_fit.declared();
 }
 // The declared fitting mode, one of supported_fitting_modes() (the Python fitting_mode setter's rule).
 void set_fitting_mode(Project& project, const std::string& mode);

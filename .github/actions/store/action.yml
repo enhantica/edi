@@ -33,6 +33,9 @@ inputs:
   compression-level:
     default: '6'
     description: An upload's compression
+  cross-os:
+    default: 'false'
+    description: Save a cache another system can restore (the crysta SDK, which a Linux job hands on)
 runs:
   using: composite
   steps:
@@ -71,3 +74,4 @@ runs:
       with:
         path: ${{ inputs.path }}
         key: ${{ inputs.key }}
+        enableCrossOsArchive: ${{ inputs.cross-os == 'true' }}

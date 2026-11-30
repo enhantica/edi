@@ -108,6 +108,15 @@ QString folderNameFor(const QString& name) {
 
 QString newWebKey() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 
+// For scope guards: they run while the stack unwinds, where a throw would end the app. A folder left behind stays
+// recorded and is removed when the app quits.
+void remove_archive_directory_quietly(const QString& root) noexcept {
+    try {
+        edi::remove_archive_directory(root.toStdString());
+    } catch (...) {
+    }
+}
+
 }  // namespace
 
 // ---- WarningListModel ---------------------------------------------------------------------------
@@ -798,10 +807,12 @@ std::optional<Session::SaveOperation> Session::beginSave(bool wholeTree, bool st
         return std::nullopt;
     }
     // Nor while a fit runs or is still publishing its end: the save would plan from a project about to change.
-    if (const QString refusal = project_->saveRefusal(); !refusal.isEmpty()) {
+    if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
         setLastError(refusal);
         return std::nullopt;
     }
+    // Pending scan edits live in the running model only: the save says what it will not keep.
+    if (!replanning_) project_->announceUnfittedEdits();
     if (!replanning_) folder_wait_left_ = folder_wait_per_save;
     SaveOperation operation;
     operation.id = ++save_operations_;
@@ -999,13 +1010,13 @@ QString Session::writeBackReports() {
     if (save_question_) return failed.arg(archive_location_, tr("a save is waiting for an answer"));
     if (const QString refusal = project_->criticalEditRefusal(); !refusal.isEmpty())
         return failed.arg(archive_location_, refusal);
-    if (const QString refusal = project_->saveRefusal(); !refusal.isEmpty()) return failed.arg(archive_location_, refusal);
+    if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) return failed.arg(archive_location_, refusal);
     folder_wait_left_ = folder_wait_per_save;
     const auto hold = holdProject();
     const QString receipt = project_->linkedInputsKey(true);
     QString root;
     const auto release = qScopeGuard([&root] {
-        if (!root.isEmpty()) edi::remove_archive_directory(root.toStdString());
+        if (!root.isEmpty()) remove_archive_directory_quietly(root);
     });
     try {
         root = QString::fromStdString(edi::fresh_archive_directory("reports"));
@@ -1129,7 +1140,7 @@ bool Session::saveAsWith(const SaveOperation& operation, const QUrl& directory) 
     if (!planned(operation)) return queueReplan(operation), false;
     Staged staged;
     if (!stageCopy(operation, "saved", {}, staged, QFileInfo(folder).absolutePath())) return false;
-    const auto release = qScopeGuard([root = staged.root] { edi::remove_archive_directory(root.toStdString()); });
+    const auto release = qScopeGuard([root = staged.root] { remove_archive_directory_quietly(root); });
     if (!readyToWrite(operation, staged) || !publishStaged(staged.folder, folder, true)) return false;
     edi::Project published = *staged.project;
     edi::adopt_save_location(published, folder.toStdString());
@@ -1209,7 +1220,7 @@ bool Session::saveProjectAsFreshWith(const SaveOperation& operation,const QUrl& 
     if(!copy) {
         const auto origin=std::exchange(target->assistant_save_origin_,0);
         target->notifyProjectEdited(origin);if(!current())return false;
-        if(const auto refusal=target->saveRefusal();!refusal.isEmpty()){setLastError(refusal);return false;}
+        if(const auto refusal=target->prepareSave();!refusal.isEmpty()){setLastError(refusal);return false;}
         target->editing_=true;editingSet=true;
         target->notifyProjectEdited(origin);
     }
@@ -1376,7 +1387,7 @@ Session::WebTake Session::takeWebSave(const Staged& staged, quint64 revision) {
                               "written. Save again to keep the changes."));
         return WebTake::Refused;
     }
-    if (const QString refusal = project_->saveRefusal(); !refusal.isEmpty()) {
+    if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
         emit webSaveFailed(tr("The project was written to its place, but it stays unsaved here: %1").arg(refusal));
         return WebTake::Refused;
     }
@@ -1408,7 +1419,7 @@ bool Session::stageCopy(const SaveOperation& operation, const char* purpose, con
     }
     // What a Save writes (round, adopt, recalculate, write), done on a copy in a folder of its own, once the project
     // may be saved at all: the open project is left as it is.
-    if (const QString refusal = project_->saveRefusal(admitted); !refusal.isEmpty()) {
+    if (const QString refusal = project_->prepareSave(admitted); !refusal.isEmpty()) {
         setLastError(refusal);
         return false;
     }
@@ -1498,6 +1509,17 @@ bool Session::readyToWrite(const SaveOperation& operation, const Staged& staged)
 
 bool Session::publishStaged(const QString& stage, const QString& destination, bool replace,
                             const UntitledOperation::Destination* approved) {
+    // Two of the callers have no try of their own, so a filesystem error is reported here as the save's refusal.
+    try {
+        return publishStagedOrThrow(stage, destination, replace, approved);
+    } catch (const std::exception& refusal) {
+        setLastError(tr("%1 could not be written: %2").arg(destination, QString::fromUtf8(refusal.what())));
+        return false;
+    }
+}
+
+bool Session::publishStagedOrThrow(const QString& stage, const QString& destination, bool replace,
+                                   const UntitledOperation::Destination* approved) {
     namespace fs = std::filesystem;
     std::error_code error;
     const fs::path to(destination.toStdString());
@@ -1613,7 +1635,7 @@ bool Session::saveCopy(const SaveOperation& operation, const QString& target, bo
     Staged staged;
     if (zip) {
         if (!stageCopy(operation, "copy", QStringLiteral("project"), staged)) return false;
-        const auto release = qScopeGuard([root = staged.root] { edi::remove_archive_directory(root.toStdString()); });
+        const auto release = qScopeGuard([root = staged.root] { remove_archive_directory_quietly(root); });
         if (!readyToWrite(operation, staged)) return false;
         try {
             edi::write_project_archive(staged.folder.toStdString(), target.toStdString());
@@ -1628,7 +1650,7 @@ bool Session::saveCopy(const SaveOperation& operation, const QString& target, bo
     QString folder = QFileInfo(target).absoluteFilePath();
     if (const QString canonical = QFileInfo(folder).canonicalFilePath(); !canonical.isEmpty()) folder = canonical;
     if (!stageCopy(operation, "copy", {}, staged, QFileInfo(folder).absolutePath())) return false;
-    const auto release = qScopeGuard([root = staged.root] { edi::remove_archive_directory(root.toStdString()); });
+    const auto release = qScopeGuard([root = staged.root] { remove_archive_directory_quietly(root); });
     if (!readyToWrite(operation, staged) || !publishStaged(staged.folder, folder, true)) return false;
     setLastError({});
     return true;
@@ -2198,7 +2220,7 @@ void Session::untitledWrite(const std::weak_ptr<UntitledOperation>& weak, quint6
         if (receiver->project_->revision() != revision)
             return {QStringLiteral("rejected"),
                     tr("The project changed while it was saved: nothing was saved. Save again to keep the changes.")};
-        if (const QString refusal = receiver->project_->saveRefusal(); !refusal.isEmpty())
+        if (const QString refusal = receiver->project_->prepareSave(); !refusal.isEmpty())
             return {QStringLiteral("rejected"), tr("The project was not saved: %1").arg(refusal)};
         return {QStringLiteral("go"), {}};
     };
@@ -2600,11 +2622,16 @@ void Session::syncCalculationMessages() {
 }
 
 bool Session::projectDirectoryExists(const QString& path) const {
-    // A recent project is a folder or a .zip it was saved as (edi ADR-0052).
-    const QFileInfo location(path);
-    const auto source = path.toStdString();
-    return !path.isEmpty() && (location.isDir() || edi::is_project_archive(source) ||
-                               (location.isFile() && edi::is_imported_project_path(source)));
+    // A recent project is a folder or a .zip it was saved as (edi ADR-0052). A path the system cannot check is listed
+    // as missing: this runs while the recent list is built at start, where a throw would end the app.
+    try {
+        const QFileInfo location(path);
+        const auto source = path.toStdString();
+        return !path.isEmpty() && (location.isDir() || edi::is_project_archive(source) ||
+                                   (location.isFile() && edi::is_imported_project_path(source)));
+    } catch (...) {
+        return false;
+    }
 }
 
 QUrl Session::projectDirectoryUrl(const QString& path) const {
@@ -3157,7 +3184,7 @@ void Session::saveWebProjectAs(const QString& kind, bool copy) {
         return;
     }
     // A running fit owns where the project works, which the picked place may name: refused before any picker.
-    if (const QString refusal = project_->saveRefusal(); !refusal.isEmpty()) {
+    if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
         setLastError(refusal);
         emit webSaveFailed(refusal);
         return;
@@ -3231,7 +3258,7 @@ void Session::saveWebProjectAsWith(const SaveOperation& operation, const QString
                 if (copy && written) {
                     // The copy holds the snapshot taken before a fit that started meanwhile; the project stays
                     // unsaved here either way, and says so while the fit runs.
-                    if (const QString refusal = project_->saveRefusal(); !refusal.isEmpty()) {
+                    if (const QString refusal = project_->prepareSave(); !refusal.isEmpty()) {
                         emit webSaveFailed(
                             tr("The project was written to its place, but it stays unsaved here: %1").arg(refusal));
                     } else {
@@ -3405,7 +3432,12 @@ ShownLabel Session::labelForms(const QString& key, const QString& variant) const
     const qsizetype equals = key.indexOf(QLatin1Char('='));
     QString text;
     if (equals > 0 && edi::has_item(key.left(equals).toStdString())) {
-        text = optionLabel(key.left(equals), key.mid(equals + 1));
+        // Only a value the dictionary lists as one option has its label; a set of them (both stop rules, for
+        // example) has none here, and its selector names it itself.
+        const auto token = key.mid(equals + 1).toStdString();
+        const auto listed = edi::options(key.left(equals).toStdString());
+        if (std::any_of(listed.cbegin(), listed.cend(), [&](const auto& option) { return option.token == token; }))
+            text = optionLabel(key.left(equals), key.mid(equals + 1));
     } else if (edi::has_item(key.toStdString())) {
         text = label(key, variant);
     } else if (!key.contains(QLatin1Char('.')) && !edi::category_label(key.toStdString()).empty()) {
