@@ -31,15 +31,18 @@ The assistant after it fitted La₀.₅Ba₀.₅CoO₃ on HRPT ([the tutorial](.
 1. In the [desktop installer](../../application/desktop.md#download), tick the providers you use: **ChatGPT**
    (ticked by default), **Claude** or **GitHub Copilot**. To add one to an existing installation, open
    **Preferences → Updates → Open Maintenance Tool**, choose **Add or remove components**, tick it, then restart the
-   application.
+   application. A testing release offers only ChatGPT in its online installer and Maintenance Tool. To use Claude or
+   GitHub Copilot with it, install from its offline installer, attached to the release, or use the stable release.
 2. Open a project workflow page and select the robot button in the toolbar.
 3. Select **Connect**, then **Add account**. In **Connect assistant**, choose the provider, select **Connect** and
    complete the sign-in in your browser. The assistant needs an internet connection and an account with that
    provider.
 
 Later, **Connect** opens the account table: it lists your accounts and marks the active one. Pick an account there to
-connect it, or **Add account** for a new one. **Sign out** signs out the active account. Each account keeps its own
-conversations.
+connect it, or **Add account** for a new one. Each row has its own button. **Sign out** signs that account out. A
+GitHub Copilot account, and a ChatGPT login you already had in the Codex command-line tool, show **Remove from edi**
+instead. It removes the account from EasyDiffraction only: GitHub's sign-in stays in your system keychain until you
+remove it there or revoke it on GitHub, and the Codex tool stays signed in. Each account keeps its own conversations.
 
 Each provider uses your own plan, and EasyDiffraction asks for no API key:
 
