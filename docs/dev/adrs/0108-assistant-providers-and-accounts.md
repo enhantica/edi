@@ -198,16 +198,19 @@ starts the server as its own child, so the server is a small bridge to the app:
   send: Send is off and the composer shows "Answer the question above". A free answer goes in the card's own field,
   which takes the focus as each question shows. An answer is recorded by the control that gave it, a choice or the
   field, never by comparing text. The card's answers stay in edi until the runtime itself reports reading the final write
-  of the whole card: Codex's `serverRequest/resolved` for ChatGPT; for Copilot, the call's `tool_call_update` with
-  status completed; for Claude, the `tool_result` it echoes; for either, any later output of the turn. A write that
-  left edi is not that report. Meanwhile the card shows "Sending…", its field is read-only and its choices are off.
+  of the whole card, for that very call: for ChatGPT, Codex's `serverRequest/resolved` for that request once the
+  answer has left edi; for Copilot, the `tool_call_update` with status completed for the call's own id; for Claude,
+  the `tool_result` it echoes for the call's `tool_use` id. edi pairs the call it received with the runtime's record of
+  it by their arguments. Other output of the turn, or a report for another call, is not that report, and neither is a
+  write that left edi. A report that came before a failure still counts. Meanwhile the card shows "Sending…", its field is read-only and its choices are off.
   Only then does the card end, the answers show as sent, and field text that no answer took (a choice
   answered that question) go to the composer. While the request can still take an answer, a failed write keeps the
   card and its answers for another try. Once the runtime cancelled or closed it, its turn ended before the answers
   were sent, the bridge went, or the transport failed, the card ends: the field text of all its questions goes to that
   conversation's composer, once, beside what is typed there, with "The assistant stopped waiting for this answer. What
   you typed in the card is in the message box; send it as a new message." (or, on a transport failure, the failure
-  with "What you typed in the question card is in the message box."). On a transport failure the text is handed over,
+  with "What you typed in the question card is in the message box."). Whenever a card ends, its text is kept with its conversation at once, before
+  anything else runs, so closing the window right then still saves it. On a transport failure the text is handed over,
   and the conversation's draft saved, before anything is torn down. Stop says the same in its interruption line, and
   closing the window or quitting with a card open saves the field text of all its questions with that conversation's
   draft. A conversation cannot be switched while a card waits. A queued message keeps its own intent and waits
