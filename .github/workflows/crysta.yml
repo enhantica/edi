@@ -72,16 +72,12 @@ jobs:
           FINAL: ${{ steps.final.outputs.final }}
           INPUTS_CHANGED: ${{ steps.inputs.outputs.run }}
           SCHEDULE: ${{ github.event.schedule }}
-          # The first round of this workflow measures every row on hosted runners before the
-          # cadence is fixed.
-          PROBE: 'true'
         run: |
           set -euo pipefail
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "crysta-sha must be a full 40-hex commit, not '$SHA'" >&2; exit 1; }
+          # `probe` (every row once, to measure hosted runners) runs only when a caller names it.
           if [ -n "$SET" ]; then
             set_="$SET"
-          elif [ "$PROBE" = true ]; then
-            set_=probe
           else
             case "$EVENT" in
               pull_request) if [ "$FINAL" = true ]; then set_=final; else set_=round; fi ;;
@@ -98,7 +94,7 @@ jobs:
           case "$set_" in
             round) rows='checks tidy python audit edi-verification' ;;
             final) rows='checks tidy python-full audit edi-verification cpp-full full-macos cppcheck asan release performance' ;;
-            main) rows='checks tidy audit' ;;
+            main) rows='checks tidy python-full audit cpp-full full-macos cppcheck asan release performance coverage' ;;
             night) rows='checks tidy python-full audit cpp-full full-macos cppcheck asan release performance coverage seeded' ;;
             coverage) rows='coverage' ;;
             wheels) rows='wheels' ;;
