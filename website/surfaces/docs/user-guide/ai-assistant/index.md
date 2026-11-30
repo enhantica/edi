@@ -8,7 +8,7 @@ EasyDiffraction is ready for AI assistants. The desktop app has an assistant bui
 
 | Where | Built-in assistant | Your own assistant | Notes |
 | --- | :---: | :---: | --- |
-| Desktop app | <span role="img" aria-label="Available: built into the desktop app" title="Available: built into the desktop app">:status-available:</span> | <span role="img" aria-label="Available: open the project it writes" title="Available: open the project it writes">:status-available:</span> | The built-in assistant is an optional part of the desktop app and needs a ChatGPT account. |
+| Desktop app | <span role="img" aria-label="Available: built into the desktop app" title="Available: built into the desktop app">:status-available:</span> | <span role="img" aria-label="Available: open the project it writes" title="Available: open the project it writes">:status-available:</span> | The built-in assistant is an optional part of the desktop app and needs a ChatGPT, Claude or GitHub Copilot account. |
 | Web app | <span role="img" aria-label="Not available: the browser has no built-in assistant" title="Not available: the browser has no built-in assistant">:fa5-times-circle:</span> | <span role="img" aria-label="Available: open the project it writes" title="Available: open the project it writes">:status-available:</span> | The browser has no built-in assistant; open the project your own assistant writes. |
 | Python | <span role="img" aria-label="Not available: no built-in assistant in Python" title="Not available: no built-in assistant in Python">:fa5-times-circle:</span> | <span role="img" aria-label="Available: it writes a notebook" title="Available: it writes a notebook">:status-available:</span> | Your own assistant writes a Jupyter notebook ready to run. |
 | Command line | <span role="img" aria-label="Not available: no built-in assistant on the command line" title="Not available: no built-in assistant on the command line">:fa5-times-circle:</span> | <span role="img" aria-label="Available: it writes a project" title="Available: it writes a project">:status-available:</span> | Your own assistant writes a project ready for `edi fit`. |
@@ -28,21 +28,27 @@ The assistant after it fitted La₀.₅Ba₀.₅CoO₃ on HRPT ([the tutorial](.
 
 ### Install and connect
 
-1. Keep **ChatGPT** ticked in the [desktop installer](../../application/desktop.md#download). To add it to an existing
-   installation, open **Preferences → Updates → Open Maintenance Tool**, choose **Add or remove components**, tick
-   **ChatGPT**, then restart the application.
+1. In the [desktop installer](../../application/desktop.md#download), tick the providers you use: **ChatGPT**
+   (ticked by default), **Claude** or **GitHub Copilot**. To add one to an existing installation, open
+   **Preferences → Updates → Open Maintenance Tool**, choose **Add or remove components**, tick it, then restart the
+   application.
 2. Open a project workflow page and select the robot button in the toolbar.
-3. Select **Connect**, then **Add account**. **Connect assistant** names ChatGPT as the provider. Select **Connect**
-   and complete the OpenAI sign-in in your browser. The assistant needs an internet connection and a ChatGPT account
-   with access to a compatible Codex model.
+3. Select **Connect**, then **Add account**. In **Connect assistant**, choose the provider, select **Connect** and
+   complete the sign-in in your browser. The assistant needs an internet connection and an account with that
+   provider.
 
 Later, **Connect** opens the account table: it lists your accounts and marks the active one. Pick an account there to
 connect it, or **Add account** for a new one. **Sign out** signs out the active account. Each account keeps its own
 conversations.
 
-The assistant uses your ChatGPT plan’s Codex allowance. Model access and usage limits depend on the
-plan and workspace settings. OpenAI offers limited Codex access on some free accounts. Your account’s
-model access determines whether you need a paid subscription. [OpenAI plans and usage limits](https://learn.chatgpt.com/docs/pricing)
+Each provider uses your own plan, and EasyDiffraction asks for no API key:
+
+- **ChatGPT** uses your ChatGPT plan’s Codex allowance. Model access and usage limits depend on the plan and workspace
+  settings. OpenAI offers limited Codex access on some free accounts. Your account’s model access determines whether
+  you need a paid subscription. [OpenAI plans and usage limits](https://learn.chatgpt.com/docs/pricing)
+- **Claude** signs in with your Claude plan, or uses your own Anthropic key when one is set in your environment.
+- **GitHub Copilot** signs in with GitHub. Personal and business seats work, and so do GitHub Enterprise Cloud hosts
+  (`<name>.ghe.com`); GitHub Enterprise Server does not. On Linux the Copilot program needs OpenSSL 3 from the system.
 
 In the web app the robot button opens a note about the desktop app instead: the browser has no built-in assistant.
 
