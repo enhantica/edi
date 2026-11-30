@@ -898,9 +898,10 @@ def test_voice_stage_needs_the_pinned_detector_and_its_manifest_entry(tmp_path):
         PACKAGE.check_voice_model(tmp_path, pin, vad_pin)
 
 
-def test_voice_is_its_own_component_for_both_installers(tmp_path):
-    # Both installers carry it, the online one through its repository like the assistants
-    # (edi ADR-0071, ADR-0111); before, the online repository had none.
+@pytest.mark.parametrize('withheld', [False, True], ids=['carried', 'testing-online'])
+def test_voice_is_its_own_component_unless_the_testing_repository_withholds_it(tmp_path, withheld):
+    # Every offline installer and a stable online repository carry it (edi ADR-0071, ADR-0111); a
+    # testing online repository has no route for its archive, so it leaves it out entirely.
     data, packages = tmp_path / 'data', tmp_path / 'packages'
     folder = data / PACKAGE.VOICE_MODEL
     folder.mkdir(parents=True)
@@ -917,13 +918,16 @@ def test_voice_is_its_own_component_for_both_installers(tmp_path):
         mock.patch.object(PACKAGE, 'release_voice_pin', return_value=pins[0]),
         mock.patch.object(PACKAGE, 'release_vad_pin', return_value=pins[1]),
     ):
-        PACKAGE.place_voice(data, packages, '26.18')
+        PACKAGE.place_voice(data, packages, '26.18', withheld=withheld)
     assert not (data / 'share').exists(), 'The model never stays in the app payload'
     voice = packages / PACKAGE.VOICE_COMPONENT
-    assert (voice / 'data' / PACKAGE.VOICE_MODEL / 'model.bin').is_file(), (
-        'The installers carry the model in its voice component'
-    )
-    assert (voice / 'meta/package.xml').is_file()
+    if withheld:
+        assert not voice.exists(), 'A testing online repository lists no voice component'
+    else:
+        assert (voice / 'data' / PACKAGE.VOICE_MODEL / 'model.bin').is_file(), (
+            'The installer carries the model in its voice component'
+        )
+        assert (voice / 'meta/package.xml').is_file()
 
 
 def test_voice_row_sorts_after_the_assistant(tmp_path):

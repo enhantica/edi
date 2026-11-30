@@ -10,12 +10,12 @@ from pathlib import Path
 
 from promote import (
     APP_COMPONENT,
-    APP_COMPONENTS,
     MAINTENANCE_COMPONENT,
     MAINTENANCE_PLATFORMS,
     PLATFORMS,
     ROOT,
     api,
+    component_names,
     digest,
     extract,
     installer_name,
@@ -153,7 +153,8 @@ def copy_preview(
         raise ValueError(f'Preview delivery identity or qualification differs: {platform}')
     repository = components / 'testing' / platform
     packages = frozenset(item.name for item in repository.iterdir() if item.is_dir())
-    allowed = [{APP_COMPONENT}, set(APP_COMPONENTS)]
+    # The app alone, or every component a testing repository holds (voice input withheld).
+    allowed = [{APP_COMPONENT}, set(component_names(platform, 'testing'))]
     if platform in MAINTENANCE_PLATFORMS:
         allowed = [names | {MAINTENANCE_COMPONENT} for names in allowed]
     if packages not in allowed:

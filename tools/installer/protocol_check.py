@@ -56,8 +56,7 @@ ASSISTANT_MARKERS = {
     CLAUDE_COMPONENT: Path('libexec/edi/claude/claude.txt'),
     COPILOT_COMPONENT: Path('libexec/edi/copilot/copilot.txt'),
 }
-# Every optional component's installed marker and its text: the assistants, then voice input,
-# which the online repository carries too (edi ADR-0071, ADR-0111).
+# Every optional component's installed marker and its text: the assistants, then voice input.
 OPTIONAL_MARKERS = {
     **{component: (path, component + '\n') for component, path in ASSISTANT_MARKERS.items()},
     VOICE_COMPONENT: (VOICE_MARKER, 'optional voice marker\n'),
@@ -278,7 +277,7 @@ def check(tools: Path, output: Path) -> None:
         online = package_app(
             stage, tools, output / 'online', '26.17', repository, (), new_tool, internal=True
         )
-        require_online_voice(output / 'online/repository')
+        require_no_online_voice(output / 'online/repository')
         for name in ('Installer.qs', 'resources/CheckMark.png'):
             first, new = (output / kind / 'source/config' / name for kind in ('offline', 'online'))
             if first.read_bytes() == new.read_bytes():
@@ -331,10 +330,14 @@ def check(tools: Path, output: Path) -> None:
     )
 
 
-def require_online_voice(repository: Path) -> None:
-    """The online repository carries voice input as its own component (edi ADR-0071, ADR-0111)."""
-    if VOICE_COMPONENT not in (repository / 'Updates.xml').read_text(encoding='utf-8'):
-        raise RuntimeError('The online repository has no voice component')
+def require_no_online_voice(repository: Path) -> None:
+    """A testing online repository, as the marker builds are, withholds voice input.
+
+    Its archive has no route there (tools/release/promote.py TESTING_WITHHELD); a stable one
+    carries it as a release asset (edi ADR-0071).
+    """
+    if VOICE_COMPONENT in (repository / 'Updates.xml').read_text(encoding='utf-8'):
+        raise RuntimeError('The testing online repository carries the voice component')
 
 
 def write_voice_marker(stage: Path) -> dict:
@@ -485,7 +488,11 @@ def check_offline_subsets(executable, maintenance, target, installed, options) -
 
 
 def remove_offline_voice(bootstrap: Path, output: Path, marker: Path) -> None:
-    """Install voice input from the offline installer, then remove only it (ADR-0107)."""
+    """Install voice input from the offline installer, then remove only it (ADR-0107).
+
+    The testing online repository withholds voice input, so Change components there can remove it
+    from an offline installation but not add it.
+    """
     kind = 'offline voice'
     env = clean_environment(output / 'isolated home' / kind)
     metadata = json.loads((bootstrap.parent / 'installer.json').read_text())
@@ -555,15 +562,19 @@ def purged(target: Path, installed: Path) -> None:
 def add_and_remove(
     maintenance: Path, installed: Path, target: Path, kind: str, options: dict
 ) -> None:
-    """Install and remove each optional component, leaving the application as it was."""
+    """Install and remove each assistant, leaving the application as it was.
+
+    Voice input is not in the testing online repository these updates read; remove_offline_voice
+    covers it.
+    """
     final = 'third marker\n' if kind == 'offline' else 'second marker\n'
     maintenance_args = [maintenance, '--accept-licenses', '--default-answer', '--confirm-command']
     selected = set()
-    for component in OPTIONAL_MARKERS:
+    for component in ASSISTANT_MARKERS:
         run([*maintenance_args, 'install', component], **options)
         selected.add(component)
         check_optional(target, selected)
-    for component in OPTIONAL_MARKERS:
+    for component in ASSISTANT_MARKERS:
         run([*maintenance_args, 'remove', component], **options)
         selected.remove(component)
         check_optional(target, selected)

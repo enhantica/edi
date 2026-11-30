@@ -139,12 +139,13 @@ def preview_delivery(tmp_path, platform, names):
     ('platform', 'names', 'accepted'),
     [
         ('macos-arm64', {APP, MAINTENANCE}, True),
-        ('macos-arm64', {APP, *ASSISTANTS, VOICE, MAINTENANCE}, True),
-        ('linux-x86_64', {APP, *ASSISTANTS, VOICE, MAINTENANCE}, True),
-        ('linux-x86_64', {APP, *ASSISTANTS, VOICE}, False),
-        ('windows-x86_64', {APP, *ASSISTANTS, VOICE, MAINTENANCE}, True),
-        ('windows-x86_64', {APP, *ASSISTANTS, VOICE}, False),
-        ('windows-x86_64', {APP, *ASSISTANTS, MAINTENANCE}, False),
+        ('macos-arm64', {APP, *ASSISTANTS, MAINTENANCE}, True),
+        ('linux-x86_64', {APP, *ASSISTANTS, MAINTENANCE}, True),
+        ('linux-x86_64', {APP, *ASSISTANTS}, False),
+        ('windows-x86_64', {APP, *ASSISTANTS, MAINTENANCE}, True),
+        ('windows-x86_64', {APP, *ASSISTANTS}, False),
+        # A testing repository never lists voice input: no route serves its archive there.
+        ('macos-arm64', {APP, *ASSISTANTS, VOICE, MAINTENANCE}, False),
     ],
 )
 def test_preview_recovery_admits_the_maintenance_component_on_every_platform(
@@ -214,3 +215,30 @@ def test_pages_trims_old_provider_archives(tmp_path):
     PAGES.trim_testing_archives(folder, {'26.17'})
     for name in [CLAUDE, COPILOT]:
         assert [path.name for path in (folder / name).iterdir()] == ['26.17content.7z']
+
+
+@pytest.mark.parametrize('platform', ['linux-x86_64', 'macos-arm64', 'windows-x86_64'])
+def test_only_stable_repositories_list_voice(platform):
+    assert VOICE in PROMOTE.component_names(platform), 'A stable repository carries voice input'
+    assert VOICE not in PROMOTE.component_names(platform, 'testing'), (
+        'A testing repository withholds voice input'
+    )
+
+
+@pytest.mark.parametrize(('names', 'accepted'), [({VOICE}, False), (set(), True)])
+def test_testing_prerelease_refuses_a_repository_listing_voice(tmp_path, names, accepted):
+    platform, version = 'linux-x86_64', '2026.11.3'
+    folder = repository(
+        tmp_path / 'repository', dict.fromkeys({APP, *ASSISTANTS, MAINTENANCE, *names}, version)
+    )
+    delivery = tmp_path / 'delivery'
+    delivery.mkdir()
+    PROMOTE.pack_components(
+        folder, delivery / PROMOTE.components_name(version, platform, 'testing')
+    )
+    validate = PROMOTE.components_validator('testing')
+    if accepted:
+        assert validate(delivery, version, 'a' * 40, platform) is not None
+    else:
+        with pytest.raises(ValueError, match='does not match'):
+            validate(delivery, version, 'a' * 40, platform)

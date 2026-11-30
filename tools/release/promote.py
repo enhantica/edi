@@ -310,7 +310,7 @@ def components_validator(channel: str) -> Callable[[Path, str, str, str], Path |
         with tempfile.TemporaryDirectory() as scratch:
             extract(archive, Path(scratch) / 'repository')
             validate_repository(
-                Path(scratch) / 'repository', version, expected=component_names(platform)
+                Path(scratch) / 'repository', version, expected=component_names(platform, channel)
             )
         return archive
 
@@ -346,17 +346,22 @@ VOICE_COMPONENT = 'org.easydiffraction.app.voice'
 # The app, its distributed assistant components (tools/release/assistants.py, edi ADR-0108) and
 # voice input (edi ADR-0107), each its own release asset (ADR-0071, ADR-0111).
 APP_COMPONENTS = frozenset({APP_COMPONENT, *distributed_assistants(), VOICE_COMPONENT})
+# The components a testing repository leaves out: every index lists only components whose
+# archives can be fetched, and the testing channel has no route for voice input's 190 MB yet (the
+# site holds no file over 100 MiB, and testing archives are not redirected to release assets).
+TESTING_WITHHELD = frozenset({VOICE_COMPONENT})
 # macOS and Windows install their separately signed maintenance tool from it, Linux the tool's
 # own runtime (edi ADR-0091, ADR-0109).
 MAINTENANCE_COMPONENT = 'org.easydiffraction.app.maintenancetool'
 MAINTENANCE_PLATFORMS = frozenset({'linux-x86_64', 'macos-arm64', 'windows-x86_64'})
 
 
-def component_names(platform: str) -> frozenset[str]:
-    """The components a release repository holds for one platform."""
+def component_names(platform: str, channel: str = 'stable') -> frozenset[str]:
+    """The components a repository of `channel` holds for one platform."""
+    names = APP_COMPONENTS - TESTING_WITHHELD if channel == 'testing' else APP_COMPONENTS
     if platform in MAINTENANCE_PLATFORMS:
-        return APP_COMPONENTS | {MAINTENANCE_COMPONENT}
-    return APP_COMPONENTS
+        return names | {MAINTENANCE_COMPONENT}
+    return names
 
 
 # Each stable component archive is attached to the release as its own asset, which GitHub keeps

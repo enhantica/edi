@@ -1555,15 +1555,22 @@ def remove_empty_voice_parents(data: Path) -> None:
             folder.rmdir()
 
 
-def place_voice(data: Path, packages: Path, version: str) -> None:
-    """Move voice input from build.py's stage into its own component, for both installers.
+def place_voice(data: Path, packages: Path, version: str, *, withheld: bool = False) -> None:
+    """Move voice input from build.py's stage into its own component, or leave it out.
 
-    The online repository carries it like the assistants, its archive a release asset and shipped
-    again only when its inputs change (edi ADR-0071, ADR-0111). A marker stage without the model
+    A stable online repository carries it like the assistants, its archive a release asset and
+    shipped again only when its inputs change (edi ADR-0071, ADR-0111); every offline installer
+    carries it. A testing online repository leaves it out (`withheld`), because no route serves its
+    archive there (tools/release/promote.py TESTING_WITHHELD). A marker stage without the model
     makes an installer without the component, which the qualification run with --with-voice
     refuses.
     """
-    if (data / VOICE_MODEL).exists():
+    if not (data / VOICE_MODEL).exists():
+        return
+    if withheld:
+        shutil.rmtree(data / VOICE_MODEL)
+        remove_empty_voice_parents(data)
+    else:
         prepare_voice_component(data, packages / VOICE_COMPONENT, version)
 
 
@@ -1622,7 +1629,9 @@ def prepare_installer_source(
             json.dumps(payload_manifest(component_data), indent=2) + '\n'
         )
         write_assistant_metadata(component_meta, version, component)
-    place_voice(data, packages, version)
+    place_voice(
+        data, packages, version, withheld=repository_url is not None and channel == 'testing'
+    )
     template_args, tool_environment = [], None
     runtime = None
     if SYSTEM == 'linux':
