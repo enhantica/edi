@@ -2787,6 +2787,11 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                 if (refusal.isEmpty() && self->revision_ != revision) {
                     refusal = tr("The project changed while the series was read: load it again");
                 }
+                // Save As moves the folder a copied series is recorded against; its copies stay in the old one.
+                if (refusal.isEmpty() && !target.isEmpty() && self->project_->path != base->path) {
+                    refusal = tr("The project was saved to another folder while the files were copied, so nothing was "
+                                 "loaded. Load them again.");
+                }
                 if (refusal.isEmpty()) {
                     const PublicationScope publication(*self);
                     refusal = self->apply(edi::Edit::replace_project(*self->project_, std::move(*next)), true);
@@ -3076,6 +3081,14 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
         else QDir(target).removeRecursively();
     };
+    // Save As can give the project another folder while the job copies: the scan is recorded relative to the folder
+    // the project resolves it in, so that has to be the folder holding the copies.
+    if (prepared && !project.path.empty() &&
+        QDir(QString::fromStdString(project.path)).canonicalPath() != root.canonicalPath()) {
+        discard();
+        return refuse(tr("The project was saved to another folder while the files were copied, so nothing was loaded. "
+                         "Load them again."));
+    }
     if (!prepared && !root.mkpath(folder)) {
         discard();
         return refuse(tr("The folder %1 could not be made in the project").arg(folder));
