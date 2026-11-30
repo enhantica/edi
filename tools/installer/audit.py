@@ -7,7 +7,15 @@ import re
 from operator import itemgetter
 from pathlib import Path
 
-UNUSED_QT = re.compile(r'^(?:lib)?Qt6?(?:WebEngine|Charts|Multimedia|QuickTest|Test)(?:[^a-z]|$)')
+# Qt Multimedia itself records voice input (ADR-0107); its QML and widget parts are not used.
+UNUSED_QT = re.compile(
+    r'^(?:lib)?Qt6?(?:WebEngine|Charts|Multimedia(?:Quick|Widgets)|QuickTest|Test)(?:[^a-z]|$)'
+)
+# Qt Multimedia's FFmpeg plugin and FFmpeg itself, which build.py leaves out (ADR-0107).
+FFMPEG = re.compile(
+    r'^(?:lib)?(?:ffmpegmediaplugin|av(?:codec|device|filter|format|util)|postproc'
+    r'|sw(?:resample|scale))[-.]'
+)
 
 
 def audit_bundle(stage: Path) -> dict:
@@ -33,6 +41,8 @@ def audit_bundle(stage: Path) -> dict:
         }
         if native and UNUSED_QT.match(path.name):
             raise RuntimeError(f'Unused Qt component was deployed: {relative}')
+        if native and FFMPEG.match(path.name.lower()):
+            raise RuntimeError(f'FFmpeg was deployed: {relative}')
         if native and re.match(r'^(?:lib)?Qt6?[A-Z]', path.name):
             qt_modules.add(path.name)
         files.append({'path': relative, 'bytes': path.stat().st_size})
@@ -44,12 +54,14 @@ def audit_bundle(stage: Path) -> dict:
         )
         for runtime in ('codex', 'claude', 'copilot')
     }
+    voice = [item for item in files if '/share/edi/voice/' in '/' + item['path']]
     return {
         'schema': 'edi.bundle-audit/1',
         'regular_file_bytes': sum(item['bytes'] for item in files),
         # ChatGPT's runtime; each provider's is in runtime_bytes (edi ADR-0108).
         'assistant_bytes': runtimes['codex'],
         'runtime_bytes': runtimes,
+        'voice_bytes': sum(item['bytes'] for item in voice),
         'qt_modules': sorted(qt_modules),
         'largest_files': sorted(files, key=itemgetter('bytes'), reverse=True)[:15],
     }

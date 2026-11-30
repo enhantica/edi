@@ -53,6 +53,8 @@ assistant.stop	Stop		stop
 assistant.switchAccount	Switch		exchange-alt
 assistant.tryAgain	Try again		redo
 assistant.usageDialog	Usage		
+assistant.voiceMissing	Voice input		
+assistant.voiceMissing.updates	Open Updates in Preferences to add voice input		cog
 atomSites.append	Append new atom site	Append	plus-circle
 atomSites.duplicate	Duplicate selected atom site	Duplicate	clone
 atom_site	Atom sites		atom

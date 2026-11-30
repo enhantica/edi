@@ -27,6 +27,8 @@ ASSISTANT = 'org.easydiffraction.app.assistant'
 CLAUDE = 'org.easydiffraction.app.claude'
 COPILOT = 'org.easydiffraction.app.copilot'
 MAINTENANCE = 'org.easydiffraction.app.maintenancetool'
+# Voice input, its own component in every release repository (edi ADR-0107, ADR-0111).
+VOICE = 'org.easydiffraction.app.voice'
 # The assistant components a public repository holds while Claude and Copilot stay internal.
 ASSISTANTS = (ASSISTANT,)
 
@@ -58,9 +60,9 @@ def repository(folder, versions):
 @pytest.mark.parametrize(
     ('platform', 'names'),
     [
-        ('macos-arm64', {APP, *ASSISTANTS, MAINTENANCE}),
-        ('linux-x86_64', {APP, *ASSISTANTS}),
-        ('windows-x86_64', {APP, *ASSISTANTS, MAINTENANCE}),
+        ('macos-arm64', {APP, *ASSISTANTS, VOICE, MAINTENANCE}),
+        ('linux-x86_64', {APP, *ASSISTANTS, VOICE, MAINTENANCE}),
+        ('windows-x86_64', {APP, *ASSISTANTS, VOICE, MAINTENANCE}),
     ],
 )
 def test_release_admits_exactly_each_platform_component_set(tmp_path, platform, names):
@@ -68,19 +70,10 @@ def test_release_admits_exactly_each_platform_component_set(tmp_path, platform, 
     PROMOTE.validate_repository(folder, '2026.11.3', expected=PROMOTE.component_names(platform))
 
 
-def test_release_refuses_the_maintenance_component_on_linux(tmp_path):
-    folder = repository(
-        tmp_path / 'r', dict.fromkeys([APP, *ASSISTANTS, MAINTENANCE], '2026.11.3')
-    )
-    with pytest.raises(ValueError, match='does not match'):
-        PROMOTE.validate_repository(
-            folder, '2026.11.3', expected=PROMOTE.component_names('linux-x86_64')
-        )
-
-
-@pytest.mark.parametrize('platform', ['macos-arm64', 'windows-x86_64'])
+# Linux's tool component carries the tool's runtime (ADR-0109).
+@pytest.mark.parametrize('platform', ['macos-arm64', 'linux-x86_64', 'windows-x86_64'])
 def test_release_refuses_a_platform_without_its_maintenance_component(tmp_path, platform):
-    folder = repository(tmp_path / 'r', dict.fromkeys([APP, *ASSISTANTS], '2026.11.3'))
+    folder = repository(tmp_path / 'r', dict.fromkeys([APP, *ASSISTANTS, VOICE], '2026.11.3'))
     with pytest.raises(ValueError, match='does not match'):
         PROMOTE.validate_repository(
             folder, '2026.11.3', expected=PROMOTE.component_names(platform)
@@ -91,6 +84,7 @@ def test_release_refuses_a_maintenance_component_of_another_version(tmp_path):
     versions = {
         APP: '2026.11.3',
         ASSISTANT: '2026.11.3',
+        VOICE: '2026.11.3',
         MAINTENANCE: '4.11.0',
     }
     folder = repository(tmp_path / 'r', versions)
@@ -103,7 +97,7 @@ def test_release_refuses_a_maintenance_component_of_another_version(tmp_path):
 @pytest.mark.parametrize('archive', ['2026.11.3content.7z', '2026.11.3meta.7z'])
 def test_release_refuses_a_corrupt_maintenance_archive(tmp_path, archive):
     folder = repository(
-        tmp_path / 'r', dict.fromkeys([APP, *ASSISTANTS, MAINTENANCE], '2026.11.3')
+        tmp_path / 'r', dict.fromkeys([APP, *ASSISTANTS, VOICE, MAINTENANCE], '2026.11.3')
     )
     (folder / MAINTENANCE / archive).write_bytes(b'changed after repogen')
     with pytest.raises(ValueError, match='checksum differs'):
@@ -145,14 +139,15 @@ def preview_delivery(tmp_path, platform, names):
     ('platform', 'names', 'accepted'),
     [
         ('macos-arm64', {APP, MAINTENANCE}, True),
-        ('macos-arm64', {APP, *ASSISTANTS, MAINTENANCE}, True),
-        ('linux-x86_64', {APP, *ASSISTANTS}, True),
-        ('linux-x86_64', {APP, MAINTENANCE}, False),
-        ('windows-x86_64', {APP, *ASSISTANTS, MAINTENANCE}, True),
-        ('windows-x86_64', {APP, *ASSISTANTS}, False),
+        ('macos-arm64', {APP, *ASSISTANTS, VOICE, MAINTENANCE}, True),
+        ('linux-x86_64', {APP, *ASSISTANTS, VOICE, MAINTENANCE}, True),
+        ('linux-x86_64', {APP, *ASSISTANTS, VOICE}, False),
+        ('windows-x86_64', {APP, *ASSISTANTS, VOICE, MAINTENANCE}, True),
+        ('windows-x86_64', {APP, *ASSISTANTS, VOICE}, False),
+        ('windows-x86_64', {APP, *ASSISTANTS, MAINTENANCE}, False),
     ],
 )
-def test_preview_recovery_admits_the_maintenance_component_on_macos_and_windows(
+def test_preview_recovery_admits_the_maintenance_component_on_every_platform(
     tmp_path, platform, names, accepted
 ):
     preview, delivery, components, version, commit = preview_delivery(tmp_path, platform, names)

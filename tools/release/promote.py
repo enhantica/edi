@@ -342,11 +342,14 @@ def stage_optional_assets(output: Path, assets: Path, release: dict) -> None:
 
 
 APP_COMPONENT = 'org.easydiffraction.app'
-# The app and its distributed assistant components (tools/release/assistants.py, edi ADR-0108).
-APP_COMPONENTS = frozenset({APP_COMPONENT, *distributed_assistants()})
-# macOS and Windows install their separately signed maintenance tool from it (edi ADR-0091).
+VOICE_COMPONENT = 'org.easydiffraction.app.voice'
+# The app, its distributed assistant components (tools/release/assistants.py, edi ADR-0108) and
+# voice input (edi ADR-0107), each its own release asset (ADR-0071, ADR-0111).
+APP_COMPONENTS = frozenset({APP_COMPONENT, *distributed_assistants(), VOICE_COMPONENT})
+# macOS and Windows install their separately signed maintenance tool from it, Linux the tool's
+# own runtime (edi ADR-0091, ADR-0109).
 MAINTENANCE_COMPONENT = 'org.easydiffraction.app.maintenancetool'
-MAINTENANCE_PLATFORMS = frozenset({'macos-arm64', 'windows-x86_64'})
+MAINTENANCE_PLATFORMS = frozenset({'linux-x86_64', 'macos-arm64', 'windows-x86_64'})
 
 
 def component_names(platform: str) -> frozenset[str]:

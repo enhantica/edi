@@ -12,7 +12,7 @@ const descriptionsFlag = process.argv.indexOf('--check-descriptions');
 const maintenanceForm = descriptionsFlag === -1 ? null : JSON.parse(process.argv[descriptionsFlag + 1]);
 const source = name => readFileSync(join(root, name), 'utf8');
 const ui = source('AssistantForm.ui');
-for (const name of ['AssistantCheckBox', 'ClaudeCheckBox', 'CopilotCheckBox', 'LicenseCheckBox'])
+for (const name of ['AssistantCheckBox', 'ClaudeCheckBox', 'CopilotCheckBox', 'VoiceCheckBox', 'LicenseCheckBox'])
   assert.match(ui, new RegExp('<widget class="QCheckBox" name="' + name + '"'),
     'Every install choice is an actual checkbox widget');
 assert.doesNotMatch(ui, /<widget class="QTree(?:View|Widget)"/,
@@ -30,6 +30,7 @@ function signal() {
 const assistantName = 'org.easydiffraction.app.assistant';
 const claudeName = 'org.easydiffraction.app.claude';
 const copilotName = 'org.easydiffraction.app.copilot';
+const voiceName = 'org.easydiffraction.app.voice';
 const appName = 'org.easydiffraction.app';
 const maintenanceName = 'org.easydiffraction.app.maintenancetool';
 const selected = new Set([appName]);
@@ -45,6 +46,9 @@ const fields = {
   CopilotBox: {},
   CopilotCheckBox: {checked: false, toggled: signal()},
   CopilotSizeLabel: {},
+  VoiceBox: {},
+  VoiceCheckBox: {checked: false, toggled: signal()},
+  VoiceSizeLabel: {},
   FolderBox: {},
   LicenseCheckBox: {checked: false, toggled: signal()},
   LicenseLink: {},
@@ -68,7 +72,7 @@ pages.DynamicAssistantForm = {
   fields: {
     AppBox: {}, AssistantBox: {}, AssistantCheckBox: {toggled: signal()}, ClaudeBox: {},
     ClaudeCheckBox: {toggled: signal()}, CopilotBox: {}, CopilotCheckBox: {toggled: signal()},
-    LicenseBox: {}, ShortcutBox: {},
+    VoiceBox: {}, VoiceCheckBox: {toggled: signal()}, LicenseBox: {}, ShortcutBox: {},
     NoticeBox: {}, NoticeLabel: {}, SpaceBox: {},
   },
 };
@@ -90,6 +94,7 @@ const records = [
   [assistantName, 'AssistantCheckBox', 'ChatGPT', 'ChatGPT fixture description.', 27500000],
   ...(carriesClaude ? [[claudeName, 'ClaudeCheckBox', 'Claude', 'Claude fixture description.', 40000000]] : []),
   [copilotName, 'CopilotCheckBox', 'GitHub Copilot', 'Copilot fixture description.', 60000000],
+  [voiceName, 'VoiceCheckBox', 'Voice input for AI assistant', 'Voice fixture description.', 190000000],
   ...(carriesMaintenance ? [[maintenanceName, 'MaintenanceCheckBox',
     'Maintenance Tool', 'Updates the fixture in place.', 0]] : []),
 ];
@@ -203,7 +208,11 @@ if (carriesClaude) {
   assert.equal(fields.ClaudeSizeLabel.text, '40.00 MB', 'Claude has its own size');
 }
 assert.equal(fields.CopilotSizeLabel.text, '60.00 MB', 'Each assistant row shows its own size');
-assert.match(fields.SpaceLabel.text, /^151\.00 MB needed/, 'Install space counts only the ticked assistants');
+assert.equal(fields.VoiceCheckBox.checked, false, 'Voice input starts unselected');
+assert.equal(fields.VoiceBox.visible, true, 'A carried voice component has its row, below the assistants');
+assert.equal(fields.VoiceCheckBox.text, 'Voice input for AI assistant', 'The voice row takes its component name');
+assert.equal(fields.VoiceSizeLabel.text, '190.00 MB', 'The voice row shows its own size');
+assert.match(fields.SpaceLabel.text, /^151\.00 MB needed/, 'Install space counts only the ticked components');
 assert.match(fields.LicenseLink.text, /https:\/\/www\.gnu\.org\/licenses\/gpl-3\.0\.html/, 'The checkbox has a link to the GPL');
 
 fields.LicenseCheckBox.checked = false;
@@ -212,6 +221,11 @@ assert.deepEqual(buttonClicks.splice(0), ['Back'], 'An unchecked license returns
 assert.equal(fields.NoticeBox.visible, true, 'The refusal displays its explanation on the Install page');
 assert.match(fields.NoticeLabel.text, /accept.*license/i, 'The refusal names the unmet license choice');
 
+fields.VoiceCheckBox.checked = true;
+fields.VoiceCheckBox.toggled.emit(true);
+assert.match(fields.SpaceLabel.text, /^341\.00 MB needed/, 'Ticking voice input adds its bytes');
+fields.VoiceCheckBox.checked = false;
+fields.VoiceCheckBox.toggled.emit(false);
 fields.AssistantCheckBox.checked = false;
 fields.AssistantCheckBox.toggled.emit(false);
 assert.match(fields.SpaceLabel.text, /^123\.50 MB needed/, 'Unticking the assistant removes its bytes');

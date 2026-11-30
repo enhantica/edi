@@ -51,9 +51,11 @@ EaComponents.ApplicationWindow {
     }
     // Dragging the empty app bar moves the window, and a double click maximizes or restores it, as a title bar does.
     // Starts on press, before any button or tab can take the press, so a drag works anywhere on the empty bar.
+    // Windows reports the empty bar as the title bar instead (windows_title_bar.cpp), so the system does all of this.
+    readonly property bool appBarMovesWindow: mergedTitleBar && Qt.platform.os !== "windows"
     PointHandler {
         parent: window.appBar
-        enabled: window.mergedTitleBar
+        enabled: window.appBarMovesWindow
         acceptedButtons: Qt.LeftButton
         grabPermissions: PointerHandler.TakeOverForbidden
         onActiveChanged: if (active && !window.appBarControlAt(point.position))
@@ -69,9 +71,17 @@ EaComponents.ApplicationWindow {
     }
     TapHandler {
         parent: window.appBar
-        enabled: window.mergedTitleBar
+        enabled: window.appBarMovesWindow
         acceptedButtons: Qt.LeftButton
         onDoubleTapped: window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized()
+    }
+    // Whether a point of the window is on the empty app bar: no button, tab or open popup there. Windows asks this
+    // on every mouse move over the window (windows_title_bar.cpp).
+    function appBarCaptionAt(x: real, y: real): bool {
+        if (!mergedTitleBar || Overlay.overlay?.childAt(x, y))
+            return false;
+        const position = appBar.mapFromItem(null, x, y);
+        return appBar.contains(position) && !appBarControlAt(position);
     }
 
     // Same Create API/preferences as the ordinary current-window form. Native
@@ -642,46 +652,18 @@ EaComponents.ApplicationWindow {
             ApplicationInfo.windowAssistantAction(3, undefined, undefined);
         }
     }
-    AppDialog {
+    MissingComponentDialog {
         id: assistantDesktopOnlyDialog
         objectName: "assistant.desktopOnly"
-        parent: Overlay.overlay
         title: qsTr("AI assistant")
-        standardButtons: ApplicationInfo.assistantBuilt ? Dialog.Ok : Dialog.Close
-        enterAccepts: true
-        contentWidth: AppSizes.messagesDialogContentWidth
-        contentHeight: assistantDesktopOnlyColumn.implicitHeight
-
-        Column {
-            id: assistantDesktopOnlyColumn
-            width: assistantDesktopOnlyDialog.contentWidth
-            spacing: AppSizes.unit
-            EaElements.Label {
-                id: assistantDesktopOnlyText
-                objectName: "assistant.desktopOnly.message"
-                width: parent.width
-                wrapMode: Text.Wrap
-                // The web build's note (the owner, 2026-11-04): what the desktop app offers. It names only the providers
-                // public builds offer (the bundled distribution policy).
-                readonly property var publicProviders: ApplicationInfo.assistantPublicProviders
-                readonly property string providerNames: publicProviders.length > 1 ? qsTr("%1 or %2").arg(publicProviders.slice(0, -1).join(", ")).arg(publicProviders[publicProviders.length - 1]) : publicProviders.length === 1 ? publicProviders[0] : ""
-                text: ApplicationInfo.assistantBuilt ? ApplicationInfo.assistantUnavailableReason : qsTr("The AI assistant is available in the desktop app with your %1 account. Your plan's usage limits apply.").arg(providerNames)
-            }
-            IconLink {
-                objectName: "assistant.desktopOnly.updates"
-                visible: ApplicationInfo.assistantBuilt && DesktopUpdates.managed
-                fontIcon: "cog"
-                text: qsTr("Open Updates in Preferences to add the AI assistant")
-                onClicked: {
-                    assistantDesktopOnlyDialog.close();
-                    Preferences.dialogTab = "updates";
-                    Preferences.dialogShown = true;
-                }
-            }
-            AssistantDownloadLink {
-                visible: !ApplicationInfo.assistantBuilt
-            }
-        }
+        // The web build's note (the owner, 2026-11-04): what the desktop app offers. It names only the providers
+        // public builds offer (the bundled distribution policy).
+        readonly property var publicProviders: ApplicationInfo.assistantPublicProviders
+        readonly property string providerNames: publicProviders.length > 1 ? qsTr("%1 or %2").arg(publicProviders.slice(0, -1).join(", ")).arg(publicProviders[publicProviders.length - 1]) : publicProviders.length === 1 ? publicProviders[0] : ""
+        message: ApplicationInfo.assistantBuilt ? ApplicationInfo.assistantUnavailableReason : qsTr("The AI assistant is available in the desktop app with your %1 account. Your plan's usage limits apply.").arg(providerNames)
+        updatesText: qsTr("Open Updates in Preferences to add the AI assistant")
+        updatesShown: ApplicationInfo.assistantBuilt && DesktopUpdates.managed
+        downloadShown: !ApplicationInfo.assistantBuilt
     }
 
     // The assistant's panel, only in a build that carries the assistant (ADR-0023 §6): loaded by file name with its

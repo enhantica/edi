@@ -19,6 +19,7 @@ markers=(codex_agent CodexAgent AssistantProvider AssistantAccounts AssistantVie
          AssistantToolServer AssistantRuntimeSession AssistantRuntimeTranslator CopilotSession
          AssistantPanel.qml AssistantWorking.qml AssistantMessage.qml AssistantSteps.qml AssistantComposer.qml AssistantPlan.qml
          AssistantQuestion.qml AssistantTrial.qml AssistantSkillsDialog.qml AssistantConnectionDialog.qml AssistantAccountList.qml
+         AssistantVoiceMeter.qml
          /edi/assistant/ AssistantWorking.svg AssistantSpinner.svg)
 hits=0
 for file in "$wasm" "$dir"/edi_app.js "$dir"/*.data; do

@@ -37,6 +37,7 @@ Each surface lists only its own column: the application's About window reads thi
 | Qt Graphs | 6.11.2 | GPL-3.0-only | linked | compiled in | — | — | the pattern chart; linking it makes the distributed application a GPL-3.0 work (COPYING) |
 | Qt Quick 3D | 6.11.2 | GPL-3.0-only | linked | compiled in | — | — | the structure view's 3D scene, and the 3D module Qt Graphs loads; GPL-3.0 (COPYING) |
 | Qt Shader Tools | 6.11.2 | GPL-3.0-only | linked | compiled in | — | — | the shader tooling Qt Quick 3D uses; GPL-3.0 (COPYING) |
+| Qt Multimedia | 6.11.2 | LGPL-3.0-only | linked | — | — | — | microphone recording for voice input in the assistant; only its audio input, without its FFmpeg media plugin |
 | EasyScience gui-components |  | BSD-3-Clause | compiled in | compiled in | — | — | the base QML components and styles of the application |
 | pymatgen |  | MIT | compiled in | compiled in | compiled in | — | VESTA element colours and Shannon ionic radii in the element table, compiled into edi |
 | Scientific colour maps |  | MIT | compiled in | compiled in | compiled in | — | Fabio Crameri's batlow and lapaz, two of the scan views' colour maps |
@@ -64,6 +65,16 @@ transitive attribution, corresponding-source delivery or platform installer qual
 | ICU data (deno_core_icudata) | 0.77.0 / ee5f27ad | Unicode-3.0 AND additional notices | bundled | — | — | — | the ICU data embedded in the code-mode host via deno_core_icudata |
 | Claude Code | 2.1.326 | LicenseRef-Anthropic-terms | bundled | — | — | — | Anthropic's runtime for the Claude assistant, shipped unmodified |
 | GitHub Copilot CLI | 1.0.116 | LicenseRef-GitHub-Copilot-CLI | bundled | — | — | — | GitHub's runtime for the GitHub Copilot assistant, shipped unmodified |
+
+## Voice input components
+
+The engine is part of the desktop app; the models are installed only with the optional voice input component.
+
+| Component | Version | Licence | Desktop app | Web app | Python package | CLI | In edi |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| whisper.cpp | 1.9.6 | MIT | compiled in | — | — | — | speech recognition for voice input, with the ggml tensor library it includes |
+| Whisper small model | ggml-small-q5_1 (5359861c) | MIT | bundled | — | — | — | OpenAI's multilingual Whisper small weights in whisper.cpp's format, quantized to q5_1; the voice input component only |
+| Silero VAD model | ggml-silero-v6.2.0 (9ffd54a1) | MIT | bundled | — | — | — | the Silero Team's voice activity detector in whisper.cpp's format, read by whisper.cpp to find speech in a recording; the voice input component only |
 
 ## HTML report libraries
 
