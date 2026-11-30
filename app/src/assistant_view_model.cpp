@@ -14710,14 +14710,16 @@ struct AssistantViewModel::State {
                 return_queued_messages({returned});
                 return;
             }
+            // The text is kept with its conversation at once, before the card is gone, so a close in between still saves
+            // it (keep_waiting_text_on_exit); only telling the composer waits for the current callback to unwind.
+            QueuedMessage returned;
+            returned.text = typed;
+            returned.thread = thread;
+            hold_returned_messages({returned});
             const QPointer<AssistantViewModel> receiver(&owner);
             auto* const self = this;
-            QTimer::singleShot(0, &owner, [receiver, self, typed, thread] {
-                if (!receiver || receiver->state_.get() != self) return;
-                QueuedMessage returned;
-                returned.text = typed;
-                returned.thread = thread;
-                self->return_queued_messages({returned});
+            QTimer::singleShot(0, &owner, [receiver, self, returned] {
+                if (receiver && receiver->state_.get() == self) self->announce_returned_messages({returned});
             });
         } catch (...) {}
     }
@@ -14837,6 +14839,7 @@ struct AssistantViewModel::State {
         // anything is torn down: reopening the conversation later finds it there.
         hand_question_draft(true);
         const bool cardTextReturned = generic_question_text_returned;
+        generic_stop_returned_card_text = false;  // a Stop that never completed says nothing later
         if (cardTextReturned) remember_session_draft();
         // A disconnect ends the session's trial too: its candidate goes back to the accepted fit once the failure is
         // settled, or when a still running fit ends (edi ADR-0055).
@@ -15449,6 +15452,7 @@ struct AssistantViewModel::State {
         if(rpc.isEmpty())throw std::runtime_error("The account could not be checked.");
     }
     void generic_initialize() {
+        generic_stop_returned_card_text = false;  // a new connection carries no earlier Stop's notice
         // Browser settlement may release the existing accepted Send while a
         // same-conversation context waits. No new intent or request is created here.
         QObject::connect(&owner,&AssistantViewModel::sessionsChanged,&owner,&AssistantViewModel::draftAdmissionReadyChanged,Qt::UniqueConnection);
@@ -16919,11 +16923,14 @@ struct AssistantViewModel::State {
                 return; // The stored originating scope remains valid even after visible thread retirement.
             }
             if (!generic_authenticated || params.value("threadId") != generic_thread) return;
+            // A resolution confirms this card's answers only when it is for this request, its answers were sent and
+            // have left edi, and the runtime does not report it unanswered; anything else is the runtime giving up on
+            // it (cancelled, closed, or its connection went), and it takes no answer now.
+            const bool received = params.value("requestId") == generic_question_rpc && generic_question_sent &&
+                params.value("answered") != false && agent->answerAccepted(generic_question_rpc);
             agent->resolved(params.value("requestId"));
             if (params.value("requestId") == generic_question_rpc) {
-                // Sent answers the runtime took confirm the card; otherwise the runtime gave up on it (cancelled,
-                // closed, or its connection went) and it takes no answer now.
-                if (generic_question_sent && params.value("answered") != false) { generic_confirm_question(); return; }
+                if (received) { generic_confirm_question(); return; }
                 (void)generic_detach_question();
                 error = stopped_waiting_notice();
             }
@@ -17419,6 +17426,12 @@ struct AssistantViewModel::State {
     }
     void return_queued_messages(const QList<QueuedMessage>& returned) {
         if (returned.isEmpty()) return;
+        hold_returned_messages(returned);
+        announce_returned_messages(returned);
+    }
+    // Keeps returned text with its conversation now: the composer's held text for the shown one, the saved draft for
+    // another. Nothing is emitted, so it is safe inside any callback.
+    void hold_returned_messages(const QList<QueuedMessage>& returned) {
         // One block per conversation, oldest first, so returned messages keep their order.
         QStringList threads;
         QHash<QString, QString> texts;
@@ -17434,6 +17447,9 @@ struct AssistantViewModel::State {
             auto& held = returned_drafts[thread];
             held = held.isEmpty() ? text : held + QStringLiteral("\n\n") + text;
         }
+    }
+    // Tells the composer that held text is waiting for it (it takes it with takeReturnedMessages).
+    void announce_returned_messages(const QList<QueuedMessage>& returned) {
         const QPointer<AssistantViewModel> receiver(&owner);
         emit owner.queuedMessagesChanged();
         for (const auto& message : returned) {

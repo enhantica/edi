@@ -3,6 +3,7 @@
 #include "assistant_guard_launch.hpp"
 #include "assistant_providers.hpp"
 #include "engine_setup.hpp"
+#include <QPointer>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -1522,7 +1523,7 @@ void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
         return;
     }
     if (call.reported) {
-        if (!completedTool.isEmpty()) emit toolCompleted(session, turn, completedTool);
+        if (!completedTool.isEmpty()) emit toolCompleted(session, turn, completedTool, id);
         return;
     }
     if (call.name == skill_tool) {
@@ -1534,8 +1535,9 @@ void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
         if (!started && !update.value(QStringLiteral("rawInput")).isObject()) return;  // input still streaming
         call.reported = true;
         const auto arguments = call.arguments;
+        const QPointer<CopilotSession> self(this);
         emit toolUse(session, turn, tool, arguments, id);
-        if (!completedTool.isEmpty()) emit toolCompleted(session, turn, completedTool);
+        if (self && !completedTool.isEmpty()) emit toolCompleted(session, turn, completedTool, id);
         return;
     }
     if (available_tools_.contains(assistant_provider_tool_name(AssistantProviderId::Copilot, call.name))) {

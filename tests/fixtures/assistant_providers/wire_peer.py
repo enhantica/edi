@@ -28,10 +28,15 @@ COPILOT_MODELS = [
 # waits.
 # copilot-question-exit-before-receipt: the CLI reads edi's answer from the bridge and exits
 # before it reports the call completed.
+# copilot-question-late-output: after the read, buffered text and thinking, and a completion of
+# another call of the same tool, then the exit, still without this call's completion.
+# copilot-question-receipt-then-exit: the CLI reports this call completed and exits at once.
 QUESTION_SCENARIOS = {
     'copilot-question-no-text',
     'copilot-question-composer',
     'copilot-question-exit-before-receipt',
+    'copilot-question-late-output',
+    'copilot-question-receipt-then-exit',
 }
 SAMPLE_QUESTION = {'header': 'Sample', 'id': 'sample', 'options': [{'label': 'Powder'}]}
 # copilot-settings-*: a second model that takes a reasoning effort, as the pinned CLI lists one.
@@ -600,20 +605,35 @@ def acp_update(session, **update):
     })
 
 
-def copilot_question(session, mcp_request, arguments, *, receipt=True):
+def copilot_question(session, mcp_request, arguments, *, ending='receipt'):
     # edi's question call as the CLI reports it: running, then completed once it has read edi's
-    # result. Without the receipt the CLI exits right after the read.
+    # result (ending 'receipt'); the other endings exit after the read, as the scenarios describe.
     call = {'toolCallId': 'fixture-question', 'title': 'edi-request_user_input', 'kind': 'other'}
     acp_update(
         session, sessionUpdate='tool_call', status='in_progress', rawInput=arguments, **call
     )
     reply = mcp_request('tools/call', {'name': 'request_user_input', 'arguments': arguments}, 4)
-    if not receipt:
-        observe('copilot-question-answered', result=reply, session=session)
-        sys.stdout.flush()
-        os._exit(0)
-    acp_update(session, sessionUpdate='tool_call_update', status='completed', **call)
-    return reply
+    if ending == 'receipt':
+        acp_update(session, sessionUpdate='tool_call_update', status='completed', **call)
+        return reply
+    observe('copilot-question-answered', result=reply, session=session)
+    if ending == 'late-output':
+        acp_update(
+            session,
+            sessionUpdate='agent_thought_chunk',
+            content={'type': 'text', 'text': 'Thinking buffered before the read.'},
+        )
+        acp_update(
+            session,
+            sessionUpdate='agent_message_chunk',
+            content={'type': 'text', 'text': 'Text buffered before the read.'},
+        )
+        other = {**call, 'toolCallId': 'fixture-question-other'}
+        acp_update(session, sessionUpdate='tool_call_update', status='completed', **other)
+    if ending == 'receipt-then-exit':
+        acp_update(session, sessionUpdate='tool_call_update', status='completed', **call)
+    sys.stdout.flush()
+    os._exit(0)
 
 
 def copilot_prompt(session, identity, mcp_request, prompt, scenario, state):
@@ -703,7 +723,11 @@ def copilot_prompt(session, identity, mcp_request, prompt, scenario, state):
                     *([SAMPLE_QUESTION] if scenario == 'copilot-question-composer' else []),
                 ],
             },
-            receipt=scenario != 'copilot-question-exit-before-receipt',
+            ending={
+                'copilot-question-exit-before-receipt': 'exit',
+                'copilot-question-late-output': 'late-output',
+                'copilot-question-receipt-then-exit': 'receipt-then-exit',
+            }.get(scenario, 'receipt'),
         )
         observe('copilot-question-answered', result=reply, session=session)
     if scenario == 'copilot-late-name':

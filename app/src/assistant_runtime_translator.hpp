@@ -83,7 +83,9 @@ private:
         QJsonValue toolId;  // the tool server's request id
         bool question = false;
         bool closed = false;  // the runtime cancelled it or its turn ended; an answer is dropped
-        bool sent = false;    // a question's answers were written; confirmed once the bridge has taken them all
+        bool sent = false;    // a question's answers were written; confirmed only by the runtime's report for runtimeId
+        QJsonObject arguments;  // a question call's arguments, to pair it with the runtime's own record of the call
+        QString runtimeId;      // the runtime's id for this call (toolUse), whose completion alone confirms the answers
     };
     struct ToolCall {
         QJsonValue toolId;
@@ -143,9 +145,10 @@ private:
     void onThreadOpened(const QString& thread);
     // Ends every open question card whose call can take no answer now (a lost or replaced bridge).
     void closeQuestions();
-    void onToolCompleted(const QString& thread, const QString& turn, const QString& tool);
-    // Confirms the turn's sent question answers once the runtime goes on; false when that ended this translator.
-    bool questionsReceived();
+    void onToolUse(const QString& thread, const QString& turn, const QString& tool, const QJsonObject& arguments,
+                   const QString& runtimeId);
+    void onToolCompleted(const QString& thread, const QString& turn, const QString& tool, const QString& runtimeId);
+    void pairQuestions();
     // The question tool's questions, each with its text (questionsWithText fills a missing one).
     static QJsonValue questionsWithText(const QJsonObject& arguments);
     void onSettingsApplied(const QString& thread, const QString& model, const QString& effort, const QString& error);
@@ -223,6 +226,8 @@ private:
     QHash<QString, Message> messages_;
     QStringList message_order_;
     QHash<QString, bool> calls_completed_;  // call item id -> completed
+    QList<QPair<QString, QJsonObject>> question_uses_;  // the runtime's question calls not yet paired: id, arguments
+    QList<QPair<QJsonValue, QJsonValue>> receipts_;     // confirmed answers not yet delivered: thread, request id
     QList<ToolCall> early_calls_;           // calls that arrived between two runtime turns of one protocol turn
 
     QHash<QString, ServerRequest> requests_;

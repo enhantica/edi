@@ -83,6 +83,7 @@ static int assistantToolPeer() {
         write({{"method", method}, {"params", params}});
     };
     Object policy, item;
+    bool held = false;  // the last card's answers were read and are held unacknowledged
     const auto sequence = QJsonDocument::fromJson(qgetenv("EDI_UI_TOOL_SEQUENCE")).array();
     qsizetype step = 0;
     const auto issue = [&] {
@@ -119,8 +120,14 @@ static int assistantToolPeer() {
                 if (!answer.open(QIODevice::WriteOnly | QIODevice::Truncate)) return 1;
                 answer.write(QJsonDocument(result).toJson(QJsonDocument::Compact));
                 answer.close();
-                // EDI_UI_HOLD_LAST_RECEIPT: the last card's answers are read and never acknowledged.
-                if (step + 1 == sequence.size() && qEnvironmentVariableIsSet("EDI_UI_HOLD_LAST_RECEIPT")) continue;
+                // EDI_UI_HOLD_LAST_RECEIPT: the last card's answers are read and never acknowledged; a resolution of
+                // another request arrives instead, then a usage update whose read marks that edi has seen both.
+                if (step + 1 == sequence.size() && qEnvironmentVariableIsSet("EDI_UI_HOLD_LAST_RECEIPT")) {
+                    held = true;
+                    event("serverRequest/resolved", {{"threadId", "load-thread"}, {"requestId", "another-request"}});
+                    event("account/rateLimits/updated", {{"rateLimits", Object{}}});
+                    continue;
+                }
                 // As Codex does on taking the response: the acknowledgement edi waits for before the card ends.
                 event("serverRequest/resolved", {{"threadId", "load-thread"}, {"requestId", rpc}});
                 item["success"] = result.contains("answers");
@@ -180,7 +187,10 @@ static int assistantToolPeer() {
             policy["turnId"] = "load-turn";
             result = {{"turn", Object{{"id", "load-turn"}, {"status", "inProgress"}}}, {"ediPolicy", policy}};
         } else if (method == "thread/list") result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
-        else if (method == "account/rateLimits/read") result = {{"rateLimits", QJsonValue::Null}};
+        else if (method == "account/rateLimits/read") {
+            result = {{"rateLimits", QJsonValue::Null}};
+            if (held) QFile(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".held-seen").open(QIODevice::WriteOnly);
+        }
         write({{"id", request.value("id")}, {"result", result}});
         if (method == "turn/start") {
             event("turn/started", {{"threadId", "load-thread"}, {"turn", Object{{"id", "load-turn"}, {"status", "inProgress"}}}});
@@ -715,7 +725,12 @@ private slots:
         // from the bridge and exits before it reports the call completed. Nothing shows as answered, the field text of
         // both questions comes back once to this conversation's draft, ahead of what was typed there, with a notice, and
         // reopening the saved conversation restores exactly that draft.
-        if (scenario == "copilot-question-exit-before-receipt") {
+        // copilot-question-late-output: the same, with output the runtime had buffered before the read, and another call
+        // of the same tool reported completed, arriving before the exit: neither is this call's receipt.
+        // copilot-question-receipt-then-exit: the CLI reports this very call completed and exits at once: the receipt
+        // stands through the failure, the answers show as sent, and nothing comes back.
+        if (scenario == "copilot-question-exit-before-receipt" || scenario == "copilot-question-late-output" ||
+            scenario == "copilot-question-receipt-then-exit") {
             // Stands in for the composer: returned text goes ahead of its draft (composerTakeReturnedMessages).
             QObject::connect(assistant, &edi_app::AssistantViewModel::queuedMessageReturned, assistant, [assistant] {
                 const auto text = assistant->takeReturnedMessages();
@@ -729,6 +744,22 @@ private slots:
             assistant->answerQuestion(assistant->pendingQuestion().question_id, "Neutron");
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Wavelength: " + shared, qPrintable(assistant->lastError()), 3000);
             assistant->answerQuestion(assistant->pendingQuestion().question_id, "1.494 Å");
+            const auto answerTexts = [&] {
+                QStringList texts;
+                auto* rows = assistant->messages();
+                for (int row = 0; row < rows->rowCount(); ++row)
+                    if (rows->text(row, "id").endsWith("/answer")) texts.append(rows->text(row, "text"));
+                return texts;
+            };
+            if (scenario == "copilot-question-receipt-then-exit") {
+                QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() && !assistant->connected(),
+                                          qPrintable(errors.join(u'\n')), 5000);
+                QCOMPARE(answerTexts(), QStringList({"Neutron", "1.494 Å"}));
+                QCOMPARE(assistant->sessionDraft(), QString("already in the composer"));
+                QVERIFY2(std::none_of(errors.cbegin(), errors.cend(), [](const QString& line) { return line.contains("question card"); }),
+                         qPrintable(errors.join(u'\n')));
+                return;
+            }
             const QString expected = "Neutron\n\n1.494 Å\n\nalready in the composer";
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() && !assistant->connected() &&
                                           std::any_of(errors.cbegin(), errors.cend(), [](const QString& line) {
@@ -796,6 +827,16 @@ private slots:
             // Text sits in the card's own field, not yet entered, when the call goes.
             const QString inCard = "typed in the card, not yet entered";
             assistant->setQuestionDraft(question, inCard);
+            // The text is already held when the card goes, before any later callback runs (a window closing then would
+            // save it with the draft).
+            QString atCardEnd;
+            bool cardEnded = false;
+            const auto watch = QObject::connect(assistant, &edi_app::AssistantViewModel::pendingQuestionChanged, assistant, [&] {
+                if (cardEnded || !assistant->pendingQuestion().question_id.isEmpty()) return;
+                cardEnded = true;
+                atCardEnd = assistant->takeReturnedMessages();
+            });
+            const auto unwatch = qScopeGuard([watch] { QObject::disconnect(watch); });
             // The card follows its call: it ends and says why, offering no resend (waiting on the card, not on time).
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() &&
                                           std::any_of(errors.cbegin(), errors.cend(), [](const QString& line) {
@@ -804,9 +845,9 @@ private slots:
                                       qPrintable(errors.join(u'\n')), 5000);
             QVERIFY2(std::none_of(errors.cbegin(), errors.cend(), [](const QString& line) { return line.contains("send it again"); }),
                      "A call that is gone is never offered a resend");
-            // The field's text comes back to the composer, exactly as typed.
-            QString returned;
-            QTRY_VERIFY2_WITH_TIMEOUT((returned += assistant->takeReturnedMessages(), returned == inCard), qPrintable(returned), 3000);
+            // The field's text came back to the composer, exactly as typed, and was held as the card ended.
+            QCOMPARE(atCardEnd, inCard);
+            QCOMPARE(assistant->takeReturnedMessages(), QString());
             // The composer's own text, sent now, is an ordinary new message: never an answer to the ended card.
             const QString inComposer = "typed in the composer";
             const auto admission = assistant->submitDraftAdmission(inComposer);
@@ -1141,7 +1182,8 @@ private slots:
         sample.close();
         for (const auto* scenario : {"copilot-other-process-account", "copilot-stale-log", "copilot-retiring-log",
                                      "copilot-delayed-process-account", "copilot-question-no-text", "copilot-question-composer",
-                                     "copilot-question-at-limit", "copilot-question-exit-before-receipt",
+                                     "copilot-question-at-limit", "copilot-question-exit-before-receipt", "copilot-question-late-output",
+                                     "copilot-question-receipt-then-exit",
                                      "copilot-settings-kept", "copilot-settings-no-default", "copilot-bridge-lost",
                                      "copilot-late-name", "wrong-host"}) {
             const auto folder = scratch.filePath(QString::fromLatin1(scenario));
@@ -1863,6 +1905,11 @@ private slots:
         QVERIFY2(option && !option->isEnabled(), "Choices are off while the answers are sent");
         QVERIFY2(!namedItem(window->contentItem(), "assistant.composer.questionNote")->isVisible(),
                  "The composer no longer asks for an answer while it is being sent");
+        // A resolution of another request is no receipt for this one: once edi has seen it, the card still sends.
+        const auto sendingId = assistant->pendingQuestion().question_id;
+        QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(path + ".held-seen"), "edi reads the usage after the other resolution", 10000);
+        QVERIFY2(assistant->pendingQuestion().question_id == sendingId && assistant->pendingQuestion().sending,
+                 "Only this request's resolution confirms its answers");
         QDir tasks(QStringLiteral("/proc/self/task"));
         bool ended = false;
         for (const auto& task : tasks.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {

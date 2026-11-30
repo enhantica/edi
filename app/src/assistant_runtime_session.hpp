@@ -99,12 +99,13 @@ signals:
     void textDelta(const QString& thread, const QString& turn, const QString& item, const QString& delta);
     /// A completed assistant message or reasoning summary: {type: agentMessage|reasoning, id, text}.
     void itemCompleted(const QString& thread, const QString& turn, const QJsonObject& item);
-    /// The runtime's own record of a tool use, for pairing with the tool server's call (name, arguments, its id).
+    /// The runtime's own record of a tool use, for pairing with the tool server's call (edi's tool name for one of edi's
+    /// tools, the arguments, the runtime's id for the call).
     void toolUse(const QString& thread, const QString& turn, const QString& tool, const QJsonObject& arguments,
                  const QString& runtimeId);
     /// The runtime reported that one of edi's tool calls in the turn completed, so it has read edi's result (Copilot:
     /// the call's tool_call_update with status completed; Claude: the tool_result it echoes). `tool` is edi's name.
-    void toolCompleted(const QString& thread, const QString& turn, const QString& tool);
+    void toolCompleted(const QString& thread, const QString& turn, const QString& tool, const QString& runtimeId);
     /// A tool the session must not offer appeared (a built-in): the translator ends the turn and retires.
     void foreignTool(const QString& thread, const QString& turn, const QString& tool);
     /// `count` messages sent during the turn that is ending were answered within it, so no later turn comes for them.

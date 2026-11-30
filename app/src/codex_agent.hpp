@@ -51,6 +51,7 @@ public:
     // No callback/context is retained. The native handoff remains a borrowed
     // function pointer; human answers may add a synchronous admission predicate.
     bool requestOpen(const QJsonValue& originalId) const override;
+    bool answerAccepted(const QJsonValue& originalId) const override;
     bool answer(const QJsonValue& originalId, const QJsonObject& result, void* preparation = nullptr,
                 bool (*handoff)(void*) noexcept = nullptr,
                 const std::function<bool()>& admit = {}) override;
@@ -76,6 +77,10 @@ public:
     bool failureActive() const noexcept override { return failed_ && failure_generation_ == generation_; }
 
 private:
+    // Answers written but still in edi's write queue, and those that have left it (answerAccepted).
+    QSet<QString> answers_in_flight_, answers_accepted_;
+    void settleAnswers();
+
     friend struct CodexAgentTestAccess; // Defined only by the independent finite native probe.
     class Process;
     const std::shared_ptr<const void> release_owner_;

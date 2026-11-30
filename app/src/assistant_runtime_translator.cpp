@@ -128,6 +128,7 @@ AssistantRuntimeTranslator::AssistantRuntimeTranslator(AssistantProviderId provi
     connect(runtime, &AssistantRuntimeSession::turnStarted, this, &AssistantRuntimeTranslator::onTurnStarted);
     connect(runtime, &AssistantRuntimeSession::textDelta, this, &AssistantRuntimeTranslator::onTextDelta);
     connect(runtime, &AssistantRuntimeSession::itemCompleted, this, &AssistantRuntimeTranslator::onItemCompleted);
+    connect(runtime, &AssistantRuntimeSession::toolUse, this, &AssistantRuntimeTranslator::onToolUse);
     connect(runtime, &AssistantRuntimeSession::toolCompleted, this, &AssistantRuntimeTranslator::onToolCompleted);
     connect(runtime, &AssistantRuntimeSession::foreignTool, this, &AssistantRuntimeTranslator::onForeignTool);
     connect(runtime, &AssistantRuntimeSession::turnFinished, this, &AssistantRuntimeTranslator::onTurnFinished);
@@ -237,6 +238,8 @@ void AssistantRuntimeTranslator::retire() {
 }
 
 void AssistantRuntimeTranslator::clearState() {
+    question_uses_.clear();
+    receipts_.clear();
     waiting_.clear();
     ack_deadlines_.clear();
     requests_.clear();
@@ -308,8 +311,15 @@ void AssistantRuntimeTranslator::fail(const QString& explanation, FailureKind ki
     failure_kind_ = kind;
     failure_generation_ = generation_;
     settleOperation();
-    // As with Codex, nothing that arose before the failure is delivered after it.
+    // As with Codex, nothing that arose before the failure is delivered after it, except the runtime's confirmation of a
+    // card's answers that came first: those answers did arrive.
     posts_.clear();
+    for (const auto& receipt : std::exchange(receipts_, {})) {
+        const auto threadId = receipt.first, id = receipt.second;
+        posts_.push_back({generation_, [this, threadId, id] {
+            emit event(QStringLiteral("serverRequest/resolved"), {{"threadId", threadId}, {"requestId", id}, {"answered", true}});
+        }});
+    }
     for (const auto& request : std::as_const(requests_))
         if (tools_ && !request.closed) (void)tools_->refuse(request.toolId, tr("The assistant stopped."));
     clearState();
@@ -1315,7 +1325,6 @@ void AssistantRuntimeTranslator::startMessage(const QString& item, const QString
 void AssistantRuntimeTranslator::onTextDelta(const QString& thread, const QString& turn, const QString& item,
                                              const QString& delta) {
     if (!currentTurn(thread, turn) || item.isEmpty() || delta.isEmpty()) return;
-    if (!questionsReceived()) return;
     if (!messages_.contains(item)) startMessage(item, QStringLiteral("agentMessage"));
     auto& message = messages_[item];
     // The view model refuses text added to a finished message, or to an item of another type.
@@ -1329,7 +1338,6 @@ void AssistantRuntimeTranslator::onItemCompleted(const QString& thread, const QS
     const auto type = string_field(item, "type");
     const auto id = string_field(item, "id");
     if (id.isEmpty() || (type != QLatin1StringView("agentMessage") && type != QLatin1StringView("reasoning"))) return;
-    if (!questionsReceived()) return;
     if (!messages_.contains(id)) startMessage(id, type);
     auto& message = messages_[id];
     if (message.completed || message.type != type) return;  // a final item never changes
@@ -1401,6 +1409,7 @@ void AssistantRuntimeTranslator::finishTurn(QString status, QJsonObject error) {
     }
     for (const auto& call : std::exchange(early_calls_, {}))
         if (tools_) (void)tools_->refuse(call.toolId, tr("The assistant turn ended."));
+    question_uses_.clear();
     if (status != QLatin1StringView("completed") && status != QLatin1StringView("interrupted")) status = QStringLiteral("failed");
     if (status == QLatin1StringView("completed") && unfinished) {
         status = QStringLiteral("failed");
@@ -1491,6 +1500,7 @@ void AssistantRuntimeTranslator::admitCall(const ToolCall& call) {
     if (call.tool == QLatin1StringView("request_user_input")) {
         // edi's question tool has the schema of Codex's tool of the same name, so its arguments are the request.
         request.question = true;
+        request.arguments = call.arguments;
         request.method = QStringLiteral("item/tool/requestUserInput");
         request.params = {{"threadId", thread_},
                           {"turnId", turn_},
@@ -1512,6 +1522,7 @@ void AssistantRuntimeTranslator::admitCall(const ToolCall& call) {
     const auto method = request.method;
     const auto params = request.params;
     requests_.insert(key, request);
+    if (request.question) pairQuestions();
     post([this, key, id, method, params] {
         const auto found = requests_.constFind(key);
         if (found == requests_.cend() || found->closed) return;  // cancelled before the view model saw it
@@ -1560,25 +1571,48 @@ bool AssistantRuntimeTranslator::requestOpen(const QJsonValue& originalId) const
     return !request.closed && !request.sent && tools_ && tools_->callOpen(request.toolId);
 }
 
-bool AssistantRuntimeTranslator::questionsReceived() {
-    // The runtime went on within the turn after a card's answers were sent: it read them. Only the runtime's own report
-    // confirms them, never edi's write; the card ends then (serverRequest/resolved, answered).
-    const QPointer<AssistantRuntimeTranslator> self(this);
-    const auto scope = generation_;
-    for (auto it = requests_.begin(); it != requests_.end();) {
-        if (!it->question || !it->sent || it->closed || it->params.value(QLatin1StringView("turnId")) != turn_) { ++it; continue; }
-        const auto id = it->id;
-        const auto thread = it->params.value(QLatin1StringView("threadId"));
-        it = requests_.erase(it);
-        notify(QStringLiteral("serverRequest/resolved"), {{"threadId", thread}, {"requestId", id}, {"answered", true}});
-        if (!self || generation_ != scope || failed_ || !live_) return false;
-    }
-    return true;
+void AssistantRuntimeTranslator::onToolUse(const QString& thread, const QString& turn, const QString& tool,
+                                           const QJsonObject& arguments, const QString& runtimeId) {
+    if (!currentTurn(thread, turn) || tool != QLatin1StringView("request_user_input") || runtimeId.isEmpty()) return;
+    question_uses_.append({runtimeId, arguments});
+    pairQuestions();
 }
 
-void AssistantRuntimeTranslator::onToolCompleted(const QString& thread, const QString& turn, const QString& tool) {
-    if (!currentTurn(thread, turn) || tool != QLatin1StringView("request_user_input")) return;
-    (void)questionsReceived();
+void AssistantRuntimeTranslator::pairQuestions() {
+    // Each question call edi received is paired with the runtime's own record of it: by its arguments, or, when one of
+    // each is unpaired in the turn, with that one.
+    QList<ServerRequest*> unpaired;
+    for (auto& request : requests_)
+        if (request.question && !request.closed && request.runtimeId.isEmpty()) unpaired.append(&request);
+    for (auto* request : std::as_const(unpaired)) {
+        for (qsizetype i = 0; i < question_uses_.size(); ++i) {
+            if (question_uses_.at(i).second != request->arguments) continue;
+            request->runtimeId = question_uses_.takeAt(i).first;
+            break;
+        }
+    }
+    unpaired.removeIf([](const ServerRequest* request) { return !request->runtimeId.isEmpty(); });
+    if (unpaired.size() == 1 && question_uses_.size() == 1) unpaired.first()->runtimeId = question_uses_.takeFirst().first;
+}
+
+void AssistantRuntimeTranslator::onToolCompleted(const QString& thread, const QString& turn, const QString& tool,
+                                                 const QString& runtimeId) {
+    if (!currentTurn(thread, turn) || tool != QLatin1StringView("request_user_input") || runtimeId.isEmpty()) return;
+    // Only the runtime's report that this very call completed confirms its card's answers; earlier output, or another
+    // call of the same tool, never does.
+    for (auto it = requests_.begin(); it != requests_.end(); ++it) {
+        if (!it->question || !it->sent || it->closed || it->runtimeId != runtimeId) continue;
+        const auto id = it->id;
+        const auto threadId = it->params.value(QLatin1StringView("threadId"));
+        requests_.erase(it);
+        // Kept until delivered, so a failure right after it cannot drop it (fail()).
+        receipts_.append({threadId, id});
+        post([this, threadId, id] {
+            receipts_.removeOne(QPair<QJsonValue, QJsonValue>{threadId, id});
+            emit event(QStringLiteral("serverRequest/resolved"), {{"threadId", threadId}, {"requestId", id}, {"answered", true}});
+        });
+        return;
+    }
 }
 
 bool AssistantRuntimeTranslator::answer(const QJsonValue& originalId, const QJsonObject& result, void* preparation,

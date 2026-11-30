@@ -547,10 +547,11 @@ void ClaudeSession::toolResults(const QJsonObject& record) {
     for (const auto& value : record.value(QStringLiteral("message")).toObject().value(QStringLiteral("content")).toArray()) {
         const auto block = value.toObject();
         if (block.value(QStringLiteral("type")).toString() != QStringLiteral("tool_result")) continue;
-        const auto tool = edi_tool_uses_.take(block.value(QStringLiteral("tool_use_id")).toString());
+        const auto use = block.value(QStringLiteral("tool_use_id")).toString();
+        const auto tool = edi_tool_uses_.take(use);
         // An error result is Claude's own (a refused or lost call), not edi's answer read.
         if (tool.isEmpty() || block.value(QStringLiteral("is_error")).toBool()) continue;
-        emit toolCompleted(session_id_, turn_id_, tool);
+        emit toolCompleted(session_id_, turn_id_, tool, use);
         if (!self) return;
     }
 }
@@ -1051,9 +1052,9 @@ void ClaudeSession::assistantMessage(const QJsonObject& record) {
         } else if (type == QStringLiteral("tool_use")) {
             const auto name = block.value(QStringLiteral("name")).toString();
             if (allowed_tool(name)) {
-                if (const auto tool = assistant_provider_edi_tool(AssistantProviderId::Claude, name); !tool.isEmpty())
-                    edi_tool_uses_.insert(block.value(QStringLiteral("id")).toString(), tool);
-                emit toolUse(session_id_, turn_id_, name, block.value(QStringLiteral("input")).toObject(),
+                const auto tool = assistant_provider_edi_tool(AssistantProviderId::Claude, name);
+                if (!tool.isEmpty()) edi_tool_uses_.insert(block.value(QStringLiteral("id")).toString(), tool);
+                emit toolUse(session_id_, turn_id_, tool.isEmpty() ? name : tool, block.value(QStringLiteral("input")).toObject(),
                              block.value(QStringLiteral("id")).toString());
             }
             else if (tools_.contains(claude_tool(name)))

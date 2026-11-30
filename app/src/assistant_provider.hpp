@@ -65,6 +65,9 @@ public:
     /// Whether the runtime's request can still take an answer: false once the runtime cancelled or closed it, its turn
     /// ended, or the connection it came over is gone. A question card follows this state.
     virtual bool requestOpen(const QJsonValue& originalId) const { Q_UNUSED(originalId); return true; }
+    /// True once the answer written for `originalId` has left edi; a runtime's resolution of that request counts as the
+    /// answer's receipt only then. Providers whose resolution itself carries the receipt answer true.
+    virtual bool answerAccepted(const QJsonValue& originalId) const { Q_UNUSED(originalId); return true; }
     virtual void resolved(const QJsonValue& originalId) = 0;
     virtual bool deferServerRequest(const QJsonValue& originalId, quint64 originalGeneration) = 0;
     virtual void resumeDeferredRequests(quint64 originalGeneration) = 0;

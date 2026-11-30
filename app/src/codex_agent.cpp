@@ -462,6 +462,7 @@ bool CodexAgent::startWith(const QString& executable, const QString& workspace, 
             optional_queued_bytes_ -= qMin(optional_queued_bytes_, static_cast<quint64>(count));
             const QPointer<CodexAgent> alive(this);
             flushRequired(); // Can synchronously retire this exact process scope.
+            if(alive && process_==original.data() && generation_==scope)settleAnswers();
             if(!alive || !original || process_!=original.data() || generation_!=scope || failed_ ||
                 original->state()!=QProcess::Running || optionalUsageBackpressured())return;
             try {emit optionalUsageReady();}catch(...){} // Optional terminal hint, never a required-write failure.
@@ -611,8 +612,18 @@ bool CodexAgent::answer(const QJsonValue& originalId,const QJsonObject& result,v
         if(human_wait_start_>=0 && human_wait_id_==key && !endHumanWait(originalId,epoch))return false;
         if(native_work_id_==key && !endNativeWork(originalId,epoch))return false;
         // Retire before actual delivery: an uncertain write still permits no repeat.
-        server_requests_.remove(key);pending_bytes_-=server_sizes_.take(key);return true;
+        server_requests_.remove(key);pending_bytes_-=server_sizes_.take(key);answers_in_flight_.insert(key);return true;
     },false,false,preparation,handoff);
+}
+void CodexAgent::settleAnswers() {
+    // Everything queued before the answers has left edi when the queue is empty: they went with it.
+    if(answers_in_flight_.isEmpty() || !process_ || !deferred_required_.isEmpty() || process_->bytesToWrite()!=0)return;
+    answers_accepted_.unite(std::exchange(answers_in_flight_,{}));
+}
+bool CodexAgent::answerAccepted(const QJsonValue& originalId) const {
+    const auto key=idKey(originalId);
+    return answers_accepted_.contains(key) ||
+        (answers_in_flight_.contains(key) && process_ && deferred_required_.isEmpty() && process_->bytesToWrite()==0);
 }
 bool CodexAgent::reject(const QJsonValue& originalId) {
     const auto key = idKey(originalId);
@@ -623,6 +634,7 @@ bool CodexAgent::reject(const QJsonValue& originalId) {
 }
 void CodexAgent::resolved(const QJsonValue& originalId) {
     const auto key = idKey(originalId);
+    answers_in_flight_.remove(key); answers_accepted_.remove(key);
     if (human_wait_start_ >= 0 && human_wait_id_ == key && !endHumanWait(originalId, generation_)) return;
     if(native_work_id_==key && !endNativeWork(originalId,generation_))return;
     server_requests_.remove(key); pending_bytes_ -= server_sizes_.take(key);
