@@ -18,7 +18,9 @@ overlap. edi decides when to apply it.
 
 ## Decision
 
-1. **When.** Measured data loaded into an experiment, or the explicit Estimate action. Phase membership/target/enabled
+1. **When.** Measured data loaded into an experiment, or the explicit Estimate action. **Amended 2026-11-30 (ADR-0117):**
+   on a load the factor is the load popup's **Automatic scale** box, checked by default; unchecked, the load keeps
+   the entered scales. Phase membership/target/enabled
    edits request one preview and keep the entered scales (amended 2026-11-19, feedback 93). A
    saved project is never rescaled on opening, so it fits as it did when saved.
 2. **What.** Every enabled phase scale of the experiment is multiplied by k, so their ratios stay; a disabled link
