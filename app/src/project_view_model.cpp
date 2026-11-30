@@ -4547,6 +4547,8 @@ int ProjectViewModel::findMagneticGroups(int index, const QString& k, const QStr
             for (const std::size_t s : n.subgroups) subgroups.push_back(static_cast<int>(s));
             QVariantList isotropy;
             for (const std::string& label : n.isotropy) isotropy.push_back(QString::fromStdString(label));
+            QVariantList needs;
+            for (const std::string& label : n.needs) needs.push_back(QString::fromStdString(label));
             nodes.push_back(QVariantMap{{QStringLiteral("bns"), QString::fromStdString(n.bns)},
                                         {QStringLiteral("name"), QString::fromStdString(n.name)},
                                         {QStringLiteral("type"), n.type},
@@ -4558,7 +4560,8 @@ int ProjectViewModel::findMagneticGroups(int index, const QString& k, const QStr
                                         {QStringLiteral("transform"), QString::fromStdString(n.transform_to_bns)},
                                         {QStringLiteral("moments"), QString::fromStdString(n.moments)},
                                         {QStringLiteral("subgroups"), subgroups},
-                                        {QStringLiteral("isotropy"), isotropy}});
+                                        {QStringLiteral("isotropy"), isotropy},
+                                        {QStringLiteral("needs"), needs}});
         }
         emit magneticGroupsFound(QVariantMap{{QStringLiteral("graphId"), static_cast<int>(search)},
                                              {QStringLiteral("snapshot"), snapshot},

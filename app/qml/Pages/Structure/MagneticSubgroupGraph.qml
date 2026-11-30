@@ -36,11 +36,11 @@ Flickable {
     // The parent's grey group G1' ({bns, name, type}, crysta's parent_grey): one card above the maximal level that
     // every maximal group descends from, shown but never chosen (owner, 2026-11-29).
     property var parentGroup: null
-    // Isotropy mode (ADR-0078, 2026-11-30): instead of the covering edges, one line from the parent's card to each shown
-    // card that is the isotropy subgroup of a single irrep on the arm ±k, the card carrying that irrep and its
-    // order-parameter direction on a third line; every other card is greyed and cannot be chosen. The lines carry the
-    // labels, so all are drawn at once and no lineage follows the pointer.
-    property bool isotropyMode: false
+    // The irreps (ADR-0078; the owner, 2026-11-30): every card carries a third line, the irrep and order-parameter
+    // direction it is the isotropy subgroup of, or, greyed, what it would need (two irreps, or another arm of k);
+    // the lines stay the covering edges of the hovered or pinned card's lineage. `isotropyOnly` hides the cards
+    // that are no isotropy subgroup of one irrep (the toolbar's `isotropy: Only`).
+    property bool isotropyOnly: false
     // crysta's reason when the irreps were not computed: every card is then greyed.
     property string isotropyRefusal: ""
     function isotropyOf(n) {
@@ -50,17 +50,49 @@ Flickable {
     function displayLabel(s) {
         return IrrepLabels.display(s);
     }
+    // The irreps whose directions the group fixes without being any one's isotropy subgroup (crysta's `needs`).
+    function needsOf(n) {
+        return isotropyRefusal === "" && n !== undefined && n.needs !== undefined ? n.needs : [];
+    }
+    function isIsotropy(n) {
+        return isotropyOf(n).length > 0;
+    }
+    // The third line: the irrep(s) with the direction, or why the group is none's isotropy subgroup.
     function irrepLineOf(n) {
-        return isotropyOf(n).map(s => displayLabel(s)).join(" · ");
+        if (isotropyRefusal !== "")
+            return "";
+        if (isIsotropy(n))
+            return isotropyOf(n).map(s => displayLabel(s)).join(" · ");
+        const needs = needsOf(n).map(s => displayLabel(s));
+        if (needs.length > 1)
+            return qsTr("needs %1").arg(needs.join(" \u2295 "));
+        if (needs.length === 1)
+            return qsTr("inside %1").arg(needs[0]);
+        return qsTr("needs another arm of k");
     }
-    // The card's tooltip in Isotropy mode: every label whole, and what a `~` means.
+    // The third line's tooltip: every label whole, why a greyed group is not one irrep's isotropy subgroup, and
+    // what a `~` means.
     function irrepToolTipOf(n) {
+        if (isotropyRefusal !== "")
+            return qsTr("The irreps were not computed: %1").arg(isotropyRefusal);
         const labels = isotropyOf(n).map(s => displayLabel(s));
-        if (labels.some(s => s.indexOf("~") >= 0))
-            labels.push(qsTr("~: crysta's own numbering; not yet confirmed against ISODISTORT"));
-        return labels.join("\n");
+        let lines = [];
+        if (labels.length > 0) {
+            lines = [qsTr("The isotropy subgroup of %1 on the arm \u00b1k, with the order-parameter direction").arg(labels.join(", "))];
+        } else {
+            const needs = needsOf(n).map(s => displayLabel(s));
+            if (needs.length > 1)
+                lines = [qsTr("Not the isotropy subgroup of one irrep: its moments need %1 together").arg(needs.join(" \u2295 "))];
+            else if (needs.length === 1)
+                lines = [qsTr("Not the isotropy subgroup of %1 itself: a larger group fixes the same directions").arg(needs[0])];
+            else
+                lines = [qsTr("No irrep on the arm \u00b1k fixes a direction for it: it needs another arm of k")];
+        }
+        if (labels.concat(needsOf(n)).some(s => String(s).indexOf("~") >= 0))
+            lines.push(qsTr("~: crysta's own numbering; not yet aligned with ISODISTORT"));
+        return lines.join("\n");
     }
-    onIsotropyModeChanged: pinned = -1
+    onIsotropyOnlyChanged: pinned = -1
     readonly property bool rootShown: parentGroup !== null && parentGroup !== undefined && parentGroup.bns !== ""
     readonly property var rootNode: rootShown ? Object.assign({embedding: 1, netMoment: false}, parentGroup) : null
     // How far the graph reaches into the dialog's right padding, so its scroll bar sits as far from the dialog's edge as
@@ -90,7 +122,7 @@ Flickable {
     onNodesChanged: pinned = -1
     // The card whose lineage shows: the pinned one while the filters show it, else the one under the pointer; a pin
     // the filters hide is dropped.
-    readonly property int shownNode: isotropyMode ? -1 : pinned >= 0 && pinned < nodes.length && shown(pinned) ? pinned
+    readonly property int shownNode: pinned >= 0 && pinned < nodes.length && shown(pinned) ? pinned
         : hovered >= 0 && hovered < nodes.length && shown(hovered) ? hovered : -1
     function dropHiddenPin() {
         if (pinned >= 0 && (pinned >= nodes.length || !shown(pinned)))
@@ -230,16 +262,15 @@ Flickable {
         for (const n of nodes) {
             widest = Math.max(widest, nameMetrics.advanceWidth(graph.nameOf(n)), lineMetrics.advanceWidth(graph.lineOf(n)));
             // Each label whole; a card with several elides them.
-            if (isotropyMode)
-                for (const s of isotropyOf(n))
-                    widest = Math.max(widest, lineMetrics.advanceWidth(displayLabel(s)));
+            for (const s of isotropyOf(n))
+                widest = Math.max(widest, lineMetrics.advanceWidth(displayLabel(s)));
         }
         return Math.ceil(Math.max(EaStyle.Sizes.fontPixelSize * 6, widest) + 2 * cardPadding + 2);
     }
     // As tall as its two lines with the left padding above the capitals and below the lowest descender, so all four
     // inner paddings read the same (owner, 2026-11-28).
     readonly property int nodeHeight: Math.ceil(cardMargin + nameMetrics.height + cardSpacing + lineMetrics.height
-                                                + (isotropyMode ? cardSpacing + lineMetrics.height : 0) + cardPadding)
+                                                + cardSpacing + lineMetrics.height + cardPadding)
     // About twice the earlier spacing between cards, in the font's units as the app's other spacings.
     readonly property int gap: Math.round(EaStyle.Sizes.fontPixelSize * 1.4)
     readonly property int headerHeight: Math.round(EaStyle.Sizes.fontPixelSize * 2)
@@ -266,11 +297,12 @@ Flickable {
     }
     function shown(i) {
         return (!maximalOnly || Math.max(1, nodes[i].row) === 1) &&
-               (netMoment === 0 || (netMoment === 1) === (nodes[i].netMoment === true));
+               (netMoment === 0 || (netMoment === 1) === (nodes[i].netMoment === true)) &&
+               (!isotropyOnly || isIsotropy(nodes[i]));
     }
     function selectable(i) {
         const n = nodes[i];
-        return n !== undefined && n.bns !== "" && n.momentAllowed && (!isotropyMode || isotropyOf(n).length > 0);
+        return n !== undefined && n.bns !== "" && n.momentAllowed;
     }
     function lit(i) {
         return i === shownNode;
@@ -332,36 +364,6 @@ Flickable {
         const down = Math.round(from.x + nodeWidth / 2);
         return [Qt.point(down, from.y + nodeHeight), Qt.point(down, band), Qt.point(lane, band), Qt.point(lane, middle), Qt.point(to.x, middle)];
     }
-    // Isotropy mode: the shown cards an irrep's isotropy subgroup, each with its line from the parent's card.
-    readonly property var isotropyShown: {
-        const out = [];
-        if (!isotropyMode || !rootShown)
-            return out;
-        for (let i = 0; i < nodes.length; ++i)
-            if (shown(i) && isotropyOf(nodes[i]).length > 0)
-                out.push(i);
-        return out;
-    }
-    // A line to a maximal card runs as a covering edge from the parent; one to a deeper card leaves the band above
-    // the maximal level into the gutter left of the first column, which holds no card, and goes down it to the band
-    // above the card's level, so it crosses no card between.
-    function routeIsotropy(j) {
-        const to = positionOf(j);
-        let top = to.y;
-        for (let l = 0; l < levels.length; ++l)
-            if (levels[l].indexOf(j) >= 0)
-                top = levelTops[l];
-        const firstBand = Math.round((levelTops[0] ?? top) - levelGap / 2);
-        const band = Math.round(top - levelGap / 2);
-        if (band === firstBand)
-            return routeFrom(rootPosition, j);
-        const gutter = Math.round(gap / 2);
-        const lane = Math.round(to.x - gap / 2);
-        const middle = Math.round(to.y + nodeHeight / 2);
-        const down = Math.round(rootPosition.x + nodeWidth / 2);
-        return [Qt.point(down, rootPosition.y + nodeHeight), Qt.point(down, firstBand), Qt.point(gutter, firstBand),
-                Qt.point(gutter, band), Qt.point(lane, band), Qt.point(lane, middle), Qt.point(to.x, middle)];
-    }
     // The shown card's whole lineage (owner, 2026-11-27): every ancestor up to the maximal level and every descendant
     // down to the last, each as a set of node indices, the card itself in both.
     readonly property var parentsOf: {
@@ -408,7 +410,7 @@ Flickable {
 
     // The edges of the shown group's lineage, between every pair of adjacent levels along it, behind every card.
     Repeater {
-        model: graph.maximalOnly || graph.isotropyMode ? 0 : graph.nodes.length
+        model: graph.maximalOnly ? 0 : graph.nodes.length
         delegate: Item {
             id: edges
             required property int index
@@ -452,12 +454,12 @@ Flickable {
         text: qsTr("Parent grey group")
     }
     Repeater {
-        model: graph.isotropyMode ? graph.isotropyShown : graph.rootShown ? graph.maximalShown : []
+        model: graph.rootShown ? graph.maximalShown : []
         delegate: Shape {
             id: rootEdge
             required property int modelData
-            readonly property var corners: graph.isotropyMode ? graph.routeIsotropy(modelData) : graph.routeFrom(graph.rootPosition, modelData)
-            visible: graph.isotropyMode || (graph.shownNode >= 0 && graph.ancestors[modelData] === true)
+            readonly property var corners: graph.routeFrom(graph.rootPosition, modelData)
+            visible: graph.shownNode >= 0 && graph.ancestors[modelData] === true
             z: -1
             preferredRendererType: Shape.CurveRenderer
             ShapePath {
@@ -618,14 +620,14 @@ Flickable {
                         text: graph.lineOf(node.data_)
                     }
                     Text {
-                        visible: graph.isotropyMode
                         width: parent.width
                         height: Math.ceil(implicitHeight)
                         elide: Text.ElideRight
                         font.family: EaStyle.Fonts.fontFamily
                         font.pixelSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.85)
                         horizontalAlignment: Text.AlignLeft
-                        color: look.ink
+                        // Greyed when the group is no irrep's isotropy subgroup (the owner, 2026-11-30).
+                        color: graph.isIsotropy(node.data_) ? look.ink : EaStyle.Colors.themeForegroundDisabled
                         text: graph.irrepLineOf(node.data_)
                     }
                 }
@@ -686,7 +688,7 @@ Flickable {
                     lineAscent: pinLine.ascent
                     objectName: `magnetic.node.${node.index}.pin`
                     readonly property bool on: graph.pinned === node.index
-                    opacity: !graph.isotropyMode && (on || graph.hovered === node.index) ? 1 : 0
+                    opacity: on || graph.hovered === node.index ? 1 : 0
                     Behavior on opacity {
                         EaAnimations.ThemeChange {}
                     }
@@ -715,10 +717,11 @@ Flickable {
                         }
                     }
                 }
-                // In Isotropy mode the card's labels whole, where the line elides them, and what a `~` means.
+                // The card's irrep line explained on hover: its labels whole, or why the group is greyed (the owner,
+                // 2026-11-30), and what a `~` means.
                 Loader {
-                    active: graph.isotropyMode && cardArea.containsMouse && !eyeArea.containsMouse && !pinArea.containsMouse
-                            && graph.isotropyOf(node.data_).length > 0
+                    active: cardArea.containsMouse && !eyeArea.containsMouse && !pinArea.containsMouse
+                            && graph.irrepLineOf(node.data_) !== ""
                     sourceComponent: EaElements.ToolTip {
                         parent: node
                         text: graph.irrepToolTipOf(node.data_)
