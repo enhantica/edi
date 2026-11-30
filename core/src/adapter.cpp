@@ -10735,6 +10735,19 @@ std::vector<SymmetryModeRow> symmetry_modes(const Structure& structure) {
     return out;
 }
 
+std::vector<SymmetryModeMoment> symmetry_mode_moments(const Structure& structure,
+                                                      const std::vector<double>& amplitudes_as) {
+    const crysta::Structure native = to_crysta_structure(structure);
+    const std::vector<std::array<double, 3>> moments = crysta::moments_from_amplitudes(native, amplitudes_as);
+    std::vector<SymmetryModeMoment> out;
+    out.reserve(moments.size());
+    std::size_t r = 0;
+    for (const crysta::AtomSiteMoment& row : native.atom_site_moment) {
+        out.push_back({row.site_id.value(), moments[r++]});
+    }
+    return out;
+}
+
 std::vector<std::string> magnetic_default_sites(const Structure& parent) {
     std::vector<std::string> out;
     for (const auto& site : parent.atom_sites) {
@@ -10839,6 +10852,9 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
                             [](std::size_t modes) { return modes == 0; })) {
                 inactive.insert(irrep.label);
             }
+        }
+        for (std::size_t i = 0; i < out.nodes.size() && i < irreps.needs.size(); ++i) {
+            out.nodes[i].needs = irreps.needs[i];
         }
         for (std::size_t i = 0; i < out.nodes.size() && i < irreps.isotropy.size(); ++i) {
             for (const crysta::IsotropyEntry& entry : irreps.isotropy[i]) {

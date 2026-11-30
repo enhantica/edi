@@ -44,6 +44,9 @@ struct MagneticCandidateNode {
     /// magnetic_irreps), ` · inactive` after one with no magnetic mode on the ticked sites; empty when
     /// the group is no single irrep's.
     std::vector<std::string> isotropy;
+    /// The irreps whose directions some member of this group fixes without being any one's isotropy subgroup
+    /// (crysta's `needs`): what a greyed card says it would need, e.g. two irreps together.
+    std::vector<std::string> needs;
 };
 struct MagneticEngineGraph;  // crysta's graph and the parent it was built from (adapter.cpp)
 struct MagneticCandidateGraph {
@@ -87,6 +90,16 @@ struct SymmetryModeRow {
 /// compute (no parent record, several propagation vectors, a lattice that is not a single-k magnetic
 /// cell). Reads only `structure`, so it runs where the caller is.
 std::vector<SymmetryModeRow> symmetry_modes(const Structure& structure);
+
+/// The moments one set of amplitudes gives through the structure's own mode basis, one per moment row by its
+/// site id, in crystal axes (μB): what an amplitude edit writes, since the moments own the value (crysta
+/// ADR-0140; the owner, 2026-11-30). `amplitudes_as` holds one value per row of symmetry_modes, in its order.
+struct SymmetryModeMoment {
+    std::string site_id;
+    std::array<double, 3> moment{};
+};
+std::vector<SymmetryModeMoment> symmetry_mode_moments(const Structure& structure,
+                                                      const std::vector<double>& amplitudes_as);
 
 /// One node's allowed moment components per magnetic site, `Mn1_1 Mx,My,Mz · Mn2 0,0,Mz`.
 /// Safe to call off the GUI thread: it reads only `graph`.

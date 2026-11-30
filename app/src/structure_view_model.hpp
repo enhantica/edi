@@ -350,22 +350,33 @@ class PropagationVectorListModel : public RowTableModel {
 // The structure's custom neutron scattering lengths.
 // The structure's magnetic symmetry modes (edi ADR-0078, 2026-11-30): one row per mode of its group, the amplitude
 // derived from the current moments by crysta on every publish. Read-only; crysta's reason when it computes none.
+// The symmetry modes grouped by irrep (the owner, 2026-11-30): an irrep row (kind "irrep") with the direction and
+// the total amplitude of its modes, then its modes (kind "mode") with the short name, type, site and amplitude. An
+// amplitude edit writes the moments the new amplitudes give through the basis; the moments own the value.
 class SymmetryModeListModel : public RowTableModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Belongs to a structure")
     Q_PROPERTY(QString refusal READ refusal NOTIFY refusalChanged)
+    Q_PROPERTY(int modeCount READ modeCount NOTIFY modeCountChanged)
 
    public:
-    SymmetryModeListModel(edi::Structure& structure, QObject* parent);
+    SymmetryModeListModel(edi::Structure& structure, ProjectEditor& editor, QObject* parent);
     void sync();
     QString refusal() const { return refusal_; }
+    int modeCount() const { return static_cast<int>(modes_.size()); }
+    // Set one mode's amplitude (a "mode" row): the moments of every site follow through the basis, in one edit.
+    // Returns why it was refused, or an empty text.
+    Q_INVOKABLE QString setAmplitude(int row, double value);
 
    signals:
     void refusalChanged();
+    void modeCountChanged();
 
    private:
     edi::Structure& structure_;
+    ProjectEditor& editor_;
+    std::vector<edi::SymmetryModeRow> modes_;
     QString refusal_;
 };
 

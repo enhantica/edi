@@ -10,9 +10,11 @@ import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// The structure's magnetic symmetry modes (edi ADR-0078, the owner's decision of 2026-11-29 on offline modes): one
-// row per mode of its own group over every Fourier sector of its cell, the amplitude derived from the current moments
-// and recomputed when a moment changes. Nothing here is edited; fitting by amplitude is a later task.
+// The structure's magnetic symmetry modes on Main (edi ADR-0078; the owner, 2026-11-30): grouped by irrep, an
+// irrep row with its direction and the total amplitude of its modes, then each mode with its short name, type,
+// site and amplitude. An amplitude is edited here and the moments follow through the basis (the moments own the
+// value, crysta ADR-0140); the moments table shows them derived meanwhile. The full ISODISTORT name is the row's
+// tooltip. Fitting by amplitude is a later task.
 Column {
     id: group
 
@@ -39,7 +41,7 @@ Column {
             }
             EaComponents.ListViewLabel {
                 horizontalAlignment: Text.AlignLeft
-                text: qsTr("Irrep")
+                text: qsTr("Type")
             }
             EaComponents.ListViewLabel {
                 horizontalAlignment: Text.AlignLeft
@@ -55,46 +57,60 @@ Column {
             id: row
 
             required property var model
+            required property string kind
             required property string mode
+            required property string fullName
             required property string irrep
             required property string direction
             required property string site
             required property double amplitude
             required property double uncertainty
+            required property int modeIndex
+
+            readonly property bool irrepRow: kind === "irrep"
 
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
                 marksCurrentRow: true
-                text: row.index + 1
+                text: row.irrepRow ? "" : row.index + 1
             }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
                 objectName: `symmetryMode.name.${row.index}`
-                // The short name (`m1(a)`, what follows the site in ISODISTORT's grammar); the full
-                // name is the row's tooltip.
-                text: IrrepLabels.shortMode(row.mode)
-                ToolTip.text: row.mode
+                // An irrep row names the irrep and its direction; a mode its short name, indented under it.
+                text: row.irrepRow ? `${IrrepLabels.display(row.irrep)} ${row.direction}` : ` ${row.mode}`
+                font.bold: row.irrepRow
+                ToolTip.text: row.irrepRow ? qsTr("The irrep and its order-parameter direction; the amplitude is the total over its modes") : row.fullName
                 ToolTip.visible: hovered
                 ToolTip.delay: 300
             }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
-                objectName: `symmetryMode.irrep.${row.index}`
-                text: `${IrrepLabels.display(row.irrep)} ${row.direction}`
+                objectName: `symmetryMode.type.${row.index}`
+                text: row.irrepRow ? "" : qsTr("magnetic")
             }
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignLeft
-                text: row.site
+                text: row.irrepRow ? "" : row.site
             }
-            EaComponents.ListViewLabel {
-                horizontalAlignment: Text.AlignRight
+            // The amplitude by its item's display format with the s.u. the moments carry; a mode's is edited here,
+            // an irrep's total is read-only.
+            DerivedCell {
                 objectName: `symmetryMode.amplitude.${row.index}`
-                // The amplitude by its item's display format, with the s.u. the moments carry (Session.valueText).
-                text: Session.valueText("iso_magneticmode.value", row.amplitude, row.uncertainty)
+                shownValue: Session.valueText("iso_magneticmode.value", row.amplitude, row.uncertainty)
+                fullValue: String(row.amplitude)
+                uncertainty: row.uncertainty > 0 ? String(row.uncertainty) : ""
+                uid: "iso_magneticmode.value"
+                derivedName: row.irrepRow ? qsTr("total amplitude") : qsTr("amplitude")
+                derivedUnits: "μB"
+                editable: !row.irrepRow
+                editText: String(row.amplitude)
+                ToolTip.text: row.irrepRow ? qsTr("The root of the sum of the squared amplitudes of this irrep's modes") : qsTr("ISODISTORT's As, in Bohr magnetons: editing it sets the moments through the mode basis")
+                onCommitted: number => group.modes.setAmplitude(row.index, number)
             }
         }
     }

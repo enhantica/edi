@@ -842,35 +842,127 @@ QString AtomSiteMomentListModel::setComponent(int row, const QString& form, int 
 
 // ---- PropagationVectorListModel -----------------------------------------------------------------
 
-SymmetryModeListModel::SymmetryModeListModel(edi::Structure& structure, QObject* parent)
-    : RowTableModel({"mode", "irrep", "direction", "k", "site", "primary", "amplitude", "uncertainty"}, parent),
-      structure_(structure) {
+namespace {
+// The short mode name: what follows the site in ISODISTORT's grammar (`Pnma[0,0,0]mGM1+(a)[Co1:a:mag]m1(a)` → `m1(a)`).
+QString short_mode_name(const std::string& name) {
+    const std::size_t at = name.rfind(']');
+    return QString::fromStdString(at == std::string::npos ? name : name.substr(at + 1));
+}
+}  // namespace
+
+SymmetryModeListModel::SymmetryModeListModel(edi::Structure& structure, ProjectEditor& editor, QObject* parent)
+    : RowTableModel({"kind", "mode", "fullName", "irrep", "direction", "k", "site", "primary", "amplitude",
+                     "uncertainty", "modeIndex"},
+                    parent),
+      structure_(structure),
+      editor_(editor) {
     sync();
 }
 
 void SymmetryModeListModel::sync() {
     QList<Row> rows;
     QString refusal;
+    std::vector<edi::SymmetryModeRow> modes;
     if (edi::structure_magnetic(structure_)) {
         try {
-            const std::vector<edi::SymmetryModeRow> modes = edi::symmetry_modes(structure_);
-            for (std::size_t i = 0; i < modes.size(); ++i) {
-                const edi::SymmetryModeRow& mode = modes[i];
-                // The key is the row's position: the rows are rebuilt whole on every publish.
-                rows.append({reinterpret_cast<const void*>(i + 1),
-                             {QString::fromStdString(mode.name), QString::fromStdString(mode.irrep),
-                              QString::fromStdString(mode.direction), QString::fromStdString(mode.k),
-                              QString::fromStdString(mode.orbit), mode.primary, mode.amplitude_as, mode.uncertainty_as}});
-            }
+            modes = edi::symmetry_modes(structure_);
         } catch (const std::exception& why) {
             refusal = QString::fromUtf8(why.what());
         }
     }
+    // Grouped by (irrep, direction) in the order the modes first name them; the irrep row's total amplitude is
+    // the root of the sum of squares, its s.u. carried through the same sum.
+    std::vector<std::pair<std::string, std::string>> groups;
+    for (const edi::SymmetryModeRow& mode : modes) {
+        const std::pair<std::string, std::string> key{mode.irrep, mode.direction};
+        if (std::find(groups.begin(), groups.end(), key) == groups.end()) {
+            groups.push_back(key);
+        }
+    }
+    std::size_t key = 1;
+    for (const auto& [irrep, direction] : groups) {
+        double sum = 0.0;
+        double variance = 0.0;
+        for (const edi::SymmetryModeRow& mode : modes) {
+            if (mode.irrep == irrep && mode.direction == direction) {
+                sum += mode.amplitude_as * mode.amplitude_as;
+                variance += mode.amplitude_as * mode.amplitude_as * mode.uncertainty_as * mode.uncertainty_as;
+            }
+        }
+        const double total = std::sqrt(sum);
+        const double total_su = total > 0.0 ? std::sqrt(variance) / total : 0.0;
+        rows.append({reinterpret_cast<const void*>(key++),
+                     {QStringLiteral("irrep"), QString::fromStdString(irrep), QString(), QString::fromStdString(irrep),
+                      QString::fromStdString(direction), QString(), QString(), false, total, total_su, -1}});
+        for (std::size_t p = 0; p < modes.size(); ++p) {
+            const edi::SymmetryModeRow& mode = modes[p];
+            if (mode.irrep != irrep || mode.direction != direction) {
+                continue;
+            }
+            rows.append({reinterpret_cast<const void*>(key++),
+                         {QStringLiteral("mode"), short_mode_name(mode.name), QString::fromStdString(mode.name),
+                          QString::fromStdString(mode.irrep), QString::fromStdString(mode.direction),
+                          QString::fromStdString(mode.k), QString::fromStdString(mode.orbit), mode.primary,
+                          mode.amplitude_as, mode.uncertainty_as, static_cast<int>(p)}});
+        }
+    }
+    const bool count_changed = modes.size() != modes_.size();
+    modes_ = std::move(modes);
     setTableRows(rows);
+    if (count_changed) {
+        emit modeCountChanged();
+    }
     if (refusal != refusal_) {
         refusal_ = refusal;
         emit refusalChanged();
     }
+}
+
+QString SymmetryModeListModel::setAmplitude(int row, double value) {
+    QString refusal;
+    const QVariant index = get(row, QStringLiteral("modeIndex"));
+    const int p = index.isValid() ? index.toInt() : -1;
+    if (p < 0 || static_cast<std::size_t>(p) >= modes_.size()) {
+        refusal = tr("This row has no amplitude to edit");
+    } else if (!std::isfinite(value)) {
+        refusal = tr("Not a number");
+    } else {
+        std::vector<double> amplitudes;
+        amplitudes.reserve(modes_.size());
+        for (const edi::SymmetryModeRow& mode : modes_) {
+            amplitudes.push_back(mode.amplitude_as);
+        }
+        amplitudes[static_cast<std::size_t>(p)] = value;
+        try {
+            const std::vector<edi::SymmetryModeMoment> moments = edi::symmetry_mode_moments(structure_, amplitudes);
+            std::vector<std::pair<edi::Parameter*, double>> writes;
+            for (const edi::SymmetryModeMoment& written : moments) {
+                const edi::AtomSiteMoment* moment = nullptr;
+                for (const auto& site : structure_.atom_sites) {
+                    if (site->id.value() == written.site_id) {
+                        moment = moment_of(structure_, site.get());
+                        break;
+                    }
+                }
+                if (moment == nullptr) {
+                    continue;
+                }
+                const std::vector<edi::Parameter*> components = const_cast<edi::AtomSiteMoment*>(moment)->parameters();
+                for (std::size_t c = 0; c < 3 && c < components.size(); ++c) {
+                    writes.emplace_back(components[c], written.moment[c]);
+                }
+            }
+            refusal = editor_.apply(edi::Edit::values(std::move(writes)), false);
+        } catch (const std::exception& why) {
+            refusal = QString::fromUtf8(why.what());
+        }
+    }
+    refusal = plain_refusal(refusal);
+    if (refusal != refusal_) {
+        refusal_ = refusal;
+        emit refusalChanged();
+    }
+    return refusal;
 }
 
 PropagationVectorListModel::PropagationVectorListModel(edi::Structure& structure, ProjectEditor& editor, QObject* parent)
@@ -1003,7 +1095,7 @@ StructureViewModel::StructureViewModel(const SavedFile& saved, edi::Structure& s
       atom_site_moments_(new AtomSiteMomentListModel(structure, editor, registry, this)),
       magnetic_form_factors_(new MagneticFormFactorListModel(structure, editor, registry, this)),
       propagation_vectors_(new PropagationVectorListModel(structure, editor, this)),
-      symmetry_modes_(new SymmetryModeListModel(structure, this)),
+      symmetry_modes_(new SymmetryModeListModel(structure, editor, this)),
       scattering_lengths_(new ScatteringLengthListModel(structure, editor, this)),
       categories_(new CategoryListModel(this)),
       text_(new BlockText([saved, &structure] { return saved(std::filesystem::path(edi::entity_path("", "structure", structure.name)).generic_string()); }, this,
