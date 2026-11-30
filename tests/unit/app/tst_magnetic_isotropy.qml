@@ -17,7 +17,11 @@ TestCase {
     property string selector: ""
     Component {
         id: windowFactory
-        ApplicationWindow { width: 1400; height: 1000; visible: true }
+        ApplicationWindow {
+            width: 1400
+            height: 1000
+            visible: true
+        }
     }
     function initTestCase() {
         app = windowFactory.createObject(null);
@@ -28,11 +32,15 @@ TestCase {
     }
     function cleanup() {
         const dialog = popup();
-        if (dialog) dialog.close();
+        if (dialog)
+            dialog.close();
         Session.closeProject();
         Turn.end(selector, message => test.warn(message));
     }
-    function cleanupTestCase() { if (app) app.destroy(); }
+    function cleanupTestCase() {
+        if (app)
+            app.destroy();
+    }
     function popup() {
         return Probe.objectsWithProperty(app, "opened").find(item => item.opened && item.objectName === "structures.magneticPopup");
     }
@@ -68,7 +76,9 @@ TestCase {
     }
     function chooseIsotropyLine(label) {
         const combo = pcontrol("magnetic.lines");
-        const index = Array.from({length: combo.count}, (_, i) => combo.textAt(i)).indexOf(label);
+        const index = Array.from({
+            length: combo.count
+        }, (_, i) => combo.textAt(i)).indexOf(label);
         verify(index >= 0 && combo.enabled, "The rendered line selector offers the requested mode");
         verify(waitForRendering(combo), "The line selector is drawn before native pointer input");
         const point = Ui.clickPoint(combo);
@@ -120,7 +130,9 @@ TestCase {
     function test_isotropy_refusal_preserves_subgroup_choice() {
         const dialog = openIsotropyPopup("unlinked", "0,0,0");
         const original = dialog.found;
-        dialog.found = Object.assign({}, original, {isotropyRefusal: "injected bounded decomposition refusal"});
+        dialog.found = Object.assign({}, original, {
+            isotropyRefusal: "injected bounded decomposition refusal"
+        });
         chooseIsotropyLine("Isotropy");
         compare(isotropyGraph().isotropyShown.length, 0, "A refused irrep calculation draws no isotropy line");
         for (let index = 0; index < dialog.found.nodes.length; ++index)
@@ -129,5 +141,4 @@ TestCase {
         chooseIsotropyLine("Subgroups");
         verify(dialog.found.nodes.some((node, index) => dialog.selectable(index)), "The same refused irrep result leaves ordinary subgroup selection available");
     }
-
 }
