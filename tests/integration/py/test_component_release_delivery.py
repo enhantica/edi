@@ -22,10 +22,18 @@ CLAUDE = 'org.easydiffraction.app.claude'
 COPILOT = 'org.easydiffraction.app.copilot'
 VOICE = 'org.easydiffraction.app.voice'
 CURRENT, PREVIOUS, ORIGINAL = '26.20', '26.19', '26.17'
-PLATFORM_COMPONENTS = {
-    'linux-x86_64': (APP, CHATGPT, VOICE),
-    'macos-arm64': (APP, CHATGPT, VOICE, MAINTENANCE),
-    'windows-x86_64': (APP, CHATGPT, VOICE, MAINTENANCE),
+STABLE_COMPONENTS = (APP, CHATGPT, CLAUDE, COPILOT, VOICE, MAINTENANCE)
+PLATFORM_COMPONENTS = dict.fromkeys(
+    ('linux-x86_64', 'macos-arm64', 'windows-x86_64'), STABLE_COMPONENTS
+)
+TESTING_COMPONENTS = (APP, CHATGPT, MAINTENANCE)
+EARLIER_COMPONENT_VERSIONS = {
+    APP: PREVIOUS,
+    CHATGPT: ORIGINAL,
+    CLAUDE: PREVIOUS,
+    COPILOT: PREVIOUS,
+    VOICE: PREVIOUS,
+    MAINTENANCE: PREVIOUS,
 }
 ARCHIVES = ('content.7z', 'translations-extra.7z')
 
@@ -214,18 +222,17 @@ def damage_installer_identities(metadata, damage):
     elif damage == 'missing-identity':
         del identities[CHATGPT]
     elif damage == 'extra-identity':
-        identities[COPILOT] = 'e' * 64
+        identities['org.easydiffraction.app.unexpected'] = '0' * 64
     elif damage == 'invalid-identity':
         identities[CHATGPT] = 'invalid'
 
 
 def prior_matrix(tmp_path, platform, identities, damage):
-    owning_versions = {APP: PREVIOUS, CHATGPT: ORIGINAL, VOICE: PREVIOUS, MAINTENANCE: PREVIOUS}
     prior_entries = {}
     release_files = {}
     component_payloads = {}
     for prior_platform, names in PLATFORM_COMPONENTS.items():
-        versions = {name: owning_versions[name] for name in names}
+        versions = {name: EARLIER_COMPONENT_VERSIONS[name] for name in names}
         prior_index = tmp_path / 'prior/repository' / prior_platform
         repository(prior_index, versions)
         if damage == 'metadata' and prior_platform == platform:
@@ -276,19 +283,27 @@ def promotion(tmp_path, request, monkeypatch):
     damage = request.param
     platform = 'windows-x86_64'
     publication = tmp_path / 'publication'
-    candidate = publication / 'incoming/repository/stable' / platform
-    versions = dict.fromkeys(PLATFORM_COMPONENTS[platform], CURRENT)
-    if damage == 'withheld-claude':
-        versions[CLAUDE] = CURRENT
-    if damage == 'withheld-copilot':
-        versions[COPILOT] = CURRENT
+    testing = damage.startswith(('withheld-', 'unlisted-'))
+    channel = 'testing' if testing else 'stable'
+    candidate = publication / 'incoming/repository' / channel / platform
+    versions = dict.fromkeys(TESTING_COMPONENTS if testing else STABLE_COMPONENTS, CURRENT)
+    if damage.startswith('withheld-'):
+        hidden = CLAUDE if damage.endswith('claude') else COPILOT
+        versions[hidden] = CURRENT
     repository(candidate, versions)
-    if damage in {'unlisted-claude', 'unlisted-copilot'}:
+    if damage.startswith('unlisted-'):
         hidden = CLAUDE if damage.endswith('claude') else COPILOT
         repository(tmp_path / 'withheld', {hidden: CURRENT})
         shutil.copytree(tmp_path / 'withheld' / hidden, candidate / hidden)
 
-    identities = {APP: 'a' * 64, CHATGPT: 'b' * 64, VOICE: 'f' * 64, MAINTENANCE: 'c' * 64}
+    identities = {
+        APP: 'a' * 64,
+        CHATGPT: 'b' * 64,
+        CLAUDE: '1' * 64,
+        COPILOT: 'e' * 64,
+        VOICE: 'f' * 64,
+        MAINTENANCE: 'c' * 64,
+    }
     metadata = {'component_identities': identities.copy()}
     damage_installer_identities(metadata, damage)
     record, release_files, component_payloads = prior_matrix(
@@ -328,7 +343,7 @@ def test_promotion_reuses_the_original_component_release(tmp_path, promotion):
     (publication / 'assets').mkdir()
     (publication / 'assets/components.json').write_text(json.dumps(record))
     release = copies(publication, tmp_path / 'copies')
-    versions = {APP: CURRENT, CHATGPT: ORIGINAL, VOICE: PREVIOUS, MAINTENANCE: PREVIOUS}
+    versions = EARLIER_COMPONENT_VERSIONS | {APP: CURRENT}
     check_index(release, platform, versions)
     assert {item.name for item in release.glob('component-*')} == {
         asset_name(platform, APP, CURRENT, archive) for archive in ARCHIVES
@@ -372,10 +387,10 @@ def test_promotion_reuses_the_original_component_release(tmp_path, promotion):
         ('record-archive', 'disagrees with its index'),
         ('record-version', 'disagrees with its index'),
         ('changed-record-archive', 'disagrees with its index'),
-        ('withheld-claude', 'does not match|withheld'),
-        ('withheld-copilot', 'does not match|withheld'),
-        ('unlisted-claude', 'does not match|withheld|unlisted'),
-        ('unlisted-copilot', 'does not match|withheld|unlisted'),
+        ('withheld-claude', 'does not match the qualified release'),
+        ('withheld-copilot', 'does not match the qualified release'),
+        ('unlisted-claude', 'does not match the qualified release'),
+        ('unlisted-copilot', 'does not match the qualified release'),
         ('archive', 'archive checksum differs'),
         ('metadata', 'metadata archive checksum differs'),
     ],
@@ -403,6 +418,13 @@ def test_promotion_refuses_a_damaged_release(tmp_path, promotion, reason):
     publication, candidate, platform, metadata, _, fetch, _ = promotion
 
     def stage_release():
+        if candidate.parent.name == 'testing':
+            delivery = tmp_path / 'delivery'
+            delivery.mkdir()
+            name = PROMOTE.components_name(CURRENT, platform, 'testing')
+            PROMOTE.pack_components(candidate, delivery / name)
+            PROMOTE.components_validator('testing')(delivery, CURRENT, 'a' * 40, platform)
+            return
         previous = PROMOTE.previous_record('enhantica/edi', CURRENT, fetch)
         PROMOTE.validate_repository(
             candidate, CURRENT, expected=frozenset(PLATFORM_COMPONENTS[platform])
@@ -478,7 +500,7 @@ def test_packaged_input_change_changes_only_its_component_version(
     tmp_path, monkeypatch, installer_input_tree, promotion, changed_input, changed_component
 ):
     _, candidate, platform, _, previous, fetch, _ = promotion
-    # Use Windows package rules because its separately packaged Maintenance Tool is public.
+    # Use Windows package rules to exercise the separately signed Maintenance Tool.
     monkeypatch.setattr(PACKAGE, 'SYSTEM', 'windows')
     monkeypatch.setattr(PACKAGE, 'SUFFIX', '.exe')
     monkeypatch.setattr(PACKAGE, 'PLATFORM_ID', 'windows-x86_64')
@@ -486,7 +508,7 @@ def test_packaged_input_change_changes_only_its_component_version(
     (stage / 'bin').mkdir(parents=True)
     (stage / 'bin/EasyDiffraction.exe').write_bytes(b'fixture app')
     source = tmp_path / 'packages-source'
-    for name in (APP, CHATGPT, CLAUDE, COPILOT, VOICE, MAINTENANCE):
+    for name in STABLE_COMPONENTS:
         (source / 'packages' / name / 'meta').mkdir(parents=True)
     for function in (
         'payload_manifest',
@@ -503,7 +525,10 @@ def test_packaged_input_change_changes_only_its_component_version(
     monkeypatch.setattr(PACKAGE, 'deliver_installer', lambda installer, _: installer)
 
     def build(version, day):
-        for name in (APP, CHATGPT, CLAUDE, COPILOT, VOICE, MAINTENANCE):
+        (stage / 'build-inputs.json').write_text(
+            json.dumps({'release_version': version, 'release_history_sha256': 'a' * 64})
+        )
+        for name in STABLE_COMPONENTS:
             package = source / 'packages' / name
             (package / 'meta/package.xml').write_text(
                 f'<Package><Name>{name}</Name><Version>{version}</Version>'
@@ -515,7 +540,7 @@ def test_packaged_input_change_changes_only_its_component_version(
         return json.loads((output / 'installer.json').read_text())
 
     baseline = build(PREVIOUS, '19')['component_identities']
-    assert set(baseline) == {APP, CHATGPT, VOICE, MAINTENANCE}, (
+    assert set(baseline) == set(STABLE_COMPONENTS), (
         'The public installer identity record must cover exactly the distributed components'
     )
     if changed_input == 'runtime-sha256':
@@ -529,7 +554,7 @@ def test_packaged_input_change_changes_only_its_component_version(
 
     metadata = build(CURRENT, '20')
     assert set(metadata['component_identities']) == set(baseline), (
-        'Both held providers must stay absent from public installer.json on every build'
+        'Each stable build must record identities for every distributed component'
     )
     assert {
         name for name in baseline if baseline[name] != metadata['component_identities'][name]
@@ -539,7 +564,7 @@ def test_packaged_input_change_changes_only_its_component_version(
     for name, entry in previous['platforms'][platform].items():
         entry['identity'] = baseline[name]
     entries = PROMOTE.publish_components(candidate, platform, CURRENT, metadata, previous, fetch)
-    expected = {APP: CURRENT, CHATGPT: ORIGINAL, VOICE: PREVIOUS, MAINTENANCE: PREVIOUS}
+    expected = EARLIER_COMPONENT_VERSIONS | {APP: CURRENT}
     if changed_component:
         expected[changed_component] = CURRENT
     assert {name: entry['version'] for name, entry in entries.items()} == expected, (
