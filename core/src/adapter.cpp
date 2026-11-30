@@ -8822,8 +8822,8 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 }
             }
 
-            // dof for the starting row and for a record that carries none, from the MASKED length;
-            // the engine's records carry their own.
+            // dof for a record that carries none, from the MASKED length and the shared columns; the
+            // engine's records, the starting one included, carry their own with the Pawley rows counted.
             const double dof = detail::reduced_chi_square_dof(provider.n_data(), provider.labels().size());
             // Pre-fit record: the initial model's Rwp/reduced-chi2 at the start params, via crysta's
             // shared residual seam — no fit, no numerics change. Always computed (engine-side, not a
