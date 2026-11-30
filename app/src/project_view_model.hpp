@@ -38,6 +38,7 @@
 #include "block_text.hpp"
 #include "category_list_model.hpp"
 #include "edi/edit.hpp"
+#include "edi/data_load.hpp"
 #include "edi/live_preview.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/model.hpp"
@@ -265,6 +266,11 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // <file>, <size> MB, <n> s", empty while none runs.
     Q_PROPERTY(bool loadingData READ loadingData NOTIFY loadingDataChanged)
     Q_PROPERTY(QString readingData READ readingData NOTIFY readingDataChanged)
+    // The load options popup (edi ADR-0117): after a load's reads and before its data is applied, what the popup shows;
+    // empty while no load asks. `askDataLoadOptions` is the Settings switch: off, a load that asks no essential value
+    // applies the defaults silently.
+    Q_PROPERTY(QVariantMap dataLoadQuestion READ dataLoadQuestion NOTIFY dataLoadQuestionChanged)
+    Q_PROPERTY(bool askDataLoadOptions READ askDataLoadOptions WRITE setAskDataLoadOptions NOTIFY askDataLoadOptionsChanged)
     Q_PROPERTY(QString pendingCollectionData READ pendingCollectionData NOTIFY pendingCollectionDataChanged)
     Q_PROPERTY(QStringList scanColumns READ scanColumns NOTIFY scanColumnsChanged)
     // The template dataset's place among the datasets (`_sequential_fit.template_file`), or -1.
@@ -688,6 +694,16 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void cancelDataLoad();
     bool loadingData() const { return pending_load_.has_value(); }
     QString readingData() const;
+    // The popup's answer (edi ADR-0117): the load waiting for it is applied with these choices, in its one undo step.
+    // `choices` carries the question's keys with the user's values: `essentials` ({item, value} each), `excludedRegions`,
+    // `regions` ({file, start, end} each), `background` and `scale`. False when no load is asking or it was refused.
+    Q_INVOKABLE bool applyDataLoad(const QVariantMap& choices);
+    // Why `value` is refused for the essential `item` of the load that is asking (the Main tab's rule, a wavelength the
+    // calculation cannot hold included); empty when it is admitted.
+    Q_INVOKABLE QString essentialValueRefusal(const QString& item, double value) const;
+    QVariantMap dataLoadQuestion() const { return data_load_question_; }
+    bool askDataLoadOptions() const { return ask_data_load_options_; }
+    void setAskDataLoadOptions(bool ask);
     // Load data for the experiment a chooser was opened for, wherever its row is now: refused when that experiment
     // is no longer in the project (removed, or replaced by an Undo or a type change since).
     Q_INVOKABLE bool loadDataInto(edi_app::ExperimentViewModel* experiment, const QUrl& file);
@@ -1021,6 +1037,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // by a newer load or its experiment removed (false). A view-model destroyed first settles nothing: a waiter watches
     // its `destroyed` too.
     void dataLoadSettled(int load, bool loaded);
+    void dataLoadQuestionChanged();
+    void askDataLoadOptionsChanged();
     void pendingCollectionDataChanged();
     void colourSchemeChanged();
     void experimentColourPositionsChanged();
@@ -1189,11 +1207,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::shared_ptr<WidgetCreationInput> prepareWidgetCreation(const CreationAction&);
     void finishWidgetCreation(const std::shared_ptr<WidgetCreationInput>&) noexcept;
     QString apply_creation_control(const edi::Edit&, bool structural, const CreationAction&) override;
-    using ScaleNotes = std::vector<std::pair<QString, edi::CommonScaleOutcome>>;
     void noteUnscaled(const edi::ExperimentBase& experiment, const edi::CommonScaleOutcome& scaled);
     void noteUnscaled(const QString& name, const edi::CommonScaleOutcome& scaled);
-    ScaleNotes rescaleLoaded(edi::Project& next, const std::vector<std::size_t>& produced);
-    void noteScaled(const ScaleNotes& notes);
     // The warnings a read of `file`'s text gives for the project as it is, as fileWarnings.
     void reportFileWarnings(const QString& file);
     struct WidgetFileInput {
@@ -1389,7 +1404,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Each experiment view's Load data… state: every experiment but a scan's.
     void syncLoadState();
     // Applies an experiment's replacement by Load data or its undo; the refusal, if any.
-    QString replaceData(int index, edi::BraggPdExperiment replacement, bool restoring = false);
+    QString replaceData(int index, edi::BraggPdExperiment replacement, bool restoring = false,
+                        const std::string& file = {});
     // Keeps a replaced experiment alive until its view model is gone: the old model and its pattern hold it by
     // reference, and they are rebuilt only when the edit publishes (the owner's crash of 2026-11-19).
     void keepUntilModelGone(const edi::ExperimentBase* experiment, const std::shared_ptr<const edi::ExperimentBase>& held);
@@ -1638,12 +1654,21 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         QString fresh_root;  // a working folder made for a project not yet saved
         QString folder;      // relative to `directory`
     };
+    struct ReadOutcome {
+        std::optional<edi::DataFileRead> read;
+        QString error;
+        std::optional<edi::BackgroundState> background;  // the estimate the job ran, if it ran one
+        std::uint64_t background_basis = 0;  // what it ran on, edi::background_estimate_basis
+    };
     struct DataLoadOrder {
         QPointer<ExperimentViewModel> target;  // null for a new experiment
         QStringList files;
         std::vector<DataReadOrder> reads;
         std::optional<PreparedScan> scan;
         std::function<bool()> second;
+        // The experiments the load would make from the reads, one per file (edi ADR-0117), for the popup's question;
+        // none when the route asks nothing (a series of joint fits).
+        std::function<std::vector<std::pair<std::string, edi::BraggPdExperiment>>(const std::map<std::string, ReadOutcome>&)> preview;
     };
     struct PendingLoad {
         int id = 0;
@@ -1653,15 +1678,48 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::function<bool()> second;
         std::shared_ptr<std::atomic<bool>> cancelled;
         QMetaObject::Connection watch;  // the target experiment's removal
-    };
-    struct ReadOutcome {
-        std::optional<edi::DataFileRead> read;
-        QString error;
-        std::optional<edi::BackgroundState> background;  // the estimate the job ran, if it ran one
-        std::uint64_t background_basis = 0;  // what it ran on, edi::background_estimate_basis
+        // While the popup asks (edi ADR-0117): the reads kept for the second phase, and the experiments as the load
+        // would make them, one per file in the order read, for the popup's question and its checks.
+        bool asking = false;
+        std::map<std::string, ReadOutcome> outcomes;
+        std::vector<std::pair<std::string, edi::BraggPdExperiment>> previews;
+        std::function<std::vector<std::pair<std::string, edi::BraggPdExperiment>>(const std::map<std::string, ReadOutcome>&)> preview;
     };
     bool startDataLoad(DataLoadOrder order);
     void finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes, const QString& copy_error);
+    // The second phase: the route's own code again on the reads, then the settle.
+    void settleDataLoad(PendingLoad pending, std::map<std::string, ReadOutcome> outcomes);
+    // The popup's question for the experiments a load would make (edi ADR-0117); empty when nothing is asked and the
+    // Settings switch is off.
+    QVariantMap dataLoadQuestionFor(const std::vector<std::pair<std::string, edi::BraggPdExperiment>>& previews) const;
+    // The experiment as a read would make it on `experiment`, for the question; none when the read failed.
+    static std::optional<edi::BraggPdExperiment> previewRead(const edi::BraggPdExperiment& experiment,
+                                                              const std::map<std::string, ReadOutcome>& outcomes,
+                                                              const std::string& reader, bool take_file_name);
+    // The load's options for the experiment made from `file`: the popup's choices while they are in force, else the
+    // defaults (edi ADR-0117).
+    edi::DataLoadOptions loadOptionsFor(const std::string& file, const edi::ExperimentBase& loaded) const;
+    // The options applied to each experiment the load produced (`produced`, indices into `next`; `files` parallel to it,
+    // the last reused), before the project is replaced, so all of it is one undo step with the load.
+    using LoadNotes = std::vector<std::pair<std::string, edi::DataLoadOutcome>>;
+    LoadNotes applyLoadOptions(edi::Project& next, const std::vector<std::size_t>& produced,
+                               const std::vector<std::string>& files);
+    void noteLoaded(const LoadNotes& notes);
+    void noteLoaded(const QString& name, const edi::DataLoadOutcome& outcome);
+    // The addition of `batch`, then the load's options on each added experiment, as one edit (edi ADR-0117).
+    edi::Edit addedWithOptions(edi::Project& project, std::vector<edi::BraggPdExperiment> batch, std::vector<std::string> files,
+                               const std::shared_ptr<LoadNotes>& notes);
+    // The popup's choices, parsed, while a load applies them.
+    struct LoadChoices {
+        std::vector<std::pair<std::string, double>> essentials;
+        bool excluded_regions = true;
+        std::map<std::string, std::vector<std::pair<double, double>>> regions;  // by file
+        bool background = true;
+        bool scale = true;
+    };
+    std::optional<LoadChoices> load_choices_;
+    QVariantMap data_load_question_;
+    bool ask_data_load_options_ = true;
     // Drops the running load and settles it as not loaded.
     void dropDataLoad();
     // The file's rows as the route's second phase takes them from the job, or read now for a synchronous caller.

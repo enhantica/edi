@@ -569,6 +569,19 @@ AppDialog {
                     }
                 }
             }
+            // Loading measured data (edi ADR-0117): the popup of the automatic options, or the defaults silently.
+            TabRow {
+                Field {
+                    label: qsTr("Loading measured data")
+                    FieldBox {
+                        objectName: "preferences.askDataLoadOptions"
+                        model: [qsTr("Ask about the options"), qsTr("Apply the defaults")]
+                        currentIndex: Preferences.askDataLoadOptions ? 0 : 1
+                        onActivated: index => Preferences.askDataLoadOptions = index === 0
+                        ToolTip.text: qsTr("With Ask, a popup offers the automatic excluded regions, background and scale on every load. A value the file cannot supply, such as the wavelength, is asked either way")
+                    }
+                }
+            }
             GroupTitle {
                 first: false
                 icon: "globe"

@@ -1086,22 +1086,57 @@ void ProjectViewModel::finishWidgetCreation(const std::shared_ptr<WidgetCreation
     if (widget_creation_input_ == input) widget_creation_input_.reset();
 }
 // Data loaded by replacing the project: each experiment the load produced or reloaded (`produced`, indices into
-// `next`) that holds measured data takes the common scale factor before the replacement, so the factor and the load are
-// one undo step. A saved project's opening and a collection's background fetch never come here. What each factor did
-// is returned for Messages, posted only once the load is published (noteScaled).
-ProjectViewModel::ScaleNotes ProjectViewModel::rescaleLoaded(edi::Project& next, const std::vector<std::size_t>& produced) {
-    ScaleNotes notes;
-    for (const std::size_t i : produced) {
+// `next`; `files` parallel to it, the last reused) takes the load's options before the replacement (edi ADR-0117), so
+// the options and the load are one undo step. A saved project's opening and a collection's background fetch never come
+// here. What each did is returned for Messages, posted only once the load is published (noteLoaded).
+ProjectViewModel::LoadNotes ProjectViewModel::applyLoadOptions(edi::Project& next, const std::vector<std::size_t>& produced,
+                                                               const std::vector<std::string>& files) {
+    LoadNotes notes;
+    for (std::size_t k = 0; k < produced.size(); ++k) {
+        const std::size_t i = produced[k];
         if (i >= next.experiments.size()) continue;
+        const std::string file = files.empty() ? std::string() : files[std::min(k, files.size() - 1)];
         const edi::BraggPdExperiment& bank = *next.experiments[i];
-        const bool measured = bank.reflections ? !bank.reflections->index_h.get().empty()
-                                               : bank.data.has_value() && !bank.calculation_only;
-        if (measured) notes.emplace_back(QString::fromStdString(bank.name), edi::apply_common_scale(next, i));
+        notes.emplace_back(bank.name.value(), edi::apply_load_options(next, i, loadOptionsFor(file, bank)));
     }
     return notes;
 }
-void ProjectViewModel::noteScaled(const ScaleNotes& notes) {
-    for (const auto& [name, scaled] : notes) noteUnscaled(name, scaled);
+// The addition of `batch` to `project`, then the load's options on each added experiment (edi ADR-0117), as one edit:
+// its undo removes the experiments. `files` is parallel to the batch, the last reused.
+edi::Edit ProjectViewModel::addedWithOptions(edi::Project& project, std::vector<edi::BraggPdExperiment> batch,
+                                             std::vector<std::string> files, const std::shared_ptr<LoadNotes>& notes) {
+    const QPointer<ProjectViewModel> self(this);
+    return edi::Edit::added_with_options(
+        project, std::move(batch),
+        [self, files = std::move(files)](std::size_t k, const edi::ExperimentBase& experiment) {
+            const std::string file = files.empty() ? std::string() : files[std::min(k, files.size() - 1)];
+            return self ? self->loadOptionsFor(file, experiment) : edi::default_load_options(experiment);
+        },
+        notes);
+}
+void ProjectViewModel::noteLoaded(const LoadNotes& notes) {
+    for (const auto& [name, outcome] : notes) noteLoaded(QString::fromStdString(name), outcome);
+}
+// What a load's options did to an experiment, in Messages (edi ADR-0117): each essential value set, each region added,
+// the background estimate, and the common scale factor's own notes.
+void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcome& outcome) {
+    for (const edi::EssentialValue& value : outcome.essentials)
+        emit information(tr("%1 of %2 set to %3 %4").arg(QString::fromStdString(value.label), name,
+                                                        QString::number(value.value, 'g', 10), QString::fromStdString(value.unit)));
+    for (const auto& [start, end] : outcome.regions)
+        emit information(outcome.regions_replaced == 0
+                             ? tr("Excluded region %1 to %2 added to %3 for the direct beam")
+                                   .arg(QString::number(start, 'g', 6), QString::number(end, 'g', 6), name)
+                             : tr("Excluded region %1 to %2 for the direct beam replaced the %n excluded region(s) of %3", nullptr,
+                                  static_cast<int>(outcome.regions_replaced))
+                                   .arg(QString::number(start, 'g', 6), QString::number(end, 'g', 6), name));
+    if (outcome.background_estimated)
+        emit information(outcome.background_note.empty()
+                             ? tr("Background of %1 estimated automatically").arg(name)
+                             : tr("Background of %1 estimated automatically: %2").arg(name, QString::fromStdString(outcome.background_note)));
+    else if (!outcome.background_note.empty())
+        emit information(tr("Background of %1 was not estimated: %2").arg(name, QString::fromStdString(outcome.background_note)));
+    if (outcome.scaled) noteUnscaled(name, *outcome.scaled);
 }
 
 // An experiment with measured data whose phase scales the common factor left as they were: one line in Messages.
@@ -2905,8 +2940,13 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     const edi::BraggPdExperiment& source = *base.experiments[static_cast<std::size_t>(index)];
     const auto fileName = [](const QUrl& url) { return QFileInfo(url.toLocalFile()).fileName(); };
     // The replacement published as one undoable change.
-    const auto replace = [&](edi::Project next, const std::vector<std::size_t>& produced) {
-        const ScaleNotes notes = rescaleLoaded(next, produced);
+    const auto replace = [&](edi::Project next, const std::vector<std::size_t>& produced, const std::vector<std::string>& sources) {
+        LoadNotes notes;
+        try {
+            notes = applyLoadOptions(next, produced, sources);
+        } catch (const std::exception& problem) {
+            return refuse(QString::fromUtf8(problem.what()));
+        }
         auto before = std::make_shared<const edi::Project>(project);
         const QString error = apply(edi::Edit::replace_project(project, std::move(next)), true);
         if (!self || retired_) return false;
@@ -2914,7 +2954,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         undo_history_.emplace_back(AppliedText{std::move(before), {}});
         syncUndo();
         syncLoadState();
-        noteScaled(notes);
+        noteLoaded(notes);
         return true;
     };
     // Where each experiment's data comes from, one decision for every route (edi ADR-0069): copied, the data is held;
@@ -2976,13 +3016,14 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         // The template took the file's first dataset; its further datasets joined at the end.
         std::vector<std::size_t> produced{static_cast<std::size_t>(index)};
         for (std::size_t i = base.experiments.size(); i < next.experiments.size(); ++i) produced.push_back(i);
-        if (!replace(std::move(next), produced)) return false;
+        if (!replace(std::move(next), produced, {files.front().toLocalFile().toStdString()})) return false;
         qCInfo(lcApp, "a scan replaced by one dataset");
         return true;
     }
     if (!asScan) {
         // One experiment per file, its setup the selected experiment's, its name the file's (unique in the project).
         std::vector<edi::BraggPdExperiment> batch;
+        std::vector<std::string> sources;  // each batch entry's file, for the load's options (edi ADR-0117)
         for (const QUrl& file : files) {
             edi::PlainDataLoad read;
             try {
@@ -2997,9 +3038,11 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             if (const QString refusal = linkSource(read.experiment, file, !read.more.empty()); !refusal.isEmpty())
                 return refuse(refusal);
             batch.push_back(std::move(read.experiment));
+            sources.push_back(file.toLocalFile().toStdString());
             for (auto& more : read.more) {
                 uniqueName(more);
                 batch.push_back(std::move(more));
+                sources.push_back(file.toLocalFile().toStdString());
             }
         }
         if (replacing) {
@@ -3014,48 +3057,19 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             next.fitting_mode = "joint";
             std::vector<std::size_t> produced;
             for (std::size_t i = base.experiments.size(); i < next.experiments.size(); ++i) produced.push_back(i);
-            if (!replace(std::move(next), produced)) return false;
+            if (!replace(std::move(next), produced, sources)) return false;
             setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
             qCInfo(lcApp, "a scan replaced by %d datasets as experiments", static_cast<int>(files.size()));
             return true;
         }
-        // Each new experiment's scales brought to its data's level as if it were already in the project, before it is
-        // added: the factor, any background point it started and the addition are one undo step.
-        ScaleNotes notes;
-        {
-            edi::Project probe(project);
-            const std::size_t first = probe.experiments.size();
-            std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(probe.experiments.begin(), probe.experiments.end());
-            for (const auto& bank : batch) held.push_back(std::make_shared<edi::BraggPdExperiment>(bank));
-            try {
-                probe.experiments.assign(std::move(held));
-                probe.adopt_experiments();
-                std::vector<std::size_t> produced;
-                for (std::size_t i = first; i < probe.experiments.size(); ++i) produced.push_back(i);
-                notes = rescaleLoaded(probe, produced);
-                for (std::size_t i = 0; i < batch.size(); ++i) {
-                    const edi::BraggPdExperiment& estimated = *probe.experiments[first + i];
-                    const auto& scaled = estimated.linked_structures;
-                    auto& links = batch[i].linked_structures;
-                    for (std::size_t l = 0; l < links.size() && l < scaled.size(); ++l)
-                        links[l]->scale.value = scaled[l]->scale.value.get();
-                    // The background point the estimate started, copied: the probe's rows are its own.
-                    if (batch[i].background.empty() && !estimated.background.empty()) {
-                        std::vector<edi::ItemVec<edi::LineSegment>::Ptr> points;
-                        points.reserve(estimated.background.size());
-                        for (const auto& row : estimated.background) points.push_back(std::make_shared<edi::LineSegment>(*row));
-                        batch[i].background = edi::ItemVec<edi::LineSegment>(std::move(points));
-                    }
-                }
-            } catch (const std::exception&) {
-                // A batch the project cannot take is refused by the addition below, unscaled.
-                notes.clear();
-            }
-        }
+        // Each new experiment takes the load's options once it is in the project, inside the addition's own edit (edi
+        // ADR-0117), so the essential values, the regions, the background estimate, the scale and the addition are one
+        // undo step.
         const std::size_t before = project.experiments.size();
         QString error;
+        const auto notes = std::make_shared<LoadNotes>();
         try {
-            error = apply(edi::Edit::add_experiments(project, std::move(batch)), true);
+            error = apply(addedWithOptions(project, std::move(batch), sources, notes), true);
         } catch (const std::exception& problem) {
             error = QString::fromUtf8(problem.what());
         }
@@ -3063,7 +3077,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         if (!error.isEmpty()) return refuse(error);
         syncLoadState();
         noteAddedExperiments(before);
-        noteScaled(notes);
+        noteLoaded(*notes);
         setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
         // A joint fit's experiments: Analysis switches to joint by itself (the owner, 2026-11-04).
         if (analysis_ != nullptr && project.experiments.size() > 1) analysis_->setFittingMode(QStringLiteral("joint"));
@@ -3111,7 +3125,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         } catch (const std::exception& problem) {
             return refuse(tr("%1 could not be loaded: %2").arg(names.front(), QString::fromUtf8(problem.what())));
         }
-        if (!replace(std::move(next), {0})) return false;
+        if (!replace(std::move(next), {0}, {QDir(parent).filePath(names.front()).toStdString()})) return false;
         emit missingDataFolderChanged();
         qCInfo(lcApp, "%d datasets linked as a scan in %s", static_cast<int>(files.size()), qPrintable(parent));
         return true;
@@ -3184,7 +3198,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         discard();
         return refuse(tr("%1 could not be loaded: %2").arg(names.front(), QString::fromUtf8(problem.what())));
     }
-    if (!replace(std::move(next), {0})) {
+    if (!replace(std::move(next), {0}, {QDir(target).filePath(names.front()).toStdString()})) {
         if (self) discard();
         return false;
     }
@@ -3316,14 +3330,17 @@ bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QStr
     for (auto& more : read->more) stage(std::move(more));
     const auto before = project.experiments.size();
     QString error;
+    // The load's options on each new experiment, inside the addition's edit (edi ADR-0117): one undo step.
+    const auto notes = std::make_shared<LoadNotes>();
     try {
-        error = apply(edi::Edit::add_experiments(project, std::move(batch)), true);
+        error = apply(addedWithOptions(project, std::move(batch), {file.toLocalFile().toStdString()}, notes), true);
     } catch (const std::exception& refusal) {
         error = QString::fromUtf8(refusal.what());
     }
     if (!self || retired_) return false;
     if (!error.isEmpty()) return refuse(error);
     noteAddedExperiments(before);
+    noteLoaded(*notes);
     setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
     return true;
 }
@@ -3596,7 +3613,8 @@ void ProjectViewModel::syncLoadState() {
     }
 }
 
-QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacement, bool restoring) {
+QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacement, bool restoring,
+                                      const std::string& file) {
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
     const auto input = widget_file_input_;
@@ -3607,14 +3625,15 @@ QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacem
     keepUntilModelGone(before, held);
     QString error;
     try {
-        // Loaded data brings the calculation to its level (the common scale factor), in the same undo step; an undo
-        // restores the experiment as it was.
+        // Loaded data takes the load's options in the same undo step (edi ADR-0117): the essential values, the excluded
+        // regions, the background estimate and the common scale factor; an undo restores the experiment as it was.
+        const edi::DataLoadOptions options = restoring ? edi::DataLoadOptions{} : loadOptionsFor(file, replacement);
         edi::Edit load = edi::Edit::load_data(project, *before, std::move(replacement));
-        const auto scaled = std::make_shared<edi::CommonScaleOutcome>();
+        const auto outcome = std::make_shared<edi::DataLoadOutcome>();
         const EditOutcome result = restoring ? applyEdit(load, true, true)
-                                             : applyEdit(edi::Edit::rescaled(project, *before, std::move(load), scaled), true, false);
+                                             : applyEdit(edi::Edit::loaded(project, *before, std::move(load), options, outcome), true, false);
         if (self && !restoring && result.applied && static_cast<std::size_t>(index) < project.experiments.size())
-            noteUnscaled(*project.experiments[static_cast<std::size_t>(index)], *scaled);
+            noteLoaded(QString::fromStdString(project.experiments[static_cast<std::size_t>(index)]->name), *outcome);
         if (input && input->consumed) input->outcome = result;
         error = result.applied ? QString{} : result.message;
         if (!self || retired_) return error;
@@ -3749,11 +3768,11 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
         std::vector<std::size_t> produced{static_cast<std::size_t>(index)};
         for (std::size_t i = held.size() - load.more.size(); i < held.size(); ++i) produced.push_back(i);
         QString error;
-        ScaleNotes notes;
+        LoadNotes notes;
         try {
             next.experiments.assign(std::move(held));
             next.adopt_experiments();
-            notes = rescaleLoaded(next, produced);
+            notes = applyLoadOptions(next, produced, {file.toLocalFile().toStdString()});
             auto before = std::make_shared<const edi::Project>(project);
             // The admitted original file keeps its receipt: its outcome and the experiments it produced are this one
             // change's, recorded by the edit itself before anything is published.
@@ -3771,7 +3790,7 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
         if (!self || retired_) return false;
         if (!error.isEmpty()) return refuse(error);
         syncLoadState();
-        noteScaled(notes);
+        noteLoaded(notes);
     } else {
         LoadedData record{&experiment, std::make_shared<const edi::BraggPdExperiment>(experiment),
                           project.fit_result.result_kind.empty() ? nullptr : std::make_shared<const edi::Project>(project)};
@@ -3779,7 +3798,7 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
         // experimentReplaced updates this same record with the actual new member.
         undo_history_.reserve(undo_history_.size() + 1);
         undo_history_.emplace_back(std::move(record));
-        const auto error = replaceData(index, std::move(load.experiment));
+        const auto error = replaceData(index, std::move(load.experiment), false, file.toLocalFile().toStdString());
         if (!self || retired_) return input && input->outcome.applied;
         if (!error.isEmpty()) {
             if (!input || !input->outcome.applied) undo_history_.pop_back();
@@ -3897,6 +3916,13 @@ std::optional<edi::BackgroundState> estimated_background(const edi::Project& pro
     }
 }
 
+// Whether an experiment still has the name Create experiment gave it (experiment1, experiment2, …), which a loaded
+// file's name replaces.
+bool generated_name(const std::string& name) {
+    return name.size() > 10 && name.starts_with("experiment") &&
+           std::all_of(name.begin() + 10, name.end(), [](char c) { return c >= '0' && c <= '9'; });
+}
+
 // What the Experiments group says while files are read: the file, or how many, and their size.
 QString reading_text(const QStringList& files) {
     qint64 bytes = 0;
@@ -3939,6 +3965,15 @@ bool ProjectViewModel::loadData(int index, const QUrl& file) {
         }
         return loadDataNow(at, file);
     };
+    order.preview = [this, target = order.target, path](const std::map<std::string, ReadOutcome>& outcomes) {
+        std::vector<std::pair<std::string, edi::BraggPdExperiment>> previews;
+        const int at = target ? static_cast<int>(experiment_models_.indexOf(target)) : -1;
+        if (at < 0) return previews;
+        const edi::BraggPdExperiment& held = *project_->experiments[static_cast<std::size_t>(at)];
+        if (auto made = previewRead(held, outcomes, path, generated_name(held.name.value())))
+            previews.emplace_back(path, std::move(*made));
+        return previews;
+    };
     return startDataLoad(std::move(order));
 }
 
@@ -3964,6 +3999,17 @@ bool ProjectViewModel::loadDataIntoNewExperiment(const QUrl& file, const QString
     order.reads.push_back({path, path, kind});
     order.second = [this, file, sampleForm, beamMode, radiationProbe] {
         return loadDataIntoNewExperimentNow(file, sampleForm, beamMode, radiationProbe);
+    };
+    order.preview = [this, type, path](const std::map<std::string, ReadOutcome>& outcomes) {
+        std::vector<std::pair<std::string, edi::BraggPdExperiment>> previews;
+        std::vector<std::string> structures;
+        for (const auto& structure : project_->structures) structures.emplace_back(structure->name.value());
+        try {
+            const edi::BraggPdExperiment fresh = edi::simulation_experiment(freeExperimentName(), type, structures);
+            if (auto made = previewRead(fresh, outcomes, path, true)) previews.emplace_back(path, std::move(*made));
+        } catch (const std::exception&) {
+        }
+        return previews;
     };
     return startDataLoad(std::move(order));
 }
@@ -4039,6 +4085,27 @@ bool ProjectViewModel::loadDatasets(ExperimentViewModel* experiment, const QList
         }
         return loadDatasetsNow(target, files, asScan, copy, origins);
     };
+    order.preview = [this, target, files, asScan, replacing](const std::map<std::string, ReadOutcome>& outcomes) {
+        std::vector<std::pair<std::string, edi::BraggPdExperiment>> previews;
+        const int at = target ? static_cast<int>(experiment_models_.indexOf(target)) : -1;
+        if (at < 0) return previews;
+        const edi::BraggPdExperiment& source = *project_->experiments[static_cast<std::size_t>(at)];
+        if (replacing && files.size() == 1 && !asScan) {
+            const std::string path = files.front().toLocalFile().toStdString();
+            if (auto made = previewRead(source, outcomes, path, false)) previews.emplace_back(path, std::move(*made));
+        } else if (!asScan) {
+            for (const QUrl& file : files) {
+                const std::string path = file.toLocalFile().toStdString();
+                if (auto made = previewRead(edi::experiment_copy(*project_, source), outcomes, path, true))
+                    previews.emplace_back(path, std::move(*made));
+            }
+        } else {
+            // A scan: the template with its first file, the one read.
+            for (const auto& [reader, outcome] : outcomes)
+                if (auto made = previewRead(source, outcomes, reader, false)) previews.emplace_back(reader, std::move(*made));
+        }
+        return previews;
+    };
     return startDataLoad(std::move(order));
 }
 
@@ -4053,6 +4120,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     pending.started_ms = QDateTime::currentMSecsSinceEpoch();
     pending.scan = order.scan;
     pending.second = std::move(order.second);
+    pending.preview = std::move(order.preview);
     pending.cancelled = std::make_shared<std::atomic<bool>>(false);
     const int id = pending.id;
     const auto cancelled = pending.cancelled;
@@ -4132,9 +4200,47 @@ void ProjectViewModel::finishDataLoad(int id, std::map<std::string, ReadOutcome>
     disconnect(pending.watch);
     load_clock_.stop();
     const QPointer<ProjectViewModel> self(this);
+    if (!copy_error.isEmpty()) {
+        emit loadingDataChanged();
+        emit readingDataChanged();
+        if (!self || retired_) return;
+        if (pending.scan) {
+            try {
+                if (!pending.scan->fresh_root.isEmpty()) edi::remove_archive_directory(pending.scan->fresh_root.toStdString());
+                else QDir(QDir(pending.scan->directory).filePath(pending.scan->folder)).removeRecursively();
+            } catch (...) {
+            }
+        }
+        setLastError(copy_error);
+        announceRefused(copy_error);
+        if (self) emit dataLoadSettled(id, false);
+        return;
+    }
+    // The load options popup (edi ADR-0117): what the load would make, and whether anything is asked. Asking, the load
+    // waits here with its reads; applyDataLoad or cancelDataLoad ends it.
+    if (pending.preview) {
+        std::vector<std::pair<std::string, edi::BraggPdExperiment>> previews = pending.preview(outcomes);
+        const QVariantMap question = dataLoadQuestionFor(previews);
+        if (!question.isEmpty()) {
+            pending.asking = true;
+            pending.outcomes = std::move(outcomes);
+            pending.previews = std::move(previews);
+            pending_load_ = std::move(pending);
+            data_load_question_ = question;
+            emit readingDataChanged();
+            emit dataLoadQuestionChanged();
+            return;
+        }
+    }
     emit loadingDataChanged();
     emit readingDataChanged();
     if (!self || retired_) return;
+    settleDataLoad(std::move(pending), std::move(outcomes));
+}
+
+void ProjectViewModel::settleDataLoad(PendingLoad pending, std::map<std::string, ReadOutcome> outcomes) {
+    const int id = pending.id;
+    const QPointer<ProjectViewModel> self(this);
     // A copied scan's folder, when the scan did not take it.
     const auto removeScan = [&pending]() noexcept {
         if (!pending.scan) return;
@@ -4145,29 +4251,23 @@ void ProjectViewModel::finishDataLoad(int id, std::map<std::string, ReadOutcome>
         }
     };
     bool loaded = false;
-    if (!copy_error.isEmpty()) {
-        removeScan();
-        setLastError(copy_error);
-        announceRefused(copy_error);
-    } else {
-        // The route's own code again, every read taken from the job; a read it asks for that the job did not make
-        // means the project changed meanwhile, and refuses.
-        preread_ = std::move(outcomes);
-        prepared_scan_ = pending.scan;
-        second_phase_ = true;
-        const auto clear = qScopeGuard([this, self] {
-            if (!self) return;
-            preread_.clear();
-            prepared_scan_.reset();
-            second_phase_ = false;
-        });
-        try {
-            loaded = pending.second && pending.second();
-        } catch (const std::exception& refusal) {
-            if (self && !retired_) {
-                setLastError(QString::fromUtf8(refusal.what()));
-                announceRefused(last_error_);
-            }
+    // The route's own code again, every read taken from the job; a read it asks for that the job did not make
+    // means the project changed meanwhile, and refuses.
+    preread_ = std::move(outcomes);
+    prepared_scan_ = pending.scan;
+    second_phase_ = true;
+    const auto clear = qScopeGuard([this, self] {
+        if (!self) return;
+        preread_.clear();
+        prepared_scan_.reset();
+        second_phase_ = false;
+    });
+    try {
+        loaded = pending.second && pending.second();
+    } catch (const std::exception& refusal) {
+        if (self && !retired_) {
+            setLastError(QString::fromUtf8(refusal.what()));
+            announceRefused(last_error_);
         }
     }
     if (!self) return;
@@ -4175,13 +4275,164 @@ void ProjectViewModel::finishDataLoad(int id, std::map<std::string, ReadOutcome>
     emit dataLoadSettled(id, loaded);
 }
 
+bool ProjectViewModel::applyDataLoad(const QVariantMap& choices) {
+    if (!pending_load_ || !pending_load_->asking) return false;
+    PendingLoad pending = std::move(*pending_load_);
+    pending_load_.reset();
+    const QPointer<ProjectViewModel> self(this);
+    data_load_question_.clear();
+    emit dataLoadQuestionChanged();
+    emit loadingDataChanged();
+    if (!self || retired_) return false;
+    LoadChoices parsed;
+    for (const QVariant& entry : choices.value(QStringLiteral("essentials")).toList()) {
+        const QVariantMap value = entry.toMap();
+        parsed.essentials.emplace_back(value.value(QStringLiteral("item")).toString().toStdString(),
+                                       value.value(QStringLiteral("value")).toDouble());
+    }
+    parsed.excluded_regions = choices.value(QStringLiteral("excludedRegions"), true).toBool();
+    for (const QVariant& entry : choices.value(QStringLiteral("regions")).toList()) {
+        const QVariantMap region = entry.toMap();
+        parsed.regions[region.value(QStringLiteral("file")).toString().toStdString()].emplace_back(
+            region.value(QStringLiteral("start")).toDouble(), region.value(QStringLiteral("end")).toDouble());
+    }
+    parsed.background = choices.value(QStringLiteral("background"), true).toBool();
+    parsed.scale = choices.value(QStringLiteral("scale"), true).toBool();
+    load_choices_ = std::move(parsed);
+    const auto release = qScopeGuard([self] { if (self) self->load_choices_.reset(); });
+    std::map<std::string, ReadOutcome> outcomes = std::move(pending.outcomes);
+    settleDataLoad(std::move(pending), std::move(outcomes));
+    return true;
+}
+
+QString ProjectViewModel::essentialValueRefusal(const QString& item, double value) const {
+    if (!pending_load_ || !pending_load_->asking || pending_load_->previews.empty()) return {};
+    if (!std::isfinite(value)) return tr("Enter a number");
+    try {
+        // The experiment as the load would make it, in a copy of the project, checked as the Main tab checks a typed value.
+        edi::Project copy(*project_);
+        const edi::BraggPdExperiment& preview = pending_load_->previews.front().second;
+        std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(copy.experiments.begin(), copy.experiments.end());
+        const std::string key = edi::KeyTraits<edi::BraggPdExperiment>::canonical(preview.name);
+        std::size_t at = held.size();
+        for (std::size_t i = 0; i < held.size(); ++i)
+            if (edi::KeyTraits<edi::BraggPdExperiment>::canonical(held[i]->name) == key) at = i;
+        if (at == held.size()) held.push_back(std::make_shared<edi::BraggPdExperiment>(preview));
+        else held[at] = std::make_shared<edi::BraggPdExperiment>(preview);
+        copy.experiments.assign(std::move(held));
+        copy.adopt_experiments();
+        edi::ExperimentBase& experiment = *copy.experiments[at];
+        edi::Parameter* parameter = edi::essential_parameter(experiment, item.toStdString());
+        if (parameter == nullptr) return tr("Not a value this experiment needs");
+        edi::check_enterable(parameter->spec, value);
+        edi::check_admissible(parameter->spec, value, parameter->spec != nullptr ? parameter->spec->name : "value");
+        if (parameter->spec == &edi::spec::instrument_wavelength) {
+            const std::string refusal = edi::wavelength_refusal(copy, *parameter, value);
+            if (!refusal.empty())
+                return tr("The calculation cannot hold this wavelength: %1").arg(QString::fromStdString(refusal));
+        }
+    } catch (const std::exception& refusal) {
+        return QString::fromUtf8(refusal.what());
+    }
+    return {};
+}
+
+void ProjectViewModel::setAskDataLoadOptions(bool ask) {
+    if (ask_data_load_options_ == ask) return;
+    ask_data_load_options_ = ask;
+    emit askDataLoadOptionsChanged();
+}
+
+std::optional<edi::BraggPdExperiment> ProjectViewModel::previewRead(const edi::BraggPdExperiment& experiment,
+                                                                    const std::map<std::string, ReadOutcome>& outcomes,
+                                                                    const std::string& reader, bool take_file_name) {
+    const auto found = outcomes.find(reader);
+    if (found == outcomes.end() || !found->second.read || !found->second.error.isEmpty()) return std::nullopt;
+    if (!edi::read_fits(*found->second.read, experiment)) return std::nullopt;
+    try {
+        return edi::experiment_with_read(experiment, edi::DataFileRead(*found->second.read), take_file_name).experiment;
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+}
+
+// The popup's question (edi ADR-0117): the essential values the experiments still lack (asked whatever the Settings
+// switch says), then the three automatic options with their defaults and the regions the detector proposes, per file.
+QVariantMap ProjectViewModel::dataLoadQuestionFor(
+    const std::vector<std::pair<std::string, edi::BraggPdExperiment>>& previews) const {
+    if (previews.empty()) return {};
+    QVariantList essentials;
+    std::set<std::string> seen;
+    for (const auto& [file, experiment] : previews) {
+        for (const edi::EssentialValue& value : edi::missing_essential_values(experiment)) {
+            if (!seen.insert(value.item).second) continue;
+            essentials.append(QVariantMap{{QStringLiteral("item"), QString::fromStdString(value.item)},
+                                          {QStringLiteral("label"), QString::fromStdString(value.label)},
+                                          {QStringLiteral("unit"), QString::fromStdString(value.unit)},
+                                          {QStringLiteral("value"), value.value}});
+        }
+    }
+    if (essentials.isEmpty() && !ask_data_load_options_) return {};
+    QVariantList regions;
+    QVariantList experiments;
+    QStringList files;
+    bool regions_new = true;
+    bool background_new = true;
+    bool detector = false;
+    for (const auto& [file, experiment] : previews) {
+        const edi::DataLoadOptions defaults = edi::default_load_options(experiment);
+        regions_new = regions_new && defaults.excluded_regions;
+        background_new = background_new && defaults.background;
+        const bool powder = experiment.experiment_type.effective_sample_form() == edi::SampleFormEnum::POWDER;
+        const bool constant_wavelength = experiment.effective_beam_mode() == edi::BeamModeEnum::CONSTANT_WAVELENGTH;
+        detector = detector || (powder && constant_wavelength && !experiment.reflections);
+        const QString name = QString::fromStdString(experiment.name.value());
+        for (const auto& [start, end] : defaults.regions)
+            regions.append(QVariantMap{{QStringLiteral("file"), QString::fromStdString(file)},
+                                       {QStringLiteral("experiment"), name},
+                                       {QStringLiteral("start"), start},
+                                       {QStringLiteral("end"), end}});
+        experiments.append(QVariantMap{{QStringLiteral("file"), QString::fromStdString(file)},
+                                       {QStringLiteral("name"), name},
+                                       {QStringLiteral("powder"), powder},
+                                       {QStringLiteral("constantWavelength"), constant_wavelength}});
+        files.append(QFileInfo(QString::fromStdString(file)).fileName());
+    }
+    return QVariantMap{{QStringLiteral("files"), files},
+                       {QStringLiteral("experiments"), experiments},
+                       {QStringLiteral("essentials"), essentials},
+                       {QStringLiteral("regions"), regions},
+                       {QStringLiteral("detector"), detector},
+                       {QStringLiteral("excludedRegions"), regions_new},
+                       {QStringLiteral("background"), background_new},
+                       {QStringLiteral("scale"), true}};
+}
+
+edi::DataLoadOptions ProjectViewModel::loadOptionsFor(const std::string& file, const edi::ExperimentBase& loaded) const {
+    if (!load_choices_) return edi::default_load_options(loaded);
+    edi::DataLoadOptions options;
+    options.essentials = load_choices_->essentials;
+    options.excluded_regions = load_choices_->excluded_regions;
+    if (const auto found = load_choices_->regions.find(file); found != load_choices_->regions.end())
+        options.regions = found->second;
+    options.background = load_choices_->background;
+    options.scale = load_choices_->scale;
+    return options;
+}
+
 void ProjectViewModel::dropDataLoad() {
     if (!pending_load_) return;
     const int id = pending_load_->id;
     pending_load_->cancelled->store(true);  // the job stops between files and only cleans up
     disconnect(pending_load_->watch);
+    const bool asking = pending_load_->asking;
     pending_load_.reset();
     load_clock_.stop();
+    if (asking) {
+        // Cancel in the popup: the load's reads are dropped and nothing changes (edi ADR-0117).
+        data_load_question_.clear();
+        emit dataLoadQuestionChanged();
+    }
     const QPointer<ProjectViewModel> self(this);
     emit loadingDataChanged();
     emit readingDataChanged();
@@ -4191,7 +4442,7 @@ void ProjectViewModel::dropDataLoad() {
 void ProjectViewModel::cancelDataLoad() { dropDataLoad(); }
 
 QString ProjectViewModel::readingData() const {
-    if (!pending_load_) return {};
+    if (!pending_load_ || pending_load_->asking) return {};
     const qint64 seconds = (QDateTime::currentMSecsSinceEpoch() - pending_load_->started_ms) / 1000;
     return seconds < 1 ? pending_load_->text : tr("%1, %2 s").arg(pending_load_->text).arg(seconds);
 }
