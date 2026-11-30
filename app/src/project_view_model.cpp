@@ -2657,6 +2657,10 @@ int ProjectViewModel::previewSeriesGroups(const QList<QUrl>& files) {
     return request;
 }
 
+namespace {
+QString reading_text(const QStringList& files);
+}  // namespace
+
 bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, const QList<QUrl>& files, bool copy) {
     started_load_ = 0;
     const QPointer<ProjectViewModel> self(this);
@@ -2674,9 +2678,11 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
         return refuse(tr("A series of joint fits starts from a project of one experiment, its template"));
     QString folder;
     std::vector<std::string> names;
+    QStringList paths;
     for (const QUrl& file : files) {
         if (!file.isLocalFile()) return refuse(QStringLiteral("not a local file: %1").arg(file.toString()));
         const QFileInfo info(file.toLocalFile());
+        paths << info.absoluteFilePath();
         if (folder.isEmpty()) folder = info.absolutePath();
         if (info.absolutePath() != folder) return refuse(tr("The files of a series of joint fits come from one folder"));
         names.push_back(info.fileName().toStdString());
@@ -2684,16 +2690,34 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     // Grouping, copying every file and reading each experiment's first pattern take as long as the series is large:
     // they run on a worker over a copy of the project, and the result is applied here if nothing changed meanwhile
     // (edi ADR-0089 point 7). Load stays disabled until then.
+    // A pending load like every other Load data route's: Cancel, a newer load or removing the experiment drops it and
+    // settles it as not loaded, and its result is then only cleaned up; otherwise it settles when applied or refused.
+    dropDataLoad();
+    if (!self || retired_) return false;
+    PendingLoad pending;
+    load_serial_ = load_serial_ == std::numeric_limits<int>::max() ? 1 : load_serial_ + 1;
+    pending.id = load_serial_;
+    pending.text = reading_text(paths);
+    pending.started_ms = QDateTime::currentMSecsSinceEpoch();
+    pending.cancelled = std::make_shared<std::atomic<bool>>(false);
+    const int id = pending.id;
+    const auto cancelled = pending.cancelled;
+    pending.watch = connect(experiment, &QObject::destroyed, this, [this, id] {
+        if (pending_load_ && pending_load_->id == id) dropDataLoad();
+    });
+    pending_load_ = std::move(pending);
+    started_load_ = id;
+    load_clock_.start();
+    emit loadingDataChanged();
+    if (!self || retired_) return false;
+    emit readingDataChanged();
+    if (!self || retired_) return false;
     listing_dataset_folder_ = true;
     emit listingDatasetFolderChanged();
     if (!self || retired_) return false;
     auto base = std::make_shared<const edi::Project>(*project_);
     const quint64 revision = revision_;
-    // Numbered like every other Load data route: dataLoadSettled carries it when the series is in or refused.
-    load_serial_ = load_serial_ == std::numeric_limits<int>::max() ? 1 : load_serial_ + 1;
-    const int id = load_serial_;
-    started_load_ = id;
-    run_in_background([self, base, revision, folder, names = std::move(names), copy, id]() mutable {
+    run_in_background([self, base, revision, folder, names = std::move(names), copy, id, cancelled]() mutable {
         auto next = std::make_shared<edi::Project>(*base);
         QString error, freshRoot, target;
         const auto discard = [&] {
@@ -2736,6 +2760,10 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     return;
                 }
                 for (const std::string& file : names) {
+                    if (cancelled->load()) {  // dropped: the result is only cleaned up
+                        error = tr("The series was cancelled");
+                        return;
+                    }
                     const QString base_name = QString::fromStdString(file);
                     if (!QFile::copy(QDir(from).filePath(base_name), QDir(target).filePath(base_name))) {
                         error = tr("%1 could not be copied into the project").arg(base_name);
@@ -2784,6 +2812,20 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                 // and a copied folder the project has not taken is removed.
                 self->listing_dataset_folder_ = false;
                 emit self->listingDatasetFolderChanged();
+                if (!self || self->retired_) {
+                    if (error.isEmpty()) discardCopy();
+                    return;
+                }
+                // Cancelled, replaced by a newer load or its experiment removed: dropping it settled it as not loaded.
+                if (!self->pending_load_ || self->pending_load_->id != id) {
+                    if (error.isEmpty()) discardCopy();
+                    return;
+                }
+                disconnect(self->pending_load_->watch);
+                self->pending_load_.reset();
+                self->load_clock_.stop();
+                emit self->loadingDataChanged();
+                if (self && !self->retired_) emit self->readingDataChanged();
                 if (!self || self->retired_) {
                     if (error.isEmpty()) discardCopy();
                     return;
