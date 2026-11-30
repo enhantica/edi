@@ -61,9 +61,12 @@ and no backmerges of hotfixes; the labels and the release plan still read pull r
    A task merged more than once must have each earlier merged head inside its later ones, so its last merged head
    carries everything it put into `dev`. Anything else, a hand resolution on `dev` among them, refuses.
 6. **A release moves `dev` to `main`: one candidate, one source rule, one route.** For each release a fresh `dev` ->
-   `main` pull request is opened. The release command and its proof described here are not finished. Until the
-   maintainers mark them done, no `dev` -> `main` pull request is merged by any route, and the first release waits for
-   them.
+   `main` pull request is opened. The release command and its proof described here are not finished. Until they are,
+   a release is made by hand: the maintainers write a checklist with its evidence (the full run of each `dev` -> `main`
+   pull request green at the exact `dev` heads, every task in the release accepted, edi's crysta pin naming crysta's
+   tagged `dev` head, both heads unchanged since that run), the owner approves it, and each pull request is
+   squash-merged by hand bound to its checked head, crysta first. The ordinary merge tool refuses a `dev` -> `main`
+   pull request.
 
    **One candidate.** The release command freezes one candidate when it starts: the pull request, its head `H` and base
    `main`, the runs that prove it, and for a crysta release edi's release pull request and head. It also freezes one
