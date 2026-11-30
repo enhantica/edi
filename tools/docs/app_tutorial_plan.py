@@ -716,6 +716,27 @@ def plan(case: str) -> dict:  # noqa: PLR0912, PLR0914, PLR0915 - one plan, step
         )
 
     start = source.index('## Perform the analysis')
+    # The parameters the tutorial shares before the stages: each one's Shared box, in its own row
+    # (the Shared column shows in the Joint mode, which several experiments start in).
+    shares = re.findall(r'^(\w+\.[\w.]+)\.shared = True$', source[:start], flags=re.MULTILINE)
+    if shares and not scan:
+        actions = ['appBar.tab.analysis', 'sideBar.tab.basic']
+        for expression in shares:
+            actions += [
+                'reveal:parameters.nameFilter',
+                'fill:parameters.nameFilter=' + value_path(expression, named),
+                'parameters.shared.0',
+                'parameters.clearFilters',
+            ]
+        shot(
+            'shared-start',
+            'analysis',
+            'Share parameters',
+            actions,
+            ['group.parameters', 'parameters.sharedHeader'],
+            'Main',
+            phase='setup',
+        )
     estimates = re.findall(
         r'^(\w+)\.background\.auto_estimate\((.*)\)$', source[:start], flags=re.MULTILINE
     )
