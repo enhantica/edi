@@ -33,6 +33,9 @@ and no backmerges of hotfixes; the labels and the release plan still read pull r
      red.
    - A task branch carries one task, in each repository it changes (crysta and edi on branches of the same name). It
      merges `dev` into itself regularly.
+   - The maintainers' tooling repository has no `dev` integration. Its task branches carry each task's own identity
+     record, coordination notes and ledgers, which differ between tasks by design, so its pull requests merge into its
+     own `main` after their accept, as before; its `dev` branch is not used.
 2. **A task merges into `dev` when its code is done.** Its pull request targets `dev` and runs the Linux jobs only
    (crysta's checks among them when crysta's inputs changed). When they are green at its head, proven from that run, the
    task is merged into `dev` with a merge commit bound to that head (`gh pr merge --merge --match-head-commit`), without
@@ -52,7 +55,7 @@ and no backmerges of hotfixes; the labels and the release plan still read pull r
      without help, up to paths no test reads;
    - a merge of `main` back into `dev`, which leaves the tree unchanged;
    - a change only to paths no test reads (the ship rule's predicate, renames counted as two paths);
-   - in edi, a commit whose only change is the crysta pin lines in `pixi.toml` (point 7).
+   - in edi, a commit whose only change is the one `CRYSTA_COMMIT = "<sha>"` line in `pixi.toml` (point 7).
 
    A task merged more than once must have each earlier merged head inside its later ones, so its last merged head
    carries everything it put into `dev`. Anything else, a hand resolution on `dev` among them, refuses.
@@ -62,20 +65,25 @@ and no backmerges of hotfixes; the labels and the release plan still read pull r
      a dispatched run is a diagnostic, never this evidence), and every job of the full matrix (macOS, Windows, the
      installers, crysta's full set) is green in it;
    - `dev` is still at `H`, and `main` is an ancestor of `H`;
-   - every task with a merge in point 5's walk has a review accept as its latest committed verdict, at a commit with a
-     green row of its own; the head of that task last merged into `dev` differs from the accepted source only on paths
+   - every task with a merge in point 5's walk has a well-formed review accept as its latest verdict in the ledgers at
+     the live head of the tooling repository's `main`, resting on a well-formed CI green row at the same commit,
+     written before it and attesting the repository head's tree; the head of that task last merged into `dev` differs from the accepted source only on paths
      no test reads. The accepted source is the accepted commit for the tooling repository, and for crysta and edi the
      head that green row names for the repository. A reverted task still needs its accept: its merge stays in the walk;
    - every entry of the walk is of a kind point 5 allows.
 
    The proof is computed when the release merges, never stored. The release command takes only a `dev` -> `main` pull
    request from the same repository, holds the ship lease, and first withdraws any `release proof` success left on an
-   open release pull request. It proves all of the above, checks that GitHub's merge preview has `H`'s tree on the
-   proved `main`, posts the commit status `release proof` on `H`, squash-merges bound to `H` (`--match-head-commit`), and
-   then requires the pull request to be merged with a landed commit whose parent is the proved `main` and whose tree is
-   `H`'s. Whenever it stops before that, the status is replaced with `error`. Each repository's `main` ruleset requires
+   open release pull request. It proves all of the above, and for edi the installers' run on the same pull request,
+   checks that GitHub's merge preview has `H`'s tree on the proved `main`, posts the commit status `release proof` on
+   `H`, squash-merges bound to `H` (`--match-head-commit`), and then requires the pull request to be merged with a
+   landed commit whose parent is the proved `main` and whose tree is `H`'s. Whenever it stops before that, a stop
+   signal included, the status is replaced with `error`. Only a crash of the machine between posting and merging can
+   leave a success behind; the next release command withdraws it first. Each repository's `main` ruleset requires
    `release proof` (edi also the full matrix's jobs), keeping "up to date before merging", so an ordinary merge of a
-   green `dev` cannot land. There is no administrator route: crysta's first release waits until its retired checks
+   green `dev` cannot land. Any account that can write statuses could still post it, so the requirement is applied only
+   with the status restricted to one expected source, a GitHub App the release command posts through; until that App
+   exists the switch stays off and releases are made only by the release command. There is no administrator route: crysta's first release waits until its retired checks
    leave its ruleset (ADR-0112's cutover) and `release proof` replaces them. `main` is then merged back into `dev`; that
    merge adds nothing. The first release from `dev` is 26.18, after the maintainers are asked, and it also waits for
    the release planner to read the tasks merged into `dev` in the released interval (point 9).
@@ -84,7 +92,7 @@ and no backmerges of hotfixes; the labels and the release plan still read pull r
    resolving after crysta's squash (ADR-0112). The run's crysta subject lines must name `C` and its tree.
    - When crysta has new content (its `dev` tree differs from its `main` tree), crysta is released first, at `C`. Before
      crysta's squash the release command proves edi's whole release too (its run, its walk and its accepts), with only
-     crysta's landing still pending, so crysta never lands while edi's release could not follow.
+     crysta's landing still pending, installers included, so crysta never lands while edi's release could not follow.
    - edi's release accepts the pinned `C` only when `C`'s tree is crysta `main`'s CURRENT tree and `build-<sha>` names
      `C`, checked at edi's merge. That holds after crysta's release, when crysta has nothing new, and when an earlier
      release stopped after crysta; a merge of crysta's `main` back into its `dev` changes the sha, not the tree, so edi
