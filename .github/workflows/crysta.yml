@@ -77,13 +77,16 @@ jobs:
           FINAL: ${{ steps.final.outputs.final }}
           INPUTS_CHANGED: ${{ steps.inputs.outputs.run }}
           SCHEDULE: ${{ github.event.schedule }}
+          LINUX_ONLY: ${{ inputs.linux-only }}
           # The first round of this workflow measures every row on hosted runners before the
           # cadence is fixed.
           PROBE: 'true'
         run: |
           set -euo pipefail
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "crysta-sha must be a full 40-hex commit, not '$SHA'" >&2; exit 1; }
-          if [ -n "$SET" ]; then
+          if [ "$LINUX_ONLY" = true ]; then
+            set_=round  # a task's pull request into dev: the round rows, on Linux (ADR-0115)
+          elif [ -n "$SET" ]; then
             set_="$SET"
           elif [ "$PROBE" = true ]; then
             set_=probe

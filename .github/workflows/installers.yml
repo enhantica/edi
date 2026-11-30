@@ -40,14 +40,10 @@ on:
       - cmake/assistant_runtime*
       - app/src/installer_smoke.cpp
 
+  # Every release pull request (into main) qualifies the installers; a task's pull request into dev runs none
+  # (ADR-0115), so the jobs below check the base.
   pull_request:
     types: [ready_for_review]
-    paths:
-      - .github/workflows/installers.yml
-      - .github/actions/setup-pixi/action.yml
-      - tools/installer/**
-      - cmake/assistant_runtime*
-      - app/src/installer_smoke.cpp
 
 permissions:
   contents: read
@@ -63,6 +59,7 @@ concurrency:
 jobs:
   # The crysta commit this run builds and tests: pixi.toml's pin, read once and passed on (edi ADR-0083).
   pin:
+    if: github.event_name != 'pull_request' || github.base_ref == 'main'
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.pin.outputs.sha }}
@@ -118,6 +115,7 @@ jobs:
     if: >-
       github.event.pull_request.head.repo.fork == false && !cancelled() && inputs.preview_run == '' && !inputs.capture_pages
       && (needs.preview-version.result == 'success' || needs.preview-version.result == 'skipped')
+      && (github.event_name != 'pull_request' || github.base_ref == 'main')
     name: installer · ${{ matrix.runner == 'windows-2022' && 'Windows' || matrix.runner == 'macos-15' && 'macOS' || 'Linux' }}
     # A signing run takes the codesign environment (main only); every other run, pull requests included, keeps
     # crysta-sdk. The condition is EDI_CODESIGN's below (edi ADR-0091).
