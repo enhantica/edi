@@ -514,8 +514,9 @@ jobs:
           COVERAGE_CORE: sysmon
           CRYSTA_PYTEST_PART: ${{ matrix.part }}
           CRYSTA_PYTEST_RECORD: ${{ runner.temp }}/findings/pytest.jsonl
-          # A failed test's message and traceback can quote crysta's tests or corpus.
-          PYTEST_ADDOPTS: -p crysta_pytest --tb=no -rN --disable-warnings
+          # A failed test's message and traceback can quote crysta's tests or corpus. The temp root sits
+          # outside /tmp/pytest-of-*, which a crysta workflow step its tests run empties.
+          PYTEST_ADDOPTS: -p crysta_pytest --tb=no -rN --disable-warnings --basetemp=${{ runner.temp }}/crysta-pytest
         run: |
           cd "$RUNNER_TEMP/crysta"
           export PYTHONPATH="$GITHUB_WORKSPACE/tools/ci${PYTHONPATH:+:$PYTHONPATH}"
@@ -589,8 +590,9 @@ jobs:
           CRYSTA_PYTEST_GROUP: ${{ matrix.select }}
           CRYSTA_PYTEST_PART: ${{ matrix.part }}
           CRYSTA_PYTEST_RECORD: ${{ runner.temp }}/findings/pytest.jsonl
-          # A failed test's message and traceback can quote crysta's tests or corpus.
-          PYTEST_ADDOPTS: -p crysta_pytest --tb=no -rN --disable-warnings
+          # A failed test's message and traceback can quote crysta's tests or corpus. The temp root sits
+          # outside /tmp/pytest-of-*, which a crysta workflow step its tests run empties.
+          PYTEST_ADDOPTS: -p crysta_pytest --tb=no -rN --disable-warnings --basetemp=${{ runner.temp }}/crysta-pytest
           SKIP: ${{ matrix.skip }}
         run: |
           cd "$RUNNER_TEMP/crysta"
@@ -807,8 +809,9 @@ jobs:
           COVERAGE_CORE: sysmon
           CRYSTA_PYTEST_PART: ${{ matrix.part }}
           CRYSTA_PYTEST_RECORD: ${{ runner.temp }}/findings/pytest.jsonl
-          # A failed test's message and traceback can quote crysta's tests or corpus.
-          PYTEST_ADDOPTS: -p crysta_pytest --tb=no -rN --disable-warnings
+          # A failed test's message and traceback can quote crysta's tests or corpus. The temp root sits
+          # outside /tmp/pytest-of-*, which a crysta workflow step its tests run empties.
+          PYTEST_ADDOPTS: -p crysta_pytest --tb=no -rN --disable-warnings --basetemp=${{ runner.temp }}/crysta-pytest
         run: |
           cd "$RUNNER_TEMP/crysta"
           export PYTHONPATH="$GITHUB_WORKSPACE/tools/ci${PYTHONPATH:+:$PYTHONPATH}"
