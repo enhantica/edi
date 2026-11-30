@@ -98,14 +98,17 @@ jobs:
         shell: bash
         env:
           LINUX_ONLY: ${{ inputs.linux-only }}
-          HITS: ${{ steps.linux-64.outputs.cache-hit }} ${{ steps.osx-arm64.outputs.cache-hit }} ${{ steps.win-64.outputs.cache-hit }}
+          # Each under its own name: a miss leaves the restore's output empty.
+          HIT_linux_64: ${{ steps.linux-64.outputs.cache-hit }}
+          HIT_osx_arm64: ${{ steps.osx-arm64.outputs.cache-hit }}
+          HIT_win_64: ${{ steps.win-64.outputs.cache-hit }}
         run: |
           python3 - <<'PYTHON'
           import json, os
           rows = [('linux-64', 'ubuntu-24.04'), ('osx-arm64', 'macos-15'), ('win-64', 'windows-2022')]
           rows = rows[:1] if os.environ['LINUX_ONLY'] == 'true' else rows
-          hits = (os.environ['HITS'].split() + ['', '', ''])[:3]
-          build = [{'platform': p, 'runner': r} for (p, r), hit in zip(rows, hits) if hit != 'true']
+          hit = {p: os.environ.get('HIT_' + p.replace('-', '_')) == 'true' for p, _ in rows}
+          build = [{'platform': p, 'runner': r} for p, r in rows if not hit[p]]
           print('crysta SDK: build', ' '.join(b['platform'] for b in build) or 'none', '(the rest from the cache)')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write(f'build={json.dumps(build)}\n')
