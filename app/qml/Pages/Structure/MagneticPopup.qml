@@ -72,8 +72,7 @@ AppDialog {
     // The graph's columns fit in what is left.
     readonly property real footerWidth: selectionActions.implicitWidth + actions.implicitWidth + EaStyle.Sizes.fontPixelSize * 2
     readonly property real gridWidth: columns * graphView.nodeWidth + (columns - 1) * graphView.gap
-    width: Math.round(Math.min(Math.max(gridWidth + barExtra, footerWidth, toolbar.rowWidth) + leftPadding + rightPadding,
-                               parent ? parent.width - 2 * EaStyle.Sizes.fontPixelSize : AppSizes.unit * 71))
+    width: Math.round(Math.min(Math.max(gridWidth + barExtra, footerWidth, toolbar.rowWidth) + leftPadding + rightPadding, parent ? parent.width - 2 * EaStyle.Sizes.fontPixelSize : AppSizes.unit * 71))
     height: Math.round(Math.min(maximumHeight, implicitHeight))
     // Centred on whole pixels by AppDialog, as the app's other dialogs are, so its text is sharp (owner, Retina).
     onClosed: destroy()
@@ -158,7 +157,11 @@ AppDialog {
             const s = project.structureAt(i);
             // The symbol without its spaces, as the group cards spell theirs ("Pnma").
             if (s !== null && !s.magnetic)
-                out.push({index: i, name: s.name, group: s.spaceGroup ? s.spaceGroup.nameHM.replace(/ /g, "") : ""});
+                out.push({
+                    index: i,
+                    name: s.name,
+                    group: s.spaceGroup ? s.spaceGroup.nameHM.replace(/ /g, "") : ""
+                });
         }
         return out;
     }
@@ -307,9 +310,7 @@ AppDialog {
                     return p.cell === undefined || p.cell === "" ? named : `${named} · ${p.cell.split(",").join(", ")}`;
                 }).concat([qsTr("Other…")])
                 // Other, closed: the k typed and, once found, its magnetic cell, as a preset shows its own.
-                readonly property string otherShown: popup.found !== null && popup.kIndex === popup.presets.length
-                    ? `(${popup.k.split(",").join(", ")}) · ${popup.found.cell.replace(";0,0,0", "").split(",").join(", ")}`
-                    : qsTr("Other…")
+                readonly property string otherShown: popup.found !== null && popup.kIndex === popup.presets.length ? `(${popup.k.split(",").join(", ")}) · ${popup.found.cell.replace(";0,0,0", "").split(",").join(", ")}` : qsTr("Other…")
 
                 // Every box of this toolbar is a BoundedToolbarComboBox given at most the dialog's content width, the
                 // toolbar's own, so none is ever wider than the toolbar; a longer label (a typed k) is cut in the middle and the tooltip gives it
@@ -332,8 +333,7 @@ AppDialog {
                     // Each entry: the number, the icon in the structure's colour, then the name and space group, which
                     // alone is cut in the middle when the list is at its width, and then shows whole on hover.
                     readonly property real entryGap: Math.round(EaStyle.Sizes.fontPixelSize * 0.5)
-                    widestEntryRoom: Math.max(0, ...popup.crystals.map(c => structureNumbers.advanceWidth(String(c.index + 1)) + entryGap
-                        + structureIcons.advanceWidth("layer-group") + entryGap + structureNumbers.advanceWidth(line(c))))
+                    widestEntryRoom: Math.max(0, ...popup.crystals.map(c => structureNumbers.advanceWidth(String(c.index + 1)) + entryGap + structureIcons.advanceWidth("layer-group") + entryGap + structureNumbers.advanceWidth(line(c))))
                     FontMetrics {
                         id: structureNumbers
                         font: structureChoice.font
@@ -563,7 +563,7 @@ AppDialog {
                         roomHeight: popup.maximumHeight - (popup.height - (listLoader.height))
                         // Each site's name, from the first group's moments (`Co1 0,0,0 · Co2 Mx,0,Mz`).
                         readonly property var sites: popup.nodes.length > 0 ? String(popup.nodes[0].moments).split(" · ").map(m => m.split(" ")[0]) : []
-                        function columns(n) {
+                        function siteColumns(n) {
                             // A site split in a subgroup (`Co1_1`, `Co1_2`) goes under its parent site's column, its distinct
                             // forms joined.
                             return sites.map(site => {
@@ -667,7 +667,7 @@ AppDialog {
                                 text: listRow.data_.netMoment ? qsTr("yes") : ""
                             }
                             Repeater {
-                                model: listView.columns(listRow.data_)
+                                model: listView.siteColumns(listRow.data_)
                                 delegate: EaComponents.ListViewLabel {
                                     required property var modelData
                                     horizontalAlignment: Text.AlignLeft
@@ -680,7 +680,6 @@ AppDialog {
                 }
             }
         }
-
     }
 
     // Esc unpins a pinned card before it would close the dialog: while a lineage is pinned the dialog itself does not

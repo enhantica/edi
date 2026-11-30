@@ -37,7 +37,10 @@ Flickable {
     // every maximal group descends from, shown but never chosen (owner, 2026-11-29).
     property var parentGroup: null
     readonly property bool rootShown: parentGroup !== null && parentGroup !== undefined && parentGroup.bns !== ""
-    readonly property var rootNode: rootShown ? Object.assign({embedding: 1, netMoment: false}, parentGroup) : null
+    readonly property var rootNode: rootShown ? Object.assign({
+        embedding: 1,
+        netMoment: false
+    }, parentGroup) : null
     // How far the graph reaches into the dialog's right padding, so its scroll bar sits as far from the dialog's edge as
     // the leftmost edge line from the other (owner, 2026-11-29).
     property real scrollRoom: 0
@@ -47,12 +50,10 @@ Flickable {
     // A card's details, label then value for each row, for its tooltip (owner, 2026-11-27): the group, its type and net moment, the two
     // transforms, the domains, then each magnetic site's allowed moment components.
     function detailsOf(n) {
-        const cells = [qsTr("BNS"), `${n.name} ${n.bns}${n.embedding > 1 ? " #" + n.embedding : ""}`,
-                       qsTr("Type"), ["", "I", "II", "III", "IV"][n.type] ?? ""];
+        const cells = [qsTr("BNS"), `${n.name} ${n.bns}${n.embedding > 1 ? " #" + n.embedding : ""}`, qsTr("Type"), ["", "I", "II", "III", "IV"][n.type] ?? ""];
         if (n.netMoment)
             cells.push(qsTr("Net moment"), qsTr("yes"));
-        cells.push(qsTr("From the parent"), parentCell, qsTr("To the BNS standard"), n.transform,
-                   qsTr("Domains"), String(n.domains));
+        cells.push(qsTr("From the parent"), parentCell, qsTr("To the BNS standard"), n.transform, qsTr("Domains"), String(n.domains));
         for (const site of String(n.moments ?? "").split(" · ")) {
             const at = site.indexOf(" ");
             if (at > 0)
@@ -63,8 +64,7 @@ Flickable {
     onNodesChanged: pinned = -1
     // The card whose lineage shows: the pinned one while the filters show it, else the one under the pointer; a pin
     // the filters hide is dropped.
-    readonly property int shownNode: pinned >= 0 && pinned < nodes.length && shown(pinned) ? pinned
-        : hovered >= 0 && hovered < nodes.length && shown(hovered) ? hovered : -1
+    readonly property int shownNode: pinned >= 0 && pinned < nodes.length && shown(pinned) ? pinned : hovered >= 0 && hovered < nodes.length && shown(hovered) ? hovered : -1
     function dropHiddenPin() {
         if (pinned >= 0 && (pinned >= nodes.length || !shown(pinned)))
             pinned = -1;
@@ -96,12 +96,18 @@ Flickable {
     readonly property int iconReference: EaStyle.Sizes.fontPixelSize * 4
     TextMetrics {
         id: pinReference
-        font: Qt.font({ family: EaStyle.Fonts.iconsFamily, pixelSize: graph.iconReference })
+        font: Qt.font({
+            family: EaStyle.Fonts.iconsFamily,
+            pixelSize: graph.iconReference
+        })
         text: "thumbtack"
     }
     TextMetrics {
         id: eyeReference
-        font: Qt.font({ family: EaStyle.Fonts.iconsFamily, pixelSize: graph.iconReference })
+        font: Qt.font({
+            family: EaStyle.Fonts.iconsFamily,
+            pixelSize: graph.iconReference
+        })
         text: "eye"
     }
     readonly property font pinFont: Qt.font({
@@ -152,39 +158,39 @@ Flickable {
         DetailsDialog {}
     }
     component DetailsDialog: AppDialog {
-            id: detailsDialog
-            property var rows: []
-            objectName: "magnetic.details"
-            standardButtons: Dialog.Close
-            enterAccepts: true
-            // Inside the window, as the app's other dialogs: at most the window less a margin each way,
-            // centred by AppDialog; the rows scroll when they do not fit.
-            width: Math.round(Math.min(implicitWidth, parent ? parent.width - 2 * EaStyle.Sizes.fontPixelSize : implicitWidth))
-            height: Math.round(Math.min(implicitHeight, parent ? parent.height - 2 * (EaStyle.Sizes.appBarHeight + EaStyle.Sizes.fontPixelSize) : implicitHeight))
-            contentItem: Flickable {
-                implicitWidth: detailsGrid.implicitWidth
-                implicitHeight: detailsGrid.implicitHeight
-                contentWidth: detailsGrid.implicitWidth
-                contentHeight: detailsGrid.implicitHeight
-                clip: true
-                pixelAligned: true
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: EaElements.ScrollBar {}
-                ScrollBar.horizontal: EaElements.ScrollBar {}
-                GridLayout {
-                    id: detailsGrid
-                    columns: 2
-                    columnSpacing: EaStyle.Sizes.fontPixelSize
-                    rowSpacing: Math.round(EaStyle.Sizes.fontPixelSize * 0.2)
-                    Repeater {
-                        model: detailsDialog.rows
-                        delegate: EaElements.Label {
-                            required property string modelData
-                            text: modelData
-                        }
+        id: detailsDialog
+        property var rows: []
+        objectName: "magnetic.details"
+        standardButtons: Dialog.Close
+        enterAccepts: true
+        // Inside the window, as the app's other dialogs: at most the window less a margin each way,
+        // centred by AppDialog; the rows scroll when they do not fit.
+        width: Math.round(Math.min(implicitWidth, parent ? parent.width - 2 * EaStyle.Sizes.fontPixelSize : implicitWidth))
+        height: Math.round(Math.min(implicitHeight, parent ? parent.height - 2 * (EaStyle.Sizes.appBarHeight + EaStyle.Sizes.fontPixelSize) : implicitHeight))
+        contentItem: Flickable {
+            implicitWidth: detailsGrid.implicitWidth
+            implicitHeight: detailsGrid.implicitHeight
+            contentWidth: detailsGrid.implicitWidth
+            contentHeight: detailsGrid.implicitHeight
+            clip: true
+            pixelAligned: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: EaElements.ScrollBar {}
+            ScrollBar.horizontal: EaElements.ScrollBar {}
+            GridLayout {
+                id: detailsGrid
+                columns: 2
+                columnSpacing: EaStyle.Sizes.fontPixelSize
+                rowSpacing: Math.round(EaStyle.Sizes.fontPixelSize * 0.2)
+                Repeater {
+                    model: detailsDialog.rows
+                    delegate: EaElements.Label {
+                        required property string modelData
+                        text: modelData
                     }
                 }
             }
+        }
     }
 
     // A card as wide as its longest name or second line needs, with its inner margins, so more fit on a line; as tall
@@ -232,8 +238,7 @@ Flickable {
         font.pixelSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.85)
     }
     function shown(i) {
-        return (!maximalOnly || Math.max(1, nodes[i].row) === 1) &&
-               (netMoment === 0 || (netMoment === 1) === (nodes[i].netMoment === true));
+        return (!maximalOnly || Math.max(1, nodes[i].row) === 1) && (netMoment === 0 || (netMoment === 1) === (nodes[i].netMoment === true));
     }
     function selectable(i) {
         const n = nodes[i];
@@ -272,8 +277,7 @@ Flickable {
             const at = levels[l].indexOf(i);
             if (at < 0)
                 continue;
-            return Qt.point(Math.round(gap + (at % perLine) * (nodeWidth + gap)),
-                            Math.round(levelTops[l] + headerHeight + Math.floor(at / perLine) * (nodeHeight + gap)));
+            return Qt.point(Math.round(gap + (at % perLine) * (nodeWidth + gap)), Math.round(levelTops[l] + headerHeight + Math.floor(at / perLine) * (nodeHeight + gap)));
         }
         return Qt.point(0, 0);
     }
@@ -519,48 +523,13 @@ Flickable {
             }
             border.width: borderWidth
             border.color: borderColor
-
-            // One look of the card: its fill and its two lines in one colour.
-            component Look: Rectangle {
-                id: look
-                property color ink
-                anchors.fill: parent
-                radius: parent.radius
-                Column {
-                    anchors.fill: parent
-                    // The same visible gap on every side, and half the margin between the two lines.
-                    anchors.topMargin: graph.cardMargin
-                    anchors.leftMargin: graph.cardPadding
-                    anchors.rightMargin: graph.cardPadding
-                    spacing: graph.cardSpacing
-                    // Plain text in the Label's font: a Label animates its own colour.
-                    Text {
-                        width: parent.width
-                        height: Math.ceil(implicitHeight)  // whole pixels, so the second line sits on one too
-                        font.family: EaStyle.Fonts.fontFamily
-                        font.pixelSize: EaStyle.Sizes.fontPixelSize
-                        elide: Text.ElideRight
-                        horizontalAlignment: Text.AlignLeft
-                        color: look.ink
-                        text: graph.nameOf(node.data_)
-                    }
-                    Text {
-                        width: parent.width
-                        height: Math.ceil(implicitHeight)
-                        elide: Text.ElideRight
-                        font.family: EaStyle.Fonts.fontFamily
-                        font.pixelSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.85)
-                        horizontalAlignment: Text.AlignLeft
-                        color: look.ink
-                        text: graph.lineOf(node.data_)
-                    }
-                }
-            }
             Look {
+                data_: node.data_
                 color: EaStyle.Colors.chartBackground
                 ink: node.selectable ? node.hoverTextColor : EaStyle.Colors.themeForegroundDisabled
             }
             Look {
+                data_: node.data_
                 color: EaStyle.Colors.themeAccent
                 ink: "white"
                 opacity: node.selectedShown
@@ -672,6 +641,45 @@ Flickable {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // One look of the card: its fill and its two lines in one colour.
+    component Look: Rectangle {
+        id: look
+        property color ink
+        // The card's group, given by the card: the component is declared outside the card's delegate.
+        property var data_
+        anchors.fill: parent
+        radius: (parent as Rectangle)?.radius ?? 0
+        Column {
+            anchors.fill: parent
+            // The same visible gap on every side, and half the margin between the two lines.
+            anchors.topMargin: graph.cardMargin
+            anchors.leftMargin: graph.cardPadding
+            anchors.rightMargin: graph.cardPadding
+            spacing: graph.cardSpacing
+            // Plain text in the Label's font: a Label animates its own colour.
+            Text {
+                width: parent.width
+                height: Math.ceil(implicitHeight)  // whole pixels, so the second line sits on one too
+                font.family: EaStyle.Fonts.fontFamily
+                font.pixelSize: EaStyle.Sizes.fontPixelSize
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignLeft
+                color: look.ink
+                text: graph.nameOf(look.data_)
+            }
+            Text {
+                width: parent.width
+                height: Math.ceil(implicitHeight)
+                elide: Text.ElideRight
+                font.family: EaStyle.Fonts.fontFamily
+                font.pixelSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.85)
+                horizontalAlignment: Text.AlignLeft
+                color: look.ink
+                text: graph.lineOf(look.data_)
             }
         }
     }
