@@ -2131,6 +2131,16 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // The Parallel fits list follows Preferences > Cores for fitting as it changes, without reopening (owner report of
     // 2026-11-29: All · 12 still ended the list at 8): powers of two below the budget, then the budget. Run only when
     // asked (`--demo-only parallelfitscores-`).
+    // Every row's Free box shows and takes a click, with the Shared column hidden (one experiment) and shown (a Joint
+    // fit) (owner report of 2026-11-30: no row showed one). Run only when asked (`--demo-only freeboxes-`).
+    if (only.startsWith(QLatin1String("freeboxes-"))) {
+        steps_.push_back({"freeboxes-1-shared-hidden",
+                          QStringList{"resize:1480x900", "theme:light"} + start + open_cli_project("pd-neut-cwl_cosio-d20_2k") +
+                              QStringList{analysis, "wait-settled", "check-free-boxes", "click-free-box"}});
+        steps_.push_back({"freeboxes-2-shared-shown",
+                          open_cli_project("pd-neut-tof_ferrite-austenite-beer_joint") +
+                              QStringList{analysis, "wait-settled", "check-free-boxes", "click-free-box"}});
+    }
     if (only.startsWith(QLatin1String("parallelfitscores-"))) {
         steps_.push_back({"parallelfitscores-1-twelve",
                           QStringList{"resize:1480x900", "theme:light", "preference:engineThreads=12"} + start +
@@ -5830,6 +5840,60 @@ bool DemoDriver::perform(const QString& action) {
         if (token != wanted) {
             fail(QStringLiteral("step %1: Parallel fits holds '%2', not '%3'").arg(steps_[current_].image, token, wanted));
         }
+        return true;
+    }
+    // `check-free-boxes`: every row the Analysis table draws has its Free box on screen, under the Free title and in a
+    // cell as wide as the box, with or without the Shared column (owner report of 2026-11-30: no row showed one).
+    if (action == QLatin1String("check-free-boxes")) {
+        const QQuickItem* header = find(QStringLiteral("parameters.freeHeader"), false);
+        const QQuickItem* list = find(QStringLiteral("parameters.list"), false);
+        if (header == nullptr || list == nullptr || !header->isVisible()) {
+            fail(QStringLiteral("step %1: the parameter table or its Free title is missing").arg(steps_[current_].image));
+            return true;
+        }
+        const QRectF table = list->mapRectToScene(QRectF(0, 0, list->width(), list->height()));
+        const qreal title_right = header->mapToScene(QPointF(header->width(), 0)).x();
+        int boxes = 0;
+        for (int index = 0; index < 1000; ++index) {
+            const QQuickItem* box = find(QStringLiteral("parameters.free.%1").arg(index), false);
+            if (box == nullptr || !box->isVisible()) continue;
+            const QRectF rect = box->mapRectToScene(QRectF(0, 0, box->width(), box->height()));
+            if (!table.intersects(rect)) continue;  // a row scrolled out of view
+            ++boxes;
+            const QQuickItem* cell = box->parentItem();
+            QString wrong;
+            if (box->width() < 1 || box->height() < 1) wrong = QStringLiteral("has no size");
+            else if (cell == nullptr || cell->width() + 0.5 < box->width()) wrong = QStringLiteral("sits in a cell narrower than itself");
+            else if (rect.left() < table.left() || rect.right() > table.right() + 0.5) wrong = QStringLiteral("is outside the table");
+            else if (std::abs(rect.right() - title_right) > 2) wrong = QStringLiteral("is not under the Free title");
+            if (const QQuickItem* shared = find(QStringLiteral("parameters.shared.%1").arg(index), false);
+                wrong.isEmpty() && shared != nullptr && shared->isVisible() &&
+                shared->mapRectToScene(QRectF(0, 0, shared->width(), shared->height())).right() > rect.left() + 0.5)
+                wrong = QStringLiteral("overlaps the Shared box");
+            if (!wrong.isEmpty()) {
+                fail(QStringLiteral("step %1: row %2's Free box %3").arg(steps_[current_].image).arg(index).arg(wrong));
+                return true;
+            }
+        }
+        if (boxes == 0) fail(QStringLiteral("step %1: no row shows a Free box").arg(steps_[current_].image));
+        return true;
+    }
+    // `click-free-box`: a click on the first enabled Free box flips it, and a second click flips it back.
+    if (action == QLatin1String("click-free-box")) {
+        for (int index = 0; index < 1000; ++index) {
+            QQuickItem* box = find(QStringLiteral("parameters.free.%1").arg(index), false);
+            if (box == nullptr || !box->isVisible() || !box->isEnabled() || !on_screen(box)) continue;
+            for (int click = 0; click < 2; ++click) {
+                const bool before = box->property("checked").toBool();
+                click_item(box);
+                if (box->property("checked").toBool() == before) {
+                    fail(QStringLiteral("step %1: a click on row %2's Free box did not change it").arg(steps_[current_].image).arg(index));
+                    return true;
+                }
+            }
+            return true;
+        }
+        fail(QStringLiteral("step %1: no enabled Free box to click").arg(steps_[current_].image));
         return true;
     }
     // `check-aligned`: in the fit results dialog each header is aligned and padded as the cells of its column, and both tables are one width, in the
