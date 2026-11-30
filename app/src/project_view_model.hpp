@@ -619,7 +619,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     /// A series of joint fits from `files` (edi ADR-0088 point 1): the names grouped into one file pattern per
     /// experiment, `experiment` the template and a copy of it for each further group, the experiments an experiment set,
     /// the folder linked and each experiment holding its first point's data. One undoable change; a project of more than
-    /// one experiment, files from several folders or names that do not group refuse with why.
+    /// one experiment, files from several folders or names that do not group refuse with why. It runs on a worker and
+    /// is numbered like the Load data routes: startedDataLoad names it, dataLoadSettled carries it when it ends.
     Q_INVOKABLE bool loadSeriesOfJointFits(edi_app::ExperimentViewModel* experiment, const QList<QUrl>& files, bool copy = false);
     // The files grouped by name on a worker, as loadSeriesOfJointFits will group them, for the dialog to show before it
     // loads (edi ADR-0088 point 1); the answer comes as seriesGroupsPreviewed with the returned request number.

@@ -2658,6 +2658,7 @@ int ProjectViewModel::previewSeriesGroups(const QList<QUrl>& files) {
 }
 
 bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, const QList<QUrl>& files, bool copy) {
+    started_load_ = 0;
     const QPointer<ProjectViewModel> self(this);
     if (retired_ || listing_dataset_folder_) return false;
     const auto refuse = [&](const QString& message) {
@@ -2688,7 +2689,11 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     if (!self || retired_) return false;
     auto base = std::make_shared<const edi::Project>(*project_);
     const quint64 revision = revision_;
-    run_in_background([self, base, revision, folder, names = std::move(names), copy]() mutable {
+    // Numbered like every other Load data route: dataLoadSettled carries it when the series is in or refused.
+    load_serial_ = load_serial_ == std::numeric_limits<int>::max() ? 1 : load_serial_ + 1;
+    const int id = load_serial_;
+    started_load_ = id;
+    run_in_background([self, base, revision, folder, names = std::move(names), copy, id]() mutable {
         auto next = std::make_shared<edi::Project>(*base);
         QString error, freshRoot, target;
         const auto discard = [&] {
@@ -2766,7 +2771,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
         if (!error.isEmpty()) discard();
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, base, revision, next, error, freshRoot, target]() mutable {
+            [self, base, revision, next, error, freshRoot, target, id]() mutable {
                 const auto discardCopy = [&] {
                     if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
                     else if (!target.isEmpty()) QDir(target).removeRecursively();
@@ -2804,6 +2809,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                         self->syncUndo();
                         if (!self || self->retired_) return;
                         self->syncLoadState();
+                        if (self && !self->retired_) emit self->dataLoadSettled(id, true);
                         return;
                     }
                 }
@@ -2812,6 +2818,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                 self->setLastError(refusal);
                 if (!self || self->retired_) return;
                 self->announceRefused(refusal);
+                if (self && !self->retired_) emit self->dataLoadSettled(id, false);
             },
             Qt::QueuedConnection);
     });
