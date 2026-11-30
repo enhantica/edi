@@ -121,6 +121,7 @@ NOT_MODEL = {
     'WeightFraction': "a linked structure's weight fraction, derived from the model on each read",
     'DerivedQuantity': 'a derived value with its s.u., computed from the model on each read',
     'SphericalMoment': "a moment's spherical form, derived from the model on each read",
+    'IntensityCounts': 'the extracted intensity counts, derived from the model on each read',
     'FitPreamble': 'a fit report',
     'ScanFileRecord': 'a fit report',
     'Factors': 'a fit report',

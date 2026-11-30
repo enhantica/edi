@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <string_view>
 
 #include "analysis_view_model.hpp"
 #include "edi/display.hpp"
@@ -19,6 +20,7 @@
 #include "edi/edit.hpp"
 #include "edi/io.hpp"
 #include "edi/selectors.hpp"
+#include "label_registry.hpp"
 #include "project_view_model.hpp"
 #include "run_log.hpp"
 #include "scan_session.hpp"
@@ -70,6 +72,29 @@ QString status_text(edi::FitStatus status) {
     return FitViewModel::tr("Failed");
 }
 
+// How a fit ended as the app shows it: its status, unless a Le Bail fit ended at the lowest state it passed
+// (crysta's `best_state` stop), which says so whatever its status.
+struct ShownStatus {
+    edi::FitStatus status;
+    bool best_state;
+};
+
+ShownStatus shown_status(edi::FitStatus status, std::string_view stopping_rule) {
+    return {status, stopping_rule == "best_state"};
+}
+
+ShownStatus shown_status(const edi::FitResultRecord& result) {
+    return shown_status(status_of(result), result.stopping_rule);
+}
+
+QString outcome_key(ShownStatus shown) {
+    return shown.best_state ? QStringLiteral("bestState") : outcome_key(shown.status);
+}
+
+QString status_text(ShownStatus shown) {
+    return shown.best_state ? FitViewModel::tr("Best state kept") : status_text(shown.status);
+}
+
 // A fit's time as the status bar shows it: two significant digits, never fewer than the whole seconds (0.41s, 3.2s,
 // 127s; edi::duration_text).
 QString duration(double seconds) { return QString::fromStdString(edi::duration_text(seconds)) + QStringLiteral("s"); }
@@ -79,7 +104,7 @@ QString seconds(double value) { return QString::fromStdString(edi::duration_text
 }  // namespace
 
 QString recorded_outcome(const edi::FitResultRecord& result) {
-    return result.held() ? outcome_key(status_of(result)) : QString();
+    return result.held() ? outcome_key(shown_status(result)) : QString();
 }
 
 // ---- FitResultListModel --------------------------------------------------------------------------
@@ -103,10 +128,24 @@ void FitResultListModel::setRecord(const edi::Project& project) {
         rows.append(
             {reinterpret_cast<const void*>(static_cast<std::uintptr_t>(++key)), {icon, metric, value, outcome}});
     };
-    const edi::FitStatus status = status_of(result);
+    const ShownStatus status = shown_status(result);
     row(QString(), tr("Overall status"), status_text(status), outcome_key(status));
     row(QStringLiteral("stopwatch"), tr("Fitting time"), seconds(result.fitting_time));
     row(QStringLiteral("redo"), tr("Iterations"), QString::number(result.iterations));
+    // The extracted intensities, apart from the parameters: Pawley's fitted, Le Bail's shared out from the data (edi
+    // ADR-0114 §5). Named by the registry's row for the category and the dictionary's method names.
+    const edi::IntensityCounts intensities = edi::extracted_intensity_counts(project);
+    const QString label_key = QStringLiteral("extracted_intensity");
+    const LabelForms* forms = find_label_forms(label_key);
+    const QString label = forms != nullptr ? forms->long_text : label_key;
+    const QString icon = forms != nullptr ? forms->icon : QString();
+    const auto method = [](const char* token) {
+        return QString::fromStdString(edi::option_label("structure.calc_method", token));
+    };
+    if (intensities.pawley > 0)
+        row(icon, label, tr("%1 (%2, fitted)").arg(intensities.pawley).arg(method("pawley")));
+    if (intensities.le_bail > 0)
+        row(icon, label, tr("%1 (%2, shared from the data)").arg(intensities.le_bail).arg(method("le_bail")));
     row(QStringLiteral("ruler"), tr("Goodness-of-fit (%1)").arg(chi_label()), chi(result.reduced_chi_square));
     setTableRows(rows);
     agreement_->setRecord(project);
@@ -129,8 +168,9 @@ void FitAgreementModel::setRecord(const edi::Project& project) {
     // The profile factors in the order FullProf prints them, then each linked structure's two (the owner,
     // 2026-10-21).
     QList<AgreementColumn> columns;
-    const auto column = [&columns](const QString& factor, const QString& structure = QString(), int place = -1) {
-        columns.append(AgreementColumn{factor, structure, place});
+    const auto column = [&columns](const QString& factor, const QString& structure = QString(), int place = -1,
+                                   const QString& reason = QString()) {
+        columns.append(AgreementColumn{factor, structure, place, reason});
     };
     // A single crystal's fit is over F²: crysta records its R(F²) and wR(F²) as the profile pair, which the dictionary
     // names by the sample form.
@@ -238,11 +278,39 @@ void FitAgreementModel::setRecord(const edi::Project& project) {
     const auto has_magnetic = [&magnetic](const std::string& name) {
         return std::find(magnetic.begin(), magnetic.end(), name) != magnetic.end();
     };
+    // A Le Bail or Pawley fit records no R factors for the structure: its intensities come from the pattern (edi
+    // ADR-0114). A factor the record holds is shown, so a Rietveld fit's stay after a switch without a new fit.
+    const auto recorded = [&](const std::string& name) {
+        for (const auto& experiment : project.experiments) {
+            for (const auto& link : experiment->linked_structures) {
+                if (structure_of(*link) == name &&
+                    (link->fit_bragg_r_factor.has_value() || link->fit_f_r_factor.has_value() ||
+                     link->fit_magnetic_r_factor.has_value())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    const auto extracted = [&](const std::string& name) {
+        for (const auto& structure : project.structures) {
+            if (structure->name.value() == name) {
+                try {
+                    return edi::extracts_intensities(*structure) && !recorded(name);
+                } catch (const std::exception&) {
+                    return false;
+                }
+            }
+        }
+        return false;
+    };
+    const QString no_factor = tr("No R factor: the structure's intensities are extracted");
     for (const auto& [name, place] : ordered) {
-        column(QStringLiteral("R<sub>Bragg</sub>"), QString::fromStdString(name), place);
-        column(QStringLiteral("R<sub>F</sub>"), QString::fromStdString(name), place);
+        const QString reason = extracted(name) ? no_factor : QString();
+        column(QStringLiteral("R<sub>Bragg</sub>"), QString::fromStdString(name), place, reason);
+        column(QStringLiteral("R<sub>F</sub>"), QString::fromStdString(name), place, reason);
         if (has_magnetic(name)) {
-            column(QStringLiteral("R<sub>mag</sub>"), QString::fromStdString(name), place);
+            column(QStringLiteral("R<sub>mag</sub>"), QString::fromStdString(name), place, reason);
         }
     }
 
@@ -293,6 +361,9 @@ void FitAgreementModel::setRecord(const edi::Project& project) {
                     bragg = percent("fit_result_phase.bragg_r_factor", link->fit_bragg_r_factor);
                     f = percent("fit_result_phase.f_r_factor", link->fit_f_r_factor);
                     mag = percent("fit_result_phase.magnetic_r_factor", link->fit_magnetic_r_factor);
+                    if (extracted(name)) {
+                        bragg = f = mag = QString(QChar(0x2014));  // an em dash
+                    }
                 }
             }
             values << bragg << f;
@@ -328,6 +399,7 @@ QString outcome_word(const QString& key) {
     if (key == QLatin1String("success")) return FitViewModel::tr("Success");
     if (key == QLatin1String("maxIterations")) return FitViewModel::tr("Max iterations");
     if (key == QLatin1String("noStep")) return FitViewModel::tr("No step");
+    if (key == QLatin1String("bestState")) return FitViewModel::tr("Best state kept");
     if (key == QLatin1String("notConverged")) return FitViewModel::tr("Not converged");
     if (key == QLatin1String("stopped")) return FitViewModel::tr("Stopped");
     if (key == QLatin1String("skipped")) return FitViewModel::tr("Skipped");
@@ -456,8 +528,8 @@ void FitViewModel::showRecord() {
         return;
     }
     // A reopened project knows its last fit's χ², not the one before it.
-    setProgress(QString::number(result.iterations), chi(result.reduced_chi_square), status_text(status_of(result)),
-                recorded_outcome(result));
+    setProgress(QString::number(result.iterations), chi(result.reduced_chi_square),
+                status_text(shown_status(result)), recorded_outcome(result));
     setElapsed(duration(result.fitting_time));
     results_->setRecord(project_);
 }
@@ -563,7 +635,7 @@ void FitViewModel::startNative(std::function<void(const edi::FitReport&, bool)> 
 void FitViewModel::start() {
     const QPointer<FitViewModel> self(this);
     // With nothing free there is nothing to fit: refused before it starts, so it never reports Failed.
-    if (!native_completion_ && !running_ && project_.free_parameters().empty()) {
+    if (!native_completion_ && !running_ && !project_.anything_to_fit()) {
         emit refused(tr("Select at least one free parameter"));
         return;
     }
@@ -899,7 +971,7 @@ void FitViewModel::sync() {
     QString reason;
     if (!measured) {
         reason = tr("A fit needs measured data: no experiment in this project has any");
-    } else if (project_.free_parameters().empty()) {
+    } else if (!project_.anything_to_fit()) {
         reason = tr("Select at least one free parameter");
     } else if (scan) {
         reason = owner_.scanRefusal();
@@ -1461,7 +1533,8 @@ void FitViewModel::presentEnded(const edi::FitReport& report, bool automatic_res
         const edi::FitResultBase& result = *report.result;
         setProgress(QString::number(result.iterations),
                     QStringLiteral("%1 → %2").arg(chi(result.pre_fit.reduced_chi_square), chi(result.reduced_chi_square)),
-                    status_text(report.status), outcome_key(report.status));
+                    status_text(shown_status(report.status, result.stopping_rule)),
+                    outcome_key(shown_status(report.status, result.stopping_rule)));
         if (owner_.retired_) return;
         setElapsed(duration(project_.fit_result.fitting_time));
         if (owner_.retired_) return;

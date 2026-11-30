@@ -239,7 +239,13 @@ var frozen = {
     "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_synthetic-100p/project/analysis/analysis.edi": "21b5c98f5c19e096c7e3f034a525b9cfdb868ac76fdcfe8a58657c74b179a2e2",
     "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project/structures/cosio.edi": "cbc2ba0b5d6242ea14082ddc0d96cd3a81c6b6ef5fec7b1fe04b3542b0a21269",
     "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project/experiments/d20.edi": "f647dd3cc5b10ab31a05ed5660f635c9df6090c44986cc8c0857db992fe4076f",
-    "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project/analysis/analysis.edi": "8c378fd4d0ef97fd247452ed0de4e6717a52fa3a7dc1284068f59f14a571ce08"
+    "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project/analysis/analysis.edi": "8c378fd4d0ef97fd247452ed0de4e6717a52fa3a7dc1284068f59f14a571ce08",
+    "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/structures/lbco.edi": "4755fff9d90143ea1635c080e8788d36a315569df0faaea7167e9ce20a2c835d",
+    "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/experiments/hrpt.edi": "f0c0e3839ffa3b6043992fb768eef3794ced6c869ceb7da52a57b8a387cac3f2",
+    "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project/analysis/analysis.edi": "ae205ba68be6b6b68ba2350d8b4ca0f931ed5f7a228ab4186be120f55de7899c",
+    "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/structures/pbso4.edi": "d1338ab4c7c7cd787055bbe9237e1a5130e0e34f782895bab07531d6727073ea",
+    "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/experiments/lab.edi": "96e368e945a2a52da2d34c0c8ef8500acb560d4f207b9278a404318ad7c011de",
+    "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project/analysis/analysis.edi": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3"
   },
   "cases": [
     {
@@ -322,7 +328,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "0.1–0.3",
+          "0.1\u20130.3",
           "readonly"
         ],
         [
@@ -432,7 +438,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "0.1–0.3",
+          "0.1\u20130.3",
           "readonly"
         ],
         [
@@ -542,7 +548,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "0.1–0.2",
+          "0.1\u20130.2",
           "readonly"
         ],
         [
@@ -677,7 +683,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "0.1–0.2",
+          "0.1\u20130.2",
           "readonly"
         ],
         [
@@ -812,7 +818,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "0.1–0.2",
+          "0.1\u20130.2",
           "readonly"
         ],
         [
@@ -1167,7 +1173,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.96–72.3",
+          "4.96\u201372.3",
           "readonly"
         ],
         [
@@ -1227,7 +1233,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.69–66.6",
+          "4.69\u201366.6",
           "readonly"
         ],
         [
@@ -1337,7 +1343,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.51–200",
+          "4.51\u2013200",
           "readonly"
         ],
         [
@@ -1397,7 +1403,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.96–72.3",
+          "4.96\u201372.3",
           "readonly"
         ],
         [
@@ -1457,7 +1463,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.71–66.6",
+          "4.71\u201366.6",
           "readonly"
         ],
         [
@@ -1567,7 +1573,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.58–1190",
+          "4.58\u20131190",
           "readonly"
         ],
         [
@@ -1627,7 +1633,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.51–200",
+          "4.51\u2013200",
           "readonly"
         ],
         [
@@ -1687,7 +1693,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "5.21–80.7",
+          "5.21\u201380.7",
           "readonly"
         ],
         [
@@ -1747,7 +1753,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.96–72.3",
+          "4.96\u201372.3",
           "readonly"
         ],
         [
@@ -1807,7 +1813,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.71–66.6",
+          "4.71\u201366.6",
           "readonly"
         ],
         [
@@ -1917,7 +1923,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.58–1190",
+          "4.58\u20131190",
           "readonly"
         ],
         [
@@ -1977,7 +1983,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.51–200",
+          "4.51\u2013200",
           "readonly"
         ],
         [
@@ -2037,7 +2043,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "5.21–80.7",
+          "5.21\u201380.7",
           "readonly"
         ],
         [
@@ -2097,7 +2103,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.96–72.3",
+          "4.96\u201372.3",
           "readonly"
         ],
         [
@@ -2157,7 +2163,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.71–66.6",
+          "4.71\u201366.6",
           "readonly"
         ],
         [
@@ -2597,7 +2603,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "0.0304–0.0772",
+          "0.0304\u20130.0772",
           "readonly"
         ],
         [
@@ -3067,7 +3073,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "1.5–9.49",
+          "1.5\u20139.49",
           "readonly"
         ],
         [
@@ -3177,7 +3183,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "2–19.4",
+          "2\u201319.4",
           "readonly"
         ],
         [
@@ -3287,7 +3293,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "0.0304–0.0772",
+          "0.0304\u20130.0772",
           "readonly"
         ],
         [
@@ -4257,7 +4263,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "0.0304–0.0772",
+          "0.0304\u20130.0772",
           "readonly"
         ],
         [
@@ -5463,7 +5469,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "0.1–0.3",
+          "0.1\u20130.3",
           "readonly"
         ],
         [
@@ -5573,7 +5579,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "0.0301–0.0769",
+          "0.0301\u20130.0769",
           "readonly"
         ],
         [
@@ -6043,7 +6049,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "1.5–9.49",
+          "1.5\u20139.49",
           "readonly"
         ],
         [
@@ -6153,7 +6159,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "2–19.4",
+          "2\u201319.4",
           "readonly"
         ],
         [
@@ -6403,7 +6409,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.58–1190",
+          "4.58\u20131190",
           "readonly"
         ],
         [
@@ -6463,7 +6469,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.51–200",
+          "4.51\u2013200",
           "readonly"
         ],
         [
@@ -6523,7 +6529,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "5.21–80.7",
+          "5.21\u201380.7",
           "readonly"
         ],
         [
@@ -6583,7 +6589,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.96–72.3",
+          "4.96\u201372.3",
           "readonly"
         ],
         [
@@ -6643,7 +6649,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.71–66.6",
+          "4.71\u201366.6",
           "readonly"
         ],
         [
@@ -7343,7 +7349,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "0.1–0.2",
+          "0.1\u20130.2",
           "readonly"
         ],
         [
@@ -8337,7 +8343,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "0.1–0.2",
+          "0.1\u20130.2",
           "readonly"
         ],
         [
@@ -8447,7 +8453,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "0.1–0.2",
+          "0.1\u20130.2",
           "readonly"
         ],
         [
@@ -9096,7 +9102,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.58–1190",
+          "4.58\u20131190",
           "readonly"
         ],
         [
@@ -9156,7 +9162,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.51–200",
+          "4.51\u2013200",
           "readonly"
         ],
         [
@@ -9216,7 +9222,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "5.21–80.7",
+          "5.21\u201380.7",
           "readonly"
         ],
         [
@@ -9276,7 +9282,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.96–72.3",
+          "4.96\u201372.3",
           "readonly"
         ],
         [
@@ -9336,7 +9342,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.71–66.6",
+          "4.71\u201366.6",
           "readonly"
         ],
         [
@@ -9466,7 +9472,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.58–1190",
+          "4.58\u20131190",
           "readonly"
         ],
         [
@@ -9526,7 +9532,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.51–200",
+          "4.51\u2013200",
           "readonly"
         ],
         [
@@ -9586,7 +9592,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "5.21–80.7",
+          "5.21\u201380.7",
           "readonly"
         ],
         [
@@ -9646,7 +9652,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.96–72.3",
+          "4.96\u201372.3",
           "readonly"
         ],
         [
@@ -9706,7 +9712,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "4.71–66.6",
+          "4.71\u201366.6",
           "readonly"
         ],
         [
@@ -9836,7 +9842,7 @@ var frozen = {
         ],
         [
           "range.step",
-          "0.1–0.2",
+          "0.1\u20130.2",
           "readonly"
         ],
         [
@@ -9849,6 +9855,226 @@ var frozen = {
     {
       "tag": "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project:engines",
       "path": "docs/user/cli/pd-neut-cwl_cosio-d20_parametric/project",
+      "page": "analysis",
+      "tier": "extras",
+      "group": "engines",
+      "selection": null,
+      "fields": [
+        [
+          "statusBar.calculator",
+          "crysta",
+          "label"
+        ],
+        [
+          "statusBar.minimizer",
+          "crysta",
+          "label"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project:space_group:lbco",
+      "path": "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project",
+      "page": "structure",
+      "tier": "basic",
+      "group": "space_group",
+      "selection": "lbco",
+      "fields": [
+        [
+          "spaceGroup.crystalSystem",
+          "cubic",
+          "readonly"
+        ],
+        [
+          "spaceGroup.itNumber",
+          "221",
+          "text"
+        ],
+        [
+          "spaceGroup.nameHM",
+          "P m -3 m",
+          "text"
+        ],
+        [
+          "spaceGroup.coordSystemCode",
+          "1",
+          "text"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project:experiment_type:hrpt",
+      "path": "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project",
+      "page": "experiment",
+      "tier": "basic",
+      "group": "experiment_type",
+      "selection": "hrpt",
+      "fields": [
+        [
+          "experimentType.sampleForm",
+          "powder",
+          "disabled"
+        ],
+        [
+          "experimentType.beamMode",
+          "constant wavelength",
+          "disabled"
+        ],
+        [
+          "experimentType.radiationProbe",
+          "neutron",
+          "disabled"
+        ],
+        [
+          "experimentType.scatteringType",
+          "bragg",
+          "disabled"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project:data:hrpt",
+      "path": "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project",
+      "page": "experiment",
+      "tier": "extras",
+      "group": "data",
+      "selection": "hrpt",
+      "fields": [
+        [
+          "range.minimum",
+          10.0,
+          "number"
+        ],
+        [
+          "range.maximum",
+          164.85,
+          "number"
+        ],
+        [
+          "range.step",
+          0.049999999999999996,
+          "number"
+        ],
+        [
+          "range.points",
+          3098,
+          "number"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project:engines",
+      "path": "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project",
+      "page": "analysis",
+      "tier": "extras",
+      "group": "engines",
+      "selection": null,
+      "fields": [
+        [
+          "statusBar.calculator",
+          "crysta",
+          "label"
+        ],
+        [
+          "statusBar.minimizer",
+          "crysta",
+          "label"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project:space_group:pbso4",
+      "path": "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project",
+      "page": "structure",
+      "tier": "basic",
+      "group": "space_group",
+      "selection": "pbso4",
+      "fields": [
+        [
+          "spaceGroup.crystalSystem",
+          "orthorhombic",
+          "readonly"
+        ],
+        [
+          "spaceGroup.itNumber",
+          "62",
+          "text"
+        ],
+        [
+          "spaceGroup.nameHM",
+          "P n m a",
+          "text"
+        ],
+        [
+          "spaceGroup.coordSystemCode",
+          "abc",
+          "text"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project:experiment_type:lab",
+      "path": "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project",
+      "page": "experiment",
+      "tier": "basic",
+      "group": "experiment_type",
+      "selection": "lab",
+      "fields": [
+        [
+          "experimentType.sampleForm",
+          "powder",
+          "disabled"
+        ],
+        [
+          "experimentType.beamMode",
+          "constant wavelength",
+          "disabled"
+        ],
+        [
+          "experimentType.radiationProbe",
+          "xray",
+          "disabled"
+        ],
+        [
+          "experimentType.scatteringType",
+          "bragg",
+          "disabled"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project:data:lab",
+      "path": "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project",
+      "page": "experiment",
+      "tier": "extras",
+      "group": "data",
+      "selection": "lab",
+      "fields": [
+        [
+          "range.minimum",
+          10.0,
+          "number"
+        ],
+        [
+          "range.maximum",
+          160.0,
+          "number"
+        ],
+        [
+          "range.step",
+          0.025,
+          "number"
+        ],
+        [
+          "range.points",
+          6001,
+          "number"
+        ]
+      ]
+    },
+    {
+      "tag": "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project:engines",
+      "path": "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project",
       "page": "analysis",
       "tier": "extras",
       "group": "engines",

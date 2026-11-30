@@ -349,11 +349,12 @@ EaComponents.ListView {
         if (equalColumns || spreadColumns.length > 0 || !kindFloors)
             return -1;
         // The kind model: the last data column holds the spare as empty space after its content, before the controls;
-        // no column, a name included, is wider than its content (the owner, 2026-11-23).
+        // no column, a name included, is wider than its content (the owner, 2026-11-23). A selector sized from its options
+        // is a data column too, so columns after a text one stay packed left; a hidden one (a width below 1) is not.
         if (kindModel) {
             for (let index = columnKinds.length - 1; index > 0; --index) {
                 const kind = columnKinds[index];
-                if (typeof kind === "string" && kind !== "index" && !kindIsControl(kind))
+                if (typeof kind === "number" ? kind > 0.5 : kind !== "index" && !kindIsControl(kind))
                     return index;
             }
             return -1;

@@ -120,6 +120,9 @@ void add_fields(std::vector<ReportRow>& rows, const std::vector<CategoryField>& 
 }
 
 std::string status_word(const FitResultRecord& result) {
+    if (result.stopping_rule == "best_state") {
+        return "Best state kept";
+    }
     if (result.exit_reason == "done") {
         return "Success";
     }
@@ -285,6 +288,8 @@ ScanTemplate scan_template_of(const Project& scan) {
         out.place = found->second;
     }
     std::vector<Edit::ScanValue> values;
+    // The template dataset's extracted intensities, as the app shows the dataset (edi ADR-0114 §6).
+    Edit::ScanIntensities intensities;
     if (index.error.empty()) {
         for (const ScanResultIndex::Row& row : index.rows) {
             if (row.offset >= 0) {
@@ -296,6 +301,7 @@ ScanTemplate scan_template_of(const Project& scan) {
         if (place != places.end() && index.rows[place->second].offset >= 0) {
             out.row = index.rows[place->second];
             const std::vector<std::string> cells = read_scan_row(scan, out.row->offset);
+            intensities = scan_point_intensities(out.project, cells.at(0), true);
             std::map<std::string, const ScanParameterColumns*> columns;
             for (const ScanParameterColumns& parameter : index.parameters) {
                 columns.emplace(parameter.name, &parameter);
@@ -323,7 +329,8 @@ ScanTemplate scan_template_of(const Project& scan) {
     }
     ExperimentBase& experiment = out.project.experiment();
     Edit::scan_view(out.project, experiment, std::move(values),
-                    read_scan_dataset(datasets.directory, file, experiment.effective_beam_mode()))();
+                    read_scan_dataset(datasets.directory, file, experiment.effective_beam_mode()),
+                    std::move(intensities))();
     return out;
 }
 
@@ -886,11 +893,12 @@ std::string stopping_text(const FitResultRecord& record) {
                        : rule == "no_accepted_step" ? "no step lowered χ² (not converged)"
                        : rule == "cancelled"        ? "cancelled"
                        : rule == "polish_resumes"   ? "the final polish kept lowering χ² (not converged)"
+                       : rule == "best_state"       ? "Le Bail cycles raised χ², lowest state kept (not converged)"
                        : rule == "rounding_floor"   ? "χ² at rounding level"
                        : rule == "stationary"       ? "stationary point"
                        : rule == "parameter_tolerance" ? "parameter step below tolerance"
                                                        : rule;
-    if (record.stopping_value && rule != "max_iterations" && rule != "polish_resumes") {
+    if (record.stopping_value && rule != "max_iterations" && rule != "polish_resumes" && rule != "best_state") {
         std::ostringstream value;
         value << std::setprecision(3) << *record.stopping_value;
         text += " (" + value.str() + ")";

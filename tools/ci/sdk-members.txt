@@ -25,6 +25,7 @@ header include/crysta/adp.hpp
 header include/crysta/analysis.hpp
 header include/crysta/anchors.hpp
 header include/crysta/background_estimate.hpp
+header include/crysta/calc_method.hpp
 header include/crysta/cell_metric.hpp
 header include/crysta/cell_symmetry.hpp
 header include/crysta/cif_import.hpp
@@ -87,6 +88,7 @@ header include/crysta/residual.hpp
 header include/crysta/results_publication.hpp
 header include/crysta/rows.hpp
 header include/crysta/scale_estimate.hpp
+header include/crysta/scan_intensities.hpp
 header include/crysta/scattering.hpp
 header include/crysta/schema.hpp
 header include/crysta/sharing.hpp

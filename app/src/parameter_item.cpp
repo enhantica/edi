@@ -78,7 +78,7 @@ ParameterItem::ParameterItem(const edi::DescriptorEntry& entry, ProjectEditor& e
     full_name_ = block_name_ + QLatin1Char('.') + category_ + (row_label_.isEmpty() ? QString() : QLatin1Char('.') + row_label_) + QLatin1Char('.') + name_;
 }
 
-void ParameterItem::setFittability(bool fittable, const QString& reason, int group) {
+void ParameterItem::setFittability(bool fittable, const QString& reason, int group, bool method_idle) {
     if (fit_group_ != group) {
         fit_group_ = group;
         emit fitGroupChanged();
@@ -86,6 +86,10 @@ void ParameterItem::setFittability(bool fittable, const QString& reason, int gro
     if (fittable_ != fittable) {
         fittable_ = fittable;
         emit fittableChanged();
+    }
+    if (method_idle_ != method_idle) {
+        method_idle_ = method_idle;
+        emit methodIdleChanged();
     }
     if (fit_reason_ != reason) {
         fit_reason_ = reason;

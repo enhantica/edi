@@ -48,6 +48,9 @@ function(edi_whisper_targets)
     set(GGML_CUDA OFF)
     set(GGML_VULKAN OFF)
     set(GGML_BACKEND_DL OFF)
+    # whisper.cpp's own CMakeLists asks for CMake 3.5, which CMake 4 reports as deprecated on every configure. Read as
+    # 3.10 for whisper's directory only (CMAKE_WARN_DEPRECATED cannot be scoped: CMake checks it once, globally).
+    set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
     FetchContent_MakeAvailable(whisper)
     # Only what the app links is built, and whisper's headers do not take edi's warning set.
     set_property(DIRECTORY "${whisper_SOURCE_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)

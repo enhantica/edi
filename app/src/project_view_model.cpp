@@ -1177,6 +1177,9 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
         if(const auto pending=editReadinessRefusal(false);!pending.isEmpty()){if(input)input->outcome.message=pending;return pending;}
         if(phase_control) {
             QString refusal;
+            // crysta's reason a link would be refused (a Le Bail or Pawley structure on a single crystal), which the
+            // user sees; the other refusals here are of a stale offer.
+            std::string link_refused;
             if(actual.kind==Kind::PhaseRetarget) {
                 const auto id=actual.text.toStdString();bool offered=false;
                 for(const auto& structure:project_->structures) {
@@ -1184,22 +1187,28 @@ QString ProjectViewModel::apply_creation_control(const edi::Edit& change, bool s
                     if((raw.empty()?std::string_view("structure"):std::string_view(raw))==id)offered=true;
                 }
                 if(!link || !link->enabled.get() || !offered)refusal=tr("The linked structure target is unavailable or disabled");
+                else if(edi::KeyTraits<edi::LinkedStructure>::canonical(link->structure_id.value())!=id)
+                    link_refused=link_refusal(*project_,*experiment,id);
             } else if(actual.kind==Kind::PhaseRemove && experiment->linked_structures.size()<=1)
                 refusal=tr("The final linked structure cannot be removed");
             else if(actual.kind==Kind::PhaseEnabled && actual.number!=0 && actual.number!=1)
                 refusal=tr("The linked structure flag must be boolean");
+            else if(actual.kind==Kind::PhaseEnabled && actual.number==1 && link && !link->enabled.get())
+                link_refused=link_refusal(*project_,*experiment,link->structure_id.value());
             else if(actual.kind==Kind::PhaseAppend) {
-                std::string next;
-                for(const auto& structure:project_->structures) {
-                    const auto& raw=structure->name.value();
-                    const std::string_view id=raw.empty()?std::string_view("structure"):std::string_view(raw);
-                    if(std::none_of(experiment->linked_structures.begin(),experiment->linked_structures.end(),[&](const auto& row){return (row->structure_id.value().empty()?std::string_view("structure"):std::string_view(row->structure_id.value()))==id;})){next=std::string(id);break;}
+                const std::string next=next_link_target(*project_,*experiment,link_refused);
+                if(!next.empty() || link_refused.empty()) {
+                    link_refused.clear();
+                    if(next.empty() || next!=actual.text.toStdString())refusal=tr("The original linked structure append offer changed");
+                    if(input && input->bounded_result && !assistant_result_name(next)) {
+                        input->result_identity_refused=true;
+                        refusal=tr("The linked structure identity exceeds the assistant result limit; no edit was made");
+                    }
                 }
-                if(next.empty() || next!=actual.text.toStdString())refusal=tr("The original linked structure append offer changed");
-                if(input && input->bounded_result && !assistant_result_name(next)) {
-                    input->result_identity_refused=true;
-                    refusal=tr("The linked structure identity exceeds the assistant result limit; no edit was made");
-                }
+            }
+            if(refusal.isEmpty() && !link_refused.empty()) {
+                refusal=QString::fromStdString(link_refused);
+                if(!input)announceRefused(refusal);
             }
             if(!refusal.isEmpty()){if(input)input->outcome.message=refusal;return refusal;}
         }
@@ -5939,6 +5948,12 @@ std::vector<edi::Edit::ScanValue> ProjectViewModel::pointValues(int index) const
     return values;
 }
 
+edi::Edit::ScanIntensities ProjectViewModel::pointIntensities(const edi::Project& from,
+                                                             const std::vector<std::string>& row) {
+    // crysta names a point's intensity rows by its results.csv point cell.
+    return edi::scan_point_intensities(from, row.empty() ? std::string() : row.front(), !row.empty());
+}
+
 void ProjectViewModel::overlaySeriesPoint(std::vector<edi::Edit::ScanValue>& values, const edi::Project& project,
                                           const edi::ScanDatasets& datasets, int index, int start,
                                           const edi::SeriesPointCheck& own_check, const edi::SeriesPointCheck& from) {
@@ -6160,6 +6175,7 @@ void ProjectViewModel::viewDatasetNow(int index, bool reread) {
     DatasetView view;
     try {
         view.values = pointValues(index);
+        view.intensities = pointIntensities(scanTemplateOrModel(), scan_session_->row(*project_, index));
         const auto& held = project_->experiment().data;
         if (reread || !held || scan_session_->datasets().joint()) {
             readDataset(view, scan_session_->datasets(), index, beamModes());
@@ -6192,12 +6208,14 @@ void ProjectViewModel::startViewRead() {
     const bool overlaid = scan_session_->datasets().joint();
     const int start = startDataset(scanTemplateOrModel(), scan_session_->index(), index);
     edi::SeriesPointCheck own_check, from_check;
+    std::vector<std::string> own_row;
     try {
         if (overlaid) {
             own_check = scan_session_->pointCheck(*project_, index);
             from_check = scan_session_->pointCheck(*project_, start);
         }
-        values = datasetValues(scan_session_->row(*project_, index), scanTemplateOrModel(), scan_session_->index(),
+        own_row = scan_session_->row(*project_, index);
+        values = datasetValues(own_row, scanTemplateOrModel(), scan_session_->index(),
                                scan_session_->row(*project_, start), start != kStartUnknown);
         overlay_starts(values, *project_, scan_session_->datasets().files, index);
         // A running parametric fit: the point's latest iterate values over its row's (ADR-0116), without s.u.
@@ -6255,6 +6273,7 @@ void ProjectViewModel::startViewRead() {
         try {
             overlaySeriesPoint(view.values, *project_, datasets, index, start, own_check, from_check);
             overlay_starts(view.values, *project_, datasets.files, index);
+            view.intensities = pointIntensities(scanTemplateOrModel(), own_row);
             readDataset(view, datasets, index, modes);
         } catch (const std::exception& refusal) {
             view.error = QString::fromUtf8(refusal.what());
@@ -6267,11 +6286,20 @@ void ProjectViewModel::startViewRead() {
     const QPointer<ProjectViewModel> self(this);
     // What a series point's values read beside its row: the project's paths, experiments and parameters, which the
     // template shares with the shown model (a view changes only values and data).
+    // A Le Bail or Pawley scan reads the point's intensities over the template's rows too.
+    const bool extracting = std::any_of(project_->structures.begin(), project_->structures.end(), [](const auto& structure) {
+        try {
+            return edi::extracts_intensities(*structure);
+        } catch (const std::exception&) {
+            return false;
+        }
+    });
     std::shared_ptr<const edi::Project> source =
-        overlaid ? (scan_template_ ? templateSnapshot() : std::make_shared<const edi::Project>(*project_)) : nullptr;
+        overlaid || extracting ? (scan_template_ ? templateSnapshot() : std::make_shared<const edi::Project>(*project_))
+                               : nullptr;
     // The listing shared, not copied: 43 802 file names were copied on the GUI thread at every view read.
     run_in_background([self, request, index, start, own_check, from_check, live_values, live_point = std::move(live_point), shared = scan_session_->sharedDatasets(), modes = modes, d_spacing,
-                       values = std::move(values),
+                       values = std::move(values), own_row = std::move(own_row), overlaid,
                        shown_from = std::move(shown_from), source = std::move(source)]() mutable {
         const edi::ScanDatasets& datasets = *shared;
         DatasetView view;
@@ -6279,17 +6307,20 @@ void ProjectViewModel::startViewRead() {
         std::optional<edi::Project> shown;
         if (shown_from) shown = *shown_from;
         try {
-            // A running fit's iterate already holds the point's values: the published rows would put older ones back.
-            if (source && !live_values) {
-                overlaySeriesPoint(view.values, *source, datasets, index, start, own_check, from_check);
-                overlay_starts(view.values, *source, datasets.files, index);
+            if (source) {
+                // A running fit's iterate already holds the point's values: the published rows would put older ones back.
+                if (overlaid && !live_values) {
+                    overlaySeriesPoint(view.values, *source, datasets, index, start, own_check, from_check);
+                    overlay_starts(view.values, *source, datasets.files, index);
+                }
+                view.intensities = pointIntensities(*source, own_row);
             }
             readDataset(view, datasets, index, modes);
             if (shown) {
                 if (view.data) {
-                    edi::Edit::scan_view(*shown, shown->experiment(), view.values, *view.data)();
+                    edi::Edit::scan_view(*shown, shown->experiment(), view.values, *view.data, view.intensities)();
                 } else {
-                    edi::Edit::series_view(*shown, view.values, view.series)();
+                    edi::Edit::series_view(*shown, view.values, view.series, view.intensities)();
                 }
                 edi::apply_relations(*shown);
                 shown->calculate();
@@ -6423,9 +6454,12 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     const bool modified = modified_;
     applying_view_ = true;
     const QString error =
-        view.data ? apply(edi::Edit::scan_view(project, project.experiment(), std::move(view.values), std::move(*view.data)),
+        view.data ? apply(edi::Edit::scan_view(project, project.experiment(), std::move(view.values), std::move(*view.data),
+                                               std::move(view.intensities)),
                           false)
-                  : apply(edi::Edit::series_view(project, std::move(view.values), std::move(view.series)), false);
+                  : apply(edi::Edit::series_view(project, std::move(view.values), std::move(view.series),
+                                                 std::move(view.intensities)),
+                          false);
     applying_view_ = false;
     setModified(modified);
     if (!error.isEmpty()) {
@@ -8231,6 +8265,27 @@ QString ProjectViewModel::rename_structure(edi::Structure& structure, const std:
     return refusal;
 }
 
+QString ProjectViewModel::apply_calc_method(edi::Structure& structure, const std::string& token) {
+    const PublicationScope publication(*this);
+    const QPointer<ProjectViewModel> self(this);
+    // The switch and the scale starts it gives are one Undo step (edi ADR-0114 §2), which puts back the structures, the
+    // links with their scales and the extracted intensities as they were.
+    edi::StructuresUndo before = edi::capture_structure_edit(*project_);
+    auto outcome = std::make_shared<edi::CalcMethodOutcome>();
+    const QString refusal = apply(edi::Edit::calc_method(*project_, structure, token, outcome), true);
+    if (!self || retired_) return refusal;
+    if (refusal.isEmpty()) {
+        undo_history_.emplace_back(std::move(before));
+        syncUndo();
+        for (const std::string& experiment : outcome->unscaled) {
+            emit message(tr("%1: no scale start could be worked out for the structure %2 after the switch to "
+                            "Rietveld, so its scale is kept")
+                             .arg(QString::fromStdString(experiment), QString::fromStdString(structure.name.value())));
+        }
+    }
+    return refusal;
+}
+
 QString ProjectViewModel::rename_experiment(edi::Project& project, edi::ExperimentBase& experiment,
                                             const std::string& name) {
     const PublicationScope publication(*this);
@@ -8795,8 +8850,10 @@ QString ProjectViewModel::stageScan(const QString& directory, const edi::Project
     if (scan_template_ && current_dataset_ >= 0 && project_->experiment().data && scan.refusal.isEmpty()) {
         try {
             const int start = startDataset(staged, scan.listing->index(), current_dataset_);
-            scan.shown = datasetValues(scan.listing->row(staged, current_dataset_), staged, scan.listing->index(),
-                                       scan.listing->row(staged, start), start != kStartUnknown);
+            const std::vector<std::string> own_row = scan.listing->row(staged, current_dataset_);
+            scan.shown = datasetValues(own_row, staged, scan.listing->index(), scan.listing->row(staged, start),
+                                       start != kStartUnknown);
+            scan.shownIntensities = pointIntensities(staged, own_row);
             overlaySeriesPoint(*scan.shown, staged, scan.listing->datasets(), current_dataset_, start,
                                scan.listing->pointCheck(staged, current_dataset_), scan.listing->pointCheck(staged, start));
             overlay_starts(*scan.shown, staged, scan.listing->datasets().files, current_dataset_);
@@ -8832,7 +8889,8 @@ void ProjectViewModel::takeStaged(const QString& directory, const edi::Project& 
     // template the save adopted.
     if (scan_template_ && scan.shown && !project_->experiments.empty()) {
         if (const auto& shown_data = project_->experiment().data; shown_data) {
-            edi::Edit::scan_view(*project_, project_->experiment(), std::move(*scan.shown), *shown_data)();
+            edi::Edit::scan_view(*project_, project_->experiment(), std::move(*scan.shown), *shown_data,
+                                 std::move(scan.shownIntensities))();
             project_->refresh_calculated_pattern(edi::DueEstimates::Defer);
         }
     }
@@ -9179,7 +9237,12 @@ void ProjectViewModel::syncParameterTable(bool refresh_report) {
     // fits one experiment at a time, so only the selected experiment's are, beside the structures'.
     const ExperimentViewModel* selected = currentExperiment();
     const bool scan = edi::fits_a_scan(*project_);
-    parameters_->setExperimentScope(scan && selected != nullptr ? selected->name() : QString());
+    const QString scope = scan && selected != nullptr ? selected->name() : QString();
+    parameters_->setExperimentScope(scope);
+    // The extracted intensities this fit holds, in the scope's experiments, which the status bar names apart from the
+    // rows (edi ADR-0114 §5).
+    const edi::IntensityCounts intensities = edi::extracted_intensity_counts(*project_, scope.toStdString());
+    parameters_->setIntensityCounts(intensities.pawley, intensities.le_bail);
     // In that experiment's view, the structures it does not enable are not shown, even when another enables them.
     QSet<QString> unscoped;
     if (scan && selected != nullptr) {

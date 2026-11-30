@@ -1234,6 +1234,44 @@ TestCase {
         checkVisible(both);
         chart.destroy();
     }
+    function test_magnetic_extraction_draws_one_complete_tick_row_data() {
+        return [{tag: "le-bail", token: "le_bail"}, {tag: "pawley", token: "pawley"}];
+    }
+    function test_magnetic_extraction_draws_one_complete_tick_row(data) {
+        const example = "pd-neut-cwl_cosio-d20_2k";
+        const project = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + example + "/project"));
+        const reference = Probe.readFile("tests/fixtures/magnetic_pnma/cosio-2k-reference.edi");
+        verify(reference.length > 0 && SettingsProof.write(project, "structures/cosio.edi", reference + "\n_structure.calc_method " + data.token + "\n"),
+               "The extraction test preserves the fixed geometry of the independently enumerated reflections");
+        verify(Session.openProject(project), "The app opens the measured magnetic structure under the requested method");
+        tryCompare(Session.project, "calculating", false, 15000, "The magnetic reflection calculation finishes");
+        const frozen = JSON.parse(Probe.readFile("tests/fixtures/magnetic_pnma/reflection-table.json"))[example];
+        compare(frozen.length, 237, "The fixed CoSiO reference contains 237 indexed reflections");
+        tryCompare(experimentReflectionTable(), "count", frozen.length, 5000, "The extracted reflection table retains all 237 magnetic rows");
+        const chart = pattern.createObject(appWindow.contentItem, {experiment: Session.project.currentExperiment});
+        verify(chart !== null && waitForPolish(chart), "The actual pattern chart lays out its tick viewport");
+        const controller = Probe.objectsWithProperty(chart, "braggLabels")[0];
+        verify(controller, "The chart exposes its live tick presentation");
+        controller.viewRanges = [6, 155, NaN, NaN];
+        tryCompare(controller, "braggRows", 1, 5000, "A magnetic Le Bail or Pawley pattern has exactly one tick row");
+        tryVerify(() => tickRows(chart).length === 1 && tickLabels(chart).length === 1, 5000, "Exactly one tick series and its visible label are populated");
+        const source = PatternProof.braggOrbits(Session.project);
+        compare(source.length, 1, "The unbinned tick presentation has exactly one magnetic extraction row");
+        compare(Array.from(source[0]).sort(), frozen.map(reflection => reflection[0]).sort(),
+                "The one unbinned tick row covers every Miller index in the independent 237-row reference");
+        const row = tickRows(chart)[0];
+        const label = tickLabels(chart)[0];
+        const x = row.points.filter(point => Number.isFinite(point.x) && point.y < label.modelData.centre).map(point => point.x);
+        const angles = frozen.map(reflection => reflection[2]);
+        verify(controller.xMin < Math.min(...angles) && controller.xMax > Math.max(...angles), "The viewport includes the complete independent reflection list");
+        const excluded = JSON.parse(Probe.readFile("tests/fixtures/magnetic_pnma/magnetic-ticks.json")).excluded;
+        const visible = angles.filter(angle => !excluded.some(([lo, hi]) => lo <= angle && angle <= hi));
+        const pixel = (controller.xMax - controller.xMin) / Math.floor(controller.plotWidth * controller.devicePixelRatio);
+        verify(Number.isFinite(pixel) && pixel > 0, "The chart draws a finite physical pixel grid");
+        const missing = visible.filter(angle => !x.some(at => Math.abs(at - angle) <= pixel + 0.00051));
+        compare(missing, [], "Every unmasked reflection has a tick in the single painted row within its drawing and source precision");
+        chart.destroy();
+    }
     function test_phase_contributions_draw_two_independent_curves_and_fills() {
         openMagneticFitExample();
         priorChartPalette = Preferences.colourScheme;

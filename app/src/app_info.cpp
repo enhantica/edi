@@ -9747,7 +9747,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
     const auto is = [&](const char* text) { return key.strictlyEquals(QJSValue(QString::fromLatin1(text))); };
     if (operation == FitIcon) {
         if (is("success")) return QJSValue(QStringLiteral("check-circle"));
-        if (is("maxIterations") || is("noStep") || is("notConverged")) return QJSValue(QStringLiteral("exclamation-circle"));
+        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged")) return QJSValue(QStringLiteral("exclamation-circle"));
         if (is("stopped")) return QJSValue(QStringLiteral("stop-circle"));
         if (is("superseded") || is("skipped")) return QJSValue(QStringLiteral("minus-circle"));
         if (is("failed") || is("refused")) return QJSValue(QStringLiteral("times-circle"));
@@ -9755,7 +9755,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
     }
     if (operation == FitColor) {
         if (is("success")) return chartStyle(f, "green");
-        if (is("maxIterations") || is("noStep") || is("notConverged")) return chartStyle(f, "orange");
+        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged")) return chartStyle(f, "orange");
         if (is("failed") || is("refused")) return chartStyle(f, "red");
         return !neutral.isUndefined() ? neutral : chartStyle(f, "themeForegroundMinor");
     }
@@ -9764,6 +9764,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
         {"success", QT_TRANSLATE_NOOP("FitOutcomes", "Success"), QT_TRANSLATE_NOOP("FitOutcomes", "The fit converged")},
         {"maxIterations", QT_TRANSLATE_NOOP("FitOutcomes", "Max iterations"), QT_TRANSLATE_NOOP("FitOutcomes", "The iteration limit was reached; the result is kept")},
         {"noStep", QT_TRANSLATE_NOOP("FitOutcomes", "No step"), QT_TRANSLATE_NOOP("FitOutcomes", "No further improving step was found; the result is kept")},
+        {"bestState", QT_TRANSLATE_NOOP("FitOutcomes", "Best state kept"), QT_TRANSLATE_NOOP("FitOutcomes", "Further Le Bail cycles only made the fit worse; the best state it reached is kept")},
         {"notConverged", QT_TRANSLATE_NOOP("FitOutcomes", "Not converged"), QT_TRANSLATE_NOOP("FitOutcomes", "The fit did not converge; why was not recorded with the result, which is kept")},
         {"stopped", QT_TRANSLATE_NOOP("FitOutcomes", "Stopped"), QT_TRANSLATE_NOOP("FitOutcomes", "Stop fitting was pressed; the result is kept")},
         {"superseded", QT_TRANSLATE_NOOP("FitOutcomes", "Superseded"), QT_TRANSLATE_NOOP("FitOutcomes", "An input changed during the fit; nothing was written")},

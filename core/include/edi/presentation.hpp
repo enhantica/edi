@@ -126,7 +126,8 @@ std::vector<double> single_crystal_nuclear_share(const Project& project, std::si
 // is no such name). capture_pattern groups this way, and so does a scan's fitted file. With the
 // rows' |M⊥|² (edi ADR-0078) a magnetic structure gets two phases, as two structures would: its
 // nuclear reflections (F² above zero) and its magnetic ones (|M⊥|² above zero), the magnetic phase
-// marked `magnetic` and placed after every structure so its row and colour are its own.
+// marked `magnetic` and placed after every structure so its row and colour are its own. A row whose F² and |M⊥|² are
+// both not a number (a Le Bail or Pawley structure, which calculates neither part) is one tick of its structure.
 std::vector<PatternSource::Phase> group_reflections(std::span<const std::string> structure_id,
                                                     std::span<const double> position,
                                                     std::span<const std::int32_t> index_h,

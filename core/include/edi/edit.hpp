@@ -165,6 +165,8 @@ struct StructuresUndo {
         const ExperimentBase* experiment = nullptr;
         std::vector<LinkedStructure> links;
         std::vector<PrefOrient> texture;
+        // The structures' extracted intensities (edi ADR-0114), which a switch of method or a removal changes.
+        std::vector<ExtractedIntensity> extracted{};
     };
     std::vector<Structure> structures;
     std::vector<ExperimentRows> experiments;
@@ -186,6 +188,9 @@ inline StructuresUndo capture_structures(const Project& project) {
         }
         for (const auto& row : experiment->preferred_orientation) {
             rows.texture.push_back(*row);
+        }
+        for (const auto& row : experiment->extracted_intensities) {
+            rows.extracted.push_back(*row);
         }
         before.experiments.push_back(std::move(rows));
     }
@@ -966,6 +971,15 @@ class Edit {
     static Edit magnetic_space_group(Structure& structure, std::string number_bns) {
         return Edit([&structure, number_bns = std::move(number_bns)] { set_magnetic_space_group(structure, number_bns); });
     }
+    // A structure's calculation method (select_calc_method) with the scale starts a switch to Rietveld gives its links,
+    // one step to undo (edi ADR-0114 §2). `outcome`, when given, receives which links took a start.
+    static Edit calc_method(Project& project, Structure& structure, std::string token,
+                            const std::shared_ptr<CalcMethodOutcome>& outcome = nullptr) {
+        return Edit([&project, &structure, token = std::move(token), outcome] {
+            CalcMethodOutcome done = select_calc_method(project, structure, token);
+            if (outcome) *outcome = std::move(done);
+        });
+    }
     // Crystal or Magnetic (set_structure_magnetic).
     static Edit structure_magnetic(Structure& structure, bool magnetic) {
         return Edit([&structure, magnetic] { set_structure_magnetic(structure, magnetic); });
@@ -1358,10 +1372,14 @@ class Edit {
     // No change of its own: the common scale alone (the Estimate beside Add linked structure), wrapped by rescaled.
     static Edit unchanged() { return Edit([] {}); }
     // A space-group setting chosen whole (assign_space_group_setting): name, code and IT number never contradict
-    // one another (the owner, 2026-10-06). Assignments, which cannot fail.
+    // one another (the owner, 2026-10-06). Assignments, which cannot fail; the structure's extracted rows then move
+    // to their keys under the new group in the same step (rekey_extracted_intensities, which never refuses).
     static Edit space_group_setting(SpaceGroup& group, SpaceGroupSettingName setting, bool declare_number) {
         return Edit([&group, setting = std::move(setting), declare_number] {
             assign_space_group_setting(group, setting, declare_number);
+            if (group.holder.structure != nullptr) {
+                rekey_extracted_intensities(*group.holder.structure);
+            }
         });
     }
     // A structure's declared scattering length: set (declaring it when it is new) or removed. The map is
@@ -1721,6 +1739,7 @@ class Edit {
             structures.erase(structures.begin() + static_cast<std::ptrdiff_t>(index));
             std::vector<std::vector<ItemVec<LinkedStructure>::Ptr>> links;
             std::vector<std::vector<ItemVec<PrefOrient>::Ptr>> texture;
+            std::vector<std::vector<ItemVec<ExtractedIntensity>::Ptr>> extracted;
             for (const auto& experiment : project.experiments) {
                 auto& kept_links = links.emplace_back();
                 for (const auto& link : experiment->linked_structures) {
@@ -1734,10 +1753,20 @@ class Edit {
                         kept_texture.push_back(row);
                     }
                 }
+                // Its extracted intensities go with it.
+                auto& kept_rows = extracted.emplace_back();
+                for (const auto& row : experiment->extracted_intensities) {
+                    if (spelled_structure(row->structure_id.value()) != name) {
+                        kept_rows.push_back(row);
+                    }
+                }
             }
             for (std::size_t i = 0; i < project.experiments.size(); ++i) {
                 project.experiments[i]->linked_structures.assign(std::move(links[i]));
                 project.experiments[i]->preferred_orientation.assign(std::move(texture[i]));
+                if (extracted[i].size() != project.experiments[i]->extracted_intensities.size()) {
+                    project.experiments[i]->extracted_intensities.assign(std::move(extracted[i]));
+                }
             }
             project.structures.assign(std::move(structures));
         });
@@ -1829,7 +1858,8 @@ class Edit {
             ItemVec<Structure> prepared_structures(std::move(structures));
             std::vector<ItemVec<LinkedStructure>> links;
             std::vector<ItemVec<PrefOrient>> textures;
-            links.reserve(experiments.size()); textures.reserve(experiments.size());
+            std::vector<ItemVec<ExtractedIntensity>> extracted;
+            links.reserve(experiments.size()); textures.reserve(experiments.size()); extracted.reserve(experiments.size());
             for (const auto& rows : before->experiments) {
                 std::vector<ItemVec<LinkedStructure>::Ptr> linked;
                 linked.reserve(rows.links.size());
@@ -1839,6 +1869,10 @@ class Edit {
                 texture.reserve(rows.texture.size());
                 for (const auto& row : rows.texture) texture.push_back(std::make_shared<PrefOrient>(row));
                 textures.emplace_back(std::move(texture));
+                std::vector<ItemVec<ExtractedIntensity>::Ptr> intensities;
+                intensities.reserve(rows.extracted.size());
+                for (const auto& row : rows.extracted) intensities.push_back(std::make_shared<ExtractedIntensity>(row));
+                extracted.emplace_back(std::move(intensities));
             }
             std::vector<std::pair<Parameter*,const RelationsUndo::ParameterState*>> targets;
             ItemVec<ParameterAlias> aliases;
@@ -1881,6 +1915,7 @@ class Edit {
             for (std::size_t i=0;i<experiments.size();++i) {
                 experiments[i]->linked_structures=std::move(links[i]);
                 experiments[i]->preferred_orientation=std::move(textures[i]);
+                experiments[i]->extracted_intensities=std::move(extracted[i]);
             }
             if (before->related) {
                 project.aliases=std::move(aliases);project.constraints=std::move(constraints);
@@ -2127,21 +2162,30 @@ class Edit {
     // dataset's, and each named parameter given its value and uncertainty (a fitted dataset's results row, or the
     // template's). Every name is resolved first; one the model does not have is left out, as a results column of
     // a parameter the template no longer has. The writes are assignments, which cannot fail.
+    // A Le Bail or Pawley scan's point also gives each experiment its extracted intensities, `intensities` in project
+    // order (scan_point_intensities; none: the rows stay), put after the values, which name the template's rows
+    // (edi ADR-0114 §6).
     using ScanValue = detail::ScanViewValue;
-    static Edit scan_view(Project& project, ExperimentBase& experiment, std::vector<ScanValue> values, PdDataBase data) {
+    using ScanIntensities = std::optional<std::vector<std::vector<ExtractedIntensity>>>;
+    static Edit scan_view(Project& project, ExperimentBase& experiment, std::vector<ScanValue> values, PdDataBase data,
+                          ScanIntensities intensities = std::nullopt) {
         auto shown = std::make_shared<PdDataBase>(std::move(data));
-        return Edit([&project, &experiment, values = std::move(values), shown] {
+        auto rows = std::make_shared<const ScanIntensities>(std::move(intensities));
+        return Edit([&project, &experiment, values = std::move(values), shown, rows] {
             auto prepared = detail::prepare_scan_view(project, experiment, values, *shown);
             prepared.commit();
+            put_scan_intensities(project, *rows);
         });
     }
 
     // A series of joint fits' point shown in the model (ADR-0088): each experiment's measured data replaced by its
     // file of the point, `data` in project order, and each named parameter given its value. All are prepared before
     // any is written, so a point that does not match the project's experiments writes nothing.
-    static Edit series_view(Project& project, std::vector<ScanValue> values, std::vector<PdDataBase> data) {
+    static Edit series_view(Project& project, std::vector<ScanValue> values, std::vector<PdDataBase> data,
+                            ScanIntensities intensities = std::nullopt) {
         auto shown = std::make_shared<std::vector<PdDataBase>>(std::move(data));
-        return Edit([&project, values = std::move(values), shown] {
+        auto rows = std::make_shared<const ScanIntensities>(std::move(intensities));
+        return Edit([&project, values = std::move(values), shown, rows] {
             if (shown->size() != project.experiments.size()) {
                 throw std::invalid_argument("a series point has " + std::to_string(shown->size()) +
                                             " datasets for " + std::to_string(project.experiments.size()) +
@@ -2155,7 +2199,14 @@ class Edit {
             for (detail::PreparedScanView& point : prepared) {
                 point.commit();
             }
+            put_scan_intensities(project, *rows);
         });
+    }
+    static void put_scan_intensities(Project& project, const ScanIntensities& intensities) {
+        if (!intensities) return;
+        for (std::size_t at = 0; at < project.experiments.size() && at < intensities->size(); ++at) {
+            copy_extracted_intensities(*project.experiments[at], (*intensities)[at]);
+        }
     }
 
     // An edit of the relations undone (edi ADR-0024): the alias and constraint rows as they were, and each

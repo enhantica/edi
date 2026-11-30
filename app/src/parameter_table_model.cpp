@@ -52,6 +52,17 @@ void ParameterTableModel::setExperimentScope(const QString& experiment) {
     experiment_scope_ = experiment;
 }
 
+void ParameterTableModel::setIntensityCounts(int pawley, int le_bail) {
+    if (pawley != pawley_) {
+        pawley_ = pawley;
+        emit pawleyCountChanged();
+    }
+    if (le_bail != le_bail_) {
+        le_bail_ = le_bail;
+        emit leBailCountChanged();
+    }
+}
+
 void ParameterTableModel::sync() {
     QList<Row> rows;
     int free_count = 0;
@@ -63,6 +74,10 @@ void ParameterTableModel::sync() {
             item->blockName() != experiment_scope_) {
             continue;  // a scan mode fits one experiment at a time: another experiment's parameter
         }
+        // What a Le Bail or Pawley fit does not use (crysta's method-idle mark: a structure's atom sites, displacements
+        // and moments, its link's scale) is not listed; its value and flag stay and come back with Rietveld (edi
+        // ADR-0114; the owner, 2026-11-28).
+        if (item->isMethodIdle()) continue;
         if (item->isHidden()) continue;
         if (item->blockKind() == QLatin1String("structure") && scope_hidden_structures_.contains(item->blockName()))
             continue;  // a structure the scoped experiment does not enable // a disabled linked structure's or link's

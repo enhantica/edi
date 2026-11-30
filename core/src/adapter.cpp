@@ -59,6 +59,7 @@
 #include "crysta/analysis.hpp"
 #include "crysta/results_publication.hpp"
 #include "crysta/background_estimate.hpp"
+#include "crysta/calc_method.hpp"
 #include "crysta/constraints.hpp"
 #include "crysta/cell_metric.hpp"
 #include "crysta/cell_symmetry.hpp"
@@ -75,6 +76,7 @@
 #include "crysta/parameter.hpp"
 #include "crysta/reflection_admission.hpp"
 #include "crysta/scale_estimate.hpp"
+#include "crysta/scan_intensities.hpp"
 #include "crysta/partype.hpp"
 #include "crysta/pattern.hpp"
 #include "crysta/peak.hpp"
@@ -292,6 +294,9 @@ crysta::Structure to_crysta_structure(const Structure& s) {
                                  built.geom.bond_distance_inc = s.geom.bond_distance_inc.get();
                                  built.atom_site_aniso = detail::to_crysta_atom_site_aniso(s);
                                  detail::to_crysta_magnetic(s, built);
+                                 // How its intensities are calculated (edi ADR-0114), so crysta's
+                                 // writer saves a method that is not Rietveld and no other.
+                                 built.calc_method = s.calc_method.value();
                                  // The symmetry the host states (its saved site symmetry, else its
                                  // letters, else its coordinates as they stand) kept on the copy, for
                                  // every expansion, fit and save of it.
@@ -1409,6 +1414,7 @@ static void set_propagation_vectors_checked(Structure& s, std::vector<std::pair<
         }
     }
     s = trial;  // Structure assigns by copy
+    rekey_extracted_intensities(s);
 }
 
 namespace {
@@ -1517,6 +1523,7 @@ void set_magnetic_symmetry(Structure& s, std::vector<std::pair<std::string, std:
     if (trial.magnetic->operations.empty()) check_magnetic_acceptance(trial);
     complete_atom_site_moments(trial);  // crysta's one completion (ADR-0137 B8); a refusal keeps the prior model
     s = trial;                          // Structure assigns by copy
+    rekey_extracted_intensities(s);
 }
 
 // The transforms loop's BNS row set to `transform`: the replaced row keeps its id, a new one takes the first free
@@ -1610,6 +1617,7 @@ static void set_magnetic_space_group_checked(Structure& s, const std::string& nu
     // The checked, completed proposal is what is published.
     adopt_completed_structure(trial, crysta::admit_magnetic_edit(to_crysta_structure(s), to_crysta_structure(trial)));
     s = trial;  // Structure assigns by copy
+    rekey_extracted_intensities(s);
 }
 
 namespace {
@@ -2129,6 +2137,7 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
         });
         set_magnetic_symmetry(trial, std::move(operations), std::move(centerings), name);
         s = trial;  // Structure assigns by copy
+        rekey_extracted_intensities(s);
         return;
     }
     // Back to Crystal: the magnetic group's own space group (time reversal ignored), declared, and no magnetic data.
@@ -2153,6 +2162,7 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
     while (!trial.atom_site_moment.empty()) trial.atom_site_moment.erase_at(trial.atom_site_moment.size() - 1);
     while (!trial.magnetic_form_factors.empty()) trial.magnetic_form_factors.erase_at(trial.magnetic_form_factors.size() - 1);
     s = trial;  // Structure assigns by copy
+    rekey_extracted_intensities(s);
 }
 
 std::string held_magnetic_setting(const Structure& s) {
@@ -2297,6 +2307,7 @@ static void set_magnetic_setting_checked(Structure& s, const std::string& transf
     // new setting with its new rows, the one that is published. The checked, completed proposal is what is published.
     adopt_completed_structure(trial, crysta::admit_magnetic_edit(to_crysta_structure(s), to_crysta_structure(trial)));
     s = trial;  // Structure assigns by copy
+    rekey_extracted_intensities(s);
 }
 
 namespace {
@@ -4448,6 +4459,65 @@ std::string file_identity(const std::filesystem::path& path) {
 #endif
 }
 
+// Where each point's rows start in a results file a scan appends a point's rows to together (results_experiments.csv,
+// results_intensities.csv), kept per file generation and extended as the file grows (it is only appended to while a
+// fit writes), so a point's rows are read by seeking, not by reading the file again (edi ADR-0089 point 7). A
+// generation is the file itself and its header: a file put in its place (Reset, a refit, Undo, another project at the
+// same path) has the index made again, whatever its size.
+struct PointLineIndex {
+    std::filesystem::path path;
+    std::string identity;
+    std::string header_line;
+    std::uintmax_t scanned = 0;
+    std::vector<std::string> header;
+    std::unordered_map<std::string, std::vector<std::int64_t>> starts;
+};
+
+// `kept` brought to the end of the file at `path`, made again for another generation or when `again`; the starts of
+// `point`'s rows and the header in `starts` and `header`. False when there is no file or no header line yet. `admit`
+// refuses a header the reader cannot use. The caller holds the index's lock.
+bool point_line_starts(const std::filesystem::path& path, const std::string& point, PointLineIndex& kept, bool again,
+                       const std::function<void(const std::vector<std::string>&)>& admit,
+                       std::vector<std::string>& header, std::vector<std::int64_t>& starts) {
+    std::error_code error;
+    const std::uintmax_t size = std::filesystem::file_size(path, error);
+    if (error) {
+        return false;
+    }
+    std::ifstream input(path, std::ios::binary);
+    std::string header_line;
+    if (!std::getline(input, header_line) || input.eof()) {
+        return false;
+    }
+    const std::string identity = file_identity(path);
+    if (kept.path != path || kept.identity != identity || kept.header_line != header_line || size < kept.scanned ||
+        again) {
+        kept = PointLineIndex{path, identity, header_line, 0, split_scan_row(header_line), {}};
+        try {
+            admit(kept.header);
+        } catch (...) {
+            kept = PointLineIndex{};
+            throw;
+        }
+        kept.scanned = static_cast<std::uintmax_t>(input.tellg());
+    }
+    input.seekg(static_cast<std::streamoff>(kept.scanned));
+    std::string line;
+    while (true) {
+        const std::int64_t start = input.tellg();
+        if (!std::getline(input, line) || input.eof()) {
+            break;  // a last line without its break is still being written
+        }
+        kept.starts[line.substr(0, line.find(','))].push_back(start);
+        kept.scanned = static_cast<std::uintmax_t>(input.tellg());
+    }
+    header = kept.header;
+    if (const auto found = kept.starts.find(point); found != kept.starts.end()) {
+        starts = found->second;
+    }
+    return true;
+}
+
 // The rows of `point` in analysis/results_experiments.csv, by experiment key, and the file's header: one row for every
 // experiment of the project, or none. Refuses a malformed, foreign or repeated row, or rows for some experiments only.
 std::map<std::string, std::vector<std::string>> point_experiment_rows(const Project& project, const std::string& point,
@@ -4459,20 +4529,8 @@ std::map<std::string, std::vector<std::string>> point_experiment_rows(const Proj
     if (!project.sequential_fit.joint() || !scan_state_present(path, "analysis/results_experiments.csv")) {
         return cells_of;
     }
-    // Where each point's rows start, kept per file generation and extended as the file grows (it is only appended to
-    // while a fit writes), so a point's rows are read by seeking, not by reading the file again (edi ADR-0089
-    // point 7). A generation is the file itself and its header: a file put in its place (Reset, a refit, Undo,
-    // another project at the same path) has the index made again, whatever its size.
-    struct LineIndex {
-        std::filesystem::path path;
-        std::string identity;
-        std::string header_line;
-        std::uintmax_t scanned = 0;
-        std::vector<std::string> header;
-        std::unordered_map<std::string, std::vector<std::int64_t>> starts;
-    };
     static std::mutex mutex;
-    static LineIndex kept;
+    static PointLineIndex kept;
     const auto refuse = [&point](const std::string& why) {
         throw std::invalid_argument("analysis/results_experiments.csv: point " + point + " " + why);
     };
@@ -4485,39 +4543,13 @@ std::map<std::string, std::vector<std::string>> point_experiment_rows(const Proj
         std::vector<std::int64_t> starts;
         {
             const std::scoped_lock lock(mutex);
-            std::error_code error;
-            const std::uintmax_t size = std::filesystem::file_size(path, error);
-            if (error) {
-                return cells_of;
-            }
-            std::ifstream input(path, std::ios::binary);
-            std::string header_line;
-            if (!std::getline(input, header_line) || input.eof()) {
-                return cells_of;
-            }
-            const std::string identity = file_identity(path);
-            if (kept.path != path || kept.identity != identity || kept.header_line != header_line ||
-                size < kept.scanned || attempt > 0) {
-                kept = LineIndex{path, identity, header_line, 0, split_scan_row(header_line), {}};
-                if (kept.header.size() < 2 || kept.header[0] != "point" || kept.header[1] != "experiment") {
-                    kept = LineIndex{};
+            const auto admit = [&refuse](const std::vector<std::string>& names) {
+                if (names.size() < 2 || names[0] != "point" || names[1] != "experiment") {
                     refuse("cannot be read: the file's header does not start with point and experiment");
                 }
-                kept.scanned = static_cast<std::uintmax_t>(input.tellg());
-            }
-            input.seekg(static_cast<std::streamoff>(kept.scanned));
-            std::string line;
-            while (true) {
-                const std::int64_t start = input.tellg();
-                if (!std::getline(input, line) || input.eof()) {
-                    break;  // a last line without its break is still being written
-                }
-                kept.starts[line.substr(0, line.find(','))].push_back(start);
-                kept.scanned = static_cast<std::uintmax_t>(input.tellg());
-            }
-            header = kept.header;
-            if (const auto found = kept.starts.find(point); found != kept.starts.end()) {
-                starts = found->second;
+            };
+            if (!point_line_starts(path, point, kept, attempt > 0, admit, header, starts)) {
+                return cells_of;
             }
         }
         cells_of.clear();
@@ -4667,6 +4699,187 @@ std::map<std::string, SeriesPointValue> series_point_values(const Project& proje
         }
     }
     return values;
+}
+
+namespace {
+// The rows of `point` in one of a Le Bail or Pawley scan's intensity files, read through `kept` (the file's line
+// index); none when the file is absent. Refuses a file without the header a scan writes.
+std::optional<std::vector<std::vector<std::string>>> point_intensity_file_rows(const std::filesystem::path& path,
+                                                                                const std::string& point,
+                                                                                const std::vector<std::string>& expected,
+                                                                                std::mutex& mutex, PointLineIndex& kept) {
+    const std::string label = "analysis/" + path.filename().string();
+    if (!scan_state_present(path, label)) {
+        return std::nullopt;
+    }
+    const auto refuse = [&label, &point](const std::string& why) {
+        throw std::invalid_argument(label + ": point " + point + " " + why);
+    };
+    std::vector<std::vector<std::string>> cells_of;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        std::vector<std::string> header;
+        std::vector<std::int64_t> starts;
+        {
+            const std::scoped_lock lock(mutex);
+            const auto admit = [&refuse, &expected](const std::vector<std::string>& names) {
+                if (names != expected) {
+                    refuse("cannot be read: the file's header is not the one a scan writes");
+                }
+            };
+            if (!point_line_starts(path, point, kept, attempt > 0, admit, header, starts)) {
+                // A recorded point's rows were written before its results.csv row, header first.
+                refuse("cannot be read: the file has no header line");
+            }
+        }
+        bool stale = false;
+        std::ifstream input(path, std::ios::binary);
+        std::string line;
+        for (const std::int64_t start : starts) {
+            const bool read = static_cast<bool>(input.seekg(start)) && static_cast<bool>(std::getline(input, line));
+            std::vector<std::string> cells = read ? split_scan_row(line) : std::vector<std::string>{};
+            if (cells.empty() || cells[0] != point) {
+                stale = true;
+                break;
+            }
+            cells_of.push_back(std::move(cells));
+            input.clear();
+        }
+        if (stale) {
+            cells_of.clear();
+            if (attempt > 0) {
+                refuse("could not be found again");
+            }
+            continue;
+        }
+        break;  // the index reaches the file's end: a point without rows recorded none
+    }
+    return cells_of;
+}
+}  // namespace
+
+std::optional<std::vector<std::vector<ExtractedIntensity>>> scan_point_intensities(const Project& project,
+                                                                                    const std::string& point,
+                                                                                    bool recorded) {
+    std::map<std::string, const Structure*> extracting;  // by structure key
+    for (const auto& structure : project.structures) {
+        try {
+            if (extracts_intensities(*structure)) {
+                extracting.emplace(datablock_key(structure->name, "structure"), structure.get());
+            }
+        } catch (const std::exception&) {
+            // a method crysta cannot read: the fit refuses it by name
+        }
+    }
+    if (extracting.empty()) {
+        return std::nullopt;  // a Rietveld scan writes no intensities
+    }
+    std::vector<std::vector<ExtractedIntensity>> rows;
+    for (const auto& experiment : project.experiments) {
+        auto& own = rows.emplace_back();
+        for (const auto& row : experiment->extracted_intensities) {
+            own.push_back(*row);
+        }
+    }
+    // Only a point results.csv does not record shows the template's rows.
+    if (!recorded) {
+        return rows;
+    }
+    const std::filesystem::path analysis = scan_results_path(project).parent_path();
+    crysta::ScanIntensityRecord record;
+    {
+        static std::mutex mutex;
+        static PointLineIndex kept;
+        record.intensities = point_intensity_file_rows(analysis / crysta::kScanIntensitiesFile, point,
+                                                       crysta::scan_intensities_header(), mutex, kept);
+    }
+    {
+        static std::mutex mutex;
+        static PointLineIndex kept;
+        record.counts = point_intensity_file_rows(analysis / crysta::kScanIntensityCountsFile, point,
+                                                  crysta::scan_intensity_counts_header(), mutex, kept);
+    }
+    // crysta's resume checks the same record with the same call, so a point it would refuse is refused here too.
+    crysta::ScanIntensityLayout layout;
+    for (const auto& experiment : project.experiments) {
+        layout.experiments.push_back(datablock_key(experiment->name, "experiment"));
+    }
+    std::map<std::string, crysta::Structure> engine;  // for the orbit keys
+    for (const auto& [key, structure] : extracting) {
+        layout.structures.push_back(key);
+        try {
+            engine.emplace(key, to_crysta_structure(*structure));
+        } catch (const std::exception&) {
+            // a structure crysta cannot build: its fit refuses it, and its rows are taken without the key check
+        }
+    }
+    for (const auto& experiment : project.experiments) {
+        const ExperimentType& type = experiment->experiment_type;
+        if (experiment->reflections || type.effective_sample_form() == SampleFormEnum::SINGLE_CRYSTAL ||
+            type.effective_scattering_type() == ScatteringTypeEnum::TOTAL) {
+            continue;
+        }
+        for (const auto& link : experiment->linked_structures) {
+            const std::string structure = datablock_key(link->structure_id.value(), "structure");
+            if (link->enabled.get() && extracting.contains(structure)) {
+                layout.linked.push_back({datablock_key(experiment->name, "experiment"), structure});
+            }
+        }
+    }
+    layout.is_orbit_key = [&engine](const std::string& structure, const std::array<int, 3>& hkl) {
+        const auto found = engine.find(structure);
+        return found == engine.end() || crysta::extracted_intensity_key(found->second, hkl) == hkl;
+    };
+    const crysta::ScanPointIntensities verified = crysta::verify_scan_point_intensities(layout, point, true, record);
+    if (verified.state == crysta::ScanPointIntensities::State::Damaged) {
+        throw std::invalid_argument("The scan's intensity record is damaged: " + verified.reason);
+    }
+    // The point's rows made from the template's as crysta puts them on a model (edi ADR-0114 §6): a row the template
+    // holds keeps its free flag and a new Pawley row is free. A group the point counts with no rows shows none, as
+    // its fit ended; a group it does not count (no enabled link) keeps the template's rows.
+    using Table = std::map<std::array<int, 3>, std::pair<double, std::optional<double>>>;
+    std::map<std::pair<std::string, std::string>, Table> recorded_rows;  // (experiment, structure) keys
+    for (const auto& [group, count] : verified.groups) {
+        recorded_rows[{group.experiment, group.structure}];
+    }
+    for (const crysta::ScanIntensityRow& row : verified.rows) {
+        recorded_rows[{row.experiment, row.structure}][row.hkl] = {row.f_squared, row.f_squared_su};
+    }
+    for (std::size_t e = 0; e < project.experiments.size(); ++e) {
+        const std::string experiment = datablock_key(project.experiments[e]->name, "experiment");
+        std::vector<ExtractedIntensity>& own = rows[e];
+        for (const auto& [structure, held] : extracting) {
+            const auto found = recorded_rows.find({experiment, structure});
+            if (found == recorded_rows.end()) {
+                continue;
+            }
+            std::map<std::array<int, 3>, const ExtractedIntensity*> previous;
+            std::vector<ExtractedIntensity> kept_rows;
+            for (const ExtractedIntensity& row : own) {
+                if (datablock_key(row.structure_id, "structure") == structure) {
+                    previous.emplace(std::array<int, 3>{row.index_h.get(), row.index_k.get(), row.index_l.get()}, &row);
+                } else {
+                    kept_rows.push_back(row);
+                }
+            }
+            const bool pawley = calc_method_token(*held) == "pawley";
+            for (const auto& [hkl, cell] : found->second) {
+                const auto was = previous.find(hkl);
+                ExtractedIntensity row = was != previous.end() ? ExtractedIntensity(*was->second) : ExtractedIntensity();
+                if (was == previous.end()) {
+                    row.structure_id = held->name.value();
+                    row.index_h = hkl[0];
+                    row.index_k = hkl[1];
+                    row.index_l = hkl[2];
+                    row.f_squared.free = pawley;
+                }
+                row.f_squared.value = cell.first;
+                row.f_squared.uncertainty = cell.second;
+                kept_rows.push_back(std::move(row));
+            }
+            own = std::move(kept_rows);
+        }
+    }
+    return rows;
 }
 
 std::vector<double> series_point_scales(const Project& project, const std::string& point,
@@ -6111,6 +6324,18 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
                               std::array<int, 3>{row.index_h, row.index_k, row.index_l});
     }
     built.preferred_orientations.assign(textures);
+    // The intensities a Le Bail or Pawley fit holds (edi ADR-0114), row by row; crysta decides which rows it
+    // reads. A project whose structures are all Rietveld has none.
+    if (!e.extracted_intensities.empty()) {
+        std::vector<crysta::ExtractedIntensity> rows;
+        rows.reserve(e.extracted_intensities.size());
+        for (const auto& item : e.extracted_intensities) {
+            rows.emplace_back(item->structure_id.value(),
+                              std::array<int, 3>{item->index_h.get(), item->index_k.get(), item->index_l.get()},
+                              param(item->f_squared, crysta::INTENSITY, "f_squared"));
+        }
+        built.extracted_intensities.assign(rows);
+    }
 }
 
 // The CW conversion: crysta has no named CW builder at b9aee906, so the adapter uses the public
@@ -6643,6 +6868,49 @@ double default_bond_distance_inc() {
     return crysta::Geom::kDefaultBondDistanceInc;
 }
 
+// crysta reads the method token: it is never compared as text here.
+std::string calc_method_token(const Structure& structure) {
+    return crysta::calc_method_token(crysta::calc_method_of(structure.calc_method.value()));
+}
+
+bool extracts_intensities(const Structure& structure) {
+    return crysta::extracts_intensities(crysta::calc_method_of(structure.calc_method.value()));
+}
+
+IntensityCounts extracted_intensity_counts(const Project& project, const std::string& experiment) {
+    std::map<std::string, crysta::CalcMethod> methods;
+    for (const auto& structure : project.structures) {
+        try {
+            methods.emplace(datablock_key(structure->name, "structure"),
+                            crysta::calc_method_of(structure->calc_method.value()));
+        } catch (const std::exception&) {
+            // a method crysta cannot read: its rows count in neither
+        }
+    }
+    IntensityCounts counts;
+    for (const auto& held : project.experiments) {
+        if (!experiment.empty() && held->name.value() != experiment) continue;
+        for (const auto& row : held->extracted_intensities) {
+            const auto method = methods.find(datablock_key(row->structure_id, "structure"));
+            if (method == methods.end()) continue;
+            counts.pawley += method->second == crysta::CalcMethod::Pawley ? 1 : 0;
+            counts.le_bail += method->second == crysta::CalcMethod::LeBail ? 1 : 0;
+        }
+    }
+    return counts;
+}
+
+std::vector<std::array<int, 3>> extracted_intensity_keys(const Structure& structure,
+                                                         const std::vector<std::array<int, 3>>& hkls) {
+    const crysta::Structure built = to_crysta_structure(structure);
+    std::vector<std::array<int, 3>> keys;
+    keys.reserve(hkls.size());
+    for (const std::array<int, 3>& hkl : hkls) {
+        keys.push_back(crysta::extracted_intensity_key(built, hkl));
+    }
+    return keys;
+}
+
 bool Structure::geometry_current() const {
     const std::shared_ptr<const detail::GeometrySource>& source = geometry_source;
     return source != nullptr && detail::geometry_inputs(*this) == source->inputs &&
@@ -6790,13 +7058,19 @@ namespace {
 // The engine experiments a calculation runs on: one per bank, each with its data node. Shared by
 // calculate() and the parity dump, so the dump is of the very model a
 // calculation reads.
-BuiltExperiments calculation_banks(const ItemVec<BraggPdExperiment>& experiments) {
+// `data_required` false lets a powder bank without a data node cross as calculation only, for work that reads
+// data only where an experiment has some (the scale start after a method switch).
+BuiltExperiments calculation_banks(const ItemVec<BraggPdExperiment>& experiments, bool data_required = true) {
     BuiltExperiments banks;
     banks.reserve(experiments.size());
     for (const auto& bank_item : experiments) {
         const BraggPdExperiment& bank = *bank_item;
         if (bank.reflections.has_value()) {  // a single crystal: its reflections cross with it
             build_on_heap(banks, bank);
+            continue;
+        }
+        if (!bank.data.has_value() && !data_required) {
+            build_on_heap(banks, bank).calculation_only = true;
             continue;
         }
         if (!bank.data.has_value()) {
@@ -7144,11 +7418,14 @@ FitBlocker fit_blocker_of(crysta::FitBlocker blocker) {
     return FitBlocker::None;
 }
 
-// crysta's reason with its detail, or for a blocker given alone its reason; empty when fittable.
-void mark(Parameter& parameter, crysta::FitBlocker blocker, std::string reason = {}, bool idle = false) {
+// crysta's reason with its detail, or for a blocker given alone its reason; empty when fittable. An idle mark with a
+// detail is the method's (crysta's method_idle_parameters reads it so).
+void mark(Parameter& parameter, crysta::FitBlocker blocker, std::string reason = {}, bool idle = false,
+          bool method_idle = false) {
     parameter.fit_blocker = fit_blocker_of(blocker);
     parameter.fit_reason = reason.empty() ? std::string(crysta::fit_reason(blocker)) : std::move(reason);
     parameter.fit_idle = idle;
+    parameter.fit_method_idle = method_idle;
 }
 }  // namespace
 
@@ -7164,6 +7441,45 @@ std::string fit_reason(FitBlocker blocker) {
         case FitBlocker::None: break;
     }
     return {};
+}
+
+namespace {
+// A Pawley structure's intensities are always fitted (edi ADR-0114 §5): every row of one is free in the project a fit
+// runs, a saved row without a free mark included, and the fit's write-back keeps them free. Every "anything to fit?"
+// question asks it of the same project, so a check never refuses what the fit itself would run.
+void free_pawley_intensities(crysta::Project& project) {
+    for (const crysta::Structure& structure : project.structures) {
+        if (crysta::calc_method_of(structure) != crysta::CalcMethod::Pawley) continue;
+        const std::string id = crysta::structure_link_id(structure);
+        for (crysta::BraggPdExperiment& experiment : project.experiments) {
+            for (crysta::ExtractedIntensity& row : experiment.extracted_intensities) {
+                if (crysta::same_structure_id(row.structure_id.get(), id) && !row.f_squared.free()) {
+                    row.f_squared.set_free(true);
+                }
+            }
+        }
+    }
+}
+}  // namespace
+
+bool fits_intensities(Project& project) {
+    const bool extracting = std::any_of(project.structures.begin(), project.structures.end(), [](const auto& structure) {
+        try {
+            return extracts_intensities(*structure);
+        } catch (const std::exception&) {  // an unknown token: the fit refuses it by name
+            return false;
+        }
+    });
+    if (!extracting) {
+        return false;
+    }
+    try {
+        RelationProject converted = relation_project(project);
+        free_pawley_intensities(*converted.project);
+        return crysta::fits_intensities(*converted.project);
+    } catch (const std::exception&) {
+        return false;  // a project crysta cannot read: its fit says why
+    }
 }
 
 void refresh_fittability(Project& project) {
@@ -7189,12 +7505,21 @@ void refresh_fittability(Project& project) {
             mark(*parameter, crysta::FitBlocker::Descriptor);
         }
     }
+    // The extracted rows are in no walk: each is answered through its own crysta parameter (edi ADR-0114), and
+    // one crysta cannot answer is one no fitted experiment can determine.
+    std::vector<std::pair<Parameter*, const crysta::ExtractedIntensity*>> rows;
+    for (const auto& experiment : project.experiments) {
+        for (const auto& row : experiment->extracted_intensities) {
+            mark(row->f_squared, crysta::FitBlocker::Data);
+        }
+    }
     if (project.structures.empty()) {
         return;
     }
     std::optional<crysta::Fittability> rule;
+    RelationProject converted;
     try {
-        RelationProject converted = relation_project(project);
+        converted = relation_project(project);
         // An experiment that links nothing crosses with a placeholder link to the first structure, which is no use of it.
         std::vector<std::size_t> fitted;
         for (const std::size_t index : fit_context(project)) {
@@ -7203,8 +7528,27 @@ void refresh_fittability(Project& project) {
             }
         }
         rule = crysta::fittability(*converted.project, fitted);
+        // The banks crossed in the model's order, each with its rows in order (apply_post_build_fields).
+        for (std::size_t e = 0; e < project.experiments.size() && e < converted.project->experiments.size(); ++e) {
+            const auto& held = project.experiments[e]->extracted_intensities;
+            std::size_t index = 0;
+            for (const crysta::ExtractedIntensity& row : converted.project->experiments[e].extracted_intensities) {
+                if (index >= held.size()) {
+                    break;
+                }
+                rows.emplace_back(&held[index++]->f_squared, &row);
+            }
+        }
     } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — a calculation or fit says why
         return;
+    }
+    // Each row on its own, so a row crysta has no answer for keeps its mark and never costs the others theirs.
+    for (const auto& [parameter, row] : rows) {
+        try {
+            const crysta::FitEligibility& status = rule->status(row->f_squared);
+            mark(*parameter, status.blocker, status.reason(), status.idle, status.idle && !status.detail.empty());
+        } catch (const std::invalid_argument&) {  // NOLINT(bugprone-empty-catch) — stays not determined
+        }
     }
     std::set<const Parameter*> answered;
     for (const auto& [unique_name, parameter] : named) {
@@ -7212,7 +7556,7 @@ void refresh_fittability(Project& project) {
         if (parameter->fit_blocker == FitBlocker::Descriptor || status == nullptr) {
             continue;
         }
-        mark(*parameter, status->blocker, status->reason(), status->idle);
+        mark(*parameter, status->blocker, status->reason(), status->idle, status->idle && !status->detail.empty());
         answered.insert(parameter);
     }
     // A parameter crysta's model does not hold (an inert slot of the other beam mode), or one of an experiment no fit
@@ -7678,6 +8022,190 @@ CommonScaleOutcome apply_common_scale(Project& project, std::size_t experiment) 
     return outcome;
 }
 
+namespace {
+void adopt_extracted_intensities(Project& project, const crysta::Project& converted);
+
+// The structure's place in the project, which crysta's project keeps.
+std::optional<std::size_t> structure_place(const Project& project, const Structure& structure) {
+    for (std::size_t at = 0; at < project.structures.size(); ++at) {
+        if (project.structures[at].get() == &structure) {
+            return at;
+        }
+    }
+    return std::nullopt;
+}
+}  // namespace
+
+CalcMethodChoice calc_method_choice(const Project& project, const Structure& structure) {
+    CalcMethodChoice choice;
+    try {
+        choice.current = calc_method_token(structure);
+    } catch (const std::exception& error) {
+        choice.current = structure.calc_method.value();
+        choice.tokens = {choice.current};
+        choice.reason = error.what();
+        return choice;
+    }
+    const std::optional<std::size_t> at = structure_place(project, structure);
+    if (!at) {
+        choice.tokens = {choice.current};
+        choice.reason = "the structure is not in the project";
+        return choice;
+    }
+    try {
+        // Only the links and the experiments' types matter to crysta's offer: no measured data crosses.
+        BuiltExperiments banks;
+        banks.reserve(project.experiments.size());
+        for (const auto& bank : project.experiments) {
+            build_on_heap(banks, *bank, true);
+        }
+        const crysta::Project engine(to_crysta_structures(project, false), experiment_list(banks));
+        const crysta::CalcMethodOptions options = crysta::calc_method_options(engine, engine.structures.at(*at));
+        for (const crysta::CalcMethod method : options.offered) {
+            choice.tokens.emplace_back(crysta::calc_method_token(method));
+        }
+        choice.reason = options.reason;
+    } catch (const std::exception& error) {
+        choice.tokens = {choice.current};
+        choice.reason = error.what();
+    }
+    return choice;
+}
+
+CalcMethodOutcome select_calc_method(Structure& structure, const std::string& token) {
+    if (Project* project = project_holding(structure)) {
+        return select_calc_method(*project, structure, token);
+    }
+    const crysta::CalcMethod method = crysta::calc_method_of(token);
+    structure.calc_method =
+        method == crysta::CalcMethod::Rietveld ? std::string() : std::string(crysta::calc_method_token(method));
+    return {};
+}
+
+std::string calc_method_link_refusal(const Project& project, const ExperimentBase& experiment,
+                                     const Structure& structure) {
+    // Only Le Bail and Pawley are refused, and only on a single crystal or total scattering: nothing to ask otherwise.
+    const bool powder_bragg = !experiment.reflections.has_value() &&
+                              experiment.experiment_type.effective_scattering_type() == ScatteringTypeEnum::BRAGG;
+    const std::optional<std::size_t> at = structure_place(project, structure);
+    if (powder_bragg || !at) {
+        return {};
+    }
+    try {
+        if (!extracts_intensities(structure)) {
+            return {};
+        }
+        // crysta's offer with the structure linked here: the method it holds is refused when crysta offers Rietveld
+        // alone.
+        const std::string key = datablock_key(structure.name, "structure");
+        const bool linked = std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
+                                        [&key](const auto& link) {
+                                            return datablock_key(link->structure_id, "structure") == key;
+                                        });
+        BuiltExperiments banks;
+        banks.reserve(project.experiments.size());
+        for (const auto& bank : project.experiments) {
+            crysta::BraggPdExperiment& built = build_on_heap(banks, *bank, true);
+            if (bank.get() == &experiment && !linked) {
+                std::vector<crysta::LinkedStructure> links(built.linked_structures.begin(), built.linked_structures.end());
+                links.emplace_back(structure.name.value(), param(Parameter{}, crysta::SCALE, "scale"), true);
+                built.linked_structures.assign(links);
+            }
+        }
+        const crysta::Project engine(to_crysta_structures(project, false), experiment_list(banks));
+        const crysta::CalcMethodOptions options = crysta::calc_method_options(engine, engine.structures.at(*at));
+        const crysta::CalcMethod held = crysta::calc_method_of(structure.calc_method.value());
+        if (std::find(options.offered.begin(), options.offered.end(), held) == options.offered.end()) {
+            return options.reason;
+        }
+    } catch (const std::exception& error) {
+        return error.what();
+    }
+    return {};
+}
+
+CalcMethodOutcome select_calc_method(Project& project, Structure& structure, const std::string& token) {
+    const crysta::CalcMethod method = crysta::calc_method_of(token);
+    const std::optional<std::size_t> at = structure_place(project, structure);
+    if (!at) {
+        throw std::invalid_argument("the structure is not in the project");
+    }
+    // Everything is worked out on crysta's copy first, so a refusal writes nothing here. Only the scale start reads
+    // measured data, and only of the experiments that have some.
+    const BuiltExperiments banks = calculation_banks(project.experiments, false);
+    crysta::Project engine(to_crysta_structures(project, false), experiment_list(banks));
+    fill_crysta_relations(project, engine);
+    engine.refine_ls_threshold_sigma = project.refine_ls_threshold_sigma;
+    crysta::Structure& converted = engine.structures.at(*at);
+    const bool to_rietveld = method == crysta::CalcMethod::Rietveld &&
+                             crysta::extracts_intensities(crysta::calc_method_of(converted));
+    crysta::set_calc_method(engine, converted, method);
+    // ADR-0114 §2: back on Rietveld, each enabled link with measured data starts from crysta's least-squares scale.
+    CalcMethodOutcome outcome;
+    std::vector<std::pair<Parameter*, double>> starts;
+    if (to_rietveld) {
+        const std::string key = datablock_key(structure.name, "structure");
+        for (std::size_t e = 0; e < project.experiments.size(); ++e) {
+            const ExperimentBase& experiment = *project.experiments[e];
+            if (experiment.calculation_only || !experiment.data.has_value()) {
+                continue;
+            }
+            for (const auto& link : experiment.linked_structures) {
+                if (!link->enabled.get() || datablock_key(link->structure_id, "structure") != key) {
+                    continue;
+                }
+                std::optional<double> start;
+                try {
+                    start = crysta::rietveld_scale_start(engine, e, converted.name.value());
+                } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — reported as no start
+                }
+                if (start) {
+                    starts.emplace_back(&link->scale, *start);
+                    outcome.scaled.push_back(experiment.name.value());
+                } else {
+                    outcome.unscaled.push_back(experiment.name.value());
+                }
+            }
+        }
+    }
+    // The writes, which cannot refuse: the token, every experiment's rows as crysta left them, the scale starts.
+    structure.calc_method =
+        method == crysta::CalcMethod::Rietveld ? std::string() : std::string(crysta::calc_method_token(method));
+    adopt_extracted_intensities(project, engine);
+    for (const auto& [scale, value] : starts) {
+        scale->value = value;
+    }
+    return outcome;
+}
+
+void rekey_extracted_intensities(Structure& structure) {
+    Project* project = project_holding(structure);
+    const std::optional<std::size_t> at = project != nullptr ? structure_place(*project, structure) : std::nullopt;
+    if (!at) {
+        return;
+    }
+    const std::string key = datablock_key(structure.name, "structure");
+    const bool held = std::any_of(project->experiments.begin(), project->experiments.end(), [&key](const auto& bank) {
+        return std::any_of(bank->extracted_intensities.begin(), bank->extracted_intensities.end(),
+                           [&key](const auto& row) { return datablock_key(row->structure_id, "structure") == key; });
+    });
+    if (!held) {
+        return;  // a Rietveld structure, or one no fit has given rows yet: nothing to convert
+    }
+    try {
+        // Only the symmetry and the rows matter here: no measured data crosses.
+        BuiltExperiments banks;
+        banks.reserve(project->experiments.size());
+        for (const auto& bank : project->experiments) {
+            build_on_heap(banks, *bank, true);
+        }
+        crysta::Project engine(to_crysta_structures(*project, false), experiment_list(banks));
+        crysta::rekey_extracted_intensities(engine, engine.structures.at(*at).name.value());
+        adopt_extracted_intensities(*project, engine);
+    } catch (const std::exception&) {  // NOLINT(bugprone-empty-catch) — the calculation names the row it cannot read
+    }
+}
+
 void set_reflns_threshold_sigma(ExperimentBase& experiment, std::optional<double> sigma) {
     experiment.reflns_threshold_sigma =
         sigma ? std::optional<double>(crysta::check_threshold_sigma(*sigma, "_reflns.threshold_sigma"))
@@ -7900,6 +8428,8 @@ void Project::publish_calculation(DueEstimates due) {
         rows.f_squared_calc = shared_column(refln.f_squared_calc);
         rows.f_m_perp_squared_calc = shared_column(refln.f_m_perp_squared_calc);
         rows.f_squared_total_calc = shared_column(refln.f_squared_total_calc);
+        rows.f_squared_meas = shared_column(refln.f_squared_meas);
+        rows.f_squared_meas_su = shared_column(refln.f_squared_meas_su);
         rows.position = shared_column(refln.position);
         reflections.push_back(std::move(rows));
     }
@@ -8370,7 +8900,10 @@ crysta::IterationCallback to_engine_callback(const IterationCallback& subscriber
         const double elapsed_ms = std::chrono::duration<double, std::milli>(
                                       std::chrono::steady_clock::now() - started)
                                       .count();
-        IterationRecord record{progress.iteration, progress.rwp, progress.chi_square / dof, elapsed_ms,
+        // The engine divides by the dof at the record's own state (a Pawley row entering or a window
+        // change moves it), so take its value; `dof` is only for a record without one.
+        const double reduced = progress.dof > 0.0 ? progress.reduced_chi_square : progress.chi_square / dof;
+        IterationRecord record{progress.iteration, progress.rwp, reduced, elapsed_ms,
                                progress.unevaluable_trials, {},
                                std::isfinite(progress.chi_square) ? std::optional<double>(progress.chi_square) : std::nullopt};
         if (progress.parameters.size() == paths.size()) {
@@ -8423,8 +8956,81 @@ std::vector<std::string> identity_paths(const IterationCallback& subscriber,
 // series is written, never what the engine computes. It runs LAST, after the value write-back and every
 // completion pass, because the pattern must describe the model a SAVE would serialise. The three paths share
 // one function rather than three agreeing copies: a fourth entry point cannot forget a step it never spells.
+// The extracted rows a fit left in crysta's project, taken into each edi experiment of the same name (edi ADR-0114
+// §1): in place while they are the same rows, else replaced, so a walk of both projects names the same parameters and
+// a Pawley intensity's label names its row. Their values, free flags and s.u. are crysta's.
+void adopt_extracted_intensities(Project& project, const crysta::Project& converted) {
+    for (const auto& item : project.experiments) {
+        ExperimentBase& to = *item;
+        const crysta::ExperimentBase* from = nullptr;
+        for (const crysta::BraggPdExperiment& bank : converted.experiments) {
+            if (bank.name.value() == to.name.value()) {
+                from = &bank;
+            }
+        }
+        if (from == nullptr || (from->extracted_intensities.size() == 0 && to.extracted_intensities.empty())) {
+            continue;
+        }
+        const auto take = [](Parameter& target, const crysta::Parameter& source) {
+            if (target.value.get() != source.value()) {
+                target.value = source.value();
+            }
+            if (target.free.get() != source.free()) {
+                target.free = source.free();
+            }
+            if (target.uncertainty.get() != source.uncertainty()) {
+                target.uncertainty = source.uncertainty();
+            }
+        };
+        bool same = from->extracted_intensities.size() == to.extracted_intensities.size();
+        std::size_t index = 0;
+        for (const crysta::ExtractedIntensity& row : from->extracted_intensities) {
+            if (!same) {
+                break;
+            }
+            const ExtractedIntensity& held = *to.extracted_intensities[index++];
+            const std::array<int, 3>& hkl = row.hkl.get();
+            same = held.structure_id.value() == row.structure_id.get() && held.index_h.get() == hkl[0] &&
+                   held.index_k.get() == hkl[1] && held.index_l.get() == hkl[2];
+        }
+        if (same) {
+            index = 0;
+            for (const crysta::ExtractedIntensity& row : from->extracted_intensities) {
+                take(to.extracted_intensities[index++]->f_squared, row.f_squared);
+            }
+            continue;
+        }
+        std::vector<std::shared_ptr<ExtractedIntensity>> rows;
+        rows.reserve(from->extracted_intensities.size());
+        for (const crysta::ExtractedIntensity& row : from->extracted_intensities) {
+            auto made = std::make_shared<ExtractedIntensity>();
+            made->structure_id = row.structure_id.get();
+            made->index_h = row.hkl.get()[0];
+            made->index_k = row.hkl.get()[1];
+            made->index_l = row.hkl.get()[2];
+            take(made->f_squared, row.f_squared);
+            rows.push_back(std::move(made));
+        }
+        to.extracted_intensities.assign(std::move(rows));
+    }
+}
+
+// A Pawley intensity is fit state of its row, never an entry of the fit's parameter record or its correlations
+// (edi ADR-0114).
+bool recorded_in_fit(const Parameter* parameter) {
+    return parameter == nullptr || parameter->spec != &spec::extracted_intensity_f_squared;
+}
+
+// The free columns the fit varied, Pawley intensities included, as crysta counts them for its own record: every
+// value its result reports and the intensity columns not held at 0.
+std::size_t fitted_columns(const FitResultBase& outcome) {
+    return outcome.engine_values.size() + outcome.intensity_columns;
+}
+
 void publish_fit_state(Project& project, crysta::Project& converted, const std::vector<detail::RefinedValue>& refined,
                        bool surface_refusal = false, const std::vector<PdDataBase>* supplied = nullptr) {
+    // The extracted rows as the fit left them, with their s.u., before anything walks the model.
+    adopt_extracted_intensities(project, converted);
     for (const auto& structure : project.structures) {  // every structure (phase)
         rebalance_positional_fit_state(*structure);  // review-9 F1: lossless snapshot hand-off
     }
@@ -8662,8 +9268,9 @@ void record_fit_result(Project& project, FitResultBase& outcome, std::size_t con
     record.last_shift_su = finite_factor(outcome.last_shift_su);
     record.fitting_time = outcome.elapsed_ms / 1000.0;
     record.reduced_chi_square = finite_factor(outcome.reduced_chi_square);
-    // A parametric series gives its own count of free parameters (all points' and the shared ones).
-    const std::size_t n_free = outcome.n_free > 0 ? outcome.n_free : outcome.values.size();
+    // A parametric series gives its own count of free parameters (all points' and the shared ones); a Pawley fit
+    // counts its intensity columns too.
+    const std::size_t n_free = outcome.n_free > 0 ? outcome.n_free : fitted_columns(outcome);
     record.objective_name = "chi_square";
     record.objective_value =
         finite_factor(outcome.reduced_chi_square * detail::reduced_chi_square_dof(outcome.n_points_fitted, n_free));
@@ -8947,6 +9554,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             }
             return build_crysta_project(structure(), experiment());
         }();
+        free_pawley_intensities(project);  // always fitted (edi ADR-0114 §5)
         fill_crysta_relations(*this, project);
         // The atom-site rule on exactly this fit's participants: the selected bank's enabled phases.
         detail::require_populated_participants(project, "edi fit");
@@ -8978,7 +9586,8 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
         // adapter already propagated each Parameter.free into the crysta model, so this is
         // byte-identical to the CLI's free_from_model on the same project.
         std::vector<crysta::FreeParameter> free = crysta::free_from_model(project);
-        if (free.empty()) {
+        // A Le Bail or Pawley structure has its intensities to fit at a fixed cell and profile.
+        if (free.empty() && !crysta::fits_intensities(project)) {
             throw std::invalid_argument(
                 "edi fit: no free parameters (mark parameters refinable via their free flags)");
         }
@@ -8998,8 +9607,8 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 }
             }
 
-            // dof for the per-iteration reduced chi-square, from the MASKED length — the same
-            // denominator crysta's own record uses.
+            // dof for a record that carries none, from the MASKED length and the shared columns; the
+            // engine's records, the starting one included, carry their own with the Pawley rows counted.
             const double dof = detail::reduced_chi_square_dof(provider.n_data(), provider.labels().size());
             // Pre-fit record: the initial model's Rwp/reduced-chi2 at the start params, via crysta's
             // shared residual seam — no fit, no numerics change. Always computed (engine-side, not a
@@ -9046,6 +9655,8 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             const double elapsed_ms = std::chrono::duration<double, std::milli>(
                                           std::chrono::steady_clock::now() - fit_start)
                                           .count();
+            // The rows a Le Bail or Pawley fit made, first: a Pawley intensity's label names its row.
+            adopt_extracted_intensities(*this, project);
 
             // Translate EVERY crysta result label to an edi-owned parameter (path + write-back target)
             // FIRST, total and fail-closed: an unmapped/unknown label is a structured error, never a
@@ -9093,11 +9704,15 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             // Engine-keyed copies for the machine record (see FitResultBase::engine_values).
             outcome.engine_values = result.values;
             outcome.engine_uncertainty = result.uncertainty;
+            outcome.intensity_columns = result.intensity_columns;
             outcome.descent = result.descent;
             outcome.reflections_folded = result.reflections_folded;
             outcome.structure_factor_evaluations = result.structure_factor_evaluations;
             // Key the result by the edi-owned identity path (no crysta label leaked).
             for (const detail::RefinedValue& item : refined) {
+                if (!recorded_in_fit(item.resolved.target)) {
+                    continue;
+                }
                 outcome.values[item.resolved.path] = item.value;
                 outcome.uncertainty[item.resolved.path] = item.uncertainty;
             }
@@ -9106,7 +9721,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
             for (const auto& [label, value] : start_by_label) {
                 std::optional<detail::ResolvedParameter> resolved =
                     detail::resolve_project_label(*this, experiment(), label);
-                if (resolved) {
+                if (resolved && recorded_in_fit(resolved->target)) {
                     outcome.start[resolved->path] = value;
                 }
             }
@@ -9139,7 +9754,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                                       fitted_quality(engine_copy,
                                                      single_crystal ? std::deque<crysta::PdDataBase>{}
                                                                     : std::deque<crysta::PdDataBase>{crysta::PdDataBase(grid, observed, sigma)},
-                                                     outcome.values.size()));
+                                                     fitted_columns(outcome)));
             };
             const auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
@@ -9607,6 +10222,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             }
             return build_crysta_project(structure(), experiment());
         }();
+        free_pawley_intensities(cproject);  // always fitted (edi ADR-0114 §5)
         detail::require_populated_participants(cproject, "edi fit_sequential");
         fill_crysta_relations(*this, cproject);
         if (!joint) {
@@ -9835,6 +10451,12 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         // crysta's result says, and the values are read from the results files.
         try {
 
+        // The rows the series' last point holds, first, unless the scan was cancelled: a Pawley intensity's
+        // label names its row.
+        if (!result.cancelled) {
+            adopt_extracted_intensities(*this, cproject);
+        }
+
         // Translate the terminal result exactly as fit does: every crysta label resolves to
         // an edi parameter BEFORE any write-back, fail-closed; a completed-scan resume returns
         // empty maps and mutates nothing.
@@ -9896,10 +10518,14 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         outcome.terminal_unevaluable_trials = result.terminal_unevaluable_trials;
         outcome.engine_values = result.values;
         outcome.engine_uncertainty = result.uncertainty;
+        outcome.intensity_columns = result.intensity_columns;
         outcome.descent = result.descent;
         outcome.reflections_folded = result.reflections_folded;
         outcome.structure_factor_evaluations = result.structure_factor_evaluations;
         for (const detail::RefinedValue& item : refined) {
+            if (!recorded_in_fit(item.resolved.target)) {
+                continue;
+            }
             outcome.values[item.resolved.path] = item.value;
             outcome.uncertainty[item.resolved.path] = item.uncertainty;
         }
@@ -9943,7 +10569,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 FitResultBase recorded = outcome;
                 recorded.n_points_fitted = pooled.n_points;
                 recorded.rwp = pooled.rwp;
-                const std::size_t n_free = recorded.values.size();
+                const std::size_t n_free = fitted_columns(recorded);
                 recorded.reduced_chi_square =
                     pooled.n_points > n_free ? pooled.chi_square / static_cast<double>(pooled.n_points - n_free) : 0.0;
                 record_fit_result(*this, recorded, cproject.collect_parameters().size(), {}, *result.scan_quality);
@@ -10033,6 +10659,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             }
             return crysta::Project(to_crysta_structure(structure()), experiment_list(built));
         }();
+        free_pawley_intensities(project);  // always fitted (edi ADR-0114 §5)
         fill_crysta_relations(*this, project);
         append_shared_ties(*this, project);  // ADR-0116: shared across the experiments, for this fit only
         // The atom-site rule on exactly this fit's participants: every bank's enabled phases.
@@ -10077,7 +10704,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
         }
 
         const auto finish = [&](auto& provider) -> FitResultBase {
-            if (provider.n_free() == 0) {
+            if (provider.n_free() == 0 && !crysta::fits_intensities(project)) {
                 throw std::invalid_argument("edi fit_joint: no free parameters (mark parameters "
                                             "refinable via their free flags)");
             }
@@ -10143,6 +10770,9 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 bank_metrics.push_back({metric.name, metric.n_points, metric.rwp, metric.chi_square});
             }
 
+            // The rows a Le Bail or Pawley fit made, first: a Pawley intensity's label names its row.
+            adopt_extracted_intensities(*this, project);
+
             // Translate EVERY joint label to an edi-owned parameter FIRST — total and fail-closed. Only
             // once the whole result resolves is the outcome built and the model written, so no crysta
             // label crosses the boundary and a partial/garbled result can never mutate the model.
@@ -10185,17 +10815,21 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             outcome.terminal_unevaluable_trials = result.terminal_unevaluable_trials;
             outcome.engine_values = result.values;
             outcome.engine_uncertainty = result.uncertainty;
+            outcome.intensity_columns = result.intensity_columns;
             outcome.descent = result.descent;
             outcome.reflections_folded = result.reflections_folded;
             outcome.structure_factor_evaluations = result.structure_factor_evaluations;
             for (const detail::RefinedValue& item : refined) {
+                if (!recorded_in_fit(item.resolved.target)) {
+                    continue;
+                }
                 outcome.values[item.resolved.path] = item.value;
                 outcome.uncertainty[item.resolved.path] = item.uncertainty;
             }
             for (const auto& [label, value] : start_by_label) {
                 std::optional<detail::ResolvedParameter> resolved =
                     detail::resolve_joint_project_label(*this, label);
-                if (resolved) {
+                if (resolved && recorded_in_fit(resolved->target)) {
                     outcome.start[resolved->path] = value;
                 }
             }
@@ -10223,7 +10857,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             const auto measure = [&] {
                 crysta::Project engine_copy(project);  // the engine project itself stays as the trial left it
                 return std::make_pair(crysta_correlations(project, result),
-                                      fitted_quality(engine_copy, fitted_patterns, outcome.values.size()));
+                                      fitted_quality(engine_copy, fitted_patterns, fitted_columns(outcome)));
             };
             auto [correlations, quality] = publish_fit_transaction(*this, refined, publish, restage, measure);
             record_fit_result(*this, outcome, considered, correlations, quality);
@@ -10505,6 +11139,44 @@ detail::FullProfMagneticOperators detail::fullprof_magnetic_operators(const Stru
         }
     }
     return result;
+}
+
+std::vector<int> detail::fullprof_orbit_multiplicities(const Structure& structure,
+                                                     const std::vector<std::array<int, 3>>& hkls) {
+    std::vector<std::array<int, 9>> rotations;
+    for (const auto& row : structure.magnetic->operations) {
+        rotations.push_back(crysta::parse_magnetic_operation(row.second).rotation);
+    }
+    if (rotations.empty()) {
+        rotations.push_back({1, 0, 0, 0, 1, 0, 0, 0, 1});
+    }
+    std::vector<std::vector<std::array<int, 3>>> orbits;
+    std::vector<std::array<int, 3>> members;
+    for (const auto& hkl : hkls) {
+        std::set<std::array<int, 3>> orbit;
+        for (const auto& rotation : rotations) {
+            std::array<int, 3> image{};
+            for (std::size_t j = 0; j < 3; ++j) {
+                image[j] = hkl[0] * rotation[j] + hkl[1] * rotation[3 + j] + hkl[2] * rotation[6 + j];
+            }
+            orbit.insert(image);
+            orbit.insert({-image[0], -image[1], -image[2]});
+        }
+        orbits.emplace_back(orbit.begin(), orbit.end());
+        members.push_back(hkl);
+        members.insert(members.end(), orbit.begin(), orbit.end());
+    }
+    const std::vector<std::array<int, 3>> keys = extracted_intensity_keys(structure, members);
+    std::vector<int> multiplicities;
+    std::size_t at = 0;
+    for (const auto& orbit : orbits) {
+        const std::array<int, 3> own = keys[at];
+        multiplicities.push_back(static_cast<int>(
+            std::count(keys.begin() + static_cast<std::ptrdiff_t>(at) + 1,
+                       keys.begin() + static_cast<std::ptrdiff_t>(at + 1 + orbit.size()), own)));
+        at += 1 + orbit.size();
+    }
+    return multiplicities;
 }
 
 crysta::MagneticGroupName detail::fullprof_magnetic_group(const std::string& bns) {
