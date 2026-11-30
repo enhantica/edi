@@ -29,7 +29,7 @@ SETUP_PIXI = './.github/actions/setup-pixi'
 # The steps of the actions everything here relies on, as reviewed: `--digests` prints them.
 REVIEWED = {
     SOURCE: '080fe142cc468648981e6ad58148d72b9eb8af40cd7549da4de0b637c75a10b0',
-    STORE: '05b4c58e0eac79e613bc94a9fbab5a7863d29549d196ff9c6b7206d340eaa11f',
+    STORE: 'e7d76e7ad51e15df6d83c4089131e3a12e5c805a42b25e8e6806060c5c07276e',
     SETUP_PIXI: '3bdf6a55edec85f8bfb25d5d8216f92ad04760d075561885ba67c1135274eaad',
 }
 # Scripts that may run beside the source without the output filter: setup-pixi reads the pin of
@@ -116,9 +116,11 @@ CACHES = {
     'ci.yml/app-wasm': WASM,
     'pages.yml/wasm': WASM,
     'crysta-sdk.yml/build': {
-        'crysta-sdk-archives': 'crysta-sdk-v4-',
+        'crysta-sdk-archives': 'crysta-sdk-v5-',
         '${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-sdk-',
     },
+    # It restores the cached SDKs, saved across systems, to hand them on without a platform runner.
+    'crysta-sdk.yml/resolve': {'crysta-sdk-archives': 'crysta-sdk-v5-'},
     'installers.yml/installers': {'${{ runner.temp }}/edi-ccache': 'ccache2-installer-'},
     **dict.fromkeys(
         [
