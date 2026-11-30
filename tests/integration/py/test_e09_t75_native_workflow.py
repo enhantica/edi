@@ -7,7 +7,14 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import active, reached, require_reporting_step
+from tests.fixtures.e09_t75_workflow import (
+    CI_ROUTES,
+    active,
+    ci_jobs,
+    ci_route,
+    reached,
+    require_reporting_step,
+)
 from tests.fixtures.native_process import environment_bash
 from tests.integration.py.ci_runner_contract import platform_job, self_hosted_runners
 
@@ -23,7 +30,7 @@ NIGHTLY_GUARD = "env.NIGHTLY == 'true'"
 
 
 def jobs():
-    return yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
+    return ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
 
 
 def public_profile(data):
@@ -52,11 +59,11 @@ def public_build_boundary(data, name, platform=None):
         )
     else:
         job = data[name]
-    require_public_job(job, name, platform)
+    require_public_job(job, name, platform, data)
     require_public_steps(job, name, platform)
 
 
-def require_public_job(job, name, platform):
+def require_public_job(job, name, platform, data):
     runners = self_hosted_runners(job)
     assert all(runner[0] == 'github-hosted' for runner in runners), (
         'public native jobs must use the approved standard hosted platforms'
@@ -92,6 +99,7 @@ def require_public_job(job, name, platform):
                 'pull_request',
                 fork=True,
                 core_only=core_only,
+                **ci_route(data, 'pull_request', 'main'),
                 states={
                     'changes': 'success',
                     'native': 'success',
@@ -99,15 +107,18 @@ def require_public_job(job, name, platform):
                     'crysta-sdk': 'success',
                 },
             ), 'every public SDK job must refuse forks with either core-only input'
-    for event in ('pull_request', 'push', 'schedule', 'workflow_dispatch'):
+    for event, base in CI_ROUTES:
+        route = ci_route(data, event, base)
         expected = not (
             (name == 'system' and event in {'pull_request', 'push'})
             or (name == 'app-wasm' and event == 'pull_request')
+            or (name == 'app' and base == 'dev' and platform != 'linux-64')
         )
         assert (
             active(
                 job,
                 event,
+                **route,
                 states={
                     'changes': 'success',
                     'native': 'success',
@@ -121,6 +132,7 @@ def require_public_job(job, name, platform):
             job,
             event,
             core_only=True,
+            **route,
             states={
                 'changes': 'success',
                 'native': 'success',
@@ -154,7 +166,12 @@ def require_public_job(job, name, platform):
         'Native consumers wait for the exact SDK and their transitive native producer'
     )
     if name == 'app':
-        assert active(job, 'pull_request', states=dict.fromkeys(expected_needs, 'success')), (
+        assert active(
+            job,
+            'pull_request',
+            states=dict.fromkeys(expected_needs, 'success'),
+            **ci_route(data, 'pull_request', 'main'),
+        ), (
             'Each desktop app starts once changes, the native build and the SDK finish '
             'while core runs'
         )

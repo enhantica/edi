@@ -330,7 +330,11 @@ def test_release_sdk_download_uses_the_exact_qualified_installer_run():
 
 
 def test_native_sdk_matrix_and_windows_compiler_match_the_declared_platform_contract():
-    build = document(PRODUCER)['jobs']['build']
+    from tests.fixtures.e09_t75_workflow import resolve_runner_matrix  # noqa: PLC0415
+
+    build = resolve_runner_matrix(
+        document(PRODUCER)['jobs']['build'], None, bindings={'inputs.linux-only': False}
+    )
     matrix = {row['platform']: row['runner'] for row in build['strategy']['matrix']['include']}
     assert matrix == {
         'linux-64': 'ubuntu-24.04',

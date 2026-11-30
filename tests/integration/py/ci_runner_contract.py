@@ -31,7 +31,11 @@ def self_hosted_runners(job):
     if 'uses' in job:
         resolved = expanded_jobs({'jobs': {'reusable': job}}, Path(__file__).resolve().parents[3])
         producer = next((child for name, child in resolved if name == 'reusable/plan'), None)
-        resolved = [(name, resolve_runner_matrix(child, producer)) for name, child in resolved]
+        inputs = {'inputs.linux-only': job.get('with', {}).get('linux-only', False)}
+        resolved = [
+            (name, resolve_runner_matrix(child, producer, bindings=inputs))
+            for name, child in resolved
+        ]
         return [
             runner
             for _, child in resolved

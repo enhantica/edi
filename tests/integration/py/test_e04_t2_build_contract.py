@@ -18,7 +18,6 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.background_estimate import manual_bytes as estimate_bytes
 from tests.fixtures.cwl_family.historical import original_tokens
 from tests.fixtures.e09_t75_workflow import active
 from tests.fixtures.metadata_transition.source_bytes import read_previous
@@ -170,7 +169,9 @@ def test_qt_check_reads_committed_expectations_without_python_or_build(tmp_path)
 def expanded_jobs():
     document = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())
     rows = []
-    for key, job in document['jobs'].items():
+    from tests.fixtures.e09_t75_workflow import ci_jobs  # noqa: PLC0415
+
+    for key, job in ci_jobs(document['jobs']).items():
         matrix = job.get('strategy', {}).get('matrix', {})
         include = matrix.get('include')
         if include:
@@ -296,6 +297,8 @@ def test_native_cli_placeholder_is_dispatch_only_and_honest():
     }),
 )
 def test_loop_expectations_cover_fixture_bytes(source):
+    from tests.fixtures.background_estimate import manual_bytes as estimate_bytes  # noqa: PLC0415
+
     generator = runpy.run_path(str(ROOT / 'tests/fixtures/e04_t2/generate.py'))
     frozen = json.loads((ROOT / 'tests/fixtures/e04_t2/loops.json').read_text())
     cases = [case for case in frozen['loops'] if case['file'] == source]
