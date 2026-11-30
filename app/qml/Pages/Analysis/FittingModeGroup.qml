@@ -45,7 +45,10 @@ EaElements.GroupRow {
     Connections {
         target: Preferences
         function onEngineThreadsChanged() {
-            Qt.callLater(() => { if (row.analysis) row.analysis.refreshParallelFits() })
+            Qt.callLater(() => {
+                if (row.analysis)
+                    row.analysis.refreshParallelFits();
+            });
         }
     }
 }
