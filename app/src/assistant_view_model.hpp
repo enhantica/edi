@@ -312,9 +312,14 @@ class AssistantViewModel : public QObject {
     Q_INVOKABLE bool openReport(const QString& rowId, const QString& link);
     Q_INVOKABLE void selectSkill(const QString& id);
     Q_INVOKABLE void approvePlan(const QString& id);
+    /// The card's own text field answered question `id` with `answer`.
     Q_INVOKABLE void answerQuestion(const QString& id, const QString& answer);
-    /// What the user has typed in the open card's own field for question `id`, kept so a card that ends without taking
-    /// it hands it to the composer.
+    /// The card's choice `option` answered question `id`.
+    Q_INVOKABLE void chooseQuestionOption(const QString& id, const QString& option);
+    /// True while a question card waits: the composer does not send then, the card's own field answers.
+    bool questionOpen() const;
+    /// What the user has typed in the open card's own field for question `id`, kept so a card that ends without its
+    /// answers confirmed hands it to the composer.
     Q_INVOKABLE void setQuestionDraft(const QString& id, const QString& text);
     Q_INVOKABLE bool nativeProjectCreateCurrent(const QString& intent) const;
     Q_INVOKABLE void nativeProjectCreateReady(const QString& intent,bool ready);
@@ -433,10 +438,9 @@ class AssistantViewModel : public QObject {
     friend class Session;
     mutable AssistantQueueModel* queued_model_ = nullptr;
     QString submitDraftImpl(const QString&,bool* accountWaiting);
-    // The user's own Send while a question card waits: its free answer (handled true); the row id when it was taken.
-    QString composerAnswer(const QString& text, bool* handled);
-    // answerQuestion's result: true when the answer was kept for the card's next question or the runtime took the card.
-    bool answerQuestionTaken(const QString& id, const QString& answer, bool fromComposer);
+    // The card's answer from its field (fromField) or a choice; true when it was kept for the card's next question or
+    // the card's answers were sent, to be confirmed by the provider.
+    bool answerQuestionTaken(const QString& id, const QString& answer, bool fromField);
     void finishHistoryInitialization() noexcept;
     bool ordinarySaveNotification(ProjectViewModel*) const noexcept;
     bool ordinaryProjectCreationPending() const;

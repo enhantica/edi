@@ -133,6 +133,19 @@ void AssistantToolServer::retire() {
     bound_ = false;
 }
 
+void AssistantToolServer::watchWritten(const QJsonValue& requestId) {
+    if (!connection_) return;
+    written_watch_.append(requestId);
+    connection_->flush();
+    // Reported from the event loop, never inside the caller's answer.
+    QMetaObject::invokeMethod(this, &AssistantToolServer::reportWritten, Qt::QueuedConnection);
+}
+
+void AssistantToolServer::reportWritten() {
+    if (!connection_ || connection_->bytesToWrite() != 0 || written_watch_.isEmpty()) return;
+    for (const auto& id : std::exchange(written_watch_, {})) emit resultWritten(id);
+}
+
 bool AssistantToolServer::callOpen(const QJsonValue& requestId) const {
     return isConnected() && calls_.contains(idKey(requestId));
 }
@@ -185,6 +198,9 @@ void AssistantToolServer::readPending(QLocalSocket* socket) {
     connect(socket, &QLocalSocket::readyRead, this, &AssistantToolServer::readConnection);
     connect(socket, &QLocalSocket::disconnected, this, [this, socket] {
         if (connection_ == socket) closeConnection(true);
+    });
+    connect(socket, &QLocalSocket::bytesWritten, this, [this, socket] {
+        if (connection_ == socket) reportWritten();
     });
     emit connected();
     if (connection_ == socket) readConnection();
@@ -241,6 +257,7 @@ void AssistantToolServer::readConnection() {
 }
 
 void AssistantToolServer::closeConnection(bool notify) {
+    written_watch_.clear();  // never written: the bridge went first
     clearCalls();
     buffer_.clear();
     QLocalSocket* socket = connection_.data();

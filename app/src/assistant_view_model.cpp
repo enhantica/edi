@@ -1901,8 +1901,24 @@ struct AssistantViewModel::State {
             sync();
         });
     }
-    static QString stopped_waiting_notice() {
-        return QObject::tr("The assistant stopped waiting for this answer. Send it as a new message.");
+    // The runtime confirmed the card's final write: only now do the answers show as sent and the card end; field text
+    // no answer took (a choice answered that question) goes to the composer.
+    void generic_confirm_question() {
+        QList<QJsonObject> rows;
+        for (const auto& value : std::as_const(generic_questions)) {
+            const auto row = generic_question_rows.value(value.toObject().value("id").toString());
+            if (!row.isEmpty()) rows.append(row);
+        }
+        hand_question_draft(false, false);
+        (void)generic_detach_question();
+        for (const auto& row : std::as_const(rows)) if (!generic_present(row)) { generic_fail(storage_error); return; }
+        notify();
+    }
+    // Shown when a card ends without its answers reaching the assistant; names where the typed text went, once.
+    QString stopped_waiting_notice() const {
+        return generic_question_text_returned
+            ? QObject::tr("The assistant stopped waiting for this answer. What you typed in the card is in the message box; send it as a new message.")
+            : QObject::tr("The assistant stopped waiting for this answer. Send it as a new message.");
     }
     // A question card whose runtime request is gone: it ends, says so, and what was typed for it becomes an ordinary
     // draft in the composer (a composer answer is still there; a card answer is handed back).
@@ -14640,7 +14656,6 @@ struct AssistantViewModel::State {
         return true;
     }
     bool generic_present_question(qsizetype index) {
-        hand_question_draft();  // a field draft the previous answer did not take moves to the composer
         Object next=generic_questions.at(index).toObject();
         const auto key=next.take("id").toString();
         const auto public_id=QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -14652,17 +14667,35 @@ struct AssistantViewModel::State {
         row["id"]=generic_question_public_id;row["sessionTurn"]=generic_question_turn;
         return generic_present(std::move(row));
     }
-    // The card field's draft: what the user typed in the open card's own field for its current question, and the
-    // conversation it was typed in (captured as typed, never at handoff). It is separate from the composer's draft and
-    // is cleared only when exactly this text was the answer a confirmed write took (answerQuestionTaken).
-    QString generic_question_draft, generic_question_draft_thread;
-    // Moves an unsent card-field draft into its own conversation's composer, after the current callback has unwound;
-    // the composer puts it beside what is typed there, never over it.
-    void hand_question_draft(bool now = false) noexcept {
-        if (generic_question_draft.isEmpty()) return;
+    // A card's answers stay local until the provider confirms the final write (generic_confirm_question): the card's
+    // own field text per question (setQuestionDraft, or the field's answer), which questions the field answered (the
+    // control says so, never the text), the answer rows to show then, and whether the answers were sent. The field
+    // text keeps the conversation it was typed in. The composer never answers a card (submitDraft).
+    QHash<QString, QString> generic_question_field_texts;
+    QSet<QString> generic_question_by_field;
+    QHash<QString, QJsonObject> generic_question_rows;
+    bool generic_question_sent = false;
+    bool generic_question_text_returned = false;  // the last end of a card handed field text to the composer
+    QString generic_question_draft_thread;
+    // Moves the card's field text into its own conversation's composer, once: all of it when the card ends without its
+    // answers confirmed, or only what no answer took (a question answered by a choice) when they were. `now` hands it
+    // over before a failure's teardown; otherwise after the current callback has unwound. The composer puts it beside
+    // what is typed there, never over it.
+    void hand_question_draft(bool now = false, bool everything = true) noexcept {
+        generic_question_text_returned = false;
+        if (generic_question_field_texts.isEmpty()) return;
         try {
-            const auto typed = std::exchange(generic_question_draft, {});
+            QStringList parts;
+            for (const auto& value : std::as_const(generic_questions)) {
+                const auto qid = value.toObject().value("id").toString();
+                const auto text = generic_question_field_texts.value(qid);
+                if (!text.isEmpty() && (everything || !generic_question_by_field.contains(qid))) parts.append(text);
+            }
+            generic_question_field_texts.clear();
+            const auto typed = parts.join(QStringLiteral("\n\n"));
             const auto thread = std::exchange(generic_question_draft_thread, {});
+            if (typed.isEmpty()) return;
+            generic_question_text_returned = true;
             if (now && thread == draft_thread()) {
                 // Before a failure tears the conversation down, while it is still the one shown: the composer takes the
                 // text now, in that conversation.
@@ -14686,6 +14719,7 @@ struct AssistantViewModel::State {
     QJsonValue generic_detach_question() noexcept {
         // No card transition discards what the user typed (any end of the card, any provider).
         hand_question_draft();
+        generic_question_by_field.clear(); generic_question_rows.clear(); generic_question_sent = false;
         auto rpc = std::move(generic_question_rpc); generic_question_rpc = {};
         question = {}; generic_question_id.clear();
         generic_questions={};generic_question_answers={};generic_question_index=0;
@@ -14794,8 +14828,11 @@ struct AssistantViewModel::State {
         }
     }
     void generic_fail(const QString& explanation, AssistantProvider::FailureKind kind = AssistantProvider::FailureKind::Other) noexcept {
-        // What the user typed in an open card goes to this conversation's composer before anything is torn down.
+        // What the user typed in an open card goes to this conversation's composer, and is saved with it, before
+        // anything is torn down: reopening the conversation later finds it there.
         hand_question_draft(true);
+        const bool cardTextReturned = generic_question_text_returned;
+        if (cardTextReturned) remember_session_draft();
         // A disconnect ends the session's trial too: its candidate goes back to the accepted fit once the failure is
         // settled, or when a still running fit ends (edi ADR-0055).
         const QPointer<ProjectViewModel> trial(project);const auto trialOwner=generation;
@@ -14860,6 +14897,7 @@ struct AssistantViewModel::State {
                     ? QObject::tr(" Your messages and project changes are kept; check them before you continue.")
                     : QObject::tr(" Try again.")));
             else error = bounded_error(original_explanation);
+            if (cardTextReturned) error = bounded_error(error + QObject::tr(" What you typed in the question card is in the message box."));
             if(ownsTerminal && work_failure.stage==WorkFailureStage::Building)work_failure.explanation=error;
             generic_rpc_rows.clear(); generic_rpc_turns.clear();
             generic_turn.clear(); generic_thread.clear(); generic_thread_has_input=false; invalidate_policy();
@@ -16878,7 +16916,9 @@ struct AssistantViewModel::State {
             if (!generic_authenticated || params.value("threadId") != generic_thread) return;
             agent->resolved(params.value("requestId"));
             if (params.value("requestId") == generic_question_rpc) {
-                // The runtime gave up on the card (cancelled, closed, or its connection went): it takes no answer now.
+                // Sent answers the runtime took confirm the card; otherwise the runtime gave up on it (cancelled,
+                // closed, or its connection went) and it takes no answer now.
+                if (generic_question_sent && params.value("answered") != false) { generic_confirm_question(); return; }
                 (void)generic_detach_question();
                 error = stopped_waiting_notice();
             }
@@ -20953,26 +20993,16 @@ void AssistantViewModel::send(const QString& text) {
     (void)submitDraft(text);
 }
 QString AssistantViewModel::submitDraft(const QString& text) {
-    bool handled=false;
-    const auto answered=composerAnswer(text,&handled);
-    return handled?answered:submitDraftImpl(text,nullptr);
+    // While a question card waits, the composer does not send: the card's own field takes a free answer, and a new
+    // message would end the card. The text stays in the composer.
+    if (questionOpen()) return {};
+    return submitDraftImpl(text,nullptr);
 }
-QString AssistantViewModel::composerAnswer(const QString& text,bool* handled) {
-    *handled=false;
+bool AssistantViewModel::questionOpen() const {
 #ifndef __EMSCRIPTEN__
-    // While a question card waits, what the user types in the composer is the free answer to its current question, as
-    // the card's own field takes it: sent as a new message it would retire the card and lose the answers already given.
-    // Only the user's own Send comes here; a queued message keeps its intent and waits for the card (queue_waits).
-    if (!state_->generic_mode || state_->generic_question_public_id.isEmpty() || state_->generic_question_rpc.isUndefined() ||
-        QStringView(text).trimmed().isEmpty())
-        return {};
-    *handled=true;
-    const auto id=state_->generic_question_public_id;
-    // The row id only when the answer was taken: kept for a later question of the card, or written to the runtime.
-    return answerQuestionTaken(id,text.trimmed(),true)?id+QStringLiteral("/answer"):QString();
+    return state_->generic_mode && !state_->generic_question_public_id.isEmpty();
 #else
-    Q_UNUSED(text);
-    return {};
+    return false;
 #endif
 }
 AssistantQueueModel* AssistantViewModel::queuedMessages() const {
@@ -21011,9 +21041,8 @@ bool AssistantViewModel::cancelQueuedMessage(const QString& id) {
 #endif
 }
 AssistantDraftAdmission AssistantViewModel::submitDraftAdmission(const QString& text) {
-    bool waiting=false,handled=false;
-    const auto answered=composerAnswer(text,&handled);
-    if(handled)return {!answered.isEmpty()?QStringLiteral("admitted"):QStringLiteral("unconfirmed"),answered};
+    bool waiting=false;
+    if(questionOpen())return {QStringLiteral("unconfirmed"),QString()};  // the card's field answers it (submitDraft)
     const auto row=submitDraftImpl(text,&waiting);
     return {!row.isEmpty()?QStringLiteral("admitted"):waiting?QStringLiteral("waiting"):QStringLiteral("unconfirmed"),row};
 }
@@ -21346,18 +21375,21 @@ bool AssistantViewModel::nativeProjectCreateSave(const QString& intent) {
     Q_UNUSED(intent);return false;
 #endif
 }
-void AssistantViewModel::answerQuestion(const QString& id, const QString& answer) { (void)answerQuestionTaken(id, answer, false); }
+void AssistantViewModel::answerQuestion(const QString& id, const QString& answer) { (void)answerQuestionTaken(id, answer, true); }
+void AssistantViewModel::chooseQuestionOption(const QString& id, const QString& option) { (void)answerQuestionTaken(id, option, false); }
 void AssistantViewModel::setQuestionDraft(const QString& id, const QString& text) {
 #ifndef __EMSCRIPTEN__
-    if (state_->generic_mode && !id.isEmpty() && id == state_->generic_question_public_id) {
-        state_->generic_question_draft = text;
+    // The card field's own text for its current question, kept per question until the card's answers are confirmed.
+    if (state_->generic_mode && !id.isEmpty() && id == state_->generic_question_public_id && !state_->generic_question_sent) {
+        if (text.isEmpty()) state_->generic_question_field_texts.remove(state_->generic_question_id);
+        else state_->generic_question_field_texts[state_->generic_question_id] = text;
         state_->generic_question_draft_thread = state_->draft_thread();
     }
 #else
     Q_UNUSED(id); Q_UNUSED(text);
 #endif
 }
-bool AssistantViewModel::answerQuestionTaken(const QString& id, const QString& answer, bool fromComposer) {
+bool AssistantViewModel::answerQuestionTaken(const QString& id, const QString& answer, bool fromField) {
 #ifndef __EMSCRIPTEN__
     if (state_->generic_mode) {
         const auto publication = state_->file_projection();
@@ -21366,7 +21398,7 @@ bool AssistantViewModel::answerQuestionTaken(const QString& id, const QString& a
                 state_->generic_question_thread != state_->generic_thread || state_->generic_question_turn != state_->generic_turn || state_->generic_final_items.contains(state_->generic_question_item) ||
                 !state_->generic_question_proof.input_current() ||
                 (state_->generic_question_had_window && (!state_->generic_question_window || state_->generic_question_window!=state_->action_window)) ||
-                answer.toUtf8().size() > static_cast<qsizetype>(State::Limits::question_answer_bytes)) return false;
+                answer.toUtf8().size() > static_cast<qsizetype>(State::Limits::question_answer_bytes) || state_->generic_question_sent) return false;
             if(state_->account_confirmation_pending) {
                 state_->error=tr("The current account is being verified. Your question and answer remain available.");state_->notify();return false;
             }
@@ -21374,19 +21406,19 @@ bool AssistantViewModel::answerQuestionTaken(const QString& id, const QString& a
             // The card follows its runtime request: once that is gone, no answer can reach it.
             if(!state_->agent || !state_->agent->requestOpen(rpc)) {state_->question_call_gone();return false;}
             const QPointer<AssistantViewModel> receiver(this);auto* const original=state_.get();bool admitted=false;
+            // Held locally: nothing is shown as sent, cleared or handed back until the provider confirms the whole
+            // card's final write. Which control answered (the field or a choice) is recorded, never inferred from text.
             auto answers=original->generic_question_answers;
             answers[key]=Object{{"answers",QJsonArray{answer}}};State::generic_measured_size(answers);
             auto answerRow=State::public_row("user",answer,{},"completed");
             answerRow["id"]=id+QStringLiteral("/answer");answerRow["sessionTurn"]=original->generic_question_turn;
-            const auto present=[&] {
-                if(!original->generic_present(std::move(answerRow))) {if(publication.input_current())original->generic_fail(original->storage_error);return false;}
-                return receiver && receiver->state_.get()==original && publication.input_current();
-            };
-            // The field's draft is consumed only when it was exactly this answer.
-            const bool consumesDraft=!fromComposer && !original->generic_question_draft.isEmpty() && answer==original->generic_question_draft;
+            original->generic_question_rows[key]=answerRow;
+            if(fromField) {
+                original->generic_question_by_field.insert(key);
+                original->generic_question_field_texts[key]=answer;
+                original->generic_question_draft_thread=original->draft_thread();
+            } else original->generic_question_by_field.remove(key);
             if(original->generic_question_index+1<original->generic_questions.size()) {
-                if(!present() || original->generic_question_public_id!=id || original->generic_question_rpc!=rpc)return false;
-                if(consumesDraft)original->generic_question_draft.clear();
                 original->generic_question_answers=std::move(answers);
                 if(!original->generic_present_question(original->generic_question_index+1)) {
                     if(publication.input_current())original->generic_fail(original->storage_error);
@@ -21410,8 +21442,8 @@ bool AssistantViewModel::answerQuestionTaken(const QString& id, const QString& a
             }
             if(!delivered) {
                 if(admitted && original->generic_question_rpc==rpc) {
-                    // Not written. A request that can still take it keeps the card, its answers and the draft for another
-                    // try; one that is gone ends the card, and the typed text stays as an ordinary draft.
+                    // Not written. A request that can still take it keeps the card and its answers for another try;
+                    // one that is gone ends the card, and the field text goes to the composer.
                     if(original->agent && original->agent->requestOpen(rpc)) {
                         original->error=tr("The answer could not be sent to the assistant. It is kept; send it again.");
                         original->notify();
@@ -21419,12 +21451,13 @@ bool AssistantViewModel::answerQuestionTaken(const QString& id, const QString& a
                 }
                 return false;
             }
-            // The runtime has the answers: only now does the card end and the answer show as sent; the typed text was
-            // the answer, so nothing is handed back.
-            if(consumesDraft)original->generic_question_draft.clear();
-            if(original->generic_question_rpc==rpc)(void)original->generic_detach_question();
-            if(!present())return true;
-            state_->notify();
+            // Sent, not yet confirmed: the card stays, answering nothing more, until the provider acknowledges it
+            // (serverRequest/resolved), or ends unanswered and hands the field text back.
+            if(original->generic_question_rpc==rpc) {
+                original->generic_question_answers=std::move(answers);
+                original->generic_question_sent=true;
+            }
+            original->notify();
             return true;
         } catch (...) { if (publication.input_current()) state_->generic_fail(tr("Your answer could not be kept.")); }
         return false;

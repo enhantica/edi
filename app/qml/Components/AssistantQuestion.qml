@@ -31,7 +31,7 @@ Column {
             Accessible.description: modelData.description
             Keys.onReturnPressed: clicked()
             Keys.onEnterPressed: clicked()
-            onClicked: card.assistant.answerQuestion(card.assistant.pendingQuestion.question_id, modelData.id)
+            onClicked: card.assistant.chooseQuestionOption(card.assistant.pendingQuestion.question_id, modelData.id)
             HoverHandler {
                 cursorShape: Qt.PointingHandCursor
             }
@@ -73,5 +73,14 @@ Column {
         // Kept as it is typed, so the text survives a card that ends before Enter.
         onTextChanged: card.assistant.setQuestionDraft(card.assistant.pendingQuestion.question_id, text)
         onAccepted: card.assistant.answerQuestion(card.assistant.pendingQuestion.question_id, text)
+        // A free answer is written here, never in the message box: the field takes focus as each question shows.
+        Connections {
+            target: card.assistant
+            function onPendingQuestionChanged() {
+                if (answer.visible)
+                    answer.forceActiveFocus();
+            }
+        }
+        Component.onCompleted: if (visible) forceActiveFocus()
     }
 }

@@ -24,7 +24,7 @@ COPILOT_MODELS = [
         'options': [{'value': 'gpt-4.1', 'name': 'GPT-4.1'}],
     }
 ]
-# copilot-question-composer: a third question, answered with Enter in the composer.
+# copilot-question-composer: a third question; the composer cannot answer while the card waits.
 SAMPLE_QUESTION = {'header': 'Sample', 'id': 'sample', 'options': [{'label': 'Powder'}]}
 # copilot-settings-*: a second model that takes a reasoning effort, as the pinned CLI lists one.
 EFFORT_MODEL = 'fixture-effort'

@@ -190,6 +190,7 @@ bool AssistantRuntimeTranslator::start(const QString& executable, const QString&
         connect(server, &AssistantToolServer::cancelled, this, &AssistantRuntimeTranslator::onToolCancelled);
         connect(server, &AssistantToolServer::disconnected, this, &AssistantRuntimeTranslator::onToolsDisconnected);
         connect(server, &AssistantToolServer::toolsListed, this, &AssistantRuntimeTranslator::onToolsListed);
+        connect(server, &AssistantToolServer::resultWritten, this, &AssistantRuntimeTranslator::onResultWritten);
         // The bridge's key lives in an owner-only file in edi's prepared workspace (ADR-0108 §3).
         const auto keyFolder = QDir(workspace).filePath(QStringLiteral(".edi"));
         if (!QDir().mkpath(keyFolder) || !server->listen(keyFolder)) throw std::runtime_error("The tool server could not listen");
@@ -361,13 +362,14 @@ void AssistantRuntimeTranslator::notify(const QString& method, const QJsonObject
 }
 
 void AssistantRuntimeTranslator::closeQuestions() {
-    // An open question card ends as the runtime giving up on it, so the view model shows that and keeps what was typed.
+    // An open question card, or one whose answers were sent but not yet taken by the bridge, ends unanswered: the view
+    // model shows that and keeps what was typed.
     for (auto it = requests_.begin(); it != requests_.end(); ++it) {
         auto& request = it.value();
         if (request.closed || !request.question) continue;
         request.closed = true;
         notify(QStringLiteral("serverRequest/resolved"),
-               {{"threadId", request.params.value(QLatin1StringView("threadId"))}, {"requestId", request.id}});
+               {{"threadId", request.params.value(QLatin1StringView("threadId"))}, {"requestId", request.id}, {"answered", false}});
     }
 }
 
@@ -1386,9 +1388,14 @@ void AssistantRuntimeTranslator::finishTurn(QString status, QJsonObject error) {
         auto& request = it.value();
         if (request.closed || request.params.value(QLatin1StringView("turnId")) != turn_) continue;
         request.closed = true;
+        if (request.sent) {
+            // Its answers were sent and the runtime went on to end the turn: it had them.
+            notify(QStringLiteral("serverRequest/resolved"), {{"threadId", thread_}, {"requestId", request.id}, {"answered", true}});
+            continue;
+        }
         unfinished = true;
         if (tools_) (void)tools_->refuse(request.toolId, tr("The assistant turn ended."));
-        notify(QStringLiteral("serverRequest/resolved"), {{"threadId", thread_}, {"requestId", request.id}});
+        notify(QStringLiteral("serverRequest/resolved"), {{"threadId", thread_}, {"requestId", request.id}, {"answered", false}});
     }
     for (const auto& call : std::exchange(early_calls_, {}))
         if (tools_) (void)tools_->refuse(call.toolId, tr("The assistant turn ended."));
@@ -1538,7 +1545,7 @@ void AssistantRuntimeTranslator::onToolCancelled(const QJsonValue& toolId) {
         // The runtime gave up on the call: resolve it as the app-server's serverRequest/resolved does.
         request.closed = true;
         notify(QStringLiteral("serverRequest/resolved"),
-               {{"threadId", request.params.value(QLatin1StringView("threadId"))}, {"requestId", request.id}});
+               {{"threadId", request.params.value(QLatin1StringView("threadId"))}, {"requestId", request.id}, {"answered", false}});
         completeCall(request, false, {});
         return;
     }
@@ -1548,7 +1555,20 @@ bool AssistantRuntimeTranslator::requestOpen(const QJsonValue& originalId) const
     const auto key = idKey(originalId);
     if (key.isEmpty() || !requests_.contains(key) || failed_ || !live_) return false;
     const auto& request = requests_[key];
-    return !request.closed && tools_ && tools_->callOpen(request.toolId);
+    return !request.closed && !request.sent && tools_ && tools_->callOpen(request.toolId);
+}
+
+void AssistantRuntimeTranslator::onResultWritten(const QJsonValue& toolId) {
+    if (!live_ || failed_) return;
+    for (auto it = requests_.begin(); it != requests_.end(); ++it) {
+        if (!it->question || !it->sent || it->closed || it->toolId != toolId) continue;
+        // The runtime's bridge has the whole answer: the card's answers are confirmed.
+        const auto id = it->id;
+        const auto thread = it->params.value(QLatin1StringView("threadId"));
+        requests_.erase(it);
+        notify(QStringLiteral("serverRequest/resolved"), {{"threadId", thread}, {"requestId", id}, {"answered", true}});
+        return;
+    }
 }
 
 bool AssistantRuntimeTranslator::answer(const QJsonValue& originalId, const QJsonObject& result, void* preparation,
@@ -1569,9 +1589,12 @@ bool AssistantRuntimeTranslator::answer(const QJsonValue& originalId, const QJso
     if (requests_.value(key).question && !requests_.value(key).closed) {
         if (!tools_ || !tools_->reply(requests_.value(key).toolId, true, QJsonDocument(result).toJson(QJsonDocument::Compact)))
             return false;
+        // Sent: the request stays until the bridge has taken every byte of the result, which is the confirmation the
+        // view model waits for (serverRequest/resolved, answered); a bridge lost first reports it unanswered.
         if (!current()) return true;
-        if (human_wait_start_ >= 0 && human_wait_id_ == key && !endHumanWait(originalId, scope)) return true;
-        requests_.remove(key);
+        requests_[key].sent = true;
+        tools_->watchWritten(requests_.value(key).toolId);
+        if (human_wait_start_ >= 0 && human_wait_id_ == key) (void)endHumanWait(originalId, scope);
         return true;
     }
     if (human_wait_start_ >= 0 && human_wait_id_ == key && !endHumanWait(originalId, scope)) return false;

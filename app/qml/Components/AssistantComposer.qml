@@ -314,6 +314,8 @@ Rectangle {
     property int consentFileRevision: 0
     property int pendingFileCount: 0
     readonly property bool canSteer: assistant.state === "agent_active"
+    // While a question card waits the message box does not send; the card's own field takes the answer.
+    readonly property bool questionOpen: assistant.pendingQuestion.question_id !== ""
     readonly property bool hasDraft: ApplicationInfo.composerHasDraft()
     function chooseFiles() {
         ApplicationInfo.composerChooseFiles();
@@ -470,6 +472,14 @@ Rectangle {
                     }
                 }
             }
+        }
+        EaElements.Label {
+            objectName: "assistant.composer.questionNote"
+            width: parent.width
+            visible: composer.questionOpen
+            wrapMode: Text.Wrap
+            color: EaStyle.Colors.themeForegroundMinor
+            text: qsTr("Answer the question above")
         }
         ScrollView {
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
@@ -834,7 +844,7 @@ Rectangle {
                 ToolTip.text: text
                 highlighted: true
                 visible: composer.localWorkReport || !composer.assistant.canCancel || (composer.canSteer && composer.hasDraft)
-                enabled: composer.localWorkReport ? !editor.inputMethodComposing && editor.preeditText.length === 0 : composer.assistant.connected && (!composer.assistant.canCancel || composer.canSteer) && composer.hasDraft
+                enabled: composer.localWorkReport ? !editor.inputMethodComposing && editor.preeditText.length === 0 : composer.assistant.connected && !composer.questionOpen && (!composer.assistant.canCancel || composer.canSteer) && composer.hasDraft
                 Accessible.name: text
                 onClicked: composer.submit()
             }

@@ -83,6 +83,7 @@ private:
         QJsonValue toolId;  // the tool server's request id
         bool question = false;
         bool closed = false;  // the runtime cancelled it or its turn ended; an answer is dropped
+        bool sent = false;    // a question's answers were written; confirmed once the bridge has taken them all
     };
     struct ToolCall {
         QJsonValue toolId;
@@ -142,6 +143,7 @@ private:
     void onThreadOpened(const QString& thread);
     // Ends every open question card whose call can take no answer now (a lost or replaced bridge).
     void closeQuestions();
+    void onResultWritten(const QJsonValue& toolId);
     // The question tool's questions, each with its text (questionsWithText fills a missing one).
     static QJsonValue questionsWithText(const QJsonObject& arguments);
     void onSettingsApplied(const QString& thread, const QString& model, const QString& effort, const QString& error);
