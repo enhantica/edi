@@ -173,6 +173,10 @@ jobs:
         with:
           platform: ${{ matrix.sdk }}
           diagnostic: ${{ inputs.diagnostic && 'true' || 'false' }}
+      # The CI evidence reads one receipt per job that consumes the SDK.
+      - name: The SDK this job consumes
+        if: needs.plan.outputs.skip != 'true'
+        run: python3 tools/ci/crysta_sdk.py receipt --sha "$CRYSTA_SHA" --platform ${{ matrix.sdk }}
       - &source
         if: needs.plan.outputs.skip != 'true'
         name: crysta's source, whose lines no later step prints or stores
@@ -674,6 +678,9 @@ jobs:
         with:
           platform: linux-64
           diagnostic: ${{ inputs.diagnostic && 'true' || 'false' }}
+      - name: The SDK this job consumes
+        if: needs.plan.outputs.skip != 'true'
+        run: python3 tools/ci/crysta_sdk.py receipt --sha "$CRYSTA_SHA" --platform linux-64
       - *source
       - *subject
       # This job runs edi's pixi and crysta's, and the A/B also crysta main's: the launcher runs the
