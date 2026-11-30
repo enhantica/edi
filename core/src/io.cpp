@@ -9,6 +9,7 @@
 
 #include "crysta/expression.hpp"
 #include "edi/io.hpp"
+#include "edi/data_load.hpp"
 
 #include "edi/project_import.hpp"
 #include "utc_time.hpp"
@@ -3676,6 +3677,18 @@ BraggPdExperiment experiment_from_edi_text(const std::string& text, const std::s
     return experiment_from_block(edi_text_block(text, where, true, on_warning), where);
 }
 
+namespace {
+// A starting value spelt for the text a new experiment is built from: whole numbers keep a trailing point.
+std::string start_value(double value) {
+    std::ostringstream out;
+    out.precision(17);
+    out << value;
+    std::string text = out.str();
+    if (text.find_first_of(".e") == std::string::npos) text += '.';
+    return text;
+}
+}  // namespace
+
 BraggPdExperiment simulation_experiment(const std::string& name, const ExperimentTypeTokens& type,
                                         const std::string& structure_id) {
     return simulation_experiment(name, type,
@@ -3697,7 +3710,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
         text += "_experiment_type.radiation_probe \"neutron\"\n";
         text += "_experiment_type.scattering_type \"bragg\"\n\n";
         if (constant_wavelength) {
-            text += "_instrument.setup_wavelength 1.\n\n";
+            text += "_instrument.setup_wavelength " + start_value(kStartWavelength) + "\n\n";
             // A resolution limit, so the reflections are calculated before any are measured (edi ADR-0049 point 6):
             // d down to 1 Å, which wavelengths up to 2 Å still reach.
             text += std::string(detail::single_crystal_resolution_key()) + " 0.5\n\n";
@@ -3726,7 +3739,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
     // time-of-flight. The wavelength starts at 1 Å, a value no instrument supplies: every experiment has
     // its own and the user sets it, so an instrument's value is not carried over as a default.
     if (constant_wavelength) {
-        text += "_instrument.setup_wavelength 1.\n";
+        text += "_instrument.setup_wavelength " + start_value(kStartWavelength) + "\n";
         // The sample's displacement and transparency start at 0, declared so the instrument group lists them to
         // fit, as it lists the zero offset.
         text += "_instrument.calib_twotheta_offset 0.\n"
@@ -3738,7 +3751,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
                 "_data_range.two_theta_step 0.05\n";
     } else {
         text += "_instrument.setup_twotheta_bank 90.\n"
-                "_instrument.calib_d_to_tof_offset 0.\n_instrument.calib_d_to_tof_linear 7000.\n"
+                "_instrument.calib_d_to_tof_offset 0.\n_instrument.calib_d_to_tof_linear " + start_value(kStartDtofLinear) + "\n"
                 "_instrument.calib_d_to_tof_quadratic 0.\n\n"
                 "_peak.type tof-jorgensen\n"
                 "_peak.rise_alpha_0 0.\n_peak.rise_alpha_1 0.25\n"
