@@ -144,7 +144,10 @@ nav:
           - "ADR-0107 Voice input with a local Whisper model": dev/adrs/0107-voice-input-with-a-local-whisper-model.md
           - "ADR-0108 Assistant providers and accounts": dev/adrs/0108-assistant-providers-and-accounts.md
           - "ADR-0109 Replacing the Maintenance Tool's own files": dev/adrs/0109-replacing-the-maintenance-tools-own-files.md
+          - "ADR-0110 Load data off the GUI thread": dev/adrs/0110-load-data-off-the-gui-thread.md
           - "ADR-0111 Updates carry only the components that changed": dev/adrs/0111-updates-carry-only-changed-components.md
+          - "ADR-0112 crysta's checks in edi's CI": dev/adrs/0112-crysta-checks-run-in-edi-ci.md
+          - "ADR-0113 UTF-8 paths on Windows": dev/adrs/0113-utf-8-paths-on-windows.md
           - "ADR-0116 Shared parameters and the joint fit of a scan": dev/adrs/0116-shared-parameters-and-the-parametric-mode.md
           - dev/adrs/template.md
       - Design:

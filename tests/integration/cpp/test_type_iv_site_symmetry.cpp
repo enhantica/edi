@@ -264,7 +264,7 @@ TEST_CASE("Edi save and reopen preserve a type IV site's written general positio
         ~Cleanup() { std::filesystem::remove_all(path); }
     } cleanup{folder};
     edi::save_project(project, folder.string());
-    const auto reopened = edi::load_project(folder.string());
+    const auto reopened = edi::load_project(folder.string(), edi::ProjectLoadMode::Construction);
     const auto& restored = reopened.structure();
     const auto& atom = *restored.atom_sites[0];
     CHECK_MESSAGE(atom.wyckoff_letter == "e",
