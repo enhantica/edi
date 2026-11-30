@@ -39,8 +39,11 @@ def body(source: str, head: str) -> str:
 
 
 def walked(text: str, owner: str = '') -> set[str]:
-    """The members a body reads: ``member.parameters()``, ``point_parameters(owner.member)`` and
-    range-for loops over ``owner.member``."""
+    """The members a body reads.
+
+    They are ``member.parameters()``, ``point_parameters(owner.member)`` and range-for loops
+    over ``owner.member``.
+    """
     prefix = re.escape(owner + '.') if owner else ''
     members = set(re.findall(r'(?<![\w>.])' + prefix + r'(\w+)\.parameters\(\)', text))
     members |= set(re.findall(r'point_parameters\(' + prefix + r'(\w+)\)', text))
@@ -56,8 +59,10 @@ def problems(root: Path) -> list[str]:
         pointed = walked(body(source, f'inline void point_parameters({cls}& {var})'), var)
         if not listed:
             out.append(f'{cls}::parameters(): no category found; the check no longer reads it')
-        for member in sorted(listed - pointed):
-            out.append(f'{cls}::parameters() lists {member}, which point_parameters({cls}&) does not point')
+        out.extend(
+            f'{cls}::parameters() lists {member}, not pointed by point_parameters({cls}&)'
+            for member in sorted(listed - pointed)
+        )
     return out
 
 
