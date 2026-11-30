@@ -385,6 +385,19 @@ function appLines(report, os, full) {
     return lines;
 }
 
+// The app's lines as sent: the home folder and user name replaced in each, except the labels appLines makes itself
+// (`source`, `version`, `platform`), which are never the user's and which a user named "desktop" or "linux" would
+// otherwise lose.
+var generatedAppLines = ["source", "version", "platform"];
+function sentAppLines(app, home, user) {
+    var copy = redactAll(app, home, user);
+    generatedAppLines.forEach(function (key) {
+        if (Object.prototype.hasOwnProperty.call(app, key))
+            copy[key] = app[key];
+    });
+    return copy;
+}
+
 // The message for the feedback service: `kind` and `text`; `subject`, trimmed, left out when empty; `contact`, the
 // name, e-mail and affiliation the user filled in, trimmed, the empty ones left out and the whole left out when none is
 // filled; the app's lines (`app`, an object, appLines) whenever given; and with `include` the run log (`log`, text). The
@@ -411,7 +424,7 @@ function buildPayload(kind, text, include, app, log, home, user, contact, subjec
     if (Object.keys(given).length > 0)
         payload.contact = given;
     if (app !== undefined && app !== null)
-        payload.app = redactAll(app, home, user);
+        payload.app = sentAppLines(app, home, user);
     if (include) {
         if (typeof log === "string" && log !== "") {
             var parts = logParts(log, home, user);
@@ -434,7 +447,7 @@ function likesPayload(answer, text, home, user, app) {
         throw new Error("unknown likes answer: " + answer);
     var payload = {"kind": "likes", "answer": answer};
     if (app !== undefined && app !== null)
-        payload.app = redactAll(app, home, user);
+        payload.app = sentAppLines(app, home, user);
     var written = typeof text === "string" ? text.trim() : "";
     if (written !== "")
         payload.text = redact(written, home, user).slice(0, maxTextCharacters);

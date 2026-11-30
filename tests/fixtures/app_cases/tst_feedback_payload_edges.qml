@@ -43,6 +43,28 @@ TestCase {
         compare(Payload.appLines(report, "osx", false).platform, "macOS");
         compare(Payload.appLines(report, "windows", false).platform, "Windows");
     }
+    function test_a_user_named_like_a_label_keeps_the_labels() {
+        const report = {
+            "version": "26.18",
+            "commit": "abc",
+            "crysta": "def",
+            "qt": "6.10",
+            "os": "Linux 6 at /home/linux",
+            "graphics": "opengl"
+        };
+        for (const user of ["desktop", "linux", "app"]) {
+            const lines = Payload.appLines(report, "linux", true);
+            const sent = Payload.buildPayload("problem", "x", false, lines, "", "/home/" + user, user, null, "", []).app;
+            compare(sent.source, "desktop app", `${user}: the source`);
+            compare(sent.platform, "Linux", `${user}: the platform`);
+            compare(sent.version, "26.18", `${user}: the version`);
+            const likes = Payload.likesPayload("yes", "", "/home/" + user, user, lines).app;
+            compare(likes.source, "desktop app", `${user}: the likes source`);
+            compare(likes.platform, "Linux", `${user}: the likes platform`);
+        }
+        const scrubbed = Payload.buildPayload("problem", "x", true, Payload.appLines(report, "linux", true), "", "/home/linux", "linux", null, "", []).app;
+        verify(scrubbed.os.indexOf("/home/linux") < 0, `the system line is still scrubbed: ${scrubbed.os}`);
+    }
     function test_bytes_that_are_not_utf8_become_replacement_characters() {
         const cases = [[[0x61, 0xf4, 0xbf, 0xbf, 0xbf, 0x62], "past U+10FFFF"], [[0x61, 0xed, 0xa0, 0x80, 0x62], "a surrogate"], [[0x61, 0xe0, 0x80, 0xaf, 0x62], "an overlong form"], [[0x61, 0xe2, 0x82], "cut short at the end"]];
         for (const [bytes, what] of cases) {

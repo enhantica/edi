@@ -41,7 +41,8 @@ message: `POST /feedback` with `kind` (`feedback`, `question`, `problem` or `ide
   header (`appLines` in `Payload.js`, which the likes prompt sends whole); `log` is this run's log, or the crashed run's when the crash popup opened the form, cut to its header and its last
   40,000 characters.
 - Before anything is shown or sent, the user's home folder and user name become `~` in the text, the app's details and
-  the log, however they are written. Each is matched character by character, every character in any of its forms: as
+  the log, however they are written; only the app's own labels (`source`, `version`, `platform`) are left as made,
+  since they are never the user's and a user named `desktop` or `linux` would otherwise turn them into `~`. Each is matched character by character, every character in any of its forms: as
   written in any case, as a JSON `\u` escape, URL-encoded once or twice (a file URL, a query, a form's `+` for a space,
   a support link), and for the home folder's separators either slash, a doubled backslash or JSON's escaped slash. So a
   value is found however its characters are mixed, as when a JSON writer escapes only the non-ASCII ones. A file URL
