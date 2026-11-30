@@ -77,6 +77,14 @@ jobs:
       crysta_sha: ${{ steps.crysta-source.outputs.sha }}
       wasm_build: ${{ steps.filter.outputs.wasm_build == 'true' }}
     steps:
+      # The pull request this run belongs to, which the CI evidence reads once GitHub no longer lists it.
+      - name: The pull request this run checks
+        if: github.event_name == 'pull_request'
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: echo "edi-pr number=$NUMBER base=$BASE head=$HEAD"
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup-pixi
       - name: Read the crysta pin
