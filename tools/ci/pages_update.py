@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/release'))
 from assistants import DISTRIBUTION_SETTINGS, component_distributed  # noqa: E402
 from legacy_feed import has_new, legacy, publishable, serialize  # noqa: E402
+from promote import asset_routed_files  # noqa: E402
 from versions import PATTERN, version_key  # noqa: E402
 
 # The crysta commits a site's content was checked against (edi ADR-0083). What a publisher keeps
@@ -309,28 +310,62 @@ def overlay_installers(site: Path, incoming: Path) -> None:
                 raise RuntimeError(f'Installer repository is incomplete: {part.name}')
             refuse_undistributed(part)
             path = policy['repository_paths'][channel.name].format(platform=part.name)
-            repositories.append((part, site / path))
-    for part, target in repositories:
-        for source in part.rglob('*'):
-            if source.is_symlink():
-                raise RuntimeError('Installer repository must not contain symbolic links')
-            relative = source.relative_to(part)
-            previous = target / relative
-            mutable = relative.as_posix() in {
-                'Updates.xml',
-                'Updates.xml.sha1',
-                'Updates.xml.sha256',
-            }
-            if source.is_file() and previous.exists() and not mutable:
-                with source.open('rb') as new, previous.open('rb') as old:
-                    if (
-                        hashlib.file_digest(new, 'sha256').digest()
-                        != hashlib.file_digest(old, 'sha256').digest()
-                    ):
-                        raise RuntimeError(f'Installer archive identity was reused: {relative}')
-    for part, target in repositories:
-        shutil.copytree(part, target, dirs_exist_ok=True)
+            # A testing repository's large archives (voice input's) are its prerelease's assets,
+            # never files on the site, which redirects them (edi ADR-0071).
+            routed = asset_routed_files(part) if channel.name == 'testing' else set()
+            repositories.append((part, site / path, routed))
+    for part, target, routed in repositories:
+        check_archive_identities(part, target, routed)
+    for part, target, routed in repositories:
+        shutil.copytree(
+            part,
+            target,
+            dirs_exist_ok=True,
+            ignore=lambda folder, names, part=part, routed=routed: [
+                name
+                for name in names
+                if (Path(folder) / name).relative_to(part).as_posix() in routed
+            ],
+        )
+        if routed:
+            write_testing_redirects(target, part.name, policy)
     overlay_testing_feed(site, incoming / 'testing/feed.json')
+
+
+def check_archive_identities(part: Path, target: Path, routed: set[str]) -> None:
+    """An archive the site already holds under the same name must have the same bytes."""
+    for source in part.rglob('*'):
+        if source.is_symlink():
+            raise RuntimeError('Installer repository must not contain symbolic links')
+        relative = source.relative_to(part)
+        if relative.as_posix() in routed:
+            continue
+        previous = target / relative
+        mutable = relative.as_posix() in {
+            'Updates.xml',
+            'Updates.xml.sha1',
+            'Updates.xml.sha256',
+        }
+        if source.is_file() and previous.exists() and not mutable:
+            with source.open('rb') as new, previous.open('rb') as old:
+                if (
+                    hashlib.file_digest(new, 'sha256').digest()
+                    != hashlib.file_digest(old, 'sha256').digest()
+                ):
+                    raise RuntimeError(f'Installer archive identity was reused: {relative}')
+
+
+def write_testing_redirects(target: Path, platform: str, policy: dict) -> None:
+    """The redirect rules that send the testing repository's routed archives to their assets.
+
+    The same rules a stable repository's index carries (distribution.redirect_rules), for the
+    testing path: an archive the site does not hold goes to the asset of the release its version
+    names, the testing prerelease, which attaches it under component_asset's name.
+    """
+    from distribution import RULE_FILE, redirect_rules  # noqa: PLC0415 - only the installers step
+
+    where = policy['repository_paths']['testing'].format(platform=platform).rstrip('/')
+    (target / RULE_FILE).write_text(redirect_rules(where, platform), encoding='utf-8')
 
 
 def overlay_testing_feed(site: Path, feed: Path) -> None:
@@ -382,6 +417,7 @@ def trim_testing_archives(repository: Path, keep: set[str]) -> None:
         'org.easydiffraction.app.claude',
         'org.easydiffraction.app.copilot',
         'org.easydiffraction.app.maintenancetool',
+        'org.easydiffraction.app.voice',
         'org.easyscience.edi',
         'org.easyscience.edi.assistant',
         'org.easyscience.edi.maintenancetool',
