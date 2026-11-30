@@ -61,7 +61,7 @@ AppDialog {
     readonly property var factorColumns: dialog.agreement ? dialog.agreement.columns : []
     // Wide enough for the longest structure name under a phase factor, with its icon, and for the widest value: neither
     // is ever cut ("undefined" is wider than a number).
-    readonly property real factorWidth: Math.max(EaStyle.Sizes.fontPixelSize * 4.5, structureMetrics.advanceWidth + EaStyle.Sizes.fontPixelSize * 2.5, dialog.widestValue + AppSizes.tableCellMargin * 2)
+    readonly property real factorWidth: Math.max(EaStyle.Sizes.fontPixelSize * 4.5, structureMetrics.advanceWidth + EaStyle.Sizes.fontPixelSize * 2.5, dialog.widestValue + AppSizes.tableCellMargin * 2 + EaStyle.Sizes.fontPixelSize)
     property int valuesRevision: 0
     readonly property real widestValue: {
         let widest = 0;
@@ -174,7 +174,10 @@ AppDialog {
 
         // As the table measures its rows (DataTable.rowsWidth), its border included, so it never scrolls sideways (the
         // owner, 2026-11-16).
-        width: table.numberColumnWidth + AppSizes.iconOnlyColumnWidth + dialog.metricColumnWidth + dialog.valueColumnWidth + 3 * EaStyle.Sizes.tableColumnSpacing + 2 * table.rowPadding + 2 * EaStyle.Sizes.borderThickness
+        readonly property real naturalWidth: table.numberColumnWidth + AppSizes.iconOnlyColumnWidth + dialog.metricColumnWidth + dialog.valueColumnWidth + 3 * EaStyle.Sizes.tableColumnSpacing + 2 * table.rowPadding + 2 * EaStyle.Sizes.borderThickness
+        // As wide as the Dataset table below it, the Metric column taking the room (the owner, 2026-11-29: both tables
+        // one width).
+        width: Math.max(naturalWidth, agreementArea.width)
         height: table.contentHeight
 
         DataTable {
@@ -188,7 +191,7 @@ AppDialog {
             selectable: false
             sourceModel: dialog.results
 
-            columns: [numberColumnWidth, AppSizes.iconOnlyColumnWidth, dialog.metricColumnWidth, dialog.valueColumnWidth]
+            columns: [numberColumnWidth, AppSizes.iconOnlyColumnWidth, dialog.metricColumnWidth + listArea.width - listArea.naturalWidth, dialog.valueColumnWidth]
 
             header: EaComponents.ListViewHeader {
                 EaComponents.ListViewLabel {
@@ -200,6 +203,7 @@ AppDialog {
                     horizontalAlignment: Text.AlignHCenter
                 }
                 EaComponents.ListViewLabel {
+                    objectName: "fit.results.header.metric"
                     elide: Text.ElideRight
                     horizontalAlignment: Text.AlignLeft
                     text: qsTr("Metric")
@@ -207,6 +211,7 @@ AppDialog {
                 // The value column is padded on the right as the metric column is on the left (the owner,
                 // 2026-10-02), as diffraction-lib's table is.
                 EaComponents.ListViewLabel {
+                    objectName: "fit.results.header.value"
                     elide: Text.ElideRight
                     rightPadding: EaStyle.Sizes.fontPixelSize
                     horizontalAlignment: Text.AlignRight
@@ -276,7 +281,7 @@ AppDialog {
         readonly property bool scrolls: naturalWidth > widthCap
 
         y: listArea.y + listArea.height + (shown ? EaStyle.Sizes.fontPixelSize : 0)
-        width: shown ? Math.max(Math.min(AppSizes.messagesDialogContentWidth, widthCap), Math.min(naturalWidth, widthCap)) : 0
+        width: shown ? Math.max(Math.min(AppSizes.messagesDialogContentWidth, widthCap), Math.min(naturalWidth, widthCap), Math.min(listArea.naturalWidth, widthCap)) : 0
         height: shown ? agreementScroll.height + unitNote.height + EaStyle.Sizes.fontPixelSize * 0.5 : 0
         visible: shown
 
@@ -344,7 +349,9 @@ AppDialog {
                                 objectName: `fit.results.agreement.header.${factorHeader.index}`
                                 width: parent.width
                                 height: EaStyle.Sizes.tableRowHeight
-                                horizontalAlignment: Text.AlignHCenter
+                                // Aligned as its numbers are (the owner, 2026-11-28).
+                                rightPadding: EaStyle.Sizes.fontPixelSize
+                                horizontalAlignment: Text.AlignRight
                                 textFormat: Text.RichText
                                 text: factorHeader.modelData.factor
                             }
@@ -352,7 +359,8 @@ AppDialog {
                             Row {
                                 visible: factorHeader.modelData.structure !== ""
                                 y: EaStyle.Sizes.tableRowHeight
-                                anchors.horizontalCenter: parent.horizontalCenter
+                                anchors.right: parent.right
+                                anchors.rightMargin: EaStyle.Sizes.fontPixelSize
                                 height: EaStyle.Sizes.tableRowHeight
                                 spacing: EaStyle.Sizes.fontPixelSize * 0.25
 
@@ -411,7 +419,8 @@ AppDialog {
                             objectName: `fit.results.agreement.value.${datasetRow.index}.${index}`
                             width: dialog.factorWidth
                             height: datasetName.height
-                            horizontalAlignment: Text.AlignHCenter
+                            rightPadding: EaStyle.Sizes.fontPixelSize
+                            horizontalAlignment: Text.AlignRight
                             color: EaStyle.Colors.themeForeground
                             number: modelData
                         }

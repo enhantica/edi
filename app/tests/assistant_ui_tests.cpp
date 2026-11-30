@@ -1650,7 +1650,7 @@ int main(int argc, char** argv) {
         QGuiApplication app(argc, argv);
         app.setAttribute(Qt::AA_Use96Dpi, true);
         AssistantUiTests tests;
-        QTEST_SET_MAIN_SOURCE_PATH
+        QTEST_SET_MAIN_SOURCE_PATH  // cppcheck-suppress unknownMacro ; Qt Test's own macro
         return QTest::qExec(&tests, argc, argv);
     } catch (const std::exception& error) {
         qCritical("assistant UI tests stopped: %s", error.what());

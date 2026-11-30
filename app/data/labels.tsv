@@ -358,6 +358,8 @@ fit.error	The fit did not run
 fit.results	Least-squares fit results		
 fit.results.agreement.note	All R values are in %.		
 fit.results.evolution	Show evolution		chart-line
+fit.results.header.metric	Metric		
+fit.results.header.value	Value		
 fit_parameter	Fit start values		history
 fit_parameter.id	Parameter		
 fit_parameter.start_tied	Start tied		
@@ -418,7 +420,7 @@ fit_result_phase.magnetic_r_factor	R mag
 fitting_mode	Fitting mode		sliders-h
 fitting_mode.type	Mode		
 fitting_mode.type=independent	Independent: each from the same start		
-fitting_mode.type=joint	Joint: all experiments at once		
+fitting_mode.type=joint	Joint: all patterns as one fit		
 fitting_mode.type=sequential	Sequential: each from the previous		
 fitting_mode.type=single	Single experiment		
 geom	Bond settings		ruler-combined
@@ -455,7 +457,6 @@ header.id	ID
 header.last_modified	Last modified		
 header.licence	Licence		
 header.max	Max		
-header.metric	Metric		
 header.min	Min		
 header.name	Name		
 header.name_description	Name / description		
@@ -561,7 +562,10 @@ onlineLoad.clear	Clear		eraser
 onlineLoad.close	Close		times
 onlineLoad.retry	Retry		redo
 parameters.freeHeader	Free		
-parameters.sameHeader	Same for all		
+parameters.sharedHeader	Shared		
+parametric_fit_shared	Shared parameters		link
+parametric_fit_shared.parameter_unique_name	Parameter		
+parametric_fit_start	Point starts		flag
 parent_propagation_vector	Propagation vectors		long-arrow-alt-right
 parent_propagation_vector.id	ID		
 parent_propagation_vector.kxkykz	k		
@@ -743,6 +747,7 @@ sequentialExtract.duplicate	Duplicate selected rule	Duplicate	clone
 sequential_fit	Sequential fit		list-ol
 sequential_fit.data_dir	Data directory		
 sequential_fit.file_pattern	Files		
+sequential_fit.parallel_fits	Parallel fits		
 sequential_fit.reverse	Reverse		
 sequential_fit.template_file	Template		
 sequential_fit_experiment	Scan experiments		list-ol

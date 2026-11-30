@@ -51,6 +51,7 @@
 #include "crysta/magnetic.hpp"
 #include "crysta/adp.hpp"
 #include "crysta/analysis.hpp"
+#include "crysta/results_publication.hpp"
 #include "crysta/background_estimate.hpp"
 #include "crysta/constraints.hpp"
 #include "crysta/cell_metric.hpp"
@@ -2760,6 +2761,7 @@ void fill_crysta_sequential(const SequentialFitConfig& config,
     converted.data_dir = config.data_dir;
     converted.file_pattern = config.file_pattern;
     converted.reverse = config.reverse;
+    converted.parallel_fits = config.parallel_fits;
     converted.template_file = config.template_file;
     converted.extract.clear();
     converted.extract.reserve(config.extract.size());
@@ -2770,6 +2772,20 @@ void fill_crysta_sequential(const SequentialFitConfig& config,
     converted.experiments.reserve(config.experiments.size());
     for (const auto& member : config.experiments) {
         converted.experiments.push_back({member->experiment_id.value(), member->file_pattern});
+    }
+    std::vector<std::string> shared;
+    for (const auto& row : config.shared) {
+        shared.push_back(row->parameter_unique_name.value());
+    }
+    converted.set_shared_names(shared);
+    converted.starts.clear();
+    for (const auto& row : config.starts) {
+        if (row->serial == kConsumedFitStart) continue;  // a fit used it; its removal did not finish
+        const std::string& point = row->point.value();
+        const std::string& name = row->parameter_unique_name.value();
+        crysta::ParametricStart start{crysta::parametric_start_id(point, name), point, name, row->value.get()};
+        start.serial = row->serial;  // the edit's own number, to tell which edits the fit used
+        converted.starts.push_back(start);
     }
 }
 
@@ -3133,6 +3149,23 @@ std::filesystem::path scan_results_path(const Project& project) {
     return std::filesystem::path(root) / "analysis" / "results.csv";
 }
 
+namespace {
+
+// The publication lock a reader of the scan's results holds while it reads, so a parametric fit's swap of the set is
+// never seen half done. Taking it writes nothing into the project, so a read-only folder takes it too; one that cannot
+// be taken refuses the read.
+void lock_results_for_reading(const Project& project, std::optional<crysta::PublicationReadLock>& reading) {
+    const std::filesystem::path folder = scan_results_path(project).parent_path();
+    try {
+        reading.emplace(folder);
+    } catch (const std::exception& failure) {
+        throw std::invalid_argument(std::string("the scan's results cannot be read while they may be published: ") +
+                                    failure.what());
+    }
+}
+
+}  // namespace
+
 // Why each file's fit stopped, from crysta's ledger (`termination`, its fifth column), read in step with
 // results.csv: crysta writes a file's ledger row just before its results row, so the k-th of each name the same
 // file. Reading both together keeps one row in memory, not the whole scan's. A ledger written before it recorded
@@ -3246,6 +3279,14 @@ void check_scan_header(const Project& project, ScanResultIndex& index) {
     for (std::size_t i = 0; i < header.size(); ++i) {
         if (!taken.contains(i) && is_scan_factor_column(header[i])) {
             index.factors.push_back({header[i], i});
+            taken.insert(i);
+        }
+    }
+    // The fixed inputs a fit used, values without an s.u. column.
+    index.inputs.clear();
+    for (std::size_t i = 0; i < header.size(); ++i) {
+        if (!taken.contains(i) && header[i].starts_with("input.")) {
+            index.inputs.push_back({header[i].substr(6), i});
             taken.insert(i);
         }
     }
@@ -3416,7 +3457,10 @@ bool scan_state_present(const std::filesystem::path& path, const std::string& la
     if (!std::filesystem::is_regular_file(std::filesystem::status(path, error))) {
         throw std::invalid_argument(label + ": it is there but is not a regular file");
     }
-    return true;
+    // A single or Joint fit's record of itself is not a scan's results; crysta tells, under the publication lock.
+    const std::filesystem::path name = path.filename();
+    return (name != "results.csv" && name != "results_experiments.csv") ||
+           crysta::results_kind(path.parent_path()) != crysta::ResultsKind::FitRecord;
 }
 
 std::int64_t read_scan_notes(const Project& project, const ScanPlaces& places, ScanResultIndex& index,
@@ -3526,6 +3570,10 @@ ScanResultIndex index_scan_rows(const Project& project, const ScanDatasets& data
 
 }  // namespace
 
+void recover_scan_publication(const std::string& directory) {
+    crysta::recover_publication(std::filesystem::path(directory) / "analysis");
+}
+
 ScanResultIndex index_scan_results(const Project& project, const ScanDatasets& datasets, bool writing) {
     return index_scan_results(project, datasets, scan_places(datasets), writing);
 }
@@ -3634,6 +3682,17 @@ void check_series_bank_rows(const Project& project, const ScanDatasets& datasets
 
 ScanResultIndex index_scan_results(const Project& project, const ScanDatasets& datasets, const ScanPlaces& places,
                                    bool writing) {
+    // The rows and notes are read under the publication lock, so a parametric fit's swap of the set is never seen
+    // half done (lock_results_for_reading).
+    std::optional<crysta::PublicationReadLock> reading;
+    try {
+        lock_results_for_reading(project, reading);
+    } catch (const std::exception& refusal) {
+        ScanResultIndex refused;
+        refused.error = refusal.what();
+        refused.rows.resize(datasets.files.size());
+        return refused;
+    }
     ScanResultIndex index = index_scan_rows(project, datasets, places, writing);
     if (index.error.empty()) {
         try {
@@ -3726,6 +3785,7 @@ ScanResultIndex index_scan_rows(const Project& project, const ScanDatasets& data
             }
             if (!inline_conditions) row.termination = reasons.next(cells[index.file]);
             row.offset = offset;
+            row.digest = scan_row_digest(cells);
             index.rows[dataset] = std::move(row);
             ++index.fitted;
             offset = next;
@@ -3742,7 +3802,22 @@ ScanResultIndex index_scan_rows(const Project& project, const ScanDatasets& data
 
 }  // namespace
 
+std::uint64_t scan_row_digest(const std::vector<std::string>& cells) noexcept {
+    std::uint64_t hash = 14695981039346656037ULL;
+    const auto mix = [&hash](unsigned char byte) {
+        hash ^= byte;
+        hash *= 1099511628211ULL;
+    };
+    for (const std::string& cell : cells) {
+        for (const char c : cell) mix(static_cast<unsigned char>(c));
+        mix(0x1f);
+    }
+    return hash;
+}
+
 std::vector<std::string> read_scan_row(const Project& project, std::int64_t offset) {
+    std::optional<crysta::PublicationReadLock> reading;
+    lock_results_for_reading(project, reading);
     if (!scan_state_present(scan_results_path(project), "analysis/results.csv")) {
         throw std::invalid_argument("analysis/results.csv is not there; it has no row at byte " +
                                     std::to_string(offset));
@@ -3754,6 +3829,7 @@ std::vector<std::string> read_scan_row(const Project& project, std::int64_t offs
     }
     return split_scan_row(line);
 }
+
 
 std::vector<std::string> evolution_parameters(const Project& project, const ScanResultIndex& index) {
     std::vector<std::string> names;
@@ -3800,6 +3876,8 @@ std::filesystem::path scan_experiments_path(const Project& project) {
 
 std::vector<bool> scan_points_changed(const Project& project, const ScanDatasets& datasets,
                                       const std::vector<std::string>& points) {
+    std::optional<crysta::PublicationReadLock> reading;
+    lock_results_for_reading(project, reading);
     std::vector<bool> changed(points.size(), false);
     const std::filesystem::path path = scan_experiments_path(project);
     if (!project.sequential_fit.joint() || points.empty() ||
@@ -3866,6 +3944,8 @@ std::string file_identity(const std::filesystem::path& path) {
 // experiment of the project, or none. Refuses a malformed, foreign or repeated row, or rows for some experiments only.
 std::map<std::string, std::vector<std::string>> point_experiment_rows(const Project& project, const std::string& point,
                                                                       std::vector<std::string>& header_out) {
+    std::optional<crysta::PublicationReadLock> reading;
+    lock_results_for_reading(project, reading);
     std::map<std::string, std::vector<std::string>> cells_of;
     const std::filesystem::path path = scan_experiments_path(project);
     if (!project.sequential_fit.joint() || !scan_state_present(path, "analysis/results_experiments.csv")) {
@@ -4181,6 +4261,8 @@ SeriesRowPattern series_row_pattern(const Project& project, const ScanDatasets& 
 }
 
 std::vector<std::string> evolution_experiment_parameters(const Project& project) {
+    std::optional<crysta::PublicationReadLock> reading;
+    lock_results_for_reading(project, reading);
     std::vector<std::string> names;
     const std::filesystem::path path = scan_experiments_path(project);
     if (!project.sequential_fit.joint() || !scan_state_present(path, "analysis/results_experiments.csv")) {
@@ -4277,6 +4359,8 @@ void evolution_series(const Project& project, const ScanPlaces& places, const Sc
 void evolution_series(const Project& project, const ScanPlaces& places, const ScanResultIndex& index,
                       const std::vector<std::string>& parameters, bool by_value,
                       const std::function<void(std::size_t, const EvolutionPoint&)>& visit) {
+    std::optional<crysta::PublicationReadLock> reading;
+    lock_results_for_reading(project, reading);
     // Each parameter's value and s.u. columns, by its unique name or its results column; none for one not recorded.
     std::vector<const ScanParameterColumns*> columns(parameters.size(), nullptr);
     // An agreement factor's value column; it has no s.u.
@@ -4437,6 +4521,72 @@ void fill_crysta_relations(const Project& model, crysta::Project& converted) {
     converted.experiment_set_members.clear();
     for (const auto& member : model.experiment_set_members) {
         converted.experiment_set_members.push_back({member->experiment_id.value(), member->set_id.value()});
+    }
+}
+
+// ADR-0107: a joint fit's shared groups as equality ties, `<member> = <leader>`, built for this fit only and never
+// saved or shown: the same relations "Same for all experiments" writes as rows (ADR-0087 point 3).
+void append_shared_ties(const Project& model, crysta::Project& converted) {
+    if (model.sequential_fit.declared() || model.sequential_fit.shared.empty()) {
+        return;
+    }
+    std::set<std::string> held;
+    for (const NamedParameter& named : named_parameters(model)) {
+        held.insert(named.unique_name);
+    }
+    // The generated ids must not meet a user's alias or constraint id: one that would refuses the fit.
+    std::set<std::string> taken;
+    for (const auto& alias : model.aliases) taken.insert(alias->id.value());
+    for (const auto& constraint : model.constraints) taken.insert(constraint->id.value());
+    const auto fresh = [&taken](const std::string& id) {
+        if (taken.contains(id)) {
+            throw std::invalid_argument("the joint fit's shared groups need the id '" + id +
+                                        "', which the project's relations already use; rename that alias or constraint");
+        }
+        return id;
+    };
+    std::size_t group = 0;
+    for (const auto& row : model.sequential_fit.shared) {
+        const std::string& leader = row->parameter_unique_name.value();
+        std::string path;
+        for (const auto& experiment : model.experiments) {
+            const std::string prefix = experiment->name + ".";
+            if (leader.rfind(prefix, 0) == 0) path = leader.substr(prefix.size());
+        }
+        if (path.empty()) {
+            continue;
+        }
+        const std::string leader_alias = fresh("shared_tie_" + std::to_string(group) + "_0");
+        converted.aliases.push_back({leader_alias, leader});
+        std::size_t member = 1;
+        for (const auto& experiment : model.experiments) {
+            const std::string name = experiment->name + "." + path;
+            if (name == leader) {
+                continue;
+            }
+            // Every experiment holds the group's copy as a parameter a fit can vary (the load admits a group only
+            // whole): a copy missing here is a group no longer whole, refused rather than tied in part.
+            if (!held.contains(name)) {
+                std::string why = "the shared parameter '";
+                why += leader;
+                why += "' has no free copy '";
+                why += name;
+                why += "'; share it again or remove it from Shared";
+                throw std::invalid_argument(why);
+            }
+            const std::string alias = fresh("shared_tie_" + std::to_string(group) + "_" + std::to_string(member++));
+            converted.aliases.push_back({alias, name});
+            std::string expression = alias;
+            expression += " = ";
+            expression += leader_alias;
+            converted.constraints.push_back({alias, std::move(expression), true});
+            // The member follows the leader in this fit; its own free flag (the group's) stays in edi's model.
+            try {
+                crysta::resolve_unique_name(converted, name).set_free(false);
+            } catch (const std::invalid_argument&) {
+            }
+        }
+        ++group;
     }
 }
 
@@ -6390,7 +6540,8 @@ void mark_dependents(Project& model, const crysta::RelationGraph& relations, con
     }
     for (const crysta::Relation& relation : relations.relations()) {
         const auto found = by_name.find(relation.target_name);
-        if (found == by_name.end()) {
+        // ADR-0107: a shared group's generated tie leaves its member independent, its free flag the group's.
+        if (found == by_name.end() || relation.constraint_id.rfind("shared_tie_", 0) == 0) {
             continue;
         }
         Parameter& target = *found->second;
@@ -7894,7 +8045,8 @@ void record_fit_result(Project& project, FitResultBase& outcome, std::size_t con
     record.last_shift_su = finite_factor(outcome.last_shift_su);
     record.fitting_time = outcome.elapsed_ms / 1000.0;
     record.reduced_chi_square = finite_factor(outcome.reduced_chi_square);
-    const std::size_t n_free = outcome.values.size();
+    // A parametric series gives its own count of free parameters (all points' and the shared ones).
+    const std::size_t n_free = outcome.n_free > 0 ? outcome.n_free : outcome.values.size();
     record.objective_name = "chi_square";
     record.objective_value =
         finite_factor(outcome.reduced_chi_square * detail::reduced_chi_square_dof(outcome.n_points_fitted, n_free));
@@ -8129,6 +8281,18 @@ void require_auto_background_for(const ExperimentBase& experiment, const std::ve
                                     "the experiment's own data");
     }
 }
+
+// A single or Joint fit records itself in the two results files, from the
+// engine project that holds its fitted values. Nothing reads the record back as the model.
+void write_engine_fit_record(const Project& model, crysta::Project& engine, const crysta::FitResultBase& result) {
+    if (model.path.empty() || model.sequential_fit.declared()) {
+        return;
+    }
+    engine.path = model.path;
+    engine.fitting_mode = model.fitting_mode.empty() ? std::string("single") : model.fitting_mode;
+    engine.minimizer_max_iterations = model.minimizer_max_iterations;
+    crysta::write_fit_record(engine, result);
+}
 }  // namespace
 
 FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<double>& observed,
@@ -8336,6 +8500,7 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                                              single_crystal ? std::deque<crysta::PdDataBase>{}
                                                             : std::deque<crysta::PdDataBase>{crysta::PdDataBase(grid, observed, sigma)},
                                              outcome.values.size()));
+            write_engine_fit_record(*this, project, result);
             return outcome;
         };
         if (single_crystal) {
@@ -8389,6 +8554,41 @@ FitResultBase Project::fit_independent(const IterationCallback& on_iteration,
                                     fitting_mode +
                                     "' - this entry point serves exactly the 'independent' mode");
     }
+    return fit_scan(on_iteration, on_start, on_scan_start, on_file_complete, should_cancel, on_file_fitted);
+}
+
+FitResultBase Project::fit_parametric(const IterationCallback& on_iteration,
+                                     const PreambleCallback& on_start,
+                                     const ScanStartCallback& on_scan_start,
+                                     const FileCompleteCallback& on_file_complete,
+                                     const CancelCallback& should_cancel,
+                                     const FileFittedCallback& on_file_fitted,
+                                     const ParametricIterateCallback& on_iterate) {
+    begin_fit_messages();
+    refresh_background_estimates(*this);
+    if (fit_kind(*this) != "parametric") {
+        throw std::invalid_argument("edi fit_parametric: _fitting_mode.type is '" + fitting_mode +
+                                    "' - this entry point serves exactly the 'joint' mode over a declared scan");
+    }
+    crysta::ParametricIterateCallback forward;
+    if (on_iterate) {
+        forward = [&on_iterate](const crysta::ParametricIterate& iterate) {
+            ParametricIterate out;
+            out.iteration = iterate.iteration;
+            out.reduced_chi_square = iterate.reduced_chi_square;
+            out.points.reserve(iterate.points.size());
+            for (const crysta::ParametricIterate::Point& point : iterate.points) {
+                ParametricIterate::IteratePoint copy{point.name,        {},          point.grid, point.calculated,
+                                                     point.experiments, point.offsets};
+                for (std::size_t i = 0; i < point.parameters.size() && i < point.values.size(); ++i) {
+                    if (!point.parameters[i].empty()) copy.values[point.parameters[i]] = point.values[i];
+                }
+                out.points.push_back(std::move(copy));
+            }
+            on_iterate(out);
+        };
+    }
+    const crysta::ParametricIterateScope scope(std::move(forward));
     return fit_scan(on_iteration, on_start, on_scan_start, on_file_complete, should_cancel, on_file_fitted);
 }
 
@@ -8708,7 +8908,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
     // only the two public scan entries call this, each having proved its own exact token. Kept as
     // a refusal rather than an assert because it is the last line of defence if a future caller
     // is added.
-    if (!is_scan_fitting_mode(fitting_mode)) {
+    if (!is_scan_fitting_mode(fit_kind(*this))) {
         throw std::invalid_argument("edi fit_scan: _fitting_mode.type is '" + fitting_mode +
                                     "' - the scan body serves only 'sequential' and 'independent'");
     }
@@ -8784,6 +8984,11 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         cproject.minimizer_moments_near_zero = minimizer_moments_near_zero;
         cproject.minimizer_type = minimizer_type;
         fill_crysta_sequential(sequential_fit, cproject.sequential_fit);
+        // A saved Parallel fits count above the fit's cores runs at them, as a saved Cores count above the machine's runs
+        // at its cores (the owner, 2026-11-30). Only this fit's copy is clamped, against the cores the fit was started
+        // with (this thread's, set when Fit was asked for); the project keeps its count through every save.
+        if (const int budget = crysta::threading::thread_count_setting(); budget > 0)
+            cproject.sequential_fit.parallel_fits = std::min(cproject.sequential_fit.parallel_fits.get(), budget);
         cproject.path = working_root;
 
         // The scan's own preamble and per-file completion events. The walk mirrors
@@ -8810,6 +9015,7 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             }
         }
         bool preamble_delivered = false;
+        std::optional<ScanPreamble> held_preamble;  // sent at the scan's own decision (crysta::ScanPassScope)
         if (on_scan_start) {
             const std::optional<int> total_files =
                 joint ? count_series_points(*this, cproject.sequential_fit, working_root)
@@ -8827,10 +9033,19 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                         ? csv_path
                         : data_root / "analysis" / "results.csv";
                 scan_preamble.completed_rows = read_scan_rows(resume_csv, csv_path);
-                on_scan_start(scan_preamble);
+                held_preamble = std::move(scan_preamble);
                 preamble_delivered = true;
             }
         }
+        // The preamble goes out when crysta's scan driver takes its decision, before its first fit: a new pass
+        // (a complete scan, a pending start on a fitted point, a Joint fit of the scan) carries none of the rows there.
+        const crysta::ScanPassScope scan_pass([&held_preamble, &on_scan_start](bool new_pass) {
+            if (!held_preamble) return;
+            held_preamble->new_pass = new_pass;
+            if (new_pass) held_preamble->completed_rows.clear();
+            on_scan_start(*held_preamble);
+            held_preamble.reset();
+        });
 
         const auto fit_start = std::chrono::steady_clock::now();
         // Amends review-1 F6 WITHOUT repealing it: the iteration SUBSCRIBER receives scan-level
@@ -8847,8 +9062,12 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         auto scan_steps = std::make_shared<int>(0);
         auto file_history = std::make_shared<std::vector<IterationRecord>>();
         auto last_file_history = std::make_shared<std::vector<IterationRecord>>();
+        // A Joint fit reports its accepted rounds before it writes any file's row: those rounds are the series'
+        // history, which the per-file events that follow must not replace.
+        auto series_history = std::make_shared<std::vector<IterationRecord>>();
+        auto completed_files = std::make_shared<std::size_t>(0);
         crysta::IterationCallback engine_callback =
-            [scan_steps, file_history, fit_start, &on_iteration,
+            [scan_steps, file_history, series_history, completed_files, fit_start, &on_iteration,
              preamble_delivered](const crysta::IterationRecord& progress) {
                 const double elapsed_ms = std::chrono::duration<double, std::milli>(
                                               std::chrono::steady_clock::now() - fit_start)
@@ -8860,8 +9079,8 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 }
                 record.iteration = static_cast<int>(file_history->size()) + 1;
                 file_history->push_back(record);
+                if (*completed_files == 0) series_history->push_back(record);
             };
-        auto completed_files = std::make_shared<std::size_t>(0);
         // ADR-0034: each file's results, by file: those an earlier run kept (a resume fits only the rest), then this
         // run's, each made once by its file's fit and shared from then on. The rows read with a file stay as read.
         auto scan = std::make_shared<ScanRunResults>();
@@ -8921,12 +9140,57 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                                [this, &fitted] { return fitted_scan_pattern(*this, fitted); });
             };
         }
+        // The one Fit entry of a scan (app, Python and CLI alike): crysta's drivers use each point's pending starts and
+        // remove them from their copy as the point's row is written. Whatever this run leaves pending comes back to
+        // this project, however the run ends.
+        struct ReturnStarts {
+            ReturnStarts(Project& model_in, const crysta::Project& engine_in)
+                : model(model_in), engine(engine_in), before(engine_in.sequential_fit.starts.to_vector()) {}
+            ReturnStarts(const ReturnStarts&) = delete;
+            ReturnStarts& operator=(const ReturnStarts&) = delete;
+            ReturnStarts(ReturnStarts&&) = delete;
+            ReturnStarts& operator=(ReturnStarts&&) = delete;
+            Project& model;                // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members): one call's guard
+            const crysta::Project& engine;  // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members): as above
+            std::vector<crysta::ParametricStart> before;
+            ~ReturnStarts() {
+                // Exactly the edits the run used: those it was given that its copy no longer holds, by each edit's own
+                // number, so an edit made since the run took its copy is kept, even with the same value. Found by search,
+                // with nothing allocated, so the consumption cannot fail here.
+                const auto still_left = [this](std::uint64_t serial) {
+                    return std::any_of(engine.sequential_fit.starts.begin(), engine.sequential_fit.starts.end(),
+                                       [serial](const crysta::ParametricStart& start) { return start.serial.get() == serial; });
+                };
+                const auto used = [this, &still_left](std::uint64_t serial) {
+                    return std::any_of(before.begin(), before.end(), [serial](const crysta::ParametricStart& start) {
+                               return start.serial.get() == serial;
+                           }) &&
+                           !still_left(serial);
+                };
+                auto& starts = model.sequential_fit.starts;
+                // The commit, which cannot fail: each used edit is marked consumed, so no later fit takes it whatever
+                // happens to its removal. Then the removal, which may need memory.
+                for (std::size_t i = starts.size(); i-- > 0;) {
+                    if (used(starts[i]->serial)) starts[i]->serial = kConsumedFitStart;
+                }
+                try {
+                    for (std::size_t i = starts.size(); i-- > 0;) {
+                        if (starts[i]->serial == kConsumedFitStart) starts.erase_at(i);
+                    }
+                } catch (...) {  // NOLINT(bugprone-empty-catch): a destructor cannot throw; a marked edit stays out of every fit
+                }
+            }
+        } return_starts{*this, cproject};
         const crysta::FitResultBase result = crysta::fit_project(
             cproject, engine_callback, should_cancel, crysta::FileCompleteCallback{}, engine_file_fitted,
             engine_file_result);
         const double elapsed_ms = std::chrono::duration<double, std::milli>(
                                       std::chrono::steady_clock::now() - fit_start)
                                       .count();
+        // crysta has committed the run by now: its rows are on disk and are the fit's. The outcome's own transfer
+        // below (labels, history, the record) never turns that into a failed fit: if it fails, the outcome says what
+        // crysta's result says, and the values are read from the results files.
+        try {
 
         // Translate the terminal result exactly as fit does: every crysta label resolves to
         // an edi parameter BEFORE any write-back, fail-closed; a completed-scan resume returns
@@ -8938,9 +9202,11 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 joint ? detail::resolve_joint_project_label(*this, label)
                       : detail::resolve_project_label(*this, experiment(), label);
             if (!resolved) {
-                throw std::invalid_argument(
-                    "edi fit_sequential: crysta result label '" + label +
-                    "' does not resolve to an edi model parameter (unmapped engine label)");
+                // The scan's results are published by now and are the fit's: a label edi cannot place is left out
+                // of the values it reports, said as a warning, never an error that would drop the published fit.
+                std::cerr << "warning edi.fit.unmapped_label: crysta result label '" << label
+                          << "' does not resolve to an edi model parameter; its value is in the results files\n";
+                continue;
             }
             const auto found = result.uncertainty.find(label);
             refined.push_back({std::move(*resolved), value,
@@ -8961,13 +9227,17 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
         const bool recovered = std::isnan(result.rwp);
         const bool solved = *completed_files > 0 || !recovered;
         FitResultBase outcome;
-        if (!recovered) {
+        // The scan mode that ran (sequential, independent or joint), as crysta's own record names it.
+        outcome.mode = effective_fitting_mode(*this);
+        if (result.series) {
+            outcome.iterations_history = *series_history;  // the series' accepted rounds, one fit
+        } else if (!recovered) {
             outcome.iterations_history = result.cancelled ? *file_history : *last_file_history;
         }
         outcome.rwp = result.rwp;
         outcome.reduced_chi_square = result.reduced_chi_square;
-        outcome.iterations = recovered ? result.iterations
-                                       : static_cast<int>(outcome.iterations_history.size());
+        outcome.iterations = recovered || result.series ? result.iterations
+                                                        : static_cast<int>(outcome.iterations_history.size());
         outcome.converged = result.converged;
         outcome.stopping_rule = result.stopping_rule;
         outcome.stopping_value = result.stopping_value;
@@ -8990,19 +9260,41 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             outcome.values[item.resolved.path] = item.value;
             outcome.uncertainty[item.resolved.path] = item.uncertainty;
         }
-        // `banks`, `iterations_history`, `pre_fit` and the point counts stay at their defaults:
-        // they are per-single-fit facts, and the per-file fits that own them ran inside crysta.
+        // `banks`, `pre_fit` and the point counts stay at their defaults (a Joint fit's counts are set
+        // below): they are per-single-fit facts, and the per-file fits that own them ran inside crysta.
         // Reporting the last file's counts as the scan's would be edi inventing a number.
 
-        // A cancelled scan is a partial state, not a result — crysta wrote no row for the
-        // unfinished file and no value into its own caller, and edi mirrors that: the model
-        // keeps its pre-scan values, and results.csv is the resume point.
+        // A cancelled scan is a partial state, not a result — crysta wrote no row for the unfinished file
+        // and no value into its own caller, and edi mirrors that: the model keeps its pre-scan values, and
+        // results.csv is the resume point. A scan fit never writes the template: the model keeps its
+        // values and the results are in the results files, which a shown dataset reads.
         if (!result.cancelled) {
-            detail::write_back(refined);
-            publish_fit_state(*this, cproject, refined);
             // crysta gives the R factors of the scan's template file when this call fitted it; otherwise there is
             // nothing to record, and an earlier fit's result would be stale. Each file's results are the scan's.
-            if (result.scan_quality) {
+            if (result.series) {
+                // A parametric series is one fit: its points, free parameters and reduced chi-square are the
+                // series'; the agreement factors are its template file's when that was fitted.
+                FitResultBase recorded = outcome;
+                recorded.n_points_fitted = result.series->n_observed;
+                recorded.n_free = result.series->n_free;
+                recorded.reduced_chi_square = result.reduced_chi_square;
+                crysta::FitQuality quality;
+                if (result.scan_quality) {
+                    quality = *result.scan_quality;
+                    recorded.rwp = quality.pooled.rwp;
+                } else {
+                    constexpr double unknown = std::numeric_limits<double>::quiet_NaN();
+                    quality.pooled.rp = quality.pooled.rwp = quality.pooled.rexp = unknown;
+                    quality.pooled.chi_square = quality.pooled.crp = quality.pooled.cwrp = unknown;
+                    recorded.rwp = unknown;
+                }
+                record_fit_result(*this, recorded, cproject.collect_parameters().size(), {}, quality);
+                // The result the caller receives is the series' too: its counts and statistics, not the last file's.
+                outcome.n_points_fitted = recorded.n_points_fitted;
+                outcome.n_free = recorded.n_free;
+                outcome.reduced_chi_square = recorded.reduced_chi_square;
+                outcome.rwp = recorded.rwp;
+            } else if (result.scan_quality) {
                 // The record describes the template file, not the file the scan ended on.
                 const crysta::ProfileFactors& pooled = result.scan_quality->pooled;
                 FitResultBase recorded = outcome;
@@ -9016,25 +9308,6 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
                 clear_fit_result(*this);
             }
             settle_scan_results(fit_result, *scan, effective_scan_template_file(*this));
-            if (joint) {
-                // The model ends at the series' last point, so its derived values read that point's
-                // correlations, as crysta's model does.
-                std::vector<FitParameterCorrelation> rows;
-                for (const crysta::FitParameterCorrelation& pair : cproject.fit_result.correlations) {
-                    if (!pair.file_path.empty()) {
-                        continue;
-                    }
-                    FitParameterCorrelation& row = rows.emplace_back();
-                    row.source_kind = pair.source_kind.get();
-                    row.parameter_unique_name_i = pair.parameter_unique_name_i.get();
-                    row.parameter_unique_name_j = pair.parameter_unique_name_j.get();
-                    row.correlation = pair.correlation.get();
-                }
-                for (const auto& row : fit_result.correlations) {
-                    rows.push_back(*row);
-                }
-                fit_result.correlations.assign(numbered_correlations(rows));
-            }
         } else if (*completed_files > 0) {
             // Each file this run completed has its row in results.csv, so its results are kept as well; a resume
             // skips that file and could not make them again. The unfinished file has none, and the rest of the
@@ -9042,6 +9315,24 @@ FitResultBase Project::fit_scan(const IterationCallback& on_iteration,
             settle_scan_results(fit_result, *scan, effective_scan_template_file(*this));
         }
         return outcome;
+        } catch (...) {
+            FitResultBase committed;
+            committed.status = to_edi(crysta::classify_fit_status(result));
+            committed.iterations = result.iterations;
+            committed.reduced_chi_square = result.reduced_chi_square;
+            // The fit's own metrics; its history did not reach this outcome, and the outcome says so.
+            committed.rwp = result.rwp;
+            committed.history_unavailable = true;
+            committed.converged = result.converged;
+            try {
+                committed.descent = result.descent;
+                committed.mode = effective_fitting_mode(*this);
+                std::cerr << "warning edi.fit.transfer: the scan's results were written, but its outcome could not be "
+                             "made in full; its values are in the results files\n";
+            } catch (...) {  // NOLINT(bugprone-empty-catch): the outcome stands without its mode or the warning
+            }
+            return committed;
+        }
     } catch (const std::invalid_argument&) {
         throw;
     } catch (const ValidationError&) {
@@ -9100,6 +9391,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             return crysta::Project(to_crysta_structure(structure()), experiment_list(built));
         }();
         fill_crysta_relations(*this, project);
+        append_shared_ties(*this, project);  // ADR-0107: shared across the experiments, for this fit only
         // The atom-site rule on exactly this fit's participants: every bank's enabled phases.
         detail::require_populated_participants(project, "edi fit_joint");
         if (phases) {
@@ -9270,6 +9562,7 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             }
             record_fit_result(*this, outcome, considered, crysta_correlations(project, result),
                               fitted_quality(project, fitted_patterns, outcome.values.size()));
+            write_engine_fit_record(*this, project, result);
             // Before shared items this copied bank 0 into the single-bank mirror (the loader set it
             // up that way), so `experiment` never reports stale values after a joint refinement.
             // `experiment()` IS the first bank now, so nothing is copied back: that
@@ -9600,9 +9893,65 @@ void set_engine_threads(int count) noexcept { crysta::threading::set_thread_coun
 
 int engine_threads_setting() noexcept { return crysta::threading::thread_count_setting(); }
 
+struct JointRoundHeld {
+    explicit JointRoundHeld(JointRoundCallback callback) : scope(std::move(callback)) {}
+    crysta::JointRoundScope scope;
+};
+JointRoundScope::JointRoundScope(JointRoundCallback callback)
+    : held_(std::make_unique<JointRoundHeld>(std::move(callback))) {}
+JointRoundScope::~JointRoundScope() = default;
+
 void set_scan_workers(int count) noexcept { crysta::threading::set_scan_workers(count); }
 
 int scan_workers_setting() noexcept { return crysta::threading::scan_workers_setting(); }
+
+namespace {
+std::atomic<int> cores_preference{-1};  // -1: never set
+}  // namespace
+
+void set_cores_for_fitting(int count) noexcept {
+    cores_preference.store(std::max(count, 0));
+    crysta::threading::set_thread_count(cores_for_fitting());
+}
+
+int machine_cores() noexcept { return crysta::threading::visible_concurrency(); }
+
+int auto_cores() noexcept { return crysta::threading::auto_fitting_threads(); }
+
+int cores_for_fitting() noexcept {
+    const int count = cores_preference.load();
+    if (count < 0) return 0;
+    if (count > 0) return std::min(count, machine_cores());  // a count saved on a larger machine
+    return auto_cores();
+}
+
+void apply_cores_for_mode(const std::string& mode) noexcept {
+    const int cores = cores_for_fitting();
+    if (cores == 0) return;
+    crysta::threading::set_thread_count(cores);
+    crysta::threading::set_scan_workers(mode == "independent" || mode == "parametric" ? cores : 1);
+}
+
+CoresBudget cores_budget_for_mode(const std::string& mode) noexcept {
+    const int cores = cores_for_fitting();
+    if (cores == 0) return {};
+    if (mode == "independent" || mode == "parametric") return {cores, cores};
+    return {cores, mode == "sequential" ? 1 : 0};  // a single or Joint fit reads no scan workers
+}
+
+// Both counts are the calling thread's own, so fits on other threads, or a fit its own callback starts, keep theirs.
+struct ScopedCores::Held {
+    Held(int threads, int scan_workers) : threads(threads), scan_workers(scan_workers) {}
+    crysta::threading::ScopedThreadCount threads;
+    crysta::threading::ScopedScanWorkers scan_workers;
+};
+
+ScopedCores::ScopedCores(const CoresBudget& budget) {
+    if (budget.threads <= 0) return;
+    held_ = std::make_unique<Held>(budget.threads, budget.scan_workers > 0 ? budget.scan_workers : 0);
+}
+
+ScopedCores::~ScopedCores() = default;
 
 namespace {
 

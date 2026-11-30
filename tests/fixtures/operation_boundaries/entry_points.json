@@ -330,7 +330,26 @@
     },
     "ProjectViewModel": {
       "header": "app/src/project_view_model.hpp",
+      "backend_callbacks": {
+        "dropUsedStarts": {
+          "domain": "fit-owned publication",
+          "proof": "tests/system/py/test_joint_series_edi.py"
+        },
+        "scanPassDecided": {
+          "domain": "fit-owned undo receipt",
+          "proof": "tests/system/py/test_scan_app_execution.py"
+        },
+        "announceUnfittedEdits": {
+          "domain": "save-owned feedback",
+          "proof": "tests/system/py/test_joint_series_edi.py"
+        }
+      },
       "entries": {
+        "setParametersShared": {
+          "domain": "model-publication",
+          "proof": "tests/system/py/test_joint_series_edi.py",
+          "overloads": 1
+        },
         "suText": {
           "domain": "read-only query",
           "proof": null,
@@ -895,6 +914,11 @@
         }
       },
       "property_writers": {
+        "setShared": {
+          "bindings": 1,
+          "domain": "model-publication",
+          "proof": "tests/system/py/test_joint_series_edi.py"
+        },
         "setFree": {
           "bindings": 1,
           "domain": "synchronous model or presentation",

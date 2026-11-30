@@ -172,6 +172,8 @@ void ParameterItem::refreshFileText() {
             value = QString::fromStdString(edi::table_number(number, text.value, true));
             su = QString::fromStdString(text.su);
         }
+        // An s.u. the fit could not compute reads "undefined", as the report writes it (owner record 2026-11-08).
+        if (suUndefined()) su = QString::fromUtf8(edi::kUndefinedSu.data(), static_cast<qsizetype>(edi::kUndefinedSu.size()));
     }
     if (value != file_value_ || edit != file_edit_value_) {
         file_value_ = value;
@@ -240,6 +242,11 @@ void ParameterItem::refreshStart() {
             }
         }
     }
+    if (suUndefined()) {
+        reasons << QString::fromUtf8(edi::kUndefinedSuNote.data(), static_cast<qsizetype>(edi::kUndefinedSuNote.size())) +
+                       tr(": it cannot be told apart from another parameter. Fix it, or constrain it to the other, and fit "
+                          "again.");
+    }
     const QString reason = reasons.join(QLatin1Char('\n'));
     if (start != start_text_ || change != change_text_ || direction != change_direction_ || reason != su_reason_) {
         start_text_ = start;
@@ -251,6 +258,7 @@ void ParameterItem::refreshStart() {
         emit changeDirectionChanged();
         emit suFlaggedChanged();
         emit suReasonChanged();
+        emit suUndefinedChanged();  // an undefined s.u. always carries its own reason, so it changes with it
     }
 }
 
@@ -346,6 +354,17 @@ void ParameterItem::setFree(bool free) {
     setLastError(editor_.assign_parameter_free(*parameter, free));
 }
 
+void ParameterItem::setShared(bool shared) {
+    // Shared and Free are independent; a parameter that cannot be shared says why (edi ADR-0107).
+    if (const QString refusal = own_ == nullptr ? editor_.parameter_share_refusal(*parameter_) : tr("a setting");
+        shared && !refusal.isEmpty()) {
+        setLastError(tr("Cannot be shared: %1").arg(refusal));
+        return;
+    }
+    edi::Parameter* parameter = parameter_;
+    setLastError(editor_.assign_parameter_shared(*parameter, shared));
+}
+
 int ParameterItem::publish(bool formatted) {
     int changed = 0;
     const bool was_outside = outsideRange();
@@ -362,6 +381,20 @@ int ParameterItem::publish(bool formatted) {
         free_ = parameter_->free;
         changed |= FreeField;
     }
+    if (const bool shared = own_ == nullptr && editor_.parameter_shared(*parameter_); shared != shared_) {
+        shared_ = shared;
+        changed |= SharedField;
+    }
+    if (const edi::Parameter* leader = own_ == nullptr ? editor_.parameter_shared_leader(*parameter_) : nullptr;
+        (leader != nullptr && leader != parameter_) != shared_follower_) {
+        shared_follower_ = !shared_follower_;
+        changed |= SharedField;
+    }
+    if (const QString reason = own_ == nullptr ? editor_.parameter_share_refusal(*parameter_) : tr("a setting");
+        reason != share_reason_) {
+        share_reason_ = reason;
+        changed |= SharedField;
+    }
     if ((changed & ValueField) != 0) {
         emit valueChanged();
         emit sliderStepChanged();
@@ -377,6 +410,11 @@ int ParameterItem::publish(bool formatted) {
     }
     if ((changed & FreeField) != 0) {
         emit freeChanged();
+    }
+    if ((changed & SharedField) != 0) {
+        emit sharedChanged();
+        emit shareReasonChanged();
+        emit sharedFollowerChanged();
     }
     // A symmetry change alters how a value is written without changing it, so the text is read again each time.
     if (formatted) refreshFileText();
@@ -510,4 +548,17 @@ double ParameterItem::sliderUpper() const {
     return edi::slider_limits(value_, sliderHalfWidth(), sliderStep(), minimum_, maximum_).second;
 }
 
+// A free parameter whose s.u. the last fit could not compute: NaN, or named in the fit's record (crysta's su_undefined).
+bool ParameterItem::suUndefined() const {
+    if (own_ != nullptr || parameter_ == nullptr || !parameter_->free.get()) return false;
+    const std::optional<double> su = parameter_->uncertainty.get();
+    if (su.has_value() && std::isnan(*su)) return true;
+    if (su.has_value()) return false;
+    const edi::Project* project = editor_.currentProject();
+    if (project == nullptr) return false;
+    const auto& undefined = project->fit_result.undefined_su;
+    return std::find(undefined.begin(), undefined.end(), full_name_.toStdString()) != undefined.end();
+}
+
 }  // namespace edi_app
+

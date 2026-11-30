@@ -16,6 +16,7 @@ def fingerprint(root):
     paths = sorted({
         *root.glob('app/src/**/*'),
         *root.glob('app/qml/**/*'),
+        *root.glob('cli/**/*'),
         *root.glob('core/src/**/*'),
         *root.glob('core/include/edi/**/*'),
         *root.glob('cmake/**/*'),
@@ -57,6 +58,14 @@ def sdk_inputs(sdk, engine_source):
     identity = (sdk / '.crysta-sha').read_text().strip()
     if identity != manifest['source_sha']:
         raise RuntimeError('App receipts require the selected SDK manifest and linked identity')
+    if (engine_source / '.git').exists():
+        source_sha = subprocess.check_output(
+            ['git', '-C', str(engine_source), 'rev-parse', 'HEAD'], text=True
+        ).strip()
+    else:
+        source_sha = (engine_source / 'CRYSTA_SOURCE_SHA').read_text().strip()
+    if source_sha != identity:
+        raise RuntimeError('App receipts require the SDK source identity in the selected tree')
     sources = {
         path.relative_to(engine_source).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
         for part in ('src', 'include', 'data', 'cmake', 'lib')
@@ -79,8 +88,12 @@ def sdk_inputs(sdk, engine_source):
 
 def validate_current_inputs(receipt, root, sdk, engine_source):
     actual = {'production': fingerprint(root), 'sdk': sdk_inputs(sdk, engine_source)}
-    if receipt.get('compiled_inputs') != actual:
-        raise RuntimeError('App receipts refuse stale current production or selected SDK inputs')
+    expected = receipt.get('compiled_inputs', {})
+    for name, inputs in actual.items():
+        if expected.get(name) != inputs:
+            raise RuntimeError(
+                f'App receipts refuse stale current production or selected SDK inputs ({name})'
+            )
     if receipt['engine_sha'] != actual['sdk']['identity']:
         raise RuntimeError('App receipts require the currently selected engine identity')
 
@@ -103,7 +116,9 @@ def snapshot(root, build, fixture):
     source = build / 'source'
     source.mkdir(parents=True, exist_ok=True)
     (source / 'app/src/scan_contract_sink.hpp').unlink(missing_ok=True)
+    (source / 'app/src/scan_contract_iterate_sink.hpp').unlink(missing_ok=True)
     (source / 'core/src/scan_contract_fit_sink.hpp').unlink(missing_ok=True)
+    (source / 'core/src/scan_contract_iterate_sink.hpp').unlink(missing_ok=True)
     archive = build / 'source.tar'
     with archive.open('wb') as stream:
         run(['git', '-C', str(root), 'archive', 'HEAD'], stdout=stream)
@@ -111,18 +126,11 @@ def snapshot(root, build, fixture):
         stream.extractall(source, filter='data')
     shutil.copytree(fixture, source / 'tests/fixtures/scan_app', dirs_exist_ok=True)
     hashes = fingerprint(source)
-    adapter = source / 'core/src/adapter.cpp'
-    text = adapter.read_text()
-    marker = 'const PreambleCallback& on_start, const CancelCallback& should_cancel) {'
-    if text.count(marker) != 1:
+    if hashes != fingerprint(root):
         raise RuntimeError(
-            'Single fit identity actor must reach the effective measured-data entry'
+            'App probe production files must match HEAD before building the snapshot'
         )
-    text = text.replace(marker, marker + '\n    scan_contract_fit_data(grid, observed, sigma);', 1)
-    adapter.write_text('#include "scan_contract_fit_sink.hpp"\n' + text)
-    shutil.copyfile(
-        fixture / 'scan_contract_fit_sink.hpp', source / 'core/src/scan_contract_fit_sink.hpp'
-    )
+    install_fit_input_observer(source, fixture)
     cmake = source / 'CMakeLists.txt'
     cmake.write_text(cmake.read_text() + '\nadd_subdirectory(tests/fixtures/scan_app)\n')
     core_cmake = source / 'core/CMakeLists.txt'
@@ -142,7 +150,117 @@ def snapshot(root, build, fixture):
     text = '#include "scan_contract_sink.hpp"\n' + text
     layer.write_text(text)
     shutil.copyfile(fixture / 'scan_contract_sink.hpp', source / 'app/src/scan_contract_sink.hpp')
+    install_iterate_observer(source, fixture)
+    install_save_observer(source)
+    install_browser_observer(source)
+    install_transfer_observer(source)
     return source, hashes
+
+
+def install_fit_input_observer(source, fixture):
+    adapter = source / 'core/src/adapter.cpp'
+    text = adapter.read_text()
+    marker = 'const PreambleCallback& on_start, const CancelCallback& should_cancel) {'
+    if text.count(marker) != 1:
+        raise RuntimeError(
+            'Single fit identity actor must reach the effective measured-data entry'
+        )
+    text = text.replace(marker, marker + '\n    scan_contract_fit_data(grid, observed, sigma);', 1)
+    adapter.write_text('#include "scan_contract_fit_sink.hpp"\n' + text)
+    shutil.copyfile(
+        fixture / 'scan_contract_fit_sink.hpp', source / 'core/src/scan_contract_fit_sink.hpp'
+    )
+
+
+def install_transfer_observer(source):
+    adapter = source / 'core/src/adapter.cpp'
+    opening = '        // Translate the terminal result exactly as fit does:'
+    allocation = '        refined.reserve(result.values.size());'
+    text = adapter.read_text()
+    if text.count(opening) != 1 or allocation not in text.split(opening, 1)[1]:
+        raise RuntimeError('The transfer observer needs the terminal scan allocation')
+    prefix, transfer = text.split(opening, 1)
+    adapter.write_text(
+        'extern void scan_contract_before_scan_transfer();\n'
+        + prefix
+        + opening
+        + transfer.replace(
+            allocation, '        scan_contract_before_scan_transfer();\n' + allocation, 1
+        )
+    )
+
+
+def install_browser_observer(source):
+    header = source / 'app/src/session.hpp'
+    text = header.read_text()
+    marker = 'class Session : public QObject {'
+    if text.count(marker) != 1:
+        raise RuntimeError('The browser witness needs the native Session save handoff')
+    header.write_text(
+        '#include <QJsonObject>\n'
+        + text.replace(
+            marker, marker + '\n    friend QJsonObject scan_contract_browser_save(Session&);'
+        )
+    )
+
+
+def install_save_observer(source):
+    session = source / 'app/src/session.cpp'
+    text = session.read_text()
+    marker = '        edi::save_project_as(*copy, staged.folder.toStdString());'
+    if text.count(marker) != 1:
+        raise RuntimeError('The save observer needs the real staged copy boundary')
+    session.write_text(
+        'extern void scan_contract_stage_copy();\n'
+        + text.replace(marker, '        scan_contract_stage_copy();\n' + marker, 1)
+    )
+
+
+def install_iterate_observer(source, fixture):
+    vm = source / 'app/src/fit_view_model.cpp'
+    marker = 'owner_.showParametricIterate(iterate);'
+    text = vm.read_text()
+    if text.count(marker) != 1:
+        raise RuntimeError('The live slice observer must reach the real Joint iterate callback')
+    text = text.replace(marker, marker + ' scan_contract_iterate(owner_, iterate);', 1)
+    vm.write_text('#include "scan_contract_iterate_sink.hpp"\n' + text)
+    shutil.copyfile(
+        fixture / 'scan_contract_iterate_sink.hpp',
+        source / 'app/src/scan_contract_iterate_sink.hpp',
+    )
+    job = source / 'core/src/fit_job.cpp'
+    text = job.read_text()
+    compute = 'const auto now = std::chrono::steady_clock::now();'
+    marker = 'on_iterate = [&held_iterate, &sent_at, &send_iterate]'
+    if text.count(marker) != 1 or compute not in text.split(marker, 1)[1]:
+        raise RuntimeError('The Joint worker must expose fixture pacing before delivery')
+    prefix, current = text.split(marker, 1)
+    current = current.replace(
+        compute,
+        'scan_contract_admit_joint_frame(iterate.iteration);\n                    ' + compute,
+        1,
+    )
+    text = prefix + marker + current
+    marker = 'if (self->open && self->hooks.parametric_iterate)'
+    if text.count(marker) != 1:
+        raise RuntimeError('The Joint worker must expose fixture pacing after delivery')
+    before, after = text.split(marker, 1)
+    dispatch = 'emit([self, iterate = std::move(iterate)] {'
+    end = '                });'
+    if dispatch not in before or end not in after:
+        raise RuntimeError('The live frame worker uses the real queued delivery')
+    at = before.rindex(dispatch)
+    before = (
+        before[:at] + 'const int iteration = iterate.iteration;\n                ' + before[at:]
+    )
+    after = after.replace(
+        end, end + '\n                scan_contract_hold_joint_frame(iteration);', 1
+    )
+    job.write_text('#include "scan_contract_iterate_sink.hpp"\n' + before + marker + after)
+    shutil.copyfile(
+        fixture / 'scan_contract_iterate_sink.hpp',
+        source / 'core/src/scan_contract_iterate_sink.hpp',
+    )
 
 
 def observe_entry(library, build, symbol, replacement, destination, objcopy):
@@ -272,6 +390,11 @@ def observed_object(sdk, build, fixture):
     )
 
 
+def cli_receipt(build):
+    executable = Path((build / 'cmake/scan-cli-path.txt').read_text().strip())
+    return {'path': str(executable), 'sha256': hashlib.sha256(executable.read_bytes()).hexdigest()}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--root', type=Path, required=True)
@@ -342,6 +465,7 @@ def main():
         '--target',
         'scan_app_probe',
         'scan_reference',
+        'easydiffraction',
         '-j',
         jobs,
     ])
@@ -350,11 +474,7 @@ def main():
         'compiled_inputs': {'production': hashes, 'sdk': compiled_sdk},
         'fixture': fixture_fingerprint(fixture),
         'sdk_headers': fingerprint_headers(args.sdk / 'include'),
-        'engine_sha': subprocess.check_output(
-            ['git', '-C', str(args.engine_source), 'rev-parse', 'HEAD'], text=True
-        ).strip()
-        if args.engine_source
-        else None,
+        'engine_sha': compiled_sdk['identity'],
         'sdk_library': hashlib.sha256(
             (args.sdk / 'lib/libcrysta_core.a').read_bytes()
         ).hexdigest(),
@@ -373,6 +493,7 @@ def main():
         if path.is_file()
     }
     receipt['binary'] = hashlib.sha256(Path(receipt['executable']).read_bytes()).hexdigest()
+    receipt['cli'] = cli_receipt(build)
     io_library = Path((build / 'cmake/scan-io-library.txt').read_text())
     receipt['io_fault_library'] = {
         'path': str(io_library),

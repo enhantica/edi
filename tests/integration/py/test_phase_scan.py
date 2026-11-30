@@ -1,6 +1,7 @@
 """Scan equivalence, linear scale recovery and unchanged-data persistence."""
 
 import csv
+import re
 import warnings
 
 import edi as engine
@@ -144,6 +145,28 @@ def test_fit_from_fitted_start_keeps_dependent_in_range(tmp_path, geometry, capf
         'A finite dependent outside its range must emit the stable range-warning code'
     )
     parent = project.experiments['bank'].background_terms[0].coef.value
+    if geometry == 'scan':
+        assert parent == pytest.approx(4, abs=2e-6), (
+            'A scan fit leaves the fitted template value in its experiment model'
+        )
+        results = csv_rows(saved / 'analysis/results.csv')
+        assert [
+            (row['file_path'].rsplit('/', 1)[-1], row['fit_result.success']) for row in results
+        ] == [('01.xy', 'True'), ('02.xy', 'True')], (
+            'The constrained scan must publish both successful measured points'
+        )
+        assert [float(row['bank.background.base.coef']) for row in results] == pytest.approx(
+            [4, 1], abs=2e-6
+        ), 'Each published point reaches the mean of its own constant observations'
+        for name, expected in (('phase', -1), ('other', -2)):
+            parameter = re.escape(name + '.atom_site.A.adp_iso')
+            values = re.findall(
+                rf"'{parameter}' the value ([^,]+), outside its range", diagnostics
+            )
+            assert any(float(value) == pytest.approx(expected, abs=2e-6) for value in values), (
+                'The measured scan reports the actual negative value prescribed by each relation'
+            )
+        return
     assert parent == pytest.approx(1, abs=2e-6), (
         'Constant observations of one have optimum a=1 even when its dependent leaves its range'
     )
@@ -153,16 +176,14 @@ def test_fit_from_fitted_start_keeps_dependent_in_range(tmp_path, geometry, capf
         assert dependent == pytest.approx(expected, abs=2e-6) and dependent < 0, (
             'Every phase must keep the finite negative value prescribed by its relation'
         )
-    if geometry == 'scan':
-        assert all(
-            row['fit_result.success'] == 'True' for row in csv_rows(saved / 'analysis/results.csv')
-        ), 'Sequential fits must continue successfully from the constrained fitted start'
 
 
-def test_joint_mode_over_declared_scan_refuses_before_outputs(tmp_path):
+def test_joint_mode_over_declared_scan_writes_every_point(tmp_path):
     directory = phase_scan.materialize(tmp_path / 'scan', 'joint')
-    with pytest.raises((ValueError, RuntimeError), match=r'joint|scan|sequential'):
-        engine.Project.load(directory).analysis.fit()
-    assert not (directory / 'analysis/results.csv').exists(), (
-        'Joint mode over a declared scan must refuse without writing scan results'
+    engine.Project.load(directory).analysis.fit()
+    inputs = sorted(path.name for path in (directory / 'experiments/scan').glob('*.xy'))
+    rows = (directory / 'analysis/results.csv').read_text().splitlines()
+    published = csv.DictReader(line for line in rows if not line.startswith('#'))
+    assert [row['file_path'].rsplit('/', 1)[-1] for row in published] == inputs, (
+        'Joint mode over a declared scan publishes one row per measured pattern'
     )

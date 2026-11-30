@@ -77,7 +77,9 @@ EaElements.StatusBar {
         room: bar.items.indexOf(warningsItem) < bar.roomFor
         keyIcon: "exclamation-triangle"
         keyText: qsTr("Messages")
-        valueText: String(Session.loadWarnings ? Session.loadWarnings.unviewedCount : 0)
+        // Every message the dialog lists, so the two always agree (owner record 2026-11-29); the alert still marks
+        // ones not yet viewed.
+        valueText: String(Session.loadWarnings ? Session.loadWarnings.count : 0)
         alert: Session.loadWarnings !== null && Session.loadWarnings.unviewedCount > 0
         clickable: true
         ToolTip.text: qsTr("Warnings and errors: click to see them")
@@ -290,9 +292,11 @@ EaElements.StatusBar {
         visible: !bar.opening && bar.fit !== null && (AppState.analysisPageEnabled || running || bar.fit.outcome !== "")
 
         readonly property bool running: bar.fit !== null && bar.fit.running
-        readonly property bool scanning: bar.fit !== null && bar.fit.scanning
+        // A Joint fit of a scan runs as one fit of every pattern, so it shows iterations and χ² as a joint fit does.
+        readonly property bool scanning: bar.fit !== null && bar.fit.scanning && !bar.fit.parametric
         readonly property bool summary: bar.fit !== null && !running
-        readonly property bool scanSummary: summary && bar.fit.scanSummary
+        // A Joint fit of a scan has one outcome, shown once: never files fitted, converged or failed (ADR-0107).
+        readonly property bool scanSummary: summary && bar.fit.scanSummary && !bar.fit.parametric
         // The pattern-update mode, the patterns a scan has drawn and the file drawn last (the browser checks read
         // them).
         readonly property int patternUpdates: bar.fit !== null ? bar.fit.patternUpdates : -1
@@ -437,10 +441,20 @@ EaElements.StatusBar {
             height: statusItem.frameHeight
             anchors.verticalCenter: parent.verticalCenter
             // A scan fills the bar by its files (S3); a single fit, whose length is unknown, with stripes.
-            indeterminate: bar.fit === null || !bar.fit.scanning
-            fraction: bar.fit !== null && bar.fit.scanning && bar.fit.scanTotal > 0 ? bar.fit.scanProcessed / bar.fit.scanTotal : 0
+            indeterminate: !fitArea.scanning
+            fraction: fitArea.scanning && bar.fit.scanTotal > 0 ? bar.fit.scanProcessed / bar.fit.scanTotal : 0
             fontFamily: EaStyle.Fonts.ptMono.name
             text: ApplicationInfo.statusProgressText()
+
+            // A Joint fit's first round in full; the bar says it short.
+            readonly property bool firstRound: bar.fit !== null && bar.fit.parametric && bar.fit.iterations === ""
+            HoverHandler {
+                id: fitProgressHover
+            }
+            EaElements.ToolTip {
+                text: progress.firstRound ? qsTr("Fitting each pattern's own parameters, shared values held") : ""
+                requested: fitProgressHover.hovered && text !== ""
+            }
         }
         // Last, at the bar's right end whatever the area's width (the owner, 2026-10-26): Reset and Follow in a scan
         // project, then the Fit button in the corner. Fitting is run from here only; Reset and Follow give up their words

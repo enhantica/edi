@@ -3695,6 +3695,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "shared": {
+     "need": {
+      "by": "deviation",
+      "ref": "D101",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "start_uncertainty": {
      "need": {
       "by": "counterpart",
@@ -5028,6 +5037,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "fit_joint_scan": {
+     "need": {
+      "by": "deviation",
+      "ref": "D101",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "fit_sequential": {
      "need": {
       "by": "deviation",
@@ -5668,6 +5686,15 @@
      "need": {
       "by": "counterpart",
       "ref": "SequentialFit.file_pattern",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
+    "parallel_fits": {
+     "need": {
+      "by": "deviation",
+      "ref": "D102",
       "verdict": "keep"
      },
      "reason": "C",
@@ -8557,6 +8584,7 @@
     "max_value",
     "min_value",
     "name",
+    "shared",
     "start_uncertainty",
     "start_value",
     "symmetry_constrained",
@@ -8773,6 +8801,7 @@
     "fit",
     "fit_independent",
     "fit_joint",
+    "fit_joint_scan",
     "fit_sequential",
     "fitting_mode",
     "free_parameters",
@@ -8903,6 +8932,7 @@
    "members": [
     "data_dir",
     "file_pattern",
+    "parallel_fits",
     "reverse"
    ]
   },

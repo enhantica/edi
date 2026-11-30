@@ -256,8 +256,8 @@ class WatchedChart : public QObject {
    public:
     struct Area {
         QString name;
-        QQuickItem* view;
-        QAreaSeries* series;
+        QQuickItem* view = nullptr;
+        QAreaSeries* series = nullptr;
     };
     struct Record {
         bool layout = false;

@@ -39,6 +39,11 @@ QString recorded_outcome(const edi::FitResultRecord& result);
 // What a scan's results say about the run as a whole: the files, those fitted, converged and not, the χ² range,
 // the run's outcome (its own Failed or Stopped, else the worst file's) and its time (negative: not known).
 struct ScanSummary {
+    // A parametric fit (ADR-0107): one fit of every pattern, shown with its one outcome, its iterations and its
+    // joint χ², never as files converged or failed.
+    bool parametric = false;
+    QString iterations;
+    QString joint_chi;
     int files = 0;
     int fitted = 0;
     int ok = 0;
@@ -135,6 +140,9 @@ class FitViewModel : public QObject {
     Q_PROPERTY(bool scanMode READ scanMode NOTIFY scanModeChanged)
     // A scan is running: Follow is enabled. `following`: the pattern tab shows the file being fitted.
     Q_PROPERTY(bool scanning READ scanning NOTIFY scanningChanged)
+    // A scan fitted in the parametric mode (ADR-0107): one fit of every pattern, shown as a joint fit is, by its
+    // iterations and χ², not by files.
+    Q_PROPERTY(bool parametric READ parametric NOTIFY parametricChanged)
     Q_PROPERTY(bool following READ following WRITE setFollowing NOTIFY followingChanged)
     // How often a followed scan redraws the pattern (edi ADR-0029), saved per machine: 0 every pattern with the fit
     // waiting for each to be drawn, 1 about once a second, 2 adaptive (the default: the newest finished file whenever
@@ -151,6 +159,9 @@ class FitViewModel : public QObject {
     // Some experiment holds measured data. Without any, nothing can be fitted: Start fitting and every "free" toggle
     // are disabled, while values stay editable and the calculated pattern follows them (edi ADR-0046).
     Q_PROPERTY(bool measured READ measured NOTIFY measuredChanged)
+    // The last fit left some free parameter's s.u. undefined: the parameter table's s.u. column then has room for the
+    // word and its icon (owner record 2026-11-29).
+    Q_PROPERTY(bool anyUndefinedSu READ anyUndefinedSu NOTIFY anyUndefinedSuChanged)
     // The project's fitting mode is one Start fitting runs (single, joint); otherwise `unavailableReason`.
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)
     Q_PROPERTY(QString unavailableReason READ unavailableReason NOTIFY unavailableReasonChanged)
@@ -171,6 +182,8 @@ class FitViewModel : public QObject {
     Q_PROPERTY(int scanProcessed READ scanProcessed NOTIFY scanProcessedChanged)
     Q_PROPERTY(int scanFitted READ scanFitted NOTIFY scanFittedChanged)
     Q_PROPERTY(int scanTotal READ scanTotal NOTIFY scanTotalChanged)
+    // A Joint fit of a scan, before its first iteration: the patterns its first round has fitted (decision 2026-11-29).
+    Q_PROPERTY(int roundDone READ roundDone NOTIFY roundDoneChanged)
     Q_PROPERTY(QString scanText READ scanText NOTIFY scanTextChanged)
     Q_PROPERTY(QString eta READ eta NOTIFY etaChanged)
     // The template changed after the scan results were written: they stay shown, marked outdated, until the next run
@@ -196,6 +209,8 @@ class FitViewModel : public QObject {
     bool canReset() const { return can_reset_; }
     bool scanMode() const { return scan_mode_; }
     bool scanning() const { return scanning_; }
+    bool parametric() const { return parametric_; }
+    ScanSummary jointView(const ScanSummary& summary) const;
     // The completed files (fitted or skipped) of all the scan's files.
     double scanProgress() const {
         return scan_.files > 0 ? static_cast<double>(scan_.processed()) / scan_.files : 0.0;
@@ -207,6 +222,8 @@ class FitViewModel : public QObject {
     int scanProcessed() const { return scan_.processed(); }
     int scanFitted() const { return scan_.fitted; }
     int scanTotal() const { return scan_.files; }
+    int roundDone() const { return round_done_; }
+    bool anyUndefinedSu() const { return any_undefined_su_; }
     // Follow is on only while a scan runs: off before one, after one and in the single and joint modes.
     bool following() const { return scanning_ && following_; }
     void setFollowing(bool following);
@@ -325,6 +342,7 @@ class FitViewModel : public QObject {
     void continuableChanged();
     void canResetChanged();
     void scanModeChanged();
+    void parametricChanged();
     void scanningChanged();
     void followingChanged();
     void patternUpdatesChanged();
@@ -350,6 +368,8 @@ class FitViewModel : public QObject {
     void scanRefusedChanged();
     void scanFittedChanged();
     void scanTotalChanged();
+    void roundDoneChanged();
+    void anyUndefinedSuChanged();
     void scanTextChanged();
     void etaChanged();
     void outOfDateChanged();
@@ -361,6 +381,8 @@ class FitViewModel : public QObject {
     void automaticResultsRequested();
     // A fit was refused or failed; the project is unchanged.
     void refused(const QString& message);
+    // The fit ran, and the results it wrote could not be read back (the index refused them).
+    void resultsUnreadable(const QString& message);
     void waitingForDataChanged();
 
    private:
@@ -489,6 +511,9 @@ class FitViewModel : public QObject {
     bool can_reset_ = false;
     bool scan_mode_ = false;
     bool scanning_ = false, continuable_ = false, out_of_date_ = false, scan_last_ = true;
+    bool parametric_ = false;
+    int round_done_ = 0;
+    bool any_undefined_su_ = false;
     // The running scan: the files already fitted when it started (a continued scan), for its pace.
     int scan_resumed_ = 0;
     bool scan_index_refused_ = false;  // this run's index refused and the refusal was shown

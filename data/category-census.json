@@ -798,6 +798,60 @@
       "row": "SequentialFitExperiment"
     },
     {
+      "name": "_parametric_fit_shared",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "ParametricSharedParameter::parameter_unique_name",
+          "type": "ItemKey",
+          "items": [
+            "parameter_unique_name"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        }
+      ],
+      "row": "ParametricSharedParameter"
+    },
+    {
+      "name": "_parametric_fit_start",
+      "form": "loop",
+      "columns": [
+        {
+          "member": "ParametricFitStart::point",
+          "type": "detail::WrittenText",
+          "items": [
+            "point"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "ParametricFitStart::parameter_unique_name",
+          "type": "detail::WrittenText",
+          "items": [
+            "parameter_unique_name"
+          ],
+          "storage": [
+            "crysta::Column<std::string>"
+          ]
+        },
+        {
+          "member": "ParametricFitStart::value",
+          "type": "detail::Written<double>",
+          "items": [
+            "value"
+          ],
+          "storage": [
+            "crysta::Column<double>"
+          ]
+        }
+      ],
+      "row": "ParametricFitStart"
+    },
+    {
       "name": "_experiment_set",
       "form": "loop",
       "columns": [
@@ -2383,6 +2437,13 @@
           "type": "bool",
           "items": [
             "reverse"
+          ]
+        },
+        {
+          "member": "SequentialFitConfig::parallel_fits",
+          "type": "int",
+          "items": [
+            "parallel_fits"
           ]
         },
         {
@@ -5445,6 +5506,51 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "ParametricIterate::iteration",
+      "type": "int",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "ParametricIterate::reduced_chi_square",
+      "type": "double",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "ParametricIterate::points",
+      "type": "std::vector<IteratePoint>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "IteratePoint::name",
+      "type": "std::string",
+      "not_storage": "one point of a parametric fit report"
+    },
+    {
+      "member": "IteratePoint::values",
+      "type": "std::map<std::string, double>",
+      "not_storage": "one point of a parametric fit report"
+    },
+    {
+      "member": "IteratePoint::grid",
+      "type": "std::vector<double>",
+      "not_storage": "one point of a parametric fit report"
+    },
+    {
+      "member": "IteratePoint::calculated",
+      "type": "std::vector<double>",
+      "not_storage": "one point of a parametric fit report"
+    },
+    {
+      "member": "IteratePoint::experiments",
+      "type": "std::vector<std::string>",
+      "not_storage": "one point of a parametric fit report"
+    },
+    {
+      "member": "IteratePoint::offsets",
+      "type": "std::vector<std::size_t>",
+      "not_storage": "one point of a parametric fit report"
+    },
+    {
       "member": "FitPreamble::joint",
       "type": "bool",
       "not_storage": "a fit report"
@@ -5585,6 +5691,11 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "JointRoundScope::held_",
+      "type": "std::unique_ptr<JointRoundHeld>",
+      "not_storage": "a fit's progress hook, held while the fit runs, never stored"
+    },
+    {
       "member": "ScanPreamble::total_files",
       "type": "int",
       "not_storage": "a fit report"
@@ -5592,6 +5703,11 @@
     {
       "member": "ScanPreamble::completed_rows",
       "type": "std::vector<ScanFileRecord>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "ScanPreamble::new_pass",
+      "type": "bool",
       "not_storage": "a fit report"
     },
     {
@@ -5715,8 +5831,18 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "FitResultBase::n_free",
+      "type": "std::size_t",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "FitResultBase::iterations_history",
       "type": "std::vector<IterationRecord>",
+      "not_storage": "a fit report"
+    },
+    {
+      "member": "FitResultBase::history_unavailable",
+      "type": "bool",
       "not_storage": "a fit report"
     },
     {
@@ -5880,6 +6006,31 @@
       "category": "_sequential_fit_experiment"
     },
     {
+      "member": "ParametricSharedParameter::parameter_unique_name",
+      "type": "ItemKey",
+      "category": "_parametric_fit_shared"
+    },
+    {
+      "member": "ParametricFitStart::point",
+      "type": "detail::WrittenText",
+      "category": "_parametric_fit_start"
+    },
+    {
+      "member": "ParametricFitStart::parameter_unique_name",
+      "type": "detail::WrittenText",
+      "category": "_parametric_fit_start"
+    },
+    {
+      "member": "ParametricFitStart::value",
+      "type": "detail::Written<double>",
+      "category": "_parametric_fit_start"
+    },
+    {
+      "member": "ParametricFitStart::serial",
+      "type": "std::uint64_t",
+      "not_storage": "a pending scan edit's own number, in memory only: never saved"
+    },
+    {
       "member": "ExperimentSet::id",
       "type": "ItemKey",
       "category": "_experiment_set"
@@ -5965,6 +6116,11 @@
       "category": "_sequential_fit"
     },
     {
+      "member": "SequentialFitConfig::parallel_fits",
+      "type": "int",
+      "category": "_sequential_fit"
+    },
+    {
       "member": "SequentialFitConfig::template_file",
       "type": "std::string",
       "category": "_sequential_fit"
@@ -5981,6 +6137,20 @@
       "type": "ItemVec<SequentialFitExperiment>",
       "holds": [
         "_sequential_fit_experiment"
+      ]
+    },
+    {
+      "member": "SequentialFitConfig::shared",
+      "type": "ItemVec<ParametricSharedParameter>",
+      "holds": [
+        "_parametric_fit_shared"
+      ]
+    },
+    {
+      "member": "SequentialFitConfig::starts",
+      "type": "ItemVec<ParametricFitStart>",
+      "holds": [
+        "_parametric_fit_start"
       ]
     },
     {
@@ -6284,7 +6454,9 @@
       "holds": [
         "_sequential_fit",
         "_sequential_fit_extract",
-        "_sequential_fit_experiment"
+        "_sequential_fit_experiment",
+        "_parametric_fit_shared",
+        "_parametric_fit_start"
       ]
     },
     {
@@ -6486,6 +6658,9 @@
     ],
     "_minimizer": [
       "_minimizer"
+    ],
+    "_parametric_fit_shared": [
+      "_parametric_fit_shared"
     ],
     "_parent_propagation_vector": [
       "_parent_propagation_vector"

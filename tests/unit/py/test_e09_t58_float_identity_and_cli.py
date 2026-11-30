@@ -178,15 +178,26 @@ def test_consumer_provenance_path_tracks_the_selected_build(tmp_path, monkeypatc
 def test_cli_fit_reads_analysis_and_saves_only_when_requested(monkeypatch, capsys, report, dry):
     calls = []
     outcome = object()
+    destination = None
+
+    def dry_run_into(directory):
+        nonlocal destination
+        destination = Path(directory)
+        calls.append('scratch')
 
     def fit(**kwargs):
         assert kwargs == {}, 'the quiet project fit must receive no duplicate model inputs'
+        if dry:
+            assert destination is not None and destination.is_dir(), (
+                'A dry fit must write inside a live scratch directory'
+            )
         calls.append('fit')
         return outcome
 
     project = SimpleNamespace(
         analysis=SimpleNamespace(fit=fit, fitting_mode='single'),
         save=lambda: calls.append('save'),
+        _dry_run_into=dry_run_into,
         _save_silent=lambda: calls.append('silent-save'),
     )
 
@@ -206,8 +217,12 @@ def test_cli_fit_reads_analysis_and_saves_only_when_requested(monkeypatch, capsy
     if dry:
         argv.append('--dry')
     assert cli.main(argv) == 0, 'a successful model-owned fit must return success through main'
-    expected = ['fit'] if dry else ['fit', 'save' if report == 'human' else 'silent-save']
+    expected = (
+        ['scratch', 'fit'] if dry else ['fit', 'save' if report == 'human' else 'silent-save']
+    )
     assert calls == expected, 'dry fits must not persist and machine saves must remain silent'
+    if dry:
+        assert not destination.exists(), 'Dry fit scratch results are removed on return'
     captured = capsys.readouterr()
     assert (captured.out, captured.err) == ('', ''), (
         'quiet fit success must leave both output channels empty'

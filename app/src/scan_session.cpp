@@ -23,6 +23,7 @@
 
 #include "background.hpp"
 #include "crysta/project_output.hpp"
+#include "crysta/results_publication.hpp"
 #include "edi/io.hpp"
 
 namespace edi_app {
@@ -47,6 +48,9 @@ void own_analysis_dir(const edi::Project& project) {
 
 // A series of joint fits' bank rows are its results too (ADR-0132): taken, set aside and put back with the point rows,
 // so both files always come from the same run.
+// The files one results generation is stamped by, the run record last (writeRun updates its entry alone).
+const char* const kStampedFiles[] = {"results.csv", "results_experiments.csv", "scan-notes.csv", "results-provenance.csv",
+                                     "scan-run.json"};
 const char* const kResultFiles[] = {"results.csv", "results-provenance.csv", "scan-run.json", "scan-notes.csv",
                                     "results_experiments.csv"};
 constexpr int kResultFileCount = 5;
@@ -250,8 +254,52 @@ QString ScanSession::reindex(const edi::Project& project, bool writing) {
     // The old index goes first: a scan's two indexes at once would double what it holds at the end of a run.
     index_ = std::make_shared<edi::ScanResultIndex>();
     bank_rule_ = {};  // made again from the project as it is now, when first asked
-    index_ = std::make_shared<edi::ScanResultIndex>(edi::index_scan_results(project, datasets_, places_, writing));
+    {
+        // The index and its generation stamp under one hold of the publication lock: both describe one set.
+        const crysta::PublicationReadLock reading(analysis_dir(project));
+        index_ = std::make_shared<edi::ScanResultIndex>(edi::index_scan_results(project, datasets_, places_, writing));
+        // The run record with them, read again: a stamp is taken only of what the session now holds.
+        readRun(project);
+        noteIndexedStamp(project);
+    }
     return QString::fromStdString(index().error);
+}
+
+std::vector<std::optional<std::pair<std::uintmax_t, std::filesystem::file_time_type>>> ScanSession::stampOf(
+    const edi::Project& project) const {
+    // Every file of the set the readers take together: the points, the banks, the notes, the old conditions.
+    std::vector<std::optional<std::pair<std::uintmax_t, std::filesystem::file_time_type>>> stamp;
+    for (const char* name : kStampedFiles) {
+        std::error_code error;
+        const std::filesystem::path path = analysis_dir(project) / name;
+        const std::uintmax_t size = std::filesystem::file_size(path, error);
+        const std::filesystem::file_time_type time = error ? std::filesystem::file_time_type{}
+                                                           : std::filesystem::last_write_time(path, error);
+        stamp.push_back(error ? std::nullopt : std::optional(std::make_pair(size, time)));
+    }
+    return stamp;
+}
+
+void ScanSession::noteIndexedStamp(const edi::Project& project) {
+    indexed_stamp_ = stampOf(project);
+    stamped_dir_ = analysis_dir(project);
+}
+
+QString ScanSession::changedFile(const edi::Project& project) const {
+    // Read under the publication lock, as the index was: a publication is either wholly before or wholly after.
+    const crysta::PublicationReadLock reading(analysis_dir(project));
+    const auto now = stampOf(project);
+    for (std::size_t at = 0; at < now.size(); ++at) {
+        if (at >= indexed_stamp_.size() || now[at] != indexed_stamp_[at]) {
+            return QString::fromLatin1(kStampedFiles[at]);
+        }
+    }
+    return {};
+}
+
+void ScanSession::adoptWrittenSet(const edi::Project& project) {
+    const crysta::PublicationReadLock reading(analysis_dir(project));
+    noteIndexedStamp(project);
 }
 
 void ScanSession::refuseIndex(const std::string& why) {
@@ -288,7 +336,32 @@ int ScanSession::addRow(const edi::Project& project, const std::vector<std::stri
     try {
         auto [dataset, row] = edi::scan_row_facts(project, places_, index(), cells);
         if (index().rows[dataset].offset >= 0) {
-            return static_cast<int>(dataset);  // indexed already, when the run's first row caught up with the file
+            if (index().rows[dataset].digest == edi::scan_row_digest(cells)) {
+                // Indexed already (the run's first row caught up with the file, or the run published the same row
+                // again): the run's own set is the one on disk now, so its banks are checked as a new row's are and
+                // its stamp is adopted.
+                if (datasets_.joint()) {
+                    edi::SeriesPointCheck check = pointCheck(project, static_cast<int>(dataset));
+                    check.recorded = true;
+                    check.succeeded = row.converged;
+                    edi::check_series_point_rows(project, datasets_.files[dataset], check);
+                }
+                const crysta::PublicationReadLock reading(analysis_dir(project));
+                noteIndexedStamp(project);
+                return static_cast<int>(dataset);
+            }
+            // The run's own event brings other cells for a row indexed before: the run published a whole new set (a
+            // Joint fit replaces every row at once), so that set is read now, before anything reads a row of it.
+            // Only the run's own events come here; a change made outside still meets the refusal on read.
+            reindex(project, true);
+            const int place_now = cells.size() == index().header.size() ? place(edi::scan_row_file(index(), cells)) : -1;
+            if (!index().error.empty() || place_now < 0 ||
+                index().rows[static_cast<std::size_t>(place_now)].digest != edi::scan_row_digest(cells)) {
+                refuseIndex(index().error.empty() ? "analysis/results.csv does not hold the row just written" : index().error);
+                error = QString::fromStdString(index().error);
+                return -1;
+            }
+            return place_now;
         }
         // A series point's experiment rows are written before its results row: checked here as a full read checks
         // them, so a damaged row is refused live as on reopen.
@@ -308,6 +381,7 @@ int ScanSession::addRow(const edi::Project& project, const std::vector<std::stri
             length += static_cast<std::int64_t>(cell.size()) + 1;
         }
         row.offset = index().end;
+        row.digest = edi::scan_row_digest(cells);
         row.termination = termination;
         // What the notes say about the file stays; a file with a row is fitted, whatever an earlier run noted (the
         // full index's rule), so it leaves the skipped count.
@@ -319,6 +393,7 @@ int ScanSession::addRow(const edi::Project& project, const std::vector<std::stri
             --writableIndex().skipped;
         }
         writableIndex().end += length - 1;
+        noteIndexedStamp(project);
         writableIndex().rows[dataset] = std::move(row);
         ++writableIndex().fitted;
         return static_cast<int>(dataset);
@@ -347,6 +422,8 @@ std::vector<std::string> ScanSession::row(const edi::Project& project, int datas
     if (dataset < 0 || dataset >= static_cast<int>(index().rows.size()) || index().rows[static_cast<std::size_t>(dataset)].offset < 0) {
         return {};
     }
+    // The header and the row are read under one hold of the publication lock, so both are the same set's.
+    const crysta::PublicationReadLock reading(analysis_dir(project));
     if (!edi::scan_state_present(analysis_dir(project) / "results.csv", "analysis/results.csv")) {
         throw std::invalid_argument("analysis/results.csv changed under the app: it is no longer there");
     }
@@ -363,6 +440,12 @@ std::vector<std::string> ScanSession::row(const edi::Project& project, int datas
     if (cells.size() != index().header.size() || edi::scan_row_file(index(), cells) != expected) {
         throw std::invalid_argument("analysis/results.csv changed under the app: the row for '" + expected +
                                     "' is no longer where it was");
+    }
+    // Same place and same file, but other cells: the results were published again since this index was read (a
+    // fit elsewhere, an Undo's restore), so its counts and facts are another generation's. Refused, never mixed.
+    if (edi::scan_row_digest(cells) != index().rows[static_cast<std::size_t>(dataset)].digest) {
+        throw std::invalid_argument("analysis/results.csv changed under the app: the row for '" + expected +
+                                    "' is not the one read before");
     }
     // Checked again as it was when indexed: a row edited since is refused, never shown in part.
     if (edi::scan_row_facts(project, places_, index(), cells).first != static_cast<std::size_t>(dataset)) {
@@ -412,6 +495,12 @@ QString ScanSession::writeRun(const edi::Project& project, const Run& run) {
     } catch (const std::exception& refusal) {
         return QString::fromUtf8(refusal.what());
     }
+    // edi wrote the open project's run record itself: its stamp follows, the other files' stay as read. A record
+    // written elsewhere (a staged copy) leaves the open project's baseline as it is.
+    if (analysis_dir(project) == stamped_dir_) {
+        const auto now = stampOf(project);
+        if (indexed_stamp_.size() == now.size()) indexed_stamp_.back() = now.back();
+    }
     return {};
 }
 
@@ -450,8 +539,11 @@ std::string ScanSession::templateIdentity(const std::vector<std::pair<std::strin
             start = end + 1;
             // A fit's results (its summary, its banks, the start values it began from) are what a run writes, not
             // the template it ran from: a finished scan leaves its results current.
+            // Nor is the Shared list (ADR-0107 decision 13): sharing changes how the next fit continues, not which
+            // results are current, so it never removes the rows a next fit continues from.
             if (line.starts_with("_fit_parameter_correlation.") || line.starts_with("_fit_parameter.") ||
-                line.starts_with("_fit_result.") || line.starts_with("_fit_result_bank.")) {
+                line.starts_with("_fit_result.") || line.starts_with("_fit_result_bank.") ||
+                line.starts_with("_parametric_fit_shared.")) {
                 correlations = true;
                 pending.clear();
                 continue;
@@ -562,12 +654,39 @@ QString kept_aside(const fs::path& aside, const std::exception& refusal) {
         .arg(QString::fromUtf8(refusal.what()), QString::fromStdString(aside.string()));
 }
 
+// A parametric fit publishes the result files as one set: one it interrupted is settled first, and copying the files
+// holds its publication lock shared, so no fit swaps the set meanwhile. Taking them away or putting them back (Reset
+// fits, its Undo) changes the set, so it holds the lock alone: no reader or second Reset meets it.
+template <typename Lock>
+void hold_results(const edi::Project& project, std::optional<Lock>& held) {
+    const fs::path directory = analysis_dir(project);
+    crysta::recover_publication(directory);
+    held.emplace(directory);
+}
+
 }  // namespace
+
+QString ScanSession::copyFiles(const edi::Project& project, Files& copied) {
+    const fs::path directory = analysis_dir(project);
+    copied = {};
+    try {
+        std::optional<crysta::PublicationReadLock> held;
+        hold_results(project, held);
+        for (int which = 0; which < kResultFileCount; ++which) {
+            *slot(copied, which) = read_file(directory / kResultFiles[which]);
+        }
+    } catch (const std::exception& refusal) {
+        return QString::fromUtf8(refusal.what());
+    }
+    return {};
+}
 
 QString ScanSession::takeFiles(const edi::Project& project, Files& taken) {
     const fs::path directory = analysis_dir(project);
     taken = {};
+    std::optional<crysta::PublicationWriteLock> held;
     try {
+        hold_results(project, held);
         for (int which = 0; which < kResultFileCount; ++which) {
             *slot(taken, which) = read_file(directory / kResultFiles[which]);
         }
@@ -604,8 +723,10 @@ QString ScanSession::putFiles(const edi::Project& project, const Files& files, b
     moved_in.reserve(kResultFileCount);
     const fs::path directory = analysis_dir(project);
     Files current;
+    std::optional<crysta::PublicationWriteLock> held;
     try {
         own_analysis_dir(project);
+        hold_results(project, held);
         for (int which = 0; which < kResultFileCount; ++which) {
             *slot(current, which) = read_file(directory / kResultFiles[which]);
         }
