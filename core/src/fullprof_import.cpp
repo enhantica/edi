@@ -922,7 +922,7 @@ PlainDataLoad fullprof_reflections(const BraggPdExperiment& experiment, const fs
     } capture;
     const auto copy = fs::path(capture.directory) / path.filename();
     try {
-        std::ofstream normalized(copy);
+        std::ofstream normalized(copy, std::ios::binary);  // the text as read, line endings included
         normalized.exceptions(std::ios::badbit | std::ios::failbit);
         normalized << text;
         normalized.close();
@@ -2158,7 +2158,7 @@ void structure_block(const PCR& pcr, Project& project, std::vector<Pattern>& pat
     }
     if (magnetic) {
         check_magnetic_acceptance(*structure);
-        complete_atom_site_moments(*structure);
+        complete_atom_site_moments(*structure, true);  // an import: restored where lettered, else detected once
     }
     project.structures.push_back(structure);
 
@@ -2499,7 +2499,7 @@ void classic_magnetic_overlay(const PCR& pcr, Project& project, Pattern& pattern
         pcr.fail("Enumerated FullProf magnetic orbits do not match the native sites", phase);
     }
     check_magnetic_acceptance(structure);
-    complete_atom_site_moments(structure);
+    complete_atom_site_moments(structure, true);  // an import: restored where lettered, else detected once
 }
 
 std::vector<std::size_t> phase_starts(const PCR& pcr) {

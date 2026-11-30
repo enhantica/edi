@@ -75,7 +75,7 @@ void write_samples(std::FILE* out, unsigned& read) {
 void install_stacks(QCoreApplication& app) {
     const QByteArray path = qgetenv("EDI_STALL_PROBE_STACKS");
     if (path.isEmpty()) return;
-    std::FILE* out = std::fopen(path.constData(), "w");
+    std::FILE* out = std::fopen(path.constData(), "wb");  // LF on every platform
     if (out == nullptr) {
         qWarning("stall-probe: cannot write %s", path.constData());
         return;
