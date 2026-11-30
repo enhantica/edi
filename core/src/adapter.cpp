@@ -8191,7 +8191,10 @@ crysta::IterationCallback to_engine_callback(const IterationCallback& subscriber
         const double elapsed_ms = std::chrono::duration<double, std::milli>(
                                       std::chrono::steady_clock::now() - started)
                                       .count();
-        IterationRecord record{progress.iteration, progress.rwp, progress.chi_square / dof, elapsed_ms,
+        // The engine divides by the dof at the record's own state (a Pawley row entering or a window
+        // change moves it), so take its value; `dof` is only for a record without one.
+        const double reduced = progress.dof > 0.0 ? progress.reduced_chi_square : progress.chi_square / dof;
+        IterationRecord record{progress.iteration, progress.rwp, reduced, elapsed_ms,
                                progress.unevaluable_trials, {},
                                std::isfinite(progress.chi_square) ? std::optional<double>(progress.chi_square) : std::nullopt};
         if (progress.parameters.size() == paths.size()) {
@@ -8819,8 +8822,8 @@ FitResultBase Project::fit(const std::vector<double>& grid, const std::vector<do
                 }
             }
 
-            // dof for the per-iteration reduced chi-square, from the MASKED length — the same
-            // denominator crysta's own record uses.
+            // dof for the starting row and for a record that carries none, from the MASKED length;
+            // the engine's records carry their own.
             const double dof = detail::reduced_chi_square_dof(provider.n_data(), provider.labels().size());
             // Pre-fit record: the initial model's Rwp/reduced-chi2 at the start params, via crysta's
             // shared residual seam — no fit, no numerics change. Always computed (engine-side, not a
