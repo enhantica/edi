@@ -64,11 +64,13 @@ struct AssistantPendingQuestion {
     Q_PROPERTY(QString recommended MEMBER recommended CONSTANT)
     Q_PROPERTY(bool allow_free_text MEMBER allow_free_text CONSTANT)
     Q_PROPERTY(QString draftText MEMBER draftText CONSTANT)
+    Q_PROPERTY(bool sending MEMBER sending CONSTANT)
 
    public:
     QString question_id, text, recommended, draftText;
     QList<AssistantQuestionOption> options;
     bool allow_free_text = false;
+    bool sending = false;  // the card's answers were sent and wait for the runtime to report them read
     bool operator==(const AssistantPendingQuestion&) const = default;
 
     static AssistantPendingQuestion fromJson(const QJsonObject& source) {
@@ -78,6 +80,7 @@ struct AssistantPendingQuestion {
         question.recommended = source.value("recommended").toString();
         question.draftText = source.value("draftText").toString();
         question.allow_free_text = source.value("allow_free_text").toBool();
+        question.sending = source.value("sending").toBool();
         for (const auto& value : source.value("options").toArray()) {
             const auto option = value.toObject();
             question.options.append({option.value("id").toString(), option.value("label").toString(),

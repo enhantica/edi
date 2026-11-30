@@ -1502,6 +1502,11 @@ void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
     const bool ended = status == QStringLiteral("completed") || status == QStringLiteral("failed");
     const bool started = ended || status == QStringLiteral("in_progress");
     const auto session = thread.id, turn = thread.turn;
+    // The runtime's own word that edi's call is done: it has read edi's result.
+    const auto completedTool = status == QStringLiteral("completed") && !call.completed && available_tools_.contains(call.name)
+                                   ? assistant_provider_edi_tool(AssistantProviderId::Copilot, call.name)
+                                   : QString();
+    if (!completedTool.isEmpty()) call.completed = true;
 
     if (call.name.isEmpty()) {
         if (started && !call.unnamedLogged) {
@@ -1516,7 +1521,10 @@ void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
         }
         return;
     }
-    if (call.reported) return;
+    if (call.reported) {
+        if (!completedTool.isEmpty()) emit toolCompleted(session, turn, completedTool);
+        return;
+    }
     if (call.name == skill_tool) {
         call.reported = true;
         return;
@@ -1525,7 +1533,9 @@ void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
         !tool.isEmpty() && available_tools_.contains(call.name)) {
         if (!started && !update.value(QStringLiteral("rawInput")).isObject()) return;  // input still streaming
         call.reported = true;
-        emit toolUse(session, turn, tool, call.arguments, id);
+        const auto arguments = call.arguments;
+        emit toolUse(session, turn, tool, arguments, id);
+        if (!completedTool.isEmpty()) emit toolCompleted(session, turn, completedTool);
         return;
     }
     if (available_tools_.contains(assistant_provider_tool_name(AssistantProviderId::Copilot, call.name))) {

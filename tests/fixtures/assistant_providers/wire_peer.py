@@ -24,7 +24,15 @@ COPILOT_MODELS = [
         'options': [{'value': 'gpt-4.1', 'name': 'GPT-4.1'}],
     }
 ]
-# copilot-question-composer: a third question; the composer cannot answer while the card waits.
+# copilot-question-composer: a third question; the composer cannot answer while the card
+# waits.
+# copilot-question-exit-before-receipt: the CLI reads edi's answer from the bridge and exits
+# before it reports the call completed.
+QUESTION_SCENARIOS = {
+    'copilot-question-no-text',
+    'copilot-question-composer',
+    'copilot-question-exit-before-receipt',
+}
 SAMPLE_QUESTION = {'header': 'Sample', 'id': 'sample', 'options': [{'label': 'Powder'}]}
 # copilot-settings-*: a second model that takes a reasoning effort, as the pinned CLI lists one.
 EFFORT_MODEL = 'fixture-effort'
@@ -592,6 +600,22 @@ def acp_update(session, **update):
     })
 
 
+def copilot_question(session, mcp_request, arguments, *, receipt=True):
+    # edi's question call as the CLI reports it: running, then completed once it has read edi's
+    # result. Without the receipt the CLI exits right after the read.
+    call = {'toolCallId': 'fixture-question', 'title': 'edi-request_user_input', 'kind': 'other'}
+    acp_update(
+        session, sessionUpdate='tool_call', status='in_progress', rawInput=arguments, **call
+    )
+    reply = mcp_request('tools/call', {'name': 'request_user_input', 'arguments': arguments}, 4)
+    if not receipt:
+        observe('copilot-question-answered', result=reply, session=session)
+        sys.stdout.flush()
+        os._exit(0)
+    acp_update(session, sessionUpdate='tool_call_update', status='completed', **call)
+    return reply
+
+
 def copilot_prompt(session, identity, mcp_request, prompt, scenario, state):
     if not prompt.startswith('/'):
         observe('copilot-prompt-settings', model=state['model'], effort=state['effort'])
@@ -646,45 +670,40 @@ def copilot_prompt(session, identity, mcp_request, prompt, scenario, state):
         copilot_title_calls(session, prompt)
     if scenario == 'copilot-question-at-limit':
         # A shared text exactly at the card's 4096-byte limit, beside headed questions.
-        mcp_request(
-            'tools/call',
+        copilot_question(
+            session,
+            mcp_request,
             {
-                'name': 'request_user_input',
-                'arguments': {
-                    'question': 'Q' * 4096,
-                    'questions': [
-                        {'header': 'Probe', 'id': 'probe', 'options': [{'label': 'Neutron'}]},
-                        {'header': 'Sample', 'id': 'sample', 'options': [{'label': 'Powder'}]},
-                    ],
-                },
+                'question': 'Q' * 4096,
+                'questions': [
+                    {'header': 'Probe', 'id': 'probe', 'options': [{'label': 'Neutron'}]},
+                    {'header': 'Sample', 'id': 'sample', 'options': [{'label': 'Powder'}]},
+                ],
             },
-            4,
         )
         observe('copilot-question-at-limit-answered', session=session)
-    if scenario in {'copilot-question-no-text', 'copilot-question-composer'}:
-        # As Copilot 1.0.116 with MAI Code 2 sent it: one shared text, none per question.
-        reply = mcp_request(
-            'tools/call',
+    # As Copilot 1.0.116 with MAI Code 2 sent it: one shared text, none per question.
+    if scenario in QUESTION_SCENARIOS:
+        reply = copilot_question(
+            session,
+            mcp_request,
             {
-                'name': 'request_user_input',
-                'arguments': {
-                    'question': 'Which probe and wavelength were used?',
-                    'questions': [
-                        {
-                            'header': 'Probe',
-                            'id': 'radiation_probe',
-                            'options': [{'label': 'Neutron'}, {'label': 'X-ray'}],
-                        },
-                        {
-                            'header': 'Wavelength',
-                            'id': 'wavelength',
-                            'options': [{'label': '1.494 Å'}, {'label': '1.886 Å'}],
-                        },
-                        *([SAMPLE_QUESTION] if scenario == 'copilot-question-composer' else []),
-                    ],
-                },
+                'question': 'Which probe and wavelength were used?',
+                'questions': [
+                    {
+                        'header': 'Probe',
+                        'id': 'radiation_probe',
+                        'options': [{'label': 'Neutron'}, {'label': 'X-ray'}],
+                    },
+                    {
+                        'header': 'Wavelength',
+                        'id': 'wavelength',
+                        'options': [{'label': '1.494 Å'}, {'label': '1.886 Å'}],
+                    },
+                    *([SAMPLE_QUESTION] if scenario == 'copilot-question-composer' else []),
+                ],
             },
-            4,
+            receipt=scenario != 'copilot-question-exit-before-receipt',
         )
         observe('copilot-question-answered', result=reply, session=session)
     if scenario == 'copilot-late-name':

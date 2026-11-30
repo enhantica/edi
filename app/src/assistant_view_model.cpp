@@ -14676,23 +14676,28 @@ struct AssistantViewModel::State {
     QHash<QString, QJsonObject> generic_question_rows;
     bool generic_question_sent = false;
     bool generic_question_text_returned = false;  // the last end of a card handed field text to the composer
+    bool generic_stop_returned_card_text = false;  // Stop ended a card with field text: the interruption says where it went
     QString generic_question_draft_thread;
     // Moves the card's field text into its own conversation's composer, once: all of it when the card ends without its
     // answers confirmed, or only what no answer took (a question answered by a choice) when they were. `now` hands it
     // over before a failure's teardown; otherwise after the current callback has unwound. The composer puts it beside
     // what is typed there, never over it.
+    // The card's field text in question order: all of it, or only what no answer took.
+    QString card_field_text(bool everything) const {
+        QStringList parts;
+        for (const auto& value : std::as_const(generic_questions)) {
+            const auto qid = value.toObject().value("id").toString();
+            const auto text = generic_question_field_texts.value(qid);
+            if (!text.isEmpty() && (everything || !generic_question_by_field.contains(qid))) parts.append(text);
+        }
+        return parts.join(QStringLiteral("\n\n"));
+    }
     void hand_question_draft(bool now = false, bool everything = true) noexcept {
         generic_question_text_returned = false;
         if (generic_question_field_texts.isEmpty()) return;
         try {
-            QStringList parts;
-            for (const auto& value : std::as_const(generic_questions)) {
-                const auto qid = value.toObject().value("id").toString();
-                const auto text = generic_question_field_texts.value(qid);
-                if (!text.isEmpty() && (everything || !generic_question_by_field.contains(qid))) parts.append(text);
-            }
+            const auto typed = card_field_text(everything);
             generic_question_field_texts.clear();
-            const auto typed = parts.join(QStringLiteral("\n\n"));
             const auto thread = std::exchange(generic_question_draft_thread, {});
             if (typed.isEmpty()) return;
             generic_question_text_returned = true;
@@ -17138,6 +17143,8 @@ struct AssistantViewModel::State {
             if(status!="completed" && !generic_clear_pending)error=!observedError.message.isEmpty()?observedError.message:
                 status=="interrupted"?QObject::tr("The reply was interrupted. Your work is kept."):
                 QObject::tr("The reply failed without a reason. Your work is kept.");
+            if(std::exchange(generic_stop_returned_card_text,false))
+                error=bounded_error(error+QObject::tr(" What you typed in the question card is in the message box."));
         }
         diagnostic.stage = "EVENT_PRESENT";
         if (!publication.input_current()) return;
@@ -17455,6 +17462,12 @@ struct AssistantViewModel::State {
     // Closing: waiting and returned text is kept in each conversation's saved draft rather than dropped.
     void keep_waiting_text_on_exit() noexcept {
         try {
+            // An open card's field text, every question's, goes with its conversation's draft too.
+            if (const auto card = card_field_text(true); !card.isEmpty()) {
+                auto& held = returned_drafts[generic_question_draft_thread];
+                held = held.isEmpty() ? card : held + QStringLiteral("\n\n") + card;
+                generic_question_field_texts.clear();
+            }
             for (const auto& message : queued_messages) {
                 auto& held = returned_drafts[message.thread];
                 held = held.isEmpty() ? message.text : held + QStringLiteral("\n\n") + message.text;
@@ -21456,6 +21469,9 @@ bool AssistantViewModel::answerQuestionTaken(const QString& id, const QString& a
             if(original->generic_question_rpc==rpc) {
                 original->generic_question_answers=std::move(answers);
                 original->generic_question_sent=true;
+                // The card shows it is sending: its field keeps the text it had and takes no more.
+                original->question["sending"]=true;
+                original->question["draftText"]=original->generic_question_field_texts.value(key);
             }
             original->notify();
             return true;
@@ -21563,6 +21579,7 @@ void AssistantViewModel::cancel() {
                 state_->generic_stop_requested = true;
                 state_->generic_revoke_pending = true;
                 if (!state_->generic_retire_question()) return;
+                state_->generic_stop_returned_card_text = state_->generic_question_text_returned;
                 state_->agent->beginOperation(State::Limits::revoke_ms, 0);
                 if (!publication.input_current()) return;
                 state_->generic_clear_interrupt_sent = true;
@@ -21577,6 +21594,7 @@ void AssistantViewModel::cancel() {
                 state_->generic_stop_requested = true;
                 state_->generic_revoke_pending = true;
                 if (!state_->generic_retire_question()) return;
+                state_->generic_stop_returned_card_text = state_->generic_question_text_returned;
                 state_->agent->beginOperation(State::Limits::revoke_ms, 0);
             } else if (state_->generic_connecting) {
                 state_->retire_startup_restore();state_->generic_fail(tr("Agent sign-in or input was interrupted."));

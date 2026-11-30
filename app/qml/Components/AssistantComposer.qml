@@ -476,7 +476,7 @@ Rectangle {
         EaElements.Label {
             objectName: "assistant.composer.questionNote"
             width: parent.width
-            visible: composer.questionOpen
+            visible: composer.questionOpen && composer.assistant.pendingQuestion.sending !== true
             wrapMode: Text.Wrap
             color: EaStyle.Colors.themeForegroundMinor
             text: qsTr("Answer the question above")

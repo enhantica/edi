@@ -2,6 +2,7 @@
 #include "claude_session.hpp"
 #include "assistant_providers.hpp"
 #include "engine_setup.hpp"
+#include <QPointer>
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
@@ -537,6 +538,21 @@ void ClaudeSession::receive(const QJsonObject& record) {
     else if (type == QStringLiteral("assistant")) assistantMessage(record);
     else if (type == QStringLiteral("result")) result(record);
     else if (type == QStringLiteral("rate_limit_event")) rateLimit(record);
+    else if (type == QStringLiteral("user") && turn_active_ && !record.value(QStringLiteral("parent_tool_use_id")).isString())
+        toolResults(record);
+}
+
+void ClaudeSession::toolResults(const QJsonObject& record) {
+    const QPointer<ClaudeSession> self(this);
+    for (const auto& value : record.value(QStringLiteral("message")).toObject().value(QStringLiteral("content")).toArray()) {
+        const auto block = value.toObject();
+        if (block.value(QStringLiteral("type")).toString() != QStringLiteral("tool_result")) continue;
+        const auto tool = edi_tool_uses_.take(block.value(QStringLiteral("tool_use_id")).toString());
+        // An error result is Claude's own (a refused or lost call), not edi's answer read.
+        if (tool.isEmpty() || block.value(QStringLiteral("is_error")).toBool()) continue;
+        emit toolCompleted(session_id_, turn_id_, tool);
+        if (!self) return;
+    }
 }
 
 void ClaudeSession::controlResponse(const QJsonObject& response) {
@@ -1034,9 +1050,12 @@ void ClaudeSession::assistantMessage(const QJsonObject& record) {
                                     {QStringLiteral("text"), text}});
         } else if (type == QStringLiteral("tool_use")) {
             const auto name = block.value(QStringLiteral("name")).toString();
-            if (allowed_tool(name))
+            if (allowed_tool(name)) {
+                if (const auto tool = assistant_provider_edi_tool(AssistantProviderId::Claude, name); !tool.isEmpty())
+                    edi_tool_uses_.insert(block.value(QStringLiteral("id")).toString(), tool);
                 emit toolUse(session_id_, turn_id_, name, block.value(QStringLiteral("input")).toObject(),
                              block.value(QStringLiteral("id")).toString());
+            }
             else if (tools_.contains(claude_tool(name)))
                 // One of edi's tools named without its server prefix: Claude has no tool by that name, so it refuses
                 // the call itself and nothing runs.

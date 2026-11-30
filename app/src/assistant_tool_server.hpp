@@ -56,9 +56,7 @@ public:
     bool reply(const QJsonValue& requestId, bool success, const QByteArray& outgoingJson);
     /// True while the call `requestId` is still waiting for its result on a connected bridge.
     bool callOpen(const QJsonValue& requestId) const;
-    /// Reports resultWritten(requestId) once everything written to the bridge so far, the result just sent for
-    /// `requestId` included, has left edi; a bridge that closes first never reports it.
-    void watchWritten(const QJsonValue& requestId);
+
     /// Answers a pending `tools/call` as a tool error carrying the message. False when the id is not pending.
     bool refuse(const QJsonValue& requestId, const QString& message);
 
@@ -78,8 +76,7 @@ signals:
     void toolCall(const QJsonValue& requestId, const QString& tool, const QJsonObject& arguments);
     /// The runtime cancelled a pending call; it must not be answered.
     void cancelled(const QJsonValue& requestId);
-    /// The result written for `requestId` (watchWritten) has fully left edi over the bridge.
-    void resultWritten(const QJsonValue& requestId);
+
 
 private:
     struct Pending {
@@ -103,8 +100,7 @@ private:
     QLocalServer* server_ = nullptr;
     QList<Pending> pending_;
     QPointer<QLocalSocket> connection_;
-    QList<QJsonValue> written_watch_;  // results waiting for the bridge to take every written byte (watchWritten)
-    void reportWritten();
+    QSet<QString> answered_;  // calls answered on this connection: the runtime may still cancel one it has not read
     QByteArray buffer_;
     QString name_;
     QByteArray key_;

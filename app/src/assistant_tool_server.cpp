@@ -133,19 +133,6 @@ void AssistantToolServer::retire() {
     bound_ = false;
 }
 
-void AssistantToolServer::watchWritten(const QJsonValue& requestId) {
-    if (!connection_) return;
-    written_watch_.append(requestId);
-    connection_->flush();
-    // Reported from the event loop, never inside the caller's answer.
-    QMetaObject::invokeMethod(this, &AssistantToolServer::reportWritten, Qt::QueuedConnection);
-}
-
-void AssistantToolServer::reportWritten() {
-    if (!connection_ || connection_->bytesToWrite() != 0 || written_watch_.isEmpty()) return;
-    for (const auto& id : std::exchange(written_watch_, {})) emit resultWritten(id);
-}
-
 bool AssistantToolServer::callOpen(const QJsonValue& requestId) const {
     return isConnected() && calls_.contains(idKey(requestId));
 }
@@ -198,9 +185,6 @@ void AssistantToolServer::readPending(QLocalSocket* socket) {
     connect(socket, &QLocalSocket::readyRead, this, &AssistantToolServer::readConnection);
     connect(socket, &QLocalSocket::disconnected, this, [this, socket] {
         if (connection_ == socket) closeConnection(true);
-    });
-    connect(socket, &QLocalSocket::bytesWritten, this, [this, socket] {
-        if (connection_ == socket) reportWritten();
     });
     emit connected();
     if (connection_ == socket) readConnection();
@@ -257,7 +241,7 @@ void AssistantToolServer::readConnection() {
 }
 
 void AssistantToolServer::closeConnection(bool notify) {
-    written_watch_.clear();  // never written: the bridge went first
+    answered_.clear();
     clearCalls();
     buffer_.clear();
     QLocalSocket* socket = connection_.data();
@@ -276,7 +260,7 @@ void AssistantToolServer::handle(const QJsonObject& message) {
     if (!message.contains("id")) {
         if (name == QLatin1StringView("notifications/cancelled")) {
             const auto requestId = params.value("requestId");
-            if (endCall(requestId)) emit cancelled(requestId);
+            if (endCall(requestId) || answered_.remove(idKey(requestId))) emit cancelled(requestId);
         }
         return;
     }
@@ -343,6 +327,7 @@ bool AssistantToolServer::sendError(const QJsonValue& id, int code, const QStrin
 
 bool AssistantToolServer::answerCall(const QJsonValue& requestId, bool isError, const QString& text) {
     if (!connection_ || !endCall(requestId)) return false;
+    answered_.insert(idKey(requestId));
     const auto result = [](bool error, const QString& content) {
         return QJsonObject{{"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", content}}}}, {"isError", error}};
     };

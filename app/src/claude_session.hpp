@@ -154,6 +154,9 @@ private:
     void maybeReadbacksDone();
     void streamEvent(const QJsonObject& record);
     void assistantMessage(const QJsonObject& record);
+    // The tool results Claude echoes in a user record: one for edi's call means Claude has read edi's result.
+    void toolResults(const QJsonObject& record);
+    QHash<QString, QString> edi_tool_uses_;  // tool_use id -> edi's tool name, for the turn's calls
     void result(const QJsonObject& record);
     void rateLimit(const QJsonObject& record);
     void usageReply(const QJsonObject& reply);

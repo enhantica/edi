@@ -69,6 +69,7 @@ private:
         QString name;
         QJsonObject arguments;
         bool reported = false;
+        bool completed = false;  // its completion was reported (toolCompleted)
         bool named = false;          // `name` came from ACP's own field, not guessed from the title or input
         bool titled = false;         // an update carried a title
         bool unnamedLogged = false;  // a started call whose updates name no tool, logged once
