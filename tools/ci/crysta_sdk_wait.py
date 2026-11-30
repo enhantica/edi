@@ -18,21 +18,46 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.request
 
 DEADLINE = 4 * 3600  # an SDK build's own timeout and its queue
 PAUSE = 15
 GRACE = 180
+TRIES, BACKOFF = 6, 6  # 6, 12, 24, 48, 96 s between six tries
 
 
-def api(path: str) -> dict:
-    """One read of GitHub's REST API with the job's token."""
+def api(path: str, tries: int = TRIES) -> dict:
+    """One read of GitHub's REST API with the job's token, retried on a transient failure.
+
+    A server error, a rate limit or a network failure is tried again after a growing pause, about
+    three minutes in all, before it refuses.
+    """
     url = f'{os.environ.get("GITHUB_API_URL", "https://api.github.com")}/{path}'
     request = urllib.request.Request(url)  # noqa: S310 - GitHub's API over https
     request.add_header('Authorization', f'Bearer {os.environ["GH_TOKEN"]}')
     request.add_header('Accept', 'application/vnd.github+json')
-    with urllib.request.urlopen(request, timeout=60) as answer:  # noqa: S310 - GitHub's API
-        return json.load(answer)
+    for attempt in range(1, tries + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=60) as answer:  # noqa: S310 - GitHub's API
+                return json.load(answer)
+        except urllib.error.HTTPError as error:
+            if (error.code < 500 and error.code != 429) or attempt == tries:
+                raise
+            why = f'HTTP {error.code}'
+        except (
+            urllib.error.URLError,
+            TimeoutError,
+            ConnectionError,
+            json.JSONDecodeError,
+        ) as error:
+            if attempt == tries:
+                raise
+            why = type(error).__name__
+        pause = BACKOFF * 2 ** (attempt - 1)
+        print(f'crysta SDK: GitHub answered {why}; trying again in {pause} s', file=sys.stderr)
+        time.sleep(pause)
+    raise AssertionError('unreachable')
 
 
 def jobs(run: str) -> list[dict]:
@@ -103,4 +128,10 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == '__main__':
-    raise SystemExit(main(sys.argv[1:]))
+    try:
+        raise SystemExit(main(sys.argv[1:]))
+    except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError) as failure:
+        print(
+            f'crysta SDK: GitHub could not be read after {TRIES} tries: {failure}', file=sys.stderr
+        )
+        raise SystemExit(1) from None
