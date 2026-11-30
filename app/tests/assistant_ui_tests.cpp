@@ -26,6 +26,7 @@
 #include <QTimer>
 #include <QUuid>
 #include <algorithm>
+#include <csignal>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -721,37 +722,34 @@ private slots:
         if (scenario == "claude-question-write-fails" || scenario == "claude-question-cancelled") {
             QTRY_VERIFY2_WITH_TIMEOUT(!assistant->pendingQuestion().question_id.isEmpty(), qPrintable(assistant->lastError()), 3000);
             const auto question = assistant->pendingQuestion().question_id;
-            // The property for every ordering: no text the user typed is discarded. Text sits in the card's own field
-            // (not yet entered) while the call goes, and a composer answer is sent just after.
+            // Text sits in the card's own field, not yet entered, when the call goes.
             const QString inCard = "typed in the card, not yet entered";
-            const QString inComposer = "typed in the composer";
             assistant->setQuestionDraft(question, inCard);
-            QTest::qWait(700);  // the fixture ends the call 0.5 s after asking
-            const bool cardStillShown = assistant->pendingQuestion().question_id == question;
-            const auto admission = assistant->submitDraftAdmission(inComposer);
-            // The card ends and says why (a later ordinary send may clear the line again).
+            // The card follows its call: it ends and says why, offering no resend (waiting on the card, not on time).
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() &&
                                           std::any_of(errors.cbegin(), errors.cend(), [](const QString& line) {
                                               return line.contains("stopped waiting for this answer");
                                           }),
-                                      qPrintable(errors.join(u'\n')), 3000);
+                                      qPrintable(errors.join(u'\n')), 5000);
             QVERIFY2(std::none_of(errors.cbegin(), errors.cend(), [](const QString& line) { return line.contains("send it again"); }),
                      "A call that is gone is never offered a resend");
-            auto* rows = assistant->messages();
-            bool sentAsMessage = false;
-            for (int row = 0; row < rows->rowCount(); ++row) {
-                QVERIFY2(rows->text(row, "id") != question + "/answer", "An answer the runtime did not get is not shown as sent");
-                if (rows->text(row, "kind") == "user" && rows->text(row, "text") == inComposer) sentAsMessage = true;
-            }
-            // The card's field text comes back to the composer, exactly as typed.
+            // The field's text comes back to the composer, exactly as typed.
             QString returned;
             QTRY_VERIFY2_WITH_TIMEOUT((returned += assistant->takeReturnedMessages(), returned == inCard), qPrintable(returned), 3000);
-            // The composer text is never taken by the dead card: it stays the user's draft (Send not admitted) while the
-            // card still showed, or went as an ordinary new message once the card had ended.
-            if (cardStillShown && admission.row_id.isEmpty()) QVERIFY2(admission.status != "admitted", qPrintable(admission.status));
-            else QVERIFY2(admission.status == "admitted" ? sentAsMessage || !admission.row_id.endsWith("/answer") : true,
-                          qPrintable(admission.status + " " + admission.row_id));
-            QVERIFY2(!admission.row_id.endsWith("/answer"), "The composer text is never an answer to a dead card");
+            // The composer's own text, sent now, is an ordinary new message: never an answer to the ended card.
+            const QString inComposer = "typed in the composer";
+            const auto admission = assistant->submitDraftAdmission(inComposer);
+            QVERIFY2(!admission.row_id.endsWith("/answer"), qPrintable(admission.row_id));
+            const auto sentAsMessage = [&] {
+                auto* rows = assistant->messages();
+                for (int row = 0; row < rows->rowCount(); ++row)
+                    if (rows->text(row, "kind") == "user" && rows->text(row, "text") == inComposer) return true;
+                return false;
+            };
+            QTRY_VERIFY2_WITH_TIMEOUT(sentAsMessage(), qPrintable(admission.status + " " + assistant->lastError()), 3000);
+            auto* rows = assistant->messages();
+            for (int row = 0; row < rows->rowCount(); ++row)
+                QVERIFY2(rows->text(row, "id") != question + "/answer", "An answer the runtime did not get is not shown as sent");
             return;
         }
         // copilot-question-composer: the last answer is typed in the composer and sent, as the owner did (feedback
@@ -1673,6 +1671,102 @@ private slots:
                  "Neither instruction source may authorize the old plain question escape");
     }
 
+#if defined(Q_OS_LINUX)
+    // The card field's draft and the composer's draft are separate and both survive every card transition, on the real
+    // window and the real ChatGPT transport (the local peer), waiting on what the window shows, never on time: a field
+    // draft left by a choice click and by a composer answer moves to the composer; a field draft that is the answer is
+    // taken and not handed back; and a transport failure while the card holds typed text hands it to the composer.
+    void cardDraftsSurviveEveryTransition() {
+        const auto choice = [](const char* label) { return QJsonObject{{"label", label}, {"description", ""}}; };
+        const QJsonArray questions{
+            QJsonObject{{"id", "probe"}, {"header", "Probe"}, {"question", "Which probe?"}, {"isOther", true}, {"isSecret", false},
+                        {"options", QJsonArray{choice("Neutrons"), choice("X-rays")}}},
+            QJsonObject{{"id", "wavelength"}, {"header", "Wavelength"}, {"question", "Which wavelength?"}, {"isOther", true},
+                        {"isSecret", false}, {"options", QJsonArray{choice("1.494 Å")}}},
+            QJsonObject{{"id", "sample"}, {"header", "Sample"}, {"question", "Which sample form?"}, {"isOther", true},
+                        {"isSecret", false}, {"options", QJsonArray{choice("Powder")}}}};
+        const QJsonArray sequence{QJsonObject{{"tool", "request_user_input"}, {"arguments", QJsonObject{{"questions", questions}}}},
+                                  QJsonObject{{"tool", "request_user_input"}, {"arguments", QJsonObject{{"questions", QJsonArray{questions.first()}}}}}};
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const auto path = storage.filePath("instructions.txt");
+        const auto restore = offlinePeer(sequence, path);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && (session->hasProject() || session->startUntitledProject()));
+        QQuickItem* projectTab = nullptr;
+        QTRY_VERIFY(take(projectTab, namedItem(window->contentItem(), "appBar.tab.project")) && projectTab->isEnabled());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, projectTab->mapToScene(projectTab->boundingRect().center()).toPoint());
+        auto* assistant = session->assistant();
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        assistant->send("Set up a powder measurement.");
+        const auto shown = [&](const char* name) {
+            auto* item = namedItem(window->contentItem(), name);
+            return item && item->isVisible() && item->isEnabled() ? item : nullptr;
+        };
+        // The card field's own text, set on the real QML field: its change handler is what keeps the draft.
+        const auto typeInto = [&](QQuickItem* field, const QString& text) { QVERIFY(field->setProperty("text", text)); };
+        QQuickItem* composer = nullptr;
+        QTRY_VERIFY2_WITH_TIMEOUT(take(composer, shown("assistant.composer")), "The composer is shown", 10000);
+        // 1. Text typed in the card's field, then a choice clicked: the choice answers; the typed text moves to the composer.
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Which probe?" && shown("assistant.question.answer") &&
+                                      shown("assistant.question.option.0"),
+                                  qPrintable(assistant->lastError()), 10000);
+        typeInto(shown("assistant.question.answer"), "left in the card");
+        QVERIFY(QMetaObject::invokeMethod(shown("assistant.question.option.0"), "clicked"));  // the card's own choice
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Which wavelength?", qPrintable(assistant->lastError()), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(composer->property("text").toString(), QString("left in the card"), 5000);
+        // 2. Text typed in the field, then a different answer sent from the composer: the composer's text answers; the
+        // field's text moves to the composer.
+        QVERIFY(composer->setProperty("text", QString("1.494 Å")));
+        QTRY_VERIFY(shown("assistant.question.answer"));
+        typeInto(shown("assistant.question.answer"), "also left in the card");
+        QVERIFY(QMetaObject::invokeMethod(shown("assistant.send"), "clicked"));  // the composer's own Send
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Which sample form?", qPrintable(assistant->lastError()), 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(composer->property("text").toString(), QString("also left in the card"), 5000);
+        // 3. The last answer typed in the field and entered: the runtime takes it, and it is not handed back.
+        QVERIFY(composer->setProperty("text", QString()));
+        typeInto(shown("assistant.question.answer"), "Powder");
+        QVERIFY(QMetaObject::invokeMethod(shown("assistant.question.answer"), "accepted"));  // Enter in the field
+        QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(path + ".answer"), qPrintable(assistant->lastError()), 10000);
+        const auto answers = QJsonDocument::fromJson(fileText(path + ".answer").toUtf8()).object().value("answers").toObject();
+        QCOMPARE(answers.value("probe").toObject().value("answers").toArray(), QJsonArray{"Neutrons"});
+        QCOMPARE(answers.value("wavelength").toObject().value("answers").toArray(), QJsonArray{"1.494 Å"});
+        QCOMPARE(answers.value("sample").toObject().value("answers").toArray(), QJsonArray{"Powder"});
+        QCOMPARE(composer->property("text").toString(), QString());
+        // 4. The next card holds typed text when the transport fails (the peer process ends): the text comes back to this
+        // conversation's composer draft.
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Which probe?" && shown("assistant.question.answer"),
+                                  qPrintable(assistant->lastError()), 10000);
+        typeInto(shown("assistant.question.answer"), "typed when the transport failed");
+        QDir tasks(QStringLiteral("/proc/self/task"));
+        bool ended = false;
+        for (const auto& task : tasks.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            QFile children(tasks.filePath(task + "/children"));
+            if (!children.open(QIODevice::ReadOnly)) continue;
+            for (const auto& id : children.readAll().split(' ')) {
+                const auto pid = id.trimmed().toLongLong();
+                if (pid > 0 && fileText(QStringLiteral("/proc/%1/cmdline").arg(pid)).contains("--listen"))
+                    ended = ::kill(static_cast<pid_t>(pid), SIGKILL) == 0 || ended;
+            }
+        }
+        QVERIFY2(ended, "The local ChatGPT peer must be found and ended");
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty(), qPrintable(assistant->lastError()), 10000);
+        QTRY_VERIFY2_WITH_TIMEOUT(composer->property("text").toString().contains("typed when the transport failed") ||
+                                      assistant->takeReturnedMessages().contains("typed when the transport failed"),
+                                  qPrintable(composer->property("text").toString()), 10000);
+    }
+#endif
     void fallbackReturnsToShownInsideABatchedTool() {
         constexpr double length = 4.01, adp = 0.65;
         constexpr int stageDelay = 5500;

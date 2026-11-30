@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "codex_agent.hpp"
+#include <QElapsedTimer>
 #include "../../core/src/assistant_json.hpp"
 #include <QAnyStringView>
 #include <QtCore/qarraydata.h>
@@ -603,6 +604,19 @@ bool CodexAgent::answer(const QJsonValue& originalId,const QJsonObject& result,v
                         bool (*handoff)(void*) noexcept,const std::function<bool()>& admit) {
     const auto key=idKey(originalId);const QPointer<CodexAgent> receiver(this);const QPointer<QProcess> process(process_);const auto epoch=generation_;
     if(key.isEmpty() || !server_requests_.contains(key))return false;
+    // An answer is reported taken only once written: a write still queued behind earlier ones could fail later with
+    // the card gone. So earlier writes are flushed first (bounded); if they are still pending, nothing is taken and the
+    // request stays open for the answer to be sent again.
+    if(process_ && (!deferred_required_.isEmpty() || process_->bytesToWrite()!=0)) {
+        flushRequired();
+        if(!receiver || process_!=process || generation_!=epoch || failed_ || !process_)return false;
+        QElapsedTimer waited;waited.start();
+        while(process_ && (!deferred_required_.isEmpty() || process_->bytesToWrite()!=0) && waited.elapsed()<2000) {
+            if(!process_->waitForBytesWritten(100))flushRequired();
+            if(!receiver || process_!=process || generation_!=epoch || failed_)return false;
+        }
+        if(!process_ || !deferred_required_.isEmpty() || process_->bytesToWrite()!=0)return false;
+    }
     // Account/current-question admission happens after optional-usage callbacks,
     // before detaching the question or consuming the original response owner.
     return write({{QStringLiteral("id"),originalId},{QStringLiteral("result"),result}},[&] {
