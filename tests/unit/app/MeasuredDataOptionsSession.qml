@@ -16,9 +16,10 @@ ExperimentWorkflowSession {
         return JSON.parse(fixture.text);
     }
 
-    function restoreD20() {
+    function restoreD20(kind) {
         Session.closeProject();
-        verify(Session.openProject(inputs().project), "The D20 setup includes its known wavelength and linked structure");
+        const path = kind ? inputs().prepared[kind] : inputs().project;
+        verify(Session.openProject(path), "The D20 witness opens with its declared setup and known wavelength");
         openPage({page: AppState.Page.Experiment, group: "experiments"});
         settled.target = typeof Session.project.dataLoadSettled === "function" ? Session.project : null;
         settled.clear();
@@ -29,10 +30,22 @@ ExperimentWorkflowSession {
         return Probe.objectsWithProperty(item, propertyName).concat(Render.descendants(item));
     }
 
+    readonly property var steps: ["regions", "background", "scale"]
+
+    function hasStepLabel(text, step) {
+        return typeof text === "string" &&
+            (step === "regions" ? /excluded regions?/i.test(text) :
+             step === "background" ? /background/i.test(text) : /scal(?:e|es|ing)/i.test(text));
+    }
+
+    function stepControl(panel, step) {
+        return Render.descendants(panel.contentItem).find(
+            item => item.visible && typeof item.checked === "boolean" && hasStepLabel(item.text, step));
+    }
+
     function optionPanel() {
         return Probe.objectsWithProperty(app, "opened").find(item => item.opened && item.contentItem &&
-            Render.descendants(item.contentItem).some(control =>
-                control.text === "Automatic scale" && typeof control.checked === "boolean"));
+            steps.every(step => stepControl(item, step) !== undefined));
     }
 
     function options() {
@@ -41,11 +54,148 @@ ExperimentWorkflowSession {
         return optionPanel();
     }
 
-    function choice(panel, label) {
-        const result = controls(panel.contentItem, "checked").find(
-            item => item.text === label && typeof item.checked === "boolean");
-        verify(result !== undefined, "The load options expose the checkbox " + label);
-        return result;
+    function choices(panel, existing) {
+        for (const step of steps) {
+            const box = stepControl(panel, step);
+            verify(box.checked, "Measured loading checks the " + step + " option by default");
+            compare(/\breplac/i.test(box.text), existing.includes(step),
+                    "The " + step + " option explicitly says Replace when that value already exists");
+        }
+    }
+
+    function check_fresh_choices() {
+        const project = restoreD20("fresh");
+        verify(project.currentExperiment.calculationOnly && project.currentExperiment.scale === null,
+               "The fresh witness has neither measured data nor a phase scale");
+        loadD20(project);
+        const panel = options();
+        choices(panel, []);
+        answer(panel, "Cancel");
+    }
+
+    function check_prepared_choices_data() {
+        const cases = [];
+        for (const kind of steps)
+            for (const action of ["replace", "keep"])
+                cases.push({tag: kind + "-" + action, kind: kind, action: action});
+        return cases;
+    }
+
+    function valueOfStep(experiment, step) {
+        const roles = parameters(experiment);
+        if (step === "regions")
+            return roles.excludedRegions;
+        if (step === "background")
+            return [roles.backgroundEstimateMode, roles.background];
+        return roles.scale;
+    }
+
+    function check_prepared_choices(data) {
+        const project = restoreD20(data.kind);
+        const before = snapshotOf(project);
+        const held = valueOfStep(project.currentExperiment, data.kind);
+        if (data.kind === "regions")
+            compare(held.length, 2, "The prepared region witness has two independently authored intervals");
+        else if (data.kind === "background")
+            compare(held[1].length, 2, "The prepared background witness has two independently authored points");
+        else
+            compare(held.value, 0.03125, "The prepared scale witness has its explicitly entered scale");
+        loadD20(project);
+        const panel = options();
+        choices(panel, [data.kind]);
+        compare(snapshotOf(project), before, "The replacement choice leaves the prepared state intact until OK");
+        if (data.action === "keep")
+            click(stepControl(panel, data.kind));
+        answer(panel, "OK");
+        waitForD20(project);
+        const experiment = project.currentExperiment;
+        const actual = valueOfStep(experiment, data.kind);
+        if (data.action === "keep") {
+            compare(actual, held, "Unchecking the replacement keeps every held " + data.kind + " value");
+        } else if (data.kind === "regions") {
+            directBeamRegion(experiment);
+        } else if (data.kind === "background") {
+            compare(actual[0], "auto", "Replacing held points enables automatic background");
+            verify(JSON.stringify(actual[1]) !== JSON.stringify(held[1]),
+                   "Automatic background replaces the prepared point table");
+        } else {
+            verify(Number.isFinite(actual.value) && actual.value > 0 && actual.value !== held.value,
+                   "The checked replacement writes a new finite positive scale");
+        }
+        project.undo();
+        compare(snapshotOf(project), before, "One Undo restores the data and the prepared values together");
+    }
+
+    function loadD20(project) {
+        settled.clear();
+        verify(project.loadDataInto(project.currentExperiment, inputs().measured),
+               "The selected experiment accepts the D20 read request");
+    }
+
+    function waitForD20(project) {
+        tryCompare(settled, "count", 1, 5000, "One D20 load reaches its settled boundary");
+        verify(!project.currentExperiment.calculationOnly && measured(project.currentExperiment).length > 1000,
+               "The load installs the full independently recorded D20 pattern");
+    }
+
+    function directBeamRegion(experiment) {
+        const regions = Probe.rows(experiment.excludedRegions);
+        compare(regions.length, 1, "The D20 pattern receives one ordinary excluded region");
+        const region = regions[0];
+        verify(region.start <= 0.0953 && region.end >= 4.8953 && region.end <= 6.996,
+               "The D20 interval covers the observed beam and its rising shoulder");
+        return region;
+    }
+
+    function estimatedPoints(experiment) {
+        return Probe.rows(experiment.background).map(row => [row.position, row.intensity.value]);
+    }
+
+    function loadForOrder(project, disabled) {
+        loadD20(project);
+        const panel = options();
+        for (const step of disabled)
+            click(stepControl(panel, step));
+        answer(panel, "OK");
+        waitForD20(project);
+    }
+
+    function check_automatic_order() {
+        let project = restoreD20("order");
+        compare(project.currentExperiment.backgroundEstimateUseModel, "subtract",
+                "The order witness makes background estimation sensitive to the phase scale");
+        loadForOrder(project, []);
+        const combined = estimatedPoints(project.currentExperiment);
+        const combinedScale = project.currentExperiment.scale.value;
+        const excluded = directBeamRegion(project.currentExperiment);
+        verify(combined.length >= 2 && combined.every(row => row[0] < excluded.start || row[0] > excluded.end),
+               "Automatic background anchors lie outside the just-detected interval");
+
+        project = restoreD20("order");
+        loadForOrder(project, ["background", "scale"]);
+        verify(project.estimateBackground(), "The standalone Background Estimate runs after the region-only load");
+        compare(estimatedPoints(project.currentExperiment), combined,
+                "The combined load estimates the background as if the regions were installed first");
+        const initialScale = project.currentExperiment.scale.value;
+        project.currentExperiment.linkedStructures.estimateScale();
+        verify(project.currentExperiment.scale.value !== initialScale,
+               "The standalone Scale Estimate changes the held scale after the background");
+        fuzzyCompare(project.currentExperiment.scale.value, combinedScale, 1e-9 * combinedScale,
+                     "The combined scale matches the standalone estimate made after the background");
+
+        project = restoreD20("order");
+        loadForOrder(project, ["regions", "scale"]);
+        const unmasked = estimatedPoints(project.currentExperiment);
+        verify(unmasked.some(row => row[0] >= excluded.start && row[0] <= excluded.end),
+               "Without the region the estimator anchors on the excluded portion of the D20 pattern");
+
+        project = restoreD20("order");
+        loadForOrder(project, ["background"]);
+        verify(project.estimateBackground(), "The reverse-order control estimates after scale has changed");
+        const reversed = estimatedPoints(project.currentExperiment);
+        verify(reversed.length !== combined.length || reversed.some((row, i) =>
+                   Math.abs(row[0] - combined[i][0]) > 1e-8 || Math.abs(row[1] - combined[i][1]) > 1e-6),
+               "Scale-before-background produces a different envelope for this measured pattern");
     }
 
     function answer(panel, label) {
@@ -143,13 +293,8 @@ ExperimentWorkflowSession {
         if (data.tag === "web")
             verify(!labels(panel).some(text => /^(?:radiation(?: probe)?|probe)\b/i.test(text)),
                    "The collection's explicit neutron metadata does not prompt for radiation");
-        if (data.tag === "replace") {
-            verify(!choice(panel, "Automatic excluded regions").checked,
-                   "Replacement with an existing interval defaults to keeping that interval");
-            verify(!choice(panel, "Automatic background").checked,
-                   "Replacement with an existing background defaults to keeping that background");
-            verify(choice(panel, "Automatic scale").checked, "Replacement still defaults to scaling");
-        }
+        if (data.tag === "replace")
+            choices(panel, steps);
         answer(panel, "Cancel");
         compare(snapshotOf(project), before, "Cancel retains the selected experiment, measurements and Undo history");
         if (data.tag === "replace") {
@@ -184,13 +329,9 @@ ExperimentWorkflowSession {
         compare(priorScale, 0.03125, "The D20 setup carries a distinctive fixed phase scale");
         openMeasured(project, "file");
         const panel = options();
-        for (const [key, label] of [["excluded regions", "Automatic excluded regions"],
-                                   ["background", "Automatic background"], ["scale", "Automatic scale"]]) {
-            const box = choice(panel, label);
-            verify(box.checked, "A fresh D20 experiment defaults to " + label);
-            if (data.tag === key)
-                click(box);
-        }
+        choices(panel, ["scale"]);
+        if (data.tag !== "defaults")
+            click(stepControl(panel, data.tag === "excluded regions" ? "regions" : data.tag));
         answer(panel, "OK");
         tryCompare(settled, "count", 1, 5000, "One load settles after the combined options transaction");
         const experiment = project.currentExperiment;
@@ -303,7 +444,7 @@ ExperimentWorkflowSession {
     }
 
     function check_skip_options(data) {
-        const project = restoreD20();
+        const project = restoreD20("fresh");
         if (data.tag === "replace")
             seedReplacement(project);
         const before = snapshotOf(project);
@@ -324,7 +465,14 @@ ExperimentWorkflowSession {
         tryCompare(preferences, "visible", false, 3000, "Preferences closes before loading the known-wavelength dataset");
         try {
             openMeasured(project, data.tag);
-            tryCompare(settled, "count", 1, 5000, "A known-wavelength load silently applies defaults with the switch off");
+            if (data.tag === "replace") {
+                const replacement = options();
+                choices(replacement, ["regions", "background"]);
+                answer(replacement, "Cancel");
+                compare(snapshotOf(project), before, "The disabled optional popup cannot silently replace existing values");
+                return;
+            }
+            tryCompare(settled, "count", 1, 5000, "A fresh known-wavelength load applies defaults with the switch off");
             compare(optionPanel(), undefined, "The opt-out suppresses the optional prompt");
             if (data.tag === "batch") {
                 compare(project.experiments.count, before.count + 2,
@@ -339,17 +487,10 @@ ExperimentWorkflowSession {
             verify(!experiment.calculationOnly, "A silent single-file load installs the measurements");
             compare(experiment.backgroundEstimateMode, "auto",
                     "The silent path enables or retains automatic background");
-            if (data.tag === "replace") {
-                compare(measured(experiment), [[18, 51, 3], [19, 61, 4], [20, 89, 6]],
-                        "The silent Replace path installs the new file");
-                compare(parameters(experiment).excludedRegions, before.roles.excludedRegions,
-                        "Silent Replace defaults to retaining the existing excluded region");
-            }
             if (data.tag !== "file")
                 return;
             compare(Probe.rows(experiment.excludedRegions).length, 1,
                     "The silent path still applies the D20 low-angle exclusion");
-            verify(experiment.scale.value !== 0.03125, "The silent path still applies phase scaling");
             resetProject(false);
             const missing = Session.project;
             verify(missing.createExperiment(), "The missing-value control has a fresh experiment");

@@ -12,6 +12,32 @@ ROOT = Path(__file__).resolve().parents[3]
 D20_PROJECT = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project'
 
 
+def prepared_setups(project, before, links, grid):
+    regions = (
+        'loop_\n_excluded_region.id\n_excluded_region.start\n_excluded_region.end\n'
+        '1 12.25 13.75\n2 25.25 26.75\n\n'
+    )
+    background = (
+        '_background.type line-segment\n\n'
+        'loop_\n_background.id\n_background.position\n_background.intensity\n'
+        '1 8 93\n2 147 227\n\n'
+    )
+    link_loop = 'loop_\n_linked_structure.structure_id\n' + links
+    prepared = {}
+    for kind, setup in {
+        'fresh': '',
+        'regions': regions,
+        'background': background,
+        'scale': link_loop,
+        'order': link_loop + background + '_background_estimate.use_model subtract\n\n',
+    }.items():
+        target = project.parent / kind
+        shutil.copytree(project, target)
+        (target / 'experiments/d20.edi').write_text(before + setup + grid, encoding='utf-8')
+        prepared[kind] = target.as_uri()
+    return prepared
+
+
 @pytest.fixture(scope='module')
 def options_host(tmp_path_factory):
     mailbox = tmp_path_factory.mktemp('measured-data-options')
@@ -41,11 +67,15 @@ def options_host(tmp_path_factory):
             'directory': mailbox.as_uri(),
             'measured': measured.as_uri(),
             'second': second.as_uri(),
+            'prepared': prepared_setups(project, before, links, grid),
         }),
         encoding='utf-8',
     )
     with run_online_host(
-        mailbox, session_type='MeasuredDataOptionsSession', failure_entries=False
+        mailbox,
+        session_type='MeasuredDataOptionsSession',
+        failure_entries=False,
+        request_timeout=60,
     ) as host:
         yield host
 
@@ -77,3 +107,17 @@ def test_registered_types_get_their_own_essential_fields(options_host, kind):
 
 def test_batch_acceptance_applies_once(options_host):
     options_host.check('apply_batch')
+
+
+def test_fresh_load_defaults_to_all_three_automatic_steps(options_host):
+    options_host.check('fresh_choices')
+
+
+@pytest.mark.parametrize('kind', ['regions', 'background', 'scale'])
+@pytest.mark.parametrize('answer', ['replace', 'keep'])
+def test_prepared_values_show_replace_choice_and_honor_answer(options_host, kind, answer):
+    options_host.check('prepared_choices', f'{kind}-{answer}')
+
+
+def test_load_applies_regions_then_background_then_scale(options_host):
+    options_host.check('automatic_order')

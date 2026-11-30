@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-11-30T21:18:54Z
+# measured_utc = 2026-11-30T21:48:35Z
 #
-# Recorded from: measured test run at b0567630 (25 red-first nodes carried into dev)
-# Collected tests: 268541; with a reported duration: 86704
+# Recorded from: measured Qt red-first replays at c770a3ee (8 added nodes, earlier records carried)
+# Collected tests: 268549; with a reported duration: 86704
 # Module-scoped fixture costs recorded: 227
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 268541
+# inventory_python = 268549
 # inventory_cpp = 13
 # inventory_measured = 188154
-# inventory_unmeasured = 80400
+# inventory_unmeasured = 80408
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 93113
+# inventory_pr_python = 93121
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -540,6 +540,14 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.p
 UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[defaults]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[excluded regions]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[scale]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_fresh_load_defaults_to_all_three_automatic_steps
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_prepared_values_show_replace_choice_and_honor_answer[keep-background]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_prepared_values_show_replace_choice_and_honor_answer[keep-regions]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_prepared_values_show_replace_choice_and_honor_answer[keep-scale]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_prepared_values_show_replace_choice_and_honor_answer[replace-background]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_prepared_values_show_replace_choice_and_honor_answer[replace-regions]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_prepared_values_show_replace_choice_and_honor_answer[replace-scale]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[crystal-cwl]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[crystal-tof]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[powder-tof]
