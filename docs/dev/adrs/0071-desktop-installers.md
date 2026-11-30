@@ -545,12 +545,11 @@ release exists. A component that did not change keeps the earlier release's vers
 does not attach again ([ADR-0111](0111-updates-carry-only-changed-components.md)). A file the site holds is always served first. The redirect names github.com, never the signed address
 GitHub forwards to, which expires.
 
-The testing channel routes voice input's archives the same way (`TESTING_ASSET_COMPONENTS` in
-`tools/release/promote.py`): the prerelease attaches them under the same asset names, and the testing repository the
-site receives leaves them out and carries `redirect.htaccess` with the same rule for `repository/testing/<platform>`.
-Every other testing archive stays on the site, under the 95,000,000-byte limit of a file pushed to edi-sites, as
-before; the voice archive is exempt from it. The download site applies that rule once the testing channel's own
-deployment puts it in place; until then a testing installation cannot add voice input.
+No repository index lists a component whose archive cannot be fetched at that moment. The testing channel has no
+route for voice input's archive yet: its repositories are still pushed to edi-sites, which holds no file over 100 MiB,
+and testing archives are not redirected to release assets. So a testing online repository withholds voice input
+(`TESTING_WITHHELD` in `tools/release/promote.py`); the testing offline installer still carries it. It joins the
+testing repository once the testing channel has a route for it.
 
 The `.sha1` files and `Updates.xml` are never redirected. Qt Installer Framework 4.11 downloads an archive from the
 address its `.sha1` finally came from, minus `.sha1`, so a redirected `.sha1` makes it fetch the `.sha1` asset as the

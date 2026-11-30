@@ -48,10 +48,11 @@ assistant runtime, and shows its choices as rows on the folder page instead of a
    which decides whether a release carries a new copy of it, is its metadata, the model's pinned SHA-256, the
    whisper.cpp version and a build number, and no whole file (its `COMPONENT_INPUTS` entry in
    `tools/installer/package.py`): the pin file also holds the test model and the engine's CMake file its build options.
-   Both installers carry the component, and Maintenance Tool's Change components page adds and removes it: the online
-   repository holds it like the assistants, its archive a GitHub release asset (ADR-0071), so the download site never
-   holds the 190 MB, and its input identity means the archive is uploaded and
-   downloaded only when one of them changes (ADR-0111). Before that only the offline installer carried it. The engine
+   Both installers carry the component, and Maintenance Tool's Change components page adds and removes it: the stable
+   online repository holds it like the assistants, its archive a GitHub release asset (ADR-0071), so the download site
+   never holds the 190 MB, and its input identity means the archive is uploaded and
+   downloaded only when one of them changes (ADR-0111). Before that only the offline installer carried it. A testing
+   online repository still withholds it, since the testing channel has no route for its archive yet (ADR-0071). The engine
    itself is part of the app on every desktop system, a few megabytes; without the component the app has no model, and
    the microphone button then opens the note the assistant's button opens without its component (§8). At start the app checks that the manifest exists and that the model file
    has the stated size; packaging checks the staged model against the pin in `tools/deps/voice/models.json` and writes
