@@ -2952,13 +2952,15 @@ private slots:
             auto* updates = root->findChild<QObject*>("assistant.voiceMissing.updates");
             QVERIFY(message);
             QVERIFY(updates);
-            // Maintenance Tool adds voice input, so the note says so; its link to Updates shows only where
-            // Maintenance Tool manages the installation, which a test run is not (ADR-0107 §3, §8).
+            // A test run is not a managed installation, so its route is the offline installer: the note names it
+            // and leads to the download page, never to Updates (voice_install_route, ADR-0107 §3, §8).
             QCOMPARE(message->property("text").toString(),
-                     QString("The voice input component is not installed. Add Voice input with Maintenance Tool, or "
-                             "tick it when you install EasyDiffraction."));
-            QCOMPARE(updates->property("text").toString(), QString("Open Updates in Preferences to add voice input"));
+                     QString("The voice input component is not installed. For now it comes only with the offline "
+                             "installer: tick Voice input when you install EasyDiffraction with it."));
             QVERIFY(!updates->property("visible").toBool());
+            const auto links = root->findChildren<QObject*>("assistant.desktopOnly.download");
+            QVERIFY2(std::any_of(links.cbegin(), links.cend(), [](QObject* link) { return link->property("visible").toBool(); }),
+                     "The note leads to the offline installer's download");
             QCOMPARE(voice->state(), edi_app::VoiceInput::State::Idle);
             QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
             QTRY_VERIFY(!dialog->property("visible").toBool());
@@ -2969,6 +2971,22 @@ private slots:
             QCOMPARE(voice->state(), edi_app::VoiceInput::State::Idle);
             QVERIFY(!dialog->property("visible").toBool());
         }
+    }
+    // The note names a route this installation has: Maintenance Tool only on a managed stable installation, whose
+    // repository carries voice input; the offline installer on a testing installation (its repository withholds it)
+    // and on an unmanaged copy (no tool) (ADR-0107 §3, ADR-0071).
+    void voiceRouteNamesWhatThisInstallationHas() {
+        using edi_app::VoiceRoute;
+        QCOMPARE(edi_app::voice_install_route(true, false), VoiceRoute::MaintenanceTool);
+        QCOMPARE(edi_app::voice_install_route(true, true), VoiceRoute::OfflineInstaller);
+        QCOMPARE(edi_app::voice_install_route(false, false), VoiceRoute::OfflineInstaller);
+        QCOMPARE(edi_app::voice_install_route(false, true), VoiceRoute::OfflineInstaller);
+        QCOMPARE(edi_app::voice_missing_text(VoiceRoute::MaintenanceTool),
+                 QString("The voice input component is not installed. Add it with Maintenance Tool: open Updates in "
+                         "Preferences, choose Add or remove components and tick Voice input."));
+        QCOMPARE(edi_app::voice_missing_text(VoiceRoute::OfflineInstaller),
+                 QString("The voice input component is not installed. For now it comes only with the offline "
+                         "installer: tick Voice input when you install EasyDiffraction with it."));
     }
     // While the speech is recognised the microphone shows no spinner, and neither it nor its tooltip on hover says the
     // state in words; only the accessible description does (the owner, 2026-11-28; ADR-0107 §8).
