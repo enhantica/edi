@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-11-29T00:46:30Z
+# measured_utc = 2026-11-30T20:43:23Z
 #
-# Recorded from: measured test run (5 node(s) measured once, 187688 banked, 0 stale row(s) dropped)
-# Collected tests: 267657; with a reported duration: 86318
-# Module-scoped fixture costs recorded: 225
+# Recorded from: magnetic_isotropy/bank.py: focused offline gate run
+# Collected tests: 272560; with a reported duration: 86381
+# Module-scoped fixture costs recorded: 227
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 267747
+# inventory_python = 267760
 # inventory_cpp = 13
-# inventory_measured = 187761
+# inventory_measured = 187774
 # inventory_unmeasured = 79999
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 92836
+# inventory_pr_python = 92849
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -2971,6 +2971,16 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_background_term_ids.py::
 0.010	tests/integration/py/test_c15_t2_polarization.py::test_serialization_witness_rejects_a_dropped_parameter[setup_monochromator_twotheta]
 0.010	tests/integration/py/test_c15_t2_polarization.py::test_serialization_witness_rejects_a_dropped_parameter[setup_polarization_coefficient]
 0.010	tests/integration/py/test_c15_t2_polarization.py::test_zero_coefficient_preserves_prior_lorentz_path_exactly
+0.000	tests/integration/py/test_c18_t5_nightly_route.py::test_isodistort_reference_is_scheduled_only
+0.020	tests/integration/py/test_c18_t5_nightly_route.py::test_magnetic_gui_decision_covers_modes_and_isotropy
+0.680	tests/integration/py/test_c18_t5_offline_product.py::test_current_product_has_no_service_access[app]
+0.230	tests/integration/py/test_c18_t5_offline_product.py::test_current_product_has_no_service_access[core]
+0.190	tests/integration/py/test_c18_t5_offline_product.py::test_current_product_has_no_service_access[lib]
+0.000	tests/integration/py/test_c18_t5_offline_product.py::test_other_services_and_provenance_remain_allowed
+0.000	tests/integration/py/test_c18_t5_offline_product.py::test_product_service_call_is_rejected[app/qml/Probe.qml]
+0.000	tests/integration/py/test_c18_t5_offline_product.py::test_product_service_call_is_rejected[app/src/probe.cpp]
+0.000	tests/integration/py/test_c18_t5_offline_product.py::test_product_service_call_is_rejected[core/src/probe.cpp]
+0.000	tests/integration/py/test_c18_t5_offline_product.py::test_product_service_call_is_rejected[lib/edi/probe.py]
 0.660	tests/integration/py/test_c22_t22_thread_policy.py::test_c22_t22_edi_active_counterfactual_still_spins
 0.030	tests/integration/py/test_c22_t22_thread_policy.py::test_c22_t22_edi_build_links_no_nested_blas_runtime
 0.000	tests/integration/py/test_c22_t22_thread_policy.py::test_c22_t22_edi_entrypoint_inventory_is_mechanical
@@ -187356,6 +187366,9 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input.py::test_microphone_refusals_explain_the_problem_without_editing[permission-denied]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input.py::test_missing_model_opens_installation_note_and_preserves_send
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input.py::test_pressing_microphone_twice_inserts_editable_speech_at_the_cursor
+3.445	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_gamma_toggle_preserves_subgroups]
+0.950	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_p1_fifth_has_two_parameter_line]
+3.510	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_refusal_preserves_subgroup_choice]
 2.830	tests/system/app/test_claude_account_journey.py::test_claude_discloses_inherited_credential_before_input
 0.170	tests/system/app/test_claude_account_journey.py::test_claude_interactive_login_stays_owned_until_callback_or_cancel[cancel]
 0.210	tests/system/app/test_claude_account_journey.py::test_claude_interactive_login_stays_owned_until_callback_or_cancel[delayed-callback]
@@ -267862,6 +267875,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 6.489	tests/integration/py/test_tutorial_strategy.py
 # module-cost: 2.933	tests/integration/py/test_weight_fraction_app.py
 # module-cost: 4.815	tests/system/app/test_assistant_cif_attachment.py
+# module-cost: 3.235	tests/system/app/test_c18_t5_magnetic_isotropy.py
 # module-cost: 136.195	tests/system/app/test_disabled_phase_projection.py
 # module-cost: 0.951	tests/system/app/test_likes_feedback.py
 # module-cost: 1.390	tests/system/app/test_magnetic_operator_workflow.py
