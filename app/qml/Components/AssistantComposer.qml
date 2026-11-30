@@ -30,6 +30,9 @@ Rectangle {
     readonly property int selectedModelRow: ApplicationInfo.assistantSelectedModelRow()
     readonly property string modelLabel: selectedModelRow >= 0 ? assistant.models.text(selectedModelRow, "displayName") : qsTr("Model")
     readonly property string selectedEffortLabel: ApplicationInfo.assistantSelectedEffortLabel()
+    // The effort shows only when the provider offers a choice and it says something the model does not ("Auto Auto").
+    readonly property bool hasEfforts: assistant ? assistant.availableEfforts.length > 0 : false
+    readonly property bool showsEffort: hasEfforts && selectedEffortLabel !== modelLabel
     function effortRank(value) {
         return ApplicationInfo.assistantEffortRank(value);
     }
@@ -74,7 +77,8 @@ Rectangle {
         id: choicePopup
         objectName: "assistant.modelEffort.popup"
         title: qsTr("Model and reasoning effort")
-        standardButtons: Dialog.NoButton
+        // A choice applies at once and the dialog stays open for the next one (owner, 2026-11-29).
+        standardButtons: Dialog.Close
         property var intent: null
         readonly property real viewportHeight: Math.max(0, parent.height - AppSizes.unit * 2)
         readonly property real radioColumnWidth: AppSizes.iconColumnWidth
@@ -214,6 +218,7 @@ Rectangle {
                     }
                 }
                 Column {
+                    // Always shown: the selected model's efforts, or only Auto for a model that takes none.
                     width: choicePopup.tableWidth
                     spacing: AppSizes.unit * 0.5
                     EaElements.Label {
@@ -317,6 +322,8 @@ Rectangle {
     property int consentFileRevision: 0
     property int pendingFileCount: 0
     readonly property bool canSteer: assistant.state === "agent_active"
+    // While a question card waits the message box does not send; the card's own field takes the answer.
+    readonly property bool questionOpen: assistant.pendingQuestion.question_id !== ""
     readonly property bool hasDraft: ApplicationInfo.composerHasDraft()
     function chooseFiles() {
         ApplicationInfo.composerChooseFiles();
@@ -435,8 +442,12 @@ Rectangle {
         id: voiceMissingDialog
         objectName: "assistant.voiceMissing"
         title: qsTr("Voice input")
-        // No link to Updates: Maintenance Tool cannot add voice input until it is online (ADR-0107).
+        // The route this installation has (voice_install_route, ADR-0107 §3): Maintenance Tool's Updates on a managed
+        // stable installation, otherwise the offline installer's download page; a processor without AVX2 has neither.
         message: VoiceInput.unavailableReason
+        updatesText: qsTr("Open Updates in Preferences to add voice input")
+        updatesShown: VoiceInput.maintenanceRoute
+        downloadShown: !VoiceInput.installed && !VoiceInput.maintenanceRoute
     }
     // Escape from anywhere in the composer stops voice input; otherwise it goes on to the usual Escape action.
     Keys.onEscapePressed: event => {
@@ -537,6 +548,14 @@ Rectangle {
                     }
                 }
             }
+        }
+        EaElements.Label {
+            objectName: "assistant.composer.questionNote"
+            width: parent.width
+            visible: composer.questionOpen && composer.assistant.pendingQuestion.sending !== true
+            wrapMode: Text.Wrap
+            color: EaStyle.Colors.themeForegroundMinor
+            text: qsTr("Answer the question above")
         }
         ScrollView {
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
@@ -737,7 +756,8 @@ Rectangle {
             EaElements.Button {
                 id: modelEffortButton
                 objectName: "assistant.modelEffort"
-                Layout.preferredWidth: choiceMetrics.advanceWidth(composer.modelLabel + " " + composer.selectedEffortLabel) + leftPadding + rightPadding
+                // The labels' own widths, so the effort is never cut; only the model name shortens when space runs out.
+                Layout.preferredWidth: modelPillLabel.implicitWidth + (effortPillLabel.visible ? modelEffortText.spacing + effortPillLabel.implicitWidth : 0) + leftPadding + rightPadding
                 Layout.maximumWidth: composerToolbar.choiceWidth
                 implicitHeight: composer.actionSize
                 leftPadding: AppSizes.unit * 0.75
@@ -760,20 +780,21 @@ Rectangle {
                         color: !modelEffortButton.enabled ? EaStyle.Colors.themeForegroundDisabled : modelEffortButton.hovered || modelEffortButton.down || modelEffortButton.visualFocus ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
                         textFormat: Text.PlainText
                         elide: Text.ElideMiddle
-                        width: Math.max(0, Math.min(implicitWidth, modelEffortButton.availableWidth - effortPillLabel.width - modelEffortText.spacing))
+                        width: Math.max(0, Math.min(implicitWidth, modelEffortButton.availableWidth - (effortPillLabel.visible ? effortPillLabel.width + modelEffortText.spacing : 0)))
                     }
                     EaElements.Label {
                         id: effortPillLabel
+                        visible: composer.showsEffort
                         height: parent.height
                         verticalAlignment: Text.AlignVCenter
                         text: composer.selectedEffortLabel
                         textFormat: Text.PlainText
                         color: !modelEffortButton.enabled ? EaStyle.Colors.themeForegroundDisabled : modelEffortButton.hovered || modelEffortButton.down || modelEffortButton.visualFocus ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForegroundMinor
                         elide: Text.ElideRight
-                        width: Math.max(0, Math.min(implicitWidth, modelEffortButton.availableWidth * 0.45))
+                        width: Math.max(0, Math.min(implicitWidth, modelEffortButton.availableWidth))
                     }
                 }
-                ToolTip.text: qsTr("Model: %1 · Reasoning effort: %2").arg(composer.modelLabel).arg(composer.selectedEffortLabel)
+                ToolTip.text: composer.showsEffort ? qsTr("Model: %1 · Reasoning effort: %2").arg(composer.modelLabel).arg(composer.selectedEffortLabel) : qsTr("Model: %1").arg(composer.modelLabel)
                 Accessible.name: ToolTip.text
                 Accessible.description: qsTr("Choose model and reasoning effort")
                 KeyNavigation.priority: KeyNavigation.BeforeItem
@@ -1001,7 +1022,7 @@ Rectangle {
                 ToolTip.text: text
                 highlighted: true
                 visible: composer.localWorkReport || !composer.assistant.canCancel || (composer.canSteer && composer.hasDraft)
-                enabled: composer.localWorkReport ? !editor.inputMethodComposing && editor.preeditText.length === 0 : composer.assistant.connected && (!composer.assistant.canCancel || composer.canSteer) && composer.hasDraft
+                enabled: composer.localWorkReport ? !editor.inputMethodComposing && editor.preeditText.length === 0 : composer.assistant.connected && !composer.questionOpen && (!composer.assistant.canCancel || composer.canSteer) && composer.hasDraft
                 Accessible.name: text
                 onClicked: composer.submit()
             }

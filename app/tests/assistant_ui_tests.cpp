@@ -9,6 +9,9 @@
 #include <QSemaphore>
 #include <QStandardItemModel>
 #include <QStandardPaths>
+#include <QDesktopServices>
+#include <QMetaMethod>
+#include <QProcess>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -22,12 +25,20 @@
 #include <QMouseEvent>
 #include <QRegularExpression>
 #include <QTimer>
+#include <QUuid>
 #include <algorithm>
 #include <cmath>
+#include <csignal>
+#include <functional>
 #include <iostream>
 #include <memory>
 #ifndef __EMSCRIPTEN__
 #include "codex_agent.hpp"
+#include "claude_session.hpp"
+#include "assistant_native_tools.hpp"
+#include "assistant_accounts.hpp"
+#include "assistant_providers.hpp"
+#include "copilot_session.hpp"
 #include "assistant_runtime_config.hpp"
 #endif
 #include "edi/io.hpp"
@@ -38,6 +49,7 @@
 #include "session.hpp"
 #include "assistant_test_settings.hpp"
 #include "assistant_widget_input.hpp"
+#include "row_table_model.hpp"
 #include "project_view_model.hpp"
 #include "run_log.hpp"
 #include "online_search.hpp"
@@ -48,6 +60,11 @@
 #include "assistant_file_primitives.hpp"
 #include <sys/stat.h>
 #include <sys/xattr.h>
+#endif
+#if defined(Q_OS_LINUX)
+#include <cerrno>
+#include <sys/inotify.h>
+#include <unistd.h>
 #endif
 
 // Keeps what a retried check found, for the steps after it, without an assignment inside the check.
@@ -70,6 +87,7 @@ static int assistantToolPeer() {
         write({{"method", method}, {"params", params}});
     };
     Object policy, item;
+    bool held = false;  // the last card's answers were read and are held unacknowledged
     const auto sequence = QJsonDocument::fromJson(qgetenv("EDI_UI_TOOL_SEQUENCE")).array();
     qsizetype step = 0;
     const auto issue = [&] {
@@ -105,6 +123,17 @@ static int assistantToolPeer() {
                 QFile answer(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".answer");
                 if (!answer.open(QIODevice::WriteOnly | QIODevice::Truncate)) return 1;
                 answer.write(QJsonDocument(result).toJson(QJsonDocument::Compact));
+                answer.close();
+                // EDI_UI_HOLD_LAST_RECEIPT: the last card's answers are read and never acknowledged; a resolution of
+                // another request arrives instead, then a usage update whose read marks that edi has seen both.
+                if (step + 1 == sequence.size() && qEnvironmentVariableIsSet("EDI_UI_HOLD_LAST_RECEIPT")) {
+                    held = true;
+                    event("serverRequest/resolved", {{"threadId", "load-thread"}, {"requestId", "another-request"}});
+                    event("account/rateLimits/updated", {{"rateLimits", Object{}}});
+                    continue;
+                }
+                // As Codex does on taking the response: the acknowledgement edi waits for before the card ends.
+                event("serverRequest/resolved", {{"threadId", "load-thread"}, {"requestId", rpc}});
                 item["success"] = result.contains("answers");
                 item["contentItems"] = QJsonArray{};
             } else {
@@ -162,7 +191,10 @@ static int assistantToolPeer() {
             policy["turnId"] = "load-turn";
             result = {{"turn", Object{{"id", "load-turn"}, {"status", "inProgress"}}}, {"ediPolicy", policy}};
         } else if (method == "thread/list") result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
-        else if (method == "account/rateLimits/read") result = {{"rateLimits", QJsonValue::Null}};
+        else if (method == "account/rateLimits/read") {
+            result = {{"rateLimits", QJsonValue::Null}};
+            if (held) QFile(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".held-seen").open(QIODevice::WriteOnly);
+        }
         write({{"id", request.value("id")}, {"result", result}});
         if (method == "turn/start") {
             event("turn/started", {{"threadId", "load-thread"}, {"turn", Object{{"id", "load-turn"}, {"status", "inProgress"}}}});
@@ -298,19 +330,1078 @@ private:
     QString state_ = "idle";
 };
 
+#ifndef __EMSCRIPTEN__
+// Catches the pages the app opens in the browser (QDesktopServices), so a sign-in's page is checked, not opened.
+class SignInUrlCatcher : public QObject {
+    Q_OBJECT
+public:
+    QList<QUrl> urls;
+public slots:
+    void openUrl(const QUrl& url) { urls.append(url); }
+};
+
+// Calls onHit for every signal connected to hit().
+class SignalTap : public QObject {
+    Q_OBJECT
+public:
+    std::function<void()> onHit;
+public slots:
+    void hit() {
+        if (onHit) onHit();
+    }
+};
+
+class AssistantProviderProbe : public QObject {
+    Q_OBJECT
+private slots:
+    void claudeSignIn() {
+        const auto home = qEnvironmentVariable("EDI_PROVIDER_TEST_LOGIN_HOME");
+        QFile identity(home + "/fixture-account.txt");
+        QVERIFY2(identity.open(QIODevice::WriteOnly), "Prepare the offline login's own config home");
+        identity.close();
+
+        edi_app::ClaudeSession runtime;
+        edi_app::AssistantRuntimeLaunch launch;
+        launch.executable = qEnvironmentVariable("EDI_PROVIDER_TEST_LOGIN_EXECUTABLE");
+        launch.account.home = home;
+        launch.environment = QProcessEnvironment::systemEnvironment();
+        QSignalSpy opened(&runtime, &edi_app::AssistantRuntimeSession::signInOpened);
+        QSignalSpy finished(&runtime, &edi_app::AssistantRuntimeSession::signInFinished);
+        runtime.signIn(launch);
+        QTRY_VERIFY2_WITH_TIMEOUT(std::any_of(opened.cbegin(), opened.cend(), [](const auto& event) {
+            return event.at(0) == QString("https://claude.ai/oauth/authorize") &&
+                event.at(2) == QString("Paste the sign-in code") && event.at(3).toBool();
+        }), "The real login process must publish its browser and callback prompt", 3000);
+        QPointer<QProcess> login = runtime.findChild<QProcess*>();
+        QVERIFY2(login && login->state() == QProcess::Running && finished.isEmpty(),
+                 "The original process must remain alive while the fixture withholds the callback");
+        if (qEnvironmentVariableIsSet("EDI_PROVIDER_TEST_CANCEL_LOGIN")) {
+            runtime.cancelSignIn();
+            QTRY_VERIFY2_WITH_TIMEOUT(login.isNull(), "Cancel must stop and dispose of the login child", 3000);
+            QCOMPARE(finished.size(), 1);
+            QVERIFY2(!finished.at(0).at(0).toBool() &&
+                     finished.at(0).at(1).toString().contains("cancelled", Qt::CaseInsensitive),
+                     "Cancel must report one unsuccessful login without waiting for the callback");
+            return;
+        }
+        // Deliver any login deadline as Qt would, without waiting minutes for wall time.
+        for (auto* timer : login->findChildren<QTimer*>()) {
+            if (!timer->isActive()) continue;
+            QTimerEvent elapsed(timer->timerId());
+            QCoreApplication::sendEvent(timer, &elapsed);
+        }
+        QVERIFY2(login && login->state() == QProcess::Running && finished.isEmpty(),
+                 "The original login process must survive its former deadline");
+        runtime.answerSignIn("offline-fixture-code");
+        QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 3000);
+        QVERIFY2(finished.at(0).at(0).toBool() && finished.at(0).at(1).toString().isEmpty(),
+                 "The delayed callback must finish the same login successfully");
+        QTRY_VERIFY2_WITH_TIMEOUT(login.isNull(), "The successful login must dispose of its child", 3000);
+    }
+
+    void accountTurn() {
+        edi_app::use_fresh_settings();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QFile fixture(qEnvironmentVariable("EDI_PROVIDER_TEST_CASE"));
+        QVERIFY2(fixture.open(QIODevice::ReadOnly), "The provider probe needs an isolated account case");
+        const auto test = QJsonDocument::fromJson(fixture.readAll()).object();
+        QSettings settings(edi_app::settings_file_path(), QSettings::IniFormat);
+        const auto provider = test.value("provider").toString();
+        const auto scenario = test.value("scenario").toString();
+        auto account = test.value("account").toObject();
+        const auto id = account.value("id").toString();
+        const auto otherLogin = test.value("otherLogin").toString();
+        const auto accountParent = edi_app::app_local_data_location()
+            + "/assistant/accounts/" + provider + "/";
+        const auto home = accountParent + id;
+        QVERIFY2(QDir().mkpath(home), "Each selected account needs its own config home");
+        QVERIFY2(QFile::setPermissions(home, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                      QFileDevice::ExeOwner), "The fixture must have an owner-only account home");
+        account.insert("home", home);
+        QFile identity(home + "/fixture-account.txt");
+        QVERIFY2(identity.open(QIODevice::WriteOnly), "Set the identity returned by the offline runtime");
+        identity.write(test.value("runtimeEmail").toString().toUtf8());
+        identity.close();
+        QFile credential(home + "/.credentials.json");
+        QVERIFY2(credential.open(QIODevice::WriteOnly), "Plant a credential file that edi must leave alone");
+        credential.write("{\"fixture\": \"private account sentinel\"}");
+        credential.close();
+        // Copilot's config.json, where the CLI keeps a plain-text token when no keychain exists: edi never opens it.
+        QFile copilotConfig(home + "/config.json");
+        if (provider == "copilot") {
+            QVERIFY2(copilotConfig.open(QIODevice::WriteOnly), "Plant Copilot's credential fallback file");
+            copilotConfig.write("{\"fixture\": \"private copilot token sentinel\"}");
+            copilotConfig.close();
+        }
+#if defined(Q_OS_LINUX)
+        const int watcher = ::inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
+        QVERIFY2(watcher >= 0, "The credential test needs a real file-access observer");
+        const auto closeWatcher = qScopeGuard([&] { ::close(watcher); });
+        QVERIFY2(::inotify_add_watch(watcher, QFile::encodeName(credential.fileName()).constData(),
+                                  IN_OPEN | IN_ACCESS | IN_MODIFY | IN_MOVE_SELF | IN_DELETE_SELF) >= 0,
+                 "The credential observer must watch the planted file");
+        if (provider == "copilot")
+            QVERIFY2(::inotify_add_watch(watcher, QFile::encodeName(copilotConfig.fileName()).constData(),
+                                         IN_OPEN | IN_ACCESS | IN_MODIFY | IN_MOVE_SELF | IN_DELETE_SELF) >= 0,
+                     "The credential observer must watch Copilot's config.json");
+        char activity[1024];
+        QVERIFY2(credential.open(QIODevice::ReadOnly), "Prove the credential observer detects a read");
+        credential.read(1);
+        credential.close();
+        QVERIFY2(::read(watcher, activity, sizeof(activity)) > 0,
+                 "An actual open and read must reach the observer");
+#endif
+        auto other = account;
+        const auto otherId = test.value("otherId").toString();
+        const auto otherHome = accountParent + otherId;
+        other.insert("id", otherId);
+        other.insert("email", otherLogin);
+        other.insert("home", otherHome);
+        QVERIFY2(QDir().mkpath(otherHome), "The other signed-in account must have a separate home");
+        QFile otherIdentity(otherHome + "/fixture-account.txt");
+        QVERIFY2(otherIdentity.open(QIODevice::WriteOnly), "Set the other account's offline identity");
+        otherIdentity.write(otherLogin.toUtf8());
+        otherIdentity.close();
+        const auto key = "Assistant/Providers/" + provider;
+        settings.setValue(key + "/accounts",
+                          QJsonDocument(QJsonObject{{"version", 1}, {"accounts", QJsonArray{other, account}}})
+                              .toJson(QJsonDocument::Compact));
+        settings.setValue("Assistant/activeAccount", provider + "/" + id);
+        const auto foreignThread = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const QJsonObject foreign{
+            {"thread", foreignThread}, {"originator", "edi"}, {"account", otherId},
+            {"provider", provider}, {"title", "Other account conversation"}};
+        settings.setValue(key + "/sessions",
+                          QJsonDocument(QJsonObject{{"version", 1}, {"threads", QJsonObject{{foreignThread, foreign}}}})
+                              .toJson(QJsonDocument::Compact));
+        settings.sync();
+        QVERIFY2(settings.status() == QSettings::NoError, "The account fixture must reach the settings store");
+
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY2(session, "The probe must reach the application's normal desktop session");
+        auto* assistant = session->assistant();
+        QStringList available;
+        QStringList offered;
+        for (const auto& entry : assistant->providers()) {
+            offered.append(entry.provider);
+            if (entry.installed) available.append(entry.provider);
+        }
+        offered.sort();
+        QVERIFY2((offered == QStringList{"chatgpt", "claude", "copilot"}),
+                 "The Account dialog must get one availability record for each provider");
+        QVERIFY2((available == QStringList{provider}),
+                 "An installed runtime must be usable without enabling the other providers");
+        assistant->switchAccount(provider, id);
+        QVERIFY2(assistant->activeProvider().provider == provider,
+                 "The connection offer must use the installed provider the user selected");
+        // The owner's order (attach-after-connect): connect with nothing attached and no project, then attach
+        // files and send them in the first turn.
+        const bool refuseOpen = scenario == "refused-open";
+        const bool attachLater = scenario == "attach-after-connect" || refuseOpen;
+        QString fileId;
+        if (!attachLater) {
+            const auto selection = assistant->beginFileSelection();
+            QVERIFY2(!selection.isEmpty(), "The assistant must accept file selection before the connection offer");
+            QVERIFY2(assistant->addSelectedFiles(selection, {QUrl::fromLocalFile(test.value("file").toString())}),
+                     qPrintable(assistant->lastError()));
+            fileId = assistant->selectedFiles()->text(0, "id");
+            QVERIFY2(!fileId.isEmpty(), "The attached sample must have an edi file identity");
+        }
+        const auto consent = assistant->contextConsentIdentity();
+        QVERIFY2(!consent.isEmpty() && (attachLater || assistant->contextConsentRequired()),
+                 "The newly attached sample must be covered by the user's outgoing context approval");
+        // copilot-sign-in: an account without a login signs in through GitHub's device page before it connects.
+        const bool copilotSignIn = scenario.startsWith("copilot-sign-in");
+        SignInUrlCatcher signInPages;
+        if (copilotSignIn) QDesktopServices::setUrlHandler("https", &signInPages, "openUrl");
+        const auto restoreUrlHandler = qScopeGuard([copilotSignIn] {
+            if (copilotSignIn) QDesktopServices::unsetUrlHandler("https");
+        });
+        const auto approval = assistant->acceptConnectionOffer(consent);
+        QVERIFY2(approval == "submitted", qPrintable(assistant->lastError() + " Approval: " + approval));
+        if (test.value("mismatch").toBool()) {
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().contains(test.value("runtimeEmail").toString()),
+                                     qPrintable(assistant->lastError()), 3000);
+            QVERIFY2(!assistant->connected(), "A mismatched runtime must not connect");
+            assistant->send("Do not send this prompt");
+            return;
+        }
+        if (test.value("credential").toBool()) {
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(),
+                                     qPrintable(assistant->lastError()), 3000);
+            QQmlComponent component(&engine);
+            component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+            QScopedPointer<QObject> root(component.create());
+            auto* window = qobject_cast<QQuickWindow*>(root.data());
+            QVERIFY2(window, qPrintable(component.errorString()));
+            auto* dialog = root->findChild<QObject*>("assistant.accountDialog");
+            QVERIFY2(dialog && dialog->setProperty("parent", QVariant::fromValue(window->contentItem())) &&
+                            QMetaObject::invokeMethod(dialog, "open"),
+                     "The desktop Account dialog must open on the test window");
+            // The credential line itself, shown only for a key or token: it names the key's environment variable. The
+            // account rows are a Repeater's, so they are found through the item tree, not as QObject children.
+            const auto showsCredentialSource = [&] {
+                const auto shows = [](QQuickItem* item, auto&& self) -> bool {
+                    if (item->objectName() == "assistant.accountCredential" && item->isVisible()) {
+                        const auto text = item->property("text").toString();
+                        if (text.contains("ANTHROPIC_API_KEY") || text.contains("own API key", Qt::CaseInsensitive)) return true;
+                    }
+                    for (auto* child : item->childItems())
+                        if (self(child, self)) return true;
+                    return false;
+                };
+                auto* content = dialog->property("contentItem").value<QQuickItem*>();
+                return content && shows(content, shows);
+            };
+            QTRY_VERIFY2_WITH_TIMEOUT(dialog->property("visible").toBool(),
+                                      "The Account dialog must actually open", 500);
+            for (const auto* child : dialog->findChildren<QObject*>())
+                QVERIFY2(!child->property("text").toString().contains("fixture-api-key-never-displayed"),
+                         "Account details must never display the key value");
+            QVERIFY2(showsCredentialSource(), "The Account dialog must identify the active Claude environment key");
+            return;
+        }
+        bool connectionDropped = false;
+        QMetaObject::Connection connectionObservation;
+        const auto disconnectObservation = qScopeGuard([&] { QObject::disconnect(connectionObservation); });
+        if (attachLater) {
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->state() == "idle" &&
+                                          assistant->draftAdmissionReady(),
+                                     qPrintable(assistant->lastError()), 3000);
+            QVERIFY2(!session->project() && assistant->selectedFiles()->rowCount() == 0,
+                     "The account must connect before a project or any attachment is present");
+            if (refuseOpen) {
+                QFile receipt(test.value("runtimeReceipt").toString());
+                QVERIFY2(receipt.open(QIODevice::ReadOnly), "The connected runtime must record its launch");
+                QString instructions;
+                while (!receipt.atEnd() && instructions.isEmpty()) {
+                    const auto argv = QJsonDocument::fromJson(receipt.readLine()).object().value("argv").toArray();
+                    for (qsizetype index = 0; index + 1 < argv.size(); ++index)
+                        if (argv.at(index).toString() == "--append-system-prompt-file")
+                            instructions = argv.at(index + 1).toString();
+                }
+                QVERIFY2(QFile::remove(instructions) && QDir().mkdir(instructions),
+                         "A directory at the connected runtime's prompt-file path must refuse the next open");
+            }
+            connectionObservation = QObject::connect(assistant, &edi_app::AssistantViewModel::connectedChanged,
+                [&] { connectionDropped |= !assistant->connected(); });
+            QList<QUrl> files;
+            for (const auto& path : test.value("files").toArray()) files.append(QUrl::fromLocalFile(path.toString()));
+            QVERIFY2(files.size() >= 2, "The case attaches two files, as the owner did");
+            const auto selection = assistant->beginFileSelection();
+            QVERIFY2(!selection.isEmpty() && assistant->addSelectedFiles(selection, files), qPrintable(assistant->lastError()));
+            QCOMPARE(assistant->selectedFiles()->rowCount(), files.size());
+            fileId = assistant->selectedFiles()->text(0, "id");
+            const auto attached = assistant->contextConsentIdentity();
+            QVERIFY2(!attached.isEmpty() && assistant->contextConsentRequired(),
+                     "Files attached after connecting must be covered by a new approval");
+            // What the panel does when Send finds new attachments: the dialog's approval, then the held draft.
+            const auto again = assistant->acceptConnectionOffer(attached);
+            if (refuseOpen) {
+                QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().contains("could not open the conversation") ||
+                                              !assistant->connected(), qPrintable(assistant->lastError()), 3000);
+                QVERIFY2(!connectionDropped && assistant->connected() &&
+                             assistant->account().email == account.value("email").toString(),
+                         qPrintable("A refused conversation open must keep the selected account connected: " +
+                                    assistant->lastError()));
+                return;
+            }
+            QVERIFY2(again == "approved", qPrintable(assistant->lastError() + " Approval: " + again));
+        }
+        const auto prompt = "Read the attached sample. fixture-file-id=" + fileId;
+        if (scenario == "copilot-mcp-blocked") {
+            // A policy that keeps edi's tools from the model refuses the connection in words, never a tool-less chat.
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().contains("policy does not allow edi's tools"),
+                                     qPrintable(assistant->lastError()), 3000);
+            QVERIFY2(!assistant->connected() && assistant->submitDraft(prompt).isEmpty(),
+                     "Copilot must refuse Send when its policy blocks edi's tools");
+            return;
+        }
+        // copilot-other-process-account: the conversation process names another account than the auth status;
+        // copilot-no-process-account: it names none.
+        // copilot-settings-no-options: the CLI answers the conversation's model setting without its options, so the
+        // conversation is refused as it opens.
+        // copilot-stale-log: an earlier process's log names the right account while this process names none.
+        if (scenario == "wrong-login" || scenario == "wrong-host" || scenario == "copilot-other-process-account" ||
+            scenario == "copilot-no-process-account" || scenario == "copilot-stale-log" ||
+            scenario == "copilot-retiring-log" ||
+            scenario == "copilot-settings-no-options") {
+            const QString differing = scenario == "wrong-login" ? "different-user"
+                : scenario == "wrong-host" ? "other.ghe.com"
+                : scenario == "copilot-other-process-account" ? "uses different-user"
+                : scenario == "copilot-no-process-account" || scenario == "copilot-stale-log" || scenario == "copilot-retiring-log"
+                    ? "which account this conversation uses"
+                : "did not report the settings";
+            // The process is given a few seconds to name its account before that refuses.
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().contains(differing),
+                                     qPrintable(assistant->lastError()), 20000);
+            QVERIFY2(!assistant->connected() && assistant->submitDraft(prompt).isEmpty(),
+                     "Copilot must refuse Send when its selected login or host differs");
+            return;
+        }
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->state() == "idle" && assistant->draftAdmissionReady(),
+                                 qPrintable(assistant->lastError()), 3000);
+        if (provider == "claude" && !attachLater) {
+            assistant->setSelectedModel("sonnet");
+            QVERIFY2(assistant->selectedModel() == "sonnet", "The selected model must come from Claude's readback");
+        }
+        assistant->refreshSessions();
+        QTRY_VERIFY2_WITH_TIMEOUT(!assistant->sessionsLoading(), "The account thread list must settle", 1000);
+        const auto* sessions = assistant->sessions();
+        for (int row = 0; row < sessions->rowCount(); ++row)
+            QVERIFY2(sessions->text(row, "id") != foreignThread, "Another account's thread must stay out of this list");
+        QStringList errors;
+        const auto errorObservation = QObject::connect(assistant, &edi_app::AssistantViewModel::lastErrorChanged,
+            [&] { errors.append(assistant->lastError()); });
+        const auto disconnectErrors = qScopeGuard([&] { QObject::disconnect(errorObservation); });
+        if (attachLater) {
+            // The panel submits the held draft once the conversation is ready.
+            QTRY_VERIFY2_WITH_TIMEOUT(!assistant->connected() || (!assistant->contextConsentRequired() &&
+                                          assistant->state() == "idle" && !assistant->canCancel()),
+                                      qPrintable(assistant->lastError()), 3000);
+            QVERIFY2(assistant->connected(), qPrintable("Opening the conversation for the attached files kept the "
+                                                        "account connected: " + assistant->lastError()));
+        }
+        const auto appearsInTranscript = [&] {
+            auto* rows = assistant->messages();
+            for (int row = 0; row < rows->rowCount(); ++row)
+                if (rows->text(row, "kind") == "assistant" && rows->text(row, "text").contains("visible")) return true;
+            return false;
+        };
+        // copilot-settings-*: the fixture's second model takes a reasoning effort (low, medium, high; default medium).
+        // The runtime records the model and effort each prompt ran with.
+        if (scenario.startsWith("copilot-settings-")) {
+            const auto promptSettings = [] {
+                QList<QJsonObject> seen;
+                QFile receipt(qEnvironmentVariable("EDI_PROVIDER_TEST_RECEIPT"));
+                if (!receipt.open(QIODevice::ReadOnly)) return seen;
+                while (!receipt.atEnd()) {
+                    const auto event = QJsonDocument::fromJson(receipt.readLine()).object();
+                    if (event.value("event") == "copilot-prompt-settings") seen.append(event);
+                }
+                return seen;
+            };
+            QTRY_VERIFY2_WITH_TIMEOUT((assistant->setSelectedModel("fixture-effort"), assistant->selectedModel() == "fixture-effort"),
+                                      "The model with reasoning efforts must be offered", 3000);
+            if (scenario == "copilot-settings-no-default") {
+                // Auto on a model with an effort choice but no listed default: the effort it would run with is
+                // unproved, so no message goes.
+                QVERIFY(assistant->selectedEffort().isEmpty());
+                assistant->send(prompt);
+                QTRY_VERIFY2_WITH_TIMEOUT(!assistant->lastError().isEmpty() && !assistant->canCancel(),
+                                          "Auto without a default must stop the message", 3000);
+                QVERIFY2(promptSettings().isEmpty(), "No prompt may run with an unproved effort");
+                return;
+            }
+            // Its efforts come from the CLI's model list, which may arrive after the model is offered.
+            QTRY_VERIFY2_WITH_TIMEOUT((assistant->setSelectedEffort("high"), assistant->selectedEffort() == "high"),
+                                      "The model's reasoning efforts must be offered", 3000);
+            const auto before = assistant->messages()->rowCount();
+            if (scenario != "copilot-settings-kept")
+                // The change in the open conversation settles on the runtime's answer before the next message.
+                QTRY_VERIFY2_WITH_TIMEOUT(assistant->state() == "idle" && assistant->draftAdmissionReady(),
+                                          qPrintable(assistant->lastError()), 3000);
+            assistant->send(prompt);
+            if (scenario == "copilot-settings-kept" || scenario == "copilot-settings-no-options") {
+                // A runtime that keeps its old values, or answers without them, gets no message.
+                QTRY_VERIFY2_WITH_TIMEOUT(!assistant->lastError().isEmpty() && !assistant->canCancel(),
+                                          "An unproved setting must stop the message", 3000);
+                QVERIFY2(promptSettings().isEmpty(), "No prompt may run before its settings are proven");
+                return;
+            }
+            QTRY_VERIFY2_WITH_TIMEOUT(appearsInTranscript() && assistant->state() == "idle",
+                                      qPrintable(assistant->lastError()), 3000);
+            QVERIFY2(!promptSettings().isEmpty() && promptSettings().last().value("model") == "fixture-effort" &&
+                         promptSettings().last().value("effort") == "high",
+                     "The prompt must run with the model and effort chosen");
+            if (scenario == "copilot-settings-auto") {
+                // Back to Auto: the model's default replaces the effort chosen before the next prompt.
+                assistant->setSelectedEffort("");
+                QTRY_VERIFY2_WITH_TIMEOUT(assistant->state() == "idle" && assistant->draftAdmissionReady(),
+                                          qPrintable(assistant->lastError()), 3000);
+                const auto runs = promptSettings().size();
+                assistant->send(prompt);
+                QTRY_VERIFY2_WITH_TIMEOUT(promptSettings().size() > runs && assistant->state() == "idle",
+                                          qPrintable(assistant->lastError()), 3000);
+                QCOMPARE(promptSettings().last().value("effort").toString(), QString("medium"));
+            }
+            QVERIFY(assistant->messages()->rowCount() > before);
+            return;
+        }
+        assistant->send(prompt);
+        // claude-thread-hook: the conversation's own process runs an organisation hook as it starts (the start's
+        // process ran none); claude-late-hook: one runs while the first message is answered. Either way the Account
+        // dialog's note appears, no message reaches Claude until it is acknowledged, then Send works again.
+        if (scenario == "claude-thread-hook" || scenario == "claude-late-hook") {
+            QTRY_VERIFY2_WITH_TIMEOUT(!assistant->managedSettingsNotice().isEmpty(), qPrintable(assistant->lastError()), 3000);
+            QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 3000);
+            if (scenario == "claude-thread-hook")
+                QVERIFY2(!appearsInTranscript(), "The message must not reach a process whose policy is not acknowledged");
+            QVERIFY2(assistant->submitDraft("Do not send this prompt").isEmpty(),
+                     "The next draft must wait for the acknowledgement");
+            assistant->acknowledgeManagedSettings();
+            QVERIFY(assistant->managedSettingsNotice().isEmpty());
+            const auto before = assistant->messages()->rowCount();
+            assistant->send(prompt);
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->messages()->rowCount() > before && appearsInTranscript() &&
+                                          assistant->state() == "idle",
+                                      qPrintable(assistant->lastError()), 3000);
+            return;
+        }
+        // copilot-question-no-text: the question tool arrives with no text per question, as Copilot sent it; the card
+        // shows each question by its header, and both answers reach the runtime.
+        // copilot-question-at-limit: a shared text exactly at the card's limit is shown as it is, never pushed over by a
+        // header, so the card is taken and answered.
+        // copilot-question-exit-before-receipt: both answers are written in the card's field and sent; the CLI reads them
+        // from the bridge and exits before it reports the call completed. Nothing shows as answered, the field text of
+        // both questions comes back once to this conversation's draft, ahead of what was typed there, with a notice, and
+        // reopening the saved conversation restores exactly that draft.
+        // copilot-question-late-output: the same, with output the runtime had buffered before the read, and another call
+        // of the same tool reported completed, arriving before the exit: neither is this call's receipt.
+        // copilot-question-receipt-then-exit: the CLI reports this very call completed and exits at once: the receipt
+        // stands through the failure, the answers show as sent, and nothing comes back.
+        if (scenario == "copilot-question-exit-before-receipt" || scenario == "copilot-question-late-output" ||
+            scenario == "copilot-question-receipt-then-exit") {
+            // Stands in for the composer: returned text goes ahead of its draft (composerTakeReturnedMessages).
+            QObject::connect(assistant, &edi_app::AssistantViewModel::queuedMessageReturned, assistant, [assistant] {
+                const auto text = assistant->takeReturnedMessages();
+                if (text.isEmpty()) return;
+                const auto existing = assistant->sessionDraft();
+                assistant->setSessionDraft(existing.isEmpty() ? text : text + "\n\n" + existing);
+            });
+            const QString shared = "Which probe and wavelength were used?";
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Probe: " + shared, qPrintable(assistant->lastError()), 3000);
+            assistant->setSessionDraft("already in the composer");
+            assistant->answerQuestion(assistant->pendingQuestion().question_id, "Neutron");
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Wavelength: " + shared, qPrintable(assistant->lastError()), 3000);
+            assistant->answerQuestion(assistant->pendingQuestion().question_id, "1.494 Å");
+            const auto answerTexts = [&] {
+                QStringList texts;
+                auto* rows = assistant->messages();
+                for (int row = 0; row < rows->rowCount(); ++row)
+                    if (rows->text(row, "id").endsWith("/answer")) texts.append(rows->text(row, "text"));
+                return texts;
+            };
+            if (scenario == "copilot-question-receipt-then-exit") {
+                QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() && !assistant->connected(),
+                                          qPrintable(errors.join(u'\n')), 5000);
+                QCOMPARE(answerTexts(), QStringList({"Neutron", "1.494 Å"}));
+                QCOMPARE(assistant->sessionDraft(), QString("already in the composer"));
+                QVERIFY2(std::none_of(errors.cbegin(), errors.cend(), [](const QString& line) { return line.contains("question card"); }),
+                         qPrintable(errors.join(u'\n')));
+                return;
+            }
+            const QString expected = "Neutron\n\n1.494 Å\n\nalready in the composer";
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() && !assistant->connected() &&
+                                          std::any_of(errors.cbegin(), errors.cend(), [](const QString& line) {
+                                              return line.contains("What you typed in the question card is in the message box.");
+                                          }),
+                                      qPrintable(errors.join(u'\n')), 5000);
+            QCOMPARE(assistant->sessionDraft(), expected);
+            const auto answerRows = [&] {
+                int count = 0;
+                auto* rows = assistant->messages();
+                for (int row = 0; row < rows->rowCount(); ++row) count += rows->text(row, "id").endsWith("/answer");
+                return count;
+            };
+            QCOMPARE(answerRows(), 0);
+            // The CLI did read the answers before it exited.
+            QFile receipt(qEnvironmentVariable("EDI_PROVIDER_TEST_RECEIPT"));
+            QVERIFY(receipt.open(QIODevice::ReadOnly));
+            bool read = false;
+            while (!receipt.atEnd()) read |= QJsonDocument::fromJson(receipt.readLine()).object().value("event") == "copilot-question-answered";
+            QVERIFY2(read, "The runtime read the answers from the bridge before it exited");
+            // What a reopen reads: the conversation's saved record already holds exactly that draft.
+            const auto savedDraft = [&] {
+                QSettings saved(edi_app::settings_file_path(), QSettings::IniFormat);
+                QStringList drafts;
+                for (const auto& key : saved.allKeys()) {
+                    if (!key.endsWith("/sessions")) continue;
+                    const auto threads = QJsonDocument::fromJson(saved.value(key).toByteArray()).object().value("threads").toObject();
+                    for (const auto& record : threads)
+                        if (record.toObject().value("account") == id) drafts.append(record.toObject().value("draft").toString());
+                }
+                return drafts;
+            };
+            QCOMPARE(savedDraft(), QStringList{expected});
+            // Reopen that conversation on a new connection: the draft it shows is exactly the recovered text.
+            assistant->signIn();
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->state() == "idle" && assistant->draftAdmissionReady(),
+                                      qPrintable(assistant->lastError()), 10000);
+            assistant->refreshSessions();
+            QTRY_VERIFY2_WITH_TIMEOUT(!assistant->sessionsLoading() && assistant->sessions()->rowCount() > 0,
+                                      qPrintable(assistant->sessionsError()), 5000);
+            assistant->selectSession(assistant->sessions()->text(0, "id"));
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->state() == "idle" && assistant->sessionSelection().isEmpty(),
+                                      qPrintable(assistant->lastError()), 10000);
+            QCOMPARE(assistant->sessionDraft(), expected);
+            QCOMPARE(savedDraft(), QStringList{expected});
+            QCOMPARE(answerRows(), 0);
+            return;
+        }
+        if (scenario == "copilot-question-at-limit") {
+            const QString shared(4096, u'Q');
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == shared, qPrintable(assistant->lastError()), 3000);
+            assistant->answerQuestion(assistant->pendingQuestion().question_id, "Neutron");
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == shared, qPrintable(assistant->lastError()), 3000);
+            assistant->answerQuestion(assistant->pendingQuestion().question_id, "Powder");
+            QTRY_VERIFY2_WITH_TIMEOUT(appearsInTranscript() && assistant->state() == "idle", qPrintable(assistant->lastError()), 3000);
+            return;
+        }
+        // claude-question-write-fails: the bridge to edi's tools ends while the card is open; claude-question-cancelled:
+        // the runtime cancels the card's call. Either way the card follows its call: it ends, says the assistant stopped
+        // waiting, offers no resend and never shows an answer as sent; an answer given just as the call went changes
+        // nothing.
+        if (scenario == "claude-question-write-fails" || scenario == "claude-question-cancelled") {
+            QTRY_VERIFY2_WITH_TIMEOUT(!assistant->pendingQuestion().question_id.isEmpty(), qPrintable(assistant->lastError()), 3000);
+            const auto question = assistant->pendingQuestion().question_id;
+            // Text sits in the card's own field, not yet entered, when the call goes.
+            const QString inCard = "typed in the card, not yet entered";
+            assistant->setQuestionDraft(question, inCard);
+            // The text is already held when the card goes, before any later callback runs (a window closing then would
+            // save it with the draft).
+            QString atCardEnd;
+            bool cardEnded = false;
+            const auto watch = QObject::connect(assistant, &edi_app::AssistantViewModel::pendingQuestionChanged, assistant, [&] {
+                if (cardEnded || !assistant->pendingQuestion().question_id.isEmpty()) return;
+                cardEnded = true;
+                atCardEnd = assistant->takeReturnedMessages();
+            });
+            const auto unwatch = qScopeGuard([watch] { QObject::disconnect(watch); });
+            // The card follows its call: it ends and says why, offering no resend (waiting on the card, not on time).
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() &&
+                                          std::any_of(errors.cbegin(), errors.cend(), [](const QString& line) {
+                                              return line.contains("stopped waiting for this answer. What you typed in the card is in the message box");
+                                          }),
+                                      qPrintable(errors.join(u'\n')), 5000);
+            QVERIFY2(std::none_of(errors.cbegin(), errors.cend(), [](const QString& line) { return line.contains("send it again"); }),
+                     "A call that is gone is never offered a resend");
+            // The field's text came back to the composer, exactly as typed, and was held as the card ended.
+            QCOMPARE(atCardEnd, inCard);
+            QCOMPARE(assistant->takeReturnedMessages(), QString());
+            // The composer's own text, sent now, is an ordinary new message: never an answer to the ended card.
+            const QString inComposer = "typed in the composer";
+            const auto admission = assistant->submitDraftAdmission(inComposer);
+            QVERIFY2(!admission.row_id.endsWith("/answer"), qPrintable(admission.row_id));
+            const auto sentAsMessage = [&] {
+                auto* rows = assistant->messages();
+                for (int row = 0; row < rows->rowCount(); ++row)
+                    if (rows->text(row, "kind") == "user" && rows->text(row, "text") == inComposer) return true;
+                return false;
+            };
+            QTRY_VERIFY2_WITH_TIMEOUT(sentAsMessage(), qPrintable(admission.status + " " + assistant->lastError()), 3000);
+            auto* rows = assistant->messages();
+            for (int row = 0; row < rows->rowCount(); ++row)
+                QVERIFY2(rows->text(row, "id") != question + "/answer", "An answer the runtime did not get is not shown as sent");
+            return;
+        }
+        // copilot-question-composer: while the card waits the composer does not answer it (feedback 141: an answer sent
+        // from the composer ended the card and lost the answers). A choice and the field answer by their own control:
+        // field text left beside a clicked choice that reads the same is not taken by the click, and comes back to the
+        // composer once the runtime has the card's answers.
+        // Each question shows its header and the shared prompt, which the model gave only once.
+        if (scenario == "copilot-question-no-text" || scenario == "copilot-question-composer") {
+            const QString shared = "Which probe and wavelength were used?";
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Probe: " + shared, qPrintable(assistant->pendingQuestion().text), 3000);
+            if (scenario == "copilot-question-composer") {
+                const auto first = assistant->pendingQuestion();
+                assistant->setQuestionDraft(first.question_id, "Neutron");
+                assistant->chooseQuestionOption(first.question_id, first.options.first().id);
+            } else
+                assistant->answerQuestion(assistant->pendingQuestion().question_id, "Neutron");
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Wavelength: " + shared, qPrintable(assistant->pendingQuestion().text), 3000);
+            if (scenario == "copilot-question-composer") {
+                const auto question = assistant->pendingQuestion().question_id;
+                // Both of the composer's entries (Send and Enter) leave the text unsent and the card as it was.
+                QCOMPARE(assistant->submitDraft("1.494 Å"), QString());
+                const auto refused = assistant->submitDraftAdmission("1.494 Å");
+                QVERIFY2(refused.status != "admitted" && refused.row_id.isEmpty(), qPrintable(refused.status));
+                QCOMPARE(assistant->pendingQuestion().question_id, question);
+                assistant->answerQuestion(question, "1.494 Å");
+                QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Sample: " + shared,
+                                          qPrintable(assistant->pendingQuestion().text), 3000);
+                assistant->answerQuestion(assistant->pendingQuestion().question_id, "Powder");
+                // The field text the choice did not take comes back once, exactly.
+                QString returned;
+                QTRY_VERIFY2_WITH_TIMEOUT((returned += assistant->takeReturnedMessages(), returned == "Neutron"), qPrintable(returned), 3000);
+            } else
+                assistant->answerQuestion(assistant->pendingQuestion().question_id, "1.494 Å");
+            QTRY_VERIFY2_WITH_TIMEOUT(appearsInTranscript() && assistant->state() == "idle", qPrintable(assistant->lastError()), 3000);
+            QFile receipt(qEnvironmentVariable("EDI_PROVIDER_TEST_RECEIPT"));
+            QVERIFY(receipt.open(QIODevice::ReadOnly));
+            QString answered;
+            while (!receipt.atEnd()) {
+                const auto event = QJsonDocument::fromJson(receipt.readLine()).object();
+                if (event.value("event") == "copilot-question-answered")
+                    answered = QString::fromUtf8(QJsonDocument(event.value("result").toObject()).toJson(QJsonDocument::Compact));
+            }
+            // Each answer under its own question, exactly as given.
+            const auto parsed = QJsonDocument::fromJson(answered.toUtf8()).object();
+            QString text;
+            for (const auto& item : parsed.value("content").toArray()) text += item.toObject().value("text").toString();
+            const auto answers = QJsonDocument::fromJson(text.toUtf8()).object().value("answers").toObject();
+            QCOMPARE(answers.value("radiation_probe").toObject().value("answers").toArray(), QJsonArray{"Neutron"});
+            QCOMPARE(answers.value("wavelength").toObject().value("answers").toArray(), QJsonArray{"1.494 Å"});
+            if (scenario == "copilot-question-composer")
+                QCOMPARE(answers.value("sample").toObject().value("answers").toArray(), QJsonArray{"Powder"});
+            return;
+        }
+        // copilot-late-name: the unlisted tool is named only in a later update of a call titled as one of edi's.
+        if (scenario == "foreign-tool" || scenario == "copilot-late-name") {
+            QTRY_VERIFY2_WITH_TIMEOUT(
+                std::any_of(errors.cbegin(), errors.cend(), [](const QString& failure) {
+                    return failure.contains("fixture_unlisted_tool") && failure.contains("turn was stopped");
+                }),
+                qPrintable(errors.join(u'\n')), 3000);
+            QVERIFY2(!appearsInTranscript(), "An unlisted tool must stop the turn without a tool reply");
+            return;
+        }
+        if (attachLater) {
+            // The first turn with attachments and no project keeps the account connected: no connection failure.
+            QTRY_VERIFY2_WITH_TIMEOUT(appearsInTranscript() || !assistant->connected() ||
+                                          std::any_of(errors.cbegin(), errors.cend(), [](const QString& failure) {
+                                              return failure.contains("could not connect");
+                                          }),
+                                      qPrintable(assistant->lastError()), 3000);
+            QVERIFY2(std::none_of(errors.cbegin(), errors.cend(), [](const QString& failure) {
+                         return failure.contains("could not connect");
+                     }), qPrintable(errors.join(u'\n')));
+            QVERIFY2(assistant->connected(), "The account must stay connected through its first turn");
+        }
+        QTRY_VERIFY2_WITH_TIMEOUT(appearsInTranscript(), qPrintable(assistant->lastError()), 3000);
+        if (scenario == "copilot-bridge-lost") {
+            // The session's bridge exits after the turn and Copilot starts no other: that conversation ends with the
+            // reason rather than take the next message without edi's tools. (Within a remembered approval edi may
+            // connect again at once, with a new session and a new bridge.)
+            QTRY_VERIFY2_WITH_TIMEOUT(std::any_of(errors.cbegin(), errors.cend(), [](const QString& failure) {
+                                          return failure.contains("edi's tools disconnected");
+                                      }),
+                                      qPrintable(errors.join(u'\n')), 3000);
+            // The fixture records the close once its bridge has gone, which may come just after edi saw it go.
+            QString closed;
+            bool leaked = false;
+            const auto readReceipt = [&] {
+                QFile receipt(qEnvironmentVariable("EDI_PROVIDER_TEST_RECEIPT"));
+                if (!receipt.open(QIODevice::ReadOnly)) return false;
+                closed.clear();
+                while (!receipt.atEnd()) {
+                    const auto event = QJsonDocument::fromJson(receipt.readLine()).object();
+                    if (event.value("event") == "copilot-bridge-closed") closed = event.value("session").toString();
+                    else if (!closed.isEmpty() && event.value("event") == "prompt" && event.value("session").toString() == closed)
+                        leaked = true;
+                }
+                return !closed.isEmpty();
+            };
+            QTRY_VERIFY2_WITH_TIMEOUT(readReceipt(), "The fixture must have closed the conversation's bridge", 3000);
+            QVERIFY2(!leaked, "No message may reach the session that lost its bridge");
+            return;
+        }
+        QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 3000);
+        QVERIFY2(!connectionDropped && assistant->connected(),
+                 "The account must stay connected through the tool reply");
+        if (provider == "copilot") {
+            // The plan's premium-request quota, read through the CLI's server mode: 52 % remaining is 48 % used.
+            const auto planUsed = [&] {
+                for (const auto& bucket : assistant->usage().value("buckets").toList())
+                    for (const auto& window : bucket.toMap().value("windows").toList())
+                        if (window.toMap().value("windowDurationMins").toInt() == 43200) return window.toMap().value("usedPercent").toInt();
+                return -1;
+            };
+            assistant->refreshUsage();  // as the Usage dialog asks
+            QTRY_VERIFY2_WITH_TIMEOUT(planUsed() == 48,
+                                      qPrintable(QJsonDocument::fromVariant(assistant->usage()).toJson(QJsonDocument::Compact)), 3000);
+        }
+        if (scenario == "copilot-unnamed-tool") {
+            // The CLI's own notice is logged, never shown as the assistant's reply.
+            auto* rows = assistant->messages();
+            for (int row = 0; row < rows->rowCount(); ++row)
+                QVERIFY2(!rows->text(row, "text").contains("Disabled tools"), "A runtime notice must not be shown as a reply");
+        }
+        if (copilotSignIn) {
+            // copilot-sign-in-web: the CLI opened its own browser sign-in, so edi opens no second page.
+            if (scenario == "copilot-sign-in-web")
+                QVERIFY2(signInPages.urls.isEmpty(), "edi must not open a second sign-in page");
+            else
+                QVERIFY2(signInPages.urls.contains(QUrl("https://github.com/login/device")),
+                         "A Copilot account without a login must open GitHub's device sign-in page");
+            const auto accounts = assistant->accounts();
+            QVERIFY2(std::any_of(accounts.cbegin(), accounts.cend(), [&](const auto& entry) {
+                         return entry.provider == "copilot" && entry.email == test.value("runtimeEmail").toString();
+                     }), "The sign-in's login must be recorded on the account");
+        }
+        // misnamed-tool: edi's tools called several times, then one without its prefix, which the runtime refuses.
+        QVERIFY2(std::none_of(errors.cbegin(), errors.cend(), [](const QString& failure) {
+                     return failure.contains("turn was stopped");
+                 }), qPrintable("An offered tool must never stop the turn: " + errors.join(u'\n')));
+        if (provider == "claude") {
+            QVERIFY2(QMetaObject::invokeMethod(assistant, "switchAccount", Q_ARG(QString, provider), Q_ARG(QString, otherId)),
+                     "Switch account must reach the view model's normal account action");
+            // Approval is remembered per account (ADR-0057): the other account, never approved, takes its own
+            // approval through the connect offer before it connects; another account's approval never stands in.
+            if (!assistant->connected() && assistant->state() != "connecting" && !assistant->resumeConnection()) {
+                const auto own = assistant->contextConsentIdentity();
+                QVERIFY2(!own.isEmpty(), "The other account must offer its own approval");
+                QCOMPARE(assistant->acceptConnectionOffer(own), QString("submitted"));
+            }
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->account().email == otherLogin,
+                                     "Switching must connect using the other account's own identity", 3000);
+            QVERIFY2(!appearsInTranscript(), "Switch account must not carry over the previous account's reply");
+        }
+
+#if defined(Q_OS_LINUX)
+        const auto events = ::read(watcher, activity, sizeof(activity));
+        const auto readError = errno;
+        QVERIFY2(events == -1 && readError == EAGAIN,
+                 "The credential observer must report no opens, reads or changes");
+#endif
+    }
+};
+#endif
+
 class AssistantUiTests : public QObject {
     Q_OBJECT
 private slots:
     void initTestCase() {
         qputenv("QT_QUICK_CONTROLS_HOVER_ENABLED", "1");
         edi_app::use_fresh_settings();
-        QVERIFY(QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)));
+        QVERIFY(QDir().mkpath(edi_app::app_local_data_location()));
         const auto root = QString::fromUtf8(EDI_SOURCE_DIR);
         const auto cod = QUrl::fromLocalFile(root + "/tests/fixtures/online_sources/cod/").toString();
         const auto edb = QUrl::fromLocalFile(root + "/tests/fixtures/online_sources/easydiffraction/").toString();
         qputenv("EDI_ONLINE_SOURCES", ("cod=" + cod + ";easydiffraction=" + edb).toUtf8());
     }
 #ifndef __EMSCRIPTEN__
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+    // A second Sign out while the first still runs is refused, so one sign-out holds the account until it settles: one
+    // logout runs, and the account cannot be chosen meanwhile.
+    void repeatedSignOutKeepsItsReservation() {
+        edi_app::use_fresh_settings();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto runs = scratch.filePath("runs.txt");
+        const auto program = scratch.filePath("claude");
+        QFile script(program);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write(QStringLiteral("#!/bin/sh\necho \"$*\" >> '%1'\nsleep 1\nexit 0\n").arg(runs).toUtf8());
+        script.close();
+        QVERIFY(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        const auto previous = qgetenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE");
+        qputenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE", QFile::encodeName(program));
+        const auto restore = qScopeGuard([&] {
+            if (previous.isEmpty()) qunsetenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE");
+            else qputenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE", previous);
+        });
+        edi_app::AssistantAccounts store(edi_app::settings_file_path(), edi_app::AssistantAccounts::defaultAccountsRoot());
+        auto record = store.create(edi_app::AssistantProviderId::Claude, {});
+        record.email = "signing-out@example.invalid";
+        store.save(record);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        auto* assistant = session->assistant();
+        assistant->signOutAccount("claude", record.id);
+        assistant->signOutAccount("claude", record.id);
+        QVERIFY2(assistant->lastError().contains("already signing out"), qPrintable(assistant->lastError()));
+        assistant->switchAccount("claude", record.id);
+        QVERIFY2(assistant->lastError().contains("still signing out"), qPrintable(assistant->lastError()));
+        QTRY_VERIFY2_WITH_TIMEOUT(!QFileInfo::exists(record.home), "The one sign-out must finish and remove the home", 10000);
+        QFile log(runs);
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        QCOMPARE(log.readAll().count('\n'), 1);
+        QVERIFY(!store.find(edi_app::AssistantProviderId::Claude, record.id));
+    }
+#endif
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+    // Signing out the active account reserves it before retiring its connection, which publishes changes at once: a
+    // Sign out started again from any of those changes is refused, and one logout runs.
+    void activeSignOutReservesBeforeRetiring() {
+        edi_app::use_fresh_settings();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto runs = scratch.filePath("runs.txt");
+        const auto program = scratch.filePath("claude");
+        QFile script(program);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write(QStringLiteral("#!/bin/sh\necho \"$*\" >> '%1'\nsleep 1\nexit 0\n").arg(runs).toUtf8());
+        script.close();
+        QVERIFY(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        const auto previous = qgetenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE");
+        qputenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE", QFile::encodeName(program));
+        const auto restore = qScopeGuard([&] {
+            if (previous.isEmpty()) qunsetenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE");
+            else qputenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE", previous);
+        });
+        edi_app::AssistantAccounts store(edi_app::settings_file_path(), edi_app::AssistantAccounts::defaultAccountsRoot());
+        auto record = store.create(edi_app::AssistantProviderId::Claude, {});
+        record.email = "active@example.invalid";
+        store.save(record);
+        store.setActive(edi_app::AssistantProviderId::Claude, record.id);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        auto* assistant = session->assistant();
+        // Every change the view model publishes while the first Sign out runs asks for another.
+        SignalTap tap;
+        QStringList refusals;
+        bool inside = false;
+        tap.onHit = [&] {
+            if (inside) return;
+            inside = true;
+            assistant->signOutAccount("claude", record.id);
+            if (assistant->lastError().contains("already signing out")) refusals.append(assistant->lastError());
+            inside = false;
+        };
+        const auto hit = tap.metaObject()->method(tap.metaObject()->indexOfSlot("hit()"));
+        for (int index = 0; index < assistant->metaObject()->methodCount(); ++index) {
+            const auto method = assistant->metaObject()->method(index);
+            if (method.methodType() == QMetaMethod::Signal) QObject::connect(assistant, method, &tap, hit);
+        }
+        assistant->signOutAccount("claude", record.id);
+        QVERIFY2(!refusals.isEmpty(), "A Sign out asked for while the first one publishes must be refused");
+        QTRY_VERIFY2_WITH_TIMEOUT(!QFileInfo::exists(record.home), "The one sign-out must finish and remove the home", 10000);
+        assistant->disconnect(&tap);
+        QFile log(runs);
+        QVERIFY(log.open(QIODevice::ReadOnly));
+        QCOMPARE(log.readAll().count('\n'), 1);
+    }
+#endif
+    // The account store refuses to save the existing ChatGPT login without a named identity while a removal stands,
+    // so an unnamed readback of a re-add leaves the saved accounts and the removal as they were.
+    void unnamedReAddIsNotSaved() {
+        edi_app::use_fresh_settings();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);  // publishes the settings path the store writes to
+        edi_app::AssistantAccounts store(edi_app::settings_file_path(), edi_app::AssistantAccounts::defaultAccountsRoot());
+        auto kept = store.createDefaultChatGpt();
+        kept.email = "kept@example.invalid";
+        store.save(kept);
+        store.setDefaultRemoved(true);
+        store.setLoginRemoved("removed@example.invalid", true);
+        const auto before = store.accounts(edi_app::AssistantProviderId::ChatGpt);
+        const auto removedBefore = store.removedLogins();
+        auto unnamed = store.createDefaultChatGpt();
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, store.save(unnamed));
+        QCOMPARE(store.accounts(edi_app::AssistantProviderId::ChatGpt).size(), before.size());
+        QVERIFY(store.defaultRemoved());
+        QCOMPARE(store.removedLogins(), removedBefore);
+        QVERIFY(store.removedLogins().contains("removed@example.invalid"));
+        // A named identity comes back, and its own removal and the existing login's are lifted.
+        unnamed.email = "removed@example.invalid";
+        store.save(unnamed);
+        QCOMPARE(store.accounts(edi_app::AssistantProviderId::ChatGpt).size(), before.size() + 1);
+        QVERIFY(!store.defaultRemoved());
+        QVERIFY(!store.removedLogins().contains("removed@example.invalid"));
+    }
+#if defined(EDI_ASSISTANT_GUARD_PATH) && (defined(Q_OS_LINUX) || defined(Q_OS_MACOS))
+    // The adverse Copilot cases of the offline provider probe (accountTurn against the wire peer), run here so the
+    // committed suite covers them: the conversation process names another account, an earlier process's log names
+    // the right one while this process names none, the launch being replaced writes a matching log after this one
+    // started, the account is named late, a setting kept or Auto without a
+    // default, a lost bridge and a tool named late.
+    void copilotAdverseVariants() {
+        const auto python = QStandardPaths::findExecutable(QStringLiteral("python3"));
+        if (python.isEmpty()) QSKIP("The wire peer needs python3");
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        QFile sample(scratch.filePath("sample.txt"));
+        QVERIFY(sample.open(QIODevice::WriteOnly));
+        sample.write("xxvisible fixture text");
+        sample.close();
+        for (const auto* scenario : {"copilot-other-process-account", "copilot-stale-log", "copilot-retiring-log",
+                                     "copilot-delayed-process-account", "copilot-question-no-text", "copilot-question-composer",
+                                     "copilot-question-at-limit", "copilot-question-exit-before-receipt", "copilot-question-late-output",
+                                     "copilot-question-receipt-then-exit",
+                                     "copilot-settings-kept", "copilot-settings-no-default", "copilot-bridge-lost",
+                                     "copilot-late-name", "wrong-host"}) {
+            const auto folder = scratch.filePath(QString::fromLatin1(scenario));
+            QVERIFY(QDir().mkpath(folder + "/home"));
+            QFile fixture(folder + "/case.json");
+            QVERIFY(fixture.open(QIODevice::WriteOnly));
+            fixture.write(QJsonDocument(QJsonObject{
+                {"provider", "copilot"}, {"scenario", scenario},
+                {"account", QJsonObject{{"id", "acct-one"}, {"provider", "copilot"}, {"email", "octo-fixture"}, {"host", "github.com"}}},
+                {"runtimeEmail", "octo-fixture"}, {"otherId", "acct-two"}, {"otherLogin", "other-fixture"},
+                {"file", sample.fileName()}}).toJson(QJsonDocument::Compact));
+            fixture.close();
+            // Copilot's child environment is an allow-list, so the peer gets its receipt, guard and scenario from its
+            // own wrapper; its errors go beside the receipt, so a failing case shows them.
+            const auto peer = folder + "/copilot";
+            QFile wrapper(peer);
+            QVERIFY(wrapper.open(QIODevice::WriteOnly));
+            wrapper.write(QStringLiteral("#!/bin/sh\nexport EDI_PROVIDER_TEST_RECEIPT='%1' EDI_PROVIDER_TEST_GUARD='%2' "
+                                         "EDI_PROVIDER_TEST_SCENARIO='%3'\nexec '%4' -I '%5' copilot \"$@\" 2>>'%1.stderr'\n")
+                              .arg(folder + "/receipt.jsonl", QStringLiteral(EDI_ASSISTANT_GUARD_PATH), QString::fromLatin1(scenario), python,
+                                   QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/assistant_providers/wire_peer.py"))
+                              .toUtf8());
+            wrapper.close();
+            QVERIFY(wrapper.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+            auto env = QProcessEnvironment::systemEnvironment();
+            for (const auto& name : env.keys())
+                if (name.startsWith("CLAUDE") || name.startsWith("ANTHROPIC_") || name == "AI_AGENT") env.remove(name);
+            env.insert("QT_QPA_PLATFORM", "offscreen");
+            env.insert("HOME", folder + "/home");
+            env.insert("XDG_DATA_HOME", folder + "/data");
+            env.insert("XDG_CONFIG_HOME", folder + "/config");
+            env.insert("EDI_PROVIDER_TEST_CASE", fixture.fileName());
+            env.insert("EDI_PROVIDER_TEST_RECEIPT", folder + "/receipt.jsonl");
+            env.insert("EDI_PROVIDER_TEST_GUARD", QStringLiteral(EDI_ASSISTANT_GUARD_PATH));
+            env.insert("EDI_PROVIDER_TEST_SCENARIO", scenario);
+            env.insert("EDI_COPILOT_DEVELOPMENT_EXECUTABLE", peer);
+            env.insert("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE", "/nonexistent/claude");
+            env.insert("EDI_CODEX_DEVELOPMENT_EXECUTABLE", "/nonexistent/codex");
+            env.insert("ANTHROPIC_API_KEY", "fixture-api-key-never-displayed");
+            env.insert("QT_LOGGING_RULES", "edi.assistant.elapsed=false");
+            QProcess probe;
+            probe.setProcessEnvironment(env);
+            probe.setProcessChannelMode(QProcess::MergedChannels);
+            probe.start(QCoreApplication::applicationFilePath(), {"accountTurn", "-maxwarnings", "0"});
+            QVERIFY2(probe.waitForFinished(120000), scenario);
+            auto output = QString::fromUtf8(probe.readAll());
+            QFile peerErrors(folder + "/receipt.jsonl.stderr");
+            if (peerErrors.open(QIODevice::ReadOnly)) output += "\npeer: " + QString::fromUtf8(peerErrors.readAll()).right(1500);
+            QVERIFY2(probe.exitStatus() == QProcess::NormalExit && probe.exitCode() == 0,
+                     qPrintable(QStringLiteral("%1:\n%2").arg(QString::fromLatin1(scenario), output.right(3500))));
+        }
+    }
+#endif
+    // Re-adding the existing ChatGPT login after one of its identities was removed stays pending until its sign-in
+    // reads a login: choosing it and then another account leaves the saved accounts, the removal and the labels as they
+    // were, and a removed identity's e-mail never labels a row.
+    void cancelledReAddKeepsTheRemoval() {
+        edi_app::use_fresh_settings();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QSettings settings(edi_app::settings_file_path(), QSettings::IniFormat);
+        const QJsonObject older{{"id", "older-identity"}, {"provider", "chatgpt"}, {"email", "older@example.invalid"}};
+        settings.setValue("Assistant/Providers/chatgpt/accounts",
+                          QJsonDocument(QJsonObject{{"version", 1}, {"accounts", QJsonArray{older}}}).toJson(QJsonDocument::Compact));
+        settings.setValue("Assistant/Providers/chatgpt/existingLoginRemoved", true);
+        settings.setValue("Assistant/Providers/chatgpt/removedExistingLogins", QStringList{"removed@example.invalid"});
+        // A conversation saved before accounts were recorded, by the removed identity.
+        const auto thread = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        settings.setValue("Assistant/Providers/chatgpt/sessions",
+                          QJsonDocument(QJsonObject{{"version", 1}, {"threads", QJsonObject{{thread, QJsonObject{
+                              {"thread", thread}, {"originator", "edi"}, {"provider", "chatgpt"},
+                              {"email", "removed@example.invalid"}, {"updatedAt", 1.0}, {"title", "Old"}}}}}})
+                              .toJson(QJsonDocument::Compact));
+        settings.setValue("Assistant/activeAccount", "chatgpt/older-identity");
+        settings.sync();
+        const auto saved = settings.value("Assistant/Providers/chatgpt/accounts").toByteArray();
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        auto* assistant = session->assistant();
+        const auto labels = [&] {
+            QStringList seen;
+            for (const auto& entry : assistant->accounts())
+                if (entry.provider == "chatgpt") seen.append(entry.email);
+            return seen;
+        };
+        QVERIFY2(!labels().contains("removed@example.invalid"), qPrintable(labels().join(", ")));
+        assistant->switchAccount("chatgpt", QString());
+        assistant->switchAccount("chatgpt", "older-identity");
+        QSettings after(edi_app::settings_file_path(), QSettings::IniFormat);
+        QCOMPARE(after.value("Assistant/Providers/chatgpt/accounts").toByteArray(), saved);
+        QVERIFY(after.value("Assistant/Providers/chatgpt/existingLoginRemoved").toBool());
+        QCOMPARE(after.value("Assistant/Providers/chatgpt/removedExistingLogins").toStringList(), QStringList{"removed@example.invalid"});
+        QVERIFY2(!labels().contains("removed@example.invalid"), qPrintable(labels().join(", ")));
+    }
+    // One tool list for every provider: each runtime's names for edi's tools, as edi derives them, are the names that
+    // runtime itself reported for edi's server (recorded from the real programs), and every edi tool gets one.
+    void toolNamesMatchEachRuntime() {
+        QFile file(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/assistant_providers/runtime_tool_names.json"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto recorded = QJsonDocument::fromJson(file.readAll()).object();
+        QStringList loaders;
+        for (const auto& value : recorded.value("loaders").toArray()) loaders.append(value.toString());
+        QStringList catalogue;
+        for (const auto& tool : edi_app::assistant_native_mcp_tools(edi_app::assistant_native_tool_specs()))
+            catalogue.append(tool.toObject().value("name").toString());
+        QVERIFY(catalogue.size() > 10);
+        QCOMPARE(recorded.value("providers").toArray().size(), 3);
+        for (const auto& value : recorded.value("providers").toArray()) {
+            const auto entry = value.toObject();
+            const auto provider = edi_app::assistant_provider_from_key(entry.value("provider").toString());
+            QVERIFY(provider);
+            QStringList derived, reported;
+            for (const auto& tool : entry.value("tools").toArray())
+                derived.append(edi_app::assistant_provider_tool_name(*provider, tool.toString()));
+            for (const auto& name : entry.value("reported").toArray())
+                if (!loaders.contains(name.toString())) reported.append(name.toString());
+            derived.sort();
+            reported.sort();
+            QCOMPARE(derived, reported);
+            for (const auto& name : reported)
+                QVERIFY2(entry.value("tools").toArray().contains(edi_app::assistant_provider_edi_tool(*provider, name)),
+                         qPrintable(name));
+            // Every tool of edi's list gets its own name, which maps back to it.
+            QSet<QString> names;
+            for (const auto& tool : catalogue) {
+                const auto name = edi_app::assistant_provider_tool_name(*provider, tool);
+                QCOMPARE(edi_app::assistant_provider_edi_tool(*provider, name), tool);
+                names.insert(name);
+            }
+            QCOMPARE(names.size(), catalogue.size());
+        }
+        // Copilot's closed tool list holds every edi tool under that name, and the skill loader.
+        const auto copilot = edi_app::CopilotSession::availableTools(catalogue);
+        QCOMPARE(copilot.size(), catalogue.size() + 1);
+        for (const auto& tool : catalogue)
+            QVERIFY(copilot.contains(edi_app::assistant_provider_tool_name(edi_app::AssistantProviderId::Copilot, tool)));
+        // The instructions and skills name the question tool as each provider calls it; Claude and Copilot have it from
+        // edi's server, ChatGPT natively.
+        QVERIFY(catalogue.contains("request_user_input"));
+        // Codex's request_user_input_async exists only for ChatGPT.
+        const QString policy = "ask with request_user_input, never request_user_input_async or plain text; then run_fit";
+        QCOMPARE(edi_app::assistant_provider_text(edi_app::AssistantProviderId::ChatGpt, policy), policy);
+        QCOMPARE(edi_app::assistant_provider_text(edi_app::AssistantProviderId::Claude, policy),
+                 "ask with mcp__edi__request_user_input, never plain text; then mcp__edi__run_fit");
+        QCOMPARE(edi_app::assistant_provider_text(edi_app::AssistantProviderId::Copilot, policy),
+                 "ask with edi-request_user_input, never plain text; then edi-run_fit");
+        QCOMPARE(edi_app::assistant_provider_text(edi_app::AssistantProviderId::Copilot, "edi-run_fit and mcp__edi__run_fit"),
+                 "edi-run_fit and mcp__edi__run_fit");
+        // After a slash, backtick, parenthesis or at a line start the name is still edi's; inside a word it is not.
+        QCOMPARE(edi_app::assistant_provider_text(edi_app::AssistantProviderId::Copilot,
+                                                  "create_experiment/load_data, `run_fit` (set_free)\nlist_parameters; my_run_fit run_fits"),
+                 "edi-create_experiment/edi-load_data, `edi-run_fit` (edi-set_free)\nedi-list_parameters; my_run_fit run_fits");
+        QFile skill(QStringLiteral(EDI_SOURCE_DIR "/data/assistant/skills/project-assistance/SKILL.md"));
+        QVERIFY(skill.open(QIODevice::ReadOnly));
+        const auto text = QString::fromUtf8(skill.readAll());
+        QVERIFY(text.contains("request_user_input"));
+        const QRegularExpression bare("(?<![\\w-])request_user_input(?![\\w-])");
+        QVERIFY(!edi_app::assistant_provider_text(edi_app::AssistantProviderId::Copilot, text).contains(bare));
+        QVERIFY(!edi_app::assistant_provider_text(edi_app::AssistantProviderId::Claude, text).contains(bare));
+        // Every tool description names edi's tools as the provider calls them, never by the bare name.
+        const auto served = edi_app::assistant_native_mcp_tools(edi_app::assistant_native_tool_specs());
+        for (const auto provider : {edi_app::AssistantProviderId::Claude, edi_app::AssistantProviderId::Copilot}) {
+            const auto spelled = QString::fromUtf8(QJsonDocument(edi_app::assistant_provider_tools(provider, served)).toJson());
+            for (const auto& tool : catalogue) {
+                const QRegularExpression bareTool(QStringLiteral("\"description\": \"[^\"]*(?<![\\w-])%1(?![\\w-])").arg(QRegularExpression::escape(tool)));
+                QVERIFY2(!spelled.contains(bareTool), qPrintable(tool));
+            }
+            QCOMPARE(edi_app::assistant_provider_tools(provider, served).size(), served.size());
+        }
+        QVERIFY(QJsonDocument(edi_app::assistant_provider_tools(edi_app::AssistantProviderId::ChatGpt, served)).toJson() ==
+                QJsonDocument(served).toJson());
+        // Claude and Copilot have no web tools: no research paragraph tells them to search, one sentence says so.
+        const QString research = "A. Use hosted public search/read when needed. Keep URLs. No research detour is required to repeat a "
+                                 "known native fact.\n\nB.\nConsult bundled skills first. For uncovered usage or scientific questions, "
+                                 "search https://easydiffraction.org/. Preserve attribution; experiment data and private paths are not "
+                                 "search queries.\nC.";
+        QCOMPARE(edi_app::assistant_provider_instructions(edi_app::AssistantProviderId::ChatGpt, research), research);
+        for (const auto provider : {edi_app::AssistantProviderId::Claude, edi_app::AssistantProviderId::Copilot}) {
+            const auto local = edi_app::assistant_provider_instructions(provider, research);
+            QVERIFY2(!local.contains("search/read") && !local.contains("easydiffraction.org") && local.startsWith("A. B.") &&
+                         local.contains("cannot search the web or open web pages") && local.endsWith("C."),
+                     qPrintable(local));
+        }
+    }
     void shownStepFallback_data() {
         QTest::addColumn<QString>("fault");
         for (const auto* fault : {"absent", "covered", "disabled", "late", "mute", "working", "unrelated-motion"})
@@ -715,19 +1806,166 @@ private slots:
         QCOMPARE(answer, QJsonArray{"Neutrons"});
 
         const auto policy = fileText(path);
+        // A model that misreads which tools it has must not stop the work on that reading (edi-feedback 139): no
+        // "not offered, say so and stop" clause in the instructions or the skill.
         QVERIFY2(policy.contains("Ask every question with the request_user_input tool") &&
                  policy.contains("never request_user_input_async or plain text") &&
-                 policy.contains("Where that tool is not offered, say so once, name what is missing and stop"),
-                 "The actual runtime contract requires clickable questions and stops when the card tool is unavailable");
+                 !policy.contains("not offered") && !policy.contains("questions cannot be asked here"),
+                 "The actual runtime contract requires clickable questions and never tells the model to stop instead");
         const auto skill = fileText(QString::fromUtf8(EDI_SOURCE_DIR) + "/data/assistant/skills/project-assistance/SKILL.md");
         QVERIFY2(skill.contains("A question is always a card with options to click, never plain text") &&
-                 skill.contains("If request_user_input is not offered, say once that questions cannot be asked here and which points are missing, then stop"),
-                 "The shipped project skill must also close the plain-question fallback");
+                 !skill.contains("not offered") && !skill.contains("questions cannot be asked here"),
+                 "The shipped project skill must also close the plain-question fallback without a stop clause");
         QVERIFY2(!policy.contains("plain final question", Qt::CaseInsensitive) &&
                  !skill.contains("plain final question", Qt::CaseInsensitive),
                  "Neither instruction source may authorize the old plain question escape");
     }
 
+#if defined(Q_OS_LINUX)
+    // A question card on the real window and the real ChatGPT transport (the local peer), waiting on what the window
+    // shows, never on time. The card's answers are held until Codex acknowledges the final write; each control answers
+    // for itself (field text that reads like the clicked choice is not taken by the click); the composer cannot answer
+    // while the card waits; and a transport failure hands the card's text to this conversation's composer and its saved
+    // draft, with a notice.
+    void questionCardHoldsAnswersUntilConfirmed() {
+        const auto choice = [](const char* label) { return QJsonObject{{"label", label}, {"description", ""}}; };
+        const QJsonArray questions{
+            QJsonObject{{"id", "probe"}, {"header", "Probe"}, {"question", "Which probe?"}, {"isOther", true}, {"isSecret", false},
+                        {"options", QJsonArray{choice("Neutrons"), choice("X-rays")}}},
+            QJsonObject{{"id", "wavelength"}, {"header", "Wavelength"}, {"question", "Which wavelength?"}, {"isOther", true},
+                        {"isSecret", false}, {"options", QJsonArray{choice("1.494 Å")}}},
+            QJsonObject{{"id", "sample"}, {"header", "Sample"}, {"question", "Which sample form?"}, {"isOther", true},
+                        {"isSecret", false}, {"options", QJsonArray{choice("Powder")}}}};
+        const QJsonArray sequence{QJsonObject{{"tool", "request_user_input"}, {"arguments", QJsonObject{{"questions", questions}}}},
+                                  QJsonObject{{"tool", "request_user_input"}, {"arguments", QJsonObject{{"questions", QJsonArray{questions.first()}}}}}};
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const auto path = storage.filePath("instructions.txt");
+        qputenv("EDI_UI_HOLD_LAST_RECEIPT", "1");
+        const auto unhold = qScopeGuard([] { qunsetenv("EDI_UI_HOLD_LAST_RECEIPT"); });
+        const auto restore = offlinePeer(sequence, path);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && (session->hasProject() || session->startUntitledProject()));
+        QQuickItem* projectTab = nullptr;
+        QTRY_VERIFY(take(projectTab, namedItem(window->contentItem(), "appBar.tab.project")) && projectTab->isEnabled());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, projectTab->mapToScene(projectTab->boundingRect().center()).toPoint());
+        auto* assistant = session->assistant();
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+        assistant->send("Set up a powder measurement.");
+        const auto shown = [&](const char* name) {
+            auto* item = namedItem(window->contentItem(), name);
+            return item && item->isVisible() && item->isEnabled() ? item : nullptr;
+        };
+        // The card field's own text, set on the real QML field: its change handler is what keeps the draft.
+        const auto typeInto = [&](QQuickItem* field, const QString& text) { QVERIFY(field->setProperty("text", text)); };
+        QQuickItem* composer = nullptr;
+        QTRY_VERIFY2_WITH_TIMEOUT(take(composer, shown("assistant.composer")), "The composer is shown", 10000);
+        int firstRow = 0;  // rows of earlier runs' history in this home come before
+        const auto answerRows = [&] {
+            QStringList texts;
+            auto* rows = assistant->messages();
+            for (int row = firstRow; row < rows->rowCount(); ++row)
+                if (rows->text(row, "id").endsWith("/answer")) texts.append(rows->text(row, "text"));
+            return texts;
+        };
+        // 1. The field holds the same words as a choice, and the choice is clicked: the click answers, and takes nothing
+        // from the field; nothing is shown as sent yet.
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Which probe?" && shown("assistant.question.answer") &&
+                                      shown("assistant.question.option.0"),
+                                  qPrintable(assistant->lastError()), 10000);
+        firstRow = assistant->messages()->rowCount();
+        QTRY_VERIFY2(shown("assistant.question.answer")->hasActiveFocus(), "The card's field takes the focus");
+        typeInto(shown("assistant.question.answer"), "Neutrons");
+        QVERIFY(QMetaObject::invokeMethod(shown("assistant.question.option.0"), "clicked"));  // the card's own choice
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Which wavelength?", qPrintable(assistant->lastError()), 10000);
+        QCOMPARE(composer->property("text").toString(), QString());
+        QVERIFY2(answerRows().isEmpty(), qPrintable(answerRows().join(u'|')));
+        // 2. While the card waits the composer does not send, and says where the answer goes.
+        QVERIFY(composer->setProperty("text", QString("typed in the composer")));
+        QQuickItem* note = nullptr;
+        QTRY_VERIFY(take(note, shown("assistant.composer.questionNote")));
+        QCOMPARE(note->property("text").toString(), QString("Answer the question above"));
+        auto* send = namedItem(window->contentItem(), "assistant.send");
+        QVERIFY(send);
+        QTRY_VERIFY2(!send->isEnabled(), "Send is off while the card waits");
+        QCOMPARE(assistant->pendingQuestion().text, QString("Which wavelength?"));
+        typeInto(shown("assistant.question.answer"), "1.494 Å");
+        QVERIFY(QMetaObject::invokeMethod(shown("assistant.question.answer"), "accepted"));  // Enter in the field
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Which sample form?", qPrintable(assistant->lastError()), 10000);
+        QCOMPARE(answerRows(), QStringList{});
+        // 3. The last answer from the field: Codex takes the card's answers and acknowledges them; only then does the
+        // card end, the answers show as sent, and the field text the click did not take come back, beside the
+        // composer's own text.
+        const auto last = assistant->pendingQuestion().question_id;
+        typeInto(shown("assistant.question.answer"), "Powder");
+        QVERIFY(QMetaObject::invokeMethod(shown("assistant.question.answer"), "accepted"));
+        // The card ends (the peer's next card may already follow it).
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id != last &&
+                                      answerRows() == QStringList({"Neutrons", "1.494 Å", "Powder"}),
+                                  qPrintable(answerRows().join(u'|') + " " + assistant->lastError()), 10000);
+        const auto answers = QJsonDocument::fromJson(fileText(path + ".answer").toUtf8()).object().value("answers").toObject();
+        QCOMPARE(answers.value("probe").toObject().value("answers").toArray(), QJsonArray{"Neutrons"});
+        QCOMPARE(answers.value("wavelength").toObject().value("answers").toArray(), QJsonArray{"1.494 Å"});
+        QCOMPARE(answers.value("sample").toObject().value("answers").toArray(), QJsonArray{"Powder"});
+        QTRY_COMPARE_WITH_TIMEOUT(composer->property("text").toString(), QString("Neutrons\n\ntyped in the composer"), 5000);
+        // 4. The next card's answer is entered; Codex reads it and never acknowledges it, so the card shows it is sending
+        // and takes no more. Then the transport fails (the peer process ends): the answer comes back to this
+        // conversation's composer and draft, with a notice, and nothing shows as answered.
+        QVERIFY(composer->setProperty("text", QString()));
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Which probe?" && shown("assistant.question.answer"),
+                                  qPrintable(assistant->lastError()), 10000);
+        auto* field = shown("assistant.question.answer");
+        typeInto(field, "typed when the transport failed");
+        QVERIFY(QMetaObject::invokeMethod(field, "accepted"));
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().sending, qPrintable(assistant->lastError()), 10000);
+        QQuickItem* sendingLine = nullptr;
+        QTRY_VERIFY(take(sendingLine, namedItem(window->contentItem(), "assistant.question.sending")) && sendingLine->isVisible());
+        QCOMPARE(sendingLine->property("text").toString(), QString("Sending…"));
+        QVERIFY2(field->property("readOnly").toBool(), "The field takes no more text while the answers are sent");
+        QCOMPARE(field->property("text").toString(), QString("typed when the transport failed"));
+        auto* option = namedItem(window->contentItem(), "assistant.question.option.0");
+        QVERIFY2(option && !option->isEnabled(), "Choices are off while the answers are sent");
+        QVERIFY2(!namedItem(window->contentItem(), "assistant.composer.questionNote")->isVisible(),
+                 "The composer no longer asks for an answer while it is being sent");
+        // A resolution of another request is no receipt for this one: once edi has seen it, the card still sends.
+        const auto sendingId = assistant->pendingQuestion().question_id;
+        QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(path + ".held-seen"), "edi reads the usage after the other resolution", 10000);
+        QVERIFY2(assistant->pendingQuestion().question_id == sendingId && assistant->pendingQuestion().sending,
+                 "Only this request's resolution confirms its answers");
+        QDir tasks(QStringLiteral("/proc/self/task"));
+        bool ended = false;
+        for (const auto& task : tasks.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            QFile children(tasks.filePath(task + "/children"));
+            if (!children.open(QIODevice::ReadOnly)) continue;
+            for (const auto& id : children.readAll().split(' ')) {
+                const auto pid = id.trimmed().toLongLong();
+                if (pid > 0 && fileText(QStringLiteral("/proc/%1/cmdline").arg(pid)).contains("--listen"))
+                    ended = ::kill(static_cast<pid_t>(pid), SIGKILL) == 0 || ended;
+            }
+        }
+        QVERIFY2(ended, "The local ChatGPT peer must be found and ended");
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() && !assistant->connected(),
+                                  qPrintable(assistant->lastError()), 10000);
+        QCOMPARE(composer->property("text").toString(), QString("typed when the transport failed"));
+        QVERIFY2(assistant->lastError().contains("What you typed in the question card is in the message box."),
+                 qPrintable(assistant->lastError()));
+        QCOMPARE(answerRows(), QStringList({"Neutrons", "1.494 Å", "Powder"}));
+        // The conversation's draft, the text its record is saved with before the teardown (the local peer's conversation
+        // is not one edi keeps a record for, so the reopen itself is not exercised here).
+        QCOMPARE(assistant->sessionDraft(), QString("typed when the transport failed"));
+    }
+#endif
     void fallbackReturnsToShownInsideABatchedTool() {
         constexpr double length = 4.01, adp = 0.65;
         constexpr int stageDelay = 5500;
@@ -1714,12 +2952,15 @@ private slots:
             auto* updates = root->findChild<QObject*>("assistant.voiceMissing.updates");
             QVERIFY(message);
             QVERIFY(updates);
-            // Maintenance Tool cannot add voice input yet, so the note names the offline installer and has no link
-            // to Updates (ADR-0107).
+            // A test run is not a managed installation, so its route is the offline installer: the note names it
+            // and leads to the download page, never to Updates (voice_install_route, ADR-0107 §3, §8).
             QCOMPARE(message->property("text").toString(),
                      QString("The voice input component is not installed. For now it comes only with the offline "
                              "installer: tick Voice input when you install EasyDiffraction with it."));
             QVERIFY(!updates->property("visible").toBool());
+            const auto links = root->findChildren<QObject*>("assistant.desktopOnly.download");
+            QVERIFY2(std::any_of(links.cbegin(), links.cend(), [](QObject* link) { return link->property("visible").toBool(); }),
+                     "The note leads to the offline installer's download");
             QCOMPARE(voice->state(), edi_app::VoiceInput::State::Idle);
             QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
             QTRY_VERIFY(!dialog->property("visible").toBool());
@@ -1730,6 +2971,22 @@ private slots:
             QCOMPARE(voice->state(), edi_app::VoiceInput::State::Idle);
             QVERIFY(!dialog->property("visible").toBool());
         }
+    }
+    // The note names a route this installation has: Maintenance Tool only on a managed stable installation, whose
+    // repository carries voice input; the offline installer on a testing installation (its repository withholds it)
+    // and on an unmanaged copy (no tool) (ADR-0107 §3, ADR-0071).
+    void voiceRouteNamesWhatThisInstallationHas() {
+        using edi_app::VoiceRoute;
+        QCOMPARE(edi_app::voice_install_route(true, false), VoiceRoute::MaintenanceTool);
+        QCOMPARE(edi_app::voice_install_route(true, true), VoiceRoute::OfflineInstaller);
+        QCOMPARE(edi_app::voice_install_route(false, false), VoiceRoute::OfflineInstaller);
+        QCOMPARE(edi_app::voice_install_route(false, true), VoiceRoute::OfflineInstaller);
+        QCOMPARE(edi_app::voice_missing_text(VoiceRoute::MaintenanceTool),
+                 QString("The voice input component is not installed. Add it with Maintenance Tool: open Updates in "
+                         "Preferences, choose Add or remove components and tick Voice input."));
+        QCOMPARE(edi_app::voice_missing_text(VoiceRoute::OfflineInstaller),
+                 QString("The voice input component is not installed. For now it comes only with the offline "
+                         "installer: tick Voice input when you install EasyDiffraction with it."));
     }
     // While the speech is recognised the microphone shows no spinner, and neither it nor its tooltip on hover says the
     // state in words; only the accessible description does (the owner, 2026-11-28; ADR-0107 §8).
@@ -1958,6 +3215,12 @@ int main(int argc, char** argv) {
         QStandardPaths::setTestModeEnabled(true);
         QGuiApplication app(argc, argv);
         app.setAttribute(Qt::AA_Use96Dpi, true);
+#ifndef __EMSCRIPTEN__
+        if (qEnvironmentVariableIsSet("EDI_PROVIDER_TEST_CASE")) {
+            AssistantProviderProbe probe;
+            return QTest::qExec(&probe, argc, argv);
+        }
+#endif
         AssistantUiTests tests;
         QTEST_SET_MAIN_SOURCE_PATH
         return QTest::qExec(&tests, argc, argv);

@@ -39,9 +39,11 @@ Item {
         function status() {
             return findChild(form, "feedback.status").text;
         }
+        // The test app's session holds other cases' conversations, so each case states its own work report: none here.
         function open(files) {
             form.openAs("problem", "", "not a project directory", files);
             tryVerify(() => form.opened);
+            form.takeWorkReport("");
         }
         function cleanup() {
             form.close();
@@ -62,24 +64,47 @@ Item {
             verify(linkAt.x > includeAt.x + include.width, "at the right");
             verify(linkAt.x + link.width <= form.contentItem.width + 1, "not cut off");
         }
-        // Attach AI work report sits left of Attach files on the same row, between it and the log box.
-        function test_work_report_link_left_of_attach_files() {
+        // Attach AI work report is a check box directly below the log box, in the same style (owner, 2026-11-29).
+        function test_work_report_box_below_the_log_box() {
             open([]);
-            const report = findChild(form, "feedback.files.workReport");
-            const link = findChild(form, "feedback.files.add");
+            const report = findChild(form, "feedback.workReport");
             const include = findChild(form, "feedback.include");
+            verify(findChild(form, "feedback.files.workReport") === null, "the old link is gone");
             compare(report.visible, ApplicationInfo.assistantBuilt);
             if (!report.visible)
                 return;
             compare(report.text, "Attach AI work report");
             const reportAt = report.mapToItem(form.contentItem, 0, 0);
-            const linkAt = link.mapToItem(form.contentItem, 0, 0);
             const includeAt = include.mapToItem(form.contentItem, 0, 0);
-            verify(Math.abs((reportAt.y + report.height / 2) - (linkAt.y + link.height / 2)) <= 2, "the same row");
-            verify(reportAt.x + report.width <= linkAt.x, "left of Attach files");
-            verify(reportAt.x >= includeAt.x + include.width, "right of the log box");
+            verify(Math.abs(reportAt.x - includeAt.x) <= 1, "the same left edge");
+            verify(reportAt.y >= includeAt.y + include.height - 1, "below the log box");
         }
-        // The text attachment the link builds: the name, the UTF-8 size and base64 data; nothing for empty text.
+        // No report in this run: unchecked and disabled, nothing extra sent.
+        function test_no_work_report_unchecked_and_disabled() {
+            open([]);
+            form.takeWorkReport("");
+            const report = findChild(form, "feedback.workReport");
+            verify(!report.checked && !report.enabled);
+            compare(form.sentFiles.length, 0);
+            verify(findChild(form, "feedback.note").text.indexOf("AI work report") < 0);
+        }
+        // A report: checked and enabled, sent as work-report.json, named in the note and in what will be sent, and no
+        // attached-file line of its own.
+        function test_work_report_checked_and_sent() {
+            open([]);
+            form.takeWorkReport("{\"report\": 1}");
+            const report = findChild(form, "feedback.workReport");
+            verify(report.checked && report.enabled);
+            compare(form.sentFiles.map(file => file.name), ["work-report.json"]);
+            compare(form.attachedFiles.length, 0);
+            verify(findChild(form, "feedback.note").text.indexOf("the AI work report are sent") >= 0);
+            verify(form.payloadText.indexOf("work-report.json") >= 0, form.payloadText.slice(0, 400));
+            mouseClick(report);
+            verify(!report.checked);
+            compare(form.sentFiles.length, 0);
+            verify(form.payloadText.indexOf("work-report.json") < 0);
+        }
+        // The text attachment the box sends: the name, the UTF-8 size and base64 data; nothing for empty text.
         function test_text_attachment_is_a_file() {
             const file = ApplicationInfo.textAttachment("work-report.json", "{\"a\":\"\u00e9\"}");
             compare(file.name, "work-report.json");
