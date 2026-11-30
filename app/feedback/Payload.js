@@ -365,11 +365,32 @@ function encodeAttachments(files, home, user) {
     });
 }
 
+// The app's lines a message from the app carries (`report` is RunLog.reportInfo(), `os` Qt.platform.os): always where
+// it comes from, `source` (desktop app or web app), `version` and `platform`, so the service can tell an app's message
+// from the website's (the owner, 2026-11-30); with `full`, also the commit, crysta, Qt, system and graphics lines.
+function appLines(report, os, full) {
+    var platforms = {"windows": "Windows", "osx": "macOS", "macos": "macOS", "linux": "Linux", "wasm": "WebAssembly"};
+    var lines = {
+        "source": os === "wasm" ? "web app" : "desktop app",
+        "version": report.version,
+        "platform": platforms[os] || os
+    };
+    if (full) {
+        lines.commit = report.commit;
+        lines.crysta = report.crysta;
+        lines.qt = report.qt;
+        lines.os = report.os;
+        lines.graphics = report.graphics;
+    }
+    return lines;
+}
+
 // The message for the feedback service: `kind` and `text`; `subject`, trimmed, left out when empty; `contact`, the
 // name, e-mail and affiliation the user filled in, trimmed, the empty ones left out and the whole left out when none is
-// filled; and with `include` the app's details (`app`, an object) and the run log (`log`, text). The subject, the text,
-// the details and the log have the home folder and user name replaced; the kind is one of the fixed values and is
-// never rewritten, and the contact is sent as written. `files`, when given, become `attachments` (attachmentsFor).
+// filled; the app's lines (`app`, an object, appLines) whenever given; and with `include` the run log (`log`, text). The
+// subject, the text, the app's lines and the log have the home folder and user name replaced; the kind is one of the
+// fixed values and is never rewritten, and the contact is sent as written. `files`, when given, become `attachments`
+// (attachmentsFor).
 function buildPayload(kind, text, include, app, log, home, user, contact, subject, files) {
     if (kinds.indexOf(kind) < 0)
         throw new Error("unknown feedback kind: " + kind);
@@ -389,9 +410,9 @@ function buildPayload(kind, text, include, app, log, home, user, contact, subjec
     });
     if (Object.keys(given).length > 0)
         payload.contact = given;
+    if (app !== undefined && app !== null)
+        payload.app = redactAll(app, home, user);
     if (include) {
-        if (app !== undefined && app !== null)
-            payload.app = redactAll(app, home, user);
         if (typeof log === "string" && log !== "") {
             var parts = logParts(log, home, user);
             payload.log = parts.log;

@@ -61,7 +61,7 @@ AppDialog {
 
     // One kind of message: the form asks what it is about in its text (edi-feedback #102).
     readonly property string kind: "feedback"
-    readonly property var payload: Payload.buildPayload(kind, textArea.text, includeBox.checked, includeBox.checked ? appDetails() : null, includeBox.checked ? (attachedLog !== "" ? attachedLog : logSnapshot) : "", RunLog.homePath, RunLog.userName, {
+    readonly property var payload: Payload.buildPayload(kind, textArea.text, includeBox.checked, appDetails(includeBox.checked), includeBox.checked ? (attachedLog !== "" ? attachedLog : logSnapshot) : "", RunLog.homePath, RunLog.userName, {
         "name": Preferences.feedbackName,
         "email": Preferences.feedbackEmail,
         "affiliation": Preferences.feedbackAffiliation
@@ -70,17 +70,10 @@ AppDialog {
     // The message as plain text, what Copy report copies after a failed send.
     readonly property string reportText: Payload.reportText(payload)
 
-    // The app's details as a plain object, in the order the form shows them.
-    function appDetails() {
-        const report = RunLog.reportInfo();
-        return {
-            "version": report.version,
-            "commit": report.commit,
-            "crysta": report.crysta,
-            "qt": report.qt,
-            "os": report.os,
-            "graphics": report.graphics
-        };
+    // The app's lines as a plain object, in the order the form shows them: where the message comes from always, the
+    // system's lines only with "Include app version, system and log" (`full`).
+    function appDetails(full) {
+        return Payload.appLines(RunLog.reportInfo(), Qt.platform.os, full !== false);
     }
 
     // Opens the form with `log` attached instead of this run's when it is not empty, `text` in the message (an error
@@ -441,7 +434,7 @@ AppDialog {
                         width: parent.width
                         wrapMode: Text.WordWrap
                         color: EaStyle.Colors.themeForegroundMinor
-                        text: (includeBox.checked ? (workReportBox.checked && dialog.workReportAvailable ? qsTr("Your text, the app version, your system, the log of this run and the AI work report are sent. Your home folder and user name are replaced by ~.") : qsTr("Your text, the app version, your system and the log of this run are sent. Your home folder and user name are replaced by ~.")) : (workReportBox.checked && dialog.workReportAvailable ? qsTr("Only your text, the AI work report and the files you attach are sent.") : qsTr("Only your text and the files you attach are sent."))) + " " + qsTr("Your name, e-mail and affiliation are sent only if you fill them in.")
+                        text: (includeBox.checked ? (workReportBox.checked && dialog.workReportAvailable ? qsTr("Your text, the app version, your system, the log of this run and the AI work report are sent. Your home folder and user name are replaced by ~.") : qsTr("Your text, the app version, your system and the log of this run are sent. Your home folder and user name are replaced by ~.")) : (workReportBox.checked && dialog.workReportAvailable ? qsTr("Your text, the app version and platform, the AI work report and the files you attach are sent.") : qsTr("Your text, the app version and platform and the files you attach are sent."))) + " " + qsTr("Your name, e-mail and affiliation are sent only if you fill them in.")
                     }
                     IconLink {
                         id: previewBox
