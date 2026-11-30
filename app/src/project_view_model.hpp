@@ -1471,6 +1471,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::optional<edi::DataFileRead> read;
         QString error;
         std::optional<edi::BackgroundState> background;  // the estimate the job ran, if it ran one
+        std::uint64_t background_basis = 0;  // what it ran on, edi::background_estimate_basis
     };
     bool startDataLoad(DataLoadOrder order);
     void finishDataLoad(int id, std::map<std::string, ReadOutcome> outcomes, const QString& copy_error);

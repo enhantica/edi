@@ -3803,14 +3803,16 @@ bool ProjectViewModel::loadDataInto(ExperimentViewModel* experiment, const QUrl&
 namespace {
 // The automatic background estimate of a load, run in its job (edi ADR-0110): the experiment at `target` of a copy of
 // `project` given the read rows, then the refresh every calculation runs first (ADR-0040). Nothing when the experiment
-// does not need one or the engine refuses it; the edit then refreshes as before.
+// does not need one or the engine refuses it; the edit then refreshes as before. `basis` gets what it estimated from.
 std::optional<edi::BackgroundState> estimated_background(const edi::Project& project, std::size_t target,
-                                                         const edi::DataFileRead& read, bool take_file_name) {
+                                                         const edi::DataFileRead& read, bool take_file_name,
+                                                         std::uint64_t& basis) {
     try {
         edi::Project copy(project);
         edi::PlainDataLoad load =
             edi::experiment_with_read(*copy.experiments[target], edi::DataFileRead(read), take_file_name);
         if (!edi::background_estimate_due(load.experiment)) return std::nullopt;
+        basis = edi::background_estimate_basis(load.experiment);
         std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held;
         held.reserve(copy.experiments.size());
         for (std::size_t i = 0; i < copy.experiments.size(); ++i)
@@ -4025,7 +4027,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
             if (outcome.read && wanted.context && wanted.target < wanted.context->experiments.size() &&
                 !cancelled->load()) {
                 outcome.background = estimated_background(*wanted.context, wanted.target, *outcome.read,
-                                                          wanted.take_file_name);
+                                                          wanted.take_file_name, outcome.background_basis);
             }
             outcomes[wanted.reader] = std::move(outcome);
         }
@@ -4142,8 +4144,9 @@ edi::PlainDataLoad ProjectViewModel::readDataFile(const edi::BraggPdExperiment& 
                                .toStdString());
     edi::PlainDataLoad load = edi::experiment_with_read(experiment, std::move(*outcome.read), take_file_name);
     // The automatic estimate the job ran on the same data and settings: taken, so the edit's refresh finds nothing
-    // due. Anything that changed meanwhile leaves it due, and the refresh estimates as before.
-    if (outcome.background && edi::background_estimate_due(load.experiment)) {
+    // due. A type, setting or row that changed meanwhile leaves it due, and the refresh estimates as before.
+    if (outcome.background && edi::background_estimate_due(load.experiment) &&
+        edi::background_estimate_basis(load.experiment) == outcome.background_basis) {
         edi::restore_background(load.experiment, *outcome.background);
     }
     return load;
