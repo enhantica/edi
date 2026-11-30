@@ -28,6 +28,11 @@ on:
         required: false
         type: boolean
         default: false
+      linux-only:
+        description: A task's pull request into dev, which runs the Linux checks alone (ADR-0115)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -134,15 +139,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: Linux
-            runner: ubuntu-24.04
-            sdk: linux-64
-            environments: cpp-ci lint lint-docs-ci
-          - platform: macOS
-            runner: macos-15
-            sdk: osx-arm64
-            environments: cpp-ci lint
+        include: ${{ fromJSON(inputs.linux-only && '[{"platform":"Linux","runner":"ubuntu-24.04","sdk":"linux-64","environments":"cpp-ci lint lint-docs-ci"}]' || '[{"platform":"Linux","runner":"ubuntu-24.04","sdk":"linux-64","environments":"cpp-ci lint lint-docs-ci"},{"platform":"macOS","runner":"macos-15","sdk":"osx-arm64","environments":"cpp-ci lint"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     defaults:
