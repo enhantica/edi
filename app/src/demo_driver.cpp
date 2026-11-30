@@ -2167,6 +2167,15 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                           {"preference:engineThreads=1", "wait-settled", "save-as:parallel-saved-at-one",
                            "check-project-file:analysis/analysis.edi:_sequential_fit.parallel_fits 12"}});
     }
+    if (only.startsWith(QLatin1String("fitrecord-"))) {
+        steps_.push_back({"fitrecord-1-fitted",
+                          QStringList{"resize:1480x900", "theme:light"} + start + open_example("pd-neut-cwl_lbco-hrpt") +
+                              QStringList{analysis, basic, "statusBar.fit.button", "wait-fit", "choose:OK",
+                                          "check-project-file:analysis/results.csv:fit"}});
+        steps_.push_back({"fitrecord-2-saved",
+                          {"save-as:fit-record-saved", "check-project-file:analysis/results.csv:fit",
+                           "check-project-file:analysis/results_experiments.csv:hrpt"}});
+    }
     // Two fits in a row, Joint then Sequential, each ending in its one results dialog: the app adopts the results its own
     // fit published, so nothing it shows is refused as changed (owner report of 2026-11-29). Run only when asked
     // (`--demo-only twofits-`).
