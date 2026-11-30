@@ -7,7 +7,7 @@
 It takes Qt, the crysta SDK and the compiler settings from the installer's own build
 (tools/installer/build.py), so the app compiles as the Windows installer compiles it, and stops
 once edi_app, the CLI and edi_app_tests (the Qt Quick Test runner tools/ci/windows_app_cases.py
-runs) are built and carry the UTF-8 code page (ADR-0109): nothing is staged.
+runs) are built and carry the UTF-8 code page (ADR-0113): nothing is staged.
 """
 
 from __future__ import annotations

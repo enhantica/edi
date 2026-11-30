@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Check that Windows executables run with UTF-8 as their ANSI code page (ADR-0109).
+"""Check that Windows executables run with UTF-8 as their ANSI code page (ADR-0113).
 
     python tools/ci/windows_manifest.py EXE...
     python tools/ci/windows_manifest.py --refused EXE

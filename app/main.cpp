@@ -37,6 +37,9 @@ void start_installer_smoke(QQuickWindow&, const QString&);
 #ifdef Q_OS_MACOS
 double merge_mac_title_bar(QWindow* window);
 #endif
+#ifdef Q_OS_WIN
+void install_windows_title_bar(QQuickWindow* window);
+#endif
 #endif
 
 Q_IMPORT_QML_PLUGIN(edi_appPlugin)
@@ -172,7 +175,7 @@ int main(int argc, char* argv[]) {
                  qPrintable(edi_app::run_log_directory()));
     }
 #if defined(Q_OS_WIN)
-    // Windows before 10 1903 ignores the UTF-8 code page the manifest asks for (ADR-0109).
+    // Windows before 10 1903 ignores the UTF-8 code page the manifest asks for (ADR-0113).
     if (const UINT page = GetACP(); page != CP_UTF8) {
         qWarning("this Windows keeps code page %u: folder names with letters outside it may not open or save",
                  page);
@@ -208,6 +211,8 @@ int main(int argc, char* argv[]) {
         // when the window has a title hint, the three buttons from their own hints. Keep the buttons, drop the title.
         merged->setFlags(Qt::Window | Qt::CustomizeWindowHint | Qt::WindowMinMaxButtonsHint | Qt::WindowCloseButtonHint
                          | Qt::ExpandedClientAreaHint | Qt::NoTitleBarBackgroundHint);
+        // The empty app bar moves the window (windows_title_bar.cpp).
+        install_windows_title_bar(merged);
 #endif
 #ifdef Q_OS_MACOS
         // The app bar's first button lines up with the red traffic light (Main.qml).

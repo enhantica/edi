@@ -73,7 +73,7 @@ namespace nb = nanobind;
 using namespace nb::literals;
 
 // Core reads a narrow path in the process code page: UTF-8 on Linux and macOS, on Windows the system's
-// unless its UTF-8 setting is on (ADR-0109). Every path argument passes through core_path, so a str and a
+// unless its UTF-8 setting is on (ADR-0113). Every path argument passes through core_path, so a str and a
 // Path reach core alike, and a name the code page cannot hold is refused before core sees it.
 #if defined(_WIN32)
 static std::filesystem::path path_from_utf8(const std::string& text) {

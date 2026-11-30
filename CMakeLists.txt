@@ -76,6 +76,11 @@ if(EDI_BUILD_APP)
     if(EMSCRIPTEN)
         find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
     endif()
+    # Voice input records with Qt Multimedia (ADR-0107), in the desktop app with the assistant (app/CMakeLists.txt).
+    # Found here rather than in app/, so every directory linking the app's module sees the imported target.
+    if(NOT EMSCRIPTEN AND (NOT DEFINED EDI_APP_ASSISTANT OR EDI_APP_ASSISTANT))
+        find_package(Qt6 REQUIRED COMPONENTS Multimedia)
+    endif()
     qt_standard_project_setup(REQUIRES 6.8)
     qt_policy(SET QTP0004 NEW)  # a qmldir per QML subdirectory, so tooling resolves pages in subfolders
     add_subdirectory(app)
@@ -106,7 +111,7 @@ foreach(directory IN LISTS EDI_OWN_DIRECTORIES)
     endif()
 endforeach()
 
-# Every Windows executable reads and writes UTF-8 paths (ADR-0109); after everything above, so no directory is missed.
+# Every Windows executable reads and writes UTF-8 paths (ADR-0113); after everything above, so no directory is missed.
 if(WIN32 AND MSVC)
     cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL edi_apply_utf8_manifest)
 endif()

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-# Every executable edi builds for Windows carries cmake/windows/utf8.manifest (ADR-0109). Called once the whole tree is
+# Every executable edi builds for Windows carries cmake/windows/utf8.manifest (ADR-0113). Called once the whole tree is
 # configured, so it reaches the executables of every directory, test and tool programs included.
 function(edi_apply_utf8_manifest)
     set(manifest "${PROJECT_SOURCE_DIR}/cmake/windows/utf8.manifest")
