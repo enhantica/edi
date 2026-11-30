@@ -23,24 +23,6 @@ bool known_value(double value, double start) { return std::isfinite(value) && va
 constexpr const char* kWavelengthItem = "instrument.setup_wavelength";
 constexpr const char* kDtofLinearItem = "instrument.calib_d_to_tof_linear";
 
-double median_of(std::vector<double> values) {
-    if (values.empty()) return 0.0;
-    const auto middle = values.begin() + static_cast<std::ptrdiff_t>(values.size() / 2);
-    std::nth_element(values.begin(), middle, values.end());
-    return *middle;
-}
-
-// The direct beam's edge in a constant-wavelength powder pattern. The beam itself sits at 2θ = 0, so its tail is the
-// pattern's first points, far above the pattern's level and falling point by point until the pattern's own level is
-// reached; a few degrees at most. Each test below refuses rather than guesses (ADR-0117 §3).
-constexpr double kEdgeStartMaximumDegrees = 5.0;  // a pattern starting higher cannot show the beam's tail
-constexpr double kEdgeCrestWithinDegrees = 1.0;   // the beam's crest lies within this of the pattern's start
-constexpr double kEdgeAboveBaselineNoise = 5.0;   // the first point stands this many noise widths above the baseline
-constexpr double kEdgeAboveBaselineFactor = 2.0;  // and at least this many times the baseline
-constexpr double kEdgeFloorNoise = 3.0;           // the descent has reached the pattern's level within this
-constexpr std::size_t kEdgeMinimumPoints = 3;     // a descent of fewer points is noise
-constexpr std::size_t kEdgePlateauPoints = 3;     // this many points without a new minimum end the descent
-
 }  // namespace
 
 std::vector<EssentialValue> essential_values(const ExperimentBase& experiment) {
@@ -94,57 +76,12 @@ std::optional<DetectedRegion> detect_direct_beam(const ExperimentBase& experimen
     if (experiment.reflections || !experiment.data || experiment.calculation_only) return std::nullopt;
     if (experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH) return std::nullopt;
     if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER) return std::nullopt;
-    const std::vector<double>& x = experiment.data->axis();
-    const std::vector<double>& y = experiment.data->intensity_meas.get();
-    const std::vector<double>& su = experiment.data->intensity_meas_su.get();
-    const std::size_t n = y.size();
-    if (n < 50 || x.size() != n || !(x.front() < kEdgeStartMaximumDegrees)) return std::nullopt;
-    // A three-point running median, so one noisy point neither starts nor ends the edge.
-    std::vector<double> smooth(n);
-    for (std::size_t i = 0; i < n; ++i) {
-        const double a = y[i > 0 ? i - 1 : i];
-        const double b = y[i];
-        const double c = y[i + 1 < n ? i + 1 : i];
-        smooth[i] = std::max(std::min(a, b), std::min(std::max(a, b), c));
-    }
-    // The pattern's level: the 10th percentile of the measured intensities, as the common scale factor's baseline
-    // (ADR-0094); its noise the median standard uncertainty, or the baseline's counting noise without one.
-    std::vector<double> sorted(y);
-    std::sort(sorted.begin(), sorted.end());
-    const double baseline = sorted[n / 10];
-    const double noise = su.size() == n ? median_of(su) : std::sqrt(std::max(baseline, 1.0));
-    // The beam's crest: a scan that starts just before the beam's centre rises for a few points first (Co₂SiO₄ on D20
-    // starts at 0.1° and peaks at 0.3°), so the tail is walked from the highest of the first points within a degree.
-    std::size_t top = 0;
-    for (std::size_t i = 1; i < n && x[i] - x.front() <= kEdgeCrestWithinDegrees; ++i) {
-        if (!(smooth[i] > smooth[top])) break;
-        top = i;
-    }
-    if (!(noise > 0.0) || !(smooth[top] > baseline + kEdgeAboveBaselineNoise * noise) ||
-        !(smooth[top] > kEdgeAboveBaselineFactor * baseline))
-        return std::nullopt;
-    // Walk the descent: each new minimum extends it, until a plateau holds (the tail decays below the pattern's 10th
-    // percentile where the sample's own background has not risen yet, so the level is checked at the end, not on the way).
-    std::size_t minimum = top;
-    std::size_t plateau = 0;
-    const std::size_t limit = std::min(n, std::max<std::size_t>(top + kEdgeMinimumPoints + 1, n / 5));
-    for (std::size_t i = top + 1; i < limit; ++i) {
-        if (smooth[i] > smooth[i - 1] + kEdgeFloorNoise * noise) break;  // a rise: the edge ended before it
-        if (smooth[i] < smooth[minimum]) {
-            minimum = i;
-            plateau = 0;
-        } else if (++plateau >= kEdgePlateauPoints) {
-            break;
-        }
-    }
-    if (minimum - top < kEdgeMinimumPoints) return std::nullopt;
-    // The descent reached the pattern's level: the floor near the baseline, and far below where it began.
-    if (!(smooth[minimum] <= baseline + kEdgeFloorNoise * noise) || !(smooth[minimum] < 0.5 * smooth[top]))
-        return std::nullopt;
-    const double step = x.size() > 1 ? x[1] - x[0] : 0.0;
+    const std::vector<std::pair<double, double>> found =
+        direct_beam_regions(true, experiment.data->axis(), experiment.data->intensity_meas.get());
+    if (found.empty()) return std::nullopt;
     DetectedRegion region;
-    region.start = std::max(0.0, x.front() - step);
-    region.end = x[minimum];
+    region.start = found.front().first;
+    region.end = found.front().second;
     region.reason = "the pattern falls from the direct beam at its lowest angles to its own level";
     return region;
 }

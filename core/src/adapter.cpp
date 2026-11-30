@@ -107,6 +107,7 @@
 #include "edi/model.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/selectors.hpp"
+#include "edi/data_load.hpp"
 #include "edi/structure_scene.hpp"
 #include "edi/symmetry.hpp"
 #include "edi/threading.hpp"
@@ -7966,6 +7967,13 @@ std::array<int, 3> reflection_class(const Project& project, std::size_t experime
     const BuiltExperiments banks = calculation_banks(project.experiments);
     const crysta::Project engine(to_crysta_structures(project), experiment_list(banks));
     return crysta::reflection_class(engine, experiment, hkl);
+}
+
+// The direct beam's region, crysta's rule (crysta ADR-0139; edi ADR-0117 §4), on the pattern's arrays.
+std::vector<std::pair<double, double>> direct_beam_regions(bool constant_wavelength, const std::vector<double>& x,
+                                                           const std::vector<double>& y) {
+    return crysta::detect_direct_beam_regions(
+        constant_wavelength ? crysta::BeamModeEnum::ConstantWavelength : crysta::BeamModeEnum::TimeOfFlight, x, y);
 }
 
 namespace {
