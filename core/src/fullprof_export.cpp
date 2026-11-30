@@ -861,7 +861,8 @@ void write_phase(std::ostream& out, Structure& structure, const std::vector<Bank
 }
 
 std::ofstream output_file(const fs::path& path) {
-    std::ofstream out(path);
+    // Binary, so a line ends in LF on every platform, as crysta writes the project's files.
+    std::ofstream out(path, std::ios::binary);
     if (!out) {
         unsupported("cannot write " + path.string());
     }

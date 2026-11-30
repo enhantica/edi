@@ -58,6 +58,7 @@ EaComponents.ListView {
     // What the table showed before, and when it left it (placeRoom).
     property real roomLeft: 0
     property double roomLeftAt: 0
+    property int roomLeftCount: -1
     readonly property int roomRows: Math.ceil(roomShown)
     // Rows of another height than the table's (tableRowHeight, a list's least row: an example's description takes as
     // many lines as it needs): what each has over it, by its row. A row says its height when it has it (noteRowHeight),
@@ -217,12 +218,15 @@ EaComponents.ListView {
         const placed = shown.has(table) ? shown.get(table) : Math.max(2.5, Math.min(count, Math.floor(rowsIn(roomColumn.height - headerOf(table)))));
         if (placed === roomShown)
             return;
-        // Never back up to what it left a moment ago: a layout answering to the table's own height would go round
-        // for ever, and the smaller of the two always fits.
-        if (placed > roomShown && placed === roomLeft && Date.now() - roomLeftAt < 2000)
+        // Never back up to what it left a moment ago with the same rows: a layout answering to the table's own height
+        // would go round for ever, and the smaller of the two always fits. New rows are a new placement: a table
+        // emptied and filled again at once (marks restored, a project loaded) otherwise stayed at one row (owner,
+        // 2026-11-27).
+        if (placed > roomShown && placed === roomLeft && count === roomLeftCount && Date.now() - roomLeftAt < 2000)
             return;
         roomLeft = roomShown;
         roomLeftAt = Date.now();
+        roomLeftCount = count;
         roomShown = placed;
     }
     Connections {
@@ -247,9 +251,16 @@ EaComponents.ListView {
                 item.anchors.left = headerItem.left;
             }
     }
-    maxRowCountShow: roomColumn && roomShown > 0 ? Math.floor(roomShown) : EaStyle.Sizes.tableMaxRowCountShow
+    // A dialog's room for the table, its header included (-1: none): the table shows its rows there by the sidebar's
+    // rule, all of them or whole rows and half the next, the cue that it scrolls (owner, 2026-11-29: the app's tables
+    // end on a half row). shownHeight is the height that takes, for the dialog's layout.
+    property real roomHeight: -1
+    readonly property real roomRowsShown: roomHeight >= 0 ? rowsIn(Math.max(0, roomHeight - _headerHeight)) : 0
+    readonly property real shownHeight: count === 0 ? 2 * tableRowHeight : rowsHeight(roomHeight >= 0 ? roomRowsShown : visibleRowCount) + _headerHeight
+    maxRowCountShow: roomColumn && roomShown > 0 ? Math.floor(roomShown) : roomHeight >= 0 ? Math.floor(roomRowsShown) : EaStyle.Sizes.tableMaxRowCountShow
     // Counted in the table's rows: its own rows' heights, where they are another (rowExtras).
-    visibleRowCount: roomColumn && roomShown > 0 ? rowsHeight(Math.min(roomShown, Math.max(count, 1))) / tableRowHeight : hasMoreRows ? maxRowCountShow : count
+    visibleRowCount: roomColumn && roomShown > 0 ? rowsHeight(Math.min(roomShown, Math.max(count, 1))) / tableRowHeight
+        : roomHeight >= 0 ? rowsHeight(roomRowsShown) / tableRowHeight : hasMoreRows ? maxRowCountShow : count
     // Shown only while its rows overflow the height it was given (a dialog may size a table past the row cap):
     // AsNeeded showed a bar for seconds after any move, rows that fit included (the owner, 2026-11-23).
     scrollBarPolicy: contentHeight > height + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff

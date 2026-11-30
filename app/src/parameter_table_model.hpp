@@ -47,6 +47,8 @@ class ParameterTableModel : public RowTableModel {
     void setExperimentScope(const QString& experiment);
     // The extracted intensities in this fit, by method: never rows, so the totals leave them out (edi ADR-0114 §5).
     void setIntensityCounts(int pawley, int le_bail);
+    // The structures the scoped experiment does not enable: their rows are not shown in its view.
+    void setScopeHiddenStructures(const QSet<QString>& structures) { scope_hidden_structures_ = structures; }
     void sync();
     // A parameter's number in the table, from 1; 0 when it is not listed (ProjectViewModel::parameterNumber).
     int numberOf(const ParameterItem* parameter) const;
@@ -69,6 +71,7 @@ class ParameterTableModel : public RowTableModel {
     QString experiment_scope_;
     int pawley_ = 0;
     int le_bail_ = 0;
+    QSet<QString> scope_hidden_structures_;
     int free_count_ = 0;
     int fixed_count_ = 0;
     bool any_uncertainty_ = false;

@@ -64,11 +64,13 @@ struct AssistantPendingQuestion {
     Q_PROPERTY(QString recommended MEMBER recommended CONSTANT)
     Q_PROPERTY(bool allow_free_text MEMBER allow_free_text CONSTANT)
     Q_PROPERTY(QString draftText MEMBER draftText CONSTANT)
+    Q_PROPERTY(bool sending MEMBER sending CONSTANT)
 
    public:
     QString question_id, text, recommended, draftText;
     QList<AssistantQuestionOption> options;
     bool allow_free_text = false;
+    bool sending = false;  // the card's answers were sent and wait for the runtime to report them read
     bool operator==(const AssistantPendingQuestion&) const = default;
 
     static AssistantPendingQuestion fromJson(const QJsonObject& source) {
@@ -78,6 +80,7 @@ struct AssistantPendingQuestion {
         question.recommended = source.value("recommended").toString();
         question.draftText = source.value("draftText").toString();
         question.allow_free_text = source.value("allow_free_text").toBool();
+        question.sending = source.value("sending").toBool();
         for (const auto& value : source.value("options").toArray()) {
             const auto option = value.toObject();
             question.options.append({option.value("id").toString(), option.value("label").toString(),
@@ -170,13 +173,39 @@ struct AssistantAccount {
     QML_VALUE_TYPE(assistantAccount)
     Q_PROPERTY(QString email MEMBER email CONSTANT)
     Q_PROPERTY(QString planType MEMBER planType CONSTANT)
+    Q_PROPERTY(QString credentialKind MEMBER credentialKind CONSTANT)
+    Q_PROPERTY(QString credentialSource MEMBER credentialSource CONSTANT)
 
    public:
-    QString email, planType;
+    // When the user's own credential decides the identity instead of a provider sign-in, credentialKind is "apiKey"
+    // or "token" and credentialSource is where the runtime says it came from, if it says; for a cloud provider it is
+    // "cloudProvider" and credentialSource names the provider (edi ADR-0108 §4).
+    QString email, planType, credentialKind, credentialSource;
     bool operator==(const AssistantAccount&) const = default;
 
     static AssistantAccount fromJson(const QJsonObject& source) {
-        return {source.value("email").toString(), source.value("planType").toString()};
+        const auto named = [&source](const char* field) {
+            const auto value = source.value(QLatin1StringView(field)).toString();
+            return value == QLatin1StringView("none") || value == QLatin1StringView("claude.ai") ? QString() : value;
+        };
+        AssistantAccount account{source.value("email").toString(), source.value("planType").toString(), {}, {}};
+        const auto method = named("authMethod").toLower().remove(QLatin1Char('-')).remove(QLatin1Char('_'));
+        // A cloud provider from the environment (Amazon Bedrock, Google Vertex AI) decides the identity first.
+        if (const auto cloud = source.value("apiProvider").toString();
+            !cloud.isEmpty() && cloud.compare(QLatin1StringView("firstParty"), Qt::CaseInsensitive) != 0) {
+            account.credentialKind = QStringLiteral("cloudProvider");
+            account.credentialSource = cloud == QLatin1StringView("bedrock")  ? QStringLiteral("Amazon Bedrock")
+                                       : cloud == QLatin1StringView("vertex") ? QStringLiteral("Google Vertex AI")
+                                       : cloud == QLatin1StringView("foundry") ? QStringLiteral("Microsoft Foundry")
+                                                                               : cloud;
+        } else if (const auto key = named("apiKeySource"); !key.isEmpty() || method == QLatin1StringView("apikey")) {
+            account.credentialKind = QStringLiteral("apiKey");
+            account.credentialSource = key;
+        } else if (const auto token = named("tokenSource"); !token.isEmpty()) {
+            account.credentialKind = QStringLiteral("token");
+            account.credentialSource = token;
+        }
+        return account;
     }
 };
 

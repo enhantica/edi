@@ -20,6 +20,7 @@ header include/crysta/absorptions.hpp
 header include/crysta/absorptions/cylinder_hewat.hpp
 header include/crysta/absorptions/cylinder_lobanov.hpp
 header include/crysta/absorptions/none.hpp
+header include/crysta/admitted_site.hpp
 header include/crysta/adp.hpp
 header include/crysta/analysis.hpp
 header include/crysta/anchors.hpp
@@ -53,9 +54,12 @@ header include/crysta/instruments/cwl_pd_xray.hpp
 header include/crysta/instruments/cwl_sc.hpp
 header include/crysta/instruments/tof_pd.hpp
 header include/crysta/instruments/tof_sc.hpp
+header include/crysta/k_search.hpp
 header include/crysta/keyed.hpp
 header include/crysta/legacy_metadata.hpp
 header include/crysta/magnetic.hpp
+header include/crysta/magnetic_subgroups.hpp
+header include/crysta/magnetic_type_iv.hpp
 header include/crysta/magnetic_types.hpp
 header include/crysta/model.hpp
 header include/crysta/owner.hpp

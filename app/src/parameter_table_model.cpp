@@ -72,6 +72,9 @@ void ParameterTableModel::sync() {
         // and moments, its link's scale) is not listed; its value and flag stay and come back with Rietveld (edi
         // ADR-0114; the owner, 2026-11-28).
         if (item->isMethodIdle()) continue;
+        if (item->isHidden()) continue;
+        if (item->blockKind() == QLatin1String("structure") && scope_hidden_structures_.contains(item->blockName()))
+            continue;  // a structure the scoped experiment does not enable // a disabled linked structure's or link's
         free_count += item->isFree() ? 1 : 0;
         // An s.u. the column would show: one read or fitted, above zero (an unset or zero one shows nothing).
         any_uncertainty = any_uncertainty || (item->hasUncertainty() && std::isfinite(item->uncertainty()) && item->uncertainty() > 0.0);
