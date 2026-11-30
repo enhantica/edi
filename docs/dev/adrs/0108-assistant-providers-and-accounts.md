@@ -197,16 +197,20 @@ starts the server as its own child, so the server is a small bridge to the app:
   only question or when the header would take it over the card's text limit. While a card waits, the composer does not
   send: Send is off and the composer shows "Answer the question above". A free answer goes in the card's own field,
   which takes the focus as each question shows. An answer is recorded by the control that gave it, a choice or the
-  field, never by comparing text. The card's answers stay in edi until the provider acknowledges the final write of the
-  whole card: Codex's `serverRequest/resolved` for ChatGPT; for Claude and Copilot, the bridge having taken every byte of
-  the tool result. Only then does the card end, the answers show as sent, and field text that no answer took (a choice
+  field, never by comparing text. The card's answers stay in edi until the runtime itself reports reading the final write
+  of the whole card: Codex's `serverRequest/resolved` for ChatGPT; for Copilot, the call's `tool_call_update` with
+  status completed; for Claude, the `tool_result` it echoes; for either, any later output of the turn. A write that
+  left edi is not that report. Meanwhile the card shows "Sending…", its field is read-only and its choices are off.
+  Only then does the card end, the answers show as sent, and field text that no answer took (a choice
   answered that question) go to the composer. While the request can still take an answer, a failed write keeps the
   card and its answers for another try. Once the runtime cancelled or closed it, its turn ended before the answers
   were sent, the bridge went, or the transport failed, the card ends: the field text of all its questions goes to that
   conversation's composer, once, beside what is typed there, with "The assistant stopped waiting for this answer. What
   you typed in the card is in the message box; send it as a new message." (or, on a transport failure, the failure
   with "What you typed in the question card is in the message box."). On a transport failure the text is handed over,
-  and the conversation's draft saved, before anything is torn down. A queued message keeps its own intent and waits
+  and the conversation's draft saved, before anything is torn down. Stop says the same in its interruption line, and
+  closing the window or quitting with a card open saves the field text of all its questions with that conversation's
+  draft. A conversation cannot be switched while a card waits. A queued message keeps its own intent and waits
   while a card is open.
 - **Names.** The server is called `edi`; the models see `mcp__edi__<tool>` (Claude) and `edi-<tool>` (Copilot), and
   ChatGPT gets the tools natively under their own names. edi keeps one tool list; every allow-list and filter it hands
