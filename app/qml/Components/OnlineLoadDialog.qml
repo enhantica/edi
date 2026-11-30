@@ -232,9 +232,8 @@ AppDialog {
             if (!dialog.visible || dialog.project === null || project !== dialog.project)
                 return;
             dialog.close();
+            // The entries count as loaded only when the load the recipient starts with them ends with the data in.
             dialog.datasetsReady(files, target, origins);
-            for (const origin of origins)
-                AppState.onlineEntryLoaded("data", origin.id);
         }
         function onFileReady(kind, file, entry, project, target, newTarget) {
             if (!dialog.visible || dialog.project === null)
