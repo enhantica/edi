@@ -1,0 +1,119 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the supplied two-phase start",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the supplied two-phase start",
+          "text": "In **Examples** on the Project page, type **pd-neut-cwl_yalo3-al2o3-spodi** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_yalo3-al2o3-spodi"
+        },
+        {
+          "title": "Open the supplied two-phase start",
+          "text": "Click **YAlO₃ [Pbnm] / Al₂O₃ [R-3c] · SPODI @ FRM II** to open it: one SPODI pattern with two structures already set up.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_yalo3-al2o3-spodi",
+          "check": "example:pd-neut-cwl_yalo3-al2o3-spodi"
+        },
+        {
+          "title": "Identify the two structures",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Identify the two structures",
+          "text": "The **Structures** table lists the two phases: **YAlO3**, the main phase, and **Al2O3**, a small impurity.",
+          "page": "structure",
+          "target": "structures.list",
+          "tab": "basic"
+        },
+        {
+          "title": "Link the second structure",
+          "text": "Open the **Experiment** page.",
+          "page": "structure",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Link the second structure",
+          "text": "**Linked structures** says which structures add to the pattern. In this example **Al2O3** is linked already, in the second row. In your own project, press **Add linked structure** and choose the structure in the new row.",
+          "page": "experiment",
+          "target": "linkedStructure.structureId.1",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the two linked scales",
+          "text": "**Scale** of **YAlO3**: it sets how strongly the main phase scatters in this pattern.",
+          "page": "experiment",
+          "target": "linkedStructure.scale.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the two linked scales",
+          "text": "**Scale** of **Al2O3**: each phase has its own scale, fitted separately.",
+          "page": "experiment",
+          "target": "linkedStructure.scale.1",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the common peak profile",
+          "text": "**Peak profile** holds one set of peak widths for the experiment. Both phases are measured on the same instrument, so they share it.",
+          "page": "experiment",
+          "target": "group.peak",
+          "tab": "basic"
+        },
+        {
+          "title": "Run the prepared fit",
+          "text": "Press **Fit** in the status bar. The example comes with its parameters already free, both scales among them.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Run the prepared fit",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Inspect the phase fractions",
+          "text": "**Weight fraction** of **YAlO3**, worked out from the two scales: about **0.99** of the sample.",
+          "page": "experiment",
+          "target": "linkedStructure.weightFraction.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the phase fractions",
+          "text": "**Weight fraction** of **Al2O3**: the rest, under 1 %.",
+          "page": "experiment",
+          "target": "linkedStructure.weightFraction.1",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect each phase's curve",
+          "text": "Below the pattern, each phase has its own row of Bragg ticks in its colour: many for **YAlO3**, few for **Al2O3**.",
+          "page": "experiment",
+          "target": "chart.view.bragg"
+        },
+        {
+          "title": "Inspect each phase's curve",
+          "text": "To draw each phase's own calculated curve, click **⋯** in the chart toolbar, then **Show each structure's curve**. The Al₂O₃ curve adds only a few small peaks.",
+          "page": "experiment",
+          "target": "chart.toolbar.more"
+        }
+      ]
+    }
+  ]
+}
