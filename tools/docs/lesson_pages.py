@@ -213,7 +213,7 @@ def builtin_steps(record: dict) -> str:
 
 
 def lesson_tags(record: dict) -> list[str]:
-    """ "Lesson", then its start cases' descriptive tags, as the case tutorials carry them."""
+    """The tag Lesson, then its start cases' descriptive tags, as the case tutorials carry them."""
     catalogue = ROOT / 'app/examples/metadata.json'
     metadata = json.loads(catalogue.read_text(encoding='utf-8'))['examples']
     facets = json.loads((ROOT / 'app/examples/tags.json').read_text(encoding='utf-8'))['tags']
