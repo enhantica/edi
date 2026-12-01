@@ -58,6 +58,13 @@ steps:
     project.structures.add_from_cif_path(path)
 
     structure = project.structures[''tb2ti2o7'']'
+  cli: 'python -m edi download-data sc-neut-cwl_tb2ti2o7-heidi -d downloads && mv downloads/*/sc-neut-cwl_tb2ti2o7-heidi tb
+
+    grep _metadata.title tb/project.edi
+
+    ls tb/structures tb/experiments
+
+    '
   callouts:
   - title: Open the HEiDi start
     text: Click **Start** to begin on the Project page.
@@ -88,6 +95,9 @@ steps:
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: "experiment_type = {\n    'sample_form': 'single crystal',\n    'beam_mode': 'constant wavelength',\n    'radiation_probe':\
     \ 'neutron',\n    'scattering_type': 'bragg',\n}"
+  cli: 'grep _experiment_type tb/experiments/heidi.edi
+
+    '
   callouts:
   - title: Check the single-crystal type
     text: 'The example is already a single-crystal experiment: **Sample form** reads **Single crystal**, with **Constant wavelength**,
@@ -111,6 +121,11 @@ steps:
     experiment.instrument.setup_wavelength = 0.793
 
     experiment.linked_structures.create(structure_id=''tb2ti2o7'', scale=3.653)'
+  cli: '# Wavelength, linked structure and the column names of the reflections table
+
+    grep -E ''_instrument.setup_wavelength|^tb2ti2o7 |_refln\.'' tb/experiments/heidi.edi
+
+    '
   callouts:
   - title: Inspect the HEiDi reflections
     text: 'The example has the HEiDi reflections loaded: each row is one reflection with its measured F² and s.u.'
@@ -126,6 +141,12 @@ steps:
   python: "reflections = experiment.refln\nprint(len(reflections.index_h), 'reflections; the first ten (h k l, measured intensity):')\n\
     for row in range(10):\n    hkl = reflections.index_h[row], reflections.index_k[row], reflections.index_l[row]\n    print(*hkl,\
     \ reflections.intensity_meas[row])"
+  cli: '# Count the reflection rows, then print h k l and the measured intensity of the first ten
+
+    awk ''/^_refln.intensity_meas_su/ {on = 1; next} on && NF {n++; if (n <= 10) print $2, $3, $4, $5} END {print n, "reflections"}''
+    tb/experiments/heidi.edi
+
+    '
   callouts:
   - title: Inspect h, k and l
     text: The **h**, **k** and **l** columns give each reflection's Miller indices. The first rows are 1 1 1, 2 2 0 and 3
@@ -150,6 +171,19 @@ steps:
     admission = project.reflection_admission(''heidi'')
 
     print({key: admission[key] for key in (''measured'', ''unique'', ''used'', ''absent'')})'
+  cli: 'grep _space_group.name_h_m tb/structures/tb2ti2o7.edi
+
+    # No _reflns.merge or _reflns.absences line: merge none, absences included (the defaults)
+
+    grep -E ''_reflns.(merge|absences)'' tb/experiments/heidi.edi || echo ''merge and absences at their defaults''
+
+    # A calculation writes the reflection counts into the experiment file
+
+    python -m edi calc tb --report human
+
+    grep _reflns.number tb/experiments/heidi.edi
+
+    '
   callouts:
   - title: Inspect the admission symmetry
     text: '**Merge** says whether symmetry-equivalent reflections are merged; here they are not. Equivalents follow the structure''s
@@ -177,6 +211,28 @@ steps:
   python: 'experiment.excluded_reflections = [(1, 1, 1), (4, 0, 0)]
 
     experiment.excluded_reflections'
+  cli: '# Leave reflections 1 1 1 and 4 0 0 out of the fit: add an excluded-reflections loop
+
+    cat >> tb/experiments/heidi.edi <<''END''
+
+
+    loop_
+
+    _excluded_reflection.id
+
+    _excluded_reflection.index_h
+
+    _excluded_reflection.index_k
+
+    _excluded_reflection.index_l
+
+    1 1 1 1
+
+    2 4 0 0
+
+    END
+
+    '
   callouts:
   - title: Add the index exclusion
     text: In the **Reflections** table, click the icon in the **Fit** column of **1 1 1** to leave it out of the fit.
@@ -201,6 +257,26 @@ steps:
   python: 'experiment.excluded_regions = [(0.85, 0.90, ''d_spacing'')]
 
     experiment.excluded_regions'
+  cli: '# Leave out every reflection with d from 0.85 to 0.90 Å: add an excluded-regions loop
+
+    cat >> tb/experiments/heidi.edi <<''END''
+
+
+    loop_
+
+    _excluded_region.id
+
+    _excluded_region.start
+
+    _excluded_region.end
+
+    _excluded_region.axis
+
+    1 0.85 0.90 d_spacing
+
+    END
+
+    '
   callouts:
   - title: Add the range exclusion
     text: Under **Excluded regions**, click **Append new region**.
@@ -235,6 +311,15 @@ steps:
     print('{} measured, {} used, {} excluded:'.format(*counts))\nfor row, status in enumerate(admission['status']):\n    if\
     \ status == 'x':\n        hkl = reflections.index_h[row], reflections.index_k[row], reflections.index_l[row]\n       \
     \ print(*hkl, f'd = {reflections.d_spacing[row]:.4f} Å')"
+  cli: 'python -m edi calc tb --report human
+
+    grep -E ''_reflns.number_(measured|total|excluded)'' tb/experiments/heidi.edi
+
+    # Rows left out of the fit end in x: h k l, then d in Å
+
+    awk ''$NF == "x" {print $2, $3, $4, "d =", $7}'' tb/experiments/heidi.edi
+
+    '
   callouts:
   - title: Check the excluded reflections
     text: '**Excluded reflections** now lists the two reflections you left out by index: 1 1 1 and 4 0 0. In the **Reflections**

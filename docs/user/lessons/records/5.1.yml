@@ -51,6 +51,13 @@ steps:
     structure = project.structures[''cosio'']
 
     experiment = project.experiments[''d20'']'
+  cli: 'python -m edi download-data pd-neut-cwl_cosio-d20_2k -d downloads && mv downloads/*/pd-neut-cwl_cosio-d20_2k cosio
+
+    grep _metadata.title cosio/project.edi
+
+    ls cosio/structures cosio/experiments
+
+    '
   callouts:
   - title: Open the low-temperature project
     text: Click **Start** to begin on the Project page.
@@ -80,6 +87,9 @@ steps:
   - python
   - cli
   python: structure.space_group_magn
+  cli: 'grep _space_group_magn cosio/structures/cosio.edi
+
+    '
   callouts:
   - title: Inspect the magnetic group
     text: '**Name BNS** shows the magnetic space group of the structure, in the Belov–Neronova–Smirnova notation.'
@@ -93,6 +103,11 @@ steps:
   - python
   - cli
   python: structure.parent_propagation_vector['1'].kxkykz
+  cli: '# The row under the header gives k
+
+    grep -A 1 _parent_propagation_vector.kxkykz cosio/structures/cosio.edi
+
+    '
   callouts:
   - title: Read the propagation vector
     text: 'The **Propagation vectors** table gives k. Here it is `0,0,0`: the magnetic cell is the same as the crystal cell.'
@@ -107,6 +122,11 @@ steps:
   - cli
   python: "for moment in structure.atom_site_moment:\n    components = moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z\n\
     \    print(moment.id, moment.symmform, *components)"
+  cli: '# Moment rows: site, Mx, My, Mz in μB, then the symmetry form
+
+    grep -A 2 _atom_site_moment.spherical_azimuthal cosio/structures/cosio.edi | cut -d '' '' -f 1-5
+
+    '
   callouts:
   - title: Inspect the Co moment rows
     text: 'Each row gives one Co site''s moment components along the crystal axes. The **Symmetry** column shows what the
@@ -123,6 +143,9 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  cli: 'python -m edi fit cosio
+
+    '
   callouts:
   - title: Run the prepared magnetic fit
     text: Open the **Analysis** page.
@@ -147,6 +170,11 @@ steps:
   - python
   - cli
   python: structure.atom_site_moment['Co2'].crystalaxis_y
+  cli: 'grep -A 2 _atom_site_moment.spherical_azimuthal cosio/structures/cosio.edi | cut -d '' '' -f 1-5
+
+    grep _fit_result.reduced_chi_square cosio/analysis/analysis.edi
+
+    '
   callouts:
   - title: Inspect a fitted moment component
     text: Choose **Magnetic moments** as the category filter above the **Parameters** table.
@@ -169,6 +197,13 @@ steps:
     \ k l   2θ (°)   nuclear F²   magnetic F²')\nfor row in strongest:\n    hkl = reflections.index_h[row], reflections.index_k[row],\
     \ reflections.index_l[row]\n    print(\n        *hkl,\n        f'{reflections.two_theta[row]:7.2f}',\n        f'{reflections.f_squared_calc[row]:10.1f}',\n\
     \        f'{reflections.f_m_perp_squared_calc[row]:10.1f}',\n    )\nproject.display.pattern('d20', x_min=10, x_max=40)"
+  cli: '# Open cosio-report.html: the pattern chart with its reflection ticks, and the Reflections table,
+
+    # where 1 0 0 at 2θ about 10.79° has F² calc 0.000, a purely magnetic peak
+
+    python -m edi report cosio --output cosio-report.html
+
+    '
   callouts:
   - title: Inspect the magnetic contribution
     text: 'Under the pattern are two rows of reflection ticks: the nuclear reflections of **cosio** and, beside the magnet

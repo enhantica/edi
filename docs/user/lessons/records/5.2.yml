@@ -67,6 +67,37 @@ steps:
     structure = project.structures[''cosio'']
 
     experiment = project.experiments[''d20'']'
+  cli: '# The Co2SiO4 crystal structure with no magnetic model, and the D20 pattern measured at 2.3 K
+
+    python -m edi download-data pd-neut-cwl_cosio-d20-cosio -d downloads
+
+    python -m edi download-data pd-neut-cwl_cosio-d20_2k-d20 -d downloads
+
+    mkdir -p cosio/structures cosio/experiments cosio/analysis
+
+    cp downloads/pd-neut-cwl_cosio-d20-cosio.edi cosio/structures/cosio.edi
+
+    cp downloads/pd-neut-cwl_cosio-d20_2k-d20.edi cosio/experiments/d20.edi
+
+    cat > cosio/project.edi <<''END''
+
+    _edi.schema_version 3
+
+
+    _metadata.name cosio_2k_nuclear
+
+    END
+
+    cat > cosio/analysis/analysis.edi <<''END''
+
+    _edi.schema_version 3
+
+
+    _fitting_mode.type single
+
+    END
+
+    '
   callouts:
   - title: Open the nuclear-only project
     text: Click **Start** to begin on the Project page.
@@ -167,6 +198,10 @@ steps:
   python: 'project.calculate()
 
     project.display.pattern(''d20'')'
+  cli: "python -m edi calc cosio --report human\n# Open cosio-report.html: the calculated curve has only the nuclear peaks\n\
+    python -m edi report cosio --output cosio-report.html\n# 2θ, measured and calculated intensity at the first measured peak,\
+    \ near 10.7°: the calculation stays at the background\nawk '/^_data_calc.intensity_calc/ {c = 1; next} !c && NF == 3 &&\
+    \ $1 >= 10.5 && $1 <= 10.9 {meas[$1] = $2}\n  c && $2 >= 10.5 && $2 <= 10.9 {print $2, meas[$2], $3}' cosio/experiments/d20.edi\n"
   callouts:
   - title: Calculate the nuclear pattern
     text: The app calculates the pattern as soon as the structure and the data are in. The calculated curve has only the nuclear
@@ -177,7 +212,6 @@ steps:
   action: Mark the unexplained peaks at the supplied coordinates.
   interfaces:
   - app
-  - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
   callouts:
   - title: Mark the unexplained peaks
@@ -202,7 +236,6 @@ steps:
   action: Run Find k.
   interfaces:
   - app
-  - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
   callouts:
   - title: Run Find k
@@ -215,7 +248,6 @@ steps:
   action: Inspect the ranked vectors.
   interfaces:
   - app
-  - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
   callouts:
   - title: Inspect the ranked vectors
@@ -234,6 +266,28 @@ steps:
   python: 'structure.parent_propagation_vector = {''1'': ''0,0,0''}
 
     structure.parent_propagation_vector'
+  cli: '# Add the propagation vector k = (0,0,0) to the structure
+
+    cat >> cosio/structures/cosio.edi <<''END''
+
+
+    loop_
+
+    _parent_propagation_vector.id
+
+    _parent_propagation_vector.kxkykz
+
+    1 0,0,0
+
+    END
+
+    grep -A 1 _parent_propagation_vector.kxkykz cosio/structures/cosio.edi
+
+    # The project still loads and calculates with k in it
+
+    python -m edi calc cosio --dry --report human
+
+    '
   callouts:
   - title: Select a candidate vector
     text: Γ indexes 6 of the 7 peaks with the same cell as the crystal. The rows that index all 7 need a cell 22 to 24 times

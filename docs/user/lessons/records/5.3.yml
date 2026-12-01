@@ -68,6 +68,37 @@ steps:
     structure = project.structures[''cosio'']
 
     experiment = project.experiments[''d20'']'
+  cli: '# The Co2SiO4 crystal structure with no magnetic model, and the D20 pattern measured at 2.3 K
+
+    python -m edi download-data pd-neut-cwl_cosio-d20-cosio -d downloads
+
+    python -m edi download-data pd-neut-cwl_cosio-d20_2k-d20 -d downloads
+
+    mkdir -p cosio/structures cosio/experiments cosio/analysis
+
+    cp downloads/pd-neut-cwl_cosio-d20-cosio.edi cosio/structures/cosio.edi
+
+    cp downloads/pd-neut-cwl_cosio-d20_2k-d20.edi cosio/experiments/d20.edi
+
+    cat > cosio/project.edi <<''END''
+
+    _edi.schema_version 3
+
+
+    _metadata.name cosio_2k_nuclear
+
+    END
+
+    cat > cosio/analysis/analysis.edi <<''END''
+
+    _edi.schema_version 3
+
+
+    _fitting_mode.type single
+
+    END
+
+    '
   callouts:
   - title: Open the nuclear project
     text: 'The tutorial starts empty, so this lesson builds the nuclear project of lesson 5.2 again: the structure **cosio**
@@ -163,7 +194,6 @@ steps:
   action: Open magnetic symmetry analysis.
   interfaces:
   - app
-  - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
   callouts:
   - title: Open magnetic symmetry analysis
@@ -186,6 +216,28 @@ steps:
   python: 'structure.parent_propagation_vector = {''1'': ''0,0,0''}
 
     structure.parent_propagation_vector'
+  cli: '# Add the propagation vector k = (0,0,0) to the structure
+
+    cat >> cosio/structures/cosio.edi <<''END''
+
+
+    loop_
+
+    _parent_propagation_vector.id
+
+    _parent_propagation_vector.kxkykz
+
+    1 0,0,0
+
+    END
+
+    grep -A 1 _parent_propagation_vector.kxkykz cosio/structures/cosio.edi
+
+    # The project still loads and calculates with k in it
+
+    python -m edi calc cosio --dry --report human
+
+    '
   callouts:
   - title: Enter the supplied k
     text: 'Under **Magnetic symmetry analysis**, click **Magnetic symmetry analysis…**. The dialog opens on **k: Γ (0, 0,
@@ -198,7 +250,6 @@ steps:
   action: Inspect the group–subgroup graph.
   interfaces:
   - app
-  - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
   callouts:
   - title: Inspect the group–subgroup graph
@@ -211,7 +262,6 @@ steps:
   action: Inspect the irrep label if the build exposes it.
   interfaces:
   - app
-  - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command. Exact action unverified.
   callouts:
   - title: Keep the maximal groups
@@ -224,7 +274,6 @@ steps:
   interfaces:
   - app
   - python
-  - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
   python: "# Try each magnetic group of Pnma with k = 0 and list the moment components it allows.\nfor number in range(441,\
     \ 450):\n    structure.set_magnetic_space_group(f'62.{number}')\n    allowed = {}\n    for site in ('Co1', 'Co2'):\n \
@@ -245,7 +294,6 @@ steps:
   interfaces:
   - app
   - python
-  - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
   python: "structure.set_magnetic_space_group('62.441')\nfor site in ('Co1', 'Co2'):\n    moment = edi.AtomSiteMoment()\n\
     \    moment.id = site\n    # A start of 1 μB on every axis; the group sets the forbidden components to zero.\n    moment.crystalaxis_x\

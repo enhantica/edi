@@ -66,6 +66,15 @@ steps:
     \          value.free = not value.symmetry_constrained\n    for moment in structure.atom_site_moment:\n        for value\
     \ in (moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z):\n            value.free = not value.symmetry_constrained\n\
     \    return project\n\n\nproject_a = open_candidate('62.441')\nproject_a.structures['cosio'].space_group_magn['name_uni']"
+  cli: 'python -m edi download-data pd-neut-cwl_cosio-d20_2k -d downloads && mv downloads/*/pd-neut-cwl_cosio-d20_2k cosio
+
+    # Candidate A: magnetic group 62.441 (Pnma) with k = 0
+
+    grep -E ''_space_group_magn.number_BNS|_space_group_magn.name_BNS'' cosio/structures/cosio.edi
+
+    grep -A 1 _parent_propagation_vector.kxkykz cosio/structures/cosio.edi
+
+    '
   callouts:
   - title: Open candidate A
     text: Click **Start** to begin on the Project page.
@@ -102,6 +111,17 @@ steps:
   python: 'result_a = project_a.analysis.fit()
 
     project_a.display.fit.results()'
+  cli: 'python -m edi fit cosio
+
+    # Fitted moments: site, Mx, My, Mz, symmetry form, then |M| in μB
+
+    grep -A 2 _atom_site_moment.spherical_azimuthal cosio/structures/cosio.edi | cut -d '' '' -f 1-6
+
+    # Open cosio-report.html and zoom the pattern chart to 10-40°: the residual is flat at the magnetic peaks
+
+    python -m edi report cosio --output cosio-report.html
+
+    '
   callouts:
   - title: Fit candidate A
     text: Open the **Analysis** page.
@@ -157,6 +177,13 @@ steps:
   - cli
   note: Target-build capability unverified where the action depends on this feature.
   python: project_a.save_as('cosio_candidate_a')
+  cli: '# Save candidate A as a new project folder
+
+    cp -r cosio cosio_candidate_a
+
+    ls cosio_candidate_a
+
+    '
   callouts:
   - title: Save candidate A
     text: Open the **Project** page.
@@ -186,7 +213,6 @@ steps:
   interfaces:
   - app
   - python
-  - cli
   note: Target-build capability unverified where the action depends on this feature.
   python: 'project_b = open_candidate(''62.448'')
 
@@ -209,7 +235,6 @@ steps:
   interfaces:
   - app
   - python
-  - cli
   note: Target-build capability unverified where the action depends on this feature.
   python: 'result_b = project_b.analysis.fit()
 
@@ -240,7 +265,6 @@ steps:
   interfaces:
   - app
   - python
-  - cli
   note: Target-build capability unverified where the action depends on this feature.
   python: project_b.save_as('cosio_candidate_b')
   callouts:
@@ -272,7 +296,6 @@ steps:
   interfaces:
   - app
   - python
-  - cli
   note: Target-build capability unverified where the action depends on this feature.
   python: '# The low-angle region, where the purely magnetic peaks are.
 
@@ -304,7 +327,6 @@ steps:
   interfaces:
   - app
   - python
-  - cli
   note: Target-build capability unverified where the action depends on this feature.
   python: "for label, project in (('A', project_a), ('B', project_b)):\n    structure = project.structures['cosio']\n    print(label,\
     \ structure.space_group_magn['name_uni'])\n    for moment in structure.atom_site_moment:\n        print('  ', moment.id,\
@@ -333,7 +355,6 @@ steps:
   interfaces:
   - app
   - python
-  - cli
   note: Target-build capability unverified where the action depends on this feature.
   python: "results = {'A': result_a, 'B': result_b}\nfor label, result in results.items():\n    print(label, f'reduced χ²\
     \ {result.reduced_chi_square:.2f}, Rwp {100 * result.rwp:.2f} %')\nchoice = min(results, key=lambda label: results[label].reduced_chi_square)\n\

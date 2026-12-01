@@ -52,6 +52,13 @@ steps:
   python: 'path = edi.download_data(''sc-neut-tof_taurine-senju'', destination=''data'')
 
     project = edi.Project.load(path)'
+  cli: 'python -m edi download-data sc-neut-tof_taurine-senju -d downloads && mv downloads/*/sc-neut-tof_taurine-senju taurine
+
+    grep _metadata.title taurine/project.edi
+
+    ls taurine/experiments
+
+    '
   callouts:
   - title: Open the supplied SENJU project
     text: Click **Start** to begin on the Project page.
@@ -81,6 +88,11 @@ steps:
   - python
   - cli
   python: experiment = project.experiments['senju_1']
+  cli: '# Bank 1 is the file experiments/senju_1.edi
+
+    grep -E ''_experiment_type.beam_mode|_instrument'' taurine/experiments/senju_1.edi
+
+    '
   callouts:
   - title: Check that SENJU bank 1 is current
     text: 'Bank 1, **senju_1**, is already the current experiment: its row is marked in the **Experiments** table. To look
@@ -96,6 +108,11 @@ steps:
   - cli
   python: "reflections = experiment.refln\nprint('h k l  wavelength (Å)')\nfor row in range(10):\n    hkl = reflections.index_h[row],\
     \ reflections.index_k[row], reflections.index_l[row]\n    print(*hkl, f'{reflections.wavelength[row]:.4f}')"
+  cli: '# The last column of the reflections table is the wavelength in Å: h k l and λ of the first ten rows
+
+    awk ''/^_refln.wavelength/ {on = 1; next} on && NF {print $2, $3, $4, $NF; if (++n == 10) exit}'' taurine/experiments/senju_1.edi
+
+    '
   callouts:
   - title: Inspect its wavelength column
     text: 'In time of flight each reflection is measured at its own wavelength. The **Reflections** table gives it in the
@@ -112,6 +129,9 @@ steps:
   python: 'wavelength = reflections.wavelength
 
     print(f''{len(wavelength)} reflections from {wavelength.min():.3f} to {wavelength.max():.3f} Å'')'
+  cli: "# The shortest and longest wavelength in bank 1\nawk '/^_refln.wavelength/ {on = 1; min = 99; next} on && NF {n++;\
+    \ if ($NF < min) min = $NF; if ($NF > max) max = $NF}\n  END {print n, \"reflections from\", min, \"to\", max, \"Å\"}'\
+    \ taurine/experiments/senju_1.edi\n"
   callouts:
   - title: Inspect the wavelength band
     text: '**Wavelength band** gives the range of wavelengths the bank measures: 0.9930 to 4.1760 Å. Every **λ** in the table,
@@ -130,6 +150,9 @@ steps:
     print(extinction.type)
 
     print(extinction.coefficient_11, extinction.coefficient_22, extinction.coefficient_33)'
+  cli: 'grep _extinction taurine/experiments/senju_1.edi
+
+    '
   callouts:
   - title: Inspect the Larson extinction model
     text: The extinction **Type** is **Anisotropic Larson (empirical)**. Its coefficients **x11** to **x23** let extinction
@@ -146,6 +169,9 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  cli: 'python -m edi fit taurine
+
+    '
   callouts:
   - title: Run the prepared fit
     text: Open the **Analysis** page.
@@ -174,6 +200,9 @@ steps:
     saved = edi.Project.load(''taurine_senju'')
 
     saved.experiments[''senju_1''].extinction.coefficient_11'
+  cli: 'grep -E ''_extinction.coefficient_(11|22|33)'' taurine/experiments/senju_1.edi
+
+    '
   callouts:
   - title: Inspect the fitted bank result
     text: Choose **senju_1** as the datablock filter above the **Parameters** table. The fit refined all six banks together;
