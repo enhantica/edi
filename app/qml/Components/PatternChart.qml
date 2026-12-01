@@ -21,6 +21,12 @@ import edi.app
 Item {
     id: chart
 
+    // Whether the chart's plotted data are drawn under `rect` (window coordinates): a tutorial callout over the chart
+    // sits only where they are not.
+    function tutorialPlotted(rect: rect): bool {
+        return ApplicationInfo.plottedUnder(chart, rect);
+    }
+
     // Find k on the chart (owner, 2026-11-27): the peaks the parent's kept fit leaves unexplained, the strongest marked
     // to start with; a click marks or drops the one nearest it, and Find k ranks the propagation vectors the marked
     // ones allow.

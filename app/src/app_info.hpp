@@ -11,6 +11,8 @@
 #include <QObject>
 #include <QPointer>
 #include <QPoint>
+#include <QQuickItem>
+#include <QRectF>
 #include <QString>
 #include <QList>
 #include <QStringList>
@@ -91,6 +93,9 @@ struct TutorialStep {
     // The main view's tab the step's control is on ("mainArea.tab.correlations"): opened first, as `tab` opens a
     // sidebar tab, so a step can point at a chart rather than at its tab.
     Q_PROPERTY(QString mainTab MEMBER mainTab CONSTANT)
+    // Other controls or charts the step asks the learner to read or use (their object names): the callout leaves them
+    // clear, as it does the control it points at.
+    Q_PROPERTY(QStringList reads MEMBER reads CONSTANT)
 
    public:
     QString text;
@@ -112,6 +117,7 @@ struct TutorialStep {
     double expectChi2Tolerance = 0.01;
     QString kind{};
     QString mainTab{};
+    QStringList reads{};
 };
 
 // A built-in tutorial, as app/tutorials/manifest.json gives it (ADR-0064).
@@ -759,6 +765,10 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE QJSValue chartNiceStep(const QJSValue& span, const QJSValue& count) const;
     Q_INVOKABLE QJSValue chartGridShares(const QJSValue& axis) const;
     Q_INVOKABLE QJSValue chartCoordinate(const QJSValue& position, bool vertical) const;
+    // Whether a chart's plotted data are drawn under `rect` (window coordinates): the lines of every shown series of
+    // each graph inside `chart` (an area by its two edges) and the points of each measured layer. A tutorial callout
+    // over a chart sits only where this is false.
+    Q_INVOKABLE bool plottedUnder(QQuickItem* chart, const QRectF& rect) const;
     Q_INVOKABLE QJSValue evolutionMeasuredStyle() const;
     Q_INVOKABLE QJSValue evolutionReportRange() const;
     Q_INVOKABLE QJSValue evolutionXEntries(bool closed) const;

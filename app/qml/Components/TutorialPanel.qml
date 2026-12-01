@@ -25,7 +25,7 @@ Popup {
     // The last step offers the end's choices in place of Next.
     readonly property bool atEnd: steps.length > 0 && step === steps.length - 1
     property bool temporary: false
-    // A temporary project the user may keep at the end (`completion` offers it), in every tutorial, the Interface tour's
+    // A temporary project the user may keep at the end (`completion` offers it), in every tutorial, the Getting around tour's
     // LBCO example included.
     readonly property bool offersKeep: temporary && tutorial !== null && tutorial.completion.includes("keep")
     readonly property var steps: tutorial ? tutorial.steps : []
@@ -1562,7 +1562,7 @@ Popup {
         Qt.callLater(panel.reveal);
     }
     // A step that asks for an action goes on by itself once the action is done (the owner, 2026-11-02); one that only
-    // explains, and the Interface tour, wait for Next.
+    // explains, and the Getting around tour, wait for Next.
     function advanceWhenDone() {
         if (panel.revealing || panel.settling)
             return;
@@ -2228,6 +2228,64 @@ Popup {
         }
         return item;
     }
+    // The chart whose plotted data `item` shows: the item or the nearest ancestor answering tutorialPlotted, else null.
+    function plotHolder(item) {
+        for (let at = item; at !== null; at = at.parent) {
+            if (typeof at.tutorialPlotted === "function")
+                return at;
+        }
+        return null;
+    }
+    // What the step names in `reads` besides its control, as found now: controls by their rectangles, charts by the
+    // data they plot (the owner, 2026-12-01: the card covers nothing the step asks the learner to read or use).
+    function readsClear() {
+        const rects = [];
+        const charts = [];
+        for (const name of (panel.current ? panel.current.reads : [])) {
+            const item = panel.locate(name);
+            if (item === null || !ItemLocator.shown(item))
+                continue;
+            const rect = ItemLocator.visibleRect(item);
+            const holder = panel.plotHolder(item);
+            if (holder !== null && rect.width * rect.height > Overlay.overlay.width * Overlay.overlay.height * 0.12)
+                charts.push(holder);
+            else
+                rects.push(rect);
+        }
+        return {
+            "rects": rects,
+            "charts": charts
+        };
+    }
+    // The step's control as last placed against, and the chart it is when it is a chart's plot.
+    property rect targetRect: Qt.rect(0, 0, 0, 0)
+    property Item targetPlot: null
+    // What the shown callout covers of what its step names, or "" when it covers nothing: the step's control (a chart:
+    // its plotted data) and everything in `reads`. The replay fails a step that covers something (the owner,
+    // 2026-12-01). A step about a whole area, or one marked to sit over its area, has nothing it must leave clear.
+    function coverageProblem() {
+        if (!panel.opened || !panel.anchored || !panel.current || !panel.current.target || panel.current.target.startsWith("workflow.") || panel.current.coversTarget || !outlineBox.visible)
+            return "";
+        const box = Qt.rect(panel.x, panel.y, panel.width, panel.height);
+        const meets = r => r.width > 0 && r.height > 0 && box.x < r.x + r.width && r.x < box.x + box.width && box.y < r.y + r.height && r.y < box.y + box.height;
+        const problems = [];
+        if (panel.targetPlot !== null) {
+            if (panel.targetPlot.tutorialPlotted(box))
+                problems.push(`the plotted data of ${panel.current.target}`);
+        } else if (meets(panel.targetRect)) {
+            problems.push(panel.current.target);
+        }
+        const reads = panel.readsClear();
+        reads.rects.forEach((r, i) => {
+            if (meets(r))
+                problems.push(`a control the step reads (${i + 1} of reads)`);
+        });
+        for (const chart of reads.charts) {
+            if (chart.tutorialPlotted(box))
+                problems.push(`the plotted data of ${chart.objectName}`);
+        }
+        return problems.length > 0 ? `the card covers ${problems.join(", ")}` : "";
+    }
     // Puts the callout beside the step's control at the small fixed gap (the owner, 2026-11-02), on the first side with
     // room: right, left, below, above, sliding along that side to stay in the window and never covering the control.
     // The pointer is always the same size and reaches across the gap to the control, which is outlined. A control too
@@ -2282,6 +2340,11 @@ Popup {
         outlineBox.visible = true;
         const middleX = rect.x + rect.width / 2;
         const middleY = rect.y + rect.height / 2;
+        const large = rect.width * rect.height > width * height * 0.12;
+        // A chart's plot (large, inside a chart): the card may sit inside it, over a part its data leave empty.
+        const holder = panel.plotHolder(item);
+        panel.targetPlot = large ? holder : null;
+        panel.targetRect = rect;
         // A step about a whole area (a page's main view) has nothing to point at: the callout sits in the middle of the
         // window, as a dialog does (the owner, 2026-11-02). Only when that would cover what the step names, the area
         // itself unless the step names nothing in it (`coversTarget`), or the status bar's strip, does it move to the
@@ -2333,12 +2396,34 @@ Popup {
         // small control in the main view: the sidebar beside it stays clear, as the table it explains may be there.
         const mainView = ItemLocator.find(window, `workflow.${panel.current.page}.mainContent`);
         const sidebar = ItemLocator.find(window, `workflow.${panel.current.page}.sidebarHost`);
-        const large = rect.width * rect.height > width * height * 0.12;
+        // Every control the step reads stays clear too, and the plotted data of every chart it reads.
+        const reads = panel.readsClear();
+        for (const r of reads.rects)
+            obstacles.push(r);
+        // Over a chart's plot, all of these but the plot itself.
+        const aroundPlot = obstacles.slice();
         if (sidebar && panel.isWithin(item, sidebar))
             obstacles.push(ItemLocator.visibleRect(sidebar));
         else if (mainView && panel.isWithin(item, mainView))
             obstacles.push(large ? rect : ItemLocator.visibleRect(sidebar));
-        const free = (x, y) => obstacles.every(o => o.width <= 0 || x >= o.x + o.width || x + panel.width <= o.x || y >= o.y + o.height || y + panel.height <= o.y);
+        const clearOf = (list, x, y) => list.every(o => o.width <= 0 || x >= o.x + o.width || x + panel.width <= o.x || y >= o.y + o.height || y + panel.height <= o.y) && !reads.charts.some(chart => chart.tutorialPlotted(Qt.rect(x, y, panel.width, panel.height)));
+        const free = (x, y) => clearOf(obstacles, x, y);
+        // Inside a chart's plot, with no room beside it: the first place its data leave empty, the corners first, then
+        // across the plot (the owner, 2026-12-01: never over plotted points or curves).
+        const insidePlot = () => {
+            if (panel.targetPlot === null)
+                return null;
+            const left = Math.max(margin, rect.x + margin), right = Math.min(width - margin, rect.x + rect.width - margin) - panel.width;
+            const top = Math.max(margin, rect.y + margin), bottom = Math.min(height - margin, rect.y + rect.height - margin) - panel.height;
+            if (right < left || bottom < top)
+                return null;
+            const spots = [[left, top], [right, top], [left, bottom], [right, bottom]];
+            for (let i = 0; i <= 4; ++i) {
+                for (let j = 0; j <= 4; ++j)
+                    spots.push([left + (right - left) * j / 4, top + (bottom - top) * i / 4]);
+            }
+            return spots.find(([x, y]) => clearOf(aroundPlot, x, y) && !panel.targetPlot.tutorialPlotted(Qt.rect(x, y, panel.width, panel.height))) ?? null;
+        };
         const besideY = clampY(middleY - panel.height / 2);
         const alongX = clampX(middleX - panel.width / 2);
         if (rect.x + rect.width + panel.gap + panel.width + margin <= width && free(rect.x + rect.width + panel.gap, besideY)) {
@@ -2362,6 +2447,11 @@ Popup {
             panel.side = "left";
             panel.x = ItemLocator.visibleRect(sidebar).x - panel.gap - panel.width;
             panel.y = besideY;
+        } else if (insidePlot() !== null) {
+            const [x, y] = insidePlot();
+            panel.side = "inside";
+            panel.x = x;
+            panel.y = y;
         } else {
             panel.side = "inside";
             panel.x = clampX(rect.x + rect.width - panel.width - margin);

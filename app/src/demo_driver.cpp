@@ -799,7 +799,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     if (only.startsWith(QLatin1String("tags-"))) {
         const QString longest = QStringLiteral("pd-neut-cwl_cosio-d20_2k");
         const qsizetype row = ExampleListModel::bundledIds().indexOf(longest);
-        // The Tutorials list is in the manifest's order, the Interface tour first.
+        // The Tutorials list is in the manifest's order, the Getting around tour first.
         qsizetype tutorial = -1;
         if (QFile manifest(tutorial_manifest_path()); manifest.open(QIODevice::ReadOnly)) {
             const QJsonArray list = QJsonDocument::fromJson(manifest.readAll()).object().value(QStringLiteral("tutorials")).toArray();
@@ -4918,7 +4918,8 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
                     tolerance = std::max(tolerance, 0.5 * std::pow(10.0, power - static_cast<int>(decimals.size())));
                 }
             }
-            if (!ok || std::abs(chi2 - pin) > tolerance) {
+            // The values are read from two decimal strings, so 104.43 - 104.42 is a hair over 0.01.
+            if (!ok || std::abs(chi2 - pin) > tolerance * (1.0 + 1e-9)) {
                 const QString problem = QStringLiteral("%1: reduced chi2 %2, not the pinned %3").arg(title, fit->goodnessOfFit()).arg(pin);
                 if (!qEnvironmentVariableIsSet("EDI_DEMO_REPORT_ONLY")) {
                     fail(problem);
@@ -4997,6 +4998,28 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
         if (QFile list(folder.filePath(QStringLiteral("steps.txt"))); list.open(QIODevice::Append))
             list.write(QStringLiteral("%1\t%2\t%3\n").arg(now + 1 - first, 3, 10, QLatin1Char('0')).arg(shown.title, shown.text).toUtf8());
         shot_step_ = now;
+    }
+    // Each step's card, once it has settled, covers nothing its step names: its control (a chart's plotted data) and
+    // what it reads (the owner, 2026-12-01). The introduction sits over the page, as a dialog does.
+    if (!introduction && coverage_checked_ != id + u'/' + QString::number(now)) {
+        const bool moving = panel->property("settling").toBool() || panel->property("revealing").toBool() ||
+                            panel->property("opacity").toDouble() < 0.99;
+        if (waited_ms < 750 || (moving && waited_ms < 30000)) {
+            QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] { tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms); });
+            return;
+        }
+        coverage_checked_ = id + u'/' + QString::number(now);
+        QVariant problem;
+        QMetaObject::invokeMethod(panel, "coverageProblem", Q_RETURN_ARG(QVariant, problem));
+        if (const QString what = problem.toString(); !what.isEmpty()) {
+            const QString text = QStringLiteral("tutorial %1 step %2: %3").arg(id).arg(now + 1 - first).arg(what);
+            if (!qEnvironmentVariableIsSet("EDI_DEMO_REPORT_ONLY")) {
+                grab().save(output_dir_.filePath(steps_[current_].image + QStringLiteral("-covered.png")));
+                fail(text);
+                return;
+            }
+            std::fprintf(stderr, "edi_app --demo: MISMATCH %s\n", qPrintable(text));
+        }
     }
     if (panel->property("atEnd").toBool()) {
         // Steps that were already done when the tutorial came to them: each asks for a click that changes nothing.
@@ -5294,7 +5317,7 @@ bool DemoDriver::perform(const QString& action) {
             QTextStream(&summary) << steps_[current_].image << "\treport-figures-missing\t" << savedEvolution << " of " << evolution << " evolution charts\n";
         return true;
     }
-    // `layout:<page>`: the page as a learner sees it, for the Interface tour's order (tools/docs/interface_tour.py):
+    // `layout:<page>`: the page as a learner sees it, for the tours' order (tools/docs/interface_tours.py):
     // its main-area tabs left to right, its sidebar tabs left to right, and on the open sidebar tab its groups top to
     // bottom. One record per call, added to tour-layout.json in the output folder.
     if (action.startsWith(QLatin1String("layout:"))) {

@@ -10,6 +10,7 @@
 #include "web_files.hpp"
 
 #include <QtGraphs/QValueAxis>
+#include <QtGraphs/QXYSeries>
 #include <QMap>
 #include <QJsonArray>
 
@@ -21,6 +22,7 @@
 #include "web_files.hpp"
 #include "engine_setup.hpp"
 #include "pattern_chart_controller.hpp"
+#include "measured_layer.hpp"
 #include "project_view_model.hpp"
 #include "edi/display.hpp"
 #include "edi/io.hpp"
@@ -383,6 +385,7 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
         made.expectChi2Tolerance = object.value(QStringLiteral("expectChi2Tolerance")).toDouble(0.01);
         made.kind = text(object, "kind");
         made.mainTab = text(object, "mainTab");
+        for (const QJsonValue name : object.value(QStringLiteral("reads")).toArray()) made.reads.append(name.toString());
         return made;
     };
     // One introduction for every tutorial, in one file, so no tutorial repeats it and a new one has it. Its last
@@ -10375,6 +10378,82 @@ QJSValue ApplicationInfo::chartGridShares(const QJSValue& axis) const {
     }
     return out;
 }
+namespace {
+
+// Whether the segment a-b, cut to `clip`, passes through `rect` (Liang and Barsky's clipping, twice).
+bool segment_meets(QPointF a, QPointF b, const QRectF& clip, const QRectF& rect) {
+    const auto cut = [](QPointF& p, QPointF& q, const QRectF& box) {
+        double t0 = 0.0, t1 = 1.0;
+        const double dx = q.x() - p.x(), dy = q.y() - p.y();
+        const double edges[4][2] = {{-dx, p.x() - box.left()}, {dx, box.right() - p.x()}, {-dy, p.y() - box.top()}, {dy, box.bottom() - p.y()}};
+        for (const auto& [d, room] : edges) {
+            if (d == 0.0) {
+                if (room < 0.0) return false;
+                continue;
+            }
+            const double t = room / d;
+            if (d < 0.0) t0 = std::max(t0, t);
+            else t1 = std::min(t1, t);
+            if (t0 > t1) return false;
+        }
+        const QPointF start = p;
+        p = start + QPointF(dx, dy) * t0;
+        q = start + QPointF(dx, dy) * t1;
+        return true;
+    };
+    return cut(a, b, clip) && cut(a, b, rect);
+}
+
+}  // namespace
+
+bool ApplicationInfo::plottedUnder(QQuickItem* chart, const QRectF& rect) const {
+    if (chart == nullptr || rect.isEmpty()) return false;
+    // A line is a pixel or two wide: the callout keeps that much more room.
+    const QRectF reach = rect.adjusted(-3, -3, 3, 3);
+    QList<QQuickItem*> items = chart->findChildren<QQuickItem*>();
+    items.prepend(chart);
+    for (QQuickItem* item : items) {
+        bool shown = true;
+        for (const QQuickItem* at = item; at != nullptr && shown; at = at->parentItem()) shown = at->isVisible() && at->opacity() > 0.01;
+        if (!shown || item->width() <= 0 || item->height() <= 0) continue;
+        if (const auto* layer = qobject_cast<const edi_app::MeasuredLayer*>(item)) {
+            if (layer->plottedIn(item->mapRectFromScene(reach))) return true;
+            continue;
+        }
+        if (item->metaObject()->indexOfProperty("seriesList") < 0) continue;
+        const QRectF plot = item->property("plotArea").toRectF();
+        const auto* axis_x = item->property("axisX").value<QObject*>();
+        const auto* axis_y = item->property("axisY").value<QObject*>();
+        if (plot.isEmpty() || axis_x == nullptr || axis_y == nullptr) continue;
+        const QRectF clip = item->mapRectToScene(plot);
+        if (!clip.intersects(reach)) continue;
+        const double x_min = axis_x->property("min").toDouble(), x_max = axis_x->property("max").toDouble();
+        const double y_min = axis_y->property("min").toDouble(), y_max = axis_y->property("max").toDouble();
+        if (!(x_max > x_min) || !(y_max > y_min)) continue;
+        const auto at = [&](const QPointF& p) {
+            return QPointF(clip.left() + (p.x() - x_min) / (x_max - x_min) * clip.width(), clip.bottom() - (p.y() - y_min) / (y_max - y_min) * clip.height());
+        };
+        const auto line_meets = [&](const QObject* series) {
+            const auto* xy = qobject_cast<const QXYSeries*>(series);
+            if (xy == nullptr || !xy->isVisible()) return false;
+            const QList<QPointF> points = xy->points();
+            if (points.size() == 1) return reach.contains(at(points.front()));
+            for (qsizetype i = 1; i < points.size(); ++i)
+                if (segment_meets(at(points[i - 1]), at(points[i]), clip, reach)) return true;
+            return false;
+        };
+        QQmlListReference list(item, "seriesList");
+        for (qsizetype i = 0; i < list.count(); ++i) {
+            QObject* series = list.at(i);
+            if (series == nullptr || !series->property("visible").toBool()) continue;
+            if (line_meets(series)) return true;
+            for (const char* edge : {"upperSeries", "lowerSeries"})
+                if (line_meets(series->property(edge).value<QObject*>())) return true;
+        }
+    }
+    return false;
+}
+
 QJSValue ApplicationInfo::chartCoordinate(const QJSValue& position, bool vertical) const {
     const auto f = panelUsageEngine(this); return chartCoordinateValue(f, [&] { return position; }, vertical);
 }
