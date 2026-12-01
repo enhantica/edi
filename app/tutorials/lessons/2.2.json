@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Create a new empty project",
-          "text": "Click **Start** to begin on the Project page.",
+          "text": "This lesson follows **1.2. Your first calculated pattern** and **2.1. Build a structure by hand**. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -107,7 +107,7 @@
         },
         {
           "title": "Load the HRPT experiment",
-          "text": "Enter `pd-neut-cwl_lbco_simulation-hrpt` in **ID**: the HRPT calculation experiment, with no measured data.",
+          "text": "Enter `pd-neut-cwl_lbco_simulation-hrpt` in **ID**: the HRPT calculation experiment, with no measured data. It is a 0.8 kB file from the collection.",
           "page": "experiment",
           "target": "onlineLoad.field.id",
           "check": "field:onlineLoad.field.id=pd-neut-cwl_lbco_simulation-hrpt"
@@ -141,7 +141,7 @@
         },
         {
           "title": "Compare with the hand-built pattern",
-          "text": "Compare it with the numbers lesson 2.1 ended on; you need no project saved from that lesson. The tallest peak, (1 1 1) near 2θ = 39°, reaches about 4.1×10³, on the same 10° to 160° grid. The CIF holds the same model you built by hand.",
+          "text": "Compare it with the numbers lesson 2.1 ended on; you need no project saved from that lesson. The tallest peak, (1 1 1) near 2θ = 39°, reaches about 4.1×10³, on the same 10° to 160° grid. The CIF holds the same model you built by hand. Next: lesson **2.3. Atom positions and occupancies** in **Home → Tutorials**.",
           "page": "experiment",
           "target": "chart.view.main"
         }

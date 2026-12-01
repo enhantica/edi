@@ -53,7 +53,8 @@ steps:
     EOF'
   callouts:
   - title: Create a new empty project
-    text: Click **Start** to begin on the Project page.
+    text: This lesson follows **1.2. Your first calculated pattern** and **2.1. Build a structure by hand**. Click **Start**
+      to begin on the Project page.
     page: home
     target: home.start
     check: page:project
@@ -188,7 +189,8 @@ steps:
     page: experiment
     target: onlineLoad.source
   - title: Load the HRPT experiment
-    text: 'Enter `pd-neut-cwl_lbco_simulation-hrpt` in **ID**: the HRPT calculation experiment, with no measured data.'
+    text: 'Enter `pd-neut-cwl_lbco_simulation-hrpt` in **ID**: the HRPT calculation experiment, with no measured data. It
+      is a 0.8 kB file from the collection.'
     page: experiment
     target: onlineLoad.field.id
     check: field:onlineLoad.field.id=pd-neut-cwl_lbco_simulation-hrpt
@@ -263,8 +265,9 @@ steps:
     \ \\\n  && echo 'same grid, same intensities'"
   callouts:
   - title: Compare with the hand-built pattern
-    text: Compare it with the numbers lesson 2.1 ended on; you need no project saved from that lesson. The tallest peak, (1
-      1 1) near 2θ = 39°, reaches about 4.1×10³, on the same 10° to 160° grid. The CIF holds the same model you built by hand.
+    text: 'Compare it with the numbers lesson 2.1 ended on; you need no project saved from that lesson. The tallest peak,
+      (1 1 1) near 2θ = 39°, reaches about 4.1×10³, on the same 10° to 160° grid. The CIF holds the same model you built by
+      hand. Next: lesson **2.3. Atom positions and occupancies** in **Home → Tutorials**.'
     page: experiment
     target: chart.view.main
   explain: 'The supplied simulation example stands in for the 2.1 project: its structure has the same space group, cell and
@@ -273,7 +276,8 @@ steps:
 results:
 - The imported lbco gives the same pattern as the supplied simulation example, which holds the model built by hand in 2.1.
   Both have the same 3001-point grid, and the largest intensity difference is 0.0.
-- 'Compare to the digits shown: a rerun on another computer can differ by 1 in the last one. Counts match exactly.'
+- Accept 2θ within ±0.01°, intensities within ±0.01 and a largest intensity difference below 0.01; the point count matches
+  exactly.
 data:
 - Catalogue input `tutorial-lbco` → `structures/tutorial-lbco.cif`, 0.5 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue input `pd-neut-cwl_lbco_simulation-hrpt` → `experiments/pd-neut-cwl_lbco_simulation-hrpt.edi`, 0.8 kB. [Published
