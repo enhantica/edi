@@ -21,3 +21,6 @@ its resting shape. About uses the same wordmark without a Home decoration.
 The public website's header and menu use the same resting shape and Copenhagen calendar.
 The browser app also keeps that shape on its loading logo while Wasm starts. The hat
 stays still above the loading spinner and the running Qt app uses Home's idle animation.
+
+The shared brim curves down over the mark's outer ring. Qt Quick renders the hat paths
+with its antialiased curve renderer when available so the edges stay smooth on high-density displays.

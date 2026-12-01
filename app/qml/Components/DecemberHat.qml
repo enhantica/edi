@@ -19,6 +19,8 @@ Item {
     Shape {
         id: cloth
 
+        preferredRendererType: Shape.CurveRenderer
+        antialiasing: true
         x: hatAnchor.pose.x * hatAnchor.unit
         y: hatAnchor.pose.y * hatAnchor.unit
         transformOrigin: Item.TopLeft
@@ -85,6 +87,8 @@ Item {
             PathSvg { path: hatAnchor.pose.cuffLight }
         }
         Shape {
+            preferredRendererType: Shape.CurveRenderer
+            antialiasing: true
             x: hatAnchor.pose.pomX
             y: hatAnchor.pose.pomY
 

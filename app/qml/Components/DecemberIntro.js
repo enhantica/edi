@@ -46,10 +46,23 @@ var decemberIntro = (() => {
 
     const contactShadow = "M-20 6.5 Q-17 9.2 -13 7.7 Q0 5.3 13 7.7 Q17 9.2 20 6.5 L19 8.6 " +
         "Q17 10.4 14 10.2 Q0 7.3 -14 10.2 Q-17 10.4 -19 8.6 Z";
-    const cuff = "M-23 -2.08 Q-19 -6.6 -10 -5.6 Q-5 -6.7 0 -6.1 Q10 -6.8 19 -5.1 " +
-        "Q25.6 -4.6 25 1 Q24.5 7.3 19 6.9 Q10 5.7 4 6 Q-1 7.3 -6 6.1 " +
-        "Q-14 6.7 -21 6.7 Q-26 5.6 -23 -2.08 Z";
-    const cuffLight = "M-20 -2.19 Q-10 -4.6 -5 -4.6 M-1 -4.8 Q3 -5.3 7 -4.6 M10 -4.7 Q16 -4.6 21 -4";
+
+    function brimPose(flex) {
+        // The ends curve down over the blue rim as the band wraps around the mark.
+        return {
+            cuff: `M${-24.4 + flex * .43} ${-1.5 + flex * .7}
+                Q-21.8 ${-6.5 + flex * .87} -13.1 ${-6.1 + flex * .64} Q0 ${-7.5 + flex * .25} 14.2 ${-6.1 - flex * .23}
+                Q22 ${-5.8 - flex * .24} 25.6 -1.8 Q28.3 1.4 26.4 7
+                Q24.8 11.6 20.2 9.7 Q8 5.85 0 6.05 Q-9 ${5.85 + flex * .14} -20 ${9.7 + flex * .18}
+                Q${-24.65 + flex * .28} 11.6 ${-26.45 + flex * .6} 7
+                Q${-28.3 + flex * .6} 2.8 ${-24.4 + flex * .43} ${-1.5 + flex * .7}Z`,
+            cuffLight: `M${-21.4 + flex * .4} ${-2.6 + flex * .63} Q-18.2 ${-5.2 + flex * .81} -13.1 ${-5 + flex * .63}
+                M-8 ${-5.1 + flex * .6} Q-2 ${-6 + flex * .45} 4 ${-5.7 + flex * .21}
+                M7 -5.6 Q15 ${-5.5 - flex * .2} 21.3 -3.2`,
+        };
+    }
+
+    const restingBrim = brimPose(0);
 
     function pomShape() {
         const lobes = 11;
@@ -65,7 +78,7 @@ var decemberIntro = (() => {
         return outline + " Z";
     }
 
-    function hatPose(elapsed, crownCompression = 0) {
+    function hatPose(elapsed, crownCompression = 0, cuffFlex = 0) {
         const progress = clamp(elapsed / rollMs);
         const velocity = Math.pow(1 - progress, power - 1);
         const braking = Math.pow(1 - progress, power - 2);
@@ -86,18 +99,19 @@ var decemberIntro = (() => {
         const lowerX = tipX + (tuck - tipX) * .45;
         const lowerY = tipY + 2.8 - curl * .28;
         const tail = `C${lowerX} ${lowerY} ${tipX + 5} ${tipY + 4.6} ${tipX} ${tipY + 2.8}`;
+        const brim = cuffFlex === 0 ? restingBrim : brimPose(cuffFlex);
         return {
             x: -3 * slip,
             y: 5 + 2.4 * slip,
             tilt: -7.5 * slip,
             pomX: tipX - .8,
             pomY: tipY,
-            cuff: cuff,
-            cuffLight: cuffLight,
-            cap: `M-22 0 Q-21 ${leftControlY} ${tuck} ${tuckY} ${tail}
+            cuff: brim.cuff,
+            cuffLight: brim.cuffLight,
+            cap: `M-23 0 Q-22 ${leftControlY} ${tuck} ${tuckY} ${tail}
                   Q${tipX - 3} ${tipY + .2} ${tipX} ${tipY - 3.1}
                   C${upperX} ${upperY} ${peak - 12} ${-rise - 2.4} ${peak} ${-rise}
-                  C11 ${-rise + .1} 18 ${-rise * .42} 22 0 Z`,
+                  C11 ${-rise + .1} 19 ${-rise * .42} 23 0 Z`,
             fold: `M-21 -1 Q-21 ${leftControlY} ${tuck} ${tuckY} ${tail}
                    C${tipX + 7} ${tipY - 1.2 - curl * .18} ${tuck - 4} ${-rise * .74} ${peak - 2} ${-rise * .62}
                    Q${tuck + 2} ${-rise * .40} ${tuck + 2} -1 Z`,
@@ -117,20 +131,12 @@ var decemberIntro = (() => {
         const seat = radius - 7.4;
         const flex = 2.65 * pulse(time, 135, 480, 860) - 0.65 * pulse(time, 825, 960, 1225);
         const crownCompression = 0.75 * pulse(time, 280, 525, 875);
-        const pose = hatPose(duration, crownCompression);
+        const pose = hatPose(duration, crownCompression, flex);
 
         // The brim follows the tangent to the mark as it slips along the rim.
         pose.x = radius + seat * Math.sin(angle);
         pose.y = radius - seat * Math.cos(angle);
         pose.tilt = tilt;
-        pose.cuff = `M${-23 + flex * .43} ${-1.5 + flex * .7}
-            Q-20 ${-6.5 + flex * .87} -12 ${-6.1 + flex * .64} Q0 ${-7.5 + flex * .25} 13 ${-6.1 - flex * .23}
-            Q20 ${-5.8 - flex * .24} 23.7 -1.8 Q26 1.4 23.5 6
-            Q21.5 9.1 17.8 7.5 Q8 5.3 0 5.5 Q-9 ${5.3 + flex * .14} -18 ${7.5 + flex * .18}
-            Q${-22 + flex * .28} 8.9 ${-24 + flex * .6} 6 Q${-25.3 + flex * .6} 2.8 ${-23 + flex * .43} ${-1.5 + flex * .7}Z`;
-        pose.cuffLight = `M${-20 + flex * .4} ${-2.6 + flex * .63} Q-17 ${-5.2 + flex * .81} -12 ${-5 + flex * .63}
-            M-8 ${-5.1 + flex * .6} Q-2 ${-6 + flex * .45} 4 ${-5.7 + flex * .21}
-            M7 -5.6 Q15 ${-5.5 - flex * .2} 20 -3.2`;
         return pose;
     }
 
