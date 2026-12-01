@@ -5786,7 +5786,7 @@
     "parallel_fits": {
      "need": {
       "by": "deviation",
-      "ref": "D102",
+      "ref": "D103",
       "verdict": "keep"
      },
      "reason": "C",
