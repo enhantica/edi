@@ -4,28 +4,59 @@
       "page": "project",
       "steps": [
         {
-          "title": "Open the assistant",
-          "text": "Click **Start** to begin on the Project page.",
+          "title": "Open the assistant on a saved copy",
+          "text": "Click **Start** to begin on the Project page. This lesson builds on lessons 7.1, 3.3 and 3.4. It needs the desktop App, a connected account and two small files, which step 2 names.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
-          "title": "Open the assistant",
+          "title": "Open the assistant on a saved copy",
           "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_lbco-hrpt"
         },
         {
-          "title": "Open the assistant",
+          "title": "Open the assistant on a saved copy",
           "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the example with its structures and measured data already set up.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_lbco-hrpt",
           "check": "example:pd-neut-cwl_lbco-hrpt"
         },
         {
-          "title": "Open the assistant",
+          "title": "Open the assistant on a saved copy",
+          "text": "Save a copy first, so the assistant's work has a folder of its own. Click **Save project as**.",
+          "page": "project",
+          "target": "project.saveAs",
+          "check": "menu:project.saveAs.folder",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the assistant on a saved copy",
+          "text": "Choose **As project folder…**.",
+          "page": "project",
+          "target": "project.saveAs.folder",
+          "check": "menu-closed:project.saveAs.folder",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the assistant on a saved copy",
+          "text": "In the file dialog that opens, save the project as a new folder named `lbco_assistant`. If that folder is there from an earlier run, choose another name, such as `lbco_assistant_2`.",
+          "page": "project",
+          "target": "project.saveAs",
+          "check": "saved-as:lbco_assistant",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the assistant on a saved copy",
+          "text": "**Location** now ends in `lbco_assistant`: the open project is that folder on disk.",
+          "page": "project",
+          "target": "project.location",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the assistant on a saved copy",
           "text": "Click the robot button at the top right: the AI assistant opens in place of the sidebar. The next five steps need a connected account, as in lesson 7.1. Without one, the pane reads **No assistant connected** and these cards only describe what happens.",
           "page": "project",
           "target": "assistant.toggle",
@@ -33,7 +64,7 @@
         },
         {
           "title": "Download the supplied files",
-          "text": "Download the two files from EasyDiffraction's data collection on GitHub, enhantica/edi-data: `structures/tutorial-lbco.cif` and `data/pd-neut-cwl_lbco-hrpt-hrpt.xye`.",
+          "text": "Download the two files from EasyDiffraction's data collection on GitHub, enhantica/edi-data: `structures/tutorial-lbco.cif`, under 1 kB, and `data/pd-neut-cwl_lbco-hrpt-hrpt.xye`, about 45 kB.",
           "page": "project",
           "target": "assistant.signInPrompt"
         },
@@ -51,13 +82,13 @@
         },
         {
           "title": "Send the fit request",
-          "text": "Keep this example open: the assistant works on the open project. The two files are the same structure and data as its **lbco** and **hrpt**, so ask it not to add them again. Type `Fit the open project to the attached data. Do not add the files again.` and press **Send**.",
+          "text": "Keep `lbco_assistant` open: the assistant works on the open project. The two files are the same structure and data as its **lbco** and **hrpt**, so ask it not to add them again. Type `Fit the open project to the attached data. Do not add the files again.` and press **Send**.",
           "page": "project",
           "target": "assistant.signInPrompt"
         },
         {
           "title": "Answer the question card",
-          "text": "When the assistant needs a choice, a question card with options appears in the conversation. Choose one to answer.",
+          "text": "When the assistant needs a choice, a question card with options appears in the conversation. Choose the option that keeps the model of lessons 3.3 and 3.4: the same free parameters, and B iso of Ba tied to that of La. If no option matches, choose the one that changes the model least, then check the result at the next step.",
           "page": "project",
           "target": "assistant.signInPrompt"
         },
@@ -69,19 +100,19 @@
         },
         {
           "title": "Save the result",
-          "text": "**Save** writes the project with the assistant's changes to its folder. The folder keeps this state: an **Undo** afterwards changes only the open project, until you save again.",
+          "text": "**Save** writes the project with the assistant's changes to `lbco_assistant`, the folder **Location** shows. The folder keeps this state: an **Undo** afterwards changes only the open project, until you save again.",
           "page": "project",
           "target": "appBar.button.save"
         },
         {
           "title": "Undo the last eligible action",
-          "text": "**Undo** takes back the assistant’s last change to the project, as it does your own.",
+          "text": "**Undo** takes back the assistant’s last change to the project, as it does your own: here its fit.",
           "page": "project",
           "target": "appBar.button.undo"
         },
         {
           "title": "Check the restored state",
-          "text": "After **Undo**, the count of free and fixed parameters in the status bar is back to what it was before that change. For this example before any change it reads 21 in this fit, 15 free and 6 fixed.",
+          "text": "After **Undo**, each **Value** in the **Parameters** table on the Analysis page is back at its **Start**, the value before the assistant's fit. The status bar still reads 21 in this fit, 15 free and 6 fixed, as before your request. If the assistant also freed or fixed a parameter, these counts differ: press **Undo** again until they read 15 free and 6 fixed. Next: lesson 7.3, Use your own assistant.",
           "page": "project",
           "target": "statusBar.parameters"
         }
