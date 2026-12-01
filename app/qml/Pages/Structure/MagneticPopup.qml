@@ -333,15 +333,23 @@ AppDialog {
                     // Each entry: the number, the icon in the structure's colour, then the name and space group, which
                     // alone is cut in the middle when the list is at its width, and then shows whole on hover.
                     readonly property real entryGap: Math.round(EaStyle.Sizes.fontPixelSize * 0.5)
-                    widestEntryRoom: Math.max(0, ...popup.crystals.map(c => structureNumbers.advanceWidth(String(c.index + 1)) + entryGap + structureIcons.advanceWidth("layer-group") + entryGap + structureNumbers.advanceWidth(line(c))))
+                    widestEntryRoom: Math.max(0, ...popup.crystals.map(c => structureNumbers.advanceWidth(String(c.index + 1)) + entryGap + structureIcons.advanceWidth(structureIconGlyph.text) + entryGap + structureNumbers.advanceWidth(line(c))))
                     FontMetrics {
                         id: structureNumbers
                         font: structureChoice.font
                     }
-                    FontMetrics {
-                        id: structureIcons
+                    // The entries' icon, drawn here once unseen so that the measure below and every entry share its
+                    // font (tools/checks/display_glyphs.py: an icon is measured in the font of an item drawing it).
+                    Text {
+                        id: structureIconGlyph
+                        visible: false
                         font.family: EaStyle.Fonts.iconsFamily
                         font.pixelSize: structureChoice.font.pixelSize
+                        text: "layer-group"
+                    }
+                    FontMetrics {
+                        id: structureIcons
+                        font: structureIconGlyph.font
                     }
                     delegate: EaElements.MenuItem {
                         id: structureEntry
@@ -365,8 +373,7 @@ AppDialog {
                                 id: structureIcon
                                 x: structureNumber.width + structureChoice.entryGap
                                 anchors.verticalCenter: parent.verticalCenter
-                                font.family: EaStyle.Fonts.iconsFamily
-                                font.pixelSize: structureEntry.font.pixelSize
+                                font: structureIconGlyph.font
                                 color: structureEntry.crystal === undefined ? "transparent" : AppColors.structure(structureEntry.crystal.index)
                                 text: "layer-group"
                             }
