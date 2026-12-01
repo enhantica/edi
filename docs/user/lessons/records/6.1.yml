@@ -178,12 +178,14 @@ steps:
     target: chart.view.bragg
   - title: Inspect each phase's curve
     text: 'Under the total calculated curve, each phase''s own curve is shaded in its colour: the large teal area is **YAlO3**.
-      The orange **Al2O3** shading shows only at a few small peaks.'
+      At about 25.7°, the first **Al2O3** tick, a small peak has no **YAlO3** tick below it: that peak is **Al2O3** alone,
+      and its area is orange.'
     page: experiment
     target: chart.view.main
   - title: Inspect each phase's curve
-    text: '**Show each structure''s curve**, under **⋯** in the chart toolbar, turns this shading off and on. It is an app
-      setting, kept for every project, and on at first.'
+    text: '**Show each structure''s curve**, under **⋯** in the chart toolbar, turns this shading off and on. With it off,
+      the peak at about 25.7° shows only the measured and total curves. It is an app setting, kept for every project, and
+      on at first.'
     page: experiment
     target: chart.toolbar.more
 results:
