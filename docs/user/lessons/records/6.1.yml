@@ -17,7 +17,7 @@ interfaces_note: App, Python and CLI. Use the Python package for `python -m edi`
   views in CLI.
 learn:
 - Manage a second structure.
-- Link two phases and read phase fractions with a shared profile.
+- Inspect and fit two phases linked to one experiment, and read their phase fractions with a shared profile.
 start:
   note: Use the SPODI YAlO₃ and Al₂O₃ case. Both structures come linked to the experiment already.
   cases:
@@ -98,8 +98,8 @@ steps:
     tab: basic
 - id: step-03
   action: Find the link of the second structure.
-  explain: The example comes with **Al2O3** linked already, so this step shows where the link is and how you add one in your
-    own project.
+  explain: The example comes with both structures linked already, so this step reads the link rows. The comment shows the
+    call that adds a link in your own project; this lesson does not run it.
   python: "# Al2O3 is linked already, in the second row\nfor link in experiment.linked_structures:\n    print(link.structure_id)\n\
     # In your own project, add the link with a starting scale:\n# experiment.linked_structures.create(structure_id='Al2O3',\
     \ scale=0.2)"
@@ -165,6 +165,10 @@ steps:
   action: Run the prepared fit.
   python: 'project.analysis.fit()
 
+    # The results view is HTML that loads a library from the internet. Open the notebook
+
+    # in Jupyter or VS Code with an internet connection to see it.
+
     project.display.fit.results()'
   cli: python -m edi fit yap
   interfaces:
@@ -192,8 +196,9 @@ steps:
   action: Inspect the phase fractions.
   explain: A scale multiplies a phase's calculated pattern. The weight fraction is the share of the sample's mass, worked
     out from the scales and the cells.
-  python: "# Scale, then weight fraction: about 0.992 for YAlO3 and 0.0078 (0.78 %) for Al2O3\nfor link in experiment.linked_structures:\n\
-    \    print(link.structure_id, round(link.scale.value, 3), round(link.weight_fraction.value, 4))"
+  python: "# Scale, then weight fraction: about 0.992 for YAlO3 and 0.0078 (0.78 %) for Al2O3\nprint('structure, scale, weight\
+    \ fraction')\nfor link in experiment.linked_structures:\n    print(link.structure_id, round(link.scale.value, 3), round(link.weight_fraction.value,\
+    \ 4))"
   cli: '# columns: structure, scale, weight fraction (saved by the fit)
 
     # weight fraction: about 0.992 for YAlO3 and 0.0078 (0.78 %) for Al2O3
@@ -217,16 +222,19 @@ steps:
     tab: basic
 - id: step-08
   action: Inspect each phase's curve.
-  explain: The fit converges, but it leaves the B iso of Al in **Al2O3** at about −0.39 Å², below 0. A phase under 1 % of
-    the sample gives too little signal to fit its displacements, so read its curve, not its B iso.
+  explain: The fit converges, but it leaves the B iso of Al in **Al2O3** at −0.39(25) Å², below 0 and about 1.6 s.u. from
+    0. A negative B iso has no physical meaning. Here **Al2O3** is 0.78 % of the sample and has few, weak peaks, so this pattern
+    does not settle its displacements. Read its curve, not its B iso.
   python: "# Bragg ticks: reflections of each phase\nphases = experiment.refln.structure_id\nfor name in ('YAlO3', 'Al2O3'):\n\
     \    print(name, phases.count(name), 'reflections')\n# The first Al2O3 reflection, at about 25.7°\nfirst = phases.index('Al2O3')\n\
-    print('First Al2O3 reflection at 2θ', round(experiment.refln.two_theta[first], 2))\n# Near 25.7°: 2θ, measured, total\
-    \ calculated, background, then each phase's own curve\ndata = experiment.data\nfor i, x in enumerate(data.two_theta):\n\
-    \    if 25.55 <= x <= 25.85:\n        own = [round(float(v), 1) for v in data.component_intensities_net[i]]\n        print(x,\
-    \ data.intensity_meas[i], round(data.intensity_calc[i], 1), round(data.intensity_bkg[i], 1), own)\n# The fit leaves B\
-    \ iso of Al in Al2O3 below 0\nprint(project.structures['Al2O3'].atom_sites['Al1'].adp_iso)\n# The chart shades each phase's\
-    \ curve. It is HTML: it shows in JupyterLab or VS Code\nproject.display.pattern('spodi')"
+    print('First Al2O3 reflection at 2θ', round(experiment.refln.two_theta[first], 2))\n# Near 25.7°: 2θ in degrees, then\
+    \ intensities: measured, total calculated, background,\n# then each phase's own curve, in the structure order printed\
+    \ first\ndata = experiment.data\nprint('own curves in the order', data.component_presentation_order)\nprint('2θ (°), measured,\
+    \ total calculated, background, [own curves]')\nfor i, x in enumerate(data.two_theta):\n    if 25.55 <= x <= 25.85:\n\
+    \        own = [round(float(v), 1) for v in data.component_intensities_net[i]]\n        print(x, data.intensity_meas[i],\
+    \ round(data.intensity_calc[i], 1), round(data.intensity_bkg[i], 1), own)\n# The fit leaves B iso of Al in Al2O3 below\
+    \ 0\nprint(project.structures['Al2O3'].atom_sites['Al1'].adp_iso)\n# The chart shades each phase's curve. It is HTML:\
+    \ it shows in JupyterLab or VS Code\nproject.display.pattern('spodi')"
   cli: '# Bragg ticks: reflections of each phase
 
     awk ''$2=="YAlO3" || $2=="Al2O3" {n[$2]++} END {for (s in n) print s, n[s], "reflections"}'' yap/experiments/spodi.edi
@@ -243,7 +251,9 @@ steps:
 
     # the chart with each phase''s shaded curve is in the HTML report; loading the project warns
 
-    # that B iso of Al in Al2O3 is -0.39, below 0: too little Al2O3 to fit its displacements
+    # that B iso of Al in Al2O3 is -0.39, below 0: in this pattern Al2O3 has few, weak peaks,
+
+    # so the fit does not settle its displacements
 
     python -m edi report yap'
   interfaces:
