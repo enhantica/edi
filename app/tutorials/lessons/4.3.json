@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Open the supplied SENJU project",
-          "text": "Click **Start** to begin on the Project page.",
+          "text": "This lesson follows lessons 4.1 and 4.2. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -60,6 +60,13 @@
           "tab": "basic"
         },
         {
+          "title": "Inspect the Larson extinction model",
+          "text": "The Larson correction grows with the cube of the wavelength, λ³. So at the same F² and angle, a reflection at 4 Å loses far more intensity than one at 1.1 Å: this is why each reflection needs its own **λ**.",
+          "page": "experiment",
+          "target": "extinction.type",
+          "tab": "basic"
+        },
+        {
           "title": "Run the prepared fit",
           "text": "Open the **Analysis** page.",
           "page": "experiment",
@@ -98,7 +105,7 @@
         },
         {
           "title": "Inspect the fitted bank result",
-          "text": "The fitted **x11** of bank 1 is about 0.058, with an s.u. of about 0.004; it started at 0. **x22** and **x33** are about 0.014 and 0.008. The values are in the open project; **Save project as** on the Project page keeps them on disk.",
+          "text": "The fitted **x11** of bank 1 is about 0.058, with an s.u. of about 0.004; it started at 0. **x22** and **x33** are about 0.014 and 0.008. The values are in the open project; **Save project as** on the Project page keeps them on disk. Next: lesson 5.1, Fit a known structure, starts the magnetic lessons.",
           "page": "analysis",
           "target": "parameters.value@experiments.senju_1.extinction.coefficient_11",
           "tab": "basic"
