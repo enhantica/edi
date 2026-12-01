@@ -6203,6 +6203,26 @@ bool DemoDriver::perform(const QString& action) {
         window_.resize(size.value(0).toInt(), size.value(1).toInt());
         return true;
     }
+    if (action.startsWith(QLatin1String("k-mark:"))) {
+        // k search peaks marked at the listed positions (k-mark:<x>,<x>), each as a click on the pattern marks it,
+        // once marking is on (kSearch.mark).
+        QQmlEngine* engine = qmlEngine(window_.contentItem());
+        auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+        if (session == nullptr || session->project() == nullptr) {
+            fail(QStringLiteral("step %1: no project to mark peaks in").arg(steps_[current_].image));
+            return false;
+        }
+        for (const QString& x : action.mid(7).split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+            bool number = false;
+            const double at = x.toDouble(&number);
+            if (!number) {
+                fail(QStringLiteral("step %1: not a position in '%2'").arg(steps_[current_].image, action));
+                return false;
+            }
+            session->project()->toggleKMarkAt(at);
+        }
+        return true;
+    }
     if (action.startsWith(QLatin1String("pin-time:"))) {
         QQmlEngine* engine = qmlEngine(window_.contentItem());
         auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
