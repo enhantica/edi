@@ -1,0 +1,136 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the hand-built control",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the hand-built control",
+          "text": "In **Examples** on the Project page, type **pd-neut-cwl_lbco_simulation** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_lbco_simulation"
+        },
+        {
+          "title": "Open the hand-built control",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the LBCO structure linked to an HRPT experiment, with no measured data.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_lbco_simulation",
+          "check": "example:pd-neut-cwl_lbco_simulation"
+        },
+        {
+          "title": "Calculate the control pattern",
+          "text": "Open the **Experiment** page.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Calculate the control pattern",
+          "text": "This is the control pattern, calculated from the hand-built lbco. Note where the strongest peaks are and how tall they are.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Open the second copy",
+          "text": "The app holds one project at a time, so here the import goes into this same project: the control pattern stays in your notes.",
+          "page": "experiment"
+        },
+        {
+          "title": "Remove its HRPT structure link",
+          "text": "Under **Linked structures**, the remove button of lbco is off, as an experiment keeps at least one linked structure. The link goes with the structure in the next step.",
+          "page": "experiment",
+          "target": "linkedStructure.remove.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Remove its source lbco structure",
+          "text": "Open the **Structure** page.",
+          "page": "experiment",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Remove its source lbco structure",
+          "text": "In **Structures**, click the remove button of **lbco**. Its link to hrpt goes with it.",
+          "page": "structure",
+          "target": "structures.remove.0",
+          "tab": "basic",
+          "check": "rows-at-most:structures.create=0"
+        },
+        {
+          "title": "Import lbco.cif",
+          "text": "Click **Save tutorial files** below to save **lbco.cif** on your computer.",
+          "page": "structure",
+          "files": true,
+          "check": "files-saved"
+        },
+        {
+          "title": "Import lbco.cif",
+          "text": "Click **Load** in **Structures**.",
+          "page": "structure",
+          "target": "structures.load",
+          "tab": "basic",
+          "check": "menu:structures.load.file"
+        },
+        {
+          "title": "Import lbco.cif",
+          "text": "Choose **From file…**.",
+          "page": "structure",
+          "target": "structures.load.file",
+          "tab": "basic",
+          "check": "menu-closed:structures.load.file"
+        },
+        {
+          "title": "Import lbco.cif",
+          "text": "Open **lbco.cif** from the folder you saved it in. The structure appears in the list as **lbco**.",
+          "page": "structure",
+          "target": "structures.load",
+          "tab": "basic",
+          "check": "structure:lbco"
+        },
+        {
+          "title": "Link the imported structure to HRPT",
+          "text": "Open the **Experiment** page.",
+          "page": "structure",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Link the imported structure to HRPT",
+          "text": "Click **Add linked structure** to link lbco to hrpt.",
+          "page": "experiment",
+          "target": "linkedStructure.append",
+          "tab": "basic",
+          "check": "rows:linkedStructure.append=1"
+        },
+        {
+          "title": "Link the imported structure to HRPT",
+          "text": "Enter **10** as the scale of lbco, the scale of the control.",
+          "page": "experiment",
+          "target": "linkedStructure.scale.0",
+          "tab": "basic",
+          "check": "scale:10"
+        },
+        {
+          "title": "Calculate the imported pattern",
+          "text": "The app calculates the pattern of the imported model as soon as it is linked.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Compare the two curves",
+          "text": "Compare this curve with the control. The peaks fall at the same 2θ with the same heights, on the same 10° to 160° grid.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        }
+      ]
+    }
+  ]
+}

@@ -82,6 +82,22 @@
       ]
     },
     {
+      "id": "lesson-2.2",
+      "title": "2.2 Load from CIF and check it against the hand-built model",
+      "description": "Import a CIF structure. Compare patterns under identical settings.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/2.2.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "lesson-3.3",
       "title": "3.3 Your first fit",
       "description": "Free parameters in stages. Run a fit. Read the residual.",
