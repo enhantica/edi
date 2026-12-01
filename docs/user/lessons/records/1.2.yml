@@ -18,7 +18,8 @@ learn:
 - Read a calculated powder pattern without measured data.
 - Export and reopen a project ZIP.
 start:
-  note: Ready calculation example with LBCO already linked to HRPT.
+  note: 'Ready calculation example with LBCO already linked to HRPT. Downloads from the collection: pd-neut-cwl_lbco_simulation,
+    1.6 kB.'
   cases:
   - case: pd-neut-cwl_lbco_simulation
     files:
@@ -49,7 +50,7 @@ steps:
   python: 'path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''data'')
 
     project = edi.Project.load(path)'
-  cli: '# In a new empty folder, as in lesson 1.1.
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
     python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
 
@@ -266,6 +267,8 @@ results:
 - The calculated pattern has 3001 points, from 2θ = 10° to 160°. Its tallest point is at 2θ = 38.95°, intensity 4134.25, under
   the reflection (1 1 1) at 38.96°.
 - The project reopened from `lbco_simulation.zip` gives the same tallest point.
+- 'Compare to the digits shown: a rerun on another computer can differ by 1 in the last one. Counts match exactly.'
 data:
-- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`, 1.6 kB. [Published collection
+  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '1.3'
