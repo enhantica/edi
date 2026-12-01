@@ -6,6 +6,7 @@ import json
 import pytest
 
 from tests.fixtures.assistant_sequence.oracles import (
+    CASES,
     FULLPROF,
     POWDER_PROFILES,
     ROOT,
@@ -59,7 +60,15 @@ def test_replayed_asymmetry_off_profiles_retain_the_archived_fit():
         assert hashlib.sha256((fixtures / name).read_bytes()).hexdigest() == digest, (
             'The emitted FullProf profile must retain its independently reproduced bytes'
         )
-    points, low, high = reduced_interval(pbso4_asymmetry_off_banks(), 45)
-    assert points == 8709 and low < 9.333 < high, (
-        'The matched profiles must retain both banks and their independent objective interval'
+    project = CASES / 'pd-neut-xray-cwl_pbso4-d1a-lab/project'
+    banks = pbso4_asymmetry_off_banks(project / 'analysis/analysis.edi')
+    points, low, high = reduced_interval(banks, 45)
+    _, unit_low, unit_high = reduced_interval(
+        [(1.0, precision, rows) for _, precision, rows in banks], 45
+    )
+    assert [weight for weight, _, _ in banks] == [0.5, 0.5] and points == 8709, (
+        'The comparison uses both unmodified observation populations and their configured weights'
+    )
+    assert low < 4.6665 < high < unit_low < unit_high, (
+        'Configured weights must produce the half-scale objective and exclude unit weighting'
     )

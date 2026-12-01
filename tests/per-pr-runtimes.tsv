@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-01T16:19:53Z
+# measured_utc = 2026-12-01T17:00:56Z
 #
-# Recorded from: scoped assistant sequence gate repair runs
-# Collected tests: 273115; with a reported duration: 90692
-# Module-scoped fixture costs recorded: 229
+# Recorded from: scoped assistant stage, reference and provider runs
+# Collected tests: 273127; with a reported duration: 90698
+# Module-scoped fixture costs recorded: 230
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 273100
-# inventory_cpp = 15
-# inventory_measured = 192693
+# inventory_python = 273110
+# inventory_cpp = 17
+# inventory_measured = 192705
 # inventory_unmeasured = 80422
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94312
+# inventory_pr_python = 94322
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -111,13 +111,14 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_review_receip
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_send_during_fit.py::test_fit_time_send_keeps_the_original_pending_attachment
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_send_during_fit.py::test_ordinary_send_during_fit_preserves_order_and_conversation[cancel]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_send_during_fit.py::test_ordinary_send_during_fit_preserves_order_and_conversation[deliver]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_sequence_channels.py::test_codex_sends_base_instructions_and_keeps_only_hosted_search
-UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_sequence_channels.py::test_codex_sequence_call_reaches_engine_and_has_one_desktop_undo
+UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_sequence_channels.py::test_codex_sequence_call_reaches_engine_and_has_one_desktop_undo[new-mixed-site-relation]
+UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_sequence_channels.py::test_codex_sequence_call_reaches_engine_and_has_one_desktop_undo[scoped-bank]
 0.000	tests/integration/app/test_assistant_sequence_channels.py::test_fresh_copilot_composer_applies_only_an_offered_default[-gpt-4.1]
-0.002	tests/integration/app/test_assistant_sequence_channels.py::test_fresh_copilot_composer_applies_only_an_offered_default[copilot-listed-default-gpt-6.2-sol]
+0.006	tests/integration/app/test_assistant_sequence_channels.py::test_fresh_copilot_composer_applies_only_an_offered_default[copilot-listed-default-gpt-6.2-sol]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_sequence_channels.py::test_launch_delivers_the_shared_fit_rules_to_the_conversation[claude]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_sequence_channels.py::test_launch_delivers_the_shared_fit_rules_to_the_conversation[copilot]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_sequence_channels.py::test_research_refuses_a_local_file_and_bounds_search_offline
+0.002	tests/integration/app/test_assistant_sequence_research.py::test_codex_sends_base_instructions_and_keeps_only_hosted_search
+UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_sequence_research.py::test_research_refuses_a_local_file_and_bounds_search_offline
 0.000	tests/integration/app/test_assistant_shown_fit_details.py::test_shown_real_fit_keeps_model_facing_details_or_explicit_unavailability
 0.000	tests/integration/app/test_assistant_startup_reopen.py::test_automatic_reopen_handoff_settles_with_its_own_cause[archived-words2]
 0.000	tests/integration/app/test_assistant_startup_reopen.py::test_automatic_reopen_handoff_settles_with_its_own_cause[continuation-words4]
@@ -1371,6 +1372,8 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_transformed_control_extent_is_independent_of_ink_and_clip[populated]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_transformed_control_extent_is_independent_of_ink_and_clip[unclipped]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_visual_children_remain_discoverable_without_qobject_parentage
+0.716	tests/integration/cpp/test_assistant_sequence_stage_trace.cpp::Assistant native iterations retain free membership and the weighted stage objective
+0.454	tests/integration/cpp/test_assistant_sequence_stage_trace.cpp::Assistant reduced retry retains the previously accepted scale on the engine boundary
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::An invalid disabled second candidate row refuses the whole transaction
 0.034	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::The candidate transaction accepts three independently valid staged rows
 0.064	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type I native and FullProf editor paths
@@ -191720,7 +191723,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_reference.py::test_unusable_skill_steps_fail_the_same_running_app_replay[missing]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_reference.py::test_unusable_skill_steps_fail_the_same_running_app_replay[reordered]
 1.080	tests/system/py/test_assistant_sequence_component.py::test_pooled_gain_cannot_publish_a_stage_that_degrades_a_bank
-0.540	tests/system/py/test_assistant_sequence_joint_report.py::test_pooled_report_retains_the_absolute_scale_of_joint_weights
+0.740	tests/system/py/test_assistant_sequence_joint_report.py::test_pooled_report_retains_the_absolute_scale_of_joint_weights
+0.710	tests/system/py/test_assistant_sequence_joint_report.py::test_unobservable_profile_terms_hand_back_when_covariance_is_missing
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_capture_binding_refuses_a_common_wrong_scope
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_recorded_providers_agree_on_inputs_and_engine_report[pd-neut-cwl_lbco-hrpt]
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_recorded_providers_agree_on_inputs_and_engine_report[pd-neut-tof_ferrite-austenite-beer_joint]
@@ -191732,20 +191736,22 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_recordings
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_report_comparison_refuses_a_bad_numeric_result[nan]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_report_comparison_refuses_a_bad_numeric_result[unit-type]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_report_comparison_refuses_a_bad_numeric_result[value]
-0.110	tests/system/py/test_assistant_sequence_references.py::test_beer_reference_uses_both_unequal_banks_without_rescaling_the_weights
-0.020	tests/system/py/test_assistant_sequence_references.py::test_fullprof_observations_support_an_independent_reduced_objective[pd-neut-cwl_lbco-hrpt]
-0.040	tests/system/py/test_assistant_sequence_references.py::test_fullprof_observations_support_an_independent_reduced_objective[pd-neut-tof_si-sepd]
-0.170	tests/system/py/test_assistant_sequence_references.py::test_fullprof_observations_support_an_independent_reduced_objective[pd-xray-cwl_pbso4-lab]
+0.070	tests/system/py/test_assistant_sequence_references.py::test_beer_reference_uses_both_unequal_banks_without_rescaling_the_weights
+0.040	tests/system/py/test_assistant_sequence_references.py::test_fullprof_observations_support_an_independent_reduced_objective[pd-neut-cwl_lbco-hrpt]
+0.050	tests/system/py/test_assistant_sequence_references.py::test_fullprof_observations_support_an_independent_reduced_objective[pd-neut-tof_si-sepd]
+0.040	tests/system/py/test_assistant_sequence_references.py::test_fullprof_observations_support_an_independent_reduced_objective[pd-xray-cwl_pbso4-lab]
 0.000	tests/system/py/test_assistant_sequence_references.py::test_fullprof_observations_support_an_independent_reduced_objective[sc-neut-cwl_pr2nio4-5c2]
-0.080	tests/system/py/test_assistant_sequence_references.py::test_replayed_asymmetry_off_profiles_retain_the_archived_fit
+0.070	tests/system/py/test_assistant_sequence_references.py::test_replayed_asymmetry_off_profiles_retain_the_archived_fit
 0.004	tests/system/py/test_assistant_sequence_sepd.py::test_sepd_sequence_matches_the_independent_free_values
 0.030	tests/system/py/test_assistant_sequence_sepd.py::test_sepd_sequence_matches_the_independent_reduced_objective
-0.220	tests/system/py/test_assistant_sequence_transactions.py::test_cancel_during_profile_trial_restores_original_values_and_flags[original]
-0.330	tests/system/py/test_assistant_sequence_transactions.py::test_cancel_during_profile_trial_restores_original_values_and_flags[reduced-retry]
-0.340	tests/system/py/test_assistant_sequence_transactions.py::test_changed_relation_dependent_can_block_a_profile_trial
-0.480	tests/system/py/test_assistant_sequence_transactions.py::test_mixed_site_creates_the_missing_tie_before_displacement_fit
-0.820	tests/system/py/test_assistant_sequence_transactions.py::test_profile_rollback_retries_x_once_from_the_previous_state[full-range-control]
-0.930	tests/system/py/test_assistant_sequence_transactions.py::test_profile_rollback_retries_x_once_from_the_previous_state[strong-negative-pair]
+0.280	tests/system/py/test_assistant_sequence_transactions.py::test_cancel_during_profile_trial_restores_original_values_and_flags[original]
+0.350	tests/system/py/test_assistant_sequence_transactions.py::test_cancel_during_profile_trial_restores_original_values_and_flags[reduced-retry]
+1.130	tests/system/py/test_assistant_sequence_transactions.py::test_changed_off_diagonal_checks_the_whole_dependent_tensor
+0.350	tests/system/py/test_assistant_sequence_transactions.py::test_changed_relation_dependent_can_block_a_profile_trial
+0.410	tests/system/py/test_assistant_sequence_transactions.py::test_failed_reduced_retry_hands_back_without_publishing_either_attempt
+0.500	tests/system/py/test_assistant_sequence_transactions.py::test_mixed_site_creates_the_missing_tie_before_displacement_fit
+0.970	tests/system/py/test_assistant_sequence_transactions.py::test_profile_rollback_retries_x_once_from_the_previous_state[full-range-control]
+1.040	tests/system/py/test_assistant_sequence_transactions.py::test_profile_rollback_retries_x_once_from_the_previous_state[strong-negative-pair]
 0.180	tests/system/py/test_assistant_wasm_ci.py::test_assistant_pull_request_compiles_after_an_unrelated_app_failure
 0.290	tests/system/py/test_assistant_wasm_ci.py::test_assistant_pull_request_runs_wasm_compiler_task[app/src/assistant_view_model.cpp]
 0.300	tests/system/py/test_assistant_wasm_ci.py::test_assistant_pull_request_runs_wasm_compiler_task[app/src/assistant_work_report.hpp]
@@ -269802,6 +269808,12 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.000	tests/unit/cpp/test_assistant_sequence_rules.cpp::Assistant sequence applies the signed correlation boundary and priority
 0.000	tests/unit/py/test_assistant_sequence_peer.py::test_claude_peer_retains_prompt_bytes_and_delivering_flag[--append-system-prompt-file]
 0.000	tests/unit/py/test_assistant_sequence_peer.py::test_claude_peer_retains_prompt_bytes_and_delivering_flag[--system-prompt-file]
+0.000	tests/unit/py/test_assistant_sequence_peer.py::test_exact_instruction_framing_keeps_only_registered_tools_and_skill_bodies
+0.000	tests/unit/py/test_assistant_sequence_peer.py::test_exact_instruction_framing_refuses_unapproved_payloads[duplicate]
+0.000	tests/unit/py/test_assistant_sequence_peer.py::test_exact_instruction_framing_refuses_unapproved_payloads[extra-skill]
+0.000	tests/unit/py/test_assistant_sequence_peer.py::test_exact_instruction_framing_refuses_unapproved_payloads[prefix]
+0.000	tests/unit/py/test_assistant_sequence_peer.py::test_exact_instruction_framing_refuses_unapproved_payloads[suffix]
+0.000	tests/unit/py/test_assistant_sequence_peer.py::test_exact_instruction_framing_refuses_unapproved_payloads[unlisted-tool]
 0.000	tests/unit/py/test_assistant_sequence_policy.py::test_provider_defaults_are_explicit_and_keep_medium_effort[chatgpt-gpt-6-luna]
 0.000	tests/unit/py/test_assistant_sequence_policy.py::test_provider_defaults_are_explicit_and_keep_medium_effort[copilot-gpt-6.2-sol]
 UNMEASURED:failed-in-this-run	tests/unit/py/test_assistant_sequence_policy.py::test_shared_instructions_include_the_profile_rules_and_research_entry_point
@@ -273164,7 +273176,8 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 53.063	tests/integration/app/test_assistant_fit_settlement_faults.py
 # module-cost: 30.584	tests/integration/app/test_assistant_misfit_workflow.py
 # module-cost: 70.695	tests/integration/app/test_assistant_review_receipts.py
-# module-cost: 2.118	tests/integration/app/test_assistant_sequence_channels.py
+# module-cost: 2.044	tests/integration/app/test_assistant_sequence_channels.py
+# module-cost: 17.098	tests/integration/app/test_assistant_sequence_research.py
 # module-cost: 16.504	tests/integration/app/test_assistant_shown_fit_details.py
 # module-cost: 19.405	tests/integration/app/test_assistant_startup_reopen.py
 # module-cost: 14.161	tests/integration/app/test_assistant_status_order.py

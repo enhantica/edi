@@ -145,8 +145,8 @@ def test_mixed_site_creates_the_missing_tie_before_displacement_fit(tmp_path):
     )
 
 
-def dependent_displacement_project(destination):
-    shutil.copytree(LBCO, destination)
+def dependent_displacement_project(destination, *, narrow=False):
+    profile_project(destination, narrow)
     analysis = destination / 'analysis/analysis.edi'
     text = analysis.read_text(encoding='utf-8')
     text = text.replace(
@@ -181,4 +181,89 @@ def test_changed_relation_dependent_can_block_a_profile_trial(tmp_path):
     )
     assert barium_displacement(project).value == before and peak_state(project) == original, (
         'No accepted copy may contain the physically invalid dependent or its trial driver'
+    )
+
+
+def test_failed_reduced_retry_hands_back_without_publishing_either_attempt(tmp_path):
+    project = dependent_displacement_project(tmp_path / 'sequence', narrow=True)
+    original = peak_state(project), barium_displacement(project).value
+    visits = []
+    report = project.fit_sequence(
+        givens={'subset': [X, Y]}, on_iteration=lambda record: visits.append(record.iteration)
+    )
+    (profile,) = [row for row in report['stages'] if row['name'] == 'profile']
+    assert profile['pair']['r'] < -0.95 and profile['undone'], (
+        'The first real fit must pass its physical check and then reject the strong negative pair'
+    )
+    assert visits.count(1) == 2 and profile['accepted'] == [], (
+        'A failed reduced attempt must hand back without a third fit or a plateau pass'
+    )
+    assert report['status'] == 'handed_back' and report['project_restored'], (
+        'With no accepted stage the hand-back must recover the pre-sequence project'
+    )
+    assert (
+        report['reason']
+        == 'reduced_set_failed:check_failed:adp_iso:structure.atom_sites[Ba].adp_iso'
+    ), 'The reduced fit must rerun the dependent displacement check before it can settle'
+    assert (peak_state(project), barium_displacement(project).value) == original, (
+        'Neither attempted fit may publish changed drivers, flags or dependent displacement'
+    )
+
+
+def test_changed_off_diagonal_checks_the_whole_dependent_tensor(tmp_path):
+    destination = tmp_path / 'project'
+    shutil.copytree(CASES / 'sc-neut-cwl_pr2nio4-5c2/project', destination)
+    structure = next((destination / 'structures').glob('*.edi'))
+    structure.write_text(
+        structure.read_text(encoding='utf-8').replace(
+            'O1 0() 0() 0() 0() 0 0', 'O1 0.00001 0.00001 0.00001 0 0 0'
+        ),
+        encoding='utf-8',
+    )
+    analysis = destination / 'analysis/analysis.edi'
+    original_analysis = analysis.read_text(encoding='utf-8')
+    relations = (
+        '\nloop_\n_alias.id\n_alias.parameter_unique_name\n'
+        'scale llb_5c2.linked_structure.pr2nio4.scale\n'
+        'b12 pr2nio4.atom_site_aniso.O1.adp_12\n'
+        "loop_\n_constraint.expression\n'b12 = {slope} * (scale - 4)'\n"
+    )
+
+    def load(slope):
+        analysis.write_text(original_analysis + relations.format(slope=slope), encoding='utf-8')
+        project = edi.Project.load(destination)
+        tensor = next(row for row in project.structures[0].atom_site_aniso if row.id == 'O1')
+        scale = project.experiments[0].linked_structures[0].scale
+        terms = (scale, tensor.adp_11, tensor.adp_22, tensor.adp_33, tensor.adp_12)
+        return project, terms
+
+    def state(terms):
+        return tuple((term.value, term.free) for term in terms)
+
+    givens = {'subset': ['experiment.linked_structures[pr2nio4].scale']}
+    control, control_terms = load(1e-8)
+    result = control.fit_sequence(givens=givens)
+    assert result['status'] == 'completed' and abs(control_terms[-1].value) < 1e-5, (
+        'The shallow relation is a physical control for the same measured scale fit'
+    )
+    project, terms = load(1e-4)
+    before = state(terms)
+    assert before[0][0] == 4 and before[1:] == ((1e-5, False),) * 3 + ((0, False),), (
+        'The test must start with a positive diagonal tensor and held off-diagonal term'
+    )
+    assert abs(1e-4 * (control_terms[0].value - 4)) > 1e-5, (
+        'The observed scale displacement is enough to make the strong relation indefinite'
+    )
+    visits = []
+    report = project.fit_sequence(
+        givens=givens, on_iteration=lambda record: visits.append(record.iteration)
+    )
+    assert visits == [1] and report['status'] == 'handed_back', (
+        'The strong relation must reach a real scale fit and refuse the candidate before adoption'
+    )
+    assert report['reason'] == 'check_failed:adp_tensor:structure.atom_site_aniso[O1]', (
+        'Positive diagonal entries alone must not pass the dependent tensor check'
+    )
+    assert report['project_restored'] and state(terms) == before, (
+        'A refused tensor must restore all displacement values and flags and the driver'
     )

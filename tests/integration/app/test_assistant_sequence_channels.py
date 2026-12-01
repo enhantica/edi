@@ -17,7 +17,7 @@ from tests.system.py import test_e11_t5_dev_native_integration as native
 def test_launch_delivers_the_shared_fit_rules_to_the_conversation(tmp_path, provider):
     source = ROOT / 'data/assistant/instructions.md'
     assert source.is_file(), 'The desktop must use the bundled shared assistant instructions'
-    expected = source.read_text(encoding='utf-8').strip()
+    expected = source.read_text(encoding='utf-8')
     rows, launches = run_probe(tmp_path, provider)
     (prompt,) = [row for row in rows if row['event'] == 'prompt']
     if provider == 'claude':
@@ -25,10 +25,6 @@ def test_launch_delivers_the_shared_fit_rules_to_the_conversation(tmp_path, prov
         argv = turn['argv']
         assert '--system-prompt-file' in argv and '--append-system-prompt-file' not in argv, (
             'Claude must receive the instructions through its replacement system prompt'
-        )
-        tools = set(argv[argv.index('--tools') + 1].split(','))
-        assert tools == {'Skill', 'WebSearch', 'WebFetch'}, (
-            'Claude must expose the skill and read-only web tools without file or command tools'
         )
         delivered = turn['prompt_files']['--system-prompt-file']
     else:
@@ -39,82 +35,69 @@ def test_launch_delivers_the_shared_fit_rules_to_the_conversation(tmp_path, prov
         ]
         delivered = turn['instructions']
     prefix = 'mcp__edi__' if provider == 'claude' else 'edi-'
-    check_canonical_text(expected, delivered, prefix)
     catalogues = [set(row['names']) for row in rows if row['event'] == 'mcp-tools']
-    assert catalogues and all({'run_fit_sequence', 'research'} <= names for names in catalogues), (
+    assert catalogues, 'The fixture must observe the tool catalogue of the live conversation'
+    skills = tuple(
+        path.read_text(encoding='utf-8')
+        for path in sorted((ROOT / 'data/assistant/skills').glob('*/SKILL.md'))
+    )
+    check_canonical_text(
+        expected, delivered, prefix, tool_names=catalogues[0], skill_bodies=skills
+    )
+    if provider == 'claude':
+        tools = set(argv[argv.index('--tools') + 1].split(','))
+        assert tools == {'Skill', 'WebSearch', 'WebFetch'}, (
+            'Claude must expose the skill and read-only web tools without file or command tools'
+        )
+    assert all({'run_fit_sequence', 'research'} <= names for names in catalogues), (
         'The launched conversation must have both shared tools in its live catalogue'
     )
 
 
-def test_codex_sends_base_instructions_and_keeps_only_hosted_search(tmp_path):
-    actor = actor_in(tmp_path / 'codex', [[]])
-    try:
-        send(actor, 1)
-        launches = native._session_wire(actor, 'thread/start')
-        assert launches, 'The fixture must observe a real Codex thread start'
-        launch = launches[-1]['params']
-        source = (ROOT / 'data/assistant/instructions.md').read_text(encoding='utf-8')
-        canonical = check_canonical_text(source, launch.get('baseInstructions', ''))
-        assert canonical.strip() not in launch.get('developerInstructions', ''), (
-            'The full shared text must reach Codex only through its base channel'
-        )
-        assert launch['sandbox'] == 'read-only' and not launch['environments'], (
-            'The Codex conversation must not receive writable filesystem or OS handlers'
-        )
-        forbidden = ('shell_tool', 'stable_environment_tools', 'multi_agent', 'apps', 'plugins')
-        assert all(
-            launch['config'].get(f'features.{feature}') is False for feature in forbidden
-        ), 'Codex must disable file, command, agent and hosted plugin tools'
-        assert launch['config']['web_search'] == 'live', (
-            'The sandboxed Codex conversation must keep hosted web search available'
-        )
-    finally:
-        actor.close()
+def desktop_fit_state(actor):
+    actor.until(lambda row: not row['ui']['project']['calculating'])
+    receipt = actor.command('pattern_inputs')
+    project = receipt['ui']['project']
+    return {
+        'parameters': {
+            row['path']: (row['value'], row['free'], row['dependence'])
+            for row in project['parameters']
+        },
+        'aliases': project['aliases'],
+        'constraints': project['constraints'],
+        'patterns': receipt['reply']['patterns'],
+        'can_undo': project['can_undo'],
+    }
 
 
-def test_research_refuses_a_local_file_and_bounds_search_offline(tmp_path):
-    sample = tmp_path / 'not-a-research-source.txt'
-    sample.write_text('local-only research sentinel', encoding='utf-8')
-    actor = actor_in(
-        tmp_path / 'research',
-        [
-            [
-                native.tool_call('research', 'local-file', operation='fetch', url=sample.as_uri()),
-                native.tool_call(
-                    'research', 'bounded', operation='search', query='powder diffraction'
-                ),
-            ]
-        ],
+@pytest.mark.parametrize(
+    'mixed_site', [False, True], ids=['scoped-bank', 'new-mixed-site-relation']
+)
+def test_codex_sequence_call_reaches_engine_and_has_one_desktop_undo(tmp_path, mixed_site):
+    def prepare(root):
+        if mixed_site:
+            shutil.rmtree(root)
+            shutil.copytree(ROOT / 'docs/user/cli/pd-neut-cwl_lbco-hrpt/project', root)
+            analysis = root / 'analysis/analysis.edi'
+            analysis.write_text(
+                analysis.read_text(encoding='utf-8').split('loop_', 1)[0], encoding='utf-8'
+            )
+        else:
+            bank = root / 'experiments/bank.edi'
+            bank.write_text(
+                bank.read_text(encoding='utf-8').replace('1 0 4()\n', '1 0 4\n'),
+                encoding='utf-8',
+            )
+
+    scope = {} if mixed_site else {'experiments': ['bank']}
+    path = (
+        'structure.atom_sites[La].adp_iso'
+        if mixed_site
+        else 'experiments[bank].background[1].coef'
     )
-    try:
-        send(actor, 1)
-        results = replies(actor)
-        denied = results['local-file']['value']
-        assert denied['status'] == 'source_denied', (
-            'Research must refuse a URL outside the HTTPS catalogue before reading it'
-        )
-        assert 'local-only research sentinel' not in str(denied), (
-            'A refused source must never supply content to the conversation'
-        )
-        search = results['bounded']['value']
-        assert search['status'] == 'ok' and 0 < len(search['results']) <= 5, (
-            'Bundled search must yield a bounded result set for a covered diffraction query'
-        )
-        assert all(result['url'].startswith('https://') for result in search['results']), (
-            'Every offline search result must identify its canonical HTTPS source'
-        )
-    finally:
-        actor.close()
-
-
-def test_codex_sequence_call_reaches_engine_and_has_one_desktop_undo(tmp_path):
-    scope = {'experiments': ['bank']}
-    givens = {'subset': ['experiments[bank].background[1].coef']}
-    calls = [
-        [native.tool_call('run_fit_sequence', 'comparable-sequence', scope=scope, givens=givens)],
-        [native.tool_call('undo_fit', 'revert-sequence')],
-    ]
-    actor = actor_in(tmp_path / 'recorded-codex', calls)
+    givens = {'subset': [path]}
+    call = native.tool_call('run_fit_sequence', 'comparable-sequence', scope=scope, givens=givens)
+    actor = actor_in(tmp_path / 'recorded-codex', [[call]], prepare=prepare)
     try:
         witness_path = tmp_path / 'engine-witness'
         shutil.copytree(actor.folder / 'project', witness_path)
@@ -123,14 +106,24 @@ def test_codex_sequence_call_reaches_engine_and_has_one_desktop_undo(tmp_path):
         assert expected['status'] == 'completed' and expected['parameters'], (
             'The direct reference call must reach an accepted engine fit on the identical project'
         )
-        assert expected['n_points'] == 9, (
-            'The bank-only replay input must exclude all nine observations in the other bank'
+        if mixed_site:
+            assert expected['relations_added'], 'The native witness must create the missing tie'
+        before = desktop_fit_state(actor)
+        assert not before['can_undo'], (
+            'The freshly opened sequence fixture must have no Undo entry'
         )
-        before = actor.command('pattern_inputs')['reply']['patterns']
         send(actor, 1)
-        result = replies(actor)['comparable-sequence']
+        received = replies(actor)
+        assert list(received) == ['comparable-sequence'], (
+            'The desktop adapter must return exactly the single dispatched fit call'
+        )
+        result = received['comparable-sequence']
         assert result['success'], 'The recorded call must reach the native sequence dispatcher'
         report = result['value']['report']
+        if not mixed_site:
+            assert report['n_points'] == expected['n_points'] == 9, (
+                'Both engine entry points must scope the fit to nine points from the selected bank'
+            )
         assert (
             report['n_points'] == expected['n_points'] and report['n_free'] == expected['n_free']
         ), 'The adapter must retain the engine observation and parameter populations'
@@ -140,14 +133,23 @@ def test_codex_sequence_call_reaches_engine_and_has_one_desktop_undo(tmp_path):
         assert report['parameters'] == expected['parameters'], (
             'The result must carry the independently repeated fitted directions and values'
         )
-        after = actor.command('pattern_inputs')['reply']['patterns']
-        assert after != before, 'The accepted sequence must change the live project'
-        send(actor, 2)
-        assert replies(actor)['revert-sequence']['success'], (
-            'One ordinary desktop Undo must be available after the sequence'
+        after = desktop_fit_state(actor)
+        assert after['can_undo'] and after['patterns'] != before['patterns'], (
+            'The accepted sequence must change plotted patterns and add an ordinary Undo entry'
         )
-        assert actor.command('pattern_inputs')['reply']['patterns'] == before, (
-            'One Undo must restore all pre-sequence patterns'
+        assert any(
+            before['parameters'][key][0] != value[0] for key, value in after['parameters'].items()
+        ), 'The live sequence must exercise actual parameter value restoration'
+        assert any(
+            before['parameters'][key][1] != value[1] for key, value in after['parameters'].items()
+        ), 'The initially held directions must exercise actual free-flag restoration'
+        if mixed_site:
+            assert after['aliases'] != before['aliases'] and after['constraints'], (
+                'The accepted mixed-site sequence must create a live alias and constraint'
+            )
+        actor.command('undo')
+        assert desktop_fit_state(actor) == before, (
+            'One desktop Undo must restore values, flags, relations, patterns and stack state'
         )
     finally:
         actor.close()

@@ -24,8 +24,13 @@ The terminal parameter table in `fit.out` reproduces all 45 entries of
 the archived `reference.json`, including their printed uncertainties. The
 terminal `fit.sum` repeats the archived least-squares Rwp for both banks.
 Matching `Ycal` to the input observations gives 2,910 d1a observations and
-5,799 lab observations. With both FullProf weights at 1 and a calculated
-intensity rounding allowance of 0.005, the reference reader gives reduced
-chi-square in [9.331167, 9.334377] using N minus P. Its pooled Rwp is
-0.089596 from the rounded profiles, within 0.2% of the archived fraction
-0.089418. The gate adds the approved 1% relative fit tolerance.
+5,799 lab observations. The FullProf control uses `W_PAT 1 1`. Its independent
+profile residuals are pooled again using the weights read from the staged
+edi project's analysis file, 0.5 for d1a and 0.5 for lab. Both weights are
+applied as written. The relative weights, fitted parameter minimum and Rwp
+are invariant under this common scaling. The absolute reduced chi-square
+is halved. With a calculated-intensity half-step of 0.005 and N minus P of
+8,664, the reference reader gives [4.665583, 4.667189] for the comparison.
+Unit weighting would give [9.331167, 9.334377]. The pooled Rwp is 0.089596
+from the rounded profiles, within 0.2% of the archived fraction 0.089418.
+The gate adds the approved 1% relative fit tolerance.

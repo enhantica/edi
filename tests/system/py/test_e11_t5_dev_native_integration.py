@@ -382,6 +382,10 @@ class MainActor:
                     lambda row: _unique_input_control(row, 'assistant.switchAccount') is not None
                 )
                 self.command('click', name='assistant.switchAccount')
+                self.until(
+                    lambda row: _unique_input_control(row, 'assistant.connectAccount') is not None
+                )
+                self.command('click', name='assistant.connectAccount')
             else:
                 self.command('click', name='assistant.addAccount')
             connection = self.until(

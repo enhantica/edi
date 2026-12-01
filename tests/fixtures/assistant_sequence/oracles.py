@@ -201,10 +201,22 @@ def beer_profile_data(profile_path):
     return profile
 
 
-def pbso4_asymmetry_off_banks():
+def joint_weights(analysis):
+    lines = analysis.read_text(encoding='utf-8').splitlines()
+    start = lines.index('_joint_fit.weight') + 1
+    end = next((i for i in range(start, len(lines)) if not lines[i].strip()), len(lines))
+    return {name: float(weight) for name, weight in (row.split() for row in lines[start:end])}
+
+
+def pbso4_asymmetry_off_banks(analysis):
     archive = FULLPROF / 'pd-neut-xray-cwl_pbso4-d1a-lab/asymmetry-off'
     profiles = Path(__file__).with_name('pbso4-asymmetry-off')
+    weights = joint_weights(analysis)
     return [
-        (1.0, 0.005, igor_rows(profiles / f'fit_{pattern}.prf', archive / f'fit_{pattern}.dat'))
-        for pattern in (1, 2)
+        (
+            weights[name],
+            0.005,
+            igor_rows(profiles / f'fit_{index}.prf', archive / f'fit_{index}.dat'),
+        )
+        for index, name in enumerate(('d1a', 'lab'), start=1)
     ]

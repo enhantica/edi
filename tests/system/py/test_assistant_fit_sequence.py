@@ -361,7 +361,8 @@ def test_joint_powder_asymmetry_off_matches_mapped_fullprof_values(tmp_path):
         'Both asymmetry-off bank factors must match their independent FullProf results'
     )
 
-    points, low, high = reduced_interval(pbso4_asymmetry_off_banks(), reference['n_free'])
+    profiles = pbso4_asymmetry_off_banks(home / 'analysis/analysis.edi')
+    points, low, high = reduced_interval(profiles, reference['n_free'])
     assert report['n_points'] == points, (
         'The asymmetry-off fit must use the selected FullProf observation population'
     )
