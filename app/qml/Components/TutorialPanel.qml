@@ -302,7 +302,7 @@ Popup {
             return !WebFiles.available;
         if (name === "structure")
             return panel.current.target === "structures.load";
-        return name === "data";
+        return name === "data" || name === "saved-as" || name === "opened";
     }
     // A parameter path with its keys as dotted parts, as a step names it: atom_sites[La].adp_iso is atom_sites.La.adp_iso.
     function dotted(path) {
@@ -464,6 +464,18 @@ Popup {
                 panel.perform("text:createProject.name=" + (argument !== "" ? argument : "lbco"));
                 accept.click();
             }
+            return;
+        case "saved-as":
+            {
+                // "lbco_copy" or "lbco.zip": saved as a user saves it in the file dialog, into the tutorial's own
+                // folder, which a later "opened" step reads back (the dialog itself Next cannot fill in).
+                const zip = argument.endsWith(".zip");
+                Session.saveProjectAs(panel.tutorialFolder() + "/" + argument, zip, false);
+                return;
+            }
+        case "opened":
+            // "lbco.zip": the file saved earlier in the tutorial's folder, opened as Load project opens it.
+            Session.openProject(panel.tutorialFolder() + "/" + argument);
             return;
         case "files-saved":
             // No folder to choose: a temporary one, which the later steps load from.
@@ -1043,6 +1055,10 @@ Popup {
         switch (name) {
         case "files-saved":
             return panel.filesSaved;
+        case "saved-as":
+        case "opened":
+            // The project now lives at that name: saved there, or opened from there.
+            return Session.projectLocation.replace(/\/+$/, "").endsWith("/" + argument);
         case "page":
             return EaGlobals.Vars.appBarCurrentIndex === panel.pages[argument];
         case "creating":
@@ -1762,6 +1778,10 @@ Popup {
             return qsTr("Load the file this step names first.");
         case "files-saved":
             return qsTr("Save the tutorial files first.");
+        case "saved-as":
+            return qsTr("Save the project as %1 in the file dialog first.").arg(argument);
+        case "opened":
+            return qsTr("Open %1 in the file dialog first.").arg(argument);
         case "example":
             return qsTr("Open the example %1 from Examples first.").arg(argument);
         case "examples-search":
