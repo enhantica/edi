@@ -15020,7 +15020,11 @@ struct AssistantViewModel::State {
         if(!QDir().mkpath(location))throw std::runtime_error("Agent conversation could not be prepared");
         SessionWorkspace result;result.root=std::make_unique<QTemporaryDir>(location+"/prepared-XXXXXX");
         if(!result.root->isValid())throw std::runtime_error("Agent conversation could not be prepared");
-        result.workspace=result.root->path()+"/workspace";
+        // The skill checks compare each path with its resolved form, so resolve links in the data folder here
+        // (macOS keeps temporary folders under /var, a link to /private/var).
+        const auto root=QFileInfo(result.root->path()).canonicalFilePath();
+        if(root.isEmpty())throw std::runtime_error("Agent conversation could not be prepared");
+        result.workspace=root+"/workspace";
         if(!QDir().mkpath(result.workspace+"/.agents/skills") || !QFile::setPermissions(result.root->path(),QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner))
             throw std::runtime_error("Agent conversation could not be prepared");
         for(const auto& file:inventory->files) {
