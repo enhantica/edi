@@ -114,6 +114,22 @@
       ]
     },
     {
+      "id": "lesson-2.4",
+      "title": "2.4 Displacement parameters",
+      "description": "Read isotropic and anisotropic ADPs. Recognise B and U conventions. Identify a tensor component tied by symmetry.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/2.4.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "lesson-3.3",
       "title": "3.3 Your first fit",
       "description": "Free parameters in stages. Run a fit. Read the residual.",

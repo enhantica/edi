@@ -1,0 +1,153 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the Y₂O₃ project",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the Y₂O₃ project",
+          "text": "In **Examples** on the Project page, type **pd-neut-cwl_y2o3-spodi** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_y2o3-spodi"
+        },
+        {
+          "title": "Open the Y₂O₃ project",
+          "text": "Click **Y₂O₃ [Ia-3] · SPODI @ FRM II** to open it: Y₂O₃ with its SPODI pattern, ready to fit.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_y2o3-spodi",
+          "check": "example:pd-neut-cwl_y2o3-spodi"
+        },
+        {
+          "title": "Open the Y₂O₃ project",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Identify a site's ADP type",
+          "text": "In **Atomic displacement**, the **Type** of Y2 is **beta**. Y2 is anisotropic, so its displacement is a tensor of β components rather than one isotropic value.",
+          "page": "structure",
+          "target": "atomSiteAdp.type.1",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect its tensor",
+          "text": "The six components of the Y2 tensor follow in its row, in the columns **11** to **23**.",
+          "page": "structure",
+          "target": "atomSiteAdp.ani11.1",
+          "tab": "basic"
+        },
+        {
+          "title": "Locate a tied tensor component",
+          "text": "The **22** component of Y2 is grey and cannot be edited. The site symmetry ties it to **11**, so it always has the same value. **33** follows 11 too, and **13** and **23** follow **12**.",
+          "page": "structure",
+          "target": "atomSiteAdp.ani22.1",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the ADP type of the control",
+          "text": "Open the **Project** page.",
+          "page": "structure",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Inspect the ADP type of the control",
+          "text": "In **Examples**, type **pd-neut-cwl_lbco_simulation** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "tab": "basic",
+          "check": "examples-search:pd-neut-cwl_lbco_simulation"
+        },
+        {
+          "title": "Inspect the ADP type of the control",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open the LBCO control.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_lbco_simulation",
+          "tab": "basic",
+          "check": "example:pd-neut-cwl_lbco_simulation"
+        },
+        {
+          "title": "Inspect the ADP type of the control",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Inspect the ADP type of the control",
+          "text": "In **Atomic displacement**, La has the type **Biso**, isotropic. One number, in the **Iso/eq** column, gives its displacement.",
+          "page": "structure",
+          "target": "atomSiteAdp.type.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Run the prepared Y₂O₃ fit",
+          "text": "Open the **Project** page.",
+          "page": "structure",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Run the prepared Y₂O₃ fit",
+          "text": "In **Examples**, type **pd-neut-cwl_y2o3-spodi** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "tab": "basic",
+          "check": "examples-search:pd-neut-cwl_y2o3-spodi"
+        },
+        {
+          "title": "Run the prepared Y₂O₃ fit",
+          "text": "Click **Y₂O₃ [Ia-3] · SPODI @ FRM II** to open it again.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_y2o3-spodi",
+          "tab": "basic",
+          "check": "example:pd-neut-cwl_y2o3-spodi"
+        },
+        {
+          "title": "Run the prepared Y₂O₃ fit",
+          "text": "Open the **Analysis** page. The example comes with its parameters already free.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the prepared Y₂O₃ fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Run the prepared Y₂O₃ fit",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Check a fitted tensor entry",
+          "text": "Open the **Structure** page.",
+          "page": "analysis",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Check a fitted tensor entry",
+          "text": "The **11** component of Y2 now holds its fitted value. The tied **22** and **33** still equal it.",
+          "page": "structure",
+          "target": "atomSiteAdp.ani11.1",
+          "tab": "basic"
+        }
+      ]
+    }
+  ]
+}
