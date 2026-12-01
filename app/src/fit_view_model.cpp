@@ -632,6 +632,13 @@ void FitViewModel::startNative(std::function<void(const edi::FitReport&, bool)> 
     if (self) self->discardNativePreparation(token); // A submitted worker keeps its actual completion.
 }
 
+void FitViewModel::startNativeSequence(edi::FitSequenceOptions options,
+                                       std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt) {
+    sequence_options_ = std::move(options);
+    const auto clear = qScopeGuard([this] { sequence_options_.reset(); });
+    startNative(std::move(completion), attempt);
+}
+
 void FitViewModel::start() {
     const QPointer<FitViewModel> self(this);
     // With nothing free there is nothing to fit: refused before it starts, so it never reports Failed.
@@ -733,7 +740,17 @@ void FitViewModel::startImpl(std::uint64_t attempt) {
     submitted_attempt_ = attempt; // The real submitted job owns this identity even if a later attempt refuses.
     if (!scan) starting_ = {attempt, std::make_shared<const edi::Project>(project_), accepted_fit_, !manual_since_accepted_,
                             accepted_history_depth_};
-    const bool admitted = job_->start(scan ? owner_.scanTemplate() : nullptr);
+    bool admitted = false;
+    if (sequence_options_) {
+        if (scan) {
+            emit refused(tr("The standard fitting sequence does not fit a scan"));
+            return;
+        }
+        admitted = job_->start_sequence(std::move(*sequence_options_));
+        sequence_options_.reset();
+    } else {
+        admitted = job_->start(scan ? owner_.scanTemplate() : nullptr);
+    }
     if (!admitted && submitted_attempt_ == attempt) submitted_attempt_ = 0;
     if (owner_.retired_) return;
     if (admitted) {

@@ -4636,7 +4636,7 @@ struct AssistantViewModel::State {
     } gui_wait;
 
     static ControlField control_target(const QString& tool) noexcept {
-        if(tool=="run_fit" || tool=="undo_fit")return ControlField::Fit;
+        if(tool=="run_fit" || tool=="run_fit_sequence" || tool=="undo_fit")return ControlField::Fit;
         if(tool=="set_parameters" || tool=="set_free")return ControlField::Parameter;
         if(tool=="edit_background" || tool=="background_names" || tool=="estimate_background")return ControlField::Background;
         if(tool=="add_relations" || tool=="edit_relation")return ControlField::Relation;
@@ -7505,11 +7505,11 @@ struct AssistantViewModel::State {
                 "model_argument":"native_action_label";
             Object fields{{"workEvidence",callEvidence}};
             const auto& outcome=call.record->outcome;const auto m=work_report_missing();
-            if(call.record->tool=="run_fit" || call.record->tool=="save_project") {
+            if(call.record->tool=="run_fit" || call.record->tool=="run_fit_sequence" || call.record->tool=="save_project") {
                 const auto actual=[&](const char* key){return outcome.contains(key)?work_report_observed(outcome.value(key)):m;};
                 Object fit{{"status",m},{"reason",m},{"adopted",m},{"objective",m},{"converged",m}};
                 Object save{{"committed",m},{"verified",m},{"code",m}};
-                const bool fitting=call.record->tool=="run_fit";
+                const bool fitting=call.record->tool=="run_fit" || call.record->tool=="run_fit_sequence";
                 if(fitting){fit["status"]=actual("status");fit["reason"]=actual("reason");fit["adopted"]=actual("adopted");
                     fit["converged"]=actual("converged");if(outcome.value("reduced_chi_square").isDouble())fit["objective"]=actual("reduced_chi_square");}
                 else {save["committed"]=actual("saved");save["code"]=actual("status");}
@@ -10313,6 +10313,11 @@ struct AssistantViewModel::State {
                 !report.result && !report.adopted())
                 result["fit_reason"] = QLatin1StringView(outgoing::unanchored_cw_dilation.data(),static_cast<qsizetype>(outgoing::unanchored_cw_dilation.size()));
             if (!report.refusal.empty()) result["message"] = bounded_error(QString::fromStdString(report.refusal));
+            // The standard sequence's report, numbers from the fit records, the same for every provider (ADR-0118).
+            if (report.sequence) {
+                result["report"] = QJsonDocument::fromJson(QByteArray::fromStdString(edi::fit_sequence_report_json(*report.sequence))).object();
+                result["report_table"] = QString::fromStdString(edi::fit_sequence_report_text(*report.sequence));
+            }
             // A stopped fit's partial result is not accepted, so no fit details describe it.
             if(presented && report.adopted() && report.result && report.status!=edi::FitStatus::CANCELLED)
                 native_fit_diagnostics(result,original,completed_fit,*report.result);
@@ -10978,7 +10983,8 @@ struct AssistantViewModel::State {
         return false;
     }
     // A single or joint fit as normal mode starts it: the fit's own report answers the call.
-    void native_start_fit_normal() {
+    // run_fit_sequence starts the same native fit in its sequence mode.
+    void native_start_fit_normal(std::optional<edi::FitSequenceOptions> sequence = std::nullopt) {
         if (!project->fit()->available() || edi::fits_a_scan(*project->assistantProject())) {
             native_finish(false, {{"status", "unavailable"}, {"message", "This native action supports an available single/joint fit only."}}); return;
         }
@@ -10991,7 +10997,8 @@ struct AssistantViewModel::State {
         const auto original_scope = native_settlement_scope(original_call);
         if (native_call) native_call->may_have_written = true;
         try {
-            handle->startNative(native_fit_callback(captured, original_call), original_call.fit_attempt);
+            if (sequence) handle->startNativeSequence(std::move(*sequence), native_fit_callback(captured, original_call), original_call.fit_attempt);
+            else handle->startNative(native_fit_callback(captured, original_call), original_call.fit_attempt);
         } catch (...) {
             if (captured && captured->nativeRunning()) {
                 if (native_call && native_call->record == original_call.record && native_call->receipt == receipt && native_call->rpc == original_call.rpc)
@@ -11057,7 +11064,7 @@ struct AssistantViewModel::State {
         const auto purpose = assistant_native_purpose(args,name);
         // One genuine owner-bound invocation before any busy/visible/preparation
         // refusal. Reuse this identity through native preflight and actual start.
-        const auto fit_attempt = name == "run_fit" && project ? project->fit()->beginAttempt() : 0;
+        const auto fit_attempt = (name == "run_fit" || name == "run_fit_sequence") && project ? project->fit()->beginAttempt() : 0;
         const bool readonly = name == "inspect_project" || name == "list_parameters" || name == "diagnostics" || name=="inspect_data" || name=="acquire_inputs" || name=="read_selected_file" || name=="research";
         const bool prior_objective=!genuine_objective_row.isEmpty() && genuine_objective_generation==generation &&
             genuine_objective_account==usage_epoch && genuine_objective_project==project;
@@ -11206,7 +11213,8 @@ struct AssistantViewModel::State {
             if(!native_call->record->estimate_member)throw std::runtime_error("The requested Estimate member is no longer owned by this project");
             native_call->record->estimate_id=args.value("experiment").toString();
         }
-        if (name == "run_fit" && native_call) native_call->fit_attempt = fit_attempt;
+        if ((name == "run_fit" || name == "run_fit_sequence") && native_call) native_call->fit_attempt = fit_attempt;
+        if (name == "run_fit_sequence") { native_start_fit_normal(assistant_fit_sequence_options(args)); return; }
         if (!native_follow_page(name, args)) return;
         if (show_actions) {
             edit.reset(); // Actual visible controls own their corresponding native edits.

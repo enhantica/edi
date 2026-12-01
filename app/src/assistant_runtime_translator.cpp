@@ -788,7 +788,8 @@ void AssistantRuntimeTranslator::openThread(const QString& id, const QString& me
         refuse(id, method, kRefused, tr("edi's skills changed after they were checked."));
         return;
     }
-    // The base text, then the skill bodies, as one document: the provider's own prompt is replaced where it allows.
+    // The base text, then the skill bodies, as one document with edi's tool names spelled as this provider calls them:
+    // the provider's own prompt is replaced where it allows (edi ADR-0118 §3).
     launch_.instructions = assistant_provider_instructions(
         provider_, string_field(params, "baseInstructions") + string_field(params, "developerInstructions"));
     if (!writeInstructions(launch_.instructions)) {

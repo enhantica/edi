@@ -12,6 +12,7 @@
 #include <tuple>
 #include <utility>
 
+#include "edi/selectors.hpp"
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -267,7 +268,7 @@ FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& op
     for (const auto* list : {&options.fixed, &options.subset})
         for (const auto& path : *list)
             if (!known.count(path)) throw std::invalid_argument("invalid_given: no parameter has the path " + path);
-    const bool joint = plan.family == FitSequenceFamily::PowderJoint;
+    const bool joint = plan.family == FitSequenceFamily::PowderJoint || fit_kind(project) == "joint";
     for (const auto& stage : stage_order(plan.family, xray)) {
         std::vector<std::string> scopes{std::string()};
         if (joint && data_local(stage)) {
@@ -309,8 +310,10 @@ struct FitOutcome {
 
 FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, bool joint) {
     FitOutcome outcome;
-    outcome.result = joint ? candidate.fit_joint(callbacks.on_iteration, {}, callbacks.should_cancel)
-                           : candidate.fit(callbacks.on_iteration, {}, callbacks.should_cancel);
+    // The project's own fitting mode picks the entry: a single-crystal project with several datasets fits jointly too.
+    outcome.result = joint || fit_kind(candidate) == "joint"
+                         ? candidate.fit_joint(callbacks.on_iteration, {}, callbacks.should_cancel)
+                         : candidate.fit(callbacks.on_iteration, {}, callbacks.should_cancel);
     const auto& result = outcome.result;
     outcome.free_count = result.n_free ? result.n_free : result.values.size();
     const auto n = static_cast<double>(result.n_points_fitted);
@@ -526,6 +529,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
         } catch (const std::exception& error) {
             return restore("refused", std::string("internal_error: ") + error.what());
         }
+        report.result = accepted_result;
         report.status = status;
         report.reason = reason;
         if (accepted_result) {
@@ -729,6 +733,13 @@ json::Value strings(const std::vector<std::string>& list) {
 }
 
 }  // namespace
+
+void adopt_fit_sequence(Project& live, Project& fitted) {
+    std::set<std::string> free;
+    for (auto& entry : parameter_entries(fitted))
+        if (entry.parameter && entry.parameter->free) free.insert(entry.path);
+    publish(live, fitted, free);
+}
 
 std::string fit_sequence_report_json(const FitSequenceReport& report) {
     json::Array banks, parameters, stages;

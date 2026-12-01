@@ -95,7 +95,7 @@ prompt; the bundled skill bodies follow as developer instructions. Claude reads 
 through `--system-prompt-file`, which replaces Claude Code's prompt. Copilot still reads it from `AGENTS.md`; the headless
 `session.create` with `systemMessage` in `replace` mode becomes Copilot's route once a signed-in trial shows it keeps
 identity, cancellation, effort, edi's tools, history and the tool denials, and becomes required if that trial shows
-Copilot does not read `AGENTS.md`. The text carries a check phrase so a live session can show which text it received.
+Copilot does not read `AGENTS.md`. Claude and Copilot receive the same text with edi's tool names spelled as they call them. The text carries a check phrase so a live session can show which text it received.
 
 The text states the peak-profile rules every model follows whether or not a skill is loaded: try both Lorentzian terms,
 judge a profile change by the total width over the measured range, and undo and refit the lower-order term when two

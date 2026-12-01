@@ -208,6 +208,9 @@ class FitViewModel : public QObject {
     // Internal native adapter: actual worker admission is independent of UI publication.
     bool nativeRunning() const noexcept { return job_ && job_->running(); }
     void startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt = 0);
+    // The assistant's standard fitting sequence (edi ADR-0118): the same native start, adopted once as one fit.
+    void startNativeSequence(edi::FitSequenceOptions options, std::function<void(const edi::FitReport&, bool)> completion,
+                             std::uint64_t attempt);
     bool continuable() const { return continuable_; }
     bool canReset() const { return can_reset_; }
     bool scanMode() const { return scan_mode_; }
@@ -399,6 +402,8 @@ class FitViewModel : public QObject {
     friend class ProjectViewModel;
     // Fixed correlation only: never a history of attempts or a scientific snapshot.
     std::uint64_t beginAttempt() noexcept;
+    // Set by startNativeSequence for the start it makes, and taken by that start.
+    std::optional<edi::FitSequenceOptions> sequence_options_;
     void invalidateFitUndo() noexcept { undo_attempt_ = history_attempt_ = 0; }
     std::uint64_t attempt_serial_ = 0, latest_attempt_ = 0, submitted_attempt_ = 0;
     std::uint64_t undo_attempt_ = 0, history_attempt_ = 0, finished_attempt_ = 0, native_attempt_ = 0;
