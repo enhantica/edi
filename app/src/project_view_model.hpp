@@ -1338,9 +1338,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // edit of the relations (its RelationsUndo), or experiments added by Create or Load experiment.
     struct AddedExperiments {
         std::vector<const edi::ExperimentBase*> experiments;
-        // The fitting mode and the shown experiment before the addition: a batch switches to joint and shows its last
-        // member, so the one Undo gives both back (edi ADR-0117).
-        std::string fitting_mode;
+        // The shown experiment before the addition, and, for the batch that switches to joint, the fitting mode it
+        // found: the one Undo gives both back (edi ADR-0117). An addition that leaves the mode alone records none.
+        std::optional<std::string> fitting_mode;
         int current = -1;
     };
     // A full experiment loaded from the web with the structures it brought: undone together.
@@ -1444,7 +1444,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     };
     std::optional<TemplateState> fit_template_before_, fit_template_undo_;
     std::vector<UndoRecord> undo_history_;
-    void noteAddedExperiments(std::size_t before);
+    void noteAddedExperiments(std::size_t before, bool changes_fitting_mode = false);
     /// The first free name of the form experiment1, experiment2, …
     std::string freeExperimentName() const;
     void ensureNewExperimentOptions();

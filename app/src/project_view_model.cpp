@@ -3132,12 +3132,14 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
             if (!self || retired_) return false;
             if (!error.isEmpty()) return refuse(error);
             syncLoadState();
-            noteAddedExperiments(before);
+            // A joint fit's experiments: Analysis switches to joint by itself (the owner, 2026-11-04), so this
+            // record is the one that carries the mode back.
+            const bool joins = analysis_ != nullptr && live.experiments.size() > 1;
+            noteAddedExperiments(before, joins);
             noteLoaded(notes);
             if (!self || retired_) return true;
             setCurrentExperimentIndex(static_cast<int>(experiment_models_.size()) - 1);
-            // A joint fit's experiments: Analysis switches to joint by itself (the owner, 2026-11-04).
-            if (analysis_ != nullptr && live.experiments.size() > 1) analysis_->setFittingMode(QStringLiteral("joint"));
+            if (joins) analysis_->setFittingMode(QStringLiteral("joint"));
             qCInfo(lcApp, "%d datasets loaded as experiments", count);
             return true;
         };
@@ -7758,9 +7760,9 @@ void ProjectViewModel::scanCaughtUp() {
     viewDataset(std::max(0, current_dataset_), true);
 }
 
-void ProjectViewModel::noteAddedExperiments(std::size_t before) {
+void ProjectViewModel::noteAddedExperiments(std::size_t before, bool changes_fitting_mode) {
     AddedExperiments added;
-    added.fitting_mode = project_->fitting_mode;  // still the mode before: a batch switches to joint after this record
+    if (changes_fitting_mode) added.fitting_mode = project_->fitting_mode;  // still the mode before the switch
     added.current = currentExperimentIndex();
     for (std::size_t i = before; i < project_->experiments.size(); ++i) {
         added.experiments.push_back(project_->experiments[i].get());
@@ -8824,10 +8826,12 @@ void ProjectViewModel::undo() {
         undone = restore(edi::Edit::undo_empty_population(*project_, population->prepared), true);
     } else if (const auto* added = std::get_if<AddedExperiments>(&undo_history_.back())) {
         const AddedExperiments record = *added;
-        undone = restore(edi::Edit::erase_experiments(*project_, record.experiments), true);
-        // The one footprint: the fitting mode and the shown experiment the addition changed come back with it.
-        if (undone && project_->fitting_mode != record.fitting_mode)  // an undeclared mode comes back undeclared
-            undone = restore(edi::Edit::fitting_mode(*project_, record.fitting_mode), false);
+        // The one footprint, as one edit: the experiments go and the fitting mode a batch switched comes back (an
+        // undeclared mode as undeclared); then the experiment shown before is shown again.
+        edi::Edit reversal = edi::Edit::erase_experiments(*project_, record.experiments);
+        if (record.fitting_mode && *record.fitting_mode != project_->fitting_mode)
+            reversal = edi::Edit::then(std::move(reversal), edi::Edit::fitting_mode(*project_, *record.fitting_mode));
+        undone = restore(reversal, true);
         if (undone && record.current >= 0 && record.current < experiment_models_.size())
             setCurrentExperimentIndex(record.current);
     } else if (const auto* brought = std::get_if<AddedExperimentsWithStructures>(&undo_history_.back())) {

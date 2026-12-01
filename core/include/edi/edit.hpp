@@ -760,6 +760,13 @@ class Edit {
             project.metadata.last_modified = time;
         });
     }
+    // Two edits as one: the second runs right after the first, under the one publication an Undo of a batch needs.
+    static Edit then(Edit first, Edit second) {
+        return Edit([first = std::move(first), second = std::move(second)] {
+            first();
+            second();
+        });
+    }
     // Joint over a declared scan fits every pattern of the scan as one fit. An empty `mode` makes the project's mode
     // undeclared again (its default applies), the state an Undo gives back to a project that never declared one.
     static Edit fitting_mode(Project& project, std::string mode) {
