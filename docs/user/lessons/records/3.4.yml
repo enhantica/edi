@@ -16,7 +16,7 @@ interfaces_note: App, Python and CLI. Use the Python package for `python -m edi`
   views in CLI.
 learn:
 - Read reduced χ², R factors and standard uncertainties.
-- Save the report as HTML, PDF and CIF.
+- Save the report as HTML and CIF in every interface, and as PDF in the app.
 - Match the CIF report's fitted values and s.u. with the report.
 start:
   note: The catalogue LBCO HRPT example, with its La/Ba displacement tie. Step 1 fits it, and the rest of the lesson reads
@@ -52,7 +52,9 @@ steps:
     project = edi.Project.load(path)
 
     result = project.analysis.fit()'
-  cli: 'python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
 
     mv downloads/*/pd-neut-cwl_lbco-hrpt lbco
 
@@ -218,6 +220,10 @@ steps:
     target: report.writesPdf
     check: checked:report.writesPdf=true
     tab: tools
+  explain: Only the app writes the PDF. In Python, save the fitted project with `project.save()` first; the command line has
+    saved it already. Then, in the app, open the **Project** page, press **Load project** under **Get started**, choose **Open
+    project folder…** and pick the project folder. On the **Report** page, tick **PDF** under **Export** and press **Save
+    report**.
 - id: step-08
   action: Select CIF output.
   interfaces:
@@ -368,6 +374,7 @@ results:
   pattern chart and in its **Fit result** table.
 - The CIF report, `reports/pd-neut-cwl_lbco-hrpt.cif`, gives `_cell.length_a 3.89079(4)` and La `B_iso_or_equiv` 0.52(3),
   as the report's **Cell** and **Atom sites** tables.
+- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
 data:
-- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`, 16 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '3.5'
