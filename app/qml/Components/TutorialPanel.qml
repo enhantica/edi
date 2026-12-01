@@ -766,10 +766,13 @@ Popup {
             }
         case "menu-closed":
             {
-                // The menu holding the entry closed again, as Escape closes it.
+                // The menu holding the entry closed again, as Escape closes it; an entry in no menu is the button
+                // that closes its dialog, pressed.
                 const entry = panel.locate(argument);
                 if (entry !== null && entry.visible && entry.menu)
                     entry.menu.close();
+                else if (entry !== null && entry.visible && (entry as T.AbstractButton) !== null)
+                    (entry as T.AbstractButton).click();
                 return;
             }
         // One control at a time, as the plan's actions name them (owner record 59bd5f473).
@@ -1806,7 +1809,7 @@ Popup {
         case "menu":
             return qsTr("Open the highlighted menu first.");
         case "menu-closed":
-            return qsTr("Choose an entry in the open menu first.");
+            return panel.locate(argument)?.menu ? qsTr("Choose an entry in the open menu first.") : qsTr("Close the highlighted dialog first.");
         case "open":
             return qsTr("Open the highlighted group or tab first.");
         case "shown":
