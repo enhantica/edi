@@ -61,7 +61,9 @@ steps:
     project.structures.add_from_cif_path(path)
 
     structure = project.structures[''tb2ti2o7'']'
-  cli: '# The HEiDi project without measured data: the structure and the experiment settings
+  cli: '# In a new empty folder, as in lesson 1.1.
+
+    # The HEiDi project without measured data: the structure and the experiment settings
 
     python -m edi download-data sc-neut-cwl_tb2ti2o7-heidi_simulation -d downloads
 
@@ -372,6 +374,8 @@ results:
   to 0.8954 Å.'
 - On the command line, `tb/experiments/heidi.edi` holds the counts as `_reflns.number_measured 220`, `_reflns.number_total
   210` and `_reflns.number_excluded 10`.
+- Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within
+  1 in the last digit shown.
 data:
 - Catalogue project `sc-neut-cwl_tb2ti2o7-heidi` → `projects/sc-neut-cwl_tb2ti2o7-heidi.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Dev fixture `sc-neut-cwl_tb2ti2o7-heidi_exclusions`. Published project entry unverified. [`docs/user/cli/projects.yml`](docs/user/cli/projects.yml)
