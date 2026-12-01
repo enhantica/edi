@@ -1299,12 +1299,13 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
           }, {capture: true, once: true});
         }`});
         await send('DOM.setFileInputFiles', {...picker, files: [path]});
+        // Chrome can acknowledge folder selection before dispatching change. The refusal follows that event.
+        const refusal = await waitControlGeometry(evaluate, frame, 'webFiles.error.message');
         const selection = await send('Runtime.callFunctionOn', {...picker, returnByValue: true,
           functionDeclaration: 'function() { return this.__ediBoundSelection; }'});
         assert.deepEqual(selection.result.value, [{name: 'over-limit.xye', size: bytes}],
           `${action} must deliver the oversized file to the app's browser input`);
         const explain = `${message} 50 MB. The web app opens data files up to 50 MB; open it in the desktop app.`;
-        const refusal = await waitControlGeometry(evaluate, frame, 'webFiles.error.message');
         assert.equal(refusal.text, explain,
           `${action} must show the desktop alternative for this selected file`);
         assert.equal(await evaluate('window.__ediBoundReads'), 0,
