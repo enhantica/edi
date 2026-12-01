@@ -59,7 +59,7 @@ steps:
     target: home.start
     check: page:project
   - title: Open the supplied SENJU project
-    text: In **Examples** on the Project page, type **sc-neut-tof_taurine-senju** in the search.
+    text: In **Examples** on the Project page, replace any text in the search with **sc-neut-tof_taurine-senju**.
     page: project
     target: examples.search
     check: examples-search:sc-neut-tof_taurine-senju
@@ -98,8 +98,8 @@ steps:
     \ reflections.index_k[row], reflections.index_l[row]\n    print(*hkl, f'{reflections.wavelength[row]:.4f}')"
   callouts:
   - title: Inspect its wavelength column
-    text: In time of flight each reflection is measured at its own wavelength. The **Reflections** table gives it in the **λ**
-      column, after the intensities.
+    text: 'In time of flight each reflection is measured at its own wavelength. The **Reflections** table gives it in the
+      **λ** column, after the intensities: the first row is at about 1.10 Å.'
     page: experiment
     target: singleCrystal.reflections.sort.wavelength
     tab: extras
@@ -114,7 +114,8 @@ steps:
     print(f''{len(wavelength)} reflections from {wavelength.min():.3f} to {wavelength.max():.3f} Å'')'
   callouts:
   - title: Inspect the wavelength band
-    text: '**Wavelength band** gives the range of wavelengths the bank measures, from the shortest to the longest.'
+    text: '**Wavelength band** gives the range of wavelengths the bank measures: 0.9930 to 4.1760 Å. Every **λ** in the table,
+      such as the 1.10 Å of the first row, lies inside it.'
     page: experiment
     target: instrument.wavelengthBand
     tab: basic
@@ -157,9 +158,10 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Run the prepared fit
-    text: Read the fit results, then press **OK**.
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (it was 6.57×10³ before
+      this fit). Then close the results with **OK** in the dialog.
     page: analysis
-    target: fit.results.ok
+    target: fit.results.list
     check: results-closed
 - id: step-07
   action: Inspect the saved bank result.
@@ -174,7 +176,8 @@ steps:
     saved.experiments[''senju_1''].extinction.coefficient_11'
   callouts:
   - title: Inspect the saved bank result
-    text: Choose **senju_1** as the datablock filter above the **Parameters** table.
+    text: Choose **senju_1** as the datablock filter above the **Parameters** table. The fit refined all six banks together;
+      the filter only changes which bank's parameters the table shows.
     page: analysis
     target: parameters.datablock
     check: pick:parameters.datablock=senju_1
@@ -186,8 +189,8 @@ steps:
     check: pick:parameters.category=Extinction
     tab: basic
   - title: Inspect the saved bank result
-    text: Read the fitted **x11** of bank 1. To keep it, finish the tutorial with ✓ and save the project with **Save project
-      as** on the Project page.
+    text: The fitted **x11** of bank 1 is about 0.058, with an s.u. of about 0.004; it started at 0. The value is in the open
+      project; **Save project as** on the Project page keeps it on disk.
     page: analysis
     target: parameters.value@experiments.senju_1.extinction.coefficient_11
     tab: basic
