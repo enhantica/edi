@@ -4,35 +4,35 @@
       "page": "project",
       "steps": [
         {
-          "title": "Open the supplied pre-sharing copy",
+          "title": "Open the SENJU example",
           "text": "Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
-          "title": "Open the supplied pre-sharing copy",
+          "title": "Open the SENJU example",
           "text": "In **Examples** on the Project page, replace any text in the search with **sc-neut-tof_taurine-senju**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:sc-neut-tof_taurine-senju"
         },
         {
-          "title": "Open the supplied pre-sharing copy",
-          "text": "Click **Taurine [P2₁/c] · SENJU @ J-PARC** to open it: one taurine crystal measured on six SENJU banks. The pre-sharing copy is not in **Examples**, so this lesson inspects the manual control: hand-written aliases and constraints tie the banks' extinction, as sharing would.",
+          "title": "Open the SENJU example",
+          "text": "Click **Taurine [P2₁/c] · SENJU @ J-PARC** to open it: one taurine crystal measured on six SENJU banks. Its extinction coefficients **x11**, **x22** and **x33** are shared: one value of each for all six banks.",
           "page": "project",
           "target": "examples.open.sc-neut-tof_taurine-senju",
           "check": "example:sc-neut-tof_taurine-senju"
         },
         {
-          "title": "Select a compatible extinction parameter",
+          "title": "Find the extinction coefficient x11",
           "text": "Open the **Analysis** page.",
           "page": "project",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
         {
-          "title": "Select a compatible extinction parameter",
+          "title": "Find the extinction coefficient x11",
           "text": "Choose **senju_1** as the datablock filter above the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.datablock",
@@ -40,7 +40,7 @@
           "tab": "basic"
         },
         {
-          "title": "Select a compatible extinction parameter",
+          "title": "Find the extinction coefficient x11",
           "text": "Choose **Extinction** as the category filter above the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.category",
@@ -48,29 +48,45 @@
           "tab": "basic"
         },
         {
-          "title": "Select a compatible extinction parameter",
-          "text": "**x11** is one of the extinction coefficients. Every bank has it, so it can be shared.",
+          "title": "Find the extinction coefficient x11",
+          "text": "**x11** is one of the extinction coefficients. Every bank has one, so it can be shared.",
           "page": "analysis",
           "target": "parameters.name@experiments.senju_1.extinction.coefficient_11",
           "tab": "basic"
         },
         {
-          "title": "Share it across the selected banks",
-          "text": "**Shared** is the column that ties a parameter across banks: in the pre-sharing copy you tick it for **x11**, and banks 2 to 6 take bank 1's value. Here the constraints already set those copies, so a tick would not take.",
+          "title": "Read the Shared column",
+          "text": "**Shared** ties one parameter across banks: when it is ticked, banks 2 to 6 use bank 1's value. **x11**, **x22** and **x33** are ticked in this example.",
           "page": "analysis",
-          "target": "parameters.shared@experiments.senju_1.extinction.coefficient_11",
-          "tab": "basic"
+          "tab": "basic",
+          "target": "parameters.shared@experiments.senju_1.extinction.coefficient_11"
         },
         {
-          "title": "Inspect the generated aliases",
-          "text": "**Aliases** names each bank’s coefficients, such as **x11_2** for bank 2: the hand-written ties use these names. Sharing adds no alias.",
+          "title": "Clear the share of x11",
+          "text": "Clear the **Shared** box of **x11**. Each bank now has its own **x11** again.",
+          "page": "analysis",
+          "tab": "basic",
+          "target": "parameters.shared@experiments.senju_1.extinction.coefficient_11",
+          "check": "unshare:experiments.senju_1.extinction.coefficient_11"
+        },
+        {
+          "title": "Share x11 again",
+          "text": "Tick the **Shared** box of **x11** again: banks 2 to 6 use bank 1's **x11** once more.",
+          "page": "analysis",
+          "tab": "basic",
+          "target": "parameters.shared@experiments.senju_1.extinction.coefficient_11",
+          "check": "share:experiments.senju_1.extinction.coefficient_11"
+        },
+        {
+          "title": "Check the aliases",
+          "text": "**Aliases** stays empty (0): sharing needs no aliases. Without sharing, you would name each bank's coefficient here, such as **x11_2** for bank 2.",
           "page": "analysis",
           "target": "aliases.list",
           "tab": "extras"
         },
         {
-          "title": "Inspect the generated constraints",
-          "text": "**Constraints** ties each bank to bank 1, for example `x11_2 = x11_1`. Sharing gives the same equality without these rows.",
+          "title": "Check the constraints",
+          "text": "**Constraints** stays empty (0) too. Without sharing, you would write one row for each bank, such as `x11_2 = x11_1`.",
           "page": "analysis",
           "target": "constraints.list",
           "tab": "extras"
@@ -83,18 +99,46 @@
           "check": "fit-done"
         },
         {
-          "title": "Run the joint fit",
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (it was 6.57×10³ before this fit). Then close the results with **OK** in the dialog.",
+          "title": "Read the fit results",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (it was 6.57×10³ before this fit).",
           "page": "analysis",
-          "target": "fit.results.list",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
           "check": "results-closed"
         },
         {
-          "title": "Compare it with the manual control",
-          "text": "The fitted **x11** of **senju_1** is about 0.058; the constraints give banks 2 to 6 the same value. This example is the manual control: the pre-sharing copy, fitted with **x11** shared, should give this same value.",
+          "title": "Read x11 of bank 1",
+          "text": "The fitted **x11** of **senju_1** is about 0.058 (no unit: an extinction coefficient).",
           "page": "analysis",
-          "target": "parameters.value@experiments.senju_1.extinction.coefficient_11",
-          "tab": "basic"
+          "tab": "basic",
+          "target": "parameters.value@experiments.senju_1.extinction.coefficient_11"
+        },
+        {
+          "title": "Show bank 2",
+          "text": "Choose **senju_2** as the datablock filter above the **Parameters** table.",
+          "page": "analysis",
+          "tab": "basic",
+          "target": "parameters.datablock",
+          "check": "pick:parameters.datablock=senju_2"
+        },
+        {
+          "title": "Compare bank 2",
+          "text": "**senju_2** lists only **x12**, **x13** and **x23**. Its **x11**, **x22** and **x33** are not listed, because they are shared: its **x11** is bank 1's, about 0.058.",
+          "page": "analysis",
+          "tab": "basic",
+          "target": "parameters.name@experiments.senju_2.extinction.coefficient_12"
+        },
+        {
+          "title": "Compare with the manual control",
+          "text": "An earlier copy of this example tied the banks with hand-written aliases and constraints in place of sharing. It gave the same fit: **x11** 0.0584 and reduced χ² 30.27. Sharing reaches it with these lists empty. That copy is not in **Examples**.",
+          "page": "analysis",
+          "target": "constraints.list",
+          "tab": "extras"
         }
       ]
     }
