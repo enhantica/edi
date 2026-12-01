@@ -53,6 +53,13 @@ steps:
   - fill:examples.search=pd-neut-cwl_cosio-d20_2k
   - reveal:examples.open.pd-neut-cwl_cosio-d20_2k
   - examples.open.pd-neut-cwl_cosio-d20_2k
+  python: 'path = edi.download_data(''pd-neut-cwl_cosio-d20_2k'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    structure = project.structures[''cosio'']
+
+    experiment = project.experiments[''d20'']'
 - id: step-02
   action: Inspect the parent-to-magnetic cell transform.
   interfaces:
@@ -60,6 +67,7 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: structure.parent_space_group
 - id: step-03
   action: Locate the time-reversing translation.
   interfaces:
@@ -67,6 +75,15 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: '# A time-reversing translation is a centring vector ending in -1.
+
+    centerings = structure.space_group_symop_magn_centering
+
+    anti_translations = [xyz for _, xyz in centerings if xyz.endswith('',-1'')]
+
+    print(''Centring vectors:'', [xyz for _, xyz in centerings])
+
+    print(''Time-reversing translations:'', anti_translations or ''none, so the group is not Type IV'')'
 - id: step-04
   action: Inspect the admitted Wyckoff site.
   interfaces:
@@ -74,6 +91,11 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: 'site = structure.atom_sites[''Co2'']
+
+    position = site.fract_x.value, site.fract_y.value, site.fract_z.value
+
+    print(site.id, ''on Wyckoff position'', site.wyckoff_letter, ''at'', position)'
 - id: step-05
   action: Inspect its tied moment components.
   interfaces:
@@ -81,6 +103,8 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: "moment = structure.atom_site_moment['Co2']\nprint(moment.symmform)\nfor value in (moment.crystalaxis_x, moment.crystalaxis_y,\
+    \ moment.crystalaxis_z):\n    print(value, 'tied by symmetry' if value.symmetry_constrained else 'free to fit')"
 - id: step-06
   action: Run the prepared fit.
   interfaces:
@@ -88,6 +112,9 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
 - id: step-07
   action: Save the result.
   interfaces:
@@ -95,6 +122,7 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: project.save_as('cosio_magnetic')
 - id: step-08
   action: Reopen the result.
   interfaces:
@@ -102,6 +130,9 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: 'reopened = edi.Project.load(''cosio_magnetic'')
+
+    saved = reopened.structures[''cosio'']'
 - id: step-09
   action: Verify that the group and cell setting survive.
   interfaces:
@@ -109,6 +140,9 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: "for name in ('space_group_magn', 'parent_space_group', 'space_group_symop_magn_centering'):\n    print(name, 'kept'\
+    \ if getattr(saved, name) == getattr(structure, name) else 'changed')\nfor length in ('length_a', 'length_b', 'length_c'):\n\
+    \    print(length, getattr(structure.cell, length), getattr(saved.cell, length))"
 results:
 - A Type IV BNS number, anti-translation, fitted moments and reopen check are unverified for a selected teaching case. The
   D20 catalogue fit is a comparison control for lesson 5.1.

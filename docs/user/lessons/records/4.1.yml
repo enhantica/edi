@@ -51,6 +51,13 @@ steps:
   - fill:examples.search=sc-neut-cwl_tb2ti2o7-heidi
   - reveal:examples.open.sc-neut-cwl_tb2ti2o7-heidi
   - examples.open.sc-neut-cwl_tb2ti2o7-heidi
+  python: 'project = edi.Project(name=''tb2ti2o7_heidi'')
+
+    path = edi.download_data(''sc-neut-cwl_tb2ti2o7-heidi-tb2ti2o7'', destination=''data'')
+
+    project.structures.add_from_cif_path(path)
+
+    structure = project.structures[''tb2ti2o7'']'
 - id: step-02
   action: Select the single-crystal experiment type.
   interfaces:
@@ -58,6 +65,8 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: "experiment_type = {\n    'sample_form': 'single crystal',\n    'beam_mode': 'constant wavelength',\n    'radiation_probe':\
+    \ 'neutron',\n    'scattering_type': 'bragg',\n}"
 - id: step-03
   action: Load the HEiDi reflections.
   interfaces:
@@ -65,18 +74,41 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: 'data_path = edi.download_data(''sc-neut-cwl_tb2ti2o7-heidi-heidi-data'', destination=''data'')
+
+    project.experiments.add_from_data_path(name=''heidi'', data_path=data_path, **experiment_type)
+
+    experiment = project.experiments[''heidi'']
+
+    experiment.instrument.setup_wavelength = 0.793
+
+    experiment.linked_structures.create(structure_id=''tb2ti2o7'', scale=3.653)'
 - id: step-04
   action: Inspect h, k and l.
   interfaces:
   - app
   - python
   - cli
+  python: "reflections = experiment.refln\nprint(len(reflections.index_h), 'reflections; the first ten (h k l, measured intensity):')\n\
+    for row in range(10):\n    hkl = reflections.index_h[row], reflections.index_k[row], reflections.index_l[row]\n    print(*hkl,\
+    \ reflections.intensity_meas[row])"
 - id: step-05
   action: Inspect the symmetry used for reflection admission.
   interfaces:
   - app
   - python
   - cli
+  python: 'print(''Space group:'', structure.space_group.name_h_m)
+
+    # Unset values read as their defaults.
+
+    print(''Merge of equivalents:'', experiment.reflns_merge or ''none'')
+
+    print(''Systematic absences:'', experiment.reflns_absences or ''include'')
+
+    admission = project.reflection_admission(''heidi'')
+
+    print({key: admission[key] for key in (''measured'', ''unique'', ''used'', ''absent'')})'
 - id: step-06
   action: Add the index exclusion shown by the fixture.
   interfaces:
@@ -84,6 +116,9 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: 'experiment.excluded_reflections = [(1, 1, 1), (4, 0, 0)]
+
+    experiment.excluded_reflections'
 - id: step-07
   action: Add the range exclusion shown by the fixture.
   interfaces:
@@ -91,12 +126,19 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: 'experiment.excluded_regions = [(0.85, 0.90, ''d_spacing'')]
+
+    experiment.excluded_regions'
 - id: step-08
   action: Check the excluded reflections.
   interfaces:
   - app
   - python
   - cli
+  python: "admission = project.reflection_admission('heidi')\ncounts = admission['measured'], admission['used'], admission['excluded']\n\
+    print('{} measured, {} used, {} excluded:'.format(*counts))\nfor row, status in enumerate(admission['status']):\n    if\
+    \ status == 'x':\n        hkl = reflections.index_h[row], reflections.index_k[row], reflections.index_l[row]\n       \
+    \ print(*hkl, f'd = {reflections.d_spacing[row]:.4f} Å')"
 results:
 - The fixture excludes (1,1,1), (4,0,0) and the d interval 0.85–0.9 Å. The saved reflection counts verify the exclusion effect.
   Read the exact rows in the linked fixture.

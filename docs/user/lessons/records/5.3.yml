@@ -53,11 +53,25 @@ steps:
   - fill:examples.search=pd-neut-cwl_cosio-d20_2k
   - reveal:examples.open.pd-neut-cwl_cosio-d20_2k
   - examples.open.pd-neut-cwl_cosio-d20_2k
+  python: '# The Co2SiO4 crystal structure, with no magnetic model, and the pattern measured at 2.3 K.
+
+    project = edi.Project(name=''cosio_2k_nuclear'')
+
+    path = edi.download_data(''pd-neut-cwl_cosio-d20-cosio'', destination=''data'')
+
+    project.structures.add_from_cif_path(path)
+
+    path = edi.download_data(''pd-neut-cwl_cosio-d20_2k-d20'', destination=''data'')
+
+    project.experiments.add_from_edi_path(path)
+
+    structure = project.structures[''cosio'']
+
+    experiment = project.experiments[''d20'']'
 - id: step-02
   action: Open magnetic symmetry analysis.
   interfaces:
   - app
-  - python
   - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
 - id: step-03
@@ -67,18 +81,19 @@ steps:
   - python
   - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
+  python: 'structure.parent_propagation_vector = {''1'': ''0,0,0''}
+
+    structure.parent_propagation_vector'
 - id: step-04
   action: Inspect the group–subgroup graph.
   interfaces:
   - app
-  - python
   - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
 - id: step-05
   action: Inspect the irrep label if the build exposes it.
   interfaces:
   - app
-  - python
   - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command. Exact action unverified.
 - id: step-06
@@ -88,6 +103,13 @@ steps:
   - python
   - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
+  python: "# Try each magnetic group of Pnma with k = 0 and list the moment components it allows.\nfor number in range(441,\
+    \ 450):\n    structure.set_magnetic_space_group(f'62.{number}')\n    allowed = {}\n    for site in ('Co1', 'Co2'):\n \
+    \       moment = edi.AtomSiteMoment()\n        moment.id = site\n        structure.atom_site_moment.add(moment)\n    \
+    \    moment = structure.atom_site_moment[site]\n        values = moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z\n\
+    \        free = [axis for axis, value in zip('xyz', values) if not value.symmetry_constrained]\n        allowed[site]\
+    \ = ''.join(free)\n    structure.atom_site_moment.clear()\n    print(f'62.{number}', structure.space_group_magn['name_uni'],\
+    \ allowed)"
 - id: step-07
   action: Add the chosen candidate.
   interfaces:
@@ -95,6 +117,11 @@ steps:
   - python
   - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
+  python: "structure.set_magnetic_space_group('62.441')\nfor site in ('Co1', 'Co2'):\n    moment = edi.AtomSiteMoment()\n\
+    \    moment.id = site\n    # A start of 1 μB on every axis; the group sets the forbidden components to zero.\n    moment.crystalaxis_x\
+    \ = moment.crystalaxis_y = moment.crystalaxis_z = 1\n    structure.atom_site_moment.add(moment)\nform_factor = edi.MagneticFormFactor()\n\
+    form_factor.id = 'Co'\nform_factor.ion = 'Co2+'\nstructure.magnetic_form_factor.add(form_factor)\nproject.calculate()\n\
+    project.display.pattern('d20')"
 results:
 - Candidate identities, the irrep crosswalk and the generated structure comparison are unverified. Use the known fit as a
   comparison control only.

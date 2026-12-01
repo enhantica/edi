@@ -52,6 +52,21 @@ steps:
   - fill:examples.search=pd-neut-cwl_cosio-d20_2k
   - reveal:examples.open.pd-neut-cwl_cosio-d20_2k
   - examples.open.pd-neut-cwl_cosio-d20_2k
+  python: '# The Co2SiO4 crystal structure, with no magnetic model, and the pattern measured at 2.3 K.
+
+    project = edi.Project(name=''cosio_2k_nuclear'')
+
+    path = edi.download_data(''pd-neut-cwl_cosio-d20-cosio'', destination=''data'')
+
+    project.structures.add_from_cif_path(path)
+
+    path = edi.download_data(''pd-neut-cwl_cosio-d20_2k-d20'', destination=''data'')
+
+    project.experiments.add_from_edi_path(path)
+
+    structure = project.structures[''cosio'']
+
+    experiment = project.experiments[''d20'']'
 - id: step-02
   action: Calculate the nuclear pattern.
   interfaces:
@@ -59,25 +74,25 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: 'project.calculate()
+
+    project.display.pattern(''d20'')'
 - id: step-03
   action: Mark the unexplained peaks at the supplied coordinates.
   interfaces:
   - app
-  - python
   - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
 - id: step-04
   action: Run Find k.
   interfaces:
   - app
-  - python
   - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
 - id: step-05
   action: Inspect the ranked vectors.
   interfaces:
   - app
-  - python
   - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
 - id: step-06
@@ -87,6 +102,9 @@ steps:
   - python
   - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
+  python: 'structure.parent_propagation_vector = {''1'': ''0,0,0''}
+
+    structure.parent_propagation_vector'
 results:
 - Peak-mark coordinates, ranked k and repeatability are unverified. The known fitted D20 model supplies a control group only.
 - '`_space_group_magn.number_BNS 62.441` from saved `pd-neut-cwl_cosio-d20_2k/structures/cosio.edi:3`.'

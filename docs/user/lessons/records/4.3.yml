@@ -49,42 +49,64 @@ steps:
   - fill:examples.search=sc-neut-tof_taurine-senju
   - reveal:examples.open.sc-neut-tof_taurine-senju
   - examples.open.sc-neut-tof_taurine-senju
+  python: 'path = edi.download_data(''sc-neut-tof_taurine-senju'', destination=''data'')
+
+    project = edi.Project.load(path)'
 - id: step-02
   action: Select SENJU bank 1.
   interfaces:
   - app
   - python
   - cli
+  python: experiment = project.experiments['senju_1']
 - id: step-03
   action: Inspect its wavelength column.
   interfaces:
   - app
   - python
   - cli
+  python: "reflections = experiment.refln\nprint('h k l  wavelength (Å)')\nfor row in range(10):\n    hkl = reflections.index_h[row],\
+    \ reflections.index_k[row], reflections.index_l[row]\n    print(*hkl, f'{reflections.wavelength[row]:.4f}')"
 - id: step-04
   action: Inspect the wavelength band.
   interfaces:
   - app
   - python
   - cli
+  python: 'wavelength = reflections.wavelength
+
+    print(f''{len(wavelength)} reflections from {wavelength.min():.3f} to {wavelength.max():.3f} Å'')'
 - id: step-05
   action: Inspect the Larson anisotropic extinction model.
   interfaces:
   - app
   - python
   - cli
+  python: 'extinction = experiment.extinction
+
+    print(extinction.type)
+
+    print(extinction.coefficient_11, extinction.coefficient_22, extinction.coefficient_33)'
 - id: step-06
   action: Run the prepared fit if supported by the release.
   interfaces:
   - app
   - python
   - cli
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
 - id: step-07
   action: Inspect the saved bank result.
   interfaces:
   - app
   - python
   - cli
+  python: 'project.save_as(''taurine_senju'')
+
+    saved = edi.Project.load(''taurine_senju'')
+
+    saved.experiments[''senju_1''].extinction.coefficient_11'
 results:
 - Inspect the saved bank 1 extinction coefficient. Check the staged SENJU workflow before adopting fit-quality pins for this
   lesson.

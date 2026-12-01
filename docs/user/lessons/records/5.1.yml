@@ -44,42 +44,61 @@ steps:
   - fill:examples.search=pd-neut-cwl_cosio-d20_2k
   - reveal:examples.open.pd-neut-cwl_cosio-d20_2k
   - examples.open.pd-neut-cwl_cosio-d20_2k
+  python: 'path = edi.download_data(''pd-neut-cwl_cosio-d20_2k'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    structure = project.structures[''cosio'']
+
+    experiment = project.experiments[''d20'']'
 - id: step-02
   action: Inspect the magnetic group.
   interfaces:
   - app
   - python
   - cli
+  python: structure.space_group_magn
 - id: step-03
   action: Read the propagation vector.
   interfaces:
   - app
   - python
   - cli
+  python: structure.parent_propagation_vector['1'].kxkykz
 - id: step-04
   action: Inspect the Co moment rows.
   interfaces:
   - app
   - python
   - cli
+  python: "for moment in structure.atom_site_moment:\n    components = moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z\n\
+    \    print(moment.id, moment.symmform, *components)"
 - id: step-05
   action: Run the prepared magnetic fit.
   interfaces:
   - app
   - python
   - cli
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
 - id: step-06
   action: Inspect a fitted moment component.
   interfaces:
   - app
   - python
   - cli
+  python: structure.atom_site_moment['Co2'].crystalaxis_y
 - id: step-07
   action: Inspect the magnetic contribution to the pattern.
   interfaces:
   - app
   - python
   - cli
+  python: "reflections = experiment.refln\nstrongest = sorted(reflections.f_m_perp_squared_calc.argsort()[-8:])\nprint('h\
+    \ k l   2θ (°)   nuclear F²   magnetic F²')\nfor row in strongest:\n    hkl = reflections.index_h[row], reflections.index_k[row],\
+    \ reflections.index_l[row]\n    print(\n        *hkl,\n        f'{reflections.two_theta[row]:7.2f}',\n        f'{reflections.f_squared_calc[row]:10.1f}',\n\
+    \        f'{reflections.f_m_perp_squared_calc[row]:10.1f}',\n    )\nproject.display.pattern('d20', x_min=10, x_max=40)"
 results:
 - Check the saved magnetic group and Co2 moment components in μB. The case is the known k = (0,0,0) fit.
 - '`_space_group_magn.number_BNS 62.441` from saved `pd-neut-cwl_cosio-d20_2k/structures/cosio.edi:3`.'

@@ -44,6 +44,9 @@ steps:
   - fill:examples.search=sc-neut-cwl_tb2ti2o7-heidi
   - reveal:examples.open.sc-neut-cwl_tb2ti2o7-heidi
   - examples.open.sc-neut-cwl_tb2ti2o7-heidi
+  python: "path = edi.download_data('sc-neut-cwl_tb2ti2o7-heidi', destination='data')\nproject = edi.Project.load(path)\n\
+    structure = project.structures['tb2ti2o7']\nexperiment = project.experiments['heidi']\n# The lesson frees the parameters\
+    \ itself, stage by stage.\nfor parameter in project.free_parameters:\n    parameter.free = False"
 - id: step-02
   action: Free the scale.
   interfaces:
@@ -51,12 +54,16 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: experiment.linked_structures['tb2ti2o7'].scale.free = True
 - id: step-03
   action: Fit the scale stage.
   interfaces:
   - app
   - python
   - cli
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
 - id: step-04
   action: Free the listed oxygen coordinate.
   interfaces:
@@ -64,12 +71,16 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: structure.atom_sites['O1'].fract_x.free = True
 - id: step-05
   action: Fit the coordinate stage.
   interfaces:
   - app
   - python
   - cli
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
 - id: step-06
   action: Free the selected ADPs.
   interfaces:
@@ -77,12 +88,18 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: "for tensor in structure.atom_site_aniso:\n    for component in (\n        tensor.adp_11,\n        tensor.adp_22,\n\
+    \        tensor.adp_33,\n        tensor.adp_12,\n        tensor.adp_13,\n        tensor.adp_23,\n    ):\n        component.free\
+    \ = not component.symmetry_constrained"
 - id: step-07
   action: Fit the ADP stage.
   interfaces:
   - app
   - python
   - cli
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
 - id: step-08
   action: Free the listed extinction terms.
   interfaces:
@@ -90,18 +107,25 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: 'experiment.extinction.domain_radius.free = True
+
+    experiment.extinction.mosaic_spread.free = True'
 - id: step-09
   action: Fit the extinction stage.
   interfaces:
   - app
   - python
   - cli
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
 - id: step-10
   action: Inspect the intensity agreement.
   interfaces:
   - app
   - python
   - cli
+  python: project.display.pattern('heidi')
 results:
 - Read the fit statistics and the extinction model. This save comes from a single invocation with the full free set, so the
   exact staged result is unverified.

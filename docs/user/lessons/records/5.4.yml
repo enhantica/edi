@@ -52,6 +52,20 @@ steps:
   - fill:examples.search=pd-neut-cwl_cosio-d20_2k
   - reveal:examples.open.pd-neut-cwl_cosio-d20_2k
   - examples.open.pd-neut-cwl_cosio-d20_2k
+  python: "def open_candidate(number_bns):\n    \"\"\"The 2.3 K project with the magnetic group `number_bns`, k = 0 and the\
+    \ same free set.\"\"\"\n    project = edi.Project(name=f'cosio_{number_bns}')\n    path = edi.download_data('pd-neut-cwl_cosio-d20-cosio',\
+    \ destination='data')\n    project.structures.add_from_cif_path(path)\n    path = edi.download_data('pd-neut-cwl_cosio-d20_2k-d20',\
+    \ destination='data')\n    project.experiments.add_from_edi_path(path)\n    structure = project.structures['cosio']\n\
+    \    structure.parent_propagation_vector = {'1': '0,0,0'}\n    structure.set_magnetic_space_group(number_bns)\n    for\
+    \ site in ('Co1', 'Co2'):\n        moment = edi.AtomSiteMoment()\n        moment.id = site\n        moment.crystalaxis_x\
+    \ = moment.crystalaxis_y = moment.crystalaxis_z = 1\n        structure.atom_site_moment.add(moment)\n    form_factor =\
+    \ edi.MagneticFormFactor()\n    form_factor.id = 'Co'\n    form_factor.ion = 'Co2+'\n    structure.magnetic_form_factor.add(form_factor)\n\
+    \    # Free the scale, the cell, the coordinates and the moments the symmetry leaves free.\n    project.experiments['d20'].linked_structures['cosio'].scale.free\
+    \ = True\n    for length in (structure.cell.length_a, structure.cell.length_b, structure.cell.length_c):\n        length.free\
+    \ = True\n    for site in structure.atom_sites:\n        for value in (site.fract_x, site.fract_y, site.fract_z):\n  \
+    \          value.free = not value.symmetry_constrained\n    for moment in structure.atom_site_moment:\n        for value\
+    \ in (moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z):\n            value.free = not value.symmetry_constrained\n\
+    \    return project\n\n\nproject_a = open_candidate('62.441')\nproject_a.structures['cosio'].space_group_magn['name_uni']"
 - id: step-02
   action: Fit candidate A.
   interfaces:
@@ -59,6 +73,9 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: 'result_a = project_a.analysis.fit()
+
+    project_a.display.fit.results()'
 - id: step-03
   action: Save candidate A.
   interfaces:
@@ -66,6 +83,7 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: project_a.save_as('cosio_candidate_a')
 - id: step-04
   action: Open candidate B.
   interfaces:
@@ -73,6 +91,9 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: 'project_b = open_candidate(''62.448'')
+
+    project_b.structures[''cosio''].space_group_magn[''name_uni'']'
 - id: step-05
   action: Fit candidate B.
   interfaces:
@@ -80,6 +101,9 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: 'result_b = project_b.analysis.fit()
+
+    project_b.display.fit.results()'
 - id: step-06
   action: Save candidate B.
   interfaces:
@@ -87,6 +111,7 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: project_b.save_as('cosio_candidate_b')
 - id: step-07
   action: Compare the same residual region.
   interfaces:
@@ -94,6 +119,11 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: '# The low-angle region, where the purely magnetic peaks are.
+
+    project_a.display.pattern(''d20'', x_min=10, x_max=40)
+
+    project_b.display.pattern(''d20'', x_min=10, x_max=40)'
 - id: step-08
   action: Compare moment components.
   interfaces:
@@ -101,6 +131,9 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: "for label, project in (('A', project_a), ('B', project_b)):\n    structure = project.structures['cosio']\n    print(label,\
+    \ structure.space_group_magn['name_uni'])\n    for moment in structure.atom_site_moment:\n        print('  ', moment.id,\
+    \ moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z)"
 - id: step-09
   action: Record the choice.
   interfaces:
@@ -108,6 +141,9 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: "results = {'A': result_a, 'B': result_b}\nfor label, result in results.items():\n    print(label, f'reduced χ²\
+    \ {result.reduced_chi_square:.2f}, Rwp {100 * result.rwp:.2f} %')\nchoice = min(results, key=lambda label: results[label].reduced_chi_square)\n\
+    print('Chosen: candidate', choice)"
 results:
 - Candidate A and B result values are unverified. Record each setting, the approved free set, fit statistics and moment components.
   The known fit supplies a control.

@@ -70,6 +70,10 @@ def check_steps(where: str, record: dict) -> list[str]:
             problems.append(f'{where}: {step.get("id")} has no action')
         if set(step.get('interfaces', [])) - set(record['interfaces']):
             problems.append(f'{where}: {step.get("id")} names an interface the lesson lacks')
+        # Sections 1 to 5 have Python versions (edi ADR-0119): each Python step has code.
+        offered = 'python' in step.get('interfaces', record['interfaces'])
+        if record.get('section', 0) <= 5 and offered and not step.get('python'):
+            problems.append(f'{where}: {step.get("id")} is offered in Python but has no code')
     return problems
 
 
