@@ -79,7 +79,7 @@ steps:
     target: project.create
     check: creating
   - title: Open the nuclear-only project
-    text: Give the project a name, for example **cosio_2k_nuclear**.
+    text: Name the project, for example `cosio_2k_nuclear`.
     page: project
     target: createProject.name
     check: text:createProject.name=cosio_2k_nuclear
@@ -89,7 +89,12 @@ steps:
     target: createProject.accept
     check: project
   - title: Open the nuclear-only project
-    text: On the Structure page, click **Load ▾**.
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Open the nuclear-only project
+    text: Click **Load ▾**.
     page: structure
     target: structures.load
     check: menu:structures.load.web
@@ -99,18 +104,31 @@ steps:
     target: structures.load.web
     check: web-dialog:structure
   - title: Open the nuclear-only project
-    text: With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_cosio-d20-cosio** as the **ID** and press
-      **Search**. It is the Co₂SiO₄ crystal structure, with no magnetic model.
+    text: Keep **EasyDiffraction Database** as the source.
+    page: structure
+    target: onlineLoad.source
+  - title: Open the nuclear-only project
+    text: 'Enter `pd-neut-cwl_cosio-d20-cosio` in **ID**: the Co₂SiO₄ crystal structure, with no magnetic model.'
+    page: structure
+    target: onlineLoad.field.id
+    check: field:onlineLoad.field.id=pd-neut-cwl_cosio-d20-cosio
+  - title: Open the nuclear-only project
+    text: Click **Search**.
     page: structure
     target: onlineLoad.search
     check: web-search:structure:pd-neut-cwl_cosio-d20-cosio
   - title: Open the nuclear-only project
-    text: Click the row of **pd-neut-cwl_cosio-d20-cosio** to load it.
+    text: Click the one result row, **Co₂SiO₄ [Pnma]**, to load it as the structure **cosio** of your project.
     page: structure
     target: onlineLoad.row.0
     check: web-row:structure:pd-neut-cwl_cosio-d20-cosio=cosio
   - title: Open the nuclear-only project
-    text: On the Experiment page, click **Load ▾**.
+    text: Open the **Experiment** page.
+    page: structure
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Open the nuclear-only project
+    text: Click **Load ▾**.
     page: experiment
     target: experiments.load
     check: menu:experiments.load.experimentWeb
@@ -120,13 +138,21 @@ steps:
     target: experiments.load.experimentWeb
     check: web-dialog:experiment
   - title: Open the nuclear-only project
-    text: With **EasyDiffraction** as the **Source**, enter **pd-neut-cwl_cosio-d20_2k-d20** as the **ID** and press **Search**.
-      It is the D20 pattern measured at 2.3 K.
+    text: Keep **EasyDiffraction Database** as the source.
+    page: experiment
+    target: onlineLoad.source
+  - title: Open the nuclear-only project
+    text: 'Enter `pd-neut-cwl_cosio-d20_2k-d20` in **ID**: the D20 pattern measured at 2.3 K.'
+    page: experiment
+    target: onlineLoad.field.id
+    check: field:onlineLoad.field.id=pd-neut-cwl_cosio-d20_2k-d20
+  - title: Open the nuclear-only project
+    text: Click **Search**.
     page: experiment
     target: onlineLoad.search
     check: web-search:experiment:pd-neut-cwl_cosio-d20_2k-d20
   - title: Open the nuclear-only project
-    text: Click the row of **pd-neut-cwl_cosio-d20_2k-d20** to load it.
+    text: Click the one result row, **Co₂SiO₄ [Pnma.1]** with the instrument **D20**, to load it as the experiment **d20**.
     page: experiment
     target: onlineLoad.row.0
     check: web-row:experiment:pd-neut-cwl_cosio-d20_2k-d20=d20
@@ -166,7 +192,8 @@ steps:
     target: chart.peaks
     tab: tools
   - title: Mark the unexplained peaks
-    text: The marked peaks are listed in the **k-vector search** table, each with its 2θ and d.
+    text: 'The marked peaks are listed in the **k-vector search** table, each with its 2θ and d: 7 peaks, the first at 2θ
+      about 10.70°, d about 10.32 Å.'
     page: experiment
     target: kSearch.list
     tab: tools
@@ -192,7 +219,7 @@ steps:
   callouts:
   - title: Inspect the ranked vectors
     text: '**Possible propagation vectors** lists the vectors that index the marked peaks, best first, with how many peaks
-      each indexes and its worst misfit. Click the first row, **Γ** with k (0,0,0), to select it.'
+      each indexes and its worst misfit. Click the first row, **Γ** with k (0,0,0): it indexes 6 of the 7 peaks.'
     page: experiment
     target: chart.kVector.0
     check: current:chart.kVectors=0
@@ -213,8 +240,8 @@ steps:
     target: chart.kVectorPopup.analyse
     check: shown:magnetic.toolbar
   - title: Select a candidate vector
-    text: The **Magnetic symmetry analysis** dialog opens with k (0,0,0) and the magnetic groups it allows. The next lesson
-      chooses among them.
+    text: 'The **Magnetic symmetry analysis** dialog opens with k (0,0,0) and the magnetic groups it allows. Nothing is applied
+      yet: the next lesson chooses a group and adds it. You can close the dialog with **Cancel**.'
     page: experiment
     target: magnetic.graph
 results:
