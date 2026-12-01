@@ -35,6 +35,21 @@ EaComponents.ListViewDelegate {
         ApplicationInfo.tableRowActivated();
     }
 
+    // A press on any cell, a label's too, makes the row current in a table that marks the row last clicked, from an
+    // area over the cells that takes no press for itself (as the k-vector dialog's rows).
+    MouseArea {
+        parent: row
+        anchors.fill: parent
+        z: 100
+        enabled: (row.ListView.view as DataTable)?.clickMarksRow ?? false
+        acceptedButtons: Qt.LeftButton
+        hoverEnabled: false
+        onPressed: mouse => {
+            row.ListView.view.currentIndex = row.index;
+            mouse.accepted = false;
+        }
+    }
+
     Component.onCompleted: {
         ApplicationInfo.tableRowCompleted((child, hover) => {
             child.opacity = Qt.binding(() => hover !== null && hover.enabled && hover.hovered ? 1 : 0);

@@ -577,6 +577,7 @@ AppDialog {
             DataTable {
                 id: onlineTable
                 objectName: "preferences.online.sources"
+                clickMarksRow: true
                 width: parent.width
                 maxRowCountShow: 3
                 sourceModel: Session.onlineSources
@@ -856,6 +857,7 @@ AppDialog {
                 DataTable {
                     id: sourceTable
                     objectName: "preferences.ai.sources"
+                    clickMarksRow: true
                     width: parent.width
                     maxRowCountShow: 5
                     sourceModel: aiPage.original ? aiPage.original.skillSources : null

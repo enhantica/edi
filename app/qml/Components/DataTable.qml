@@ -682,8 +682,12 @@ EaComponents.ListView {
     // A table with a current row (the base's `currentRow`, which its moving accent marker shows; edi ADR-0017 §11)
     // selects no row, since the base draws a bar on a selected (clicked) row, which would show at once beside the
     // marker (the owner, 2026-10-13).
-    property bool marksCurrentRow: false
+    property bool marksCurrentRow: clickMarksRow
     selectable: !marksCurrentRow
+    // A table whose current row is the one last clicked, on any of its cells (TableRow), as in the k-vector dialog: every
+    // table in a dialog marks its row as the sidebar's tables do (the owner, 2026-11-30).
+    property bool clickMarksRow: false
+    currentRow: clickMarksRow ? currentIndex : -1
 
     onModelChanged: forgetWidths()
     // While traced, each model reset and its row count: rows remade on a reset are a GUI-thread cost.

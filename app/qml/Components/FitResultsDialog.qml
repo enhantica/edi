@@ -186,6 +186,7 @@ AppDialog {
 
         DataTable {
             id: table
+            clickMarksRow: true
 
             objectName: "fit.results.list"
             anchors.fill: parent
@@ -309,6 +310,7 @@ AppDialog {
 
             DataTable {
                 id: agreementTable
+                clickMarksRow: true
 
                 objectName: "fit.results.agreement"
                 width: Math.max(agreementArea.width, agreementArea.naturalWidth)

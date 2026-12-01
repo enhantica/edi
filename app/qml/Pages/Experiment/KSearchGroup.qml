@@ -55,6 +55,7 @@ SideBarGroup {
 
         DataTable {
             objectName: "kSearch.list"
+            clickMarksRow: true
             // Empty and disabled until a peak is marked.
             enabled: group.rows.length > 0
             defaultInfoText: qsTr("No peaks marked yet")

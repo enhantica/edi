@@ -557,6 +557,7 @@ AppDialog {
                     DataTable {
                         id: listView
                         objectName: "magnetic.list"
+                        clickMarksRow: true
                         clip: true
                         // All its rows, or whole rows and half the next where the dialog's height runs out (the app's
                         // tables, DataTable.roomHeight): the tallest the dialog may be less what it holds besides the list.
