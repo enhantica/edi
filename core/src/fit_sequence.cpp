@@ -269,6 +269,11 @@ FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& op
         for (const auto& path : *list)
             if (!known.count(path)) throw std::invalid_argument("invalid_given: no parameter has the path " + path);
     const bool joint = plan.family == FitSequenceFamily::PowderJoint || fit_kind(project) == "joint";
+    // The free flags a project already carries are the user's choice of what may be fitted: the sequence stages those.
+    // A project with none set stages every fittable parameter of each group.
+    const bool declared = std::any_of(entries.begin(), entries.end(), [](const Entry& entry) {
+        return entry.walk.parameter && entry.walk.parameter->free && fittable(entry.walk);
+    });
     for (const auto& stage : stage_order(plan.family, xray)) {
         std::vector<std::string> scopes{std::string()};
         if (joint && data_local(stage)) {
@@ -285,7 +290,11 @@ FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& op
                     if (!options.experiments.empty() && !contains(options.experiments, walk.block_name)) continue;
                 }
                 if (!fittable(walk) || contains(options.fixed, walk.path)) continue;
-                if (!options.subset.empty() && !contains(options.subset, walk.path)) continue;
+                if (!options.subset.empty()) {
+                    if (!contains(options.subset, walk.path)) continue;
+                } else if (declared && !walk.parameter->free) {
+                    continue;
+                }
                 planned.paths.push_back(walk.path);
             }
             if (needs_anchor(stage) && !planned.paths.empty() && !contains(options.anchors, stage)) {
@@ -359,8 +368,6 @@ std::string physical_check(Project& accepted, Project& candidate) {
         if (entry.category == "cell" && name.starts_with("length_") && !(value > 0.0)) return "cell:" + entry.path;
         if (entry.category == "extinction" && value < 0.0 && name.find('_') == std::string::npos)
             return "extinction:" + entry.path;
-        if (entry.category == "peak" && name.starts_with("broad_lorentz_gamma_") && value < 0.0)
-            return "width:" + entry.path;
     }
     for (const auto& [prefix, t] : tensors) {
         if (!t.count("changed")) continue;
@@ -382,25 +389,40 @@ std::string physical_check(Project& accepted, Project& candidate) {
         const bool tof = experiment->experiment_type.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
         const bool caglioti = peak.count("broad_gauss_u") && peak.count("broad_gauss_v") && peak.count("broad_gauss_w");
         const bool sigma = peak.count("broad_gauss_sigma_0");
+        const auto term = [&](const char* key) { const auto it = peak.find(key); return it == peak.end() ? 0.0 : it->second; };
+        double offset = 0.0, linear = 0.0;
+        if (tof)
+            for (auto& entry : parameter_entries(candidate))
+                if (entry.parameter && entry.category == "instrument" &&
+                    (entry.block_name == experiment->name.value() || candidate.experiments.size() == 1)) {
+                    if (entry.name == "calib_d_to_tof_offset") offset = entry.parameter->value;
+                    if (entry.name == "calib_d_to_tof_linear") linear = entry.parameter->value;
+                }
+        // The width at each measured point from the physics reference's closed forms: the Gaussian variance may not be
+        // negative, and the peak's combined (Thompson-Cox-Hastings) width must stay positive. A Lorentzian term below
+        // zero is allowed while the combined width holds.
         for (const double x : axis) {
+            double gauss2 = 0.0, lorentz = 0.0;
             if (!tof && caglioti) {
-                const double t = std::tan(x * std::numbers::pi / 360.0);
-                if (!(peak["broad_gauss_u"] * t * t + peak["broad_gauss_v"] * t + peak["broad_gauss_w"] > 0.0))
-                    return "width:" + experiment->name.value();
+                const double theta = x * std::numbers::pi / 360.0;
+                const double t = std::tan(theta);
+                gauss2 = term("broad_gauss_u") * t * t + term("broad_gauss_v") * t + term("broad_gauss_w");
+                lorentz = term("broad_lorentz_x") * t + term("broad_lorentz_y") / std::cos(theta);
             } else if (tof && sigma) {
-                double offset = 0.0, linear = 0.0;
-                for (auto& entry : parameter_entries(candidate))
-                    if (entry.parameter && entry.category == "instrument" &&
-                        (entry.block_name == experiment->name.value() || candidate.experiments.size() == 1)) {
-                        if (entry.name == "calib_d_to_tof_offset") offset = entry.parameter->value;
-                        if (entry.name == "calib_d_to_tof_linear") linear = entry.parameter->value;
-                    }
                 if (!(linear > 0.0)) break;
                 const double d = (x - offset) / linear;
-                const double variance = peak["broad_gauss_sigma_0"] + peak["broad_gauss_sigma_1"] * d * d +
-                                        peak["broad_gauss_sigma_2"] * d * d * d * d;
-                if (!(variance > 0.0)) return "width:" + experiment->name.value();
+                gauss2 = term("broad_gauss_sigma_0") + (term("broad_gauss_sigma_1") + term("broad_gauss_strain")) * d * d +
+                         (term("broad_gauss_sigma_2") + term("broad_gauss_size")) * d * d * d * d;
+                lorentz = term("broad_lorentz_gamma_0") + (term("broad_lorentz_gamma_1") + term("broad_lorentz_strain")) * d +
+                          (term("broad_lorentz_gamma_2") + term("broad_lorentz_size")) * d * d;
+            } else {
+                break;
             }
+            if (gauss2 < 0.0) return "width:" + experiment->name.value();
+            const double hg = std::sqrt((tof ? 8.0 * std::numbers::ln2 : 1.0) * gauss2), hl = lorentz;
+            const double h5 = std::pow(hg, 5) + 2.69269 * std::pow(hg, 4) * hl + 2.42843 * std::pow(hg, 3) * hl * hl +
+                              4.47163 * hg * hg * std::pow(hl, 3) + 0.07842 * hg * std::pow(hl, 4) + std::pow(hl, 5);
+            if (!(h5 > 0.0)) return "width:" + experiment->name.value();
         }
     }
     return {};
@@ -413,7 +435,8 @@ std::string component_check(const FitResultBase& accepted, const FitResultBase& 
     for (const auto& bank : candidate.banks) {
         const auto old = before.find(bank.name);
         if (old == before.end()) continue;
-        if (bank.chi_square > old->second + 1e-12 * std::max(1.0, old->second)) return "component_degraded:" + bank.name;
+        // A rise below one unit of chi-square is within one standard deviation of no change.
+        if (bank.chi_square > old->second + 1.0) return "component_degraded:" + bank.name;
     }
     return {};
 }
@@ -542,8 +565,10 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             report.rp = project.fit_result.prof_r_factor;
             report.rexp = project.fit_result.prof_wr_expected;
         }
+        // Only the directions the fit varied: a flagged component fixed by site symmetry or a relation is not one.
+        refresh_fittability(project);
         for (auto& entry : parameter_entries(project)) {
-            if (!entry.parameter || !accepted_free.count(entry.path)) continue;
+            if (!entry.parameter || !accepted_free.count(entry.path) || !fittable(entry)) continue;
             FitSequenceParameter row{entry.path, edi_name_of(entry), released_in[entry.path], 0.0,
                                      entry.parameter->value, std::nullopt, {}};
             if (const auto start = starts.find(entry.path); start != starts.end()) row.start = start->second;
@@ -594,7 +619,9 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             }
             if (callbacks.should_cancel && callbacks.should_cancel()) { failure = "cancelled"; return false; }
             const auto& r = fitted.result;
-            if (!r.converged) { failure = "not_converged"; return false; }
+            // A fit that finds no step that lowers the objective leaves the values where they were: the group stays free
+            // for the stages after it.
+            if (!r.converged && r.stopping_rule != "no_accepted_step") { failure = "not_converged:" + r.stopping_rule; return false; }
             if (!std::isfinite(fitted.wss)) { failure = "non_finite_objective"; return false; }
             if (fitted.wss > accepted_wss + 1e-12 * std::max(1.0, accepted_wss) && std::isfinite(accepted_wss)) {
                 failure = "objective_rose";

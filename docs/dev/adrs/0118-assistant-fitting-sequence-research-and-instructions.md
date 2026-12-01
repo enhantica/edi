@@ -49,7 +49,8 @@ sequence.
 
   Background is estimated before the first fit and held for the first stage. A group with no eligible parameter is
   skipped and the skip is recorded. User-fixed parameters, existing relations, declared calibration and an explicit
-  user subset are respected.
+  user subset are respected. The free flags a project already carries are the user's choice of what may be fitted, so
+  the stages free only those; a project with none set stages every fittable parameter of each group.
 - **Advance.** Accepted parameters stay free and the next group is added. A stage is accepted when the fit is
   adopted and converged, the objective is finite, the weighted sum of squares is no larger than the accepted one (plus
   `1e-12 × max(1, wss)`), every free value is finite, the correlation rule passes and the stage checks pass.
@@ -57,12 +58,13 @@ sequence.
   by |r|, then by parameter path; the lower-priority new member of the first pair is removed until no pair remains
   (accepted before new; a supplied anchor stays fixed; lower order before higher, so X before Y; then path). The reduced
   set is fitted once and must pass the same rules. The 0.95 value is revised only with evidence from the comparison
-  below.
+  below. A stage fit that finds no step lowering the objective leaves the values unchanged and its group free.
 - **Stage checks.** Every value the stage changed, free or driven through a relation (ADR-0024), must be physical:
   scales > 0, Biso ≥ 0, a changed anisotropic tensor positive definite, occupancy in [0, 1], cell lengths > 0 with a
   positive-definite metric, extinction ≥ 0, and a positive peak width at every listed reflection from the family's
-  closed form. A held, unchanged value is not checked. In a joint fit no dataset's weighted sum of squares may rise,
-  even when the pooled one falls. Residual windows without a measured limit are recorded in the report and gate nothing.
+  closed form: the Gaussian variance is not negative and the combined Thompson-Cox-Hastings width is positive, so a
+  Lorentzian term below zero is allowed while the peak keeps its width. A held, unchanged value is not checked. In a
+  joint fit no dataset's chi-square may rise by more than one (a standard deviation), even when the pooled one falls. Residual windows without a measured limit are recorded in the report and gate nothing.
 - **Hand-back.** A strong pair between two accepted parameters, missing covariance, a failed reduced-set fit, no
   remaining subset, a failed or unavailable check, missing prerequisites or an engine refusal stop the sequence at the
   last accepted state with a typed reason.
