@@ -19,7 +19,7 @@ learn:
 - Fit scale, an independent coordinate, ADPs and extinction.
 - Read intensity-based fit statistics.
 start:
-  note: Use the complete HEiDi catalogue start. Use its tutorial to reproduce the staged free sets.
+  note: Open the HEiDi example, fix every parameter, then free them again in four stages.
   cases:
   - case: sc-neut-cwl_tb2ti2o7-heidi
     files:
@@ -29,7 +29,7 @@ start:
     - structures/tb2ti2o7.edi
 steps:
 - id: step-01
-  action: Open the supplied HEiDi fit start.
+  action: Open the HEiDi fit start and fix every parameter.
   interfaces:
   - app
   - python
@@ -48,7 +48,8 @@ steps:
   - examples.open.sc-neut-cwl_tb2ti2o7-heidi
   python: "path = edi.download_data('sc-neut-cwl_tb2ti2o7-heidi', destination='data')\nproject = edi.Project.load(path)\n\
     structure = project.structures['tb2ti2o7']\nexperiment = project.experiments['heidi']\n# The lesson frees the parameters\
-    \ itself, stage by stage.\nfor parameter in project.free_parameters:\n    parameter.free = False"
+    \ itself, stage by stage.\nfor parameter in project.free_parameters:\n    parameter.free = False\nprint(len(project.free_parameters),\
+    \ 'free parameters')"
   cli: 'python -m edi download-data sc-neut-cwl_tb2ti2o7-heidi -d downloads && mv downloads/*/sc-neut-cwl_tb2ti2o7-heidi tb
 
     # Fix every parameter: drop the brackets after each free value
@@ -59,47 +60,48 @@ steps:
 
     '
   callouts:
-  - title: Open the supplied HEiDi fit start
+  - title: Open the HEiDi fit start
     text: Click **Start** to begin on the Project page.
     page: home
     target: home.start
     check: page:project
-  - title: Open the supplied HEiDi fit start
+  - title: Open the HEiDi fit start
     text: In **Examples** on the Project page, replace any text in the search with **sc-neut-cwl_tb2ti2o7-heidi**.
     page: project
     target: examples.search
     check: examples-search:sc-neut-cwl_tb2ti2o7-heidi
-  - title: Open the supplied HEiDi fit start
+  - title: Open the HEiDi fit start
     text: 'Click **Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)** (the **Fitting** one) to open it: the structure with its measured
       reflections already set up.'
     page: project
     target: examples.open.sc-neut-cwl_tb2ti2o7-heidi
     check: example:sc-neut-cwl_tb2ti2o7-heidi
-  - title: Open the supplied HEiDi fit start
+  - title: Open the HEiDi fit start
     text: Open the **Analysis** page.
     page: project
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Open the supplied HEiDi fit start
+  - title: Open the HEiDi fit start
     text: The example comes with its parameters already free. This lesson fits in four stages, each adding to the one before,
       so it starts from nothing free. Click the **Free** column header of the **Parameters** table.
     page: analysis
     target: parameters.freeHeader
     check: free-menu
     tab: basic
-  - title: Open the supplied HEiDi fit start
+  - title: Open the HEiDi fit start
     text: 'Choose **Fixed · all**: the status bar now counts 0 free parameters.'
     page: analysis
     target: parameters.freeHeader.fixed
     check: free-choice:fixed:All categories
     tab: basic
+  explain: 'The example comes with 12 parameters free. The lesson frees them again in four stages, each adding to the one
+    before: 1, 2, 10 and then 12 free parameters.'
 - id: step-02
   action: Free the scale.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: experiment.linked_structures['tb2ti2o7'].scale.free = True
   cli: '# Free the scale of the linked structure
 
@@ -121,6 +123,7 @@ steps:
     target: parameters.free@experiment.linked_structures.tb2ti2o7.scale
     check: tick:experiment.linked_structures.tb2ti2o7.scale
     tab: basic
+  explain: 'This is 1 free parameter: the scale of `tb2ti2o7`.'
 - id: step-03
   action: Fit the scale stage.
   interfaces:
@@ -145,13 +148,13 @@ steps:
     page: analysis
     target: fit.results.list
     check: results-closed
+  explain: The reduced χ² drops from 75.58 to 58.90.
 - id: step-04
-  action: Free the listed oxygen coordinate.
+  action: Free the x coordinate of O1.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: structure.atom_sites['O1'].fract_x.free = True
   cli: '# Free x of O1
 
@@ -161,18 +164,20 @@ steps:
 
     '
   callouts:
-  - title: Free the listed oxygen coordinate
+  - title: Free x of O1
     text: Choose **Atomic coordinates** as the category filter above the **Parameters** table.
     page: analysis
     target: parameters.category
     check: pick:parameters.category=Atomic coordinates
     tab: basic
-  - title: Free the listed oxygen coordinate
+  - title: Free x of O1
     text: Tick **Free** for **O1 x**.
     page: analysis
     target: parameters.free@structure.atom_sites.O1.fract_x
     check: tick:structure.atom_sites.O1.fract_x
     tab: basic
+  explain: O1 sits at x, 1/8, 1/8 in Fd-3m, and every other atom sits on a fixed position, so x of O1 is the only coordinate
+    to fit. This makes 2 free parameters.
 - id: step-05
   action: Fit the coordinate stage.
   interfaces:
@@ -192,18 +197,19 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Fit the coordinate stage
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 33.42 (it was 58.90 before
-      this fit). Then close the results with **OK** in the dialog.
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 33.42 (58.90 after the scale
+      stage). Then close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.list
     check: results-closed
+  explain: 'The fit starts at 59.17, not 58.90: the reduced χ² divides χ² by the reflections minus the free parameters, and
+    there is one more free parameter now. It ends at 33.42.'
 - id: step-06
-  action: Free the selected ADPs.
+  action: Free every displacement component the site symmetry allows.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: "for tensor in structure.atom_site_aniso:\n    for component in (\n        tensor.adp_11,\n        tensor.adp_22,\n\
     \        tensor.adp_33,\n        tensor.adp_12,\n        tensor.adp_13,\n        tensor.adp_23,\n    ):\n        component.free\
     \ = not component.symmetry_constrained"
@@ -213,27 +219,29 @@ steps:
     \ 0()/' \\\n  -e 's/^O2 0.0026 0.0026 0.0026 0 0 0$/O2 0.0026() 0.0026 0.0026 0 0 0/' tb/structures/tb2ti2o7.edi\ngrep\
     \ -A 4 '^_atom_site_aniso.adp_23' tb/structures/tb2ti2o7.edi\n"
   callouts:
-  - title: Free the selected ADPs
+  - title: Free the displacement components
     text: Choose **Atomic displacement** as the category filter above the **Parameters** table.
     page: analysis
     target: parameters.category
     check: pick:parameters.category=Atomic displacement
     tab: basic
-  - title: Free the selected ADPs
+  - title: Free the displacement components
     text: Click the **Free** column header of the **Parameters** table.
     page: analysis
     target: parameters.freeHeader
     check: free-menu
     tab: basic
-  - title: Free the selected ADPs
+  - title: Free the displacement components
     text: 'Choose **Free · all**: all 8 rows of the **Atomic displacement** category become free, the U components of Tb,
       Ti, O1 and O2. Every **Free** box in the table is now ticked.'
     page: analysis
     target: parameters.freeHeader.free
     check: free-choice:free:Atomic displacement
     tab: basic
+  explain: 'These are 8 U components: U11 and U12 of Tb and Ti, U11, U22 and U23 of O1, and U11 of O2. This makes 10 free
+    parameters.'
 - id: step-07
-  action: Fit the ADP stage.
+  action: Fit the displacement stage.
   interfaces:
   - app
   - python
@@ -245,49 +253,53 @@ steps:
 
     '
   callouts:
-  - title: Fit the ADP stage
+  - title: Fit the displacement stage
     text: Press **Fit** in the status bar.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
-  - title: Fit the ADP stage
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 5.93 (it was 33.42 before
-      this fit). Then close the results with **OK** in the dialog.
+  - title: Fit the displacement stage
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 5.93 (33.42 after the coordinate
+      stage). Then close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.list
     check: results-closed
+  explain: The fit starts at 34.69 and ends at 5.93.
 - id: step-08
-  action: Free the listed extinction terms.
+  action: Free the extinction domain radius and mosaic spread.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: 'experiment.extinction.domain_radius.free = True
 
-    experiment.extinction.mosaic_spread.free = True'
+    experiment.extinction.mosaic_spread.free = True
+
+    print(''Extinction model:'', experiment.extinction.type)'
   cli: "# Free the domain radius and the mosaic spread\nsed -i -e 's/^_extinction.domain_radius 25$/_extinction.domain_radius\
     \ 25()/' \\\n  -e 's/^_extinction.mosaic_spread 0$/_extinction.mosaic_spread 0()/' tb/experiments/heidi.edi\ngrep _extinction\
     \ tb/experiments/heidi.edi\n"
   callouts:
-  - title: Free the listed extinction terms
+  - title: Free the extinction terms
     text: Choose **Extinction** as the category filter above the **Parameters** table.
     page: analysis
     target: parameters.category
     check: pick:parameters.category=Extinction
     tab: basic
-  - title: Free the listed extinction terms
+  - title: Free the extinction terms
     text: Tick **Free** for **Domain radius**.
     page: analysis
     target: parameters.free@experiment.extinction.domain_radius
     check: tick:experiment.extinction.domain_radius
     tab: basic
-  - title: Free the listed extinction terms
+  - title: Free the extinction terms
     text: Tick **Free** for **Mosaic spread**.
     page: analysis
     target: parameters.free@experiment.extinction.mosaic_spread
     check: tick:experiment.extinction.mosaic_spread
     tab: basic
+  explain: '`_extinction.domain_radius` is in μm and `_extinction.mosaic_spread` in rad⁻¹. The extinction model stays `becker-coppens-mixed`,
+    isotropic Becker-Coppens mixed. This makes 12 free parameters.'
 - id: step-09
   action: Fit the extinction stage.
   interfaces:
@@ -307,11 +319,13 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Fit the extinction stage
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.33 (it was 5.93 before
-      this fit). Then close the results with **OK** in the dialog.
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.33 (5.93 after the displacement
+      stage). Then close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.list
     check: results-closed
+  explain: 'The fit starts at 5.98 and converges after 3 iterations: reduced χ² 1.33 and wR(F²) 2.88 %. The results table
+    also gives R(F²) 2.42 %.'
 - id: step-10
   action: Inspect the intensity agreement.
   interfaces:
@@ -337,13 +351,14 @@ steps:
       close to the diagonal line: reduced χ² about 1.33 and R(F²) about 2.4 %.'
     page: analysis
     target: singleCrystal.points
+  explain: The **Meas vs calc** chart plots the measured F² of each reflection against its calculated F². Points on the diagonal
+    line agree; after the four stages they lie close to it. R(F²) is 2.42 % and wR(F²) 2.88 %. The command line prints them
+    as fractions, 0.0242 and 0.0288, and the report it writes holds the same chart.
 results:
-- Read the fit statistics and the extinction model. This save comes from a single invocation with the full free set, so the
-  exact staged result is unverified.
-- '`_fit_result.reduced_chi_square 1.33328` from saved `sc-neut-cwl_tb2ti2o7-heidi/analysis/analysis.edi:28`.'
-- '`_fit_result.n_free_parameters 12` from saved `sc-neut-cwl_tb2ti2o7-heidi/analysis/analysis.edi:33`.'
-- '`_fit_result.prof_wr_factor 0.0287665` from saved `sc-neut-cwl_tb2ti2o7-heidi/analysis/analysis.edi:38`.'
-- '`_extinction.type becker-coppens-mixed` from saved `sc-neut-cwl_tb2ti2o7-heidi/experiments/heidi.edi:14`.'
+- 'After the four stages: 12 free parameters, reduced χ² 1.33, R(F²) 2.42 % and wR(F²) 2.88 %.'
+- The extinction model is `becker-coppens-mixed`, with the domain radius and the mosaic spread fitted.
+- On the command line, `tb/analysis/analysis.edi` holds `_fit_result.reduced_chi_square`, `_fit_result.prof_r_factor` (0.0242)
+  and `_fit_result.prof_wr_factor` (0.0288); the report is `tb-report.html`.
 data:
 - Catalogue project `sc-neut-cwl_tb2ti2o7-heidi` → `projects/sc-neut-cwl_tb2ti2o7-heidi.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '4.3'

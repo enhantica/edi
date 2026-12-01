@@ -4,35 +4,35 @@
       "page": "project",
       "steps": [
         {
-          "title": "Open the supplied HEiDi fit start",
+          "title": "Open the HEiDi fit start",
           "text": "Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
-          "title": "Open the supplied HEiDi fit start",
+          "title": "Open the HEiDi fit start",
           "text": "In **Examples** on the Project page, replace any text in the search with **sc-neut-cwl_tb2ti2o7-heidi**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:sc-neut-cwl_tb2ti2o7-heidi"
         },
         {
-          "title": "Open the supplied HEiDi fit start",
+          "title": "Open the HEiDi fit start",
           "text": "Click **Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)** (the **Fitting** one) to open it: the structure with its measured reflections already set up.",
           "page": "project",
           "target": "examples.open.sc-neut-cwl_tb2ti2o7-heidi",
           "check": "example:sc-neut-cwl_tb2ti2o7-heidi"
         },
         {
-          "title": "Open the supplied HEiDi fit start",
+          "title": "Open the HEiDi fit start",
           "text": "Open the **Analysis** page.",
           "page": "project",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
         {
-          "title": "Open the supplied HEiDi fit start",
+          "title": "Open the HEiDi fit start",
           "text": "The example comes with its parameters already free. This lesson fits in four stages, each adding to the one before, so it starts from nothing free. Click the **Free** column header of the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.freeHeader",
@@ -40,7 +40,7 @@
           "tab": "basic"
         },
         {
-          "title": "Open the supplied HEiDi fit start",
+          "title": "Open the HEiDi fit start",
           "text": "Choose **Fixed · all**: the status bar now counts 0 free parameters.",
           "page": "analysis",
           "target": "parameters.freeHeader.fixed",
@@ -78,7 +78,7 @@
           "check": "results-closed"
         },
         {
-          "title": "Free the listed oxygen coordinate",
+          "title": "Free x of O1",
           "text": "Choose **Atomic coordinates** as the category filter above the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.category",
@@ -86,7 +86,7 @@
           "tab": "basic"
         },
         {
-          "title": "Free the listed oxygen coordinate",
+          "title": "Free x of O1",
           "text": "Tick **Free** for **O1 x**.",
           "page": "analysis",
           "target": "parameters.free@structure.atom_sites.O1.fract_x",
@@ -102,13 +102,13 @@
         },
         {
           "title": "Fit the coordinate stage",
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 33.42 (it was 58.90 before this fit). Then close the results with **OK** in the dialog.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 33.42 (58.90 after the scale stage). Then close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed"
         },
         {
-          "title": "Free the selected ADPs",
+          "title": "Free the displacement components",
           "text": "Choose **Atomic displacement** as the category filter above the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.category",
@@ -116,7 +116,7 @@
           "tab": "basic"
         },
         {
-          "title": "Free the selected ADPs",
+          "title": "Free the displacement components",
           "text": "Click the **Free** column header of the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.freeHeader",
@@ -124,7 +124,7 @@
           "tab": "basic"
         },
         {
-          "title": "Free the selected ADPs",
+          "title": "Free the displacement components",
           "text": "Choose **Free · all**: all 8 rows of the **Atomic displacement** category become free, the U components of Tb, Ti, O1 and O2. Every **Free** box in the table is now ticked.",
           "page": "analysis",
           "target": "parameters.freeHeader.free",
@@ -132,21 +132,21 @@
           "tab": "basic"
         },
         {
-          "title": "Fit the ADP stage",
+          "title": "Fit the displacement stage",
           "text": "Press **Fit** in the status bar.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
-          "title": "Fit the ADP stage",
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 5.93 (it was 33.42 before this fit). Then close the results with **OK** in the dialog.",
+          "title": "Fit the displacement stage",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 5.93 (33.42 after the coordinate stage). Then close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed"
         },
         {
-          "title": "Free the listed extinction terms",
+          "title": "Free the extinction terms",
           "text": "Choose **Extinction** as the category filter above the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.category",
@@ -154,7 +154,7 @@
           "tab": "basic"
         },
         {
-          "title": "Free the listed extinction terms",
+          "title": "Free the extinction terms",
           "text": "Tick **Free** for **Domain radius**.",
           "page": "analysis",
           "target": "parameters.free@experiment.extinction.domain_radius",
@@ -162,7 +162,7 @@
           "tab": "basic"
         },
         {
-          "title": "Free the listed extinction terms",
+          "title": "Free the extinction terms",
           "text": "Tick **Free** for **Mosaic spread**.",
           "page": "analysis",
           "target": "parameters.free@experiment.extinction.mosaic_spread",
@@ -178,7 +178,7 @@
         },
         {
           "title": "Fit the extinction stage",
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.33 (it was 5.93 before this fit). Then close the results with **OK** in the dialog.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.33 (5.93 after the displacement stage). Then close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed"
