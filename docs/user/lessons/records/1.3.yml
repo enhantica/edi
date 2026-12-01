@@ -18,7 +18,8 @@ learn:
 - Edit an input safely.
 - Distinguish editable input from calculated output.
 start:
-  note: A fresh copy of the ready calculation example of lesson 1.2.
+  note: 'A fresh copy of the ready calculation example of lesson 1.2. Downloads from the collection: pd-neut-cwl_lbco_simulation,
+    1.6 kB.'
   cases:
   - case: pd-neut-cwl_lbco_simulation
     files:
@@ -52,7 +53,7 @@ steps:
     # Work on a copy: every later save writes to sim, not to the download.
 
     project.save_as(''sim'')'
-  cli: '# In a new empty folder, as in lesson 1.1.
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
     python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
 
@@ -198,9 +199,9 @@ steps:
 
     cp sim/project.edi project.edi.bak
 
-    # Change only the title line. sed writes the file at once: the app''s apply and save in one.
+    # Change only the title line. perl writes the file at once: the app''s apply and save in one.
 
-    sed -i ''s/^_metadata.title .*/_metadata.title "LBCO on HRPT, my copy"/'' sim/project.edi'
+    perl -pi -e ''s/^_metadata.title .*/_metadata.title "LBCO on HRPT, my copy"/'' sim/project.edi'
   callouts:
   - title: Change only the project title
     text: In the text, change the value of `_metadata.title` to `"LBCO on HRPT, my copy"`, with the quotes. Leave every other
@@ -339,5 +340,6 @@ results:
   edi writes: `_edi.schema_version 3`, the save times and the calculated pattern. The command line keeps the calculated pattern
   in experiments/hrpt.edi after `edi calc`; a Python save leaves it out.'
 data:
-- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`, 1.6 kB. [Published collection
+  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '2.1'
