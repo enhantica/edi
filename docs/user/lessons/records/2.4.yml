@@ -59,8 +59,12 @@ steps:
 
     structure = project.structures[''y2o3'']
 
+    # The view needs a notebook with an internet connection, as in lesson 1.1, step 2.
+
     project.display.structure(''y2o3'')'
-  cli: 'python -m edi download-data pd-neut-cwl_y2o3-spodi -d downloads
+  cli: '# In a new empty folder, as in lesson 1.1.
+
+    python -m edi download-data pd-neut-cwl_y2o3-spodi -d downloads
 
     mv downloads/*/pd-neut-cwl_y2o3-spodi y2o3'
   callouts:
@@ -101,6 +105,8 @@ steps:
     page: structure
     target: atomSiteAdp.type.1
     tab: basic
+  explain: 'The ADP type of Y2 is beta: its displacement is anisotropic, given by the six components of a tensor β instead
+    of one B iso value.'
 - id: step-03
   action: Inspect its tensor.
   interfaces:
@@ -119,17 +125,21 @@ steps:
     page: structure
     target: atomSiteAdp.ani11.1
     tab: basic
+  explain: 'The components are 11, 22, 33, 12, 13 and 23. On the site of Y2 the symmetry ties them: 22 and 33 equal 11, and
+    13 and 23 equal 12. Only 11 and 12 are independent.'
 - id: step-04
   action: Locate a linked or fixed tensor component.
   interfaces:
   - app
   - python
   - cli
-  python: "for name in ('adp_22', 'adp_13'):\n    component = getattr(tensor, name)\n    print(name, 'free:', component.free,\n\
-    \          'held by symmetry:', component.symmetry_constrained)"
+  python: "for name in ('adp_11', 'adp_22', 'adp_33', 'adp_12', 'adp_13', 'adp_23'):\n    component = getattr(tensor, name)\n\
+    \    print(name, 'free:', component.free,\n          'held by symmetry:', component.symmetry_constrained)"
   cli: '# In the Y2 row only 11 and 12 carry brackets. Mark 22 and 13 free in a scratch copy:
 
-    # edi says the symmetry sets them (22 follows 11, 13 follows 12).
+    # edi says the symmetry sets them. 22 and 33 follow 11, 13 and 23 follow 12,
+
+    # as the fit in step 7 shows.
 
     cp -r y2o3 try
 
@@ -143,6 +153,8 @@ steps:
     page: structure
     target: atomSiteAdp.ani22.1
     tab: basic
+  explain: 'A component held by symmetry follows another one and cannot be fitted. `free: False` alone does not show this:
+    a component can also be fixed by choice.'
 - id: step-05
   action: Inspect the ADP type on the LBCO control.
   interfaces:
@@ -153,15 +165,19 @@ steps:
 
     control = edi.Project.load(control_path)
 
-    control.structures[''lbco''].atom_sites[''La''].adp_type'
-  cli: 'python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
+    la = control.structures[''lbco''].atom_sites[''La'']
 
-    mv downloads/*/pd-neut-cwl_lbco_simulation sim
+    print(''La:'', la.adp_type, la.adp_iso)
 
+    # Y2''s B eq comes from its tensor.
 
-    # La is isotropic: adp_type Biso and one value, adp_iso 0.5.
+    y2 = structure.atom_sites[''Y2'']
 
-    grep ''^La '' sim/structures/lbco.edi'
+    print(''Y2:'', y2.adp_type, f''B eq = {y2.adp_iso.value:.4f} Å²'')'
+  cli: "python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads\nmv downloads/*/pd-neut-cwl_lbco_simulation sim\n\
+    \n# La is isotropic: adp_type Biso and one value, adp_iso 0.5.\ngrep '^La ' sim/structures/lbco.edi\n# Y2's B eq from\
+    \ its tensor: in a cubic cell, B eq = 4 β11 a².\nawk '/^_cell.length_a/ {a = $2 + 0} /^Y2 [0-9]/ {b = $2 + 0}\n     END\
+    \ {printf \"Y2 B eq = %.4f Å²\\n\", 4 * b * a * a}' y2o3/structures/y2o3.edi"
   callouts:
   - title: Compare with an isotropic site
     text: An isotropic site has **Biso** as its **Type** and one number, its **Iso/eq** in Å². La in the LBCO example of lessons
@@ -170,6 +186,9 @@ steps:
     page: structure
     target: atomSiteAdp.iso.1
     tab: basic
+  explain: 'La is isotropic: its ADP type is Biso, with one value, B iso = 0.5 Å². For Y2, edi gives the equivalent B eq from
+    the tensor: 0.4998 Å². In a cubic cell B eq = 4 β11 a², with a = 10.61 Å. edi writes displacements as B, in Å²; some programs
+    use U, with B = 8π²U.'
 - id: step-06
   action: Run the prepared Y₂O₃ fit.
   interfaces:
@@ -209,8 +228,12 @@ steps:
   - app
   - python
   - cli
-  python: print(tensor.adp_11, tensor.adp_22, tensor.adp_12)
-  cli: '# The atom site row, then the tensor row: 11 and 12 with their uncertainties, the tied ones after them.
+  python: "for name in ('adp_11', 'adp_22', 'adp_33', 'adp_12', 'adp_13', 'adp_23'):\n    component = getattr(tensor, name)\n\
+    \    kind = 'held by symmetry' if component.symmetry_constrained else 'fitted'\n    print(name, component, f'{component.value:.12f}',\
+    \ kind)"
+  cli: '# The atom site row, then the tensor row: 11 and 12 with their uncertainties,
+
+    # then the tied 22, 33, 13 and 23, rounded the same way without one.
 
     grep ''^Y2 '' y2o3/structures/y2o3.edi'
   callouts:
@@ -238,9 +261,14 @@ steps:
     page: structure
     target: text.view
     tab: text
+  explain: 'β11 = 0.00070(14) and β12 = -0.00009(18) are fitted. β22 and β33 equal β11, and β13 and β23 equal β12, to every
+    digit. A tied component takes its value, and the uncertainty shown with it, from the one it follows: it has no uncertainty
+    of its own. Python and the command line save the tied components rounded like the fitted ones, without brackets: 0.0007
+    and -0.00009.'
 results:
-- Check the fitted Y2 tensor row. Read the equal tied diagonal terms from the full-precision entries.
-- '`Y2 0.00070(14) 0.000696252 0.000696252 -0.00009(18) -0.0000915838 -0.0000915838` from saved `pd-neut-cwl_y2o3-spodi/structures/y2o3.edi:38`.'
+- 'The fitted tensor of Y2: β11 = 0.00070(14) and β12 = -0.00009(18). In memory the tied components equal them to every digit:
+  β22 = β33 = 0.000696251836 and β13 = β23 = -0.000091583845.'
+- Saved by Python or the command line, the tensor row reads `Y2 0.00070(14) 0.0007 0.0007 -0.00009(18) -0.00009 -0.00009`.
 data:
 - Catalogue project `pd-neut-cwl_y2o3-spodi` → `projects/pd-neut-cwl_y2o3-spodi.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
