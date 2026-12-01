@@ -166,6 +166,8 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
         throw std::invalid_argument("the " + value.label + " of '" + experiment.name.value() +
                                     "' is not known: enter it before loading measured data");
     if (!measured(experiment)) return outcome;
+    // The background belongs to a powder pattern; a single crystal's reflections have none to estimate.
+    const bool pattern = experiment.data.has_value() && !experiment.calculation_only && !experiment.reflections;
     // 1. The excluded regions: the step's result for the new data in place of the experiment's, the detected regions
     // or none (the owner, 2026-11-30: the regions belong to the data).
     if (options.excluded_regions) {
@@ -179,25 +181,37 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
     // 2. The background: the mode in the project, then the estimate every calculation runs first (ADR-0040 §5), for
     // the data now held whatever the record says, on a copy where no other experiment is due, so nothing else is
     // estimated or refused; only this experiment's background comes back.
-    if (options.background) {
-        const std::string before = background_estimate_mode(experiment);
-        if (before != "auto") set_background_estimate_mode(experiment, "auto");
+    if (options.background && pattern) {
+        // The whole state as it was: an estimate that is refused, or that has nothing to estimate from, gives it back,
+        // the mode and the record included, so the live project is not left with a stale record that the next edit's
+        // refresh would retry on the GUI thread.
+        const BackgroundState kept = capture_background(experiment);
+        set_background_estimate_mode(experiment, "auto");
         invalidate_background_estimate(experiment);
         try {
             Project probe(project);
             for (std::size_t i = 0; i < probe.experiments.size(); ++i)
                 if (i != index) retain_background_estimate(*probe.experiments[i]);
             std::vector<std::pair<std::string, std::string>> reasons;
-            refresh_background_estimates(probe, &reasons);
-            restore_background(experiment, capture_background(*probe.experiments[index]));
-            outcome.background_estimated = true;
-            for (const auto& [name, reason] : reasons)
-                if (name == experiment.name.value()) outcome.background_note = reason;
+            std::string reason;
+            if (refresh_background_estimates(probe, &reasons)) {
+                restore_background(experiment, capture_background(*probe.experiments[index]));
+                outcome.background_estimated = true;
+            } else {
+                // Nothing to estimate from (every point excluded): the background stays as it was, and the line says why.
+                restore_background(experiment, kept);
+                reason = "the background was not estimated: the excluded regions leave no measured point";
+            }
+            for (const auto& [name, said] : reasons)
+                if (name == experiment.name.value()) reason = said;
+            outcome.background_note = reason;
         } catch (const std::exception& refusal) {
             // An estimate the engine refuses leaves the background as it was, said in Messages.
-            if (before != "auto") set_background_estimate_mode(experiment, before);
+            restore_background(experiment, kept);
             outcome.background_note = refusal.what();
         }
+    } else if (options.background) {
+        outcome.background_note = "the background is not estimated for reflections";
     } else if (background_estimate_mode(experiment) == "auto") {
         retain_background_estimate(experiment);
         outcome.background_kept = true;
