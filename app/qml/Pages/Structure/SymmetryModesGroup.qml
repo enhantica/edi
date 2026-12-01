@@ -4,17 +4,15 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
-import EasyApplication.Gui.Style as EaStyle
-import EasyApplication.Gui.Elements as EaElements
 import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
 // The structure's magnetic symmetry modes on Main (edi ADR-0078; the owner, 2026-11-30): grouped by irrep, an
 // irrep row with its direction and the total amplitude of its modes, then each mode with its short name, type,
-// site and amplitude. An amplitude is edited here and the moments follow through the basis (the moments own the
-// value, crysta ADR-0140); the moments table shows them derived meanwhile. The full ISODISTORT name is the row's
-// tooltip. Fitting by amplitude is a later task.
+// site and amplitude. An amplitude is edited here and the moments follow through the basis; the moments table
+// shows them derived meanwhile. The full ISODISTORT name is the row's tooltip. Fitting by amplitude is a later
+// task.
 Column {
     id: group
 
