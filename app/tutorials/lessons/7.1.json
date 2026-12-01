@@ -12,7 +12,7 @@
         },
         {
           "title": "Open the supplied LBCO project",
-          "text": "In **Examples** on the Project page, type **pd-neut-cwl_lbco-hrpt** in the search.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_lbco-hrpt"
@@ -40,19 +40,19 @@
         },
         {
           "title": "Select a provider",
-          "text": "**Add account** lets you choose ChatGPT, Claude or GitHub Copilot. Signing in needs an online account, so the tutorial does not do it for you.",
+          "text": "In the account table, pick a saved account, or press **Add account** and choose ChatGPT, Claude or GitHub Copilot, then sign in in your system browser. Signing in needs an online account, so the tutorial does not do it for you.",
           "page": "project",
           "target": "assistant.addAccount"
         },
         {
           "title": "Select or connect the account",
-          "text": "With **Connect**, pick a saved account in the account table, or add one and sign in in your system browser when the provider asks for it.",
+          "text": "The account table is closed now. To connect later, press **Connect** again and pick or add the account there.",
           "page": "project",
           "target": "assistant.connection"
         },
         {
           "title": "Check the connection state",
-          "text": "This line reads **No assistant connected** until the sign-in succeeds. Once connected, the **Connect** button names the provider and the message box appears.",
+          "text": "This line reads **No assistant connected** until the sign-in succeeds. Once connected, the **Connect** button names the provider and a message box appears at the bottom of the pane.",
           "page": "project",
           "target": "assistant.signInPrompt"
         }
