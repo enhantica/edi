@@ -12,7 +12,7 @@
         },
         {
           "title": "Open the supplied two-phase start",
-          "text": "In **Examples** on the Project page, type **pd-neut-cwl_yalo3-al2o3-spodi** in the search.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_yalo3-al2o3-spodi**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_yalo3-al2o3-spodi"
@@ -54,16 +54,9 @@
         },
         {
           "title": "Inspect the two linked scales",
-          "text": "**Scale** of **YAlO3**: it sets how strongly the main phase scatters in this pattern.",
+          "text": "**Scale** gives each phase its own factor: 30 for **YAlO3** and 0.2 for **Al2O3**. A scale multiplies the phase's calculated pattern; it also depends on the cell and its contents, so it is not the share of the sample.",
           "page": "experiment",
-          "target": "linkedStructure.scale.0",
-          "tab": "basic"
-        },
-        {
-          "title": "Inspect the two linked scales",
-          "text": "**Scale** of **Al2O3**: each phase has its own scale, fitted separately.",
-          "page": "experiment",
-          "target": "linkedStructure.scale.1",
+          "target": "linkedStructure.list",
           "tab": "basic"
         },
         {
@@ -75,6 +68,13 @@
         },
         {
           "title": "Run the prepared fit",
+          "text": "Open the **Analysis** page.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the prepared fit",
           "text": "Press **Fit** in the status bar. The example comes with its parameters already free, both scales among them.",
           "page": "analysis",
           "target": "statusBar.fit.button",
@@ -82,23 +82,23 @@
         },
         {
           "title": "Run the prepared fit",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 9.73 (it was 204.85 before this fit). Then close the results with **OK** in the dialog.",
           "page": "analysis",
-          "target": "fit.results.ok",
+          "target": "fit.results.list",
           "check": "results-closed"
         },
         {
           "title": "Inspect the phase fractions",
-          "text": "**Weight fraction** of **YAlO3**, worked out from the two scales: about **0.99** of the sample.",
-          "page": "experiment",
-          "target": "linkedStructure.weightFraction.0",
-          "tab": "basic"
+          "text": "Open the **Experiment** page.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
         },
         {
           "title": "Inspect the phase fractions",
-          "text": "**Weight fraction** of **Al2O3**: the rest, under 1 %.",
+          "text": "**Weight fraction**, worked out from the scales and the cells: about 0.992 for **YAlO3** and 0.008 for **Al2O3**, under 1 %. The main phase dominates the sample.",
           "page": "experiment",
-          "target": "linkedStructure.weightFraction.1",
+          "target": "linkedStructure.list",
           "tab": "basic"
         },
         {
@@ -109,7 +109,13 @@
         },
         {
           "title": "Inspect each phase's curve",
-          "text": "To draw each phase's own calculated curve, click **⋯** in the chart toolbar, then **Show each structure's curve**. The Al₂O₃ curve adds only a few small peaks.",
+          "text": "Under the total calculated curve, each phase's own curve is shaded in its colour: the large teal area is **YAlO3**. The orange **Al2O3** shading shows only at a few small peaks.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Inspect each phase's curve",
+          "text": "**Show each structure's curve**, under **⋯** in the chart toolbar, turns this shading off and on. It is an app setting, kept for every project, and on at first.",
           "page": "experiment",
           "target": "chart.toolbar.more"
         }
