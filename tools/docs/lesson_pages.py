@@ -118,6 +118,11 @@ def check(sections: list[dict], records: dict[str, dict]) -> list[str]:
     return problems
 
 
+def lesson_title(record: dict) -> str:
+    """A lesson's number and title as every interface writes it: "3.3. Your first fit"."""
+    return f'{record["id"]}. {record["title"]}'
+
+
 def step_text(step: dict) -> str:
     """A step's action, then its one-sentence explanation where it has one."""
     return f'{step["action"]} {step["explain"]}' if step.get('explain') else step['action']
@@ -125,7 +130,7 @@ def step_text(step: dict) -> str:
 
 def page(record: dict, interface: str, records: dict[str, dict]) -> str:
     """One interface's page of a lesson: the headings and step anchors every interface shares."""
-    lines = [f'# {record["id"]} {record["title"]}', '']
+    lines = [f'# {lesson_title(record)}', '']
     others = ' · '.join(
         f'[{INTERFACES[name]}](../{name}/{record["id"]}.md)'
         for name in record['interfaces']
@@ -139,7 +144,7 @@ def page(record: dict, interface: str, records: dict[str, dict]) -> str:
     ]
     if record['prerequisites']:
         before = ', '.join(
-            f'[{p} {records[str(p)]["title"]}](../{interface}/{p}.md)'
+            f'[{lesson_title(records[str(p)])}](../{interface}/{p}.md)'
             for p in record['prerequisites']
         )
         lines += [f'**Before this** {before}', '']
@@ -163,7 +168,7 @@ def page(record: dict, interface: str, records: dict[str, dict]) -> str:
         lines += [
             '## Next',
             '',
-            f'[{nxt["id"]} {nxt["title"]}](../{interface}/{nxt["id"]}.md)',
+            f'[{lesson_title(nxt)}](../{interface}/{nxt["id"]}.md)',
             '',
         ]
     return '\n'.join(lines)
@@ -175,8 +180,8 @@ def notebook(record: dict) -> str:
     def markdown(lines: list[str]) -> list[str]:
         return ['# %% [markdown]', *[f'# {line}'.rstrip() for line in lines], '']
 
-    out = [f'"""{record["id"]} {record["title"]}."""']
-    head = [f'# {record["id"]} {record["title"]}', '']
+    out = [f'"""{lesson_title(record)}."""']
+    head = [f'# {lesson_title(record)}', '']
     head += [
         f'Level {record["level"]}, about {record["minutes"]} minutes.',
         '',
@@ -218,7 +223,7 @@ def builtin_entries() -> list[dict]:
                 continue
             entries.append({
                 'id': f'lesson-{lesson}',
-                'title': f'{lesson} {record["title"]}',
+                'title': lesson_title(record),
                 'description': ' '.join(record['learn']),
                 'project': 'temporary',
                 'start': 'aside',

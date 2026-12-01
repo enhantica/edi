@@ -19,7 +19,7 @@
     },
     {
       "id": "lesson-1.1",
-      "title": "1.1 Interface tour",
+      "title": "1.1. Interface tour",
       "description": "Open and save a project. Find the project, structure, experiment, analysis and report views. Change an application preference.",
       "project": "temporary",
       "start": "aside",
@@ -35,7 +35,7 @@
     },
     {
       "id": "lesson-1.2",
-      "title": "1.2 Your first calculated pattern",
+      "title": "1.2. Your first calculated pattern",
       "description": "Read a calculated powder pattern without measured data. Export and reopen a project ZIP.",
       "project": "temporary",
       "start": "aside",
@@ -51,7 +51,7 @@
     },
     {
       "id": "lesson-1.3",
-      "title": "1.3 The project file",
+      "title": "1.3. The project file",
       "description": "Find the project and block files. Edit an input safely. Distinguish editable input from calculated output.",
       "project": "temporary",
       "start": "aside",
@@ -67,7 +67,7 @@
     },
     {
       "id": "lesson-2.1",
-      "title": "2.1 Build a structure by hand",
+      "title": "2.1. Build a structure by hand",
       "description": "Enter a space group, a unit cell and atom sites. Link a structure to a calculation experiment.",
       "project": "temporary",
       "start": "aside",
@@ -83,7 +83,7 @@
     },
     {
       "id": "lesson-2.2",
-      "title": "2.2 Load from CIF and check it against the hand-built model",
+      "title": "2.2. Load from CIF and check it against the hand-built model",
       "description": "Import a CIF structure. Compare patterns under identical settings.",
       "project": "temporary",
       "start": "aside",
@@ -99,7 +99,7 @@
     },
     {
       "id": "lesson-2.3",
-      "title": "2.3 Atom positions and occupancies",
+      "title": "2.3. Atom positions and occupancies",
       "description": "Read fractional coordinates and Wyckoff positions. Recognise symmetry-fixed coordinates and mixed-site occupancies. Fit only supported site quantities.",
       "project": "temporary",
       "start": "aside",
@@ -115,7 +115,7 @@
     },
     {
       "id": "lesson-2.4",
-      "title": "2.4 Displacement parameters",
+      "title": "2.4. Displacement parameters",
       "description": "Read isotropic and anisotropic ADPs. Recognise B and U conventions. Identify a tensor component tied by symmetry.",
       "project": "temporary",
       "start": "aside",
@@ -131,7 +131,7 @@
     },
     {
       "id": "lesson-2.5",
-      "title": "2.5 Your own ties and equations",
+      "title": "2.5. Your own ties and equations",
       "description": "Give a parameter an alias. Set a user constraint. Check complementary occupancies.",
       "project": "temporary",
       "start": "aside",
@@ -147,7 +147,7 @@
     },
     {
       "id": "lesson-3.1",
-      "title": "3.1 Load powder data and set the experiment",
+      "title": "3.1. Load powder data and set the experiment",
       "description": "Choose the experiment type before loading data. Import measured powder data. Set wavelength and instrument inputs.",
       "project": "temporary",
       "start": "aside",
@@ -163,7 +163,7 @@
     },
     {
       "id": "lesson-3.2",
-      "title": "3.2 Background and excluded regions",
+      "title": "3.2. Background and excluded regions",
       "description": "Place manual background points. Exclude selected 2θ intervals. Recognise which observations are omitted.",
       "project": "temporary",
       "start": "aside",
@@ -179,7 +179,7 @@
     },
     {
       "id": "lesson-3.3",
-      "title": "3.3 Your first fit",
+      "title": "3.3. Your first fit",
       "description": "Free parameters in stages. Run a fit. Read the residual.",
       "project": "temporary",
       "start": "aside",
@@ -195,7 +195,7 @@
     },
     {
       "id": "lesson-3.4",
-      "title": "3.4 Fit quality and the report",
+      "title": "3.4. Fit quality and the report",
       "description": "Read reduced χ², R factors and standard uncertainties. Export and open a self-contained HTML report.",
       "project": "temporary",
       "start": "aside",
@@ -211,7 +211,7 @@
     },
     {
       "id": "lesson-3.5",
-      "title": "3.5 Correlations and ties",
+      "title": "3.5. Correlations and ties",
       "description": "Read anticorrelation and uncertainty. Use a previously learned equation to remove a weakly determined degree of freedom. Compare two fits.",
       "project": "temporary",
       "start": "aside",
@@ -227,7 +227,7 @@
     },
     {
       "id": "lesson-3.6",
-      "title": "3.6 Peak profile and asymmetry",
+      "title": "3.6. Peak profile and asymmetry",
       "description": "Choose a powder profile. Distinguish width from asymmetry. Fit Bérar–Baldinozzi terms.",
       "project": "temporary",
       "start": "aside",
@@ -243,7 +243,7 @@
     },
     {
       "id": "lesson-3.7",
-      "title": "3.7 Automatic background estimate",
+      "title": "3.7. Automatic background estimate",
       "description": "Estimate a background from observations. Repeat the estimate with a calculated model.",
       "project": "temporary",
       "start": "aside",
@@ -259,7 +259,7 @@
     },
     {
       "id": "lesson-3.8",
-      "title": "3.8 Time-of-flight data",
+      "title": "3.8. Time-of-flight data",
       "description": "Read time of flight and d spacing. Recognise a TOF instrument and the Jorgensen–Von Dreele profile.",
       "project": "temporary",
       "start": "aside",
@@ -275,7 +275,7 @@
     },
     {
       "id": "lesson-3.9",
-      "title": "3.9 Calibrate with a standard",
+      "title": "3.9. Calibrate with a standard",
       "description": "Use a known cell as a calibration standard. Fit instrument coefficients against it.",
       "project": "temporary",
       "start": "aside",
@@ -291,7 +291,7 @@
     },
     {
       "id": "lesson-3.10",
-      "title": "3.10 X-ray data",
+      "title": "3.10. X-ray data",
       "description": "Read an X-ray source and its Kα doublet. Trace polarization settings and their provenance.",
       "project": "temporary",
       "start": "aside",
@@ -307,7 +307,7 @@
     },
     {
       "id": "lesson-3.11",
-      "title": "3.11 Le Bail and Pawley fitting",
+      "title": "3.11. Le Bail and Pawley fitting",
       "description": "Switch to extracted intensities. Compare the two extraction methods.",
       "project": "temporary",
       "start": "aside",
@@ -323,7 +323,7 @@
     },
     {
       "id": "lesson-4.1",
-      "title": "4.1 Load reflections and set the experiment",
+      "title": "4.1. Load reflections and set the experiment",
       "description": "Load Miller indices and measured intensities. Read crystal symmetry and reflection admission settings. Exclude by index and d range.",
       "project": "temporary",
       "start": "aside",
@@ -339,7 +339,7 @@
     },
     {
       "id": "lesson-4.2",
-      "title": "4.2 Your first single-crystal fit",
+      "title": "4.2. Your first single-crystal fit",
       "description": "Fit scale, an independent coordinate, ADPs and extinction. Read intensity-based fit statistics.",
       "project": "temporary",
       "start": "aside",
@@ -355,7 +355,7 @@
     },
     {
       "id": "lesson-4.3",
-      "title": "4.3 Time-of-flight single crystal",
+      "title": "4.3. Time-of-flight single crystal",
       "description": "Read wavelength on individual reflections. Inspect the wavelength-dependent correction in use.",
       "project": "temporary",
       "start": "aside",
@@ -371,7 +371,7 @@
     },
     {
       "id": "lesson-5.1",
-      "title": "5.1 Fit a known structure",
+      "title": "5.1. Fit a known structure",
       "description": "Read a magnetic group and k vector. Fit magnetic moments in a known model.",
       "project": "temporary",
       "start": "aside",
@@ -387,7 +387,7 @@
     },
     {
       "id": "lesson-5.2",
-      "title": "5.2 Find k",
+      "title": "5.2. Find k",
       "description": "Mark unexplained peaks against a nuclear model. Read the ranked propagation vectors.",
       "project": "temporary",
       "start": "aside",
@@ -403,7 +403,7 @@
     },
     {
       "id": "lesson-5.4",
-      "title": "5.4 Compare candidates",
+      "title": "5.4. Compare candidates",
       "description": "Fit candidate magnetic groups under matched conditions. Compare residuals and moment plausibility.",
       "project": "temporary",
       "start": "aside",
@@ -419,7 +419,7 @@
     },
     {
       "id": "lesson-6.1",
-      "title": "6.1 Two phases in one pattern",
+      "title": "6.1. Two phases in one pattern",
       "description": "Manage a second structure. Link two phases and read phase fractions with a shared profile.",
       "project": "temporary",
       "start": "aside",
@@ -435,7 +435,7 @@
     },
     {
       "id": "lesson-6.2",
-      "title": "6.2 Joint fit of neutron and X-ray data",
+      "title": "6.2. Joint fit of neutron and X-ray data",
       "description": "Link one structure to two experiments. Set joint-fit weights. Read separate residuals.",
       "project": "temporary",
       "start": "aside",
@@ -451,7 +451,7 @@
     },
     {
       "id": "lesson-6.3",
-      "title": "6.3 Several detector banks",
+      "title": "6.3. Several detector banks",
       "description": "Fit multiple banks with one structure. Keep calibration and scale per bank.",
       "project": "temporary",
       "start": "aside",
@@ -467,7 +467,7 @@
     },
     {
       "id": "lesson-6.4",
-      "title": "6.4 Shared parameters",
+      "title": "6.4. Shared parameters",
       "description": "Share compatible parameters across banks. Inspect the alias and constraint rows that implement sharing.",
       "project": "temporary",
       "start": "aside",
@@ -483,7 +483,7 @@
     },
     {
       "id": "lesson-6.5",
-      "title": "6.5 Sequential fits",
+      "title": "6.5. Sequential fits",
       "description": "Fit a scan template. Run sequential fits. Read a parameter's evolution.",
       "project": "temporary",
       "start": "aside",
@@ -499,7 +499,7 @@
     },
     {
       "id": "lesson-6.6",
-      "title": "6.6 Series of joint fits",
+      "title": "6.6. Series of joint fits",
       "description": "Run a multi-bank fit at each scan point. Distinguish within-point bank ties from across-point sharing.",
       "project": "temporary",
       "start": "aside",
@@ -515,7 +515,7 @@
     },
     {
       "id": "lesson-7.1",
-      "title": "7.1 Connect the built-in assistant",
+      "title": "7.1. Connect the built-in assistant",
       "description": "Select an assistant provider and account. Check desktop assistant readiness.",
       "project": "temporary",
       "start": "aside",
@@ -531,7 +531,7 @@
     },
     {
       "id": "lesson-7.2",
-      "title": "7.2 Fit a project by asking",
+      "title": "7.2. Fit a project by asking",
       "description": "Attach data and ask for a fit. Answer questions. Check the actions and undo.",
       "project": "temporary",
       "start": "aside",
@@ -547,7 +547,7 @@
     },
     {
       "id": "lesson-7.3",
-      "title": "7.3 Use your own assistant",
+      "title": "7.3. Use your own assistant",
       "description": "Give an outside assistant the published instructions and case data. Verify the resulting project independently.",
       "project": "temporary",
       "start": "aside",
