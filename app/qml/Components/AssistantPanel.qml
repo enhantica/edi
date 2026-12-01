@@ -537,6 +537,10 @@ Popup {
                             onDetailsChanging: ApplicationInfo.conversationDetailsChanging()
                             highlighted: kind === "user" && rowId === conversation.jumpedUserId
                         }
+                        AssistantFitReport {
+                            width: parent.width
+                            payload: messageDelegate.payload
+                        }
                         EdiNotice {
                             width: parent.width
                             noticeText: panel.noticeState && panel.noticeState.owner === panel.assistant && panel.noticeAnchorPresent && panel.noticeState.anchor === messageDelegate.rowId ? panel.noticeState.text : ""

@@ -1494,6 +1494,23 @@ private slots:
         QCOMPARE(edi_app::assistant_provider_text(edi_app::AssistantProviderId::Copilot, "No research detour; call `research`."),
                  "No research detour; call `edi-research`.");
     }
+    void fitReportCardShowsTheStandardFitTable() {
+        // The standard fit's card shows edi's own table from the fit records, for that tool's row only.
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nAssistantFitReport { width: 400 }", QUrl());
+        QScopedPointer<QObject> card(component.create());
+        QVERIFY2(card, qPrintable(component.errorString()));
+        const QString table = "Fit: completed (plateau)\nReduced chi-square: 1.297  N 3098  P 15\n";
+        card->setProperty("payload", QVariantMap{{"tool", "run_fit_sequence"},
+                                                 {"nativeOutcome", QVariantMap{{"status", "done"}, {"report_table", table}}}});
+        QCOMPARE(card->property("table").toString(), table);
+        QVERIFY(card->property("shown").toBool());
+        card->setProperty("payload", QVariantMap{{"tool", "run_fit"},
+                                                 {"nativeOutcome", QVariantMap{{"status", "done"}, {"report_table", table}}}});
+        QVERIFY(!card->property("shown").toBool());
+    }
     void researchToolReadsOnlyTheCatalogue() {
         // Every provider is offered the same research tool, and its bundled pages and citations need no network.
         const auto names = edi_app::assistant_native_tool_names();

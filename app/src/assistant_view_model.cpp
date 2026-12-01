@@ -751,6 +751,8 @@ Object message_payload(const Object& source,bool full) {
     const auto outcome=source.value("nativeOutcome").toObject();Object shown;
     strings(outcome,shown,full?std::initializer_list<const char*>{"status","message","code","action_error"}:
         std::initializer_list<const char*>{"status"});
+    // The standard fit's table is the card the panel shows for every provider (ADR-0118 §1).
+    if(source.value("tool")=="run_fit_sequence" && outcome.value("report_table").isString())shown["report_table"]=outcome.value("report_table");
     if(!shown.isEmpty())result["nativeOutcome"]=shown;
     if(source.value("type")=="ediInput") {
         QJsonArray files;

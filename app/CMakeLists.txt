@@ -36,6 +36,7 @@ if(EDI_APP_ASSISTANT)
         qml/Components/AssistantPlan.qml
         qml/Components/AssistantQuestion.qml
         qml/Components/AssistantTrial.qml
+        qml/Components/AssistantFitReport.qml
         qml/Components/AssistantSkillsDialog.qml
         qml/Components/AssistantConnectionDialog.qml
         qml/Components/AssistantAccountList.qml)
