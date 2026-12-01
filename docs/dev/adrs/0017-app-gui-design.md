@@ -314,9 +314,10 @@ disabled** rather than left out, so the layout is final:
   (`_minimizer.moments_near_zero`).
 - **Fields share the full row** unless a rule above says otherwise: a row of fields takes the sidebar content
   width, split evenly (the base's `GroupRow` fields, and `ParameterGrid` with `fillRows`, as Instrument).
-  Absorption now does so too: its one field, μR or ABSCOR1, takes the row (the owner, 2026-09-29; it was
-  three columns wide; the second FullProf coefficient was removed on 2026-11-10). The sweep found no other half-empty row; the exceptions are deliberate — Peak
-  profile's five-wide rows above, and Experiment type's grid three wide (§2).
+  **One selector and one field share a row**, each half of it, as Background's Type and Estimation mode do (the owner,
+  2026-11-30, replacing a full-width field below its selector of 2026-09-29): Absorption's type and its μR or
+  ABSCOR1, and Extinction's type with a type's lone field (type II's radius, Larson's coefficient). The exceptions are
+  deliberate: Peak profile's five-wide rows above, and Experiment type's grid three wide (§2).
 
 ### 6. Measured data: the increment
 
