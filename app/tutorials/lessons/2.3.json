@@ -1,0 +1,153 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the supplied Co₂SiO₄ project",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the supplied Co₂SiO₄ project",
+          "text": "In **Examples** on the Project page, type **pd-neut-cwl_cosio-d20** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_cosio-d20"
+        },
+        {
+          "title": "Open the supplied Co₂SiO₄ project",
+          "text": "Click **Co₂SiO₄ [Pnma] · D20 @ ILL** to open it: the olivine Co₂SiO₄ with its D20 pattern, ready to fit.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_cosio-d20",
+          "check": "example:pd-neut-cwl_cosio-d20"
+        },
+        {
+          "title": "Open the supplied Co₂SiO₄ project",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Locate a free oxygen coordinate",
+          "text": "In **Atom sites**, the row **O1** has an **x** you can edit. Nothing in the symmetry fixes it, so a fit may move it.",
+          "page": "structure",
+          "target": "atomSite.fractX.3",
+          "tab": "basic"
+        },
+        {
+          "title": "Locate a symmetry-held coordinate",
+          "text": "The **y** of O1 is 0.25 and cannot be edited. O1 sits on Wyckoff position c, on a mirror plane, which holds y at 0.25.",
+          "page": "structure",
+          "target": "atomSite.fractY.3",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the oxygen occupancies",
+          "text": "The **Occ** column gives each site's occupancy. O1, O2 and O3 all start at 1, full sites.",
+          "page": "structure",
+          "target": "atomSite.occupancy.3",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the shared La/Ba site",
+          "text": "Open the **Project** page.",
+          "page": "structure",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Inspect the shared La/Ba site",
+          "text": "In **Examples**, type **pd-neut-cwl_lbco_simulation** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "tab": "basic",
+          "check": "examples-search:pd-neut-cwl_lbco_simulation"
+        },
+        {
+          "title": "Inspect the shared La/Ba site",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open the control: the LBCO structure, with La and Ba on one site.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_lbco_simulation",
+          "tab": "basic",
+          "check": "example:pd-neut-cwl_lbco_simulation"
+        },
+        {
+          "title": "Inspect the shared La/Ba site",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Inspect the shared La/Ba site",
+          "text": "In **Atom sites**, La and Ba both sit on Wyckoff position a at 0, 0, 0, each with occupancy 0.5: together they fill the site.",
+          "page": "structure",
+          "target": "group.atom_site",
+          "tab": "basic"
+        },
+        {
+          "title": "Reopen the Co₂SiO₄ fit start",
+          "text": "Open the **Project** page.",
+          "page": "structure",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Reopen the Co₂SiO₄ fit start",
+          "text": "In **Examples**, type **pd-neut-cwl_cosio-d20** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "tab": "basic",
+          "check": "examples-search:pd-neut-cwl_cosio-d20"
+        },
+        {
+          "title": "Reopen the Co₂SiO₄ fit start",
+          "text": "Click **Co₂SiO₄ [Pnma] · D20 @ ILL** to open the fit start again.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_cosio-d20",
+          "tab": "basic",
+          "check": "example:pd-neut-cwl_cosio-d20"
+        },
+        {
+          "title": "Run the prepared fit",
+          "text": "Open the **Analysis** page. The example comes with its parameters already free, the oxygen occupancies among them.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the prepared fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Run the prepared fit",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Compare the oxygen occupancies",
+          "text": "Open the **Structure** page.",
+          "page": "analysis",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Compare the oxygen occupancies",
+          "text": "The **Occ** of O1, O2 and O3 now holds the fitted values, each a little below the starting 1. The y of O1 and O2 is still 0.25.",
+          "page": "structure",
+          "target": "atomSite.occupancy.3",
+          "tab": "basic"
+        }
+      ]
+    }
+  ]
+}

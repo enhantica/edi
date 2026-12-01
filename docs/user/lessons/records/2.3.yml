@@ -58,6 +58,27 @@ steps:
     structure = project.structures[''cosio'']
 
     project.display.structure(''cosio'')'
+  callouts:
+  - title: Open the supplied Co₂SiO₄ project
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open the supplied Co₂SiO₄ project
+    text: In **Examples** on the Project page, type **pd-neut-cwl_cosio-d20** in the search.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_cosio-d20
+  - title: Open the supplied Co₂SiO₄ project
+    text: 'Click **Co₂SiO₄ [Pnma] · D20 @ ILL** to open it: the olivine Co₂SiO₄ with its D20 pattern, ready to fit.'
+    page: project
+    target: examples.open.pd-neut-cwl_cosio-d20
+    check: example:pd-neut-cwl_cosio-d20
+  - title: Open the supplied Co₂SiO₄ project
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
 - id: step-02
   action: Locate an independent oxygen coordinate.
   interfaces:
@@ -67,6 +88,13 @@ steps:
   python: 'o1 = structure.atom_sites[''O1'']
 
     o1.fract_x'
+  callouts:
+  - title: Locate a free oxygen coordinate
+    text: In **Atom sites**, the row **O1** has an **x** you can edit. Nothing in the symmetry fixes it, so a fit may move
+      it.
+    page: structure
+    target: atomSite.fractX.3
+    tab: basic
 - id: step-03
   action: Locate a coordinate held by symmetry.
   interfaces:
@@ -74,6 +102,13 @@ steps:
   - python
   - cli
   python: print(o1.fract_y, 'held by symmetry:', o1.fract_y.symmetry_constrained)
+  callouts:
+  - title: Locate a symmetry-held coordinate
+    text: The **y** of O1 is 0.25 and cannot be edited. O1 sits on Wyckoff position c, on a mirror plane, which holds y at
+      0.25.
+    page: structure
+    target: atomSite.fractY.3
+    tab: basic
 - id: step-04
   action: Inspect the oxygen occupancies.
   interfaces:
@@ -82,6 +117,12 @@ steps:
   - cli
   python: "start = {}\nfor site_id in ('O1', 'O2', 'O3'):\n    start[site_id] = structure.atom_sites[site_id].occupancy.value\n\
     \    print(site_id, structure.atom_sites[site_id].occupancy)"
+  callouts:
+  - title: Inspect the oxygen occupancies
+    text: The **Occ** column gives each site's occupancy. O1, O2 and O3 all start at 1, full sites.
+    page: structure
+    target: atomSite.occupancy.3
+    tab: basic
 - id: step-05
   action: Inspect the shared La/Ba site in the supplied control.
   interfaces:
@@ -91,6 +132,35 @@ steps:
   python: "control_path = edi.download_data('pd-neut-cwl_lbco_simulation', destination='data')\ncontrol = edi.Project.load(control_path)\n\
     for site in control.structures['lbco'].atom_sites:\n    if site.wyckoff_letter == 'a':\n        print(site.id, site.fract_x.value,\
     \ site.fract_y.value, site.fract_z.value,\n              site.occupancy.value)"
+  callouts:
+  - title: Inspect the shared La/Ba site
+    text: Open the **Project** page.
+    page: structure
+    target: appBar.tab.project
+    check: page:project
+  - title: Inspect the shared La/Ba site
+    text: In **Examples**, type **pd-neut-cwl_lbco_simulation** in the search.
+    page: project
+    target: examples.search
+    tab: basic
+    check: examples-search:pd-neut-cwl_lbco_simulation
+  - title: Inspect the shared La/Ba site
+    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open the control: the LBCO structure, with La and Ba on one site.'
+    page: project
+    target: examples.open.pd-neut-cwl_lbco_simulation
+    tab: basic
+    check: example:pd-neut-cwl_lbco_simulation
+  - title: Inspect the shared La/Ba site
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Inspect the shared La/Ba site
+    text: 'In **Atom sites**, La and Ba both sit on Wyckoff position a at 0, 0, 0, each with occupancy 0.5: together they
+      fill the site.'
+    page: structure
+    target: group.atom_site
+    tab: basic
 - id: step-06
   action: Reopen the Co₂SiO₄ fit start.
   interfaces:
@@ -100,6 +170,24 @@ steps:
   python: 'project = edi.Project.load(path)
 
     structure = project.structures[''cosio'']'
+  callouts:
+  - title: Reopen the Co₂SiO₄ fit start
+    text: Open the **Project** page.
+    page: structure
+    target: appBar.tab.project
+    check: page:project
+  - title: Reopen the Co₂SiO₄ fit start
+    text: In **Examples**, type **pd-neut-cwl_cosio-d20** in the search.
+    page: project
+    target: examples.search
+    tab: basic
+    check: examples-search:pd-neut-cwl_cosio-d20
+  - title: Reopen the Co₂SiO₄ fit start
+    text: Click **Co₂SiO₄ [Pnma] · D20 @ ILL** to open the fit start again.
+    page: project
+    target: examples.open.pd-neut-cwl_cosio-d20
+    tab: basic
+    check: example:pd-neut-cwl_cosio-d20
 - id: step-07
   action: Run the prepared fit.
   interfaces:
@@ -109,6 +197,22 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  callouts:
+  - title: Run the prepared fit
+    text: Open the **Analysis** page. The example comes with its parameters already free, the oxygen occupancies among them.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Run the prepared fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Run the prepared fit
+    text: Read the fit results, then press **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
 - id: step-08
   action: Compare the fitted oxygen occupancies.
   interfaces:
@@ -116,6 +220,18 @@ steps:
   - python
   - cli
   python: "for site_id in ('O1', 'O2', 'O3'):\n    print(site_id, start[site_id], '->', structure.atom_sites[site_id].occupancy)"
+  callouts:
+  - title: Compare the oxygen occupancies
+    text: Open the **Structure** page.
+    page: analysis
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Compare the oxygen occupancies
+    text: The **Occ** of O1, O2 and O3 now holds the fitted values, each a little below the starting 1. The y of O1 and O2
+      is still 0.25.
+    page: structure
+    target: atomSite.occupancy.3
+    tab: basic
 results:
 - Check the fitted oxygen site rows. The O1 and O2 y coordinates stay at 0.25.
 - '`O1 O 0.09106(30) 0.25 0.77149(65) c 4 0.916(14) 0.461(79) Biso` from saved `pd-neut-cwl_cosio-d20/structures/cosio.edi:28`.'

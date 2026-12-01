@@ -98,6 +98,22 @@
       ]
     },
     {
+      "id": "lesson-2.3",
+      "title": "2.3 Atom positions and occupancies",
+      "description": "Read fractional coordinates and Wyckoff positions. Recognise symmetry-fixed coordinates and mixed-site occupancies. Fit only supported site quantities.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/2.3.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "lesson-3.3",
       "title": "3.3 Your first fit",
       "description": "Free parameters in stages. Run a fit. Read the residual.",
