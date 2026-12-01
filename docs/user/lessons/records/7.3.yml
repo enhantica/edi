@@ -47,38 +47,12 @@ steps:
   - python
   - cli
   page: project
-  app:
-  - platform:light
-  - theme:light
-  - home.start
-  - sideBar.tab.basic
-  - reveal:group.examples
-  - expand:group.examples
-  - reveal:examples.search
-  - fill:examples.search=pd-neut-cwl_lbco-hrpt
-  - reveal:examples.open.pd-neut-cwl_lbco-hrpt
-  - examples.open.pd-neut-cwl_lbco-hrpt
   callouts:
   - title: Give the published instructions
-    text: Click **Start** to begin on the Project page.
-    page: home
-    target: home.start
-    check: page:project
-  - title: Give the published instructions
-    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.
-    page: project
-    target: examples.search
-    check: examples-search:pd-neut-cwl_lbco-hrpt
-  - title: Give the published instructions
-    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: it stands in for the project your own assistant will
-      produce.'
-    page: project
-    target: examples.open.pd-neut-cwl_lbco-hrpt
-    check: example:pd-neut-cwl_lbco-hrpt
-  - title: Give the published instructions
-    text: 'This step and the next four happen outside the app, with your own assistant and Python or the command line. Give
-      it the published instructions: the **Fit with your own AI assistant** page of the Python documentation at `https://easydiffraction.org/`,
-      and the short index for assistants, `https://easydiffraction.org/llms.txt`.'
+    text: 'This lesson builds on lessons 1.1 and 3.4. This step and the next four happen outside the app, with your own assistant
+      and Python or the command line. Give it the published instructions: the **Fit with your own AI assistant** page of the
+      Python documentation at `https://easydiffraction.org/`, and the short index for assistants, `https://easydiffraction.org/llms.txt`.'
+    target: workflow.home.mainContent
 - id: step-02
   action: Provide the structure file.
   python: '# The structure file tutorial-lbco.cif from the data collection
@@ -97,10 +71,9 @@ steps:
   - cli
   callouts:
   - title: Provide the structure file
-    text: Give it the structure file `tutorial-lbco.cif`, from EasyDiffraction's data collection on GitHub, enhantica/edi-data,
-      folder `structures`. It is the same structure as this example's **lbco**.
-    page: project
-    target: project.structures
+    text: 'Give it the structure file `tutorial-lbco.cif`, from EasyDiffraction''s data collection on GitHub, enhantica/edi-data,
+      folder `structures`: La₀.₅Ba₀.₅CoO₃, the structure of lessons 3.3 and 3.4.'
+    target: workflow.home.mainContent
 - id: step-03
   action: Provide the data file.
   python: '# The HRPT data file from the same collection: 2θ, intensity, its s.u.
@@ -123,10 +96,9 @@ steps:
   - cli
   callouts:
   - title: Provide the data file
-    text: Give it the data file `pd-neut-cwl_lbco-hrpt-hrpt.xye`, from the same collection, folder `data`. It is the HRPT
-      pattern this example's **hrpt** experiment holds.
-    page: project
-    target: project.experiments
+    text: 'Give it the data file `pd-neut-cwl_lbco-hrpt-hrpt.xye`, from the same collection, folder `data`: the HRPT pattern
+      of lessons 3.3 and 3.4.'
+    target: workflow.home.mainContent
 - id: step-04
   action: Ask for a notebook or saved project.
   explain: The lesson gives the prompt and one answer an assistant may give, written out so the lesson runs the same without
@@ -370,7 +342,9 @@ steps:
   - cli
   callouts:
   - title: Ask for a notebook or saved project
-    text: Ask it for a notebook, or for a project saved to a fresh folder.
+    text: Ask it for a notebook, or for a project saved to a fresh folder. The Python and command-line pages of this lesson
+      give a prompt you can use.
+    target: workflow.home.mainContent
 - id: step-05
   action: Run the produced analysis.
   python: 'result = project.analysis.fit()
@@ -390,6 +364,7 @@ steps:
   callouts:
   - title: Run the produced analysis
     text: Run the notebook or script it gave you in Python, so the fitted project is written to its folder.
+    target: workflow.home.mainContent
 - id: step-06
   action: Open the resulting project.
   python: '# Load the folder the assistant saved: the one holding its project.edi
@@ -412,12 +387,35 @@ steps:
   - app
   - python
   - cli
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_lbco-hrpt
+  - reveal:examples.open.pd-neut-cwl_lbco-hrpt
+  - examples.open.pd-neut-cwl_lbco-hrpt
   callouts:
   - title: Open the resulting project
-    text: '**Load project ▾** opens the folder your assistant saved: the one holding its `project.edi`. **Location** then
-      shows that folder. In this tutorial the example stands in for it.'
+    text: 'Back in the app, **Load project ▾** opens the folder your assistant saved: the one holding its `project.edi`. **Location**
+      then shows that folder. This tutorial has no assistant''s folder, so it opens the example with the same structure and
+      data in its place.'
     page: project
     target: project.load
+  - title: Open the resulting project
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_lbco-hrpt
+  - title: Open the resulting project
+    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: it stands in for the project your own assistant produced.
+      With your own project, use **Load project ▾** in its place.'
+    page: project
+    target: examples.open.pd-neut-cwl_lbco-hrpt
+    check: example:pd-neut-cwl_lbco-hrpt
 - id: step-07
   action: Inspect its fitted result.
   explain: Matching fit numbers and free parameters alone do not prove the same model, so the step also compares the structure,
@@ -484,7 +482,7 @@ steps:
   - title: Inspect its fitted result
     text: 'The **Free** column shows which parameters the fit varied; check that they are the ones the manual control frees.
       Then compare the structure, the data file and any constraints with the manual control too: matching Free boxes alone
-      do not prove the same model.'
+      do not prove the same model. This is the last lesson of the path.'
     page: analysis
     target: parameters.freeHeader
     tab: basic

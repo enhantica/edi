@@ -5,54 +5,48 @@
       "steps": [
         {
           "title": "Give the published instructions",
-          "text": "Click **Start** to begin on the Project page.",
-          "page": "home",
-          "target": "home.start",
-          "check": "page:project"
+          "text": "This lesson builds on lessons 1.1 and 3.4. This step and the next four happen outside the app, with your own assistant and Python or the command line. Give it the published instructions: the **Fit with your own AI assistant** page of the Python documentation at `https://easydiffraction.org/`, and the short index for assistants, `https://easydiffraction.org/llms.txt`.",
+          "target": "workflow.home.mainContent"
         },
         {
-          "title": "Give the published instructions",
+          "title": "Provide the structure file",
+          "text": "Give it the structure file `tutorial-lbco.cif`, from EasyDiffraction's data collection on GitHub, enhantica/edi-data, folder `structures`: La₀.₅Ba₀.₅CoO₃, the structure of lessons 3.3 and 3.4.",
+          "target": "workflow.home.mainContent"
+        },
+        {
+          "title": "Provide the data file",
+          "text": "Give it the data file `pd-neut-cwl_lbco-hrpt-hrpt.xye`, from the same collection, folder `data`: the HRPT pattern of lessons 3.3 and 3.4.",
+          "target": "workflow.home.mainContent"
+        },
+        {
+          "title": "Ask for a notebook or saved project",
+          "text": "Ask it for a notebook, or for a project saved to a fresh folder. The Python and command-line pages of this lesson give a prompt you can use.",
+          "target": "workflow.home.mainContent"
+        },
+        {
+          "title": "Run the produced analysis",
+          "text": "Run the notebook or script it gave you in Python, so the fitted project is written to its folder.",
+          "target": "workflow.home.mainContent"
+        },
+        {
+          "title": "Open the resulting project",
+          "text": "Back in the app, **Load project ▾** opens the folder your assistant saved: the one holding its `project.edi`. **Location** then shows that folder. This tutorial has no assistant's folder, so it opens the example with the same structure and data in its place.",
+          "page": "project",
+          "target": "project.load"
+        },
+        {
+          "title": "Open the resulting project",
           "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_lbco-hrpt"
         },
         {
-          "title": "Give the published instructions",
-          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: it stands in for the project your own assistant will produce.",
+          "title": "Open the resulting project",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: it stands in for the project your own assistant produced. With your own project, use **Load project ▾** in its place.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_lbco-hrpt",
           "check": "example:pd-neut-cwl_lbco-hrpt"
-        },
-        {
-          "title": "Give the published instructions",
-          "text": "This step and the next four happen outside the app, with your own assistant and Python or the command line. Give it the published instructions: the **Fit with your own AI assistant** page of the Python documentation at `https://easydiffraction.org/`, and the short index for assistants, `https://easydiffraction.org/llms.txt`."
-        },
-        {
-          "title": "Provide the structure file",
-          "text": "Give it the structure file `tutorial-lbco.cif`, from EasyDiffraction's data collection on GitHub, enhantica/edi-data, folder `structures`. It is the same structure as this example's **lbco**.",
-          "page": "project",
-          "target": "project.structures"
-        },
-        {
-          "title": "Provide the data file",
-          "text": "Give it the data file `pd-neut-cwl_lbco-hrpt-hrpt.xye`, from the same collection, folder `data`. It is the HRPT pattern this example's **hrpt** experiment holds.",
-          "page": "project",
-          "target": "project.experiments"
-        },
-        {
-          "title": "Ask for a notebook or saved project",
-          "text": "Ask it for a notebook, or for a project saved to a fresh folder."
-        },
-        {
-          "title": "Run the produced analysis",
-          "text": "Run the notebook or script it gave you in Python, so the fitted project is written to its folder."
-        },
-        {
-          "title": "Open the resulting project",
-          "text": "**Load project ▾** opens the folder your assistant saved: the one holding its `project.edi`. **Location** then shows that folder. In this tutorial the example stands in for it.",
-          "page": "project",
-          "target": "project.load"
         },
         {
           "title": "Inspect its fitted result",
@@ -83,7 +77,7 @@
         },
         {
           "title": "Inspect its fitted result",
-          "text": "The **Free** column shows which parameters the fit varied; check that they are the ones the manual control frees. Then compare the structure, the data file and any constraints with the manual control too: matching Free boxes alone do not prove the same model.",
+          "text": "The **Free** column shows which parameters the fit varied; check that they are the ones the manual control frees. Then compare the structure, the data file and any constraints with the manual control too: matching Free boxes alone do not prove the same model. This is the last lesson of the path.",
           "page": "analysis",
           "target": "parameters.freeHeader",
           "tab": "basic"
