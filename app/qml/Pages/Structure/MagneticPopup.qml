@@ -600,7 +600,7 @@ AppDialog {
                         roomHeight: popup.maximumHeight - (popup.height - (listLoader.height))
                         // Each site's name, from the first group's moments (`Co1 0,0,0 · Co2 Mx,0,Mz`).
                         readonly property var sites: popup.nodes.length > 0 ? String(popup.nodes[0].moments).split(" · ").map(m => m.split(" ")[0]) : []
-                        function columns(n) {
+                        function siteColumns(n) {
                             // A site split in a subgroup (`Co1_1`, `Co1_2`) goes under its parent site's column, its distinct
                             // forms joined.
                             return sites.map(site => {
@@ -718,7 +718,7 @@ AppDialog {
                                 ToolTip.delay: 300
                             }
                             Repeater {
-                                model: listView.columns(listRow.data_)
+                                model: listView.siteColumns(listRow.data_)
                                 delegate: EaComponents.ListViewLabel {
                                     required property var modelData
                                     horizontalAlignment: Text.AlignLeft

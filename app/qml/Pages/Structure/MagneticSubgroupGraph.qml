@@ -8,7 +8,6 @@ import QtQuick.Shapes
 
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
-import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Animations as EaAnimations
 
 import edi.app
@@ -590,7 +589,7 @@ Flickable {
                 id: look
                 property color ink
                 anchors.fill: parent
-                radius: parent.radius
+                radius: node.radius
                 Column {
                     anchors.fill: parent
                     // The same visible gap on every side, and half the margin between the two lines.
@@ -646,7 +645,7 @@ Flickable {
             // items).
             Rectangle {
                 anchors.fill: parent
-                radius: parent.radius
+                radius: node.radius
                 color: AppColors.hoverHighlight
                 opacity: node.hoveredCard && node.chosen ? 1 : 0
                 Behavior on opacity {
@@ -656,7 +655,7 @@ Flickable {
             // The border over both looks.
             Rectangle {
                 anchors.fill: parent
-                radius: parent.radius
+                radius: node.radius
                 color: "transparent"
                 border.width: node.borderWidth
                 border.color: node.borderColor
