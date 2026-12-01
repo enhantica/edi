@@ -4153,6 +4153,244 @@
       ]
     },
     {
+      "id": "pd-neut-cwl_nio-d20_synthetic",
+      "title": "NiO [C_c2/c] · D20 @ ILL, simulated",
+      "description": "Simulated pattern · Type IV magnetic structure, k = (½, ½, ½)",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tags": [
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal",
+        "structure:magnetic"
+      ],
+      "steps": [
+        {
+          "title": "Open Project",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "New project",
+          "text": "Create a new project with **Create a new project**.",
+          "page": "project",
+          "target": "project.create",
+          "check": "creating"
+        },
+        {
+          "title": "Name the project",
+          "text": "Give the project a name, for example **pd-neut-cwl_nio-d20_synthetic**.",
+          "page": "project",
+          "target": "createProject.name",
+          "check": "text:createProject.name=pd-neut-cwl_nio-d20_synthetic"
+        },
+        {
+          "title": "Create it",
+          "text": "Click **OK** to create the project.",
+          "page": "project",
+          "target": "createProject.accept",
+          "check": "project"
+        },
+        {
+          "title": "Open the Load menu",
+          "text": "Click **Load ▾**.",
+          "page": "structure",
+          "target": "structures.load",
+          "check": "menu:structures.load.web"
+        },
+        {
+          "title": "From web",
+          "text": "Choose **From web…**.",
+          "page": "structure",
+          "target": "structures.load.web",
+          "check": "web-dialog:structure"
+        },
+        {
+          "title": "Find the structure",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_nio-d20_synthetic-nio** as the **ID** and press **Search**.",
+          "page": "structure",
+          "target": "onlineLoad.search",
+          "check": "web-search:structure:pd-neut-cwl_nio-d20_synthetic-nio"
+        },
+        {
+          "title": "Load the structure nio",
+          "text": "Click the row of **pd-neut-cwl_nio-d20_synthetic-nio** to load it.",
+          "page": "structure",
+          "target": "onlineLoad.row.0",
+          "check": "web-row:structure:pd-neut-cwl_nio-d20_synthetic-nio=nio"
+        },
+        {
+          "title": "Open the Load menu",
+          "text": "Click **Load ▾**.",
+          "page": "experiment",
+          "target": "experiments.load",
+          "check": "menu:experiments.load.experimentWeb"
+        },
+        {
+          "title": "From web",
+          "text": "Choose **From web…**.",
+          "page": "experiment",
+          "target": "experiments.load.experimentWeb",
+          "check": "web-dialog:experiment"
+        },
+        {
+          "title": "Find the experiment",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_nio-d20_synthetic-d20** as the **ID** and press **Search**.",
+          "page": "experiment",
+          "target": "onlineLoad.search",
+          "check": "web-search:experiment:pd-neut-cwl_nio-d20_synthetic-d20"
+        },
+        {
+          "title": "Load the experiment d20",
+          "text": "Click the row of **pd-neut-cwl_nio-d20_synthetic-d20** to load it.",
+          "page": "experiment",
+          "target": "onlineLoad.row.0",
+          "check": "web-row:experiment:pd-neut-cwl_nio-d20_synthetic-d20=d20"
+        },
+        {
+          "title": "Start with nothing free",
+          "text": "Entries loaded from the database can come with parameters already free, and the stages below free each group themselves. Click the **Free** column header of the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.freeHeader",
+          "check": "free-menu",
+          "tab": "basic"
+        },
+        {
+          "title": "Start with nothing free",
+          "text": "Choose **Fixed · all**.",
+          "page": "analysis",
+          "target": "parameters.freeHeader.fixed",
+          "check": "free-choice:fixed:All categories",
+          "tab": "basic"
+        },
+        {
+          "title": "Scale and peak width",
+          "text": "Choose **Linked structures** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Linked structures",
+          "tab": "basic"
+        },
+        {
+          "title": "Scale and peak width",
+          "text": "Tick **Free** for **nio Scale**.",
+          "page": "analysis",
+          "target": "parameters.free@experiment.linked_structures.nio.scale",
+          "check": "tick:experiment.linked_structures.nio.scale",
+          "tab": "basic"
+        },
+        {
+          "title": "Scale and peak width",
+          "text": "Choose **Peak profile** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Peak profile",
+          "tab": "basic"
+        },
+        {
+          "title": "Scale and peak width",
+          "text": "Tick **Free** for **W**.",
+          "page": "analysis",
+          "target": "parameters.free@experiment.peak.broad_gauss_w",
+          "check": "tick:experiment.peak.broad_gauss_w",
+          "tab": "basic"
+        },
+        {
+          "title": "Fit: Scale and peak width",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done",
+          "expectFree": [
+            "experiment.linked_structures[nio].scale",
+            "experiment.peak.broad_gauss_w"
+          ],
+          "expectWholeBackground": [],
+          "expectChi2": 2.34,
+          "expectChi2Tolerance": 0.01
+        },
+        {
+          "title": "Fit results",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.34. Then press **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Magnetic moment",
+          "text": "Choose **Magnetic moments** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Magnetic moments",
+          "tab": "basic"
+        },
+        {
+          "title": "Magnetic moment",
+          "text": "Click the **Free** column header of the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.freeHeader",
+          "check": "free-menu",
+          "tab": "basic"
+        },
+        {
+          "title": "Magnetic moment",
+          "text": "Choose **Free · all**.",
+          "page": "analysis",
+          "target": "parameters.freeHeader.free",
+          "check": "free-choice:free:Magnetic moments",
+          "tab": "basic"
+        },
+        {
+          "title": "Fit: Magnetic moment",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done",
+          "expectFree": [
+            "experiment.linked_structures[nio].scale",
+            "experiment.peak.broad_gauss_w",
+            "structure.atom_site_moment[Ni].crystalaxis_y",
+            "structure.atom_site_moment[Ni].crystalaxis_z"
+          ],
+          "expectWholeBackground": [],
+          "expectChi2": 1.05,
+          "expectChi2Tolerance": 0.01
+        },
+        {
+          "title": "Fit results",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.05. Then press **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Correlations",
+          "text": "The **Correlations** view shows which fitted parameters move together.",
+          "page": "analysis",
+          "target": "mainArea.tab.correlations",
+          "open": true
+        },
+        {
+          "title": "Open Report",
+          "text": "The **Report** page collects the structure, the experiment and the fit.",
+          "page": "report",
+          "target": "appBar.tab.report",
+          "check": "page:report"
+        }
+      ]
+    },
+    {
       "id": "pd-neut-cwl_lmo-echidna",
       "title": "LiNiO₂ [R-3m] · ECHIDNA @ ANSTO",
       "description": "Layered oxide · Li/Ni site mixing · Occupancy constraints · TCH × FCJ asymmetry",
