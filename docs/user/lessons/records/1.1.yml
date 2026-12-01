@@ -309,6 +309,7 @@ steps:
       the copy open instead. Either way the **lbco_hrpt_copy** folder stays on disk where you saved it. If **Show** read **Everything**
       before the lesson, choose it again. Next: lesson **1.2. Your first calculated pattern** in **Home → Tutorials**, where
       the tour **Getting around** shows each page in full.'
+    target: workflow.project.mainContent
   explain: Python and the command line open no project of their own before the lesson, so there is nothing to restore.
 results:
 - The working copy `lbco_hrpt_copy` holds the same measured HRPT data as the example, 3098 points, and the wavelength `_instrument.setup_wavelength
