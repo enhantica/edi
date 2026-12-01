@@ -61,7 +61,8 @@ Item {
     Loader {
         width: wordmark.markDiameter
         height: width
-        active: wordmark.idleDecoration !== null
+        // Created once the wordmark shows: a hat built under the intro's zero opacity is not drawn after Skip.
+        active: wordmark.idleDecoration !== null && wordmark.opacity > 0
         enabled: false
         sourceComponent: wordmark.idleDecoration
     }
