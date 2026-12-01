@@ -42,7 +42,7 @@
           "title": "Inspect its wavelength column",
           "text": "In time of flight each reflection is measured at its own wavelength. The **Reflections** table gives it in the **λ** column, after the intensities.",
           "page": "experiment",
-          "target": "singleCrystal.reflections",
+          "target": "singleCrystal.reflections.sort.wavelength",
           "tab": "extras"
         },
         {
