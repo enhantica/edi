@@ -51,7 +51,9 @@ steps:
     project = edi.Project.load(path)
 
     experiment = project.experiments[''sepd'']'
-  cli: 'python -m edi download-data pd-neut-tof_si-sepd -d downloads
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-tof_si-sepd -d downloads
 
     mv downloads/*/pd-neut-tof_si-sepd si'
   callouts:
@@ -105,7 +107,7 @@ steps:
 
     # The report''s pattern chart plots the pattern against time of flight
 
-    python -m edi report si --output si-report.html'
+    python -m edi report si --offline --output si-report.html'
   callouts:
   - title: Inspect the time-of-flight coordinate
     text: Open the **Experiment** page.
@@ -133,7 +135,7 @@ steps:
     \ 'function d(t) { return (-lin + sqrt(lin * lin + 4 * quad * t)) / (2 * quad) }\n  NR == 1 { print \"first point: d =\"\
     , d($1), \"Å\" } $2 > top { top = $2; at = $1 }\n  END { print \"last point: d =\", d($1), \"Å\"; print \"tallest measured\
     \ point: d =\", d(at), \"Å\" }' si-data.txt\n# The same report with the charts against d spacing\npython -m edi report\
-    \ si --x-axis d_spacing --output si-report-d.html\n# The report's Reflections table: the calculated Si 111 reflection\
+    \ si --x-axis d_spacing --offline --output si-report-d.html\n# The report's Reflections table: the calculated Si 111 reflection\
     \ is the first row\npython - <<'EOF'\nimport re\nhtml = open('si-report-d.html', encoding='utf-8').read()\ntable = html[html.index('<h4>Reflections</h4>'):]\n\
     for row in re.findall(r'<tr>(.*?)</tr>', table)[:2]:\n    cells = re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', row)\n    print('\
     \  '.join(re.sub(r'<[^>]+>', '', cell) for cell in cells))\nEOF"
@@ -256,6 +258,7 @@ results:
 - The tallest measured point is at 23435 µs, or d = 3.136 Å. The calculated Si 111 reflection is at d = 3.1356 Å.
 - The fitted offset is `-8.416(82)` µs and the held linear coefficient `7476.91` µs/Å. On the command line they are `_instrument.calib_d_to_tof_offset`
   and `_instrument.calib_d_to_tof_linear` in `si/experiments/sepd.edi`.
+- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
 data:
-- Catalogue project `pd-neut-tof_si-sepd` → `projects/pd-neut-tof_si-sepd.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-tof_si-sepd` → `projects/pd-neut-tof_si-sepd.zip`, 33 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '3.9'
