@@ -62,13 +62,13 @@ steps:
     target: home.start
     check: page:project
   - title: Open the supplied calculation project
-    text: In **Examples** on the Project page, type `pd-neut-cwl_lbco_simulation` in the search.
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco_simulation**.
     page: project
     target: examples.search
     check: examples-search:pd-neut-cwl_lbco_simulation
   - title: Open the supplied calculation project
-    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the LBCO structure with a calculated HRPT pattern and
-      no measured data.'
+    text: 'Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Simulation** to open it: the LBCO structure with
+      a calculated HRPT pattern and no measured data.'
     page: project
     target: examples.open.pd-neut-cwl_lbco_simulation
     check: example:pd-neut-cwl_lbco_simulation
@@ -171,12 +171,17 @@ steps:
     target: experiments.load.dataWeb
     check: web-dialog:data
   - title: Load the supplied HRPT data
-    text: With **EasyDiffraction** as the **Source**, enter `pd-neut-cwl_lbco-hrpt-hrpt-data` as the **ID** and press **Search**.
+    text: Enter `pd-neut-cwl_lbco-hrpt-hrpt-data` in the **ID** field. The **Source** is already **EasyDiffraction Database**.
+    page: experiment
+    target: onlineLoad.field.id
+    check: field:onlineLoad.field.id=pd-neut-cwl_lbco-hrpt-hrpt-data
+  - title: Load the supplied HRPT data
+    text: Press **Search**.
     page: experiment
     target: onlineLoad.search
     check: web-search:data:pd-neut-cwl_lbco-hrpt-hrpt-data
   - title: Load the supplied HRPT data
-    text: Click the row of **pd-neut-cwl_lbco-hrpt-hrpt-data** to load it.
+    text: Click the row named **La₀.₅Ba₀.₅CoO₃ [Pm-3m]** with instrument **HRPT** to load its data into `hrpt_measured`.
     page: experiment
     target: onlineLoad.row.0
     check: web-row:data:pd-neut-cwl_lbco-hrpt-hrpt-data=hrpt_measured
@@ -191,7 +196,7 @@ steps:
   python: experiment.instrument.setup_wavelength = 1.494
   callouts:
   - title: Set the wavelength from the case
-    text: Enter `1.494` as **Wavelength**.
+    text: Enter `1.494` as **Wavelength**, in Å.
     page: experiment
     target: instrument.setup_wavelength
     check: field:instrument.setup_wavelength=1.494
@@ -206,7 +211,7 @@ steps:
   python: experiment.linked_structures.create(structure_id='lbco', scale=9)
   callouts:
   - title: Link the LBCO structure
-    text: The new experiment links **lbco** by itself. Enter `9` as its scale.
+    text: The new experiment links **lbco** by itself, at a scale of 2.8281. Enter `9` as its **Scale**.
     page: experiment
     target: linkedStructure.scale.0
     check: field:linkedStructure.scale.0=9
@@ -220,7 +225,8 @@ steps:
   python: project.display.pattern('hrpt_measured')
   callouts:
   - title: Inspect the measured pattern
-    text: The main view shows the measured HRPT pattern with the pattern calculated from lbco.
+    text: The main view shows the measured HRPT pattern and the pattern calculated from lbco. With scale 9 the tallest peaks
+      of both, at about 39° and 45° in 2θ, reach about 5×10³.
     page: experiment
     target: chart.view.main
 results:
