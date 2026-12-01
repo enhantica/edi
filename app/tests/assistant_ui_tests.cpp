@@ -1972,11 +1972,16 @@ private slots:
             }
         }
         QVERIFY2(ended, "The local ChatGPT peer must be found and ended");
-        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() && !assistant->connected(),
-                                  qPrintable(assistant->lastError()), 10000);
+        // The notice is waited for with the rest: on a slow runner the card can end before the failure is reported.
+        const auto failureSeen = [&] {
+            return QStringLiteral("question '%1', connected %2, state %3, composer '%4', error '%5'")
+                .arg(assistant->pendingQuestion().question_id).arg(assistant->connected())
+                .arg(assistant->state(), composer->property("text").toString(), assistant->lastError());
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() && !assistant->connected() &&
+                                      assistant->lastError().contains("What you typed in the question card is in the message box."),
+                                  qPrintable(failureSeen()), 10000);
         QCOMPARE(composer->property("text").toString(), QString("typed when the transport failed"));
-        QVERIFY2(assistant->lastError().contains("What you typed in the question card is in the message box."),
-                 qPrintable(assistant->lastError()));
         QCOMPARE(answerRows(), QStringList({"Neutrons", "1.494 Å", powderLabel()}));
         // The conversation's draft, the text its record is saved with before the teardown (the local peer's conversation
         // is not one edi keeps a record for, so the reopen itself is not exercised here).
