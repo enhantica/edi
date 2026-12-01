@@ -66,6 +66,22 @@
       ]
     },
     {
+      "id": "lesson-2.1",
+      "title": "2.1 Build a structure by hand",
+      "description": "Enter a space group, a unit cell and atom sites. Link a structure to a calculation experiment.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/2.1.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "lesson-3.3",
       "title": "3.3 Your first fit",
       "description": "Free parameters in stages. Run a fit. Read the residual.",

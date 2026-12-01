@@ -54,6 +54,23 @@ steps:
     # The original structure file is the entry sheet for the next steps.
 
     print((project.location / ''structures'' / ''lbco.edi'').read_text())'
+  callouts:
+  - title: Open the supplied calculation project
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open the supplied calculation project
+    text: In **Examples** on the Project page, type **pd-neut-cwl_lbco_simulation** in the search.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_lbco_simulation
+  - title: Open the supplied calculation project
+    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the LBCO structure linked to an HRPT experiment, with
+      no measured data.'
+    page: project
+    target: examples.open.pd-neut-cwl_lbco_simulation
+    check: example:pd-neut-cwl_lbco_simulation
 - id: step-02
   action: Remove the HRPT structure link.
   interfaces:
@@ -62,6 +79,18 @@ steps:
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: experiment.linked_structures.remove('lbco')
+  callouts:
+  - title: Remove the HRPT structure link
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Remove the HRPT structure link
+    text: 'Under **Linked structures**, the remove button of lbco is off: an experiment keeps at least one linked structure.
+      The link goes with the structure in the next step.'
+    page: experiment
+    target: linkedStructure.remove.0
+    tab: basic
 - id: step-03
   action: Remove the source lbco structure.
   interfaces:
@@ -70,6 +99,18 @@ steps:
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: project.structures.remove('lbco')
+  callouts:
+  - title: Remove the source lbco structure
+    text: Open the **Structure** page.
+    page: experiment
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Remove the source lbco structure
+    text: In **Structures**, click the remove button of **lbco**. Its link to hrpt goes with it.
+    page: structure
+    target: structures.remove.0
+    tab: basic
+    check: rows-at-most:structures.create=0
 - id: step-04
   action: Add an empty crystal structure named lbco.
   interfaces:
@@ -80,6 +121,19 @@ steps:
   python: 'project.structures.create(name=''lbco'')
 
     structure = project.structures[''lbco'']'
+  callouts:
+  - title: Add an empty structure named lbco
+    text: Click **Create structure**.
+    page: structure
+    target: structures.create
+    tab: basic
+    check: rows:structures.create=1
+  - title: Add an empty structure named lbco
+    text: A new structure is called structure1. Click its name and type **lbco**.
+    page: structure
+    target: structures.name.0
+    tab: basic
+    check: structure:lbco
 - id: step-05
   action: Set the space group from the entry sheet.
   interfaces:
@@ -88,6 +142,13 @@ steps:
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: structure.space_group.name_h_m = 'P m -3 m'
+  callouts:
+  - title: Set the space group
+    text: A new structure starts in P b n m. Choose **P m -3 m**, number 221, as the space group.
+    page: structure
+    target: spaceGroup.nameHM
+    tab: basic
+    check: space-group:221
 - id: step-06
   action: Set the independent cell length from the entry sheet.
   interfaces:
@@ -96,6 +157,13 @@ steps:
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: structure.cell.length_a = 3.88
+  callouts:
+  - title: Set the cell length a
+    text: Enter **3.88** as the cell length **a**. In a cubic cell b and c follow it.
+    page: structure
+    target: cell.length_a
+    tab: basic
+    check: cell-a:3.88
 - id: step-07
   action: Add the La row from the entry sheet.
   interfaces:
@@ -105,6 +173,31 @@ steps:
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: "structure.atom_sites.create(\n    id='La',\n    type_symbol='La',\n    fract_x=0,\n    fract_y=0,\n    fract_z=0,\n\
     \    wyckoff_letter='a',\n    occupancy=0.5,\n    adp_iso=0.5,\n)"
+  callouts:
+  - title: Add the La row
+    text: Enter **La** as the label of site 1. Site 1 already sits at 0, 0, 0, Wyckoff position a.
+    page: structure
+    target: atomSite.label.0
+    tab: basic
+    check: field:atomSite.label.0=La
+  - title: Add the La row
+    text: Choose **La** as the element of site 1.
+    page: structure
+    target: atomSite.typeSymbol.0
+    tab: basic
+    check: pick:atomSite.typeSymbol.0=La
+  - title: Add the La row
+    text: 'Enter **0.5** as the occupancy of site 1: La and Ba share the site.'
+    page: structure
+    target: atomSite.occupancy.0
+    tab: basic
+    check: field:atomSite.occupancy.0=0.5
+  - title: Add the La row
+    text: Enter **0.5** in **Iso/eq** under **Atomic displacement**, the B iso of La.
+    page: structure
+    target: atomSiteAdp.iso.0
+    tab: basic
+    check: field:atomSiteAdp.iso.0=0.5
 - id: step-08
   action: Add the Ba row from the entry sheet.
   interfaces:
@@ -114,6 +207,43 @@ steps:
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: "structure.atom_sites.create(\n    id='Ba',\n    type_symbol='Ba',\n    fract_x=0,\n    fract_y=0,\n    fract_z=0,\n\
     \    wyckoff_letter='a',\n    occupancy=0.5,\n    adp_iso=0.5,\n)"
+  callouts:
+  - title: Add the Ba row
+    text: Click **Append new atom site** to add site 2.
+    page: structure
+    target: atomSites.append
+    tab: basic
+    check: rows:atomSites.append=2
+  - title: Add the Ba row
+    text: Enter **Ba** as the label of site 2.
+    page: structure
+    target: atomSite.label.1
+    tab: basic
+    check: field:atomSite.label.1=Ba
+  - title: Add the Ba row
+    text: Choose **Ba** as the element of site 2.
+    page: structure
+    target: atomSite.typeSymbol.1
+    tab: basic
+    check: pick:atomSite.typeSymbol.1=Ba
+  - title: Add the Ba row
+    text: 'Choose **a** as the Wyckoff position of site 2: its coordinates follow from the symmetry.'
+    page: structure
+    target: atomSite.wyckoffLetter.1
+    tab: basic
+    check: 'pick:atomSite.wyckoffLetter.1=a:'
+  - title: Add the Ba row
+    text: Enter **0.5** as the occupancy of site 2.
+    page: structure
+    target: atomSite.occupancy.1
+    tab: basic
+    check: field:atomSite.occupancy.1=0.5
+  - title: Add the Ba row
+    text: Enter **0.5** in **Iso/eq** under **Atomic displacement**, the B iso of Ba.
+    page: structure
+    target: atomSiteAdp.iso.1
+    tab: basic
+    check: field:atomSiteAdp.iso.1=0.5
 - id: step-09
   action: Add the Co row from the entry sheet.
   interfaces:
@@ -123,6 +253,37 @@ steps:
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: "structure.atom_sites.create(\n    id='Co',\n    type_symbol='Co',\n    fract_x=0.5,\n    fract_y=0.5,\n    fract_z=0.5,\n\
     \    wyckoff_letter='b',\n    occupancy=1,\n    adp_iso=0.5,\n)"
+  callouts:
+  - title: Add the Co row
+    text: Click **Append new atom site** to add site 3.
+    page: structure
+    target: atomSites.append
+    tab: basic
+    check: rows:atomSites.append=3
+  - title: Add the Co row
+    text: Enter **Co** as the label of site 3.
+    page: structure
+    target: atomSite.label.2
+    tab: basic
+    check: field:atomSite.label.2=Co
+  - title: Add the Co row
+    text: Choose **Co** as the element of site 3.
+    page: structure
+    target: atomSite.typeSymbol.2
+    tab: basic
+    check: pick:atomSite.typeSymbol.2=Co
+  - title: Add the Co row
+    text: Choose **b** as the Wyckoff position of site 3, at 0.5, 0.5, 0.5. Its occupancy stays 1.
+    page: structure
+    target: atomSite.wyckoffLetter.2
+    tab: basic
+    check: 'pick:atomSite.wyckoffLetter.2=b:'
+  - title: Add the Co row
+    text: Enter **0.5** in **Iso/eq** under **Atomic displacement**, the B iso of Co.
+    page: structure
+    target: atomSiteAdp.iso.2
+    tab: basic
+    check: field:atomSiteAdp.iso.2=0.5
 - id: step-10
   action: Add the O row from the entry sheet.
   interfaces:
@@ -132,6 +293,37 @@ steps:
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: "structure.atom_sites.create(\n    id='O',\n    type_symbol='O',\n    fract_x=0,\n    fract_y=0.5,\n    fract_z=0.5,\n\
     \    wyckoff_letter='c',\n    occupancy=1,\n    adp_iso=0.5,\n)\nproject.display.structure('lbco')"
+  callouts:
+  - title: Add the O row
+    text: Click **Append new atom site** to add site 4.
+    page: structure
+    target: atomSites.append
+    tab: basic
+    check: rows:atomSites.append=4
+  - title: Add the O row
+    text: Enter **O** as the label of site 4.
+    page: structure
+    target: atomSite.label.3
+    tab: basic
+    check: field:atomSite.label.3=O
+  - title: Add the O row
+    text: Choose **O** as the element of site 4.
+    page: structure
+    target: atomSite.typeSymbol.3
+    tab: basic
+    check: pick:atomSite.typeSymbol.3=O
+  - title: Add the O row
+    text: Choose **c** as the Wyckoff position of site 4, at 0, 0.5, 0.5. Its occupancy stays 1.
+    page: structure
+    target: atomSite.wyckoffLetter.3
+    tab: basic
+    check: 'pick:atomSite.wyckoffLetter.3=c:'
+  - title: Add the O row
+    text: Enter **0.5** in **Iso/eq**, the B iso of O. The structure view now shows the four sites.
+    page: structure
+    target: atomSiteAdp.iso.3
+    tab: basic
+    check: field:atomSiteAdp.iso.3=0.5
 - id: step-11
   action: Link lbco to hrpt at the source scale.
   interfaces:
@@ -140,6 +332,24 @@ steps:
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: experiment.linked_structures.create(structure_id='lbco', scale=10)
+  callouts:
+  - title: Link lbco to hrpt at scale 10
+    text: Open the **Experiment** page.
+    page: structure
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Link lbco to hrpt at scale 10
+    text: Click **Add linked structure** to link lbco to hrpt.
+    page: experiment
+    target: linkedStructure.append
+    tab: basic
+    check: rows:linkedStructure.append=1
+  - title: Link lbco to hrpt at scale 10
+    text: Enter **10** as the scale of lbco, the scale of the source project.
+    page: experiment
+    target: linkedStructure.scale.0
+    tab: basic
+    check: scale:10
 - id: step-12
   action: Calculate the pattern.
   interfaces:
@@ -149,6 +359,11 @@ steps:
   python: 'project.calculate()
 
     project.display.pattern(''hrpt'')'
+  callouts:
+  - title: Calculate the pattern
+    text: The app calculates the pattern as soon as lbco is linked. It matches the pattern of the example you opened.
+    page: experiment
+    target: chart.view.main
 results:
 - The source structure gives a 3.88 Å cubic cell and La and Ba occupancies of 0.5 each (structures/lbco.edi lines 5–28). The
   full calculation is the supplied comparison. The recreated hand-built calculation matches the full case point by point,
