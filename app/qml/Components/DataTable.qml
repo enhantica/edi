@@ -356,9 +356,10 @@ EaComponents.ListView {
     readonly property bool scrollsSideways: (!spansWidth || scrollsInSidebar) && rowsWidth > width + 0.5
     contentWidth: scrollsSideways ? rowsWidth : width
     flickableDirection: scrollsSideways ? Flickable.AutoFlickDirection : Flickable.VerticalFlick
-    // The same policy as the vertical bar, so it fades when idle as every other scroll bar does.
+    // Shown while the columns are wider than the table, whether or not the rows fit its height, fading when idle as
+    // every other scroll bar does.
     ScrollBar.horizontal: EaElements.ScrollBar {
-        policy: table.scrollsSideways ? table.scrollBarPolicy : ScrollBar.AlwaysOff
+        policy: table.scrollsSideways ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
         interactive: table.scrollBarInteractive
     }
     // A table of values the user does not edit (calculated, or read from a file): its rows take no hover tint and its
