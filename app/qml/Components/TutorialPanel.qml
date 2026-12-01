@@ -96,6 +96,9 @@ Popup {
     // Why Next stayed on this step, shown on the card until the step changes (the owner, 2026-12-01: Next that does
     // nothing says why).
     property string waitText: ""
+    // The step the reason belongs to: it shows until the step changes, through every placing of the card.
+    property int waitStep: -1
+    readonly property bool waiting: waitText !== "" && waitStep === step
     // Along the callout's edge facing the control, where the pointer points from.
     property real pointerAt: 0
     readonly property real gap: EaStyle.Sizes.fontPixelSize * 0.9
@@ -268,6 +271,7 @@ Popup {
             panel.perform(panel.current.check);
             if (!panel.holds(panel.current.check)) {
                 panel.waitText = panel.waitReason(panel.current.check);
+                panel.waitStep = panel.step;
                 panel.place();
                 RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} waits for ${panel.current.check} (fits ${panel.fitsDone - panel.fitsAtStep}, results shown ${AppState.fitResultsShown - panel.resultsAtStep}, results open ${AppState.fitResultsOpen}${panel.groupState()})`);
                 return;
@@ -1497,7 +1501,6 @@ Popup {
     }
     // Opens the step's page, then reveals its control and places the callout once the page is laid out.
     function show() {
-        panel.waitText = "";
         panel.closeLeftMenus();
         panel.showFittedExperiment();
         panel.revealTries = 0;
@@ -1648,15 +1651,34 @@ Popup {
         settled.start();
         panel.place();
     }
-    // What the learner still has to do when Next cannot do it for them, in one sentence.
+    // What the learner still has to do when Next cannot do it for them, in one sentence: every check kind has its own,
+    // naming the action (the owner, 2026-12-01; tools/docs/lesson_pages.py refuses a lesson check without one).
     function waitReason(check) {
         const first = String(check ?? "").split(";")[0].trim();
         const colon = first.indexOf(":");
         const kind = colon < 0 ? first : first.slice(0, colon);
         const argument = colon < 0 ? "" : first.slice(colon + 1);
+        const equals = argument.indexOf("=");
+        const value = equals < 0 ? argument : argument.slice(equals + 1);
+        const pages = {
+            "home": qsTr("Home"),
+            "project": qsTr("Project"),
+            "structure": qsTr("Structure"),
+            "experiment": qsTr("Experiment"),
+            "analysis": qsTr("Analysis"),
+            "report": qsTr("Report")
+        };
         switch (kind) {
+        case "page":
+            return qsTr("Open the %1 page first.").arg(pages[argument] ?? argument);
         case "fit-done":
             return AppState.fitResultsOpen ? qsTr("Close the fit results with OK first.") : qsTr("Press Fit in the status bar first and wait until it finishes.");
+        case "fit-running":
+            return qsTr("Press Fit in the status bar first.");
+        case "fit-stopped":
+            return qsTr("Press Stop in the status bar first.");
+        case "fitted":
+            return qsTr("Run a fit first and wait until it finishes.");
         case "results-closed":
             return qsTr("Close the fit results with OK first.");
         case "free-choice":
@@ -1669,24 +1691,118 @@ Popup {
                 const counts = panel.shownCounts(panel.parameterFilter());
                 return state === "free" ? qsTr("Free all %1 parameters shown first: %2 of them are free.").arg(counts.fittable).arg(counts.fittableFree) : qsTr("Fix all parameters shown first: %1 of them are free.").arg(counts.free);
             }
-        case "shown":
-            return qsTr("Press the button this step names first.");
-        case "current":
-            return qsTr("Click the row this step names first.");
-        case "rows-at-most":
-            return qsTr("Remove the row this step names first.");
-        case "checked":
-            return argument.endsWith("=true") ? qsTr("Tick the box this step names first.") : qsTr("Clear the box this step names first.");
+        case "free-menu":
+            return qsTr("Click the Free column header of the Parameters table first.");
+        case "free":
+            return qsTr("Tick Free for the parameters this step names first.");
         case "tick":
             return qsTr("Tick Free for this parameter first.");
         case "untick":
             return qsTr("Clear Free for this parameter first.");
+        case "share":
+            return qsTr("Tick Shared for this parameter first.");
+        case "unshare":
+            return qsTr("Clear Shared for this parameter first.");
         case "pick":
-            return qsTr("Choose %1 first.").arg(argument.slice(argument.indexOf("=") + 1));
-        case "page":
-            return qsTr("Open the page this step names first.");
+        case "token":
+            return qsTr("Choose %1 first.").arg(value);
+        case "field":
+        case "text":
+        case "value":
+        case "param":
+            return qsTr("Enter %1 in the highlighted field first.").arg(value);
+        case "changed":
+            return qsTr("Change the highlighted value first.");
+        case "cell-a":
+            return qsTr("Enter %1 as the cell length a first.").arg(argument);
+        case "cell-a-not":
+            return qsTr("Change the cell length a first.");
+        case "space-group":
+            return qsTr("Choose %1 as the space group first.").arg(argument);
+        case "scale":
+            return qsTr("Enter %1 as the scale first.").arg(value);
+        case "adp-iso":
+            return qsTr("Enter %1 as every site's displacement first.").arg(argument);
+        case "adp-type":
+            return qsTr("Choose %1 as every site's displacement type first.").arg(argument);
+        case "sites":
+            return qsTr("Enter the atom sites this step lists first.");
+        case "background-points":
+            return qsTr("Enter the background points this step lists first.");
+        case "background-named":
+            return qsTr("Name the background points by their positions first.");
+        case "background-estimated":
+            return qsTr("Press Estimate in Background estimation first.");
+        case "excluded":
+            return qsTr("Add the excluded regions this step lists first.");
+        case "reflection-excluded":
+            return qsTr("Leave out reflection %1 with its Fit cell first.").arg(argument);
+        case "aliases":
+            return qsTr("Add the aliases this step lists first.");
+        case "constraint":
+            return qsTr("Add the constraint this step gives first.");
+        case "rows":
+            return qsTr("Press the highlighted button to add a row first.");
+        case "rows-at-most":
+            return qsTr("Remove the row this step names first.");
+        case "structures":
+            return qsTr("Add the structure this step names first.");
+        case "structure":
+            return qsTr("Load the structure this step names first.");
+        case "experiment":
+            return qsTr("Name the experiment as this step says first.");
+        case "data":
+        case "download":
+            return qsTr("Load the file this step names first.");
+        case "files-saved":
+            return qsTr("Save the tutorial files first.");
+        case "example":
+            return qsTr("Open the example %1 from Examples first.").arg(argument);
+        case "examples-search":
+            return qsTr("Type %1 in the Examples search first.").arg(argument);
+        case "creating":
+            return qsTr("Press Create a new project first.");
+        case "project":
+            return qsTr("Create the project with OK first.");
+        case "web-dialog":
+            return qsTr("Open From the web… first.");
+        case "web-search":
+            return qsTr("Search for %1 in the dialog first.").arg(argument.slice(argument.indexOf(":") + 1));
+        case "web-row":
+            return qsTr("Click the row of %1 to load it first.").arg(argument.slice(argument.indexOf(":") + 1).split("=")[0]);
+        case "menu":
+            return qsTr("Open the highlighted menu first.");
+        case "menu-closed":
+            return qsTr("Choose an entry in the open menu first.");
+        case "open":
+            return qsTr("Open the highlighted group or tab first.");
+        case "shown":
+            return qsTr("Press the highlighted button first.");
+        case "current":
+            return qsTr("Click the highlighted row first.");
+        case "checked":
+            return value === "true" ? qsTr("Tick the highlighted box first.") : qsTr("Clear the highlighted box first.");
+        case "selected":
+            return qsTr("Click the parameter's row in the Parameters table first.");
+        case "filters-clear":
+            return qsTr("Clear the Parameters table's filters first.");
+        case "name-filter":
+            return qsTr("Type %1 in the Parameters table's name filter first.").arg(argument);
+        case "datablock":
+            return qsTr("Choose %1 as the datablock filter first.").arg(argument);
+        case "category":
+            return qsTr("Choose %1 as the category filter first.").arg(argument);
+        case "fitting-mode":
+            return qsTr("Choose the %1 fitting mode first.").arg(argument);
+        case "max-iterations":
+            return qsTr("Enter %1 as the iteration limit first.").arg(argument);
+        case "stop-rule":
+        case "descent":
+            return qsTr("Choose %1 in the minimizer settings first.").arg(argument);
+        case "chi-tolerance":
+            return qsTr("Enter %1 as the χ² tolerance first.").arg(argument);
         default:
-            return qsTr("Do what this step asks first; Next cannot do it here.");
+            return qsTr("Do what this step asks first.");
         }
     }
     // What a group step's check reads, for the run log when the step stays put.
@@ -2092,12 +2208,12 @@ Popup {
         // timer below keep trying.
         if (!item && panel.revealing)
             return;
-        panel.anchored = item !== null || panel.waitText !== "";
+        panel.anchored = item !== null || panel.waiting;
         if (!item) {
             outlineBox.visible = false;
             panel.side = "";
             // Refused by Next with its control out of sight: in the middle of the window, so the reason shows.
-            if (panel.waitText !== "") {
+            if (panel.waiting) {
                 panel.x = clampX((width - panel.width) / 2);
                 panel.y = clampY((height - panel.height) / 2);
             }
@@ -2687,14 +2803,21 @@ Popup {
             textFormat: Text.MarkdownText
             text: panel.shown ? panel.shown.text : ""
         }
-        // Why Next stayed here.
-        EaElements.Label {
+        // Why Next stayed here, until the step changes: an icon and the reason in the card's own text colour.
+        Row {
             objectName: "tutorial.waiting"
-            visible: panel.waitText !== ""
+            visible: panel.waiting
             width: parent.width
-            wrapMode: Text.WordWrap
-            color: EaStyle.Colors.orange
-            text: panel.waitText
+            spacing: EaStyle.Sizes.fontPixelSize * 0.5
+            EaElements.Label {
+                font.family: EaStyle.Fonts.iconsFamily
+                text: "hand-point-right"
+            }
+            EaElements.Label {
+                width: parent.width - x
+                wrapMode: Text.WordWrap
+                text: panel.waitText
+            }
         }
         // The tutorial's own files, for a step that works with them.
         IconLink {

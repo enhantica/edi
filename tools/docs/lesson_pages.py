@@ -250,6 +250,28 @@ def builtin_entries() -> list[dict]:
     return entries
 
 
+def reason_kinds() -> set[str]:
+    """The check kinds the tutorial card can say a reason for (waitReason in TutorialPanel.qml)."""
+    source = (ROOT / 'app/qml/Components/TutorialPanel.qml').read_text(encoding='utf-8')
+    body = source[source.index('function waitReason') :]
+    body = body[: body.index('default:')]
+    return set(re.findall(r'case "([a-z0-9-]+)":', body))
+
+
+def check_reasons(records: dict[str, dict]) -> list[str]:
+    """Every card check a lesson uses has its own Next reason, never the generic one."""
+    known = reason_kinds()
+    problems = []
+    for lesson, record in records.items():
+        for step in record['steps']:
+            for callout in step.get('callouts', []):
+                for part in filter(None, (callout.get('check') or '').split(';')):
+                    kind = part.strip().split(':', 1)[0]
+                    if kind not in known:
+                        problems.append(f'{lesson} {step["id"]}: check {kind} has no Next reason')
+    return problems
+
+
 def check_builtins(records: dict[str, dict]) -> list[str]:
     """Every lesson with callouts has its steps file, written from its record, never by hand."""
     problems = []
@@ -338,7 +360,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if args.builtin:
         write_builtins(records)
-    problems = check(sections, records) + check_builtins(records)
+    problems = check(sections, records) + check_builtins(records) + check_reasons(records)
     for problem in problems:
         print(f'lesson_pages: {problem}', file=sys.stderr)
     if problems:
