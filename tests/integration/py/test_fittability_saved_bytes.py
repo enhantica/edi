@@ -139,6 +139,68 @@ def test_main_saved_bytes_regression_pin(tmp_path, case, rule):
     )
 
 
+def test_project_round_trip_keeps_every_structure_view_field(tmp_path):
+    api = importlib.import_module(API)
+    source = ROOT / 'tests/fixtures/fittability/projects/cubic'
+    input_project = staged(source, tmp_path / 'input', 'iucr_19')
+    # This order is present in scan projects from earlier writers.
+    legacy = {
+        'show_labels': 'false',
+        'show_moments': 'false',
+        'range_a_min': '-0.125',
+        'range_a_max': '1.250',
+        'range_b_min': '-0.375',
+        'range_b_max': '1.500',
+        'range_c_min': '-0.625',
+        'range_c_max': '1.750',
+    }
+    expected = legacy | {
+        'atom_view': 'covalent',
+        'colour_scheme': 'jmol',
+        'atom_scale': '0.750',
+        'adp_probability': '0.95',
+        'labels': 'true',
+        'atoms': 'all',
+        'bonds': 'true',
+        'cell': 'false',
+        'axes': 'false',
+        'moment_form': 'spherical',
+        'moment_scale': '1.375',
+        'moment_view': 'through_atom',
+        'polyhedra': 'true',
+        'polyhedra_colour': 'grey',
+        'polyhedra_opacity': '0.37',
+        'polyhedra_extent': 'complete',
+        'polyhedra_centres': 'Fe',
+        'polyhedra_corners': 'O',
+        'polyhedra_max_distance': '2.73',
+    }
+    record = input_project / 'project.edi'
+    record.write_text(
+        record.read_text()
+        + '\n'
+        + ''.join(f'_structure_view.{key} {value}\n' for key, value in expected.items()),
+        encoding='utf-8',
+    )
+    for name in ('saved', 'reloaded'):
+        destination = tmp_path / name
+        api.Project.load(input_project).save_as(destination)
+        actual = re.findall(
+            r'(?m)^_structure_view\.([a-z_]+)[ \t]+([^\r\n]+)$',
+            (destination / 'project.edi').read_text(encoding='utf-8'),
+        )
+        assert dict(actual) == expected, (
+            'Each save preserves every declared and legacy structure view value: ' + name
+        )
+        assert len(actual) == len(expected), (
+            'Every structure view field is written exactly once after loading the project'
+        )
+        assert [key for key, _ in actual if key in legacy] == list(legacy), (
+            'The legacy scan view keeps moment visibility between the labels and axis ranges'
+        )
+        input_project = destination
+
+
 @pytest.mark.parametrize('case', tuple(REFERENCE['fit_projects']))
 @pytest.mark.parametrize('rule', ['iucr_19', 'iucr_99'])
 def test_main_fitted_descriptor_bytes_regression_pin(tmp_path, case, rule):

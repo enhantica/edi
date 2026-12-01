@@ -2944,6 +2944,326 @@
       "before": "d7359704f988c6cb7cf06d18f53af8e929ec6722da544bbfe8703361a15b5719",
       "after": "98901251c495b44bcd6449c6bdb3d76ac3c434b75b82d86b37aea3cd4afcbbf0",
       "reason": "Copied table-display helper updated in 04360cf8; all other saved files retain their pins"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project",
+      "rule": "iucr_19",
+      "path": "experiments/expt_n2.edi",
+      "before": "c2cabe44146d7a67c44b66e0caea18c75c8fe3bd0049d5d38471d3423f91df1d",
+      "after": "01a97059bde70c225402799f30efd496cf922c7ae848e81b10c102bfe43da193",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_4_7.edi",
+      "before": "dc212a4c7b0afb9ebc4f1ff7149464953c3d4e633ee2861205e25feaa2732754",
+      "after": "c603d0d7f288fe4ed7546d2d2cd1bf95c5668866bfc52795eb31b40cb3a46728",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_5_6.edi",
+      "before": "cf76dcb83ed3c9863293b46f5577adf1d593857ce74d8c9b71e0011aa2809d08",
+      "after": "b6b0de8234f5457bf2280cd786cb75b2a9b946a2d94ca70f3ede50406cea1f79",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_2_9.edi",
+      "before": "154be33b264da3db4d810a144461c7cf07996ff33f33f933ebcd7181b3059fbb",
+      "after": "08d58b503eb0c4763440e83c01def34877de5c1e6d8bcbb29671c9dc64a3b179",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_5_6.edi",
+      "before": "05f5ab46bb2ef3366e405c52972ce7407b39abbc67399f7b63431b9c8514a1e2",
+      "after": "8206cd9d82c2ebc36e11a41f0e37b542247b5afce03fea1dfe5b5afa29e6ac1c",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_4_7.edi",
+      "before": "c663ddf54b25a9c0e38f2cf7ab101c4559e3363a0f5e24c374523d006aa77b68",
+      "after": "c2afced1b070f3128af2233a888436089e68c3abf5bc91bdefc9f1f1eec8e62a",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_1_10.edi",
+      "before": "24a9fd6f97793c01d32109152d0be280c3acc79505ff57ce8dd7a6f84947c2c1",
+      "after": "9ae6c1bc0b343560a065d8dfd8c104de627fb37ece701cc662df9e50f8aab381",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_2_9.edi",
+      "before": "826ab498a2acfaf6ef02ba03c894557530d7b83e095eb7422323e0dfd367e971",
+      "after": "b797ba51449d497b379c78908835708df847f1739f58bf657c6dc73080126fef",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_4_7.edi",
+      "before": "abd917bd09b999236d8f2eeaf5c596a6f4acc24c160df71bc23d48f12d2de692",
+      "after": "962fb63f5b2b0870551595d359df098bc5e4c559a1918c1c3e41e588cf69a7d5",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_5_6.edi",
+      "before": "3f710723158731e13ce9cceed9903aabf7c31c45f258ebd02d3e1c6f8c64a1fe",
+      "after": "fdfe788d06629b46f036d1e26587b6149dce3af47dcc38e82537f88b868fced8",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_3_8.edi",
+      "before": "b6b780779fac7a8bdf1bfbb273e1de6a6c822d71660704e530cdae1d3be838b5",
+      "after": "debd9b8cf33fa9cf4d3f0d20051db23371a19f86eabb22703760000f9b064d22",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_1_10.edi",
+      "before": "603a754ccda4a610a5d3ec186a2aad274c15a8a7e3ffbb5c39400894b57fc11a",
+      "after": "8fb70b05a90f9f99d632eb7cc77d9b254f9ec2091863297341a2c4c0794836df",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_2_9.edi",
+      "before": "06f217b9c6ad928ca24d9af42e1747f99c7cafc468c5a1b7a8748f9e59ae4bdb",
+      "after": "6238c405e67de5380c33bf449252dd406dfc0b7f5300d28eb8d3351c09792bc7",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_4_7.edi",
+      "before": "431987d55224bd016da014ba33576b9f046e0de17085f0721ba4af139cdde029",
+      "after": "4cf0051796548fa27e95957838cc3c56b261e59da6633ad76503c18338eb74f9",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_5_6.edi",
+      "before": "8820cbbed59d60d7b60527d85289dea4030c8fd02e7cd38dc373e4fdbb53058c",
+      "after": "2d591080d4853a73448ef1a20fc4bfc7839d16b5ae6ce0c8474acec48ec3dc58",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_19",
+      "path": "experiments/wish_3_8.edi",
+      "before": "4011502e4c60dd87e0aee99ad19f5a52a89bdf10922c9c5083bc14617332bbc5",
+      "after": "b087f516020bd07c36bd50013d7180e27a1956fd45aeabaa35209ad3ca2d3540",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_si-sepd_start-2/project",
+      "rule": "iucr_19",
+      "path": "experiments/sepd.edi",
+      "before": "c42e3de263f0a3628fbaeb54552e1034ad5c44072da2afe933c501a4ea472e90",
+      "after": "0bc3c8f425f2975e6bdf7a6d69fd1ce8552fa737a92ad73440a248ac510c361c",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_si-sepd_start-5/project",
+      "rule": "iucr_19",
+      "path": "experiments/sepd.edi",
+      "before": "cb2063215329da56128853c14c0eb3d907abf19329c06da21ec4772c5de03a1b",
+      "after": "cfc28f65236040fc3ddb1ed6d5b6ce431dfcb0e0c339f5a78cc18e29e6d708cd",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_latp-bm01_scan/project",
+      "rule": "iucr_19",
+      "path": "experiments/bm01.edi",
+      "before": "b0d4f29a76b93759c34b3716b72e2746890210a5b124bf7772d95ba1402dad4a",
+      "after": "7120a3cce79cb22cb136e392eeaeee632588607ffa43c9918f21fca9084b3a1d",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_latp_scan-4f/project",
+      "rule": "iucr_19",
+      "path": "experiments/bm01.edi",
+      "before": "b0d4f29a76b93759c34b3716b72e2746890210a5b124bf7772d95ba1402dad4a",
+      "after": "7120a3cce79cb22cb136e392eeaeee632588607ffa43c9918f21fca9084b3a1d",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ferrite-austenite-beer/project",
+      "rule": "iucr_99",
+      "path": "experiments/expt_n2.edi",
+      "before": "c2cabe44146d7a67c44b66e0caea18c75c8fe3bd0049d5d38471d3423f91df1d",
+      "after": "01a97059bde70c225402799f30efd496cf922c7ae848e81b10c102bfe43da193",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_4_7.edi",
+      "before": "dc212a4c7b0afb9ebc4f1ff7149464953c3d4e633ee2861205e25feaa2732754",
+      "after": "c603d0d7f288fe4ed7546d2d2cd1bf95c5668866bfc52795eb31b40cb3a46728",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-2bank_start-3/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_5_6.edi",
+      "before": "cf76dcb83ed3c9863293b46f5577adf1d593857ce74d8c9b71e0011aa2809d08",
+      "after": "b6b0de8234f5457bf2280cd786cb75b2a9b946a2d94ca70f3ede50406cea1f79",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_2_9.edi",
+      "before": "154be33b264da3db4d810a144461c7cf07996ff33f33f933ebcd7181b3059fbb",
+      "after": "08d58b503eb0c4763440e83c01def34877de5c1e6d8bcbb29671c9dc64a3b179",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_5_6.edi",
+      "before": "05f5ab46bb2ef3366e405c52972ce7407b39abbc67399f7b63431b9c8514a1e2",
+      "after": "8206cd9d82c2ebc36e11a41f0e37b542247b5afce03fea1dfe5b5afa29e6ac1c",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-3bank_start-5/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_4_7.edi",
+      "before": "c663ddf54b25a9c0e38f2cf7ab101c4559e3363a0f5e24c374523d006aa77b68",
+      "after": "c2afced1b070f3128af2233a888436089e68c3abf5bc91bdefc9f1f1eec8e62a",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_1_10.edi",
+      "before": "24a9fd6f97793c01d32109152d0be280c3acc79505ff57ce8dd7a6f84947c2c1",
+      "after": "9ae6c1bc0b343560a065d8dfd8c104de627fb37ece701cc662df9e50f8aab381",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_2_9.edi",
+      "before": "826ab498a2acfaf6ef02ba03c894557530d7b83e095eb7422323e0dfd367e971",
+      "after": "b797ba51449d497b379c78908835708df847f1739f58bf657c6dc73080126fef",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_4_7.edi",
+      "before": "abd917bd09b999236d8f2eeaf5c596a6f4acc24c160df71bc23d48f12d2de692",
+      "after": "962fb63f5b2b0870551595d359df098bc5e4c559a1918c1c3e41e588cf69a7d5",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_5_6.edi",
+      "before": "3f710723158731e13ce9cceed9903aabf7c31c45f258ebd02d3e1c6f8c64a1fe",
+      "after": "fdfe788d06629b46f036d1e26587b6149dce3af47dcc38e82537f88b868fced8",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_3_8.edi",
+      "before": "b6b780779fac7a8bdf1bfbb273e1de6a6c822d71660704e530cdae1d3be838b5",
+      "after": "debd9b8cf33fa9cf4d3f0d20051db23371a19f86eabb22703760000f9b064d22",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_1_10.edi",
+      "before": "603a754ccda4a610a5d3ec186a2aad274c15a8a7e3ffbb5c39400894b57fc11a",
+      "after": "8fb70b05a90f9f99d632eb7cc77d9b254f9ec2091863297341a2c4c0794836df",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_2_9.edi",
+      "before": "06f217b9c6ad928ca24d9af42e1747f99c7cafc468c5a1b7a8748f9e59ae4bdb",
+      "after": "6238c405e67de5380c33bf449252dd406dfc0b7f5300d28eb8d3351c09792bc7",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_4_7.edi",
+      "before": "431987d55224bd016da014ba33576b9f046e0de17085f0721ba4af139cdde029",
+      "after": "4cf0051796548fa27e95957838cc3c56b261e59da6633ad76503c18338eb74f9",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_5_6.edi",
+      "before": "8820cbbed59d60d7b60527d85289dea4030c8fd02e7cd38dc373e4fdbb53058c",
+      "after": "2d591080d4853a73448ef1a20fc4bfc7839d16b5ae6ce0c8474acec48ec3dc58",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-fullprof/project",
+      "rule": "iucr_99",
+      "path": "experiments/wish_3_8.edi",
+      "before": "4011502e4c60dd87e0aee99ad19f5a52a89bdf10922c9c5083bc14617332bbc5",
+      "after": "b087f516020bd07c36bd50013d7180e27a1956fd45aeabaa35209ad3ca2d3540",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_si-sepd_start-2/project",
+      "rule": "iucr_99",
+      "path": "experiments/sepd.edi",
+      "before": "c42e3de263f0a3628fbaeb54552e1034ad5c44072da2afe933c501a4ea472e90",
+      "after": "0bc3c8f425f2975e6bdf7a6d69fd1ce8552fa737a92ad73440a248ac510c361c",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-neut-tof_si-sepd_start-5/project",
+      "rule": "iucr_99",
+      "path": "experiments/sepd.edi",
+      "before": "cb2063215329da56128853c14c0eb3d907abf19329c06da21ec4772c5de03a1b",
+      "after": "cfc28f65236040fc3ddb1ed6d5b6ce431dfcb0e0c339f5a78cc18e29e6d708cd",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_latp-bm01_scan/project",
+      "rule": "iucr_99",
+      "path": "experiments/bm01.edi",
+      "before": "ce5f98cb964a4b8437dc8a8c7b75eb8a37cf30bc8863c052a369f331f3092d05",
+      "after": "3c53bb7c4638caa2f1f42dd494bb92056f3b121a70d980a077883db3f7247681",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
+    },
+    {
+      "case": "docs/user/cli/pd-xray-cwl_latp_scan-4f/project",
+      "rule": "iucr_99",
+      "path": "experiments/bm01.edi",
+      "before": "ce5f98cb964a4b8437dc8a8c7b75eb8a37cf30bc8863c052a369f331f3092d05",
+      "after": "3c53bb7c4638caa2f1f42dd494bb92056f3b121a70d980a077883db3f7247681",
+      "reason": "Experiment category order from crysta 0d3887f43; payload bytes unchanged"
     }
   ],
   "retained_path_mismatches": [],
