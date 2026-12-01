@@ -381,6 +381,29 @@ sites:
     catalogue: true
     why: The owner captures are compared to fresh fits from the unmodified published projects.
     assertion_feed: Exact input identities and freshly executed engine reports.
+  - file: tests/system/py/test_assistant_sequence_family_trials.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-tof_si-sepd
+      - pd-xray-cwl_pbso4-lab
+      - pd-neut-xray-cwl_pbso4-d1a-lab
+      - pd-neut-tof_ferrite-austenite-beer_joint
+      - sc-neut-cwl_pr2nio4-5c2
+      - sc-neut-tof_taurine-senju
+    why: The family trials take one eligible direction from each unmodified measured project.
+    assertion_feed: The published parameter identities and observed native iteration receipts.
+  - file: tests/system/app/test_assistant_sequence_replay.py
+    catalogue: true
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+      - pd-neut-tof_si-sepd
+      - pd-xray-cwl_pbso4-lab
+      - pd-neut-xray-cwl_pbso4-d1a-lab
+      - pd-neut-tof_ferrite-austenite-beer_joint
+      - sc-neut-cwl_pr2nio4-5c2
+      - sc-neut-tof_taurine-senju
+    why: Each offline provider turn opens an unmodified published project in the desktop.
+    assertion_feed: The exact request, real fit result and shown native report.
   - file: tests/integration/app/test_assistant_sequence_channels.py
     case: constraint-covariance
     why: The desktop replay uses the same polynomial project as its direct reference fit.

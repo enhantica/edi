@@ -1,5 +1,7 @@
 """Observe one Codex launch and its research calls through the real desktop adapter."""
 
+import subprocess
+
 import pytest
 
 from tests.fixtures.assistant_sequence.instructions import check_canonical_text
@@ -17,7 +19,9 @@ def codex_research_turn(tmp_path_factory):
         folder / 'actor',
         [
             [
-                native.tool_call('research', 'local-file', operation='fetch', url=sample.as_uri()),
+                native.tool_call(
+                    'research', 'local-file', operation='fetch', source=sample.as_uri()
+                ),
                 native.tool_call(
                     'research', 'bounded', operation='search', query='powder diffraction'
                 ),
@@ -62,9 +66,21 @@ def test_research_refuses_a_local_file_and_bounds_search_offline(codex_research_
         'A refused source must never supply content to the conversation'
     )
     search = results['bounded']['value']
-    assert search['status'] == 'ok' and 0 < len(search['results']) <= 5, (
+    hits = search.get('results', [])
+    assert search['status'] == 'ok' and 0 < len(hits) <= 5, (
         'Bundled search must yield a bounded result set for a covered diffraction query'
     )
-    assert all(result['url'].startswith('https://') for result in search['results']), (
+    assert all(result['url'].startswith('https://') for result in hits), (
         'Every offline search result must identify its canonical HTTPS source'
+    )
+
+
+def test_research_policy_at_the_injected_https_boundary():
+    probe = ROOT / 'build/app/assistant-ui-probe/assistant_research_probe'
+    assert probe.is_file(), 'The app build must provide the offline HTTPS and DNS policy probe'
+    result = subprocess.run([str(probe)], capture_output=True, text=True, timeout=5, check=False)
+    assert result.returncode == 0, (
+        'The real fetch policy and desktop DNS guard must pass the offline boundary controls\n'
+        + result.stdout
+        + result.stderr
     )

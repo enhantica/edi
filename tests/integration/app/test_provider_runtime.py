@@ -45,11 +45,11 @@ WEB_TOOLS = {
 }
 
 
-def stage_install(tmp_path, provider, receipt, scenario):
+def stage_install(tmp_path, provider, receipt, scenario, *, probe=PROBE, replay=None):
     install = tmp_path / 'install'
     binaries = install / 'bin'
     binaries.mkdir(parents=True)
-    for binary in (PROBE, GUARD):
+    for binary in (probe, GUARD):
         try:
             os.link(binary, binaries / binary.name)
         except OSError:
@@ -68,16 +68,20 @@ def stage_install(tmp_path, provider, receipt, scenario):
     )
     executable = runtime / provider
     launcher = ' '.join(map(shlex.quote, [sys.executable, str(FIXTURE), provider]))
+    replay_export = (
+        f'export EDI_PROVIDER_TEST_REPLAY={shlex.quote(str(replay))}\n' if replay else ''
+    )
     executable.write_text(
         '#!/bin/sh\n'
         f'export EDI_PROVIDER_TEST_RECEIPT={shlex.quote(str(receipt))}\n'
         f'export EDI_PROVIDER_TEST_SCENARIO={shlex.quote(scenario)}\n'
         f'export EDI_PROVIDER_TEST_GUARD={shlex.quote(str(binaries / GUARD.name))}\n'
+        f'{replay_export}'
         f'exec {launcher} "$@"\n',
         encoding='utf-8',
     )
     executable.chmod(0o700)
-    return binaries / PROBE.name, executable
+    return binaries / probe.name, executable
 
 
 def write_case(tmp_path, provider, mismatch, credential, scenario, receipt):
