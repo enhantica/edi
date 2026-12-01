@@ -72,13 +72,13 @@ steps:
     target: home.start
     check: page:project
   - title: Open the supplied pre-tie project
-    text: In **Examples** on the Project page, type `pd-neut-cwl_lbco-hrpt` in the search.
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.
     page: project
     target: examples.search
     check: examples-search:pd-neut-cwl_lbco-hrpt
   - title: Open the supplied pre-tie project
-    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the example with its structure and measured data already
-      set up.'
+    text: 'Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Fitting** to open it: the example with its structure
+      and measured data already set up.'
     page: project
     target: examples.open.pd-neut-cwl_lbco-hrpt
     check: example:pd-neut-cwl_lbco-hrpt
@@ -123,7 +123,11 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Open the supplied pre-tie project
-    text: Read the fit results, then press **OK**.
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30.
+    page: analysis
+    target: fit.results.list
+  - title: Open the supplied pre-tie project
+    text: Close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.ok
     check: results-closed
@@ -143,7 +147,8 @@ steps:
     target: mainArea.tab.correlations
     check: open:mainArea.tab.correlations
   - title: Find the La/Ba correlation
-    text: 'The cell for La and Ba B iso is close to −1: when one grows, the other shrinks.'
+    text: 'The cell where the La and Ba B iso rows meet, column 11 and row 16, reads **−1.00**: when one grows, the other
+      shrinks.'
     page: analysis
     target: correlations.cell@La.adp_iso|Ba.adp_iso
 - id: step-03
@@ -159,12 +164,13 @@ steps:
     la_su_before = la.uncertainty'
   callouts:
   - title: Read the two standard uncertainties
-    text: Read the **s.u.** of La B iso.
+    text: The **s.u.** of La B iso is 15 Å², on a value of about 1 Å².
     page: analysis
     target: parameters.su@structure.atom_sites.La.adp_iso
     tab: basic
   - title: Read the two standard uncertainties
-    text: Read the **s.u.** of Ba B iso. Both are large, because the pattern cannot tell the two apart.
+    text: The **s.u.** of Ba B iso is 25 Å². Both are far larger than the values, because the pattern cannot tell the two
+      apart.
     page: analysis
     target: parameters.su@structure.atom_sites.Ba.adp_iso
     tab: basic
@@ -268,7 +274,12 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Refit
-    text: Read the fit results, then press **OK**.
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. The fit
+      is as good as before, with one parameter less.
+    page: analysis
+    target: fit.results.list
+  - title: Refit
+    text: Close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.ok
     check: results-closed
@@ -282,7 +293,8 @@ steps:
     \ == pair\n    for item in result.correlations\n))"
   callouts:
   - title: Check that the pair is gone
-    text: 'The **Correlations** view now has no La/Ba cell: Ba follows La and is no longer free.'
+    text: 'The **Correlations** view now has no row or column for Ba B iso, so no La/Ba cell: Ba follows La and is no longer
+      free.'
     page: analysis
     target: correlations
 - id: step-08
@@ -294,7 +306,7 @@ steps:
   python: 'print(f''La s.u.: {la_su_before:.2f} Å² before the tie, {la.uncertainty:.3f} Å² after'')'
   callouts:
   - title: Compare the La uncertainty
-    text: Read the **s.u.** of La B iso again. It is much smaller than before the tie.
+    text: The **s.u.** of La B iso is now 0.028 Å², on a value of 0.515 Å², against 15 Å² before the tie.
     page: analysis
     target: parameters.su@structure.atom_sites.La.adp_iso
     tab: basic
