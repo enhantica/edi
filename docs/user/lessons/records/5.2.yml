@@ -104,9 +104,10 @@ steps:
     target: structures.load.web
     check: web-dialog:structure
   - title: Open the nuclear-only project
-    text: Keep **EasyDiffraction Database** as the source.
+    text: Choose **EasyDiffraction Database** as the source.
     page: structure
     target: onlineLoad.source
+    check: pick:onlineLoad.source=EasyDiffraction Database
   - title: Open the nuclear-only project
     text: 'Enter `pd-neut-cwl_cosio-d20-cosio` in **ID**: the Co₂SiO₄ crystal structure, with no magnetic model.'
     page: structure
@@ -219,7 +220,7 @@ steps:
   callouts:
   - title: Inspect the ranked vectors
     text: '**Possible propagation vectors** lists the vectors that index the marked peaks, best first, with how many peaks
-      each indexes and its worst misfit. Click the first row, **Γ** with k (0,0,0): it indexes 6 of the 7 peaks.'
+      each indexes and its worst misfit. Click the first row, **Γ** with k (0,0,0).'
     page: experiment
     target: chart.kVector.0
     check: current:chart.kVectors=0
@@ -235,7 +236,8 @@ steps:
     structure.parent_propagation_vector'
   callouts:
   - title: Select a candidate vector
-    text: Click **Analyse** to take k (0,0,0) to the magnetic symmetry analysis.
+    text: Γ indexes 6 of the 7 peaks with the same cell as the crystal. The rows that index all 7 need a cell 22 to 24 times
+      longer, so Γ is the candidate to try first. Click **Analyse** to take k (0,0,0) to the magnetic symmetry analysis.
     page: experiment
     target: chart.kVectorPopup.analyse
     check: shown:magnetic.toolbar
