@@ -18,7 +18,7 @@ learn:
 - Edit an input safely.
 - Distinguish editable input from calculated output.
 start:
-  note: Fresh copy of the ready calculation example. Calculate once to populate the output view.
+  note: A fresh copy of the ready calculation example of lesson 1.2.
   cases:
   - case: pd-neut-cwl_lbco_simulation
     files:
@@ -47,8 +47,14 @@ steps:
   - examples.open.pd-neut-cwl_lbco_simulation
   python: 'path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''data'')
 
-    project = edi.Project.load(path)'
-  cli: 'python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
+    project = edi.Project.load(path)
+
+    # Work on a copy: every later save writes to sim, not to the download.
+
+    project.save_as(''sim'')'
+  cli: '# In a new empty folder, as in lesson 1.1.
+
+    python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
 
     mv downloads/*/pd-neut-cwl_lbco_simulation sim'
   callouts:
@@ -68,6 +74,8 @@ steps:
     page: project
     target: examples.open.pd-neut-cwl_lbco_simulation
     check: example:pd-neut-cwl_lbco_simulation
+  explain: It is the calculation example of lesson 1.2. Python and the command line work on a copy in the folder sim, so the
+    download stays as it was.
 - id: step-02
   action: Locate project.edi.
   interfaces:
@@ -75,11 +83,8 @@ steps:
   - python
   - cli
   note: Python and CLI inspect the corresponding project file or result.
-  python: 'project_file = project.location / ''project.edi''
-
-    print(project_file)
-
-    print(project_file.read_text())'
+  python: "project_file = project.location / 'project.edi'\nfor file in sorted(project.location.rglob('*.edi')):\n    print(file.relative_to(project.location))\n\
+    print()\nprint(project_file.read_text())"
   cli: 'ls sim sim/structures sim/experiments
 
     cat sim/project.edi'
@@ -104,6 +109,8 @@ steps:
     text: '**Experiments** lists **hrpt · hrpt.edi** the same way: the experiment hrpt and its file.'
     page: project
     target: project.experiments
+  explain: 'project.edi is the project''s own file: its name, title, description and authors. The structure and the experiment
+    have block files of their own, in the folders structures and experiments.'
 - id: step-03
   action: Inspect the structure block.
   interfaces:
@@ -125,6 +132,8 @@ steps:
     page: structure
     target: text.view
     tab: text
+  explain: 'Its first line, `data_lbco`, names the block, and the file is named after it: lbco.edi. Below come the structure''s
+    inputs: the space group, the cell and the atom sites.'
 - id: step-04
   action: Inspect the experiment block.
   interfaces:
@@ -146,6 +155,8 @@ steps:
     page: experiment
     target: text.view
     tab: text
+  explain: 'Its first line, `data_hrpt`, names the block and the file, hrpt.edi. Below come the experiment''s inputs: the
+    instrument, the peak profile, the 2θ range, the linked structure and the background.'
 - id: step-05
   action: Show Editable.
   interfaces:
@@ -163,6 +174,7 @@ steps:
     page: project
     target: text.show
     tab: text
+  explain: Python and the command line read the files themselves, so they have no Show setting.
 - id: step-06
   action: Change only the project title in the editable metadata.
   interfaces:
@@ -173,14 +185,20 @@ steps:
   python: 'import shutil
 
 
+    # Keep the original file, so the change can be undone.
+
     shutil.copy(project_file, ''project.edi.bak'')
+
+    # Python changes the title and writes project.edi at once: the app''s apply and save in one.
 
     project.metadata.title = ''LBCO on HRPT, my copy''
 
     project.save()'
-  cli: 'cp sim/project.edi project.edi.bak
+  cli: '# Keep the original file, so the change can be undone.
 
-    # Change only the title line of project.edi.
+    cp sim/project.edi project.edi.bak
+
+    # Change only the title line. sed writes the file at once: the app''s apply and save in one.
 
     sed -i ''s/^_metadata.title .*/_metadata.title "LBCO on HRPT, my copy"/'' sim/project.edi'
   callouts:
@@ -190,6 +208,7 @@ steps:
     page: project
     target: text.view
     tab: text
+  explain: Leave every other line as it is.
 - id: step-07
   action: Apply the change.
   interfaces:
@@ -203,6 +222,7 @@ steps:
     target: text.apply
     tab: text
     check: field:project.title=LBCO on HRPT, my copy
+  explain: Python and the command line wrote the change to project.edi in step 6.
 - id: step-08
   action: Check the new title.
   interfaces:
@@ -227,11 +247,20 @@ steps:
     tab: text
 - id: step-09
   action: Show Everything.
-  cli: '# The file holds every line, also those the app writes itself, such as the format version.
+  cli: '# A line edi writes itself: the file format version.
 
-    grep -n ''^_edi'' sim/project.edi'
+    grep -n ''^_edi'' sim/project.edi
+
+    # edi calc writes the calculated pattern into hrpt.edi, as a block after a marker line.
+
+    # Each run replaces that block; the inputs above it stay as they are.
+
+    python -m edi calc sim --report human
+
+    grep -A5 ''calculated series'' sim/experiments/hrpt.edi'
   interfaces:
   - app
+  - python
   - cli
   note: App control only. Python and CLI have no equivalent GUI step.
   callouts:
@@ -247,6 +276,13 @@ steps:
     page: project
     target: text.view
     tab: text
+  explain: 'Besides the inputs, edi writes output of its own: lines such as the file format version `_edi.schema_version`
+    and the save times, and the calculated pattern. You read output; you never edit it.'
+  python: "# Lines edi writes itself on every save.\nfor line in project_file.read_text().splitlines():\n    if line.startswith(('_edi.',\
+    \ '_metadata.created', '_metadata.last_modified')):\n        print(line)\n# The calculated pattern stays in memory: a\
+    \ Python save writes only inputs and the lines above.\nproject.calculate()\nprint(len(project.experiments['hrpt'].data.intensity_calc),\
+    \ 'calculated points in memory')\nprint('calculated pattern in hrpt.edi:',\n      '_data_calc' in (project.location /\
+    \ 'experiments' / 'hrpt.edi').read_text())"
 - id: step-10
   action: Undo the applied title change.
   interfaces:
@@ -265,17 +301,17 @@ steps:
     target: text.show
     tab: text
     check: pick:text.show=Editable
+  explain: Python and the command line take the change back from the backed-up file in the next step.
 - id: step-11
   action: Restore the original title from the backed-up file.
   interfaces:
-  - app
   - python
   - cli
-  note: Python or CLI route. This action is separate from the App steps.
   python: 'shutil.copy(''project.edi.bak'', project_file)
 
     project = edi.Project.load(project.location)'
   cli: cp project.edi.bak sim/project.edi
+  explain: The app took the change back with Undo in step 10.
 - id: step-12
   action: Check the restored title.
   interfaces:
@@ -283,17 +319,25 @@ steps:
   - python
   - cli
   python: print(project.metadata.title)
-  cli: grep '^_metadata.title' sim/project.edi
+  cli: 'grep ''^_metadata.title'' sim/project.edi
+
+    # Write the report again: it now carries the original title too.
+
+    python -m edi report sim --output check.html
+
+    grep -o -m1 ''La₀.₅Ba₀.₅CoO₃ \[Pm-3m\] · HRPT @ PSI'' check.html'
   callouts:
   - title: Check the restored title
     text: The **Title** reads **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** again, and **Show** reads the value you noted at the
       start.
     page: project
     target: project.title
+  explain: The title reads La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI again.
 results:
-- Check the original title returns in project.edi. Check that measured or calculated output is only in Everything when present.
-- The calculation machine record gives `n_points=3001` and `checksum=306349.4362`. These are calculation regression checks.
-  [`docs/user/cli/pd-neut-cwl_lbco_simulation/expected.json`](docs/user/cli/pd-neut-cwl_lbco_simulation/expected.json).
+- 'project.edi has its original title again: `_metadata.title "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI"`.'
+- 'Input is what you edit: the title, the space group, the cell, the atom sites and the experiment settings. Output is what
+  edi writes: `_edi.schema_version 3`, the save times and the calculated pattern. The command line keeps the calculated pattern
+  in experiments/hrpt.edi after `edi calc`; a Python save leaves it out.'
 data:
 - Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '2.1'
