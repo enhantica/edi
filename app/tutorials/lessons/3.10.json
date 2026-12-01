@@ -75,14 +75,14 @@
         },
         {
           "title": "Inspect the polarization settings",
-          "text": "**Polarization coefficient**, 0.5, sets the polarization correction of the intensities.",
+          "text": "**Polarization coefficient**, 0.5, is the K of the polarization factor 1 − K + K cos²(2θ_m) cos²(2θ), which multiplies the intensity of each reflection.",
           "page": "experiment",
           "target": "instrument.setup_polarization_coefficient",
           "tab": "basic"
         },
         {
           "title": "Inspect the polarization settings",
-          "text": "**Monochromator 2θ**, 26.5651°, is the angle of the monochromator crystal, which also polarizes the beam.",
+          "text": "**Monochromator 2θ**, 26.5651°, is the 2θ_m of that factor: the angle of the monochromator crystal, which also polarizes the beam.",
           "page": "experiment",
           "target": "instrument.setup_monochromator_twotheta",
           "tab": "basic"
@@ -109,7 +109,7 @@
         },
         {
           "title": "Read the result",
-          "text": "The calculated pattern now follows the measured one, each peak drawn as its Kα₁ and Kα₂ pair. The residual below shrinks from about ±5×10³ to about ±2.5×10³, and the line above the chart reads reduced χ² 2.98. The pair is resolved only at high angle: near 100° in 2θ the two lines are about 0.3° apart, Kα₂ half as tall. The tutorial cannot zoom the chart for you; zoom in there with the mouse wheel to see it.",
+          "text": "The calculated pattern now follows the measured one, each peak drawn as its Kα₁ and Kα₂ pair. The residual below shrinks from about −17,700 to +13,300 counts before the fit to about ±1,000 after it, and the line above the chart reads reduced χ² 2.98. The pair is resolved only at high angle: the Kα₁ peak at 100.7° has a lower Kα₂ partner about 0.35° higher. The tutorial cannot zoom the chart for you; zoom in there with the mouse wheel to see it.",
           "page": "experiment",
           "target": "chart.view.main"
         }
