@@ -139,6 +139,16 @@ EM_JS(void, edi_store_intro_animation, (int on), {
 EM_JS(int, edi_copenhagen_calendar_day, (), {
     return globalThis.homeSeasons ? globalThis.homeSeasons.browserDay() : 0;
 });
+// The page's own reasons for still images, as the start page's intro reads them (intro.js): an automated browser,
+// ?intro=0, or a reader who asks for reduced motion.
+EM_JS(int, edi_page_wants_still_images, (), {
+    try {
+        return navigator.webdriver || new URLSearchParams(location.search).get("intro") === "0" ||
+            matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : 0;
+    } catch (e) {
+        return 0;
+    }
+});
 #endif
 
 namespace QV4 {
@@ -246,6 +256,9 @@ bool ApplicationInfo::homeIntroAllowed() const {
     const QString given = qEnvironmentVariable("EDI_HOME_INTRO");
     if (given == QStringLiteral("1")) return true;
     if (given == QStringLiteral("0")) return false;
+#ifdef Q_OS_WASM
+    if (edi_page_wants_still_images()) return false;
+#endif
     return edi_app::fresh_settings_dir().isEmpty() &&
            !QCoreApplication::arguments().contains(QStringLiteral("--test-observer"));
 }
