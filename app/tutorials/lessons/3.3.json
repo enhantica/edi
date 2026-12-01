@@ -33,7 +33,7 @@
         },
         {
           "title": "Open the supplied fit start",
-          "text": "The example comes with parameters already free; this lesson frees them itself, stage by stage. Click the **Free** column header of the **Parameters** table.",
+          "text": "The example comes with some parameters already free. This lesson frees them in stages, so start from a baseline with nothing free: click the **Free** column header of the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.freeHeader",
           "check": "free-menu",
@@ -41,7 +41,7 @@
         },
         {
           "title": "Open the supplied fit start",
-          "text": "Choose **Fixed · all**.",
+          "text": "Choose **Fixed · all**. Every parameter is now fixed; each stage below frees its own.",
           "page": "analysis",
           "target": "parameters.freeHeader.fixed",
           "check": "free-choice:fixed:All categories",
@@ -104,7 +104,7 @@
         },
         {
           "title": "Fit the first stage",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.87.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.87. It was 71.20 before: the scale, 2θ offset and cell length a, free in this stage, place the peaks.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -148,7 +148,7 @@
         },
         {
           "title": "Fit the background stage",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.95.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.95. It was 3.87: the five background intensities, added to the free set, lower the base line.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -208,7 +208,7 @@
         },
         {
           "title": "Fit the peak-width stage",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86. It was 2.95: the peak widths U, V, W and Y improve the peak shapes, a smaller gain.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -252,7 +252,7 @@
         },
         {
           "title": "Fit the displacement stage",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. It was 2.86: the isotropic displacements fix the intensities at high angle. Each stage lowered it; a stage that leaves it unchanged adds nothing and is the place to stop.",
           "page": "analysis",
           "target": "fit.results.list"
         },
