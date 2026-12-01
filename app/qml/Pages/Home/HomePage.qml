@@ -20,7 +20,8 @@ Item {
     // The wordmark the intro lands in (HomeIntro), and whether the intro is playing.
     readonly property Wordmark wordmark: wordmarkBlock.wordmark
     property bool introRunning: false
-    readonly property bool onHome: visible && EaGlobals.Vars.appBarCurrentIndex === 0
+    // Shown: a visible window without focus still counts, a minimized one does not (ADR-0117).
+    readonly property bool onHome: visible && EaGlobals.Vars.appBarCurrentIndex === 0 && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
     readonly property bool watchSeason: ApplicationInfo.homeIntroAllowed && onHome
     readonly property var ambienceComponents: ({
             "high-flakes": highFlakes
