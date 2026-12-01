@@ -49,42 +49,126 @@ steps:
   - fill:examples.search=pd-neut-tof_ncaf-wish
   - reveal:examples.open.pd-neut-tof_ncaf-wish
   - examples.open.pd-neut-tof_ncaf-wish
+  callouts:
+  - title: Open the supplied WISH project
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open the supplied WISH project
+    text: In **Examples** on the Project page, type **pd-neut-tof_ncaf-wish** in the search.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-tof_ncaf-wish
+  - title: Open the supplied WISH project
+    text: 'Click **Na₂Ca₃Al₂F₁₄ [I2₁3] · WISH @ ISIS** to open it: one structure with five experiments, one per pair of detector
+      banks.'
+    page: project
+    target: examples.open.pd-neut-tof_ncaf-wish
+    check: example:pd-neut-tof_ncaf-wish
 - id: step-02
   action: Select one bank.
   interfaces:
   - app
   - python
   - cli
+  callouts:
+  - title: Select one bank
+    text: Open the **Analysis** page.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Select one bank
+    text: 'Choose **wish_1_10** as the datablock filter above the **Parameters** table: banks 1 and 10.'
+    page: analysis
+    target: parameters.datablock
+    check: pick:parameters.datablock=wish_1_10
+    tab: basic
 - id: step-03
   action: Inspect its calibration coefficients.
   interfaces:
   - app
   - python
   - cli
+  callouts:
+  - title: Inspect its calibration coefficients
+    text: Choose **Instrument** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Instrument
+    tab: basic
+  - title: Inspect its calibration coefficients
+    text: '**TOF linear** turns d-spacing into time of flight for this bank, with **TOF offset** and **TOF quadratic** beside
+      it.'
+    page: analysis
+    target: parameters.value@experiments.wish_1_10.instrument.calib_d_to_tof_linear
+    tab: basic
 - id: step-04
   action: Select another bank.
   interfaces:
   - app
   - python
   - cli
+  callouts:
+  - title: Select another bank
+    text: Choose **wish_2_9** as the datablock filter above the **Parameters** table.
+    page: analysis
+    target: parameters.datablock
+    check: pick:parameters.datablock=wish_2_9
+    tab: basic
 - id: step-05
   action: Inspect its coefficients.
   interfaces:
   - app
   - python
   - cli
+  callouts:
+  - title: Inspect its coefficients
+    text: '**TOF linear** of **wish_2_9** is about twice that of **wish_1_10**. Each pair of banks sits at its own angle,
+      so each keeps its own calibration.'
+    page: analysis
+    target: parameters.value@experiments.wish_2_9.instrument.calib_d_to_tof_linear
+    tab: basic
 - id: step-06
   action: Run the prepared joint fit.
   interfaces:
   - app
   - python
   - cli
+  callouts:
+  - title: Run the prepared joint fit
+    text: Press **Fit** in the status bar. The five banks are fitted together, against one structure.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Run the prepared joint fit
+    text: Read the fit results, then press **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
 - id: step-07
   action: Compare the two sets of saved coefficients.
   interfaces:
   - app
   - python
   - cli
+  callouts:
+  - title: Compare the two coefficient sets
+    text: The fitted **TOF linear** of **wish_2_9**, with its value before the fit on its left.
+    page: analysis
+    target: parameters.value@experiments.wish_2_9.instrument.calib_d_to_tof_linear
+    tab: basic
+  - title: Compare the two coefficient sets
+    text: Choose **wish_1_10** as the datablock filter again.
+    page: analysis
+    target: parameters.datablock
+    check: pick:parameters.datablock=wish_1_10
+    tab: basic
+  - title: Compare the two coefficient sets
+    text: 'The fitted **TOF linear** of **wish_1_10**: a separate value from the one of **wish_2_9**.'
+    page: analysis
+    target: parameters.value@experiments.wish_1_10.instrument.calib_d_to_tof_linear
+    tab: basic
 results:
 - Check separate saved linear TOF coefficients in the two bank pairs.
 - '`_instrument.calib_d_to_tof_linear 4985.29(89)` from saved `wish-fast/experiments/wish_1_10.edi:57`.'
