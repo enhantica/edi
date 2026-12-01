@@ -55,6 +55,23 @@ steps:
   python: 'path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''data'')
 
     project = edi.Project.load(path)'
+  callouts:
+  - title: Open the supplied calculation project
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open the supplied calculation project
+    text: In **Examples** on the Project page, type `pd-neut-cwl_lbco_simulation` in the search.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_lbco_simulation
+  - title: Open the supplied calculation project
+    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the LBCO structure with a calculated HRPT pattern and
+      no measured data.'
+    page: project
+    target: examples.open.pd-neut-cwl_lbco_simulation
+    check: example:pd-neut-cwl_lbco_simulation
 - id: step-02
   action: Create a separate powder experiment.
   interfaces:
@@ -65,6 +82,29 @@ steps:
   python: '# The type is given when the experiment is created with its data, so collect it first.
 
     settings = {''name'': ''hrpt_measured'', ''sample_form'': ''powder''}'
+  callouts:
+  - title: Create a separate powder experiment
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Create a separate powder experiment
+    text: Click **Create experiment** to add a second experiment.
+    page: experiment
+    target: experiments.create
+    check: rows:experiments.create=2
+    tab: basic
+  - title: Create a separate powder experiment
+    text: Enter `hrpt_measured` as the name of the new experiment.
+    page: experiment
+    target: experiments.name.1
+    check: field:experiments.name.1=hrpt_measured
+    tab: basic
+  - title: Create a separate powder experiment
+    text: '**Sample form** is already **Powder**, as this data needs.'
+    page: experiment
+    target: experimentType.sampleForm
+    tab: basic
 - id: step-03
   action: Choose constant wavelength.
   interfaces:
@@ -73,6 +113,12 @@ steps:
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: settings['beam_mode'] = 'constant wavelength'
+  callouts:
+  - title: Choose constant wavelength
+    text: '**Beam mode** is already **Constant wavelength**: HRPT measures at one wavelength.'
+    page: experiment
+    target: experimentType.beamMode
+    tab: basic
 - id: step-04
   action: Choose neutron radiation.
   interfaces:
@@ -81,6 +127,12 @@ steps:
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: settings['radiation_probe'] = 'neutron'
+  callouts:
+  - title: Choose neutron radiation
+    text: '**Probe** is already **Neutron**: HRPT is a neutron diffractometer.'
+    page: experiment
+    target: experimentType.radiationProbe
+    tab: basic
 - id: step-05
   action: Choose Bragg scattering.
   interfaces:
@@ -89,6 +141,12 @@ steps:
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: settings['scattering_type'] = 'bragg'
+  callouts:
+  - title: Choose Bragg scattering
+    text: '**Scattering type** is already **Bragg**: the fit uses the Bragg peaks.'
+    page: experiment
+    target: experimentType.scatteringType
+    tab: basic
 - id: step-06
   action: Load the supplied HRPT data.
   interfaces:
@@ -101,6 +159,27 @@ steps:
     project.experiments.add_from_data_path(data_path=data_path, **settings)
 
     experiment = project.experiments[''hrpt_measured'']'
+  callouts:
+  - title: Load the supplied HRPT data
+    text: Click **Load data… ▾** in the **Data file** cell of `hrpt_measured`.
+    page: experiment
+    target: experiments.loadData.1
+    check: menu:experiments.load.dataWeb
+  - title: Load the supplied HRPT data
+    text: Choose **From the web…**.
+    page: experiment
+    target: experiments.load.dataWeb
+    check: web-dialog:data
+  - title: Load the supplied HRPT data
+    text: With **EasyDiffraction** as the **Source**, enter `pd-neut-cwl_lbco-hrpt-hrpt-data` as the **ID** and press **Search**.
+    page: experiment
+    target: onlineLoad.search
+    check: web-search:data:pd-neut-cwl_lbco-hrpt-hrpt-data
+  - title: Load the supplied HRPT data
+    text: Click the row of **pd-neut-cwl_lbco-hrpt-hrpt-data** to load it.
+    page: experiment
+    target: onlineLoad.row.0
+    check: web-row:data:pd-neut-cwl_lbco-hrpt-hrpt-data=hrpt_measured
 - id: step-07
   action: Set the wavelength from the case.
   interfaces:
@@ -110,6 +189,13 @@ steps:
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file. CLI uses the exact case file edit or
     a supplied stage snapshot.
   python: experiment.instrument.setup_wavelength = 1.494
+  callouts:
+  - title: Set the wavelength from the case
+    text: Enter `1.494` as **Wavelength**.
+    page: experiment
+    target: instrument.setup_wavelength
+    check: field:instrument.setup_wavelength=1.494
+    tab: basic
 - id: step-08
   action: Link the LBCO structure.
   interfaces:
@@ -118,6 +204,13 @@ steps:
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: experiment.linked_structures.create(structure_id='lbco', scale=9)
+  callouts:
+  - title: Link the LBCO structure
+    text: The new experiment links **lbco** by itself. Enter `9` as its scale.
+    page: experiment
+    target: linkedStructure.scale.0
+    check: field:linkedStructure.scale.0=9
+    tab: basic
 - id: step-09
   action: Inspect the measured pattern.
   interfaces:
@@ -125,6 +218,11 @@ steps:
   - python
   - cli
   python: project.display.pattern('hrpt_measured')
+  callouts:
+  - title: Inspect the measured pattern
+    text: The main view shows the measured HRPT pattern with the pattern calculated from lbco.
+    page: experiment
+    target: chart.view.main
 results:
 - The released Python load of the verified catalogue file gave 3098 measured rows from 10.0° to 164.85°. Check the saved wavelength
   and verify the type before loading. The project retains the unmeasured comparison experiment.

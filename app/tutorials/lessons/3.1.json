@@ -1,0 +1,131 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the supplied calculation project",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the supplied calculation project",
+          "text": "In **Examples** on the Project page, type `pd-neut-cwl_lbco_simulation` in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_lbco_simulation"
+        },
+        {
+          "title": "Open the supplied calculation project",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the LBCO structure with a calculated HRPT pattern and no measured data.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_lbco_simulation",
+          "check": "example:pd-neut-cwl_lbco_simulation"
+        },
+        {
+          "title": "Create a separate powder experiment",
+          "text": "Open the **Experiment** page.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Create a separate powder experiment",
+          "text": "Click **Create experiment** to add a second experiment.",
+          "page": "experiment",
+          "target": "experiments.create",
+          "check": "rows:experiments.create=2",
+          "tab": "basic"
+        },
+        {
+          "title": "Create a separate powder experiment",
+          "text": "Enter `hrpt_measured` as the name of the new experiment.",
+          "page": "experiment",
+          "target": "experiments.name.1",
+          "check": "field:experiments.name.1=hrpt_measured",
+          "tab": "basic"
+        },
+        {
+          "title": "Create a separate powder experiment",
+          "text": "**Sample form** is already **Powder**, as this data needs.",
+          "page": "experiment",
+          "target": "experimentType.sampleForm",
+          "tab": "basic"
+        },
+        {
+          "title": "Choose constant wavelength",
+          "text": "**Beam mode** is already **Constant wavelength**: HRPT measures at one wavelength.",
+          "page": "experiment",
+          "target": "experimentType.beamMode",
+          "tab": "basic"
+        },
+        {
+          "title": "Choose neutron radiation",
+          "text": "**Probe** is already **Neutron**: HRPT is a neutron diffractometer.",
+          "page": "experiment",
+          "target": "experimentType.radiationProbe",
+          "tab": "basic"
+        },
+        {
+          "title": "Choose Bragg scattering",
+          "text": "**Scattering type** is already **Bragg**: the fit uses the Bragg peaks.",
+          "page": "experiment",
+          "target": "experimentType.scatteringType",
+          "tab": "basic"
+        },
+        {
+          "title": "Load the supplied HRPT data",
+          "text": "Click **Load data… ▾** in the **Data file** cell of `hrpt_measured`.",
+          "page": "experiment",
+          "target": "experiments.loadData.1",
+          "check": "menu:experiments.load.dataWeb"
+        },
+        {
+          "title": "Load the supplied HRPT data",
+          "text": "Choose **From the web…**.",
+          "page": "experiment",
+          "target": "experiments.load.dataWeb",
+          "check": "web-dialog:data"
+        },
+        {
+          "title": "Load the supplied HRPT data",
+          "text": "With **EasyDiffraction** as the **Source**, enter `pd-neut-cwl_lbco-hrpt-hrpt-data` as the **ID** and press **Search**.",
+          "page": "experiment",
+          "target": "onlineLoad.search",
+          "check": "web-search:data:pd-neut-cwl_lbco-hrpt-hrpt-data"
+        },
+        {
+          "title": "Load the supplied HRPT data",
+          "text": "Click the row of **pd-neut-cwl_lbco-hrpt-hrpt-data** to load it.",
+          "page": "experiment",
+          "target": "onlineLoad.row.0",
+          "check": "web-row:data:pd-neut-cwl_lbco-hrpt-hrpt-data=hrpt_measured"
+        },
+        {
+          "title": "Set the wavelength from the case",
+          "text": "Enter `1.494` as **Wavelength**.",
+          "page": "experiment",
+          "target": "instrument.setup_wavelength",
+          "check": "field:instrument.setup_wavelength=1.494",
+          "tab": "basic"
+        },
+        {
+          "title": "Link the LBCO structure",
+          "text": "The new experiment links **lbco** by itself. Enter `9` as its scale.",
+          "page": "experiment",
+          "target": "linkedStructure.scale.0",
+          "check": "field:linkedStructure.scale.0=9",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the measured pattern",
+          "text": "The main view shows the measured HRPT pattern with the pattern calculated from lbco.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        }
+      ]
+    }
+  ]
+}

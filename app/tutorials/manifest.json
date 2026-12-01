@@ -146,6 +146,22 @@
       ]
     },
     {
+      "id": "lesson-3.1",
+      "title": "3.1 Load powder data and set the experiment",
+      "description": "Choose the experiment type before loading data. Import measured powder data. Set wavelength and instrument inputs.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/3.1.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "lesson-3.3",
       "title": "3.3 Your first fit",
       "description": "Free parameters in stages. Run a fit. Read the residual.",
