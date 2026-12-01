@@ -17,10 +17,12 @@ interfaces_note: App routes are marked where the controls exist. The target-buil
   called out. Python and CLI can use prepared projects for ordinary save and fit actions.
 learn:
 - Read the group–subgroup graph and the irreps of the magnetic groups (App only).
-- Find the moment components each magnetic group allows on each site.
+- Find the moment components each magnetic group allows on each site (App and Python).
 - Add a candidate magnetic group and calculate its pattern.
 start:
-  note: Build the nuclear-only project of lesson 5.2 again and enter k = (0,0,0), the vector lesson 5.2 ranked first.
+  note: 'Build the nuclear-only project of lesson 5.2 again and enter k = (0,0,0), the vector lesson 5.2 ranked first. On
+    the command line, step 6 has no route: it cannot list the components a group allows. Step 7 gives them for 62.441, and
+    the [App](../app/5.3.md#step-06) and [Python](../python/5.3.md#step-06) versions list them for every group.'
   cases:
   - case: pd-neut-cwl_cosio-d20_2k
     files:
@@ -68,7 +70,9 @@ steps:
     structure = project.structures[''cosio'']
 
     experiment = project.experiments[''d20'']'
-  cli: '# The Co2SiO4 crystal structure with no magnetic model, and the D20 pattern measured at 2.3 K
+  cli: '# In a new empty folder, as in lesson 1.1.
+
+    # The Co2SiO4 crystal structure with no magnetic model, and the D20 pattern measured at 2.3 K
 
     python -m edi download-data pd-neut-cwl_cosio-d20-cosio -d downloads
 
@@ -207,7 +211,7 @@ steps:
     page: structure
     target: sideBar.tab.tools
     check: open:sideBar.tab.tools
-  explain: Python and the command line have no magnetic symmetry analysis view.
+  explain: Python and the command line have no magnetic symmetry analysis view. Do this step in the [App version of this lesson](../app/5.3.md#step-02).
 - id: step-03
   action: Enter k = (0,0,0).
   interfaces:
@@ -256,7 +260,7 @@ steps:
     target: magnetic.levels
     check: pick:magnetic.levels=All
   explain: Each card is a magnetic subgroup of Pnma for this k, linked to the groups above it. Python and the command line
-    have no magnetic symmetry analysis view.
+    have no magnetic symmetry analysis view. Do this step in the [App version of this lesson](../app/5.3.md#step-04).
 - id: step-05
   action: Keep the maximal groups.
   interfaces:
@@ -268,7 +272,7 @@ steps:
     target: magnetic.levels
     check: pick:magnetic.levels=Maximal only
   explain: For k = 0, each of the 8 maximal groups comes from one irrep of Pnma. Python and the command line have no magnetic
-    symmetry analysis view.
+    symmetry analysis view. Do this step in the [App version of this lesson](../app/5.3.md#step-05).
 - id: step-06
   action: Inspect the moment components each group allows.
   interfaces:
@@ -292,7 +296,7 @@ steps:
     Co2. An empty string means no moment is allowed: 62.442, Pnma.1'', has time reversal alone as one of its operations, so
     no site can carry a moment. Several groups allow the same components; they differ in how they relate the moments of symmetry-equivalent
     atoms. The loop leaves the last group set, and the next step replaces it. Not on the command line: it cannot list the
-    components a group allows.'
+    components a group allows. Read them in the [Python](../python/5.3.md#step-06) or [App](../app/5.3.md#step-06) version.'
 - id: step-07
   action: Add group 62.441 and calculate the pattern.
   interfaces:
@@ -303,9 +307,11 @@ steps:
     \ Mz on Co1, My on Co2\nfor site, components in (('Co1', (1, 1, 1)), ('Co2', (0, 1, 0))):\n    moment = edi.AtomSiteMoment()\n\
     \    moment.id = site\n    moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z = components\n    structure.atom_site_moment.add(moment)\n\
     form_factor = edi.MagneticFormFactor()\nform_factor.id = 'Co'\nform_factor.ion = 'Co2+'\nstructure.magnetic_form_factor.add(form_factor)\n\
-    project.calculate()\nproject.display.pattern('d20')\n# 2θ, measured and calculated intensity at the first measured peak,\
-    \ near 10.7°\ndata = experiment.data\nfor row in range(len(data.two_theta)):\n    if 10.5 <= data.two_theta[row] <= 10.9:\n\
-    \        print(f'{data.two_theta[row]:.4f}', f'{data.intensity_meas[row]:.1f}', f'{data.intensity_calc[row]:.1f}')"
+    project.calculate()\n# The results show in a notebook front end that renders HTML, such as JupyterLab or VS Code.\n# Its\
+    \ charts load their libraries from the web, so they need an internet connection.\nproject.display.pattern('d20')\n# 2θ,\
+    \ measured and calculated intensity at the first measured peak, near 10.7°\ndata = experiment.data\nfor row in range(len(data.two_theta)):\n\
+    \    if 10.5 <= data.two_theta[row] <= 10.9:\n        print(f'{data.two_theta[row]:.4f}', f'{data.intensity_meas[row]:.1f}',\
+    \ f'{data.intensity_calc[row]:.1f}')"
   callouts:
   - title: Add the chosen candidate
     text: Row 8, **Pnma** (BNS **62.441**, type I), keeps every symmetry of the nuclear structure. It allows **Mx,My,Mz**
@@ -352,6 +358,8 @@ results:
   moment.
 - With 62.441 and 1 μB on each allowed component, the calculated intensity at 2θ about 10.7° rises from about 460 to about
   627 counts, against about 1640 measured. Lesson 5.4 fits this candidate against another.
+- Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within
+  1 in the last digit shown.
 data:
 - Catalogue project `pd-neut-cwl_cosio-d20_2k` → `projects/pd-neut-cwl_cosio-d20_2k.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue project `pd-neut-cwl_cosio-d20` → `projects/pd-neut-cwl_cosio-d20.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
