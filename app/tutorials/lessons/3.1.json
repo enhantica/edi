@@ -48,32 +48,11 @@
           "tab": "basic"
         },
         {
-          "title": "Create a separate powder experiment",
-          "text": "**Sample form** is already **Powder**, as this data needs.",
+          "title": "Check the experiment type",
+          "text": "The four type settings of `hrpt_measured` already match the HRPT data: **Sample form** is **Powder**, **Beam mode** **Constant wavelength** (HRPT measures at one wavelength), **Probe** **Neutron** and **Scattering type** **Bragg**.",
           "page": "experiment",
-          "target": "experimentType.sampleForm",
-          "tab": "basic"
-        },
-        {
-          "title": "Choose constant wavelength",
-          "text": "**Beam mode** is already **Constant wavelength**: HRPT measures at one wavelength.",
-          "page": "experiment",
-          "target": "experimentType.beamMode",
-          "tab": "basic"
-        },
-        {
-          "title": "Choose neutron radiation",
-          "text": "**Probe** is already **Neutron**: HRPT is a neutron diffractometer.",
-          "page": "experiment",
-          "target": "experimentType.radiationProbe",
-          "tab": "basic"
-        },
-        {
-          "title": "Choose Bragg scattering",
-          "text": "**Scattering type** is already **Bragg**: the fit uses the Bragg peaks.",
-          "page": "experiment",
-          "target": "experimentType.scatteringType",
-          "tab": "basic"
+          "tab": "basic",
+          "target": "experimentType"
         },
         {
           "title": "Load the supplied HRPT data",
@@ -125,6 +104,12 @@
           "target": "linkedStructure.scale.0",
           "check": "field:linkedStructure.scale.0=9",
           "tab": "basic"
+        },
+        {
+          "title": "Inspect the measured pattern",
+          "text": "The project now has two experiments: `hrpt`, the simulation it came with, and `hrpt_measured`, which holds the measured data. This box above the chart names the one plotted: `hrpt_measured`.",
+          "page": "experiment",
+          "target": "mainArea.blocks"
         },
         {
           "title": "Inspect the measured pattern",

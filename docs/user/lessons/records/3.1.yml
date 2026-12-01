@@ -100,11 +100,12 @@ steps:
     target: experiments.name.1
     check: field:experiments.name.1=hrpt_measured
     tab: basic
-  - title: Create a separate powder experiment
-    text: '**Sample form** is already **Powder**, as this data needs.'
+  - title: Check the experiment type
+    text: 'The four type settings of `hrpt_measured` already match the HRPT data: **Sample form** is **Powder**, **Beam mode**
+      **Constant wavelength** (HRPT measures at one wavelength), **Probe** **Neutron** and **Scattering type** **Bragg**.'
     page: experiment
-    target: experimentType.sampleForm
     tab: basic
+    target: experimentType
 - id: step-03
   action: Choose constant wavelength.
   interfaces:
@@ -113,12 +114,6 @@ steps:
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: settings['beam_mode'] = 'constant wavelength'
-  callouts:
-  - title: Choose constant wavelength
-    text: '**Beam mode** is already **Constant wavelength**: HRPT measures at one wavelength.'
-    page: experiment
-    target: experimentType.beamMode
-    tab: basic
 - id: step-04
   action: Choose neutron radiation.
   interfaces:
@@ -127,12 +122,6 @@ steps:
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: settings['radiation_probe'] = 'neutron'
-  callouts:
-  - title: Choose neutron radiation
-    text: '**Probe** is already **Neutron**: HRPT is a neutron diffractometer.'
-    page: experiment
-    target: experimentType.radiationProbe
-    tab: basic
 - id: step-05
   action: Choose Bragg scattering.
   interfaces:
@@ -141,12 +130,6 @@ steps:
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: settings['scattering_type'] = 'bragg'
-  callouts:
-  - title: Choose Bragg scattering
-    text: '**Scattering type** is already **Bragg**: the fit uses the Bragg peaks.'
-    page: experiment
-    target: experimentType.scatteringType
-    tab: basic
 - id: step-06
   action: Load the supplied HRPT data.
   interfaces:
@@ -224,6 +207,11 @@ steps:
   - cli
   python: project.display.pattern('hrpt_measured')
   callouts:
+  - title: Inspect the measured pattern
+    text: 'The project now has two experiments: `hrpt`, the simulation it came with, and `hrpt_measured`, which holds the
+      measured data. This box above the chart names the one plotted: `hrpt_measured`.'
+    page: experiment
+    target: mainArea.blocks
   - title: Inspect the measured pattern
     text: The main view shows the measured HRPT pattern and the pattern calculated from lbco. With scale 9 the tallest peaks
       of both, at about 39° and 45° in 2θ, reach about 5×10³.
