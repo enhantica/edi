@@ -611,7 +611,7 @@
     {
       "id": "lesson-5.4",
       "title": "5.4. Compare candidates",
-      "description": "Fit candidate magnetic groups under matched conditions. Compare residuals and moment plausibility.",
+      "description": "Fit two candidate magnetic groups from the same start. Compare their fit statistics, residuals and moments, and choose one.",
       "project": "temporary",
       "start": "aside",
       "completion": [

@@ -19,7 +19,8 @@ learn:
 - Estimate a background from observations.
 - Repeat the estimate with a calculated model.
 start:
-  note: Provide the Herbertsmithite start on its measured grid and a separate fitted comparison.
+  note: Use the Herbertsmithite start on its measured grid. You fit it once, then estimate its background twice from the same
+    fitted pattern.
   cases:
   - case: pd-neut-cwl_hs-hrpt
     files:
@@ -29,7 +30,7 @@ start:
     - structures/hs.edi
 steps:
 - id: step-01
-  action: Open the supplied measured project.
+  action: Open the supplied measured project and fit it.
   interfaces:
   - app
   - python
@@ -50,7 +51,13 @@ steps:
 
     project = edi.Project.load(path)
 
-    experiment = project.experiments[''hrpt'']'
+    experiment = project.experiments[''hrpt'']
+
+    result = project.analysis.fit()
+
+    # The results table shows in a notebook front end that renders HTML, such as JupyterLab or VS Code.
+
+    project.display.fit.results()'
   cli: 'python -m edi download-data pd-neut-cwl_hs-hrpt -d downloads
 
     mv downloads/*/pd-neut-cwl_hs-hrpt hs
@@ -93,13 +100,14 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
+  explain: The fit ends at a reduced χ² of about 2.15. Both background estimates below then work on this one fitted pattern,
+    so their difference comes from the estimate alone.
 - id: step-02
-  action: Set the anchor point count from the comparison recipe.
+  action: Set five anchor points for the estimate.
   interfaces:
   - app
   - python
   - cli
-  note: CLI has no background-estimation command. Use prepared inputs.
   python: 'estimate = experiment.background_estimate
 
     estimate.n_points = 5'
@@ -129,7 +137,6 @@ steps:
   - app
   - python
   - cli
-  note: CLI has no background-estimation command. Use prepared inputs.
   python: estimate.use_model = 'ignore'
   cli: '# Read the measured data alone, ignoring the calculated peaks
 
@@ -141,15 +148,17 @@ steps:
     target: background_estimate.use_model
     check: token:background_estimate.use_model=ignore
     tab: tools
+  explain: '**Ignore** estimates the background from the measured data alone, as if the pattern had no calculated peaks.'
 - id: step-04
   action: Run the first background estimate.
   interfaces:
   - app
   - python
   - cli
-  note: CLI has no background-estimation command. Use prepared inputs.
-  python: "# In auto mode each calculation re-estimates the points from these settings.\nestimate.mode = 'auto'\nproject.calculate()\n\
-    for point in experiment.background:\n    print(point.position, f'{point.intensity.value:.3f}')"
+  python: "# In auto mode each calculation places the points afresh from these settings.\nestimate.mode = 'auto'\nproject.calculate()\n\
+    # Keep the first estimate's points (position in degrees 2θ, intensity in counts) for the comparison.\nignore_points =\
+    \ [(point.position, point.intensity.value) for point in experiment.background]\nfor position, intensity in ignore_points:\n\
+    \    print(position, f'{intensity:.3f}')"
   cli: '# In auto mode each calculation places the background points afresh from these settings
 
     echo ''_background_estimate.mode auto'' >> hs/experiments/hrpt.edi
@@ -181,45 +190,39 @@ steps:
     page: experiment
     tab: basic
     target: background.intensity.4
+  explain: In auto mode the points are placed afresh from these settings at every calculation, not only now. Each point has
+    a position in degrees 2θ and an intensity in counts. Note the first point, 3.95° at 662.673 counts, and the last, 164.9°
+    at 538.173 counts.
 - id: step-05
-  action: Open the supplied fitted comparison.
+  action: Keep the fitted pattern for the second estimate.
   interfaces:
   - app
   - python
   - cli
-  python: '# The fitted copy is the same start after its prepared fit.
+  python: '# The fit from step 1 still stands: the second estimate subtracts the same fitted peaks.
 
-    fitted = edi.Project.load(path)
+    print(f''Reduced χ² of the fit from step 1: {result.reduced_chi_square:.2f}'')'
+  cli: '# Copy the fitted project: hs keeps the first estimate, hs_subtract takes the second
 
-    fitted_experiment = fitted.experiments[''hrpt'']
+    cp -r hs hs_subtract
 
-    fitted.analysis.fit()
-
-    fitted.display.fit.results()'
-  cli: '# A fresh copy of the same start, fitted
-
-    python -m edi download-data pd-neut-cwl_hs-hrpt -d downloads
-
-    mv downloads/*/pd-neut-cwl_hs-hrpt hs_fitted
-
-    python -m edi fit hs_fitted'
+    diff -r -q hs hs_subtract && echo "hs_subtract is an exact copy of hs"'
   callouts:
   - title: Use the same fitted pattern
     text: 'The fit made at the start still stands: the status bar shows reduced χ² 122.19→2.15. So the second estimate subtracts
       the same fitted peaks the first one ignored.'
     page: experiment
     target: statusBar.fit.values
+  explain: The second estimate uses the fit from step 1, with no new fit. In Python, `ignore_points` keeps the first estimate.
+    On the command line, a copy of the project, `hs_subtract`, takes the second estimate, so `hs` keeps the first.
 - id: step-06
-  action: Set the same anchor point count.
+  action: Keep the same anchor point count.
   interfaces:
   - app
   - python
   - cli
-  note: CLI has no background-estimation command. Use prepared inputs.
-  python: 'fitted_estimate = fitted_experiment.background_estimate
-
-    fitted_estimate.n_points = 5'
-  cli: printf '\n_background_estimate.n_points 5\n' >> hs_fitted/experiments/hrpt.edi
+  python: print(estimate.n_points)
+  cli: grep '^_background_estimate.n_points' hs_subtract/experiments/hrpt.edi
   callouts:
   - title: Keep the same anchor point count
     text: Open the **Tools** tab of the sidebar.
@@ -232,19 +235,21 @@ steps:
     page: experiment
     target: background_estimate.n_points
     tab: tools
+  explain: The count is still 5 from the first estimate.
 - id: step-07
   action: Select subtract for calculated peaks.
   interfaces:
   - app
   - python
   - cli
-  note: CLI has no background-estimation command. Use prepared inputs.
-  python: 'fitted_estimate.use_model = ''subtract''
+  python: 'estimate.use_model = ''subtract''
 
-    print(fitted_estimate.model_reason)'
+    print(estimate.model_reason)'
   cli: '# Remove the fitted peaks from the data before estimating
 
-    echo ''_background_estimate.use_model subtract'' >> hs_fitted/experiments/hrpt.edi'
+    sed -i ''s/^_background_estimate.use_model ignore$/_background_estimate.use_model subtract/'' hs_subtract/experiments/hrpt.edi
+
+    grep ''^_background_estimate.use_model'' hs_subtract/experiments/hrpt.edi'
   callouts:
   - title: Select subtract for calculated peaks
     text: 'Choose **Subtract** for **Calculated peaks**: the estimate then removes the fitted peaks from the data first.'
@@ -252,20 +257,19 @@ steps:
     target: background_estimate.use_model
     check: token:background_estimate.use_model=subtract
     tab: tools
+  explain: '**Subtract** removes the fitted peaks from the measured data first, then estimates from what is left.'
 - id: step-08
   action: Run the second estimate.
   interfaces:
   - app
   - python
   - cli
-  note: CLI has no background-estimation command. Use prepared inputs.
-  python: "fitted_estimate.mode = 'auto'\nfitted.calculate()\nfor point in fitted_experiment.background:\n    print(point.position,\
-    \ f'{point.intensity.value:.3f}')"
-  cli: 'echo ''_background_estimate.mode auto'' >> hs_fitted/experiments/hrpt.edi
+  python: "project.calculate()\nfor point in experiment.background:\n    print(point.position, f'{point.intensity.value:.3f}')"
+  cli: 'python -m edi calc hs_subtract --report human
 
-    python -m edi calc hs_fitted --report human
+    # The estimated points: id, position in 2θ, intensity
 
-    sed -n ''/^_background.id/,/^$/p'' hs_fitted/experiments/hrpt.edi'
+    sed -n ''/^_background.id/,/^$/p'' hs_subtract/experiments/hrpt.edi'
   callouts:
   - title: Run the second estimate
     text: Open the **Main** tab of the sidebar.
@@ -278,16 +282,18 @@ steps:
     target: background.estimate
     check: background-estimated:points=5,model=subtract
     tab: basic
+  explain: Auto mode is still on, so the calculation places the points again, now with the fitted peaks removed.
 - id: step-09
   action: Compare the first and last estimated points.
   interfaces:
   - app
   - python
   - cli
-  python: "for name, points in (('ignore', experiment.background),\n                     ('subtract', fitted_experiment.background)):\n\
-    \    first, last = points[0], points[-1]\n    print(f'{name}: {first.position} {first.intensity.value:.3f}, '\n      \
-    \    f'{last.position} {last.intensity.value:.3f}')"
-  cli: "# The first and last background points of each estimate\nfor p in hs hs_fitted; do\n  echo \"$p:\"\n  sed -n '/^_background.intensity/,/^$/p'\
+  python: "subtract_points = [(point.position, point.intensity.value) for point in experiment.background]\nfor name, points\
+    \ in (('ignore', ignore_points), ('subtract', subtract_points)):\n    (first_x, first_y), (last_x, last_y) = points[0],\
+    \ points[-1]\n    print(f'{name}: first {first_x}° {first_y:.3f} counts, last {last_x}° {last_y:.3f} counts')"
+  cli: "# The first and last background points of each estimate: id, position in 2θ, intensity in counts\nfor p in hs hs_subtract;\
+    \ do\n  case $p in hs) echo \"ignore ($p):\" ;; *) echo \"subtract ($p):\" ;; esac\n  sed -n '/^_background.intensity/,/^$/p'\
     \ $p/experiments/hrpt.edi | sed -n '2p;6p'\ndone"
   callouts:
   - title: Compare the first and last points
@@ -302,13 +308,17 @@ steps:
     page: experiment
     tab: basic
     target: background.intensity.4
+  explain: 'Both endpoints are lower with **Subtract**: 662.673 → 652.75 counts at 3.95° and 538.173 → 520.103 counts at 164.9°.
+    The command line shows 520.175 for the last point, because it reads the fit back from the saved file, where the fitted
+    values are rounded.'
 results:
-- Use five anchors in each estimate. Compare the endpoints from the start using ignore and from the fitted copy using subtract.
-  Read position in degrees and intensity in counts.
-- '`1 3.95 662.673` from saved `hs-ignore/experiments/hrpt.edi:16`.'
-- '`5 164.9 538.173` from saved `hs-ignore/experiments/hrpt.edi:20`.'
-- '`1 3.95 652.75` from saved `hs-subtract/experiments/hrpt.edi:16`.'
-- '`5 164.9 520.175` from saved `hs-subtract/experiments/hrpt.edi:20`.'
+- Five anchor points in each estimate, from one fitted pattern. Position is in degrees 2θ, intensity in counts.
+- '**Ignore**: first point 3.95° at 662.673, last point 164.9° at 538.173. On the command line these are rows `1` and `5`
+  of `_background` in `hs/experiments/hrpt.edi`.'
+- '**Subtract**: first point 3.95° at 652.75, last point 164.9° at 520.103 in the App and Python. The command line saves 520.175
+  for the last point in `hs_subtract/experiments/hrpt.edi`, because it reads the rounded fitted values back from the saved
+  project.'
+- In the Python notebook, the interactive report below shows the project after the **Subtract** estimate.
 data:
 - Catalogue project `pd-neut-cwl_hs-hrpt` → `projects/pd-neut-cwl_hs-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
