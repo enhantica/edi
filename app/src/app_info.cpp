@@ -445,7 +445,27 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
             }
         }
         placeOnTabs(tutorial.steps);
-        if (introduction.kind == QLatin1String("introduction")) tutorial.steps.prepend(introduction);
+        if (introduction.kind == QLatin1String("introduction")) {
+            // A tutorial whose first project comes from Create a new project, not from an example, starts empty: its
+            // introduction says so.
+            bool empty = false;
+            if (!tutorial.start.startsWith(QLatin1String("example:"))) {
+                for (const TutorialStep& step : tutorial.steps) {
+                    if (step.check.startsWith(QLatin1String("example:"))) break;
+                    if (step.check == QLatin1String("creating")) {
+                        empty = true;
+                        break;
+                    }
+                }
+            }
+            TutorialStep opening = introduction;
+            if (empty && !text(intro, "textEmpty").isEmpty()) {
+                opening.text = text(intro, "textEmpty");
+                if (assistantBuilt() && !text(intro, "assistant").isEmpty())
+                    opening.text += QLatin1Char(' ') + text(intro, "assistant");
+            }
+            tutorial.steps.prepend(opening);
+        }
         tutorials.append(tutorial);
     }
     return tutorials;
