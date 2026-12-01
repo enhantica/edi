@@ -19,8 +19,8 @@ learn:
 - Recognise B and U conventions.
 - Identify a tensor component tied by symmetry.
 start:
-  note: Use the prepared Y₂O₃ project with its displacement types and free set. Supply the LBCO isotropic structure as the
-    comparison.
+  note: 'Use the prepared Y₂O₃ project with its displacement types and free set. Supply the LBCO isotropic structure as the
+    comparison. Downloads from the collection: pd-neut-cwl_y2o3-spodi, 18 kB; pd-neut-cwl_lbco_simulation, 1.6 kB.'
   cases:
   - case: pd-neut-cwl_y2o3-spodi
     files:
@@ -62,7 +62,7 @@ steps:
     # The view needs a notebook with an internet connection, as in lesson 1.1, step 2.
 
     project.display.structure(''y2o3'')'
-  cli: '# In a new empty folder, as in lesson 1.1.
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
     python -m edi download-data pd-neut-cwl_y2o3-spodi -d downloads
 
@@ -141,9 +141,11 @@ steps:
 
     # as the fit in step 7 shows.
 
+    # try must not exist yet: cp would put a second copy inside it.
+
     cp -r y2o3 try
 
-    sed -i ''s/^Y2 0.00111() 0.00111 0.00111 0() 0 0/Y2 0.00111() 0.00111() 0.00111 0() 0() 0/'' try/structures/y2o3.edi
+    perl -pi -e ''s/^Y2 0\.00111\(\) 0\.00111 0\.00111 0\(\) 0 0/Y2 0.00111() 0.00111() 0.00111 0() 0() 0/'' try/structures/y2o3.edi
 
     python -m edi calc try --dry 2>&1 | grep -o "parameter .*"'
   callouts:
@@ -269,9 +271,11 @@ results:
 - 'The fitted tensor of Y2: β11 = 0.00070(14) and β12 = -0.00009(18). In memory the tied components equal them to every digit:
   β22 = β33 = 0.000696251836 and β13 = β23 = -0.000091583845.'
 - Saved by Python or the command line, the tensor row reads `Y2 0.00070(14) 0.0007 0.0007 -0.00009(18) -0.00009 -0.00009`.
+- A rerun on another computer can differ by 1 in the last digit shown. Counts, Wyckoff letters and fixed values match exactly.
 data:
-- Catalogue project `pd-neut-cwl_y2o3-spodi` → `projects/pd-neut-cwl_y2o3-spodi.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- Catalogue input `pd-neut-cwl_lbco_simulation-lbco` → `structures/pd-neut-cwl_lbco_simulation-lbco.edi`. [Published collection
+- Catalogue project `pd-neut-cwl_y2o3-spodi` → `projects/pd-neut-cwl_y2o3-spodi.zip`, 18 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`, 1.6 kB. [Published collection
   index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `pd-neut-cwl_lbco_simulation-lbco` → `structures/pd-neut-cwl_lbco_simulation-lbco.edi`, 0.5 kB. [Published
+  collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '2.5'
