@@ -47,6 +47,23 @@ steps:
   python: 'path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''data'')
 
     project = edi.Project.load(path)'
+  callouts:
+  - title: Open the supplied project
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open the supplied project
+    text: In **Examples** on the Project page, type **pd-neut-cwl_lbco_simulation** in the search.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_lbco_simulation
+  - title: Open the supplied project
+    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the LBCO structure linked to an HRPT experiment, with
+      no measured data.'
+    page: project
+    target: examples.open.pd-neut-cwl_lbco_simulation
+    check: example:pd-neut-cwl_lbco_simulation
 - id: step-02
   action: Locate project.edi.
   interfaces:
@@ -59,6 +76,19 @@ steps:
     print(project_file)
 
     print(project_file.read_text())'
+  callouts:
+  - title: Locate project.edi
+    text: Open the **Text** tab of the sidebar.
+    page: project
+    target: sideBar.tab.text
+    check: open:sideBar.tab.text
+  - title: Locate project.edi
+    text: 'This is **project.edi**, the project''s own file: its name, title, description and authors, and how uncertainties
+      are written. The structure and the experiment are saved in block files of their own, listed under **Structures** and
+      **Experiments** in the main view.'
+    page: project
+    target: text.view
+    tab: text
 - id: step-03
   action: Inspect the structure block.
   interfaces:
@@ -67,6 +97,22 @@ steps:
   - cli
   note: Python and CLI inspect the corresponding project file or result.
   python: print((project.location / 'structures' / 'lbco.edi').read_text())
+  callouts:
+  - title: Inspect the structure block
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Inspect the structure block
+    text: Open the **Text** tab of the sidebar.
+    page: structure
+    target: sideBar.tab.text
+    check: open:sideBar.tab.text
+  - title: Inspect the structure block
+    text: 'This is the structure block, **lbco.edi**: the space group, the cell and the atom sites of lbco.'
+    page: structure
+    target: text.view
+    tab: text
 - id: step-04
   action: Inspect the experiment block.
   interfaces:
@@ -75,12 +121,40 @@ steps:
   - cli
   note: Python and CLI inspect the corresponding project file or result.
   python: print((project.location / 'experiments' / 'hrpt.edi').read_text())
+  callouts:
+  - title: Inspect the experiment block
+    text: Open the **Experiment** page.
+    page: structure
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Inspect the experiment block
+    text: Open the **Text** tab of the sidebar.
+    page: experiment
+    target: sideBar.tab.text
+    check: open:sideBar.tab.text
+  - title: Inspect the experiment block
+    text: 'This is the experiment block, **hrpt.edi**: the instrument, the peak profile, the background and the linked structure.'
+    page: experiment
+    target: text.view
+    tab: text
 - id: step-05
   action: Show Editable.
   interfaces:
   - app
   - cli
   note: App control only. Python and CLI have no equivalent GUI step.
+  callouts:
+  - title: Show Editable
+    text: Open the **Project** page.
+    page: experiment
+    target: appBar.tab.project
+    check: page:project
+  - title: Show Editable
+    text: '**Show** above the text reads **Editable**: the text holds only what you can edit. If it reads **Everything**,
+      choose **Editable**.'
+    page: project
+    target: text.show
+    tab: text
 - id: step-06
   action: Change only the project title in the editable metadata.
   interfaces:
@@ -96,12 +170,26 @@ steps:
     project.metadata.title = ''LBCO on HRPT, my copy''
 
     project.save()'
+  callouts:
+  - title: Change only the project title
+    text: In the text, change the value of **_metadata.title** to `"LBCO on HRPT, my copy"`, with the quotes. Leave every
+      other line as it is.
+    page: project
+    target: text.view
+    tab: text
 - id: step-07
   action: Apply the change.
   interfaces:
   - app
   - cli
   note: App control only. Python and CLI have no equivalent GUI step.
+  callouts:
+  - title: Apply the change
+    text: Click the check mark above the text to apply the change to the project.
+    page: project
+    target: text.apply
+    tab: text
+    check: field:project.title=LBCO on HRPT, my copy
 - id: step-08
   action: Check the new title.
   interfaces:
@@ -111,18 +199,43 @@ steps:
   python: 'project = edi.Project.load(project.location)
 
     print(project.metadata.title)'
+  callouts:
+  - title: Check the new title
+    text: The **Title** in the main view now reads **LBCO on HRPT, my copy**.
+    page: project
+    target: project.title
+    tab: text
 - id: step-09
   action: Show Everything.
   interfaces:
   - app
   - cli
   note: App control only. Python and CLI have no equivalent GUI step.
+  callouts:
+  - title: Show Everything
+    text: Choose **Everything** in the **Show** box.
+    page: project
+    target: text.show
+    tab: text
+    check: pick:text.show=Everything
+  - title: Show Everything
+    text: The text now also holds lines the app writes itself, such as when the project was created and the file format version.
+      They are read-only; you edit with **Editable**.
+    page: project
+    target: text.view
+    tab: text
 - id: step-10
   action: Undo the applied title change.
   interfaces:
   - app
   - cli
   note: App control only. Python and CLI have no equivalent GUI step.
+  callouts:
+  - title: Undo the applied title change
+    text: Click **Undo** in the top left corner. It takes back the applied title change.
+    page: project
+    target: appBar.button.undo
+    check: field:project.title=La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI
 - id: step-11
   action: Restore the original title from the backed-up file.
   interfaces:
@@ -133,6 +246,12 @@ steps:
   python: 'shutil.copy(''project.edi.bak'', project_file)
 
     project = edi.Project.load(project.location)'
+  callouts:
+  - title: Restore the original title
+    text: The Python and command-line routes restore the title by copying the backed-up project.edi. In the app, Undo has
+      already done it.
+    page: project
+    target: project.title
 - id: step-12
   action: Check the restored title.
   interfaces:
@@ -140,6 +259,11 @@ steps:
   - python
   - cli
   python: print(project.metadata.title)
+  callouts:
+  - title: Check the restored title
+    text: The **Title** reads **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** again.
+    page: project
+    target: project.title
 results:
 - Check the original title returns in project.edi. Check that measured or calculated output is only in Everything when present.
 - The calculation machine record gives `n_points=3001` and `checksum=306349.4362`. These are calculation regression checks.

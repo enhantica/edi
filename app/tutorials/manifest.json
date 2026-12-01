@@ -50,6 +50,22 @@
       ]
     },
     {
+      "id": "lesson-1.3",
+      "title": "1.3 The project file",
+      "description": "Find the project and block files. Edit an input safely. Distinguish editable input from calculated output.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/1.3.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "lesson-3.3",
       "title": "3.3 Your first fit",
       "description": "Free parameters in stages. Run a fit. Read the residual.",
