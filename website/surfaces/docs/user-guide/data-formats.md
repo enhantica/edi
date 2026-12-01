@@ -143,8 +143,9 @@ multi-pattern files for supported X-ray and neutron powder models and neutron si
 experiments, in the XYDATA, stepped, ILL, GSAS ALT and ISIS RALF/FXYE data formats. An INT file can
 hold several reflection datasets with their own wavelength or scale. Compatible commensurate
 magnetic phases become EasyDiffraction magnetic structures. A profile-matching phase (`Jbt=2`)
-becomes a Le Bail structure, with its atoms when it has any; an intensity file it reads (`Irf=2`) is
-not read, so its intensities start again. FullProf codewords become free parameters and
+becomes a Le Bail structure, with its atoms when it has any; a magnetic one written by EasyDiffraction
+imports back with its magnetic group and reflection file (`Irf=1`). An intensity file it reads (`Irf=2`)
+is not read, so its intensities start again. FullProf codewords become free parameters and
 constraints.
 
 ### GSAS-II
@@ -171,8 +172,9 @@ grid. The instrument parameters go into `project.pcr` with their fitted values. 
 holds a fit, `fit_results.txt` beside it lists the fit's reduced chi-square and R factors and each
 free parameter's value with its standard uncertainty, which a PCR has no place for. A Le Bail
 structure is written as a profile-matching phase (`Jbt=2`) with its atoms, which FullProf starts
-from; a magnetic Le Bail structure stops the export for now, and FullProf has no Pawley mode, so a
-Pawley structure stops it too. The command
+from. A magnetic Le Bail structure is written without its atoms, with the reflections of its magnetic
+group in a reflection file beside `project.pcr` and the group in comment lines. FullProf has no Pawley
+mode, so a Pawley structure stops the export. The command
 line writes the same copy, with every parameter fixed for a forward calculation
 when `--fixed` is given:
 
