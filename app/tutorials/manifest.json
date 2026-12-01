@@ -1205,14 +1205,7 @@
       "stop": "restore-user-project",
       "tour": "lessons/3.2.json",
       "tags": [
-        "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
-        "sampleForm:powder",
-        "probe:neutron",
-        "beamMode:constant wavelength",
-        "scatteringType:bragg",
-        "structure:crystal"
+        "tutorial:Lesson"
       ]
     },
     {

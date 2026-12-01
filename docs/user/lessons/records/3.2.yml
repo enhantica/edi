@@ -17,18 +17,12 @@ learn:
 - Exclude selected 2θ intervals.
 - Recognise which observations are omitted.
 start:
-  note: Provide a fresh case copy with measured data linked and the manual background and exclusion edits left to the learner.
-    A loadable authored start is unverified.
-  cases:
-  - case: pd-neut-cwl_lbco-hrpt
-    files:
-    - analysis/analysis.edi
-    - experiments/hrpt.edi
-    - project.edi
-    - structures/lbco.edi
+  note: Start from a new empty project. The lesson loads the LBCO structure (pd-neut-cwl_lbco-hrpt-lbco) and the measured
+    HRPT data (pd-neut-cwl_lbco-hrpt-hrpt-data) from the collection, so the background and the excluded regions are entered
+    from scratch.
 steps:
 - id: step-01
-  action: Open the supplied measured project.
+  action: Create a new empty project.
   interfaces:
   - app
   - python
@@ -38,100 +32,211 @@ steps:
   - platform:light
   - theme:light
   - home.start
-  - sideBar.tab.basic
-  - reveal:group.examples
-  - expand:group.examples
-  - reveal:examples.search
-  - fill:examples.search=pd-neut-cwl_lbco-hrpt
-  - reveal:examples.open.pd-neut-cwl_lbco-hrpt
-  - examples.open.pd-neut-cwl_lbco-hrpt
-  python: 'path = edi.download_data(''pd-neut-cwl_lbco-hrpt'', destination=''data'')
-
-    project = edi.Project.load(path)
-
-    experiment = project.experiments[''hrpt'']
-
-    # The case already has a background and exclusions: clear them to enter your own.
-
-    experiment.background = []
-
-    experiment.excluded_regions = []'
+  - project.create
+  - fill:createProject.name=lbco_hrpt
+  - createProject.accept
+  python: project = edi.Project(name='lbco_hrpt')
   callouts:
-  - title: Open the supplied measured project
+  - title: Create a new empty project
     text: Click **Start** to begin on the Project page.
     page: home
     target: home.start
     check: page:project
-  - title: Open the supplied measured project
-    text: In **Examples** on the Project page, type `pd-neut-cwl_lbco-hrpt` in the search.
+  - title: Create a new empty project
+    text: Create a new project with **Create a new project**.
     page: project
-    target: examples.search
-    check: examples-search:pd-neut-cwl_lbco-hrpt
-  - title: Open the supplied measured project
-    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the example with its measured HRPT data.'
+    target: project.create
+    check: creating
+  - title: Create a new empty project
+    text: Give the project a name, for example **lbco_hrpt**.
     page: project
-    target: examples.open.pd-neut-cwl_lbco-hrpt
-    check: example:pd-neut-cwl_lbco-hrpt
-  - title: Open the supplied measured project
+    target: createProject.name
+    check: text:createProject.name=lbco_hrpt
+  - title: Create a new empty project
+    text: 'Click **OK** to create the project. It starts empty: no structure and no experiment.'
+    page: project
+    target: createProject.accept
+    check: project
+- id: step-02
+  action: Load the LBCO structure from the web.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: structure
+  app:
+  - appBar.tab.structure
+  - sideBar.tab.basic
+  - expand:group.structures
+  - structures.load
+  - structures.load.web
+  - onlineLoad.source
+  - choose:EasyDiffraction Database
+  - fill:onlineLoad.field.id=pd-neut-cwl_lbco-hrpt-lbco
+  - onlineLoad.search
+  - wait-online
+  - onlineLoad.row.0
+  - wait-online
+  python: 'path = edi.download_data(''pd-neut-cwl_lbco-hrpt-lbco'', destination=''data'')
+
+    project.structures.add_from_edi_path(path)'
+  callouts:
+  - title: Load the LBCO structure from the web
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Load the LBCO structure from the web
+    text: Click **Load ▾**.
+    page: structure
+    target: structures.load
+    tab: basic
+    check: menu:structures.load.web
+  - title: Load the LBCO structure from the web
+    text: Choose **From web…**.
+    page: structure
+    target: structures.load.web
+    tab: basic
+    check: web-dialog:structure
+  - title: Load the LBCO structure from the web
+    text: With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_lbco-hrpt-lbco** as the **ID** and press
+      **Search**. It is the LBCO structure of the HRPT example.
+    page: structure
+    target: onlineLoad.search
+    check: web-search:structure:pd-neut-cwl_lbco-hrpt-lbco
+  - title: Load the LBCO structure from the web
+    text: Click the row of **pd-neut-cwl_lbco-hrpt-lbco** to load it as **lbco**.
+    page: structure
+    target: onlineLoad.row.0
+    check: web-row:structure:pd-neut-cwl_lbco-hrpt-lbco=lbco
+- id: step-03
+  action: Create a powder experiment named hrpt.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: experiment
+  app:
+  - appBar.tab.experiment
+  - sideBar.tab.basic
+  - expand:group.experiments
+  - experiments.create
+  - fill:experiments.name.0=hrpt
+  - key:Return
+  python: "# The type is given when the experiment is created with its data, so collect it first.\nsettings = {\n    'name':\
+    \ 'hrpt',\n    'sample_form': 'powder',\n    'beam_mode': 'constant wavelength',\n    'radiation_probe': 'neutron',\n\
+    \    'scattering_type': 'bragg',\n}"
+  callouts:
+  - title: Create the experiment hrpt
     text: Open the **Experiment** page.
-    page: project
+    page: structure
     target: appBar.tab.experiment
     check: page:experiment
-  - title: Open the supplied measured project
-    text: Open the **Background** group.
+  - title: Create the experiment hrpt
+    text: Click **Create experiment**.
     page: experiment
-    target: group.background
-    check: open:group.background
+    target: experiments.create
     tab: basic
-  - title: Open the supplied measured project
-    text: 'The example already has a background: this lesson enters its own. Remove background point 5 with its remove button.'
+    check: rows:experiments.create=1
+  - title: Create the experiment hrpt
+    text: Enter **hrpt** as the name of the new experiment.
     page: experiment
-    target: background.remove.4
-    check: rows-at-most:background.append=4
+    target: experiments.name.0
     tab: basic
-  - title: Open the supplied measured project
-    text: Remove background point 4 with its remove button.
+    check: field:experiments.name.0=hrpt
+  - title: Create the experiment hrpt
+    text: '**Powder**, **Constant wavelength** and **Neutron** are the defaults, as the HRPT data needs.'
     page: experiment
-    target: background.remove.3
-    check: rows-at-most:background.append=3
+    target: experimentType
     tab: basic
-  - title: Open the supplied measured project
-    text: Remove background point 3 with its remove button.
+- id: step-04
+  action: Load the measured HRPT data from the web.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: experiment
+  app:
+  - experiments.loadData.0
+  - experiments.load.dataWeb
+  - fill:onlineLoad.field.id=pd-neut-cwl_lbco-hrpt-hrpt-data
+  - onlineLoad.search
+  - wait-online
+  - onlineLoad.row.0
+  - wait-online
+  python: 'data_path = edi.download_data(''pd-neut-cwl_lbco-hrpt-hrpt-data'', destination=''data'')
+
+    project.experiments.add_from_data_path(data_path=data_path, **settings)
+
+    experiment = project.experiments[''hrpt'']'
+  callouts:
+  - title: Load the measured HRPT data
+    text: Click **Load data… ▾** in the **Data file** cell of hrpt.
     page: experiment
-    target: background.remove.2
-    check: rows-at-most:background.append=2
+    target: experiments.loadData.0
     tab: basic
-  - title: Open the supplied measured project
-    text: Remove background point 2 with its remove button.
+    check: menu:experiments.load.dataWeb
+  - title: Load the measured HRPT data
+    text: Choose **From the web…**.
     page: experiment
-    target: background.remove.1
-    check: rows-at-most:background.append=1
+    target: experiments.load.dataWeb
     tab: basic
-  - title: Open the supplied measured project
-    text: Remove background point 1 with its remove button.
+    check: web-dialog:data
+  - title: Load the measured HRPT data
+    text: With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_lbco-hrpt-hrpt-data** as the **ID** and
+      press **Search**.
     page: experiment
-    target: background.remove.0
-    check: rows-at-most:background.append=0
-    tab: basic
-  - title: Open the supplied measured project
-    text: Open the **Excluded regions** group.
+    target: onlineLoad.search
+    check: web-search:data:pd-neut-cwl_lbco-hrpt-hrpt-data
+  - title: Load the measured HRPT data
+    text: Click the row of **pd-neut-cwl_lbco-hrpt-hrpt-data** to load it into hrpt.
     page: experiment
-    target: group.excluded_region
-    check: open:group.excluded_region
-    tab: basic
-  - title: Open the supplied measured project
-    text: Remove excluded region 2 with its remove button.
+    target: onlineLoad.row.0
+    check: web-row:data:pd-neut-cwl_lbco-hrpt-hrpt-data=hrpt
+- id: step-05
+  action: Set the wavelength to 1.494 Å.
+  interfaces:
+  - app
+  - python
+  - cli
+  page: experiment
+  app:
+  - reveal:group.instrument
+  - expand:group.instrument
+  - reveal:instrument.setup_wavelength
+  - fill:instrument.setup_wavelength=1.494
+  - key:Return
+  python: experiment.instrument.setup_wavelength = 1.494
+  callouts:
+  - title: Set the wavelength to 1.494 Å
+    text: Enter **1.494** as **Wavelength**, the wavelength of HRPT for this measurement.
     page: experiment
-    target: excludedRegion.remove.1
-    check: rows-at-most:excludedRegions.append=1
+    target: instrument.setup_wavelength
     tab: basic
-  - title: Open the supplied measured project
-    text: Remove excluded region 1 with its remove button.
+    check: field:instrument.setup_wavelength=1.494
+- id: step-06
+  action: Link lbco at scale 9.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: In the app the new experiment links lbco already; Python links it here.
+  page: experiment
+  app:
+  - reveal:group.linked_structure
+  - expand:group.linked_structure
+  - reveal:linkedStructure.scale.0
+  - fill:linkedStructure.scale.0=9
+  - key:Return
+  python: experiment.linked_structures.create(structure_id='lbco', scale=9)
+  callouts:
+  - title: Link lbco at scale 9
+    text: A new experiment links every structure of the project, so lbco is linked already. Enter **9** as its scale.
     page: experiment
-    target: excludedRegion.remove.0
-    check: rows-at-most:excludedRegions.append=0
+    target: linkedStructure.scale.0
     tab: basic
-- id: step-02
+    check: field:linkedStructure.scale.0=9
+- id: step-07
   action: Choose the line-segment background.
   interfaces:
   - app
@@ -145,34 +250,27 @@ steps:
     page: experiment
     target: background.type
     tab: basic
-- id: step-03
-  action: Enter the 10° background row.
+- id: step-08
+  action: Set the 10° background point to 160.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
+  note: CLI uses the exact case file edit or a supplied stage snapshot. Python starts with no point and creates the 10° row.
   python: experiment.background.create(position=10, intensity=160)
   callouts:
-  - title: Enter the 10° background row
-    text: Click **Add point** under **Background**.
-    page: experiment
-    target: background.append
-    check: rows:background.append=1
-    tab: basic
-  - title: Enter the 10° background row
-    text: Enter `10` as the position of background point 1.
+  - title: Set the 10° point to 160
+    text: The data came with one background point, at 10°. Its **Position** is already 10.
     page: experiment
     target: background.position.0
-    check: field:background.position.0=10
     tab: basic
-  - title: Enter the 10° background row
+  - title: Set the 10° point to 160
     text: Enter `160` as the intensity of background point 1.
     page: experiment
     target: background.intensity.0
-    check: field:background.intensity.0=160
     tab: basic
-- id: step-04
+    check: field:background.intensity.0=160
+- id: step-09
   action: Enter the 30° background row.
   interfaces:
   - app
@@ -194,7 +292,7 @@ steps:
     target: background.position.1
     check: field:background.position.1=30
     tab: basic
-- id: step-05
+- id: step-10
   action: Enter the 50° background row.
   interfaces:
   - app
@@ -216,7 +314,7 @@ steps:
     target: background.position.2
     check: field:background.position.2=50
     tab: basic
-- id: step-06
+- id: step-11
   action: Enter the 110° background row.
   interfaces:
   - app
@@ -238,7 +336,7 @@ steps:
     target: background.position.3
     check: field:background.position.3=110
     tab: basic
-- id: step-07
+- id: step-12
   action: Enter the 165° background row.
   interfaces:
   - app
@@ -260,7 +358,7 @@ steps:
     target: background.position.4
     check: field:background.position.4=165
     tab: basic
-- id: step-08
+- id: step-13
   action: Enter the low-angle exclusion.
   interfaces:
   - app
@@ -281,7 +379,7 @@ steps:
     target: excludedRegion.end.0
     check: field:excludedRegion.end.0=5
     tab: basic
-- id: step-09
+- id: step-14
   action: Enter the high-angle exclusion.
   interfaces:
   - app
@@ -308,7 +406,7 @@ steps:
     target: excludedRegion.end.1
     check: field:excludedRegion.end.1=180
     tab: basic
-- id: step-10
+- id: step-15
   action: Inspect the measured range.
   interfaces:
   - app
@@ -321,10 +419,11 @@ steps:
     project.display.pattern(''hrpt'')'
   callouts:
   - title: Inspect the measured range
-    text: The measured pattern runs from 10° to about 165° in 2θ.
+    text: The **Pattern** view shows the measured points and, under them, the background line through the five points you
+      entered.
     page: experiment
     target: chart.view.main
-- id: step-11
+- id: step-16
   action: Inspect the excluded points.
   interfaces:
   - app
@@ -334,16 +433,16 @@ steps:
     ]\nprint(f'{len(excluded)} of {len(two_theta)} points fall in an excluded region')"
   callouts:
   - title: Inspect the excluded points
-    text: A point inside an excluded region is left out of the fit. The data ends at 164.85°, so no measured point falls inside
-      either region here.
+    text: The measured pattern runs from 10° to 164.85° in 2θ. A point inside an excluded region is left out of the fit, so
+      here no measured point falls inside either region.
     page: experiment
     target: chart.view.main
 results:
-- Check the input rows at 10, 30, 50, 110 and 165 degrees, at 160 counts each before fitting. Inspect excluded intervals 0–5°
-  and 165–180°. These inputs come from the lesson's source notebook. The later saved fit reports the number of observations
+- Check the background rows at 10, 30, 50, 110 and 165 degrees, at 160 counts each before fitting, and the excluded intervals
+  0–5° and 165–180°. These inputs come from the lesson's source notebook. The later saved fit reports the number of observations
   used.
 - '`_fit_result.n_data_points 3098` from saved `lbco-pre-tie/analysis/analysis.edi:43`.'
 data:
-- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+- Catalogue input `pd-neut-cwl_lbco-hrpt-lbco` → `structures/pd-neut-cwl_lbco-hrpt-lbco.edi`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `pd-neut-cwl_lbco-hrpt-hrpt-data` → `data/pd-neut-cwl_lbco-hrpt-hrpt.xye`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '3.3'
