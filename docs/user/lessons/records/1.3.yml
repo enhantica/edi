@@ -83,16 +83,20 @@ steps:
     target: sideBar.tab.text
     check: open:sideBar.tab.text
   - title: Locate project.edi
-    text: 'The Project page''s Text tab shows **project.edi**, the project''s own file: its name, title, description and authors,
-      and how uncertainties are written.'
+    text: 'This is **project.edi**, the project''s own file: its name, title, description and authors, and how uncertainties
+      are written.'
     page: project
     target: text.view
     tab: text
   - title: Locate project.edi
     text: 'The structure and the experiment are saved in block files of their own. **Structures** lists **lbco · lbco.edi**:
-      the structure lbco and its file. **Experiments** lists **hrpt · hrpt.edi** the same way.'
+      the structure lbco and its file.'
     page: project
     target: project.structures
+  - title: Locate project.edi
+    text: '**Experiments** lists **hrpt · hrpt.edi** the same way: the experiment hrpt and its file.'
+    page: project
+    target: project.experiments
 - id: step-03
   action: Inspect the structure block.
   interfaces:
