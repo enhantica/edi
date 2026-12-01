@@ -37,7 +37,9 @@ steps:
   - fill:createProject.name=lbco
   - createProject.accept
   python: project = edi.Project(name='lbco')
-  cli: '# A project is a folder with a project.edi file.
+  cli: '# In a new empty folder, as in lesson 1.1.
+
+    # A project is a folder with a project.edi file.
 
     mkdir -p lbco/structures lbco/experiments
 
@@ -70,13 +72,14 @@ steps:
     page: project
     target: createProject.accept
     check: project
+  explain: 'The project is named lbco: it is the folder and its project.edi. The structure you add next is a block inside
+    the project, and it is named lbco too.'
 - id: step-02
   action: Add a crystal structure named lbco.
   interfaces:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   page: structure
   app:
   - appBar.tab.structure
@@ -117,13 +120,13 @@ steps:
     target: structures.name.0
     tab: basic
     check: structure:lbco
+  explain: The HRPT experiment loaded later links its structure by this name.
 - id: step-03
   action: Set the space group P m -3 m.
   interfaces:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   page: structure
   app:
   - reveal:group.space_group
@@ -151,7 +154,6 @@ steps:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   page: structure
   app:
   - reveal:group.cell
@@ -159,7 +161,9 @@ steps:
   - reveal:cell.length_a
   - fill:cell.length_a=3.88
   - key:Return
-  python: structure.cell.length_a = 3.88
+  python: '# edi sets b and c from a by symmetry when it calculates, in step 11.
+
+    structure.cell.length_a = 3.88'
   cli: '# In a cubic cell b and c equal a and the angles are 90°.
 
     cat >> lbco/structures/lbco.edi <<''EOF''
@@ -185,13 +189,13 @@ steps:
     target: cell.length_a
     tab: basic
     check: cell-a:3.88
+  explain: 'The cell is cubic, so the lengths b and c equal a, and all angles are 90°: a is the only value to set.'
 - id: step-05
   action: Add La on site a with occupancy 0.5.
   interfaces:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   page: structure
   app:
   - reveal:group.atom_site
@@ -210,6 +214,8 @@ steps:
   python: "structure.atom_sites.create(\n    id='La',\n    type_symbol='La',\n    fract_x=0,\n    fract_y=0,\n    fract_z=0,\n\
     \    wyckoff_letter='a',\n    occupancy=0.5,\n    adp_iso=0.5,\n)"
   cli: '# The atom sites are a loop: one header line per column, then one row per site.
+
+    # A row: id, element, fractional x, y and z, Wyckoff letter, occupancy, B iso in Å², ADP type.
 
     cat >> lbco/structures/lbco.edi <<''EOF''
 
@@ -256,13 +262,13 @@ steps:
     target: atomSite.occupancy.0
     tab: basic
     check: field:atomSite.occupancy.0=0.5
+  explain: La sits at the fractional coordinates 0, 0, 0, with the isotropic displacement B iso 0.5 Å².
 - id: step-06
   action: Add Ba on site a with occupancy 0.5.
   interfaces:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   page: structure
   app:
   - atomSites.append
@@ -316,13 +322,13 @@ steps:
     target: atomSite.occupancy.1
     tab: basic
     check: field:atomSite.occupancy.1=0.5
+  explain: 'Ba shares the site with La: the same coordinates 0, 0, 0, and B iso 0.5 Å².'
 - id: step-07
   action: Add Co on site b.
   interfaces:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   page: structure
   app:
   - atomSites.append
@@ -366,13 +372,13 @@ steps:
     target: atomSite.wyckoffLetter.2
     tab: basic
     check: 'pick:atomSite.wyckoffLetter.2=b:'
+  explain: Co sits at 0.5, 0.5, 0.5, with occupancy 1 and B iso 0.5 Å².
 - id: step-08
   action: Add O on site c.
   interfaces:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   page: structure
   app:
   - atomSites.append
@@ -388,7 +394,8 @@ steps:
   - fill:atomSiteAdp.iso.3=0.5
   - key:Return
   python: "structure.atom_sites.create(\n    id='O',\n    type_symbol='O',\n    fract_x=0,\n    fract_y=0.5,\n    fract_z=0.5,\n\
-    \    wyckoff_letter='c',\n    occupancy=1,\n    adp_iso=0.5,\n)\nproject.display.structure('lbco')"
+    \    wyckoff_letter='c',\n    occupancy=1,\n    adp_iso=0.5,\n)\n# The view needs a notebook with an internet connection,\
+    \ as in lesson 1.1, step 2.\nproject.display.structure('lbco')"
   cli: 'echo ''O O 0 0.5 0.5 c 1 0.5 Biso'' >> lbco/structures/lbco.edi
 
     cat lbco/structures/lbco.edi'
@@ -443,13 +450,14 @@ steps:
     target: atomSiteAdp.iso.3
     tab: basic
     check: field:atomSiteAdp.iso.3=0.5
+  explain: O sits at 0, 0.5, 0.5, with occupancy 1 and B iso 0.5 Å². The structure view then shows the cell with its four
+    sites.
 - id: step-09
   action: Load the HRPT experiment pd-neut-cwl_lbco_simulation-hrpt from the web.
   interfaces:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   page: experiment
   app:
   - appBar.tab.experiment
@@ -514,7 +522,6 @@ steps:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   page: experiment
   python: print(experiment.linked_structures['lbco'].scale)
   cli: grep -A3 '^_linked_structure.structure_id' lbco/experiments/hrpt.edi
@@ -535,12 +542,27 @@ steps:
   app:
   - mainArea.tab.pattern
   - wait-settled
-  python: 'project.calculate()
+  python: 'import numpy as np
 
-    project.display.pattern(''hrpt'')'
-  cli: "# The checksum is the one lesson 1.2 got from the supplied example: the same pattern.\npython -m edi calc lbco\nawk\
-    \ '/^_data_calc.intensity_calc/ {on = 1; next} on && $3 > max {max = $3; x = $2}\n     END {print \"tallest peak: 2θ =\"\
-    , x, \"intensity =\", max}' lbco/experiments/hrpt.edi"
+
+    project.calculate()
+
+    project.display.pattern(''hrpt'')
+
+    # The calculation applied the symmetry: b and c now equal a.
+
+    print(structure.cell.length_a, structure.cell.length_b, structure.cell.length_c)
+
+    data = experiment.data
+
+    tallest = np.argmax(data.intensity_calc)
+
+    print(len(data.two_theta), ''points'')
+
+    print(f''tallest point: 2θ = {data.two_theta[tallest]:.2f}°, intensity = {data.intensity_calc[tallest]:.2f}'')'
+  cli: "python -m edi calc lbco --report human\n# The tallest point is the one lesson 1.2 found in the supplied example, the\
+    \ (1 1 1) peak.\nawk '/^_data_calc.intensity_calc/ {on = 1; next} on && $3 > max {max = $3; x = $2}\n     END {print \"\
+    tallest point: 2θ =\", x, \"intensity =\", max}' lbco/experiments/hrpt.edi"
   callouts:
   - title: Calculate the pattern
     text: The app calculates the pattern as soon as lbco and hrpt are both in the project. The tallest peak, (1 1 1) near
@@ -548,11 +570,11 @@ steps:
       gives the same pattern. Lesson 2.2 compares with these numbers, so you need not keep this project.
     page: experiment
     target: chart.view.main
+  explain: 'The tallest point is at 2θ = 38.95°, intensity 4134.25, under the reflection (1 1 1): the same as the supplied
+    example of lesson 1.2.'
 results:
-- The hand-built lbco with the HRPT experiment gives the same 3001-point pattern as the supplied simulation example, with
-  maximum absolute intensity difference 0.0. Derived by running this lesson's Python and comparing it with `pd-neut-cwl_lbco_simulation`.
-- The calculation machine record gives `n_points=3001` and `checksum=306349.4362`. These are calculation regression checks.
-  [`docs/user/cli/pd-neut-cwl_lbco_simulation/expected.json`](docs/user/cli/pd-neut-cwl_lbco_simulation/expected.json).
+- The hand-built lbco with the HRPT experiment gives a 3001-point pattern. Its tallest point is at 2θ = 38.95°, intensity
+  4134.25, the same as the supplied example of lesson 1.2. Lesson 2.2 compares the two patterns point by point.
 data:
 - Catalogue input `pd-neut-cwl_lbco_simulation-hrpt` → `experiments/pd-neut-cwl_lbco_simulation-hrpt.edi`. [Published collection
   index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
