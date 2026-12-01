@@ -18,7 +18,8 @@ learn:
 - Use a known cell as a calibration standard.
 - Fit instrument coefficients against it.
 start:
-  note: Use the CeO₂ PEARL case with its fixed cell and calibration free set.
+  note: Use the CeO₂ PEARL case. Its cell is fixed at the known value, and its prepared fit already frees the calibration
+    coefficients.
   cases:
   - case: pd-neut-tof_ceo2-pearl
     files:
@@ -79,7 +80,7 @@ steps:
   - python
   - cli
   python: print(structure.cell.length_a)
-  cli: '# No () after the value: the cell length is fixed
+  cli: '# The cell length in Å; no () after the value: it is fixed
 
     grep ''^_cell.length_a'' ceo2/structures/ceo2.edi'
   callouts:
@@ -94,23 +95,34 @@ steps:
     page: structure
     target: cell.length_a
     tab: basic
+  explain: Cell length a is 5.4105 Å, the known value of the standard, and it is fixed. The fit then moves the calibration
+    instead. The case file stores 5.410495, which edi shows and saves as 5.4105.
 - id: step-03
-  action: Select the instrument calibration parameters from the case.
+  action: Check the instrument calibration parameters.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: 'instrument = experiment.instrument
 
-    instrument.calib_d_to_tof_offset.free = True
+    # The four d-to-TOF coefficients; free=True marks the three the fit calibrates
 
-    instrument.calib_d_to_tof_linear.free = True
+    print(instrument.calib_d_to_tof_offset)
 
-    instrument.calib_d_to_tof_quadratic.free = True
+    print(instrument.calib_d_to_tof_linear)
+
+    print(instrument.calib_d_to_tof_quadratic)
+
+    print(instrument.calib_d_to_tof_reciprocal)
+
+    # Every free parameter of the prepared fit, 19 rows; the table shows in a notebook front end
+
+    # that renders HTML, such as JupyterLab or VS Code.
 
     project.display.parameters.free()'
-  cli: '# The case already frees the offset, linear and quadratic terms; reciprocal stays fixed
+  cli: '# offset in µs, linear in µs/Å, quadratic in µs/Å², reciprocal in µs·Å; () marks a free value.
+
+    # The case already frees offset, linear and quadratic; reciprocal stays fixed.
 
     grep ''^_instrument.calib_d_to_tof'' ceo2/experiments/pearl.edi'
   callouts:
@@ -131,6 +143,9 @@ steps:
     page: analysis
     target: parameters.list
     tab: basic
+  explain: 'The case already frees the offset, linear and quadratic coefficients. The reciprocal coefficient stays fixed.
+    The prepared fit has 19 free parameters: these 3, the scale, 6 background points, 6 peak-shape terms, 2 displacement parameters
+    and 1 absorption term.'
 - id: step-04
   action: Run the prepared calibration fit.
   interfaces:
@@ -156,6 +171,7 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
+  explain: The fit varies 19 free parameters and ends with **Success** at a reduced χ² of about 3.88.
 - id: step-05
   action: Inspect the fitted coefficients.
   interfaces:
@@ -167,7 +183,9 @@ steps:
     print(instrument.calib_d_to_tof_linear)
 
     print(instrument.calib_d_to_tof_quadratic)'
-  cli: grep -E '^_instrument.calib_d_to_tof_(offset|linear|quadratic)' ceo2/experiments/pearl.edi
+  cli: '# offset in µs, linear in µs/Å, quadratic in µs/Å²; the s.u. is in ()
+
+    grep -E ''^_instrument.calib_d_to_tof_(offset|linear|quadratic)'' ceo2/experiments/pearl.edi'
   callouts:
   - title: Inspect the fitted coefficients
     text: '**TOF offset** now reads about 3.05 µs, with an s.u. of 0.22 µs. It started at 0.'
@@ -184,18 +202,38 @@ steps:
     page: analysis
     tab: basic
     target: parameters.value@experiment.instrument.calib_d_to_tof_quadratic
+  explain: The offset moved from 0 to 3.05 µs, s.u. 0.22 µs. The linear coefficient moved from 4680 to 4677.88 µs/Å, s.u.
+    0.56 µs/Å. The quadratic coefficient moved from 1.7621 to 1.76 µs/Å², s.u. 0.16 µs/Å².
 - id: step-06
-  action: Save the calibrated project.
+  action: Save the calibrated project as `ceo2_calibrated`.
   interfaces:
   - app
   - python
   - cli
-  python: project.save_as('ceo2-pearl-calibrated')
+  python: 'project.save_as(''ceo2_calibrated'')
+
+    # Read the saved project back and check the cell and the calibration
+
+    saved = edi.Project.load(''ceo2_calibrated'')
+
+    print(saved.structures[''ceo2''].cell.length_a)
+
+    saved_instrument = saved.experiments[''pearl''].instrument
+
+    print(saved_instrument.calib_d_to_tof_offset)
+
+    print(saved_instrument.calib_d_to_tof_linear)
+
+    print(saved_instrument.calib_d_to_tof_quadratic)'
   cli: '# Save as: copy the project folder under its new name
 
     cp -r ceo2 ceo2_calibrated
 
-    ls ceo2_calibrated'
+    # The saved cell length (Å) and calibration coefficients
+
+    grep ''^_cell.length_a'' ceo2_calibrated/structures/ceo2.edi
+
+    grep -E ''^_instrument.calib_d_to_tof_(offset|linear|quadratic)'' ceo2_calibrated/experiments/pearl.edi'
   callouts:
   - title: Save the calibrated project
     text: Open the **Project** page.
@@ -219,12 +257,13 @@ steps:
       ends.'
     page: project
     target: project.location
+  explain: The saved folder keeps the fixed cell, written as 5.4105 Å, and the three fitted coefficients. Read them back from
+    the saved files to check.
 results:
-- Check the held standard cell length in Å and the saved calibration fields.
-- '`_cell.length_a 5.4105` from saved `pd-neut-tof_ceo2-pearl/structures/ceo2.edi:7`.'
-- '`_instrument.calib_d_to_tof_offset 3.05(22)` from saved `pd-neut-tof_ceo2-pearl/experiments/pearl.edi:27`.'
-- '`_instrument.calib_d_to_tof_linear 4677.88(56)` from saved `pd-neut-tof_ceo2-pearl/experiments/pearl.edi:28`.'
-- '`_instrument.calib_d_to_tof_quadratic 1.76(16)` from saved `pd-neut-tof_ceo2-pearl/experiments/pearl.edi:29`.'
+- The saved project is the folder `ceo2_calibrated`.
+- 'The held standard cell: `_cell.length_a 5.4105` (Å) in `ceo2_calibrated/structures/ceo2.edi`.'
+- 'The saved calibration in `ceo2_calibrated/experiments/pearl.edi`: `_instrument.calib_d_to_tof_offset 3.05(22)` (µs), `_instrument.calib_d_to_tof_linear
+  4677.88(56)` (µs/Å) and `_instrument.calib_d_to_tof_quadratic 1.76(16)` (µs/Å²).'
 data:
 - Catalogue project `pd-neut-tof_ceo2-pearl` → `projects/pd-neut-tof_ceo2-pearl.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '3.10'
