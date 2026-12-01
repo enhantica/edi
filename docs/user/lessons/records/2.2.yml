@@ -19,8 +19,10 @@ learn:
 - Import a CIF structure.
 - Compare patterns under identical settings.
 start:
-  note: Start from a new empty project. The lesson loads lbco from app/tutorials/files/lbco.cif (catalogue input tutorial-lbco),
-    then the HRPT calculation experiment from the collection. The model built by hand in 2.1 is the comparison.
+  note: 'Start from a new empty project. The lesson loads lbco from app/tutorials/files/lbco.cif (catalogue input tutorial-lbco),
+    then the HRPT calculation experiment from the collection. The model built by hand in 2.1 is the comparison. Downloads
+    from the collection: tutorial-lbco, 0.5 kB; pd-neut-cwl_lbco_simulation-hrpt, 0.8 kB; pd-neut-cwl_lbco_simulation, 1.6
+    kB.'
 steps:
 - id: step-01
   action: Create a new empty project.
@@ -37,7 +39,7 @@ steps:
   - fill:createProject.name=lbco_cif
   - createProject.accept
   python: project = edi.Project(name='lbco_cif')
-  cli: '# In a new empty folder, as in lesson 1.1.
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
     mkdir -p lbco_cif/structures lbco_cif/experiments
 
@@ -271,9 +273,11 @@ steps:
 results:
 - The imported lbco gives the same pattern as the supplied simulation example, which holds the model built by hand in 2.1.
   Both have the same 3001-point grid, and the largest intensity difference is 0.0.
+- 'Compare to the digits shown: a rerun on another computer can differ by 1 in the last one. Counts match exactly.'
 data:
-- Catalogue input `tutorial-lbco` → `structures/tutorial-lbco.cif`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- Catalogue input `pd-neut-cwl_lbco_simulation-hrpt` → `experiments/pd-neut-cwl_lbco_simulation-hrpt.edi`. [Published collection
+- Catalogue input `tutorial-lbco` → `structures/tutorial-lbco.cif`, 0.5 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `pd-neut-cwl_lbco_simulation-hrpt` → `experiments/pd-neut-cwl_lbco_simulation-hrpt.edi`, 0.8 kB. [Published
+  collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`, 1.6 kB. [Published collection
   index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '2.3'
