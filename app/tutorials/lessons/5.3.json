@@ -1,0 +1,164 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the nuclear project",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the nuclear project",
+          "text": "Create a new project with **Create a new project**.",
+          "page": "project",
+          "target": "project.create",
+          "check": "creating"
+        },
+        {
+          "title": "Open the nuclear project",
+          "text": "Give the project a name, for example **cosio_2k_nuclear**.",
+          "page": "project",
+          "target": "createProject.name",
+          "check": "text:createProject.name=cosio_2k_nuclear"
+        },
+        {
+          "title": "Open the nuclear project",
+          "text": "Click **OK** to create the project.",
+          "page": "project",
+          "target": "createProject.accept",
+          "check": "project"
+        },
+        {
+          "title": "Open the nuclear project",
+          "text": "On the Structure page, click **Load ▾**.",
+          "page": "structure",
+          "target": "structures.load",
+          "check": "menu:structures.load.web"
+        },
+        {
+          "title": "Open the nuclear project",
+          "text": "Choose **From web…**.",
+          "page": "structure",
+          "target": "structures.load.web",
+          "check": "web-dialog:structure"
+        },
+        {
+          "title": "Open the nuclear project",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_cosio-d20-cosio** as the **ID** and press **Search**. It is the Co₂SiO₄ crystal structure, with no magnetic model.",
+          "page": "structure",
+          "target": "onlineLoad.search",
+          "check": "web-search:structure:pd-neut-cwl_cosio-d20-cosio"
+        },
+        {
+          "title": "Open the nuclear project",
+          "text": "Click the row of **pd-neut-cwl_cosio-d20-cosio** to load it.",
+          "page": "structure",
+          "target": "onlineLoad.row.0",
+          "check": "web-row:structure:pd-neut-cwl_cosio-d20-cosio=cosio"
+        },
+        {
+          "title": "Open the nuclear project",
+          "text": "On the Experiment page, click **Load ▾**.",
+          "page": "experiment",
+          "target": "experiments.load",
+          "check": "menu:experiments.load.experimentWeb"
+        },
+        {
+          "title": "Open the nuclear project",
+          "text": "Choose **From web…**.",
+          "page": "experiment",
+          "target": "experiments.load.experimentWeb",
+          "check": "web-dialog:experiment"
+        },
+        {
+          "title": "Open the nuclear project",
+          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-cwl_cosio-d20_2k-d20** as the **ID** and press **Search**. It is the D20 pattern measured at 2.3 K.",
+          "page": "experiment",
+          "target": "onlineLoad.search",
+          "check": "web-search:experiment:pd-neut-cwl_cosio-d20_2k-d20"
+        },
+        {
+          "title": "Open the nuclear project",
+          "text": "Click the row of **pd-neut-cwl_cosio-d20_2k-d20** to load it.",
+          "page": "experiment",
+          "target": "onlineLoad.row.0",
+          "check": "web-row:experiment:pd-neut-cwl_cosio-d20_2k-d20=d20"
+        },
+        {
+          "title": "Open magnetic symmetry analysis",
+          "text": "Open the **Structure** page.",
+          "page": "experiment",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Open magnetic symmetry analysis",
+          "text": "Open the **Tools** tab of the sidebar.",
+          "page": "structure",
+          "target": "sideBar.tab.tools",
+          "check": "open:sideBar.tab.tools"
+        },
+        {
+          "title": "Enter the supplied k",
+          "text": "Under **Magnetic symmetry analysis**, click **Magnetic symmetry analysis…**. The dialog opens on **k: Γ (0, 0, 0)**, the k this lesson supplies, and finds the magnetic groups of cosio for it.",
+          "page": "structure",
+          "target": "spaceGroup.magneticAnalysis",
+          "check": "shown:magnetic.toolbar",
+          "tab": "tools"
+        },
+        {
+          "title": "Inspect the group–subgroup graph",
+          "text": "Choose **levels: All**. The graph then shows every magnetic subgroup of Pnma for this k, each card linked to the groups above it.",
+          "page": "structure",
+          "target": "magnetic.levels",
+          "check": "pick:magnetic.levels=All"
+        },
+        {
+          "title": "Inspect the irrep label",
+          "text": "The dialog shows no irrep labels: each card names its group by symbol and BNS number. For k = 0 each maximal group belongs to one irrep. Choose **levels: Maximal only** to keep these candidates.",
+          "page": "structure",
+          "target": "magnetic.levels",
+          "check": "pick:magnetic.levels=Maximal only"
+        },
+        {
+          "title": "Inspect admitted sites",
+          "text": "Click the list button to show the groups as a table. Its last columns give, for Co1 and Co2, the moment components each group allows.",
+          "page": "structure",
+          "target": "magnetic.listView",
+          "check": "checked:magnetic.listView=true"
+        },
+        {
+          "title": "Add the chosen candidate",
+          "text": "Tick the row of **Pnma**, BNS **62.441**.",
+          "page": "structure",
+          "target": "magnetic.row.15",
+          "check": "checked:magnetic.row.15=true"
+        },
+        {
+          "title": "Add the chosen candidate",
+          "text": "Click **Add**. The app adds a magnetic structure in that group, with a start moment on every allowed component, and makes it the current structure.",
+          "page": "structure",
+          "target": "magnetic.add",
+          "check": "shown:group.space_group_magn",
+          "tab": "basic"
+        },
+        {
+          "title": "Add the chosen candidate",
+          "text": "Open the **Experiment** page.",
+          "page": "structure",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Add the chosen candidate",
+          "text": "The calculated pattern now has magnetic peaks. Compare them with the measured peaks the nuclear model missed.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        }
+      ]
+    }
+  ]
+}

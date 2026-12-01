@@ -579,6 +579,30 @@
       ]
     },
     {
+      "id": "lesson-5.3",
+      "title": "5.3. Choose a magnetic group",
+      "description": "Read group–subgroup relationships and irrep labels when supplied. Inspect admitted magnetic sites. Build a candidate.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/5.3.json",
+      "tags": [
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal",
+        "structure:magnetic"
+      ]
+    },
+    {
       "id": "lesson-5.4",
       "title": "5.4. Compare candidates",
       "description": "Fit candidate magnetic groups under matched conditions. Compare residuals and moment plausibility.",
