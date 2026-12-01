@@ -5,6 +5,7 @@
 #include <array>
 #include <cctype>
 #include <charconv>
+#include <chrono>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -196,7 +197,7 @@ std::vector<std::string_view> slices(std::string_view text, std::size_t limit) {
     while (text.size() > limit) {
         auto cut = limit;
         while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xc0) == 0x80) --cut;
-        if (const auto line = text.rfind('\n', cut); line != std::string_view::npos && line > limit / 2)
+        if (const auto line = text.rfind('\n', cut - 1); line != std::string_view::npos && line + 1 <= cut)
             cut = line + 1;
         out.push_back(text.substr(0, cut));
         text.remove_prefix(cut);
@@ -602,7 +603,7 @@ Fetched fetch(const Catalogue& catalogue, std::string_view target, const Get& ge
         return out;
     }
     if (!source && target.find("://") != std::string_view::npos) {
-        if (const auto why = denial(catalogue, target); !why.empty() && !by_url(catalogue, target)) {
+        if (const auto why = denial(catalogue, target); !why.empty()) {
             out.status = Status::source_denied;
             out.url = std::string(target);
             out.reason = why;
@@ -627,14 +628,26 @@ Fetched fetch(const Catalogue& catalogue, std::string_view target, const Get& ge
         out.revision = build_commit();
     } else {
         auto url = source->url;
+        // Every hop shares the one fetch deadline.
+        const auto started = std::chrono::steady_clock::now();
+        auto spent = std::chrono::milliseconds(0);
         for (std::size_t hop = 0;; ++hop) {
+            auto hop_limits = limits;
+            hop_limits.timeout_ms = limits.timeout_ms - static_cast<int>(spent.count());
+            if (hop_limits.timeout_ms <= 0) {
+                out.status = Status::timeout;
+                out.reason = "No answer within " + std::to_string(limits.timeout_ms / 1000) + " s";
+                return out;
+            }
             if (const auto why = denial(catalogue, url); !why.empty()) {
                 out.status = Status::source_denied;
                 out.reason = why;
                 out.reason.append(": ").append(url);
                 return out;
             }
-            const auto response = get(url, limits);
+            const auto response = get(url, hop_limits);
+            spent = std::max(spent + std::chrono::milliseconds(1),
+                             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started));
             if (response.timed_out) {
                 out.status = Status::timeout;
                 out.reason = "No answer within " + std::to_string(limits.timeout_ms / 1000) + " s";
