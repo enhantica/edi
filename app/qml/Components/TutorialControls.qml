@@ -18,6 +18,11 @@ Row {
     required property TutorialPanel tutorial
     // The start of the buttons' names: `<prefix>.stop`, `<prefix>.back` and `<prefix>.next`.
     property string namePrefix: "tutorial"
+    // On the introduction the callout's Stop closes it and its Next starts the tutorial, under the names those two had
+    // as text buttons; the same three icons as every step (the owner, 2026-12-01).
+    readonly property bool introducing: tutorial !== null && tutorial.introShown && !round
+    readonly property string stopName: introducing ? "tutorial.close" : `${namePrefix}.stop`
+    readonly property string nextName: introducing ? "tutorial.start" : `${namePrefix}.next`
     // Stop, unless the last step's own choices stand in for it (the callout's Keep and Discard).
     property bool stopShown: true
     // The status bar's round buttons; plain icons otherwise.
@@ -31,7 +36,8 @@ Row {
     readonly property bool canGoBack: tutorial !== null && tutorial.step > tutorial.firstStep
     // On the last step Next stays where it is, off, so nothing moves under the pointer; Stop ends the tutorial there.
     readonly property bool canGoOn: tutorial !== null && !tutorial.atEnd
-    readonly property string stopTip: tutorial && tutorial.atEnd ? qsTr("Finish the tutorial (Esc)") : qsTr("Stop the tutorial (Esc)")
+    readonly property string stopTip: introducing ? qsTr("Close the tutorial (Esc)") : tutorial && tutorial.atEnd ? qsTr("Finish the tutorial (Esc)") : qsTr("Stop the tutorial (Esc)")
+    readonly property string nextTip: introducing ? qsTr("Start the tutorial (Right arrow)") : qsTr("Next step (Right arrow)")
 
     spacing: Math.round(EaStyle.Sizes.fontPixelSize * 0.5)
 
@@ -155,7 +161,7 @@ Row {
             spacing: controls.spacing
 
             EaElements.ToolButton {
-                objectName: `${controls.namePrefix}.stop`
+                objectName: controls.stopName
                 transform: Translate {
                     x: controls.inkShift(stopInk)
                 }
@@ -179,14 +185,14 @@ Row {
                 onClicked: controls.tutorial.back()
             }
             EaElements.ToolButton {
-                objectName: `${controls.namePrefix}.next`
+                objectName: controls.nextName
                 transform: Translate {
                     x: controls.inkShift(nextInk)
                 }
                 showBackground: false
                 enabled: controls.canGoOn
                 fontIcon: "chevron-right"
-                ToolTip.text: qsTr("Next step (Right arrow)")
+                ToolTip.text: controls.nextTip
                 Accessible.name: qsTr("Next")
                 onClicked: controls.tutorial.forward()
             }

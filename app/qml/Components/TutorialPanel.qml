@@ -2030,7 +2030,7 @@ Popup {
     // The same space on every side, measured from what shows (the owner, 2026-11-02): from the top of the heading's
     // letters and from the bottom of the icons' glyphs, not from the line boxes and buttons around them.
     topPadding: Math.max(0, padding - headingInk.inkTop)
-    bottomPadding: Math.max(0, padding - (introShown ? controls.introInkBottomInset : calloutControls.inkBottomInset))
+    bottomPadding: Math.max(0, padding - calloutControls.inkBottomInset)
 
     // The dialogs' dimmed background (EaElements.Dialog).
     T.Overlay.modal: Rectangle {
@@ -2523,26 +2523,13 @@ Popup {
         // The actions at the bottom right: Stop, Back and Next as the status bar's strip has them (TutorialControls), Next
         // off on the last step, where the end choices stand in for Stop. The arrow keys
         // step back and on and Escape stops, while no text field, list or other control that takes those keys has the
-        // focus. On the introduction, Close and Start; Escape closes it whatever has the focus, as the page beneath
-        // takes no keys then.
+        // focus. On the introduction the same row closes (Stop) and starts (Next); Escape closes it whatever has the
+        // focus, as the page beneath takes no keys then.
         Item {
             id: controls
 
             readonly property Item focused: Window.activeFocusItem
             readonly property bool keysFree: focused === null || (focused.cursorPosition === undefined && focused.currentIndex === undefined && focused.value === undefined)
-            // How far below the introduction's lowest ink (Start's icon and label) the row ends, as the step icons'
-            // inkBottomInset, so its bottom padding is measured from what shows too.
-            readonly property real introInkBottomInset: {
-                const row = startLink.contentItem;
-                if (!row || row.children.length < 2)
-                    return 0;
-                const top = actions.y + startLink.y + row.y;
-                const icon = row.children[0];
-                const label = row.children[1];
-                const lowest = Math.max(top + icon.y + icon.baselineOffset + startIconInk.tightBoundingRect.y + startIconInk.tightBoundingRect.height, top + label.y + label.baselineOffset + startTextInk.tightBoundingRect.y + startTextInk.tightBoundingRect.height);
-                return Math.max(0, controls.height - lowest);
-            }
-
             width: parent.width
             height: actions.height
 
@@ -2561,47 +2548,12 @@ Popup {
                 enabled: panel.opened && !panel.starting && (controls.keysFree || panel.introducing)
                 onActivated: panel.stop()
             }
-            TextMetrics {
-                id: startIconInk
-                font.family: EaStyle.Fonts.iconsFamily
-                font.pixelSize: startLink.font.pixelSize
-                text: startLink.fontIcon
-            }
-            TextMetrics {
-                id: startTextInk
-                font: startLink.font
-                text: startLink.text
-            }
-
             Row {
                 id: actions
 
                 anchors.right: parent.right
                 spacing: EaStyle.Sizes.fontPixelSize * 0.5
 
-                // The introduction's two ways on, as the last step's: Close leaves everything as it was, Start puts
-                // the tutorial's project in place and goes to its first step.
-                IconLink {
-                    objectName: "tutorial.close"
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: panel.introShown
-                    // Both off while the introduction fades out after Start: a hidden button still takes clicks.
-                    enabled: !panel.starting
-                    fontIcon: "times-circle"
-                    text: qsTr("Close")
-                    onClicked: panel.stop()
-                }
-                IconLink {
-                    id: startLink
-
-                    objectName: "tutorial.start"
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: panel.introShown
-                    enabled: !panel.starting
-                    fontIcon: "play-circle"
-                    text: qsTr("Start")
-                    onClicked: panel.startSteps()
-                }
                 // The last step's two ways on, left of the arrows on their row, each an icon with a short label (owner
                 // record 2026-11-11, item 8).
                 IconLink {
@@ -2630,7 +2582,8 @@ Popup {
                     id: calloutControls
 
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: !panel.introShown
+                    // Off while the introduction fades out after Start: a hidden button still takes clicks.
+                    enabled: !panel.starting
                     tutorial: panel
                     stopShown: panel.canGoOn
                 }
