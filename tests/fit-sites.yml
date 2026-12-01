@@ -389,3 +389,7 @@ sites:
     catalogue: true
     why: The parameter and objective checks share one fit of the unchanged SEPD project.
     assertion_feed: The published FullProf parameter mapping and profile residuals.
+  - file: tests/system/py/test_assistant_sequence_component.py
+    case: lbco-hrpt-s2
+    why: A second copy of the measured bank and an authored baseline displacement isolate the joint residual veto.
+    assertion_feed: The rejected sequence and ordinary fit of the same competing residuals.
