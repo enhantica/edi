@@ -381,7 +381,7 @@ feedback.copyReport	Copy report		copy
 feedback.files.add	Attach files		paperclip
 feedback.files.workReport	Attach AI work report		file
 feedback.form	Help and feedback		
-feedback.include	Include app version, system and log		
+feedback.include	Include system details and log		
 feedback.intro	We'd love to hear from you to make EasyDiffraction better.		
 feedback.send	Send		paper-plane
 feedback.unavailable	Sending is off: the feedback address in Preferences is empty.		
