@@ -29,10 +29,14 @@ background and the scale belong to the loaded data, in the order regions, backgr
 
 1. **One list of essential values per experiment type, in the core.** `edi::essential_values` (`core/include/edi/
    data_load.hpp`) lists, for an experiment, the values its type needs that a measured-data file cannot supply, each
-   with whether it is known. A value is known when somebody set it: a new experiment marks the wavelength and the
-   d-to-TOF conversion `simulation_experiment` writes as placeholders (`Parameter::placeholder`, kept by copies), and
-   every write clears the mark, whatever the value, so a wavelength of exactly 1 Å typed by the user, read from a
-   FullProf header or held by a loaded project is known, while the untouched start value is not. The table, over
+   with whether it is known. **One definition of supplied, carried with the value:** a value is known when somebody
+   set it, and nothing else. A new experiment marks the wavelength and the d-to-TOF conversion `simulation_experiment`
+   writes as placeholders (`Parameter::placeholder`, kept by copies); every write clears the mark, whatever the
+   number: the Main tab's editor (confirming the shown value is a write there too), the popup's answer, Python's
+   `value`, the FullProf header and `.int` readers. The project file carries the mark as CIF's unknown, `?`: a
+   placeholder is written as `_instrument.setup_wavelength ?` and read back as the start value, still unsupplied, so
+   Save and Open keep an untouched start unknown and a supplied 1 Å known; a file from elsewhere that declares a
+   number has supplied it. The popup, the editor, the file and the final apply read the same mark. The table, over
    every type crysta computes (`supported_experiment_types`):
 
    | type | essential value | why the file cannot supply it |
@@ -57,7 +61,8 @@ background and the scale belong to the loaded data, in the order regions, backgr
    and a wavelength the calculation cannot hold, ADR-0010), then three check boxes, each with one line saying what it
    does:
    - **Automatic excluded regions**: the regions the detector proposes, per file, listed as start and end fields with
-     Remove; with none found the line says so and the step adds nothing.
+     Remove; checked, the step's result for the new data stands in place of the experiment's regions, so with none
+     found (or every suggestion removed) the new data starts without excluded regions, which the line says.
    - **Automatic background**: `_background_estimate.mode auto` and one estimate (ADR-0040), from the data outside
      the excluded regions.
    - **Automatic scale**: the common phase-scale factor (ADR-0094), without the starting background point the
@@ -68,8 +73,12 @@ background and the scale belong to the loaded data, in the order regions, backgr
    background on an experiment that already estimates its background:** its points or terms stay and are recorded
    as the estimate's for the new data and settings (`retain_background_estimate`, as fitted points are recorded
    after a fit), so the next calculation neither refuses nor estimates again; the next change of data or settings
-   estimates as before. An answer to an essential value reaches only the experiments that lack it, so a batch mixing
-   a header-bearing reflection file with an uncalibrated one keeps the header's wavelength.
+   estimates as before. **Checked background always estimates for the loaded data**, whatever the record says
+   (`invalidate_background_estimate` first), so points declined at one load are never reused by the next; the
+   refresh runs on a probe where every other experiment's record is current, so no sibling is estimated or refused
+   along. An answer to an essential value reaches only the experiments that lack it, so a batch mixing a
+   header-bearing reflection file with an uncalibrated one keeps the header's wavelength; once the load is in,
+   every essential value must be known, or the load is refused, whoever answered.
    OK applies the load with the choices (`applyDataLoad`); Cancel, Escape or closing the popup drops the load's reads
    and changes nothing (`cancelDataLoad`), settling the load as not loaded and removing a copied scan's folder. A
    load that asks nothing — every essential value known — applies the defaults silently when the Settings switch
@@ -90,7 +99,9 @@ background and the scale belong to the loaded data, in the order regions, backgr
    `replace_project` for a scan or a series. Nothing is installed until the publication, so a refused option (an
    essential value the Main tab would refuse, a region that ends before it starts, an estimate the engine refuses
    only says so) leaves the project and its history untouched; a project that moved between the plan and the
-   publication (`revision`) refuses too, and the user loads again. The scale step is ADR-0094's `apply_common_scale`
+   publication (`revision`), or was saved to another folder meanwhile (`path`), refuses too, and the user loads
+   again. The copied folder of a scan or series has one owner from the read to the publication: the pending load,
+   which removes it when the load is dropped, refused, or still pending when the project closes. The scale step is ADR-0094's `apply_common_scale`
    without its starting point, the background step ADR-0040's mode and refresh on a copy, so no other experiment's
    due estimate rides along; neither has a second path here. The detector's defaults, the preview the popup asks
    about and the background and scale calculations all run in the two jobs, never on the GUI thread (ADR-0110).
@@ -101,9 +112,10 @@ background and the scale belong to the loaded data, in the order regions, backgr
    its level and near the crest), its tail falls to a trough, and a broad shoulder rising right after the trough and
    levelling off belongs to the beam's halo, as the hand-excluded references cover it; a rise that falls back is a
    sample peak and ends the region at the trough, and a tail still falling when a fifth of the pattern is used up
-   gives nothing. Co₂SiO₄ on D20 (the `pd-neut-cwl_cosio-d20_2k` project), replayed on its data: the first point 4086
-   counts at 0.10°, the crest 4283 at 0.20°, the trough 236 at 3.30°, the shoulder's top 621 at 5.30°, levelling off
-   by 5.60° (level 325, counting noise 18), so the region 0 to 5.60° is proposed; FullProf's reference project
+   gives nothing; every end is confirmed by the points after it (crysta ADR-0139's property). Co₂SiO₄ on D20 (the
+   `pd-neut-cwl_cosio-d20_2k` project), replayed on its data: the first point 4086 counts at 0.10°, the crest 4283 at
+   0.20°, the trough 236 at 3.30°, the shoulder up to 617 at 5.20° confirmed by the 14 points after it (level 325,
+   counting noise 18), so the region 0 to 5.20° is proposed; FullProf's reference project
    excluded 0 to 6°. Other excluded regions (sample-environment peaks, detector gaps) are not detected; the
    detector's result type takes them later.
 
@@ -123,9 +135,9 @@ background and the scale belong to the loaded data, in the order regions, backgr
 - ADR-0094 §1's unconditional scale on load becomes the default of a checked box; the behaviour with the box checked
   is unchanged. ADR-0040's rejected alternative "estimate on load" is answered: the estimate is a visible choice.
 - A load now waits for the user between its reads and its apply. `wait_for_load` keeps its contract (the data is
-  in); a walkthrough that shows the popup uses `wait_for_load_question` and answers it in its next step
-  (`choose:OK`), and the demo's reflection loads answer it with the defaults (`applyDataLoadDefaults`) so their
-  images keep showing loaded data.
+  in); a caller that needs the data without a user answers the popup: `wait_for_load_answered` (the defaults, any
+  key overridden) in the app's own tests, `applyDataLoadDefaults` in the demo's reflection loads; a walkthrough that
+  shows the popup uses `wait_for_load_question` and answers it in its next step (`fill:` the wavelength, `choose:OK`).
 - A load reads the files in one job and prepares the options in a second; between them the popup, with the target's
   removal still watched; a drop or Cancel at any point removes a copied scan's folder.
 - A placeholder is not saved: a project saved with an untouched 1 Å wavelength reloads it as a value somebody
