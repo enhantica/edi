@@ -194,6 +194,22 @@
       ]
     },
     {
+      "id": "lesson-3.4",
+      "title": "3.4 Fit quality and the report",
+      "description": "Read reduced χ², R factors and standard uncertainties. Export and open a self-contained HTML report.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/3.4.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "pd-neut-cwl_lbco-hrpt",
       "title": "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
       "description": "Cubic perovskite · La and Ba sharing one site · Profile, background, displacements",

@@ -1,0 +1,125 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the supplied fitted project",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the supplied fitted project",
+          "text": "In **Examples** on the Project page, type `pd-neut-cwl_lbco-hrpt` in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Open the supplied fitted project",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the example with its structure and measured data already set up.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_lbco-hrpt",
+          "check": "example:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Open the supplied fitted project",
+          "text": "Open the **Analysis** page.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Open the supplied fitted project",
+          "text": "The example comes with its parameters free. Press **Fit** in the status bar to fit them.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Open the supplied fitted project",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Inspect reduced χ²",
+          "text": "The line above the chart repeats the fit's **reduced χ²**. Close to 1 means the model fits the data within its uncertainties.",
+          "page": "analysis",
+          "target": "mainArea.blocks"
+        },
+        {
+          "title": "Inspect Rwp",
+          "text": "The same line gives **Rwp**, the weighted profile R factor, in %. The lower it is, the closer the calculated pattern follows the measured one.",
+          "page": "analysis",
+          "target": "mainArea.blocks"
+        },
+        {
+          "title": "Inspect one standard uncertainty",
+          "text": "Choose **Atomic displacement** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Atomic displacement",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect one standard uncertainty",
+          "text": "The **s.u.** column gives the standard uncertainty of each fitted value. Read it for La B iso.",
+          "page": "analysis",
+          "target": "parameters.su@structure.atom_sites.La.adp_iso",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Report page",
+          "text": "Open the **Report** page.",
+          "page": "analysis",
+          "target": "appBar.tab.report",
+          "check": "page:report"
+        },
+        {
+          "title": "Select HTML output",
+          "text": "**HTML** under **Export** is ticked by default, so the report is saved as an HTML file.",
+          "page": "report",
+          "target": "report.writesHtml",
+          "tab": "tools"
+        },
+        {
+          "title": "Save the report for offline use",
+          "text": "Tick **Embed the chart libraries (works offline)**.",
+          "page": "report",
+          "target": "report.embedLibraries",
+          "check": "checked:report.embedLibraries=true",
+          "tab": "tools"
+        },
+        {
+          "title": "Save the report for offline use",
+          "text": "Press **Save report** to write the HTML file into the project's reports folder.",
+          "page": "report",
+          "target": "report.save",
+          "tab": "tools"
+        },
+        {
+          "title": "Open the HTML file",
+          "text": "The preview shows the report as the HTML file holds it. Open the saved file in a web browser to see the same page.",
+          "page": "report",
+          "target": "report.preview"
+        },
+        {
+          "title": "Find the fitted pattern in the report",
+          "text": "The report shows the measured and calculated patterns with the residual below.",
+          "page": "report",
+          "target": "report.pattern.0"
+        },
+        {
+          "title": "Find the agreement statistics",
+          "text": "Under **Analysis**, the **Fit result** table lists the fit's agreement statistics. The line above the pattern repeats Rwp and the reduced χ².",
+          "page": "report",
+          "target": "report.preview"
+        }
+      ]
+    }
+  ]
+}
