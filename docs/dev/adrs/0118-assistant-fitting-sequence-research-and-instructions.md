@@ -43,7 +43,8 @@ sequence.
     a given, a standard or another dataset anchors the cell, lower order first; symmetric profile; asymmetric rise and
     decay; ADPs; coordinates;
   - joint, multi-bank and multi-phase powder: links, scales, each shared cell against one anchored dataset first, then
-    background, calibration and profile per dataset in stable order, then shared ADPs and coordinates;
+    background, calibration (time of flight only) and profile, asymmetry included, per dataset in stable order, then
+    shared ADPs and coordinates;
   - single crystal, constant wavelength and time of flight: scale (per dataset), extinction when present, coordinates,
     ADPs keeping the isotropic or anisotropic model; no cell, profile or background stage.
 
@@ -54,11 +55,15 @@ sequence.
 - **Advance.** Accepted parameters stay free and the next group is added. A stage is accepted when the fit is
   adopted and converged, the objective is finite, the weighted sum of squares is no larger than the accepted one (plus
   `1e-12 × max(1, wss)`), every free value is finite, the correlation rule passes and the stage checks pass.
-- **Correlation.** After each stage fit, a pair of free parameters with |r| > 0.95 undoes the stage. Pairs are sorted
+- **Correlation.** After each stage fit, a pair of free parameters with |r| > 0.99 undoes the stage. Pairs are sorted
   by |r|, then by parameter path; the lower-priority new member of the first pair is removed until no pair remains
   (accepted before new; a supplied anchor stays fixed; lower order before higher, so X before Y; then path). The reduced
-  set is fitted once and must pass the same rules. The 0.95 value is revised only with evidence from the comparison
-  below. A stage fit that finds no step lowering the objective leaves the values unchanged and its group free.
+  set is fitted once and must pass the same rules. After the last stage the undone members get one fit with the whole
+  model, since an early correlation often comes from a model still far from the data; they stay only if the same rules
+  pass. The limit was a draft 0.95 until the comparison below: FullProf fits the BEER banks' σ₁ and σ₂ at r = −0.979,
+  the D1A and lab U, V and W at −0.964 and −0.976 and lab PbSO₄'s cell a and c (−0.998 early in the sequence) with
+  every term free, so the owner set 0.99 with the end retry on 2026-12-01; it changes again only with evidence from
+  that comparison. A stage fit that finds no step lowering the objective leaves the values unchanged and its group free.
 - **Stage checks.** Every value the stage changed, free or driven through a relation (ADR-0024), must be physical:
   scales > 0, Biso ≥ 0, a changed anisotropic tensor positive definite, occupancy in [0, 1], cell lengths > 0 with a
   positive-definite metric, extinction ≥ 0, and a positive peak width at every listed reflection from the family's
@@ -101,7 +106,7 @@ Copilot does not read `AGENTS.md`. Claude and Copilot receive the same text with
 
 The text states the peak-profile rules every model follows whether or not a skill is loaded: try both Lorentzian terms,
 judge a profile change by the total width over the measured range, and undo and refit the lower-order term when two
-profile terms correlate above 0.95.
+profile terms correlate above 0.99.
 
 ### 4. A default model per provider
 

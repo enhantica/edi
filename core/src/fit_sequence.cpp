@@ -132,8 +132,10 @@ std::string stage_of(FitSequenceFamily family, bool xray, const ParameterEntry& 
     if (item == "instrument.calib_twotheta_offset" || item == "instrument.calib_d_to_tof_offset") return "scale";
     if (category == "instrument" && name.starts_with("calib_d_to_tof_")) return "calibration";
     if (category == "peak") {
-        if (name.starts_with("asym_") && name != "asym_beba_limit") return "asymmetry";
-        if (name.starts_with("rise_") || name.starts_with("decay_")) return "asymmetry";
+        // A joint fit fits each dataset's peak shape, asymmetry included, in its one profile stage (ADR-0118).
+        const char* asymmetry = family == FitSequenceFamily::PowderJoint ? "profile" : "asymmetry";
+        if (name.starts_with("asym_") && name != "asym_beba_limit") return asymmetry;
+        if (name.starts_with("rise_") || name.starts_with("decay_")) return asymmetry;
         if (name.starts_with("broad_") || name.starts_with("mixing_")) return "profile";
         return {};
     }
@@ -148,9 +150,7 @@ std::vector<std::string> stage_order(FitSequenceFamily family, bool xray) {
         case FitSequenceFamily::SingleCrystalTof: return {"scale", "extinction", "coordinates", "adp"};
         case FitSequenceFamily::PowderTof:
             return {"scale", "background", "calibration", "profile", "asymmetry", "adp", "coordinates"};
-        case FitSequenceFamily::PowderJoint:
-            return {"scale", "background", "calibration", "profile", "asymmetry", "wavelength_ratio", "absorption",
-                    "adp", "coordinates"};
+        case FitSequenceFamily::PowderJoint: return {"scale", "background", "calibration", "profile", "adp", "coordinates"};
         case FitSequenceFamily::PowderCw:
             if (xray) return {"scale", "background", "profile", "asymmetry", "wavelength_ratio", "absorption", "adp",
                               "coordinates"};
@@ -274,7 +274,11 @@ FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& op
     const bool declared = std::any_of(entries.begin(), entries.end(), [](const Entry& entry) {
         return entry.walk.parameter && entry.walk.parameter->free && fittable(entry.walk);
     });
+    const bool any_tof = std::any_of(experiments.begin(), experiments.end(), [](const auto* experiment) {
+        return experiment->experiment_type.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+    });
     for (const auto& stage : stage_order(plan.family, xray)) {
+        if (stage == "calibration" && !any_tof) continue;  // a constant-wavelength joint fit has no TOF calibration
         std::vector<std::string> scopes{std::string()};
         if (joint && data_local(stage)) {
             scopes.clear();
@@ -538,12 +542,18 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
     const bool joint = plan.family == FitSequenceFamily::PowderJoint;
 
     auto accepted = std::make_unique<Project>(project);
+    // A scope fits only the named experiments: on the working copy the others carry no measured data, so the engine
+    // leaves their points out (it fits the measured experiments of a mixed project).
+    if (!options.experiments.empty())
+        for (auto& experiment : accepted->experiments)
+            if (!contains(options.experiments, experiment->name.value())) experiment->calculation_only = true;
     const auto starts = values_of(*accepted);  // the report's Start column: the values before the sequence
     std::set<std::string> accepted_free;
     std::optional<FitResultBase> accepted_result;
     double accepted_wss = std::numeric_limits<double>::infinity();
     std::map<std::string, std::string> released_in;
     bool any_accepted = false;
+    std::map<std::size_t, std::vector<std::string>> dropped_in;  // stage index -> members undone for a correlation
 
     const auto finish = [&](const std::string& status, const std::string& reason) {
         if (!any_accepted && status != "completed") return restore(status, reason);
@@ -569,6 +579,10 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
         refresh_fittability(project);
         for (auto& entry : parameter_entries(project)) {
             if (!entry.parameter || !accepted_free.count(entry.path) || !fittable(entry)) continue;
+            // The engine's own record of the directions it varied, when it gives one.
+            if (accepted_result && !accepted_result->values.empty() && !accepted_result->values.count(entry.path) &&
+                !accepted_result->values.count(edi_name_of(entry)))
+                continue;
             FitSequenceParameter row{entry.path, edi_name_of(entry), released_in[entry.path], 0.0,
                                      entry.parameter->value, std::nullopt, {}};
             if (const auto start = starts.find(entry.path); start != starts.end()) row.start = start->second;
@@ -671,6 +685,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             }
             if (!drops.empty()) {
                 outcome.undone = true;
+                dropped_in[report.stages.size()] = drops;
                 std::erase_if(group, [&](const std::string& path) { return contains(drops, path); });
                 if (group.empty()) {
                     outcome.status = "handed_back";
@@ -726,6 +741,43 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
         if (callbacks.on_stage) callbacks.on_stage(outcome);
     }
     if (!any_accepted) return restore("refused", "no_eligible_parameter");
+    // Members undone for a correlation get one fit with the whole model: an early correlation often comes from a model
+    // still far from the data. They stay only when the stage rules pass for them now (ADR-0118).
+    if (!dropped_in.empty()) {
+        std::vector<std::string> again;
+        for (const auto& [index, drops] : dropped_in) again.insert(again.end(), drops.begin(), drops.end());
+        auto free = accepted_free;
+        free.insert(again.begin(), again.end());
+        auto candidate = std::make_unique<Project>(*accepted);
+        set_free(*candidate, free);
+        try {
+            const auto fitted = fit_once(*candidate, callbacks, joint);
+            if (callbacks.should_cancel && callbacks.should_cancel()) return restore("cancelled", "cancelled");
+            bool ok = fitted.result.converged && std::isfinite(fitted.wss) &&
+                      fitted.wss <= accepted_wss + 1e-12 * std::max(1.0, accepted_wss) &&
+                      physical_check(*accepted, *candidate).empty() &&
+                      !(joint && !component_check(*accepted_result, fitted.result).empty());
+            if (ok)
+                ok = fit_sequence_rules::correlation_drops(
+                         std::vector<std::string>(accepted_free.begin(), accepted_free.end()), again,
+                         pairs_of(fitted.result, path_of), options.fixed)
+                         .empty();
+            if (ok) {
+                accepted = std::move(candidate);
+                accepted_free = free;
+                accepted_result = fitted.result;
+                accepted_wss = fitted.wss;
+                for (const auto& [index, drops] : dropped_in) {
+                    auto& stage = report.stages[index];
+                    stage.accepted.insert(stage.accepted.end(), drops.begin(), drops.end());
+                    stage.reason = "released again with the whole model";
+                    for (const auto& path : drops) released_in.emplace(path, stage.name);
+                }
+            }
+        } catch (const std::exception&) {
+            // A strong pair remains or the engine refused the wider fit: the reduced sets stand.
+        }
+    }
     // One more fit of the same free set tests the plateau (ADR-0118).
     {
         auto candidate = std::make_unique<Project>(*accepted);

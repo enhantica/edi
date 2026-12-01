@@ -124,7 +124,7 @@ struct Pair {
 /// crosses the limit. Throws std::domain_error when a crossing pair holds no member of `added` (a hand-back).
 std::vector<std::string> correlation_drops(const std::vector<std::string>& accepted,
                                            const std::vector<std::string>& added, std::vector<Pair> pairs,
-                                           const std::vector<std::string>& anchors, double limit = 0.95);
+                                           const std::vector<std::string>& anchors, double limit = 0.99);
 
 /// The order of a term within its family: lower terms are kept first (X before Y, W before V before U).
 int term_order(const std::string& path);

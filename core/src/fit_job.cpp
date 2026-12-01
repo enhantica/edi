@@ -221,6 +221,7 @@ struct FitJob::State {
         } else {
             try {
                 adopt_fit_sequence(self->live, *outcome.fitted);
+                publish(self->live, stage_computed(*outcome.fitted, work_stamps(self->live)));
                 report.result = sequence.result;
                 report.status = FitStatus::DONE;
             } catch (const std::exception&) {
@@ -467,6 +468,8 @@ bool FitJob::start_sequence(FitSequenceOptions options, std::function<void(const
                 const ScopedCores cores(budget);
                 outcome->sequence = std::make_shared<FitSequenceReport>(
                     run_fit_sequence(snapshot->project, options, callbacks));
+                // The adopted pattern is the fitted values' own calculation, as a single fit publishes its last one.
+                if (!outcome->sequence->project_restored) snapshot->project.calculate();
                 outcome->fitted = std::shared_ptr<Project>(snapshot, &snapshot->project);
             } catch (const std::exception& error) {
                 outcome->sequence = std::make_shared<FitSequenceReport>();
