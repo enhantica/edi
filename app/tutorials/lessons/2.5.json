@@ -12,7 +12,7 @@
         },
         {
           "title": "Open the supplied copy",
-          "text": "In **Examples** on the Project page, type **pd-neut-cwl_lmo-echidna** in the search.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lmo-echidna**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_lmo-echidna"
@@ -32,23 +32,23 @@
           "check": "page:analysis"
         },
         {
-          "title": "Open the supplied copy",
-          "text": "Open the **Extra** tab of the sidebar. It holds the aliases and the constraints.",
+          "title": "Set up the exercise",
+          "text": "Open the **Extra** tab of the sidebar. It holds the aliases and the constraints. The example already holds the answer this lesson builds, so the next two cards remove it.",
           "page": "analysis",
           "target": "sideBar.tab.extras",
           "check": "open:sideBar.tab.extras"
         },
         {
-          "title": "Open the supplied copy",
-          "text": "This lesson adds constraint 3 itself. In **Constraints**, click the remove button of constraint **3**, the one reading occ_Ni1 = 1 - occ_Li1.",
+          "title": "Set up the exercise",
+          "text": "In **Constraints**, click the remove button of constraint **3**, `occ_Ni1 = 1 - occ_Li1`. You write it again yourself later in the lesson.",
           "page": "analysis",
           "target": "constraint.remove.2",
           "tab": "extras",
           "check": "rows-at-most:constraints.append=4"
         },
         {
-          "title": "Open the supplied copy",
-          "text": "In **Aliases**, click the remove button of **occ_Ni1**. The lesson adds it again.",
+          "title": "Set up the exercise",
+          "text": "In **Aliases**, click the remove button of **occ_Ni1**, the alias that constraint used. You add it again before you write the constraint. Keep **occ_Li1**: other constraints use it.",
           "page": "analysis",
           "target": "alias.remove.6",
           "tab": "extras",
@@ -139,7 +139,7 @@
         },
         {
           "title": "Run the prepared fit",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **2.51**, down from 82.51 before the fit: the closer to 1, the better the model matches the data. Then close the results with **OK** at the bottom of the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -153,7 +153,7 @@
         },
         {
           "title": "Check the paired occupancies",
-          "text": "The **Occ** of Ni1 and the **Occ** of Li1 below it add up to 1, as constraint 3 asks.",
+          "text": "The **Occ** of Ni1 reads 0.0103 and the **Occ** of Li1 below it 0.9897. They add up to 1, as constraint 3 asks.",
           "page": "structure",
           "target": "atomSite.occupancy.1",
           "tab": "basic"
