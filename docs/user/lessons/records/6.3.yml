@@ -183,9 +183,12 @@ steps:
   explain: Rwp of all the banks together is about 7.69 %. Each pair of banks has its own Rwp, between about 4.65 % and 8.28
     %.
   python: "# Keep each pair's TOF linear before the fit, to compare at the next step\nbefore = {e.name: e.instrument.calib_d_to_tof_linear.value\
-    \ for e in project.experiments}\nresult = project.analysis.fit()\nproject.display.fit.results()\n# Rwp of each pair of\
-    \ banks, then of all the banks together\nfor bank in result.banks:\n    print(bank.name, bank.n_points, 'points, Rwp',\
-    \ round(bank.rwp * 100, 2), '%')\nprint('all banks: Rwp', round(result.rwp * 100, 2), '%')"
+    \ for e in project.experiments}\n# and each pair's own scale of ncaf, 40 for every pair at the start\nbefore_scale = {e.name:\
+    \ e.linked_structures['ncaf'].scale.value for e in project.experiments}\nresult = project.analysis.fit()\n# The results\
+    \ view is HTML that loads a library from the internet. Open the notebook\n# in Jupyter or VS Code with an internet connection\
+    \ to see it.\nproject.display.fit.results()\n# Rwp of each pair of banks, then of all the banks together\nfor bank in\
+    \ result.banks:\n    print(bank.name, bank.n_points, 'points, Rwp', round(bank.rwp * 100, 2), '%')\nprint('all banks:\
+    \ Rwp', round(result.rwp * 100, 2), '%')"
   cli: '# keep a copy of the start, to compare at the next step
 
     cp -r wish wish-start
@@ -224,22 +227,32 @@ steps:
     check: results-closed
 - id: step-07
   action: Compare the two sets of saved coefficients.
-  explain: 'Each pair keeps its own TOF linear: the fit moves each one a little from its value before the fit.'
+  explain: 'Each pair keeps its own TOF linear and its own scale: the fit moves each one from its value before the fit. The
+    scale of **ncaf** starts at 40 for every pair and ends at about 37.07 for **wish_1_10** and 36.18 for **wish_2_9**.'
   python: "# TOF linear in µs/Å before and after the fit: each pair keeps its own value\nfor name in ('wish_2_9', 'wish_1_10'):\n\
     \    linear = project.experiments[name].instrument.calib_d_to_tof_linear\n    print(name, 'before', before[name], 'after',\
-    \ linear)"
+    \ linear)\n# The scale of ncaf for each pair, before and after the fit\nfor name in ('wish_2_9', 'wish_1_10'):\n    scale\
+    \ = project.experiments[name].linked_structures['ncaf'].scale\n    print(name, 'scale before', before_scale[name], 'after',\
+    \ scale)"
   cli: '# TOF linear in µs/Å before the fit (wish-start) and after it (wish): each pair keeps its own value
 
     grep -H ''_instrument.calib_d_to_tof_linear'' wish-start/experiments/wish_2_9.edi wish/experiments/wish_2_9.edi
 
-    grep -H ''_instrument.calib_d_to_tof_linear'' wish-start/experiments/wish_1_10.edi wish/experiments/wish_1_10.edi'
+    grep -H ''_instrument.calib_d_to_tof_linear'' wish-start/experiments/wish_1_10.edi wish/experiments/wish_1_10.edi
+
+    # the linked structure row of each pair: structure, scale, then (after the fit) weight fraction
+
+    grep -H ''^ncaf '' wish-start/experiments/wish_2_9.edi wish/experiments/wish_2_9.edi
+
+    grep -H ''^ncaf '' wish-start/experiments/wish_1_10.edi wish/experiments/wish_1_10.edi'
   interfaces:
   - app
   - python
   - cli
   callouts:
   - title: Compare the two coefficient sets
-    text: The fitted **TOF linear** of **wish_2_9**, about 10389.8 μs/Å, with its value before the fit, 10400, on its left.
+    text: 'The fitted **TOF linear** of **wish_2_9**, about 10389.8 μs/Å, with its value before the fit, 10400, on its left.
+      Each pair also keeps its own **Scale**, under the **Linked structures** category: about 36.18 here, from 40.'
     page: analysis
     target: parameters.value@experiments.wish_2_9.instrument.calib_d_to_tof_linear
     tab: basic
@@ -255,9 +268,12 @@ steps:
     target: parameters.value@experiments.wish_1_10.instrument.calib_d_to_tof_linear
     tab: basic
 results:
-- Check the separate fitted TOF linear of the two pairs of banks, in µs/Å, and the Rwp of all the banks together.
+- Check the separate fitted TOF linear of the two pairs of banks, in µs/Å, their separate scales, and the Rwp of all the banks
+  together.
 - '`_instrument.calib_d_to_tof_linear 4985.29(89)` from saved `wish/experiments/wish_1_10.edi`.'
 - '`_instrument.calib_d_to_tof_linear 10389.80(83)` from saved `wish/experiments/wish_2_9.edi`.'
+- '`ncaf 37.07(35) 1.0` and `ncaf 36.18(40) 1.0` from saved `wish/experiments/wish_1_10.edi` and `wish/experiments/wish_2_9.edi`:
+  each pair''s own scale, both 40 before the fit.'
 - '`_fit_result.prof_wr_factor 0.0769537` from saved `wish/analysis/analysis.edi`: Rwp about 7.69 %. Python prints the same
   7.69 % straight after the fit.'
 data:

@@ -91,7 +91,7 @@
         },
         {
           "title": "Compare the two coefficient sets",
-          "text": "The fitted **TOF linear** of **wish_2_9**, about 10389.8 μs/Å, with its value before the fit, 10400, on its left.",
+          "text": "The fitted **TOF linear** of **wish_2_9**, about 10389.8 μs/Å, with its value before the fit, 10400, on its left. Each pair also keeps its own **Scale**, under the **Linked structures** category: about 36.18 here, from 40.",
           "page": "analysis",
           "target": "parameters.value@experiments.wish_2_9.instrument.calib_d_to_tof_linear",
           "tab": "basic"
