@@ -139,7 +139,7 @@
         },
         {
           "title": "Run the Pawley fit",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.20. **Extracted intensities** reads 397 (Pawley, fitted): each one is a free parameter of this fit.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.20. **Extracted intensities** reads 397 (Pawley, fitted). 52 of them end at zero, the lowest value Pawley allows, and stay there; the other 345 are free parameters of this fit.",
           "page": "structure",
           "target": "fit.results.list"
         },
@@ -166,7 +166,7 @@
         },
         {
           "title": "Inspect the Pawley intensities",
-          "text": "The **Reflections** table lists each hkl with its fitted F² and, unlike Le Bail, an **s.u.** column, because each intensity is a fit parameter: the first row, 1 0 1 at 16.428°, has 464.537 with an s.u. of 18.359. The app has no export of this table; the Python version of this step writes it to a file.",
+          "text": "The **Reflections** table lists each hkl with its fitted F² and, unlike Le Bail, an **s.u.** column, because each intensity is a fit parameter: the first row, 1 0 1 at 16.428°, has 464.537 with an s.u. of 18.359. The app has no export of this table; the Python and command-line versions of this step write it to a file.",
           "page": "experiment",
           "target": "reflections.list",
           "tab": "info"
