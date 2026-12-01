@@ -46,7 +46,7 @@
         },
         {
           "title": "Inspect the banks of one point",
-          "text": "The **Experiment** selector beside it picks one of that point's five banks. Choosing another bank keeps **p000**: the cell length **a** stays the same for all five, while each bank has its own scale.",
+          "text": "The **Experiment** selector beside it picks one of that point's five banks, **wish_1_10** first. Choosing another bank there keeps **p000**: the cell length **a** stays the same for all five banks, while each bank has its own scale.",
           "page": "experiment",
           "target": "mainArea.series.bank"
         },
@@ -92,14 +92,27 @@
           "check": "fit-stopped"
         },
         {
+          "title": "Run the series of joint fits",
+          "text": "The results of the stopped series open. **Files fitted** counts the points done out of 100, for example 5/100, with **Converged** and **Failed** below it. The reduced χ² range is close to 1: these synthetic data fit well.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Run the series of joint fits",
+          "text": "Close the results with **OK** at the bottom of the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
           "title": "Check the coverage of all points",
-          "text": "The chart shows the points fitted before **Stop**, and the status bar counts them out of 100, for example 5/100. A full run covers all 100 points.",
+          "text": "The chart shows one point for each point fitted before **Stop**, and the status bar counts them out of 100. A full run covers all 100 points.",
           "page": "analysis",
           "target": "evolution.view"
         },
         {
           "title": "Inspect one value at several points",
-          "text": "The selector above the chart shows one parameter, here **ncaf.atom_site.Ca1.fract_x**, the x of Ca1. The chart follows it from point to point; choose another parameter there to follow it instead.",
+          "text": "The selector above the chart names the parameter shown, here **ncaf.atom_site.Ca1.fract_x**, the x of Ca1. The chart follows it from point to point. The selector lists every parameter the series fits.",
           "page": "analysis",
           "target": "evolution.parameters"
         },
