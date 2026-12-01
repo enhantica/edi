@@ -12,7 +12,7 @@
         },
         {
           "title": "Open the supplied LATP case",
-          "text": "In **Examples** on the Project page, type **pd-xray-cwl_latp-bm01_scan** in the search.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-xray-cwl_latp-bm01_scan**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-xray-cwl_latp-bm01_scan"
@@ -26,24 +26,17 @@
         },
         {
           "title": "Load the supplied scan folder",
-          "text": "Open the **Analysis** page.",
+          "text": "Open the **Experiment** page.",
           "page": "project",
-          "target": "appBar.tab.analysis",
-          "check": "page:analysis"
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
         },
         {
           "title": "Load the supplied scan folder",
-          "text": "The example comes with its scan loaded: the scan folder is **experiments/bm01_scan**. For your own scan, use **Load ▾** → **Folder as a series…** on the Experiment page.",
-          "page": "analysis",
-          "target": "sequentialFit.dataDir",
-          "tab": "extras"
-        },
-        {
-          "title": "Select the template dataset",
-          "text": "Open the **Experiment** page.",
-          "page": "analysis",
-          "target": "appBar.tab.experiment",
-          "check": "page:experiment"
+          "text": "The example comes with its scan loaded: the **Experiments** table lists its 73 files. For your own scan, use **Load ▾** → **Folder as a series…** here.",
+          "page": "experiment",
+          "target": "experiments.list",
+          "tab": "basic"
         },
         {
           "title": "Select the template dataset",
@@ -51,6 +44,13 @@
           "page": "experiment",
           "target": "experiments.start.0",
           "tab": "basic"
+        },
+        {
+          "title": "Fit the template",
+          "text": "Open the **Analysis** page.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
         },
         {
           "title": "Fit the template",
@@ -69,9 +69,9 @@
         },
         {
           "title": "Fit the template",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.42×10⁸, as it was before the fit. Then close the results with **OK** in the dialog.",
           "page": "analysis",
-          "target": "fit.results.ok",
+          "target": "fit.results.list",
           "check": "results-closed"
         },
         {
@@ -91,9 +91,9 @@
         },
         {
           "title": "Run the scan",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "The scan results open. Find **Files fitted**, 73/73, **Converged**, 73, and **Failed**, 0. Then close the results with **OK** in the dialog.",
           "page": "analysis",
-          "target": "fit.results.ok",
+          "target": "fit.results.list",
           "check": "results-closed"
         },
         {
@@ -105,21 +105,53 @@
         },
         {
           "title": "Select a parameter in Evolution",
-          "text": "Choose a parameter in the selector above the chart, for example a cell length of **latp**. The chart shows its value at each file of the scan.",
+          "text": "The selector above the chart shows one parameter, here **alpo4_c2221.cell.length_a**. The chart shows its value at each file of the scan. Choose another parameter there, for example **latp.cell.length_a**, to follow it instead.",
           "page": "analysis",
           "target": "evolution.parameters"
         },
         {
           "title": "Check the scan coverage",
-          "text": "One point per file: all 73 files of the scan were fitted.",
+          "text": "One point per file: all 73 files of the scan were fitted. A file whose fit failed would leave a gap here; the status bar also counts the converged and failed files.",
           "page": "analysis",
           "target": "evolution.view"
         },
         {
           "title": "Save the project",
-          "text": "Click **Save project as ▾** to keep the scan results with the project.",
+          "text": "Open the **Project** page.",
+          "page": "analysis",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Save the project",
+          "text": "Click **Save project as**.",
           "page": "project",
-          "target": "project.saveAs"
+          "target": "project.saveAs",
+          "tab": "basic",
+          "check": "menu:project.saveAs.folder"
+        },
+        {
+          "title": "Save the project",
+          "text": "Choose **As project folder…**.",
+          "page": "project",
+          "target": "project.saveAs.folder",
+          "tab": "basic",
+          "check": "menu-closed:project.saveAs.folder"
+        },
+        {
+          "title": "Save the project",
+          "text": "In the file dialog that opens, save the project with its scan results as a new folder named `latp_scan`.",
+          "page": "project",
+          "target": "project.saveAs",
+          "tab": "basic",
+          "check": "saved-as:latp_scan"
+        },
+        {
+          "title": "Save the project",
+          "text": "**Location** now ends in `latp_scan`: the open project is that folder on disk.",
+          "page": "project",
+          "target": "project.location",
+          "tab": "basic"
         }
       ]
     }
