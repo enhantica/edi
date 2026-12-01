@@ -653,6 +653,8 @@ class ApplicationInfo : public QObject {
     // the whole column, so a page of n groups made n² reads as it was built. A binding reads sidebarRevision first, so
     // it is evaluated again at each such change (SideBarGroups).
     Q_INVOKABLE bool sidebarEdgeCached(QObject* group, bool last) const;
+    // Whether a sidebar group sits on its page's Main tab (under the loader named sideBar.content.basic).
+    Q_INVOKABLE bool sidebarInMainTab(QObject* group) const;
     int sidebarRevision() const { return sidebar_revision_; }
     Q_INVOKABLE QJSValue sidebarShownGroups(const QJSValue& group) const;
     Q_INVOKABLE void statusItemActionChanged(QObject* control, QObject* accessible, bool live) const;

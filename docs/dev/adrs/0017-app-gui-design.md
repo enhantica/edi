@@ -184,9 +184,10 @@ The decisions it rests on, unchanged here:
   | `fit_parameter` | **Fit start values** (was *Fit start state*) | ✓ | `history` |
 
   The block lists keep theirs: `Structures (N)` (`layer-group`) and `Experiments (N)` (`microscope`).
-- **The first group of every tab starts unfolded, every other folded** (the owner, 2026-10-25, replacing
-  "all foldable groups start folded" of 2026-09-29): on every page and every sidebar tab (Main, Extra, Settings and
-  the rest), the first group the tab shows is open while nothing is remembered for it, and a group the user has
+- **Only the first group of each page's Main tab starts unfolded, every other folded** (the owner, 2026-11-30,
+  replacing "the first group of every tab" of 2026-10-25, which replaced "all foldable groups start folded" of
+  2026-09-29): on every page the first group Main shows is open while nothing is remembered for it, every group on
+  Main's other rows and on the other tabs (Extra, Tools, Settings and the rest) starts folded, and a group the user has
   opened or folded keeps that state, by one rule (`SideBarGroups.isOpen`) every foldable group asks. Get started on
   Project → Main and the block lists (Structures, Experiments) stay open at the start (owner, 2026-09-29,
   2026-10-05). Opening a group folds the others on its tab, except pinned ones: each foldable group has a pin at the

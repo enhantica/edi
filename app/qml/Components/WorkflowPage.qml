@@ -376,6 +376,8 @@ EaComponents.ContentPage {
         items: [
             Loader {
                 id: basicLoader
+                // Found by SideBarGroups.defaultOpen: only the Main tab's first group starts unfolded.
+                objectName: "sideBar.content.basic"
                 opacity: SwipeView.isCurrentItem ? 1 : 0
             },
             Loader {
