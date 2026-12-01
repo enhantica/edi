@@ -153,8 +153,7 @@
         },
         {
           "title": "Restore your own project",
-          "text": "End the tour with **✕** below. It closes this example and brings back the project you had open, if any.",
-          "page": "project"
+          "text": "End the tour with **✕** below: it closes this example and brings back the project you had open, if any. Next, **Tour: Getting around** in **Home → Tutorials** shows the rest of the window: the workflow tabs, the main view and its charts, the status bar and the sidebar."
         }
       ]
     }

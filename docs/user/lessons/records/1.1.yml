@@ -1,6 +1,6 @@
 id: '1.1'
 section: 1
-title: Interface tour
+title: Open, save and find your way
 level: Beginner
 minutes: 15
 prerequisites: []
@@ -228,8 +228,9 @@ steps:
   note: App control only. Python and CLI have no equivalent GUI step.
   callouts:
   - title: Restore your own project
-    text: End the tour with **✕** below. It closes this example and brings back the project you had open, if any.
-    page: project
+    text: 'End the tour with **✕** below: it closes this example and brings back the project you had open, if any. Next, **Tour:
+      Getting around** in **Home → Tutorials** shows the rest of the window: the workflow tabs, the main view and its charts,
+      the status bar and the sidebar.'
 results:
 - Check the working copy retains the same measured HRPT data. The ordinary fitted case retained the wavelength below. That
   fit is a control for the later lessons.
