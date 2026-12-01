@@ -105,8 +105,8 @@ steps:
     '
   callouts:
   - title: Open the nuclear project
-    text: 'The tutorial starts empty, so this lesson builds the nuclear project of lesson 5.2 again: the structure **cosio**
-      and the 2.3 K D20 data. Click **Start** to begin on the Project page.'
+    text: 'This lesson follows lessons 5.1 and 5.2. The tutorial starts empty, so it builds the nuclear project of lesson
+      5.2 again: the structure **cosio** and the 2.3 K D20 data. Click **Start** to begin on the Project page.'
     page: home
     target: home.start
     check: page:project
@@ -267,12 +267,15 @@ steps:
   - app
   callouts:
   - title: Keep the maximal groups
-    text: 'Choose **levels: Maximal only**. For k = 0, each of these 8 groups comes from one irrep of Pnma.'
+    text: 'Choose **levels: Maximal only**. For k = 0, each of these 8 groups comes from one irrep (irreducible representation)
+      of Pnma: one of the independent ways moments can change under its symmetry operations. The cards name the groups, not
+      the irreps.'
     page: structure
     target: magnetic.levels
     check: pick:magnetic.levels=Maximal only
-  explain: For k = 0, each of the 8 maximal groups comes from one irrep of Pnma. Python and the command line have no magnetic
-    symmetry analysis view. Do this step in the [App version of this lesson](../app/5.3.md#step-05).
+  explain: 'For k = 0, each of the 8 maximal groups comes from one irrep (irreducible representation) of Pnma: one of the
+    independent ways moments can change under its symmetry operations. The App names the groups, not the irreps. Python and
+    the command line have no magnetic symmetry analysis view. Do this step in the [App version of this lesson](../app/5.3.md#step-05).'
 - id: step-06
   action: Inspect the moment components each group allows.
   interfaces:
@@ -314,8 +317,9 @@ steps:
     \ f'{data.intensity_calc[row]:.1f}')"
   callouts:
   - title: Add the chosen candidate
-    text: Row 8, **Pnma** (BNS **62.441**, type I), keeps every symmetry of the nuclear structure. It allows **Mx,My,Mz**
-      on Co1 and **0,My,0** on Co2, with no net moment. The D20 2 K example, which lesson 5.4 fits, uses this group.
+    text: Row 8, **Pnma** (BNS **62.441**, type I), keeps every symmetry of the nuclear structure. BNS is the Belov–Neronova–Smirnova
+      numbering of magnetic space groups. It allows **Mx,My,Mz** on Co1 and **0,My,0** on Co2, with no net moment. The D20
+      2.3 K example, which lesson 5.4 fits, uses this group.
     page: structure
     target: magnetic.listRow.7
   - title: Add the chosen candidate
@@ -336,7 +340,8 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Add the chosen candidate
-    text: The calculated pattern now has magnetic peaks. Compare them with the measured peaks the nuclear model missed.
+    text: 'The calculated pattern now has magnetic peaks. Compare them with the measured peaks the nuclear model missed. Next:
+      lesson 5.4, Compare candidates, fits this group against another one.'
     page: experiment
     target: chart.view.main
   explain: 'This lesson takes 62.441, Pnma.1: the group that keeps every operation of Pnma, which the known D20 model of lessons
