@@ -54,9 +54,15 @@
         },
         {
           "title": "Fit candidate A",
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.25 (it was 36.81 before this fit). Then close the results with **OK** in the dialog.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.25 (it was 36.82 before this fit).",
           "page": "analysis",
-          "target": "fit.results.list",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Fit candidate A",
+          "text": "Close the fit results with **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
           "check": "results-closed"
         },
         {
@@ -67,7 +73,13 @@
         },
         {
           "title": "Fit candidate A",
-          "text": "Note candidate A's residual from 10° to 40°, where the purely magnetic peaks are. You compare it with candidate B's later.",
+          "page": "analysis",
+          "target": "chart.view.main",
+          "text": "Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks. The box zoom is on unless you switched to pan in the chart toolbar."
+        },
+        {
+          "title": "Fit candidate A",
+          "text": "Note candidate A's residual from 10° to 40°: flat, with only small wiggles at the magnetic peaks. You compare it with candidate B's later.",
           "page": "analysis",
           "target": "chart.view.residual"
         },
@@ -124,7 +136,7 @@
         },
         {
           "title": "Open candidate B",
-          "text": "Choose **62.448** as the **Number BNS**. The moments keep only the components the new group allows.",
+          "text": "Candidate A is saved, so you make candidate B in the same project by changing its group. Choose **62.448** as the **Number BNS**.",
           "page": "structure",
           "target": "magneticSpaceGroup.numberBns",
           "check": "pick:magneticSpaceGroup.numberBns=62.448",
@@ -146,9 +158,15 @@
         },
         {
           "title": "Fit candidate B",
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 57.02. Then close the results with **OK** in the dialog.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 57.02 (it was 120.05 before this fit).",
           "page": "analysis",
-          "target": "fit.results.list",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Fit candidate B",
+          "text": "Close the fit results with **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
           "check": "results-closed"
         },
         {
@@ -190,9 +208,21 @@
         },
         {
           "title": "Compare the same residual region",
-          "text": "Look at the residual from 10° to 40°, where the purely magnetic peaks are. Compare it with the one you noted for candidate A at the same angles.",
+          "page": "analysis",
+          "target": "chart.view.main",
+          "text": "Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks. The box zoom is on unless you switched to pan in the chart toolbar."
+        },
+        {
+          "title": "Compare the same residual region",
+          "text": "Look at the residual from 10° to 40° again. Candidate B leaves large spikes at the magnetic peaks, where candidate A's residual was flat.",
           "page": "analysis",
           "target": "chart.view.residual"
+        },
+        {
+          "title": "Compare the same residual region",
+          "page": "analysis",
+          "target": "chart.toolbar.reset",
+          "text": "Click **Reset axes** in the chart toolbar to show the whole pattern again."
         },
         {
           "title": "Compare moment components",
@@ -203,10 +233,17 @@
         },
         {
           "title": "Compare moment components",
-          "text": "Candidate B's moments: **|M|** of Co1 about 1.47 μB and **My** of Co2 about 0.44 μB, much smaller than the 3.15 and 2.59 μB you noted for candidate A. The **Symmetry** column shows the components the group allows on each site.",
+          "text": "Candidate B's moments: **|M|** of Co1 about 1.47 μB and **My** of Co2 about 0.44 μB, much smaller than the 3.15 and 2.59 μB you noted for candidate A.",
           "page": "structure",
           "target": "atomSiteMoments.list",
           "tab": "basic"
+        },
+        {
+          "title": "Compare moment components",
+          "page": "structure",
+          "tab": "basic",
+          "target": "atomSiteMoments.list",
+          "text": "The **Symmetry** column is the same as for candidate A: **Mx,My,Mz** on Co1 and **0,My,0** on Co2. Both groups allow these components on each site. They differ in how the moments of the 4 equivalent Co atoms of a site are related: in 62.448 they add up to a net moment, in 62.441 they cancel."
         },
         {
           "title": "Record the choice",
@@ -217,7 +254,7 @@
         },
         {
           "title": "Record the choice",
-          "text": "Candidate B ends at a reduced χ² of about 57.02, candidate A at about 6.25. Keep the candidate with the lower value, provided its residual is also flat at the magnetic peaks: here candidate A. To look at candidate A again, open the `cosio_candidate_a` folder with **Load project** → **Open project folder…** on the Project page.",
+          "text": "Candidate B ends at a reduced χ² of about 57.02, candidate A at about 6.25. Keep the candidate with the lower value, provided its residual is also flat at the magnetic peaks: here candidate A. After this tutorial you can open candidate A again from the `cosio_candidate_a` folder, with **Load project** → **Open project folder…** on the Project page.",
           "page": "analysis",
           "target": "statusBar.fit.values"
         }
