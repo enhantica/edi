@@ -41,6 +41,18 @@ start:
 steps:
 - id: step-01
   action: Open the supplied LATP case.
+  python: 'import csv
+
+    from pathlib import Path
+
+
+    path = edi.download_data(''pd-xray-cwl_latp-bm01_scan'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    print(project.metadata.title)
+
+    print(project.structures.names, project.experiments.names)'
   cli: 'python -m edi download-data pd-xray-cwl_latp-bm01_scan -d downloads
 
     mv downloads/*/pd-xray-cwl_latp-bm01_scan latp
@@ -83,16 +95,23 @@ steps:
     check: example:pd-xray-cwl_latp-bm01_scan
 - id: step-02
   action: Load the supplied scan folder.
-  cli: '# the scan comes loaded: 73 files in experiments/bm01_scan, read by this pattern
+  explain: 'The example comes with its scan loaded, so this step shows where the scan is declared: a folder and a file pattern.'
+  python: '# The scan comes loaded: 73 files in experiments/bm01_scan, read by this pattern
+
+    scan = project.analysis.sequential_fit
+
+    files = sorted(Path(project.location, scan.data_dir).glob(scan.file_pattern))
+
+    print(scan.data_dir, scan.file_pattern, len(files), ''files'')'
+  cli: '# the scan comes loaded: 73 files in experiments/bm01_scan, read by the file pattern
 
     ls latp/experiments/bm01_scan | wc -l
 
-    grep ''^_sequential_fit\.'' latp/analysis/analysis.edi'
+    grep ''^_sequential_fit.data_dir\|^_sequential_fit.file_pattern'' latp/analysis/analysis.edi'
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   callouts:
   - title: Load the supplied scan folder
     text: Open the **Analysis** page.
@@ -106,6 +125,10 @@ steps:
     target: mainArea.blocks
 - id: step-03
   action: Select the template dataset.
+  explain: The template is `latp_312.dat`, the last file by name. The scan runs in reverse, from `latp_312.dat` down to `latp_240.dat`.
+  python: '# The template is latp_312.dat; reverse True fits the files from 312 down to 240
+
+    print(''template'', project.analysis.template_file, ''reverse'', scan.reverse)'
   cli: '# the template is latp_312.dat; reverse true fits the files from 312 down to 240
 
     grep ''_sequential_fit.template_file\|_sequential_fit.reverse'' latp/analysis/analysis.edi'
@@ -113,7 +136,6 @@ steps:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   callouts:
   - title: Select the template dataset
     text: 'The first file, **latp_312.dat**, carries the **Start** mark in the selector: it is the template, whose fitted
@@ -122,13 +144,30 @@ steps:
     target: mainArea.blocks
 - id: step-04
   action: Fit the template.
+  python: '# Fit the template alone: set the mode to single
+
+    project.analysis.fitting_mode = ''single''
+
+    template = project.analysis.fit()
+
+    project.display.fit.results()
+
+    # Rexp is tiny, so judge by Rwp, about 4.5 %
+
+    print(''template Rwp'', round(template.rwp * 100, 2), ''%'')
+
+    # Save the fitted template, as the command line does: the scan starts from the saved values
+
+    project.save_as(''latp'')'
   cli: '# fit the template alone: set the mode to single
 
     sed -i ''s/^_fitting_mode.type sequential$/_fitting_mode.type single/'' latp/analysis/analysis.edi
 
     python -m edi fit latp
 
-    # columns: experiment, points, Rwp, χ², Rp, Rexp, ...: Rexp is tiny, so judge by Rwp
+    # columns: experiment, points, Rwp as a fraction, χ², Rp, Rexp, ...: Rexp is tiny,
+
+    # so judge by Rwp, about 0.045 (4.5 %)
 
     sed -n ''/^_fit_result_bank.experiment_id/,/^$/p'' latp/analysis/analysis.edi | grep ''^bm01 '''
   interfaces:
@@ -161,6 +200,11 @@ steps:
     check: results-closed
 - id: step-05
   action: Select the series fitting mode.
+  python: '# Each file in turn, starting from the template: set the mode back to sequential
+
+    project.analysis.fitting_mode = ''sequential''
+
+    print(project.analysis.fitting_mode)'
   cli: '# each file in turn, starting from the template: set the mode back to sequential
 
     sed -i ''s/^_fitting_mode.type single$/_fitting_mode.type sequential/'' latp/analysis/analysis.edi
@@ -170,7 +214,6 @@ steps:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   callouts:
   - title: Select the series fitting mode
     text: 'Choose **Sequential: each from the previous** as the **Mode**: each file is fitted in turn, starting from the template.'
@@ -180,9 +223,27 @@ steps:
     tab: extras
 - id: step-06
   action: Run the scan.
+  explain: 'All 73 fits converge: each one ends normally. That says nothing about how well the model fits. Rwp, between about
+    2.8 % and 4.7 %, measures the fit quality here. Each file also has 195 points with a negative intensity, 14235 in all,
+    which the scan reports as skipped and lists in `analysis/scan-notes.csv`.'
+  python: 'project.analysis.fit()
+
+    rows = list(csv.DictReader(open(Path(project.location, ''analysis/results.csv''), encoding=''utf-8'')))
+
+    rwp = [float(row[''fit_result.r_wp'']) * 100 for row in rows]
+
+    print(len(rows), ''files,'', sum(row[''fit_result.success''] == ''True'' for row in rows), ''converged'')
+
+    print(f''Rwp range {min(rwp):.1f} % to {max(rwp):.1f} %'')
+
+    # The points with a negative intensity the scan skipped, file by file
+
+    notes = list(csv.DictReader(open(Path(project.location, ''analysis/scan-notes.csv''), encoding=''utf-8'')))
+
+    print(sum(int(note[''negative_points'']) for note in notes), ''points with a negative intensity skipped'')'
   cli: 'python -m edi fit latp
 
-    # Rwp range over the scan, from the results table
+    # Rwp range over the scan, from the results table: the fit quality
 
     python - <<''PY''
 
@@ -192,11 +253,15 @@ steps:
 
     rwp = [float(r[''fit_result.r_wp'']) * 100 for r in rows]
 
-    print(f''{len(rows)} files, {sum(r["fit_result.success"] == "True" for r in rows)} succeeded'')
+    print(f''{len(rows)} files, {sum(r["fit_result.success"] == "True" for r in rows)} converged'')
 
     print(f''Rwp range {min(rwp):.1f} % to {max(rwp):.1f} %'')
 
-    PY'
+    PY
+
+    # the points with a negative intensity the scan skipped: 195 in each file
+
+    head -3 latp/analysis/scan-notes.csv'
   interfaces:
   - app
   - python
@@ -220,15 +285,21 @@ steps:
     check: results-closed
 - id: step-07
   action: Select a parameter in Evolution.
+  explain: 'This step prints a sample of the evolution: the cell length a of `alpo4_c2221`, in Å, at the first three and the
+    last three files. The Evolution view and `results.csv` hold all 73 values.'
+  python: "# results.csv has one column per fitted parameter: the Evolution chart plots one\nprint([name for name in rows[0]\
+    \ if name.endswith('cell.length_a')])\n# alpo4_c2221.cell.length_a in Å, with its s.u., at the first and last three files\n\
+    for row in rows[:3] + rows[-3:]:\n    print(row['file_path'], row['alpo4_c2221.cell.length_a'], row['alpo4_c2221.cell.length_a.uncertainty'])\n\
+    project.display.fit.series()"
   cli: "# results.csv has one column per fitted parameter: the Evolution chart plots one\nhead -1 latp/analysis/results.csv\
-    \ | tr ',' '\\n' | grep 'cell.length_a$'\n# alpo4_c2221.cell.length_a at the first and last three files\npython - <<'PY'\n\
-    import csv\nrows = list(csv.DictReader(open('latp/analysis/results.csv')))\nfor r in rows[:3] + rows[-3:]:\n    print(r['file_path'],\
-    \ r['alpo4_c2221.cell.length_a'])\nPY"
+    \ | tr ',' '\\n' | grep 'cell.length_a$'\n# a sample: alpo4_c2221.cell.length_a in Å, with its s.u., at the first and\
+    \ last three files\npython - <<'PY'\nimport csv\nrows = list(csv.DictReader(open('latp/analysis/results.csv')))\nfor r\
+    \ in rows[:3] + rows[-3:]:\n    print(r['file_path'], r['alpo4_c2221.cell.length_a'], r['alpo4_c2221.cell.length_a.uncertainty'])\n\
+    PY"
   interfaces:
   - app
   - python
   - cli
-  note: App Evolution view. Read the results CSV in CLI or Python.
   callouts:
   - title: Select a parameter in Evolution
     text: Open the **Evolution** view.
@@ -242,7 +313,15 @@ steps:
     target: evolution.parameters
 - id: step-08
   action: Check the scan coverage.
-  cli: '# one row per file: 73 rows, every one fitted
+  explain: 'This step proves the coverage: one result row for each of the 73 files, each one converged.'
+  python: '# One row per file: 73 rows, every one converged; the first and the last file
+
+    print(len(rows), ''rows'')
+
+    print(rows[0][''file_path''], rows[0][''fit_result.success''])
+
+    print(rows[-1][''file_path''], rows[-1][''fit_result.success''])'
+  cli: '# one row per file: 73 rows, every one converged; the first and the last file
 
     tail -n +2 latp/analysis/results.csv | wc -l
 
@@ -261,6 +340,11 @@ steps:
     target: evolution.view
 - id: step-09
   action: Save the project.
+  python: '# Save the project with its scan results as a new folder named latp_scan
+
+    project.save_as(''latp_scan'')
+
+    print(sorted(p.name for p in Path(''latp_scan/analysis'').iterdir()))'
   cli: '# a project is a folder: save it as a new folder named latp_scan, scan results included
 
     cp -r latp latp_scan
@@ -302,11 +386,12 @@ steps:
     target: project.location
     tab: basic
 results:
-- Check the saved scan's coverage and endpoint rows. Use this release run for coverage only. Its fit-quality results need
-  target-build diagnosis before they become lesson checks.
-- The saved `latp/analysis/results.csv` has 73 result rows. Read the first and last rows.
-- Saved line 2 records `experiments/bm01_scan/latp_312.dat` with success True.
-- Saved line 74 records `experiments/bm01_scan/latp_240.dat` with success True.
+- Check the scan's coverage and its fit quality separately.
+- 'Coverage: the saved `latp/analysis/results.csv` has 73 result rows. Line 2 records `experiments/bm01_scan/latp_312.dat`
+  and line 74 `experiments/bm01_scan/latp_240.dat`, both with success True.'
+- 'Fit quality: Rwp from about 2.8 % to 4.7 % over the scan. The reduced χ² is about 10⁷ to 10⁸ because the uncertainties
+  in these files are tiny, so it does not measure the fit here.'
+- Each file has 195 points with a negative intensity, 14235 in all, which the scan reports as skipped and lists in `latp/analysis/scan-notes.csv`.
 data:
 - Catalogue project `pd-xray-cwl_latp-bm01_scan` → `projects/pd-xray-cwl_latp-bm01_scan.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue project `pd-neut-cwl_cosio-d20_scan-213f` → `projects/pd-neut-cwl_cosio-d20_scan-213f.zip`. [Published collection
