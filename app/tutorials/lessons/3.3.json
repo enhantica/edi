@@ -237,7 +237,7 @@
         },
         {
           "title": "Free the isotropic displacements",
-          "text": "Choose **Free · all**.",
+          "text": "Choose **Free · all**. **Ba** stays fixed: the constraint sets its B iso equal to that of La.",
           "page": "analysis",
           "target": "parameters.freeHeader.free",
           "check": "free-choice:free:Atomic displacement",
