@@ -1238,21 +1238,24 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         if (inventory.isEmpty() && representative) {
             const QList<std::pair<QString, QStringList>> slowest{
                 {QStringLiteral("structure/basic"), {"atom_site"}},
-                {QStringLiteral("structure/extras"), {"space_group_symop", "expanded_atom_site"}},
-                {QStringLiteral("experiment/extras"), {"data", "refln"}},
-                {QStringLiteral("analysis/extras"), {"fit_result_bank"}}};
+                {QStringLiteral("structure/info"), {"space_group_symop", "expanded_atom_site"}},
+                {QStringLiteral("experiment/info"), {"data", "refln"}},
+                {QStringLiteral("analysis/info"), {"fit_result_bank"}}};
             for (const auto& [where, groups] : slowest)
                 for (const QString& group : groups) inventory.append({where.section(QLatin1Char('/'), 0, 0), where.section(QLatin1Char('/'), 1), "group." + group});
         }
         if (inventory.isEmpty()) {
             const QList<std::pair<QString, QStringList>> builtin{
                 {QStringLiteral("structure/basic"), {"structures", "space_group", "cell", "atom_site", "atom_site_aniso"}},
-                {QStringLiteral("structure/extras"), {"scattering_length", "geom", "space_group_symop", "expanded_atom_site"}},
+                {QStringLiteral("structure/extras"), {"scattering_length", "geom"}},
+                {QStringLiteral("structure/info"), {"space_group_symop", "expanded_atom_site"}},
                 {QStringLiteral("structure/settings"), {"appearance", "polyhedra"}},
                 {QStringLiteral("experiment/basic"), {"experiments", "background", "instrument", "peak", "excluded_region", "linked_structure"}},
-                {QStringLiteral("experiment/extras"), {"peak", "absorption", "preferred_orientation", "scattering_source", "data", "refln"}},
+                {QStringLiteral("experiment/extras"), {"peak", "absorption", "preferred_orientation", "scattering_source"}},
+                {QStringLiteral("experiment/info"), {"data", "refln"}},
                 {QStringLiteral("experiment/tools"), {"background_estimate"}},
-                {QStringLiteral("analysis/extras"), {"minimizer", "fitting_mode", "alias", "constraint", "fit_parameter", "fit_result", "fit_result_bank", "fit_result_phase"}}};
+                {QStringLiteral("analysis/extras"), {"minimizer", "fitting_mode", "alias", "constraint"}},
+                {QStringLiteral("analysis/info"), {"fit_parameter", "fit_result", "fit_result_bank", "fit_result_phase"}}};
             for (const auto& [where, groups] : builtin)
                 for (const QString& group : groups) inventory.append({where.section(QLatin1Char('/'), 0, 0), where.section(QLatin1Char('/'), 1), "group." + group});
         }
@@ -1279,12 +1282,15 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     if (only == QLatin1String("e58-stable")) {
         const QList<std::pair<QString, QStringList>> groups{
             {QStringLiteral("structure/basic"), {"structures", "space_group", "cell", "atom_site", "atom_site_aniso"}},
-            {QStringLiteral("structure/extras"), {"scattering_length", "geom", "space_group_symop", "expanded_atom_site"}},
+            {QStringLiteral("structure/extras"), {"scattering_length", "geom"}},
+            {QStringLiteral("structure/info"), {"space_group_symop", "expanded_atom_site"}},
             {QStringLiteral("experiment/basic"), {"experiments", "background", "instrument", "peak", "excluded_region", "linked_structure"}},
-            {QStringLiteral("experiment/extras"), {"absorption", "data", "refln"}},
+            {QStringLiteral("experiment/extras"), {"absorption"}},
+            {QStringLiteral("experiment/info"), {"data", "refln"}},
             {QStringLiteral("experiment/tools"), {"background_estimate"}},
             {QStringLiteral("analysis/basic"), {"parameters"}},
-            {QStringLiteral("analysis/extras"), {"alias", "constraint", "fit_parameter", "fit_result_bank", "fit_result_phase"}}};
+            {QStringLiteral("analysis/extras"), {"alias", "constraint"}},
+            {QStringLiteral("analysis/info"), {"fit_parameter", "fit_result_bank", "fit_result_phase"}}};
         int n = 0;
         for (const QString& project : {QStringLiteral("pd-neut-tof_ncaf-wish"), QStringLiteral("pd-neut-cwl_cosio-d20_2k")}) {
             steps_.push_back({QStringLiteral("e58-stable-%1-open-%2").arg(++n, 3, 10, QLatin1Char('0')).arg(project),
@@ -1314,8 +1320,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             steps_.push_back({QStringLiteral("e58-room-%1-open-%2").arg(++n, 3, 10, QLatin1Char('0')).arg(project),
                               {"preference:loggingLevel=Info", "preference:autoCollapse=false", "resize:1496x900", "open-cli-project:" + project, "wait-settled"}});
             steps_.back().capture = false;
-            for (const QString& where : {QStringLiteral("project/basic"), QStringLiteral("structure/basic"), QStringLiteral("structure/extras"), QStringLiteral("experiment/basic"),
-                                         QStringLiteral("experiment/extras"), QStringLiteral("analysis/basic"), QStringLiteral("analysis/extras")}) {
+            for (const QString& where : {QStringLiteral("project/basic"), QStringLiteral("structure/basic"), QStringLiteral("structure/extras"), QStringLiteral("structure/info"), QStringLiteral("experiment/basic"),
+                                         QStringLiteral("experiment/extras"), QStringLiteral("experiment/info"), QStringLiteral("analysis/basic"), QStringLiteral("analysis/extras"),
+                                         QStringLiteral("analysis/info")}) {
                 steps_.push_back({QStringLiteral("e58-room-%1-%2").arg(++n, 3, 10, QLatin1Char('0')).arg(QString(where).replace(QLatin1Char('/'), QLatin1Char('-'))),
                                   {"appBar.tab." + where.section(QLatin1Char('/'), 0, 0), "wait-settled", "sideBar.tab." + where.section(QLatin1Char('/'), 1), "wait-settled", "room-tab"}});
                 steps_.back().capture = false;

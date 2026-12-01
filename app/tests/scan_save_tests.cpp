@@ -207,14 +207,14 @@ private slots:
         const auto click = [window](QQuickItem* item) {
             QTest::mouseClick(window, Qt::LeftButton, {}, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
         };
-        // The page's own first group on screen first: while the pages slide, the previous page's Extra tab is still
+        // The page's own first group on screen first: while the pages slide, the previous page's Info tab is still
         // found and a click on it changes nothing here.
-        const auto openExtras = [&](const char* page, const char* group) {
+        const auto openInfo = [&](const char* page, const char* group) {
             QQuickItem* tab = nullptr;
             QTRY_VERIFY_WITH_TIMEOUT(take(tab, shown(QString::fromLatin1(page))) && tab->isEnabled(), 20000);
             click(tab);
             QTRY_VERIFY_WITH_TIMEOUT(shown(QString::fromLatin1(group)), 20000);
-            QTRY_VERIFY_WITH_TIMEOUT(take(tab, shown("sideBar.tab.extras")), 20000);
+            QTRY_VERIFY_WITH_TIMEOUT(take(tab, shown("sideBar.tab.info")), 20000);
             click(tab);
         };
         const auto expand = [&](const QString& group) {
@@ -233,7 +233,7 @@ private slots:
         QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))), qPrintable(session->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
 
-        openExtras("appBar.tab.structure", "group.structures");
+        openInfo("appBar.tab.structure", "group.structures");
         // One group at a time: with auto-collapse on, expanding the next folds the one before.
         expand("group.expanded_atom_site");
         QQuickItem* atoms = nullptr;
@@ -288,7 +288,7 @@ private slots:
 
         QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project"))), qPrintable(session->lastError()));
         QTRY_VERIFY_WITH_TIMEOUT(!session->project()->calculating(), 30000);
-        openExtras("appBar.tab.experiment", "group.experiments");
+        openInfo("appBar.tab.experiment", "group.experiments");
         expand("group.refln");
         QQuickItem* reflections = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(take(reflections, shown("reflections.list")) && reflections->property("count").toInt() > 0, 20000);
