@@ -67,6 +67,69 @@ steps:
     structure = project.structures[''cosio'']
 
     experiment = project.experiments[''d20'']'
+  callouts:
+  - title: Open the nuclear-only project
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open the nuclear-only project
+    text: Create a new project with **Create a new project**.
+    page: project
+    target: project.create
+    check: creating
+  - title: Open the nuclear-only project
+    text: Give the project a name, for example **cosio_2k_nuclear**.
+    page: project
+    target: createProject.name
+    check: text:createProject.name=cosio_2k_nuclear
+  - title: Open the nuclear-only project
+    text: Click **OK** to create the project.
+    page: project
+    target: createProject.accept
+    check: project
+  - title: Open the nuclear-only project
+    text: On the Structure page, click **Load ▾**.
+    page: structure
+    target: structures.load
+    check: menu:structures.load.web
+  - title: Open the nuclear-only project
+    text: Choose **From web…**.
+    page: structure
+    target: structures.load.web
+    check: web-dialog:structure
+  - title: Open the nuclear-only project
+    text: With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_cosio-d20-cosio** as the **ID** and press
+      **Search**. It is the Co₂SiO₄ crystal structure, with no magnetic model.
+    page: structure
+    target: onlineLoad.search
+    check: web-search:structure:pd-neut-cwl_cosio-d20-cosio
+  - title: Open the nuclear-only project
+    text: Click the row of **pd-neut-cwl_cosio-d20-cosio** to load it.
+    page: structure
+    target: onlineLoad.row.0
+    check: web-row:structure:pd-neut-cwl_cosio-d20-cosio=cosio
+  - title: Open the nuclear-only project
+    text: On the Experiment page, click **Load ▾**.
+    page: experiment
+    target: experiments.load
+    check: menu:experiments.load.experimentWeb
+  - title: Open the nuclear-only project
+    text: Choose **From web…**.
+    page: experiment
+    target: experiments.load.experimentWeb
+    check: web-dialog:experiment
+  - title: Open the nuclear-only project
+    text: With **EasyDiffraction** as the **Source**, enter **pd-neut-cwl_cosio-d20_2k-d20** as the **ID** and press **Search**.
+      It is the D20 pattern measured at 2.3 K.
+    page: experiment
+    target: onlineLoad.search
+    check: web-search:experiment:pd-neut-cwl_cosio-d20_2k-d20
+  - title: Open the nuclear-only project
+    text: Click the row of **pd-neut-cwl_cosio-d20_2k-d20** to load it.
+    page: experiment
+    target: onlineLoad.row.0
+    check: web-row:experiment:pd-neut-cwl_cosio-d20_2k-d20=d20
 - id: step-02
   action: Calculate the nuclear pattern.
   interfaces:
@@ -77,24 +140,62 @@ steps:
   python: 'project.calculate()
 
     project.display.pattern(''d20'')'
+  callouts:
+  - title: Calculate the nuclear pattern
+    text: The app calculates the pattern as soon as the structure and the data are in. The calculated curve has only the nuclear
+      peaks; measured peaks it does not reach are magnetic.
+    page: experiment
+    target: chart.view.main
 - id: step-03
   action: Mark the unexplained peaks at the supplied coordinates.
   interfaces:
   - app
   - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
+  callouts:
+  - title: Mark the unexplained peaks
+    text: Under **k-vector search**, click **Mark peaks**.
+    page: experiment
+    target: kSearch.mark
+    check: open:kSearch.mark
+    tab: tools
+  - title: Mark the unexplained peaks
+    text: The app marks the strongest peaks the nuclear pattern leaves unexplained, each a line on the pattern. Click a peak
+      to mark it, or click a mark to drop it.
+    page: experiment
+    target: chart.peaks
+    tab: tools
+  - title: Mark the unexplained peaks
+    text: The marked peaks are listed in the **k-vector search** table, each with its 2θ and d.
+    page: experiment
+    target: kSearch.list
+    tab: tools
 - id: step-04
   action: Run Find k.
   interfaces:
   - app
   - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
+  callouts:
+  - title: Run Find k
+    text: Click **Find k**.
+    page: experiment
+    target: kSearch.findK
+    check: shown:chart.kVectors
+    tab: tools
 - id: step-05
   action: Inspect the ranked vectors.
   interfaces:
   - app
   - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
+  callouts:
+  - title: Inspect the ranked vectors
+    text: '**Possible propagation vectors** lists the vectors that index the marked peaks, best first, with how many peaks
+      each indexes and its worst misfit. Click the first row, **Γ** with k (0,0,0), to select it.'
+    page: experiment
+    target: chart.kVector.0
+    check: current:chart.kVectors=0
 - id: step-06
   action: Select a candidate vector for analysis.
   interfaces:
@@ -105,6 +206,17 @@ steps:
   python: 'structure.parent_propagation_vector = {''1'': ''0,0,0''}
 
     structure.parent_propagation_vector'
+  callouts:
+  - title: Select a candidate vector
+    text: Click **Analyse** to take k (0,0,0) to the magnetic symmetry analysis.
+    page: experiment
+    target: chart.kVectorPopup.analyse
+    check: shown:magnetic.toolbar
+  - title: Select a candidate vector
+    text: The **Magnetic symmetry analysis** dialog opens with k (0,0,0) and the magnetic groups it allows. The next lesson
+      chooses among them.
+    page: experiment
+    target: magnetic.graph
 results:
 - Peak-mark coordinates, ranked k and repeatability are unverified. The known fitted D20 model supplies a control group only.
 - '`_space_group_magn.number_BNS 62.441` from saved `pd-neut-cwl_cosio-d20_2k/structures/cosio.edi:3`.'
