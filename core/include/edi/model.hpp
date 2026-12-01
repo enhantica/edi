@@ -1245,6 +1245,10 @@ struct Parameter {
     // Set with them: idle because a Le Bail or Pawley structure's method does not use it (its atoms, its link's scale
     // and texture). Pages draw such a value fixed whatever its flag, which waits for a switch back to Rietveld.
     bool fit_method_idle = false;
+    // A start value a new experiment is built with that nobody has set yet (edi ADR-0117): the wavelength or the
+    // d-to-TOF conversion `simulation_experiment` writes. Every write clears it, whatever the value; a copy keeps it;
+    // a file never carries it, so a loaded value is one somebody supplied.
+    bool placeholder = false;
 
     Parameter() = default;
     Parameter(double value_, std::optional<double> esd_ = 0.0, bool free_ = false)
@@ -1411,6 +1415,7 @@ inline void assign_value(Parameter& parameter, double value) {
     check_enterable(parameter.spec, value);
     check_admissible(parameter.spec, value, parameter.spec != nullptr ? parameter.spec->name : "value");
     parameter.value = value;
+    parameter.placeholder = false;  // somebody set it, whatever the value
     parameter.epoch = detail::Epoch();  // A write, whatever the value
 }
 

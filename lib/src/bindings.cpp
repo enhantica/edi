@@ -2590,6 +2590,7 @@ NB_MODULE(_edi, m) {
                 check_range(p.spec, value, p.spec ? p.spec->name : "value");
                 const double before = p.value.get();
                 p.value = value;
+                p.placeholder = false;
                 try {
                     check_cell_metric_of(p);
                 } catch (...) {

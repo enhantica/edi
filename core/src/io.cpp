@@ -3727,7 +3727,9 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
                 text += structure_id + " 1.\n";
             }
         }
-        return experiment_from_edi_text(text);
+        BraggPdExperiment built = experiment_from_edi_text(text);
+        if (constant_wavelength && built.instrument.setup_wavelength) built.instrument.setup_wavelength->placeholder = true;
+        return built;
     }
     std::string text = "data_" + name + "\n\n_edi.schema_version 3\n\n";
     text += "_experiment_type.sample_form \"" + type.sample_form + "\"\n";
@@ -3767,7 +3769,14 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
             text += structure_id + " 1.\n";
         }
     }
-    return experiment_from_edi_text(text);
+    // The wavelength or the d-to-TOF conversion is a placeholder until somebody sets it (edi ADR-0117).
+    BraggPdExperiment built = experiment_from_edi_text(text);
+    if (constant_wavelength) {
+        if (built.instrument.setup_wavelength) built.instrument.setup_wavelength->placeholder = true;
+    } else {
+        built.instrument.calib_d_to_tof_linear.placeholder = true;
+    }
+    return built;
 }
 
 // ----: structures and experiments from `.edi` block files ------------

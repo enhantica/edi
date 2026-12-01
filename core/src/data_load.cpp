@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <stdexcept>
 
 #include "edi/background_estimate.hpp"
@@ -17,29 +18,77 @@ bool measured(const ExperimentBase& experiment) {
                                   : experiment.data.has_value() && !experiment.calculation_only;
 }
 
-// A value the user, a file or a project set: positive, finite and not the start value a new experiment is built with.
-bool known_value(double value, double start) { return std::isfinite(value) && value > 0.0 && value != start; }
+bool known_value(const Parameter& parameter) {
+    const double value = parameter.value.get();
+    return !parameter.placeholder && std::isfinite(value) && value > 0.0;
+}
 
 constexpr const char* kWavelengthItem = "instrument.setup_wavelength";
 constexpr const char* kDtofLinearItem = "instrument.calib_d_to_tof_linear";
+
+bool carries_wavelength(const ExperimentBase& experiment) {
+    return experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
+}
+bool carries_dtof(const ExperimentBase& experiment) {
+    return experiment.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT &&
+           experiment.experiment_type.effective_sample_form() == SampleFormEnum::POWDER;
+}
+
+// The parameter an item names, engaged when absent (a file that declared no wavelength): for the apply only.
+Parameter* essential_parameter(ExperimentBase& experiment, const std::string& item) {
+    if (item == kWavelengthItem && carries_wavelength(experiment)) {
+        OptionalParameter& wavelength = experiment.instrument.setup_wavelength;
+        if (!wavelength) {
+            Parameter fresh(kStartWavelength);
+            fresh.spec = &spec::instrument_wavelength;
+            fresh.placeholder = true;
+            wavelength = fresh;
+        }
+        return &*wavelength;
+    }
+    if (item == kDtofLinearItem && carries_dtof(experiment)) return &experiment.instrument.calib_d_to_tof_linear;
+    return nullptr;
+}
+
+// The checks every essential value passes before anything is written, as the Main tab checks a typed value: the range
+// (check_enterable, check_admissible) and, for a wavelength, whether the calculation can hold it (ADR-0010). `project`
+// holds `experiment`.
+void check_essential(const Project& project, ExperimentBase& experiment, const std::string& item, double value) {
+    Parameter* parameter = essential_parameter(experiment, item);
+    if (parameter == nullptr)
+        throw std::invalid_argument("'" + item + "' is not a value the experiment '" + experiment.name.value() +
+                                    "' needs");
+    if (!std::isfinite(value)) throw std::invalid_argument("'" + item + "' needs a number");
+    check_enterable(parameter->spec, value);
+    check_admissible(parameter->spec, value, parameter->spec != nullptr ? parameter->spec->name : "value");
+    if (parameter->spec == &spec::instrument_wavelength) {
+        if (const std::string refusal = wavelength_refusal(project, *parameter, value); !refusal.empty())
+            throw std::invalid_argument("the calculation cannot hold this wavelength: " + refusal);
+    }
+}
+
+void check_regions(const DataLoadOptions& options) {
+    if (!options.excluded_regions) return;
+    for (const auto& [start, end] : options.regions)
+        if (!(std::isfinite(start) && std::isfinite(end) && start < end))
+            throw std::invalid_argument("an excluded region ends before it starts");
+}
 
 }  // namespace
 
 std::vector<EssentialValue> essential_values(const ExperimentBase& experiment) {
     std::vector<EssentialValue> values;
-    const bool constant_wavelength = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH;
-    const bool powder = experiment.experiment_type.effective_sample_form() == SampleFormEnum::POWDER;
-    if (constant_wavelength) {
+    if (carries_wavelength(experiment)) {
         // A powder's and a single crystal's alike; the X-ray second wavelength is optional and stays on the Main tab.
         const OptionalParameter& wavelength = experiment.instrument.setup_wavelength;
-        const double value = wavelength ? wavelength->value.get() : 0.0;
-        values.push_back({kWavelengthItem, "Wavelength", "Å", value, known_value(value, kStartWavelength)});
-    } else if (powder) {
+        values.push_back({kWavelengthItem, "Wavelength", "Å", wavelength ? wavelength->value.get() : 0.0,
+                          wavelength && known_value(*wavelength)});
+    } else if (carries_dtof(experiment)) {
         // Time of flight: the linear d-to-TOF conversion (DIFC); the offset and quadratic terms are 0 for many banks,
         // so they are not asked. A time-of-flight single crystal has no instrument category (its wavelength band is
         // read from its reflections).
-        const double value = experiment.instrument.calib_d_to_tof_linear.value.get();
-        values.push_back({kDtofLinearItem, "d to TOF, linear (DIFC)", "µs/Å", value, known_value(value, kStartDtofLinear)});
+        const Parameter& linear = experiment.instrument.calib_d_to_tof_linear;
+        values.push_back({kDtofLinearItem, "d to TOF, linear (DIFC)", "µs/Å", linear.value.get(), known_value(linear)});
     }
     return values;
 }
@@ -51,30 +100,16 @@ std::vector<EssentialValue> missing_essential_values(const ExperimentBase& exper
     return missing;
 }
 
-Parameter* essential_parameter(ExperimentBase& experiment, const std::string& item) {
-    if (item == kWavelengthItem) {
-        if (experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH) return nullptr;
-        OptionalParameter& wavelength = experiment.instrument.setup_wavelength;
-        if (!wavelength) {
-            // A file that declared none: engaged at the start value, then written like any other.
-            Parameter fresh(kStartWavelength);
-            fresh.spec = &spec::instrument_wavelength;
-            wavelength = fresh;
-        }
-        return &*wavelength;
-    }
-    if (item == kDtofLinearItem) {
-        if (experiment.effective_beam_mode() != BeamModeEnum::TIME_OF_FLIGHT ||
-            experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER)
-            return nullptr;
-        return &experiment.instrument.calib_d_to_tof_linear;
-    }
+const Parameter* essential_item(const ExperimentBase& experiment, const std::string& item) {
+    if (item == kWavelengthItem && carries_wavelength(experiment))
+        return experiment.instrument.setup_wavelength ? &*experiment.instrument.setup_wavelength : nullptr;
+    if (item == kDtofLinearItem && carries_dtof(experiment)) return &experiment.instrument.calib_d_to_tof_linear;
     return nullptr;
 }
 
 std::optional<DetectedRegion> detect_direct_beam(const ExperimentBase& experiment) {
     if (experiment.reflections || !experiment.data || experiment.calculation_only) return std::nullopt;
-    if (experiment.effective_beam_mode() != BeamModeEnum::CONSTANT_WAVELENGTH) return std::nullopt;
+    if (!carries_wavelength(experiment)) return std::nullopt;
     if (experiment.experiment_type.effective_sample_form() != SampleFormEnum::POWDER) return std::nullopt;
     const std::vector<std::pair<double, double>> found =
         direct_beam_regions(true, experiment.data->axis(), experiment.data->intensity_meas.get());
@@ -82,55 +117,52 @@ std::optional<DetectedRegion> detect_direct_beam(const ExperimentBase& experimen
     DetectedRegion region;
     region.start = found.front().first;
     region.end = found.front().second;
-    region.reason = "the pattern falls from the direct beam at its lowest angles to its own level";
+    region.reason = "the pattern begins in the direct beam and falls to its own level";
     return region;
 }
 
 DataLoadOptions default_load_options(const ExperimentBase& loaded) {
-    // Every step on, whatever the experiment holds (the owner, 2026-11-30): the steps belong to the loaded data, a checked
-    // one computes for it in place of what the experiment had, and unchecking a step keeps that. No detected region leaves
-    // the regions as they are.
+    // Every step on, whatever the experiment holds (the owner, 2026-11-30): the steps belong to the loaded data.
     DataLoadOptions options;
     if (const std::optional<DetectedRegion> found = detect_direct_beam(loaded))
         options.regions.emplace_back(found->start, found->end);
-    options.excluded_regions = !options.regions.empty();
-    options.background = true;
-    options.scale = true;
     return options;
+}
+
+void check_load_options(const Project& project, std::size_t index, const DataLoadOptions& options) {
+    if (index >= project.experiments.size()) throw std::out_of_range("the experiment is not in the project");
+    check_regions(options);
+    if (options.essentials.empty()) return;
+    // On a copy: the wavelength check engages an absent parameter and reads the project around it.
+    Project copy(project);
+    ExperimentBase& experiment = *copy.experiments[index];
+    for (const auto& [item, value] : options.essentials) {
+        const Parameter* held = essential_item(experiment, item);
+        if (held != nullptr && known_value(*held)) continue;  // the experiment knows it: the answer is not for it
+        check_essential(copy, experiment, item, value);
+    }
 }
 
 DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options) {
     if (index >= project.experiments.size()) throw std::out_of_range("the experiment is not in the project");
     ExperimentBase& experiment = *project.experiments[index];
     DataLoadOutcome outcome;
-    // Every essential value is checked as the Main tab checks a typed one before any is written: its range, and for a
-    // wavelength whether the calculation can hold it (ADR-0010).
-    std::vector<std::pair<Parameter*, double>> writes;
+    check_regions(options);
+    // The essential values, each checked before any is written, only where the experiment does not know its own.
+    std::vector<std::pair<std::string, double>> writes;
     for (const auto& [item, value] : options.essentials) {
-        Parameter* parameter = essential_parameter(experiment, item);
-        if (parameter == nullptr)
-            throw std::invalid_argument("'" + item + "' is not a value the experiment '" + experiment.name.value() +
-                                        "' needs");
-        if (!std::isfinite(value)) throw std::invalid_argument("'" + item + "' needs a number");
-        check_enterable(parameter->spec, value);
-        check_admissible(parameter->spec, value, parameter->spec != nullptr ? parameter->spec->name : "value");
-        if (parameter->spec == &spec::instrument_wavelength) {
-            if (const std::string refusal = wavelength_refusal(project, *parameter, value); !refusal.empty())
-                throw std::invalid_argument("the calculation cannot hold this wavelength: " + refusal);
-        }
-        writes.emplace_back(parameter, value);
+        const Parameter* held = essential_item(experiment, item);
+        if (held != nullptr && known_value(*held)) continue;
+        check_essential(project, experiment, item, value);
+        writes.emplace_back(item, value);
     }
-    for (const auto& [start, end] : options.regions) {
-        if (options.excluded_regions && !(std::isfinite(start) && std::isfinite(end) && start < end))
-            throw std::invalid_argument("an excluded region ends before it starts");
-    }
-    for (const auto& [parameter, value] : writes) assign_value(*parameter, value);
+    for (const auto& [item, value] : writes) assign_value(*essential_parameter(experiment, item), value);
     for (const EssentialValue& value : essential_values(experiment))
-        for (const auto& [item, written] : options.essentials)
+        for (const auto& [item, written] : writes)
             if (value.item == item) outcome.essentials.push_back(value);
     if (!measured(experiment)) return outcome;
+    // 1. The excluded regions: the detected ones in place of the experiment's.
     if (options.excluded_regions && !options.regions.empty()) {
-        // The detected regions in place of the ones the experiment had (the owner, 2026-11-30).
         outcome.regions_replaced = experiment.excluded_regions.size();
         experiment.excluded_regions.assign(std::vector<ItemVec<ExcludedRegion>::Ptr>{});
         for (const auto& [start, end] : options.regions) {
@@ -138,13 +170,16 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
             outcome.regions.emplace_back(start, end);
         }
     }
+    // 2. The background: the mode in the project, then the estimate every calculation runs first (ADR-0040 §5), on
+    // a copy so no other experiment's due estimate rides along; only this experiment's background comes back.
     if (options.background) {
-        // The mode in the project, then the estimate every calculation runs first (ADR-0040 §5), on this project.
         const std::string before = background_estimate_mode(experiment);
         if (before != "auto") set_background_estimate_mode(experiment, "auto");
         try {
+            Project probe(project);
             std::vector<std::pair<std::string, std::string>> reasons;
-            refresh_background_estimates(project, &reasons);
+            refresh_background_estimates(probe, &reasons);
+            restore_background(experiment, capture_background(*probe.experiments[index]));
             outcome.background_estimated = true;
             for (const auto& [name, reason] : reasons)
                 if (name == experiment.name.value()) outcome.background_note = reason;
@@ -153,8 +188,13 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
             if (before != "auto") set_background_estimate_mode(experiment, before);
             outcome.background_note = refusal.what();
         }
+    } else if (background_estimate_mode(experiment) == "auto") {
+        retain_background_estimate(experiment);
+        outcome.background_kept = true;
     }
-    if (options.scale) outcome.scaled = apply_common_scale(project, index);
+    // 3. The scale, without the starting background point the standalone factor adds (the background step owns the
+    // background).
+    if (options.scale) outcome.scaled = apply_common_scale(project, index, false);
     return outcome;
 }
 

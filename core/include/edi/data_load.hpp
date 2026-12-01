@@ -3,10 +3,10 @@
 #define EDI_DATA_LOAD_HPP
 
 // Loading measured data (edi ADR-0117): the values an experiment's type needs that a data file cannot supply, and the
-// automatic starting steps a load offers, applied with the data in its one undo step.
+// automatic starting steps a load offers, worked out on a detached copy of the project and published with the data
+// in its one undo step.
 
 #include <cstddef>
-#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -17,8 +17,8 @@
 
 namespace edi {
 
-/// A new experiment's starting wavelength and d-to-TOF conversion (simulation_experiment): values no instrument
-/// supplies, so an experiment still holding one has not been told its own yet, and a measured-data load asks for it.
+/// A new experiment's starting wavelength and d-to-TOF conversion (simulation_experiment), which it marks as
+/// placeholders (Parameter::placeholder) until somebody sets them.
 inline constexpr double kStartWavelength = 1.0;
 inline constexpr double kStartDtofLinear = 7000.0;
 
@@ -28,7 +28,7 @@ struct EssentialValue {
     std::string label;  ///< in words, as the Main tab names it
     std::string unit;
     double value = 0.0;  ///< the experiment's current value, what the popup prefills
-    bool known = false;  ///< set by the user, a file or a project: not asked
+    bool known = false;  ///< somebody set it (the user, a file, a project): present, positive and not a placeholder
 };
 
 /// The essential values of `experiment`'s type, each with whether it is known: the wavelength of constant-wavelength
@@ -37,8 +37,9 @@ struct EssentialValue {
 std::vector<EssentialValue> essential_values(const ExperimentBase& experiment);
 /// Those not known: what a load asks.
 std::vector<EssentialValue> missing_essential_values(const ExperimentBase& experiment);
-/// The parameter an essential item names, engaged when the experiment's type carries it; null otherwise.
-Parameter* essential_parameter(ExperimentBase& experiment, const std::string& item);
+/// The parameter an essential item names, when the experiment's type carries it and it is engaged; null otherwise.
+/// Reads only.
+const Parameter* essential_item(const ExperimentBase& experiment, const std::string& item);
 
 /// An excluded region a detector proposes, with why.
 struct DetectedRegion {
@@ -46,41 +47,48 @@ struct DetectedRegion {
     double end = 0.0;
     std::string reason;
 };
-/// The low-angle direct-beam region of a constant-wavelength powder pattern, as crysta detects it (crysta ADR-0139):
-/// the beam's edge falling from the lowest angles down to the pattern's own level. None when the edge is not clearly
-/// present, and never for time-of-flight or single-crystal data (ADR-0117 §3).
+/// The low-angle direct-beam region of a constant-wavelength powder pattern, as crysta detects it (crysta ADR-0139).
+/// None when the edge is not clearly present, and never for time-of-flight or single-crystal data (ADR-0117 §4).
 std::optional<DetectedRegion> detect_direct_beam(const ExperimentBase& experiment);
-/// crysta's detector (crysta ADR-0139) on a pattern's arrays: `x` ascending, `y` its intensities; zero or more
-/// `[start, end]` regions in x units, none for time-of-flight data. The adapter's one contact for it.
+/// crysta's detector on a pattern's arrays: `x` ascending, `y` its intensities; zero or more `[start, end]` regions
+/// in x units, none for time-of-flight data. The adapter's one contact for it.
 std::vector<std::pair<double, double>> direct_beam_regions(bool constant_wavelength, const std::vector<double>& x,
                                                            const std::vector<double>& y);
 
-/// The choices a measured-data load applies with the data, in its one undo step (ADR-0117 §2).
+/// The choices a measured-data load applies with the data (ADR-0117 §2): three plain steps, each on unless unchecked.
 struct DataLoadOptions {
-    std::vector<std::pair<std::string, double>> essentials;  ///< item and value: the essential values to set
-    bool excluded_regions = true;                            ///< add `regions` as ordinary excluded regions
+    /// Answers to the essential values, item and value; written to an experiment only where it does not know the
+    /// value itself, so one answer serves a batch without overwriting a file-supplied value.
+    std::vector<std::pair<std::string, double>> essentials;
+    bool excluded_regions = true;  ///< `regions` in place of the experiment's; nothing when `regions` is empty
     std::vector<std::pair<double, double>> regions;
     bool background = true;  ///< `_background_estimate.mode auto` and one estimate (ADR-0040)
-    bool scale = true;       ///< the common phase-scale factor (ADR-0094)
+    bool scale = true;       ///< the common phase-scale factor (ADR-0094), without its starting background point
 };
-/// The options a load starts from (the owner, 2026-11-30): every step on, the regions those the detector found (none
-/// found, that step is off); a checked step's result stands in place of what the experiment held for earlier data.
+/// The options a load starts from (the owner, 2026-11-30): every step on, the regions those the detector found.
 DataLoadOptions default_load_options(const ExperimentBase& loaded);
-
 
 /// What applying the options did, for Messages.
 struct DataLoadOutcome {
-    std::vector<EssentialValue> essentials;        ///< the values set, as written
+    std::vector<EssentialValue> essentials;        ///< the values written, as written
     std::vector<std::pair<double, double>> regions;  ///< the excluded regions added
     std::size_t regions_replaced = 0;                ///< the excluded regions they replaced
     bool background_estimated = false;
-    std::string background_note;  ///< why the calculated peaks were used or not, or why no estimate was made
-    std::optional<CommonScaleOutcome> scaled;  ///< when the scale was asked, for an experiment with measured data
+    bool background_kept = false;  ///< the step was off on an experiment estimating its background: the points stay
+    std::string background_note;   ///< why the calculated peaks were used or not, or why no estimate was made
+    std::optional<CommonScaleOutcome> scaled;  ///< when the scale step ran, for an experiment with measured data
 };
-/// Applies `options` to experiment `index` of `project`, in this order: the essential values, the excluded regions, the
-/// background estimate, the scale. The steps after the essential values do nothing for an experiment without measured
-/// data. Throws std::invalid_argument, with nothing written, when an essential value is refused as the Main tab refuses
-/// it (a wavelength the calculation cannot hold included) or a region ends before it starts.
+/// Checks `options` against experiment `index` of `project` as the apply checks them, on a copy, writing nothing:
+/// each essential value's range and, for a wavelength, whether the calculation can hold it (ADR-0010); each region's
+/// bounds. Throws std::invalid_argument naming the first refusal.
+void check_load_options(const Project& project, std::size_t index, const DataLoadOptions& options);
+/// Applies `options` to experiment `index` of `project`, in this order: the essential values, the excluded regions,
+/// the background, the scale. Meant for the detached project a load prepares off the GUI thread; the caller publishes
+/// the result as one edit, so a refusal here (std::invalid_argument, as check_load_options) leaves the live project
+/// untouched. A step that is off writes nothing: a background already estimated automatically keeps its points and
+/// records them as the estimate's for the new data, as fitted points are after a fit (ADR-0040). The steps after the
+/// essential values do nothing for an experiment without measured data; the background step touches no other
+/// experiment of `project`.
 DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options);
 
 }  // namespace edi

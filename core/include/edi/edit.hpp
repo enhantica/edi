@@ -50,7 +50,6 @@
 #include "edi/model.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/selectors.hpp"
-#include "edi/data_load.hpp"
 #include "edi/sharing.hpp"
 #include "edi/symmetry.hpp"
 #include "edi/categories.hpp"
@@ -1367,47 +1366,6 @@ class Edit {
                 }
             }
             if (scaled) *scaled = done;
-            return applied;
-        });
-    }
-    // Measured data loaded, then the load's options on the experiment it produced (ADR-0117): the essential values, the
-    // excluded regions, the background estimate and the common scale factor, so the data and all of it are one step
-    // to undo. `experiment` names the target unless the edit reports the experiment it produced. `outcome`, when given,
-    // receives what was done.
-    static Edit loaded(Project& project, const ExperimentBase& experiment, Edit change, DataLoadOptions options,
-                       const std::shared_ptr<DataLoadOutcome>& outcome = nullptr) {
-        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda, as rescaled's does
-        return Edit(ResultOperation{}, [&project, &experiment, change = std::move(change), options = std::move(options), outcome] {
-            AppliedResult applied = change.apply_result();
-            const ExperimentBase* target = applied.experiment != nullptr ? applied.experiment : &experiment;
-            for (std::size_t index = 0; index < project.experiments.size(); ++index) {
-                if (project.experiments[index].get() == target) {
-                    DataLoadOutcome done = apply_load_options(project, index, options);
-                    if (outcome) *outcome = std::move(done);
-                    break;
-                }
-            }
-            return applied;
-        });
-    }
-    // Experiments added (add_experiments), then the load's options on each (ADR-0117), as one edit whose undo removes
-    // them. `options(k, experiment)` gives the k-th added experiment's options; `outcomes`, when given, receives each
-    // experiment's name with what was done.
-    static Edit added_with_options(Project& project, std::vector<BraggPdExperiment> batch,
-                                   std::function<DataLoadOptions(std::size_t, const ExperimentBase&)> options,
-                                   const std::shared_ptr<std::vector<std::pair<std::string, DataLoadOutcome>>>& outcomes = nullptr) {
-        const std::size_t count = batch.size();
-        Edit add = add_experiments(project, std::move(batch));
-        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda, as rescaled's does
-        return Edit(ResultOperation{}, [&project, add = std::move(add), count, options = std::move(options), outcomes] {
-            const std::size_t first = project.experiments.size();
-            AppliedResult applied = add.apply_result();
-            std::vector<std::pair<std::string, DataLoadOutcome>> done;
-            for (std::size_t i = first; i < project.experiments.size() && i < first + count; ++i) {
-                const ExperimentBase& experiment = *project.experiments[i];
-                done.emplace_back(experiment.name.value(), apply_load_options(project, i, options(i - first, experiment)));
-            }
-            if (outcomes) *outcomes = std::move(done);
             return applied;
         });
     }

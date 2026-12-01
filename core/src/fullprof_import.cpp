@@ -1005,6 +1005,7 @@ void reflection_data(const PCR& pcr, Pattern& pattern, Refinement& refine, Proje
                 pcr.fail("Missing positive wavelength in FullProf reflection data " + path.filename().string());
             }
             exp->instrument.setup_wavelength->value = wavelength->value.get();
+            exp->instrument.setup_wavelength->placeholder = false;
         }
         auto link = exp->linked_structures[0];
         refine.set(link->scale, pattern.reflection_scales[static_cast<std::size_t>(code - 1)]);

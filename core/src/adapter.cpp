@@ -3440,6 +3440,7 @@ PlainDataLoad experiment_with_read(const BraggPdExperiment& experiment, DataFile
         load.experiment.calculation_only = load.experiment.reflections->size() == 0;
         if (cw && file.file_wavelength > 0.0 && load.experiment.instrument.setup_wavelength) {
             load.experiment.instrument.setup_wavelength->value = file.file_wavelength;
+            load.experiment.instrument.setup_wavelength->placeholder = false;  // the file supplied it
         }
         load.experiment.data_file = load.file_name;
         if (take_file_name) {
@@ -8000,7 +8001,7 @@ std::optional<double> common_scale_factor(const Project& project, std::size_t ex
     return estimate ? std::optional<double>(estimate->factor) : std::nullopt;
 }
 
-CommonScaleOutcome apply_common_scale(Project& project, std::size_t experiment) {
+CommonScaleOutcome apply_common_scale(Project& project, std::size_t experiment, bool start_background) {
     CommonScaleOutcome outcome;
     const auto estimate = common_scale_estimate_of(project, experiment);
     if (!estimate) {
@@ -8010,7 +8011,7 @@ CommonScaleOutcome apply_common_scale(Project& project, std::size_t experiment) 
     ExperimentBase& bank = *project.experiments[experiment];
     // A powder without background points starts with one at the measured baseline, so the calculation's floor sits
     // where the data's does; an existing background, or an automatic one, is left as it is.
-    if (estimate->baseline && bank.data && !bank.calculation_only && bank.background_type == "line-segment" &&
+    if (start_background && estimate->baseline && bank.data && !bank.calculation_only && bank.background_type == "line-segment" &&
         bank.background.empty() && bank.background_estimate_mode.value_or("manual") != "auto") {
         const std::vector<double>& axis = bank.data->axis();
         if (!axis.empty()) {
@@ -11531,6 +11532,12 @@ void record_fitted_background(ExperimentBase& experiment) {
     if (declares_auto(experiment) && experiment.background_estimate_points != kNoRecord) {
         experiment.background_estimate_points = points_digest(experiment);
     }
+}
+
+void retain_background_estimate(ExperimentBase& experiment) {
+    if (!declares_auto(experiment)) return;
+    experiment.background_estimate_inputs = inputs_digest(experiment, background_estimate_options(experiment));
+    experiment.background_estimate_points = points_digest(experiment);
 }
 
 void require_background_edit(const ExperimentBase& experiment) {
