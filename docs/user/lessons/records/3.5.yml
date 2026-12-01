@@ -98,7 +98,8 @@ steps:
     python -m edi fit lbco'
   callouts:
   - title: Open the LBCO example
-    text: Click **Start** to begin on the Project page.
+    text: 'Before this: lessons 2.5 and 3.4. This lesson opens the HRPT fitting example, so it needs nothing saved from them.
+      Click **Start** to begin on the Project page.'
     page: home
     target: home.start
     check: page:project
@@ -212,7 +213,8 @@ steps:
     grep -E ''^_fit_result.(n_free_parameters|reduced_chi_square) '' lbco/analysis/analysis.edi | tee -a before.txt'
   callouts:
   - title: Read the two standard uncertainties
-    text: The **s.u.** of La B iso is 15 Å², far larger than its value of about 0.5 Å².
+    text: The **s.u.** of La B iso is 15 Å². The **Value** column rounds La B iso to that s.u. and shows 1 Å²; the fitted
+      value is about 0.5 Å², far smaller than its s.u.
     page: analysis
     target: parameters.su@structure.atom_sites.La.adp_iso
     tab: basic
@@ -410,7 +412,8 @@ steps:
   callouts:
   - title: Compare the La uncertainty
     text: 'The **s.u.** of La B iso is now 0.028 Å², on a value of 0.515 Å², against 15 Å² before the tie. Ba B iso has left
-      this table: it follows La and is no longer a free parameter.'
+      this table: it follows La and is no longer a free parameter. Next: lesson 3.6, **3.6. Peak profile and asymmetry**,
+      in **Home → Tutorials**.'
     page: analysis
     target: parameters.su@structure.atom_sites.La.adp_iso
     tab: basic
