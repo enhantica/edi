@@ -85,7 +85,7 @@ TestCase {
         compare(Preferences.feedbackName, "Zoë Example", "ADR-0063: sending an error retains the saved name");
         compare(Preferences.feedbackEmail, "zoe@example.invalid", "ADR-0063: sending an error retains the saved email");
         compare(Preferences.feedbackAffiliation, "Example Institute", "ADR-0063: sending an error retains the saved affiliation");
-        verify(named("feedback.include").checked, "2026-11-17 owner decision: Include app version, system and log is checked after Send");
+        verify(named("feedback.include").checked, "2026-11-17 owner decision: Include system details and log is checked after Send");
         const payload = form.payload;
         verify(typeof payload.log === "string" && payload.log.length > 0, "ADR-0062: the report includes the diagnostic run log");
         if (filename !== "") {
