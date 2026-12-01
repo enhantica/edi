@@ -747,13 +747,20 @@ def native_action_boundary(action):
         'Every retry addresses the same native artifact'
     )
     wait = steps[0]
+    script = wait.get('run', '').splitlines()
     assert (
-        wait.get('if') == "inputs.run-id == ''"
-        and wait.get('env', {}).get('PLATFORM') == '${{ inputs.platform }}'
-        and 'crysta_sdk_wait.py --job "edi-native-$PLATFORM" "$job"' in wait.get('run', '')
+        wait.get('name') == "Wait for this platform's native build"
+        and wait.get('if') == "inputs.run-id == ''"
+        and wait.get('env', {}).get('NATIVE_PLATFORM') == '${{ inputs.platform }}'
+        and any(line.startswith('case "$NATIVE_PLATFORM" in ') for line in script)
+        and 'python3 tools/ci/crysta_sdk_wait.py --job "edi-native-$NATIVE_PLATFORM" "$job"'
+        in script
         and steps.index(wait) < steps.index(downloads[0])
         and not wait.get('continue-on-error')
     ), 'Current-run consumers require the same-platform wait before the first download'
+    assert all(name.casefold() != 'platform' for step in steps for name in step.get('env', {})), (
+        'Native action environment names cannot collide with MSVC Platform'
+    )
     assert all(
         f"{platform}) job='native · {os}'" in wait['run'] for platform, os in SDK_OS.items()
     ), 'Each native wait observes the producer on its selected platform'
@@ -842,6 +849,11 @@ def test_native_action_refuses_foreign_optional_and_fallback_routes(tmp_path, da
         }
         spelling[section][key] = replacement
         with pytest.raises(AssertionError):
+            native_action_boundary(changed)
+    for alias in ('PLATFORM', 'Platform', 'platform'):
+        changed = copy.deepcopy(action)
+        changed['runs']['steps'][0]['env'][alias] = '${{ inputs.platform }}'
+        with pytest.raises(AssertionError, match='collide with MSVC Platform'):
             native_action_boundary(changed)
     mutant = copy.deepcopy(action)
     download = download_attempts(mutant['runs']['steps'])[-1]
