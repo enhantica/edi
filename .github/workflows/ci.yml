@@ -912,6 +912,10 @@ jobs:
         id: tutorials
         if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
         run: pixi run notebooks-run
+      # The learning path's lessons (edi ADR-0119), each notebook written from its record and run the same way.
+      - name: Run the lesson notebooks
+        if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
+        run: pixi run lessons-run
       - name: Build the public site
         if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.tutorials.outcome == 'success') }}
         run: pixi run site-build --require-outputs

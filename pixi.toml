@@ -615,6 +615,8 @@ docs-build = "mkdocs build --strict"
 # the notebooks; a failing cell fails the task. site-build converts the run notebooks to pages and
 # refuses one without outputs, so CI runs this first (owner, 2026-11-08).
 notebooks-run = { cmd = ["python", "website/run_notebooks.py"], depends-on = ["core-build"] }
+# The lessons' notebooks of sections 1-5, written from their records (edi ADR-0119) and run the same way.
+lessons-run = { cmd = ["python", "website/run_notebooks.py", "--lessons"], depends-on = ["core-build"] }
 # The same against a local crysta checkout, built as app-with-crysta builds it, for development only
 # (`pixi run notebooks-run-with-crysta ../crysta`; docs/dev/local-crysta.md).
 notebooks-run-with-crysta = { cmd = ["bash", "tools/dev/notebooks-with-crysta.sh"] }

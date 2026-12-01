@@ -2,11 +2,15 @@
 """Run the tutorial notebooks and write their outputs into them, for the docs pages.
 
     python website/run_notebooks.py [CASE ...]        # pixi run notebooks-run
+    python website/run_notebooks.py --lessons [ID ...]  # pixi run lessons-run
 
 Each tutorial source becomes its notebook (``prepare_notebooks``) and is run in a fresh folder,
 cell by cell; a cell that fails fails the run, naming the notebook. With ``EDI_SOURCE_BUILD`` set
 the install cell (tagged ``hide-in-docs``) is skipped, as this checkout's edi is used; the cell
 stays in the written notebook. ``EDI_COLLECTION`` points the downloads at another collection.
+
+``--lessons`` runs the learning path's lesson notebooks instead (edi ADR-0119), each written from
+its record by ``tools/docs/lesson_pages.py`` into ``build/lessons`` and run there the same way.
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ with warnings.catch_warnings():
 
 ROOT = Path(__file__).resolve().parents[1]
 TUTORIALS = ROOT / 'docs/user/tutorials'
+LESSONS = ROOT / 'build/lessons'
 HIDDEN = 'hide-in-docs'
 TIMEOUT = 900
 
@@ -67,11 +72,40 @@ def run(source: Path) -> Path:
     return target
 
 
+def lesson_sources(ids: list[str]) -> list[Path]:
+    """The lesson notebooks, written afresh from their records; the named ones, else every one."""
+    sys.path.insert(0, str(ROOT / 'tools/docs'))
+    import lesson_pages  # noqa: PLC0415 - a tool script beside the site's, loaded when asked for
+
+    _, records = lesson_pages.load()
+    LESSONS.mkdir(parents=True, exist_ok=True)
+    for old in LESSONS.glob('lesson-*'):
+        old.unlink()
+    lesson_pages.write_notebooks(records, LESSONS)
+    sources = sorted(LESSONS.glob('lesson-*.py'), key=lambda path: lesson_key(path.stem))
+    if ids:
+        wanted = {f'lesson-{lesson}' for lesson in ids}
+        sources = [source for source in sources if source.stem in wanted]
+        missing = wanted - {source.stem for source in sources}
+        if missing:
+            raise SystemExit(f'no notebook for {", ".join(sorted(missing))}')
+    return sources
+
+
+def lesson_key(stem: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in stem.removeprefix('lesson-').split('.'))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n', 1)[0])
-    parser.add_argument('cases', nargs='*', help='case ids; all tutorials without any')
+    parser.add_argument('cases', nargs='*', help='case or lesson ids; all of them without any')
+    parser.add_argument('--lessons', action='store_true', help="the lessons' notebooks")
     args = parser.parse_args()
-    sources = [TUTORIALS / f'{case}.py' for case in args.cases] or sorted(TUTORIALS.glob('*.py'))
+    if args.lessons:
+        sources = lesson_sources(args.cases)
+    else:
+        sources = [TUTORIALS / f'{case}.py' for case in args.cases]
+        sources = sources or sorted(TUTORIALS.glob('*.py'))
     failed = []
     for source in sources:
         try:
