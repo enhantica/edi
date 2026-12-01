@@ -79,19 +79,22 @@ steps:
     page: project
     target: assistant.connection
     check: shown:assistant.addAccount
-  - title: Select a provider
-    text: In the account table, pick a saved account, or press **Add account** and choose ChatGPT, Claude or GitHub Copilot,
-      then sign in in your system browser. Signing in needs an online account, so the tutorial does not do it for you.
+  - title: Pick or add an account
+    text: 'This table holds both ways to connect: pick a saved account in the list, or press **Add account**, choose ChatGPT,
+      Claude or GitHub Copilot and sign in in your system browser. A sign-in closes the table. Signing in needs an online
+      account, so the tutorial does not do it: without one, press **Close**.'
     page: project
-    target: assistant.addAccount
+    target: assistant.accountList
+    check: menu-closed:assistant.closeAccounts
 - id: step-04
   action: Select or connect the account.
   interfaces:
   - app
   note: Desktop App. Python, CLI and web App unsupported.
   callouts:
-  - title: Select or connect the account
-    text: The account table is closed now. To connect later, press **Connect** again and pick or add the account there.
+  - title: See the connected account
+    text: After a sign-in this button shows the provider's name in place of **Connect**. Here it still reads **Connect**,
+      because the tutorial connects no account.
     page: project
     target: assistant.connection
 - id: step-05
@@ -101,8 +104,8 @@ steps:
   note: Desktop App. Python, CLI and web App unsupported.
   callouts:
   - title: Check the connection state
-    text: This line reads **No assistant connected** until the sign-in succeeds. Once connected, the **Connect** button names
-      the provider and a message box appears at the bottom of the pane.
+    text: Without a sign-in, as in this tutorial, the pane reads **No assistant connected**. After a sign-in, a message box
+      with **+** and **Send** appears at the bottom of the pane in its place.
     page: project
     target: assistant.signInPrompt
 results:
