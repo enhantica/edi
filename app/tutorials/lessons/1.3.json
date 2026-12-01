@@ -139,14 +139,8 @@
           "check": "field:project.title=La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI"
         },
         {
-          "title": "Restore the original title",
-          "text": "The Python and command-line routes restore the title by copying the backed-up project.edi. In the app, Undo has already done it.",
-          "page": "project",
-          "target": "project.title"
-        },
-        {
           "title": "Check the restored title",
-          "text": "The **Title** reads **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** again.",
+          "text": "**Undo** has already restored the title: it reads **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** again. The Python and command-line routes restore it by copying the backed-up project.edi.",
           "page": "project",
           "target": "project.title"
         }
