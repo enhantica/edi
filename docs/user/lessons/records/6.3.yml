@@ -56,7 +56,7 @@ steps:
     target: home.start
     check: page:project
   - title: Open the supplied WISH project
-    text: In **Examples** on the Project page, type **pd-neut-tof_ncaf-wish** in the search.
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-tof_ncaf-wish**.
     page: project
     target: examples.search
     check: examples-search:pd-neut-tof_ncaf-wish
@@ -79,7 +79,8 @@ steps:
     target: appBar.tab.analysis
     check: page:analysis
   - title: Select one bank
-    text: 'Choose **wish_1_10** as the datablock filter above the **Parameters** table: banks 1 and 10.'
+    text: 'Choose **wish_1_10** as the datablock filter above the **Parameters** table: banks 1 and 10. The filter changes
+      only the table; the chart keeps its own selector.'
     page: analysis
     target: parameters.datablock
     check: pick:parameters.datablock=wish_1_10
@@ -98,8 +99,8 @@ steps:
     check: pick:parameters.category=Instrument
     tab: basic
   - title: Inspect its calibration coefficients
-    text: '**TOF linear** turns d-spacing into time of flight for this bank, with **TOF offset** and **TOF quadratic** beside
-      it.'
+    text: '**TOF linear** turns d-spacing into time of flight for this bank: 4990 μs/Å here, with **TOF offset** and **TOF
+      quadratic** beside it.'
     page: analysis
     target: parameters.value@experiments.wish_1_10.instrument.calib_d_to_tof_linear
     tab: basic
@@ -124,8 +125,8 @@ steps:
   - cli
   callouts:
   - title: Inspect its coefficients
-    text: '**TOF linear** of **wish_2_9** is about twice that of **wish_1_10**. Each pair of banks sits at its own angle,
-      so each keeps its own calibration.'
+    text: '**TOF linear** of **wish_2_9** is 10400 μs/Å, about twice that of **wish_1_10**. Each pair of banks sits at its
+      own angle, so each keeps its own calibration.'
     page: analysis
     target: parameters.value@experiments.wish_2_9.instrument.calib_d_to_tof_linear
     tab: basic
@@ -142,9 +143,10 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Run the prepared joint fit
-    text: Read the fit results, then press **OK**.
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 9.50 (it was 141.54 before
+      this fit). Then close the results with **OK** in the dialog.
     page: analysis
-    target: fit.results.ok
+    target: fit.results.list
     check: results-closed
 - id: step-07
   action: Compare the two sets of saved coefficients.
@@ -154,7 +156,7 @@ steps:
   - cli
   callouts:
   - title: Compare the two coefficient sets
-    text: The fitted **TOF linear** of **wish_2_9**, with its value before the fit on its left.
+    text: The fitted **TOF linear** of **wish_2_9**, about 10389.8 μs/Å, with its value before the fit, 10400, on its left.
     page: analysis
     target: parameters.value@experiments.wish_2_9.instrument.calib_d_to_tof_linear
     tab: basic
@@ -165,7 +167,7 @@ steps:
     check: pick:parameters.datablock=wish_1_10
     tab: basic
   - title: Compare the two coefficient sets
-    text: 'The fitted **TOF linear** of **wish_1_10**: a separate value from the one of **wish_2_9**.'
+    text: 'The fitted **TOF linear** of **wish_1_10**, about 4985.3 μs/Å: a separate value from the one of **wish_2_9**.'
     page: analysis
     target: parameters.value@experiments.wish_1_10.instrument.calib_d_to_tof_linear
     tab: basic
