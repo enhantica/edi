@@ -115,6 +115,12 @@
   splash.style.visibility = "hidden";
   status.style.visibility = "hidden";
 
+  // The splash stays centred as the viewport changes. Keep the intro on the same origin.
+  function position(element, x, y) {
+    element.style.left = `calc(50% + ${x - (page.left + page.width / 2)}px)`;
+    element.style.top = `calc(50% + ${y - (page.top + page.height / 2)}px)`;
+  }
+
   // A word as an outline, its baseline at (x, y) in the page.
   function word(key, x, y) {
     const shape = data.words[key];
@@ -123,8 +129,7 @@
     svg.setAttribute("viewBox", `0 ${-data.ascent} ${shape.advance} ${height}`);
     svg.setAttribute("width", shape.advance * scale);
     svg.setAttribute("height", height * scale);
-    svg.style.left = `${x}px`;
-    svg.style.top = `${y - data.ascent * scale}px`;
+    position(svg, x, y - data.ascent * scale);
     svg.style.opacity = "0";
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", shape.d);
@@ -153,8 +158,7 @@
     viewport.style.position = "absolute";
     viewport.style.overflow = "hidden";
     viewport.style.pointerEvents = "none";
-    viewport.style.left = `${box.left - originX * unit}px`;
-    viewport.style.top = `${box.top - originY * unit}px`;
+    position(viewport, box.left - originX * unit, box.top - originY * unit);
     viewport.style.width = `${tileWidth * unit}px`;
     viewport.style.height = `${tileHeight * unit}px`;
     viewport.setAttribute("aria-hidden", "true");
@@ -225,8 +229,7 @@
   mark.className = "intro-mark";
   mark.style.width = `${markSize}px`;
   mark.style.height = `${markSize}px`;
-  mark.style.left = `${box.left}px`;
-  mark.style.top = `${box.top}px`;
+  position(mark, box.left, box.top);
   const markImage = document.createElement("img");
   markImage.src = splash.querySelector(".mark").src;
   markImage.alt = "";

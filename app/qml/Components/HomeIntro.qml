@@ -82,6 +82,9 @@ Item {
     property point markEnd
     property real markSize: wordmark ? (seasonal ? wordmark.markDiameter : wordmark.markItem.width) : 100
 
+    onWidthChanged: if (running && roll > 0) Qt.callLater(place)
+    onHeightChanged: if (running && roll > 0) Qt.callLater(place)
+
     function place() {
         easyEnd = wordmark.prefixItem.mapToItem(intro, 0, 0);
         diffractionEnd = wordmark.suffixItem.mapToItem(intro, 0, 0);
@@ -238,7 +241,7 @@ Item {
         id: hat
 
         active: intro.seasonalEffect !== null && intro.running
-        visible: rollingMark.visible
+        visible: rollingMark.visible && !(intro.skipping && intro.roll === 1 && intro.wordmark.idleDecoration)
         opacity: intro.seasonalEffect && intro.seasonalEffect.holdForHandoff && intro.wordmark.idleDecoration
                  ? 1 : 1 - intro.reveal
         x: rollingMark.x

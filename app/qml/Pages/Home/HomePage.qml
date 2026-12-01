@@ -19,7 +19,7 @@ Item {
     readonly property Wordmark wordmark: wordmarkBlock.wordmark
     property bool introRunning: false
     readonly property bool onHome: visible && EaGlobals.Vars.appBarCurrentIndex === 0
-    readonly property bool watchSeason: ApplicationInfo.homeIntroAllowed && onHome && home.Window.active
+    readonly property bool watchSeason: ApplicationInfo.homeIntroAllowed && onHome
     readonly property var ambienceComponents: ({ "high-flakes": highFlakes })
     readonly property Component ambienceComponent: ambienceComponents[ambience] || null
     readonly property var idleDecorations: ({ "cuff-flex": cuffFlex })
@@ -54,7 +54,7 @@ Item {
         id: idleWait
 
         interval: 30000
-        running: ApplicationInfo.homeIntroAllowed && !home.introRunning && EaGlobals.Vars.appBarCurrentIndex === 0 && home.Window.active
+        running: home.watchSeason && !home.introRunning
         repeat: true
         onTriggered: home.wordmark.spin()
     }
@@ -68,7 +68,7 @@ Item {
 
     Loader {
         anchors.fill: parent
-        active: ApplicationInfo.homeIntroAllowed && home.onHome && home.ambienceComponent !== null
+        active: home.watchSeason && home.ambienceComponent !== null
         visible: active && !home.introRunning
         sourceComponent: home.ambienceComponent
     }
@@ -100,8 +100,7 @@ Item {
             id: wordmarkBlock
             anchors.horizontalCenter: parent.horizontalCenter
             versionObjectName: "home.version"
-            idleDecoration: ApplicationInfo.homeIntroAllowed && home.onHome ? home.idleDecoration : null
-            showIdleDecoration: !home.introRunning
+            idleDecoration: home.watchSeason ? home.idleDecoration : null
         }
         // A newer release, said here because Home has no status bar (owner, 2026-11-17).
         IconLink {

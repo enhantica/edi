@@ -21,5 +21,5 @@ registers its range and whichever components it uses.
 December 1 through 31 selects Snowy Cuff Long for the intro, High Flakes for Home and
 [Cuff Flex](0119-december-home-idle-hat.md) for the idle decoration.
 The flakes fade in the upper part of Home and leave clearance around the wordmark and
-controls. Home refreshes season selection on entry, on focus and at minute boundaries
-while active. The snowfall pauses while the intro plays or Home loses focus.
+controls. Home refreshes season selection on entry and at minute boundaries while it is
+visible. Snowfall waits for the intro to finish and runs while Home is visible.

@@ -19,7 +19,6 @@ Item {
     required property real markDiameter
     property string link: ""  // opened by a click on the mark, when set
     property Component idleDecoration: null
-    property bool showIdleDecoration: true
     property real idleCycleElapsed: 0
     readonly property int idleCycleDuration: 2500
 
@@ -63,7 +62,6 @@ Item {
         width: wordmark.markDiameter
         height: width
         active: wordmark.idleDecoration !== null
-        visible: wordmark.showIdleDecoration
         enabled: false
         sourceComponent: wordmark.idleDecoration
     }

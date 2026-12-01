@@ -18,9 +18,14 @@ hat. The two logo spins and the cuff movement share one animation clock. The hat
 brim follows the logo's rim and the fur compresses during the tip before returning to
 its resting shape. About uses the same wordmark without a Home decoration.
 
+When Skip or Disable reveals Home, the resting hat appears with the wordmark. Resizing
+the window during the intro keeps the rolling mark aimed at the Home wordmark. Idle
+spins and snowfall continue while Home remains visible in an unfocused window.
+
 The public website's header and menu use the same resting shape and Copenhagen calendar.
 The browser app also keeps that shape on its loading logo while Wasm starts. The hat
 stays still above the loading spinner and the running Qt app uses Home's idle animation.
+The browser intro and loading logo share a centre as the viewport changes.
 
 The shared brim curves down over the mark's outer ring. Qt Quick renders the hat paths
 with its antialiased curve renderer when available so the edges stay smooth on high-density displays.

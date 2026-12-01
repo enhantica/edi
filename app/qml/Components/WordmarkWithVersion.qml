@@ -14,7 +14,6 @@ Column {
     property string link: ""  // opened by a click on the mark, when set
     property string versionObjectName: ""
     property alias idleDecoration: wordmarkItem.idleDecoration
-    property alias showIdleDecoration: wordmarkItem.showIdleDecoration
     readonly property Wordmark wordmark: wordmarkItem
 
     spacing: versionMetrics.xHeight
