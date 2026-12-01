@@ -12,14 +12,14 @@
         },
         {
           "title": "Create a new empty project",
-          "text": "Create a new project with **Create a new project**.",
+          "text": "Click **Create a new project**.",
           "page": "project",
           "target": "project.create",
           "check": "creating"
         },
         {
           "title": "Create a new empty project",
-          "text": "Give the project a name, for example **lbco_cif**.",
+          "text": "Enter `lbco_cif` in **Short name · Folder**: the project's name. The structure comes from a CIF file and brings its own name.",
           "page": "project",
           "target": "createProject.name",
           "check": "text:createProject.name=lbco_cif"
@@ -40,7 +40,7 @@
         },
         {
           "title": "Import lbco.cif",
-          "text": "Click **Save tutorial files** below to save **lbco.cif** on your computer.",
+          "text": "Click **Save tutorial files** below and choose a folder: **lbco.cif** is saved there.",
           "page": "structure",
           "files": true,
           "check": "files-saved"
@@ -63,11 +63,18 @@
         },
         {
           "title": "Import lbco.cif",
-          "text": "Open **lbco.cif** from the folder you saved it in. The structure appears in the list as **lbco**.",
+          "text": "In the file dialog that opens, pick **lbco.cif** in the folder where you saved the tutorial files, and open it.",
           "page": "structure",
           "target": "structures.load",
           "tab": "basic",
           "check": "structure:lbco"
+        },
+        {
+          "title": "Import lbco.cif",
+          "text": "The imported structure appears in **Structures** as **lbco**, the name the CIF gives it. Its space group, cell and atom sites came from the file.",
+          "page": "structure",
+          "target": "structures.name.0",
+          "tab": "basic"
         },
         {
           "title": "Load the HRPT experiment",
@@ -78,7 +85,7 @@
         },
         {
           "title": "Load the HRPT experiment",
-          "text": "Click **Load ▾**.",
+          "text": "Click **Load ▾** in **Experiments**.",
           "page": "experiment",
           "target": "experiments.load",
           "tab": "basic",
@@ -94,14 +101,27 @@
         },
         {
           "title": "Load the HRPT experiment",
-          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_lbco_simulation-hrpt** as the **ID** and press **Search**. It is the HRPT calculation experiment, with no measured data.",
+          "text": "Keep **EasyDiffraction Database** as the source.",
+          "page": "experiment",
+          "target": "onlineLoad.source"
+        },
+        {
+          "title": "Load the HRPT experiment",
+          "text": "Enter `pd-neut-cwl_lbco_simulation-hrpt` in **ID**: the HRPT calculation experiment, with no measured data.",
+          "page": "experiment",
+          "target": "onlineLoad.field.id",
+          "check": "field:onlineLoad.field.id=pd-neut-cwl_lbco_simulation-hrpt"
+        },
+        {
+          "title": "Load the HRPT experiment",
+          "text": "Click **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-cwl_lbco_simulation-hrpt"
         },
         {
           "title": "Load the HRPT experiment",
-          "text": "Click the row of **pd-neut-cwl_lbco_simulation-hrpt** to load it as **hrpt**.",
+          "text": "Click the one result row, **La₀.₅Ba₀.₅CoO₃ [Pm-3m]** with the instrument **HRPT**, to load it as the experiment **hrpt**.",
           "page": "experiment",
           "target": "onlineLoad.row.0",
           "check": "web-row:experiment:pd-neut-cwl_lbco_simulation-hrpt=hrpt"
@@ -115,13 +135,13 @@
         },
         {
           "title": "Calculate the imported pattern",
-          "text": "The app calculates the pattern of the imported model as soon as lbco and hrpt are both in the project.",
+          "text": "The app calculated the pattern of the imported model as soon as lbco and hrpt were both in the project.",
           "page": "experiment",
           "target": "chart.view.main"
         },
         {
           "title": "Compare with the hand-built pattern",
-          "text": "This curve is the one you built by hand in lesson 2.1: the same peaks at the same 2θ with the same heights, the tallest near 4.1×10³, on the same 10° to 160° grid. The CIF holds the same model.",
+          "text": "Compare it with the numbers lesson 2.1 ended on: the tallest peak, (1 1 1) near 2θ = 39°, reaches about 4.1×10³, on the same 10° to 160° grid. The CIF holds the same model you built by hand.",
           "page": "experiment",
           "target": "chart.view.main"
         }
