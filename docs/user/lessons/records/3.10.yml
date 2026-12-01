@@ -90,18 +90,18 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Inspect the probe and source
-    text: '**Probe** reads **X-ray**: the pattern was measured with X-rays.'
+    text: '**Probe**, at the top of the **Main** tab, reads **X-ray**: the pattern was measured with X-rays.'
     page: experiment
     target: experimentType.radiationProbe
     tab: basic
   - title: Inspect the probe and source
-    text: '**X-ray form factors**, **International Tables C (1992)**, names the table the calculation takes the atomic form
-      factors from.'
+    text: 'On the **Extra** tab, under **Scattering source**, **X-ray form factors** reads **International Tables C (1992)**:
+      the table the calculation takes the atomic form factors from.'
     page: experiment
     target: scatteringSource.xray_form_factor
     tab: extras
   - title: Inspect the probe and source
-    text: '**X-ray dispersion**, **Sasaki (1989)**, names the source of the anomalous dispersion corrections.'
+    text: 'Beside it, **X-ray dispersion** reads **Sasaki (1989)**: the source of the anomalous dispersion corrections.'
     page: experiment
     target: scatteringSource.xray_dispersion
     tab: extras
@@ -118,7 +118,8 @@ steps:
     print(instrument.setup_wavelength_2)'
   callouts:
   - title: Inspect the two wavelengths
-    text: '**Wavelength 1**, 1.54056 Å, is the Kα₁ line of the copper tube.'
+    text: Back on the **Main** tab, in the **Instrument** group, **Wavelength 1**, 1.54056 Å, is the Kα₁ line of the copper
+      tube.
     page: experiment
     target: instrument.setup_wavelength
     tab: basic
@@ -193,8 +194,10 @@ steps:
     target: fit.results.ok
     check: results-closed
   - title: Read the result
-    text: The calculated pattern now follows the measured one, each peak drawn as its Kα₁ and Kα₂ pair. The residual below
-      shrinks from about ±5×10³ to about ±2.5×10³, and the line above the chart reads reduced χ² 2.98.
+    text: 'The calculated pattern now follows the measured one, each peak drawn as its Kα₁ and Kα₂ pair. The residual below
+      shrinks from about ±5×10³ to about ±2.5×10³, and the line above the chart reads reduced χ² 2.98. The pair is resolved
+      only at high angle: near 100° in 2θ the two lines are about 0.3° apart, Kα₂ half as tall. Zoom in with the mouse wheel
+      to see it.'
     page: experiment
     target: chart.view.main
 results:
