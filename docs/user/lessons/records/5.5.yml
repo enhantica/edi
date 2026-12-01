@@ -11,28 +11,22 @@ interfaces:
 - app
 - python
 - cli
-interfaces_note: App routes are marked where the controls exist. The target-build capability and published data are open where
-  called out. Python and CLI can use prepared projects for ordinary save and fit actions.
+interfaces_note: All three interfaces open the same catalogue project. The app shows the centring vectors on the Structure
+  page's Info tab; Python and the command line read them from the structure.
 learn:
 - Read an anti-translation and magnetic cell setting.
 - Check symmetry-tied positions and moments.
 - Reload a Type IV model.
 start:
-  note: Use the D20 cases as provisional source material only. A user-facing Type IV start and a matched fitted control are
-    unverified.
+  note: The catalogue case is NiO in the Type IV group C_c2/c with a simulated D20 pattern. Its scale, Ni moment and Gaussian
+    width W start away from the values the pattern was calculated from, and only those four values are free.
   cases:
-  - case: pd-neut-cwl_cosio-d20_2k
+  - case: pd-neut-cwl_nio-d20_synthetic
     files:
     - analysis/analysis.edi
     - experiments/d20.edi
     - project.edi
-    - structures/cosio.edi
-  - case: pd-neut-cwl_cosio-d20
-    files:
-    - analysis/analysis.edi
-    - experiments/d20.edi
-    - project.edi
-    - structures/cosio.edi
+    - structures/nio.edi
 steps:
 - id: step-01
   action: Open the supplied Type IV start.
@@ -40,7 +34,6 @@ steps:
   - app
   - python
   - cli
-  note: Target-build capability unverified where the action depends on this feature.
   page: project
   app:
   - platform:light
@@ -50,104 +43,272 @@ steps:
   - reveal:group.examples
   - expand:group.examples
   - reveal:examples.search
-  - fill:examples.search=pd-neut-cwl_cosio-d20_2k
-  - reveal:examples.open.pd-neut-cwl_cosio-d20_2k
-  - examples.open.pd-neut-cwl_cosio-d20_2k
-  python: 'path = edi.download_data(''pd-neut-cwl_cosio-d20_2k'', destination=''data'')
+  - fill:examples.search=pd-neut-cwl_nio-d20_synthetic
+  - reveal:examples.open.pd-neut-cwl_nio-d20_synthetic
+  - examples.open.pd-neut-cwl_nio-d20_synthetic
+  python: 'path = edi.download_data(''pd-neut-cwl_nio-d20_synthetic'', destination=''data'')
 
     project = edi.Project.load(path)
 
-    structure = project.structures[''cosio'']
+    structure = project.structures[''nio'']
 
     experiment = project.experiments[''d20'']'
+  callouts:
+  - title: Open the Type IV start
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open the Type IV start
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_nio-d20_synthetic**.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_nio-d20_synthetic
+  - title: Open the Type IV start
+    text: 'Click **NiO [C_c2/c] · D20 @ ILL, simulated** to open it: NiO with its Type IV magnetic model and a simulated D20
+      pattern.'
+    page: project
+    target: examples.open.pd-neut-cwl_nio-d20_synthetic
+    check: example:pd-neut-cwl_nio-d20_synthetic
+  - title: Open the Type IV start
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Open the Type IV start
+    text: '**Name BNS** reads **C_c 2/c** and **Number BNS** reads **15.90**: the magnetic space group of NiO.'
+    page: structure
+    target: magneticSpaceGroup.nameBns
+    tab: basic
 - id: step-02
   action: Inspect the parent-to-magnetic cell transform.
   interfaces:
   - app
   - python
   - cli
-  note: Target-build capability unverified where the action depends on this feature.
-  python: structure.parent_space_group
+  python: 'parent = structure.parent_space_group
+
+    print(''Parent group:'', parent[''name_h_m_alt''], parent[''it_number''])
+
+    print(''Parent to magnetic cell:'', parent[''child_transform_pp_abc''])
+
+    print(''Propagation vector:'', structure.parent_propagation_vector[''k1''].kxkykz)
+
+    print(''Magnetic cell a:'', structure.cell.length_a.value, ''Å'')'
+  callouts:
+  - title: Inspect the cell transform
+    text: 'The **Propagation vectors** table gives k = `1/2,1/2,1/2` of the parent cell: neighbouring Ni planes along the
+      cube diagonal have opposite moments.'
+    page: structure
+    target: propagationVector.vector.0
+    tab: basic
+  - title: Inspect the cell transform
+    text: '**a**, **b** and **c** are 8.35 Å: the magnetic cell is twice the parent cubic cell, 4.175 Å, along each axis.'
+    page: structure
+    target: cell.length_a
+    tab: basic
+  - title: Inspect the cell transform
+    text: 'The parent space group is on the **Extra** tab: **F m -3m**, number **225**, the cubic group of NiO above its ordering
+      temperature.'
+    page: structure
+    target: parentSpaceGroup.name
+    tab: extras
+  - title: Inspect the cell transform
+    text: The Text tab shows the structure block. The line `_parent_space_group.child_transform_Pp_abc 2a,2b,2c;0,0,0` is
+      the transform from the parent cell to the magnetic cell.
+    page: structure
+    target: text.view
+    tab: text
 - id: step-03
   action: Locate the time-reversing translation.
   interfaces:
   - app
   - python
   - cli
-  note: Target-build capability unverified where the action depends on this feature.
   python: '# A time-reversing translation is a centring vector ending in -1.
 
     centerings = structure.space_group_symop_magn_centering
 
     anti_translations = [xyz for _, xyz in centerings if xyz.endswith('',-1'')]
 
-    print(''Centring vectors:'', [xyz for _, xyz in centerings])
+    print(len(centerings), ''centring vectors,'', len(anti_translations), ''with time reversal'')
 
-    print(''Time-reversing translations:'', anti_translations or ''none, so the group is not Type IV'')'
+    print(''For example:'', anti_translations[0])'
+  callouts:
+  - title: Find the anti-translations
+    text: 'The **Info** tab lists the magnetic centring vectors: 32 translations of the magnetic cell. The last entry of each,
+      `+1` or `-1`, says whether time reverses. Rows 17 to 32 end in `-1`, such as `x+3/4,y+3/4,z,-1`: these anti-translations
+      make the group Type IV.'
+    page: structure
+    target: generated.space_group_symop_magn_centering.list
+    tab: info
 - id: step-04
   action: Inspect the admitted Wyckoff site.
   interfaces:
   - app
   - python
   - cli
-  note: Target-build capability unverified where the action depends on this feature.
-  python: 'site = structure.atom_sites[''Co2'']
+  python: 'site = structure.atom_sites[''Ni'']
 
     position = site.fract_x.value, site.fract_y.value, site.fract_z.value
 
     print(site.id, ''on Wyckoff position'', site.wyckoff_letter, ''at'', position)'
+  callouts:
+  - title: Inspect the Wyckoff site
+    text: In **Atom sites**, Ni sits at (0, 0, 0) on Wyckoff position **c** of the magnetic group. The site fixes all three
+      coordinates, so none of them can be fitted.
+    page: structure
+    target: atomSite.wyckoffLetter.0
+    tab: basic
 - id: step-05
   action: Inspect its tied moment components.
   interfaces:
   - app
   - python
   - cli
-  note: Target-build capability unverified where the action depends on this feature.
-  python: "moment = structure.atom_site_moment['Co2']\nprint(moment.symmform)\nfor value in (moment.crystalaxis_x, moment.crystalaxis_y,\
+  python: "moment = structure.atom_site_moment['Ni']\nprint(moment.symmform)\nfor value in (moment.crystalaxis_x, moment.crystalaxis_y,\
     \ moment.crystalaxis_z):\n    print(value, 'tied by symmetry' if value.symmetry_constrained else 'free to fit')"
+  callouts:
+  - title: Inspect the tied moment
+    text: 'The **Symmetry** column of the Ni moment reads **My,My,Mz**: Mx always equals My, so only My and Mz are independent.
+      The moment starts at (0.5, 0.5, −1.0) μB, along (1, 1, −2).'
+    page: structure
+    target: atomSiteMoments.list
+    tab: basic
 - id: step-06
   action: Run the prepared fit.
   interfaces:
   - app
   - python
   - cli
-  note: Target-build capability unverified where the action depends on this feature.
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  callouts:
+  - title: Run the prepared fit
+    text: Open the **Analysis** page.
+    page: structure
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Run the prepared fit
+    text: 'Press **Fit** in the status bar. The project frees four values: the scale, W, and the Ni moment''s My and Mz.'
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Run the prepared fit
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.05. Then close the results
+      with **OK** in the dialog.
+    page: analysis
+    target: fit.results.list
+    check: results-closed
+  - title: Run the prepared fit
+    text: Open the **Structure** page.
+    page: analysis
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Run the prepared fit
+    text: The fitted moment is about (0.72, 0.72, −1.60) μB, 1.90 μB in size. The pattern was calculated with (0.78, 0.78,
+      −1.56) μB, within one standard uncertainty.
+    page: structure
+    target: atomSiteMoments.list
+    tab: basic
 - id: step-07
   action: Save the result.
   interfaces:
   - app
   - python
   - cli
-  note: Target-build capability unverified where the action depends on this feature.
-  python: project.save_as('cosio_magnetic')
+  python: project.save_as('nio_type_iv')
+  callouts:
+  - title: Save the result
+    text: Open the **Project** page.
+    page: structure
+    target: appBar.tab.project
+    check: page:project
+  - title: Save the result
+    text: Click **Save project as**.
+    page: project
+    target: project.saveAs
+    check: menu:project.saveAs.folder
+    tab: basic
+  - title: Save the result
+    text: Choose **As project folder…**. In the file dialog that opens, save the project as a new folder named `nio_type_iv`.
+    page: project
+    target: project.saveAs.folder
+    check: menu-closed:project.saveAs.folder;saved-as:nio_type_iv
+    tab: basic
+  - title: Save the result
+    text: '**Location** now ends in `nio_type_iv`: the fitted project is saved there.'
+    page: project
+    target: project.location
+    tab: basic
 - id: step-08
   action: Reopen the result.
   interfaces:
   - app
   - python
   - cli
-  note: Target-build capability unverified where the action depends on this feature.
-  python: 'reopened = edi.Project.load(''cosio_magnetic'')
+  python: 'reopened = edi.Project.load(''nio_type_iv'')
 
-    saved = reopened.structures[''cosio'']'
+    saved = reopened.structures[''nio'']'
+  callouts:
+  - title: Reopen the result
+    text: Click **Load project**.
+    page: project
+    target: project.load
+    check: menu:project.load.folder
+    tab: basic
+  - title: Reopen the result
+    text: Choose **Open project folder…**. In the file dialog that opens, pick the `nio_type_iv` folder you saved and open
+      it.
+    page: project
+    target: project.load.folder
+    check: menu-closed:project.load.folder;opened:nio_type_iv
+    tab: basic
+  - title: Reopen the result
+    text: '**Location** ends in `nio_type_iv`: the project you saw is the saved one, read back from disk.'
+    page: project
+    target: project.location
+    tab: basic
 - id: step-09
   action: Verify that the group and cell setting survive.
   interfaces:
   - app
   - python
   - cli
-  note: Target-build capability unverified where the action depends on this feature.
   python: "for name in ('space_group_magn', 'parent_space_group', 'space_group_symop_magn_centering'):\n    print(name, 'kept'\
     \ if getattr(saved, name) == getattr(structure, name) else 'changed')\nfor length in ('length_a', 'length_b', 'length_c'):\n\
     \    print(length, getattr(structure.cell, length), getattr(saved.cell, length))"
+  callouts:
+  - title: Verify the group and cell
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Verify the group and cell
+    text: '**Name BNS** still reads **C_c 2/c** and **Number BNS** **15.90**.'
+    page: structure
+    target: magneticSpaceGroup.nameBns
+    tab: basic
+  - title: Verify the group and cell
+    text: '**a**, **b** and **c** are still 8.35 Å, the doubled cell.'
+    page: structure
+    target: cell.length_a
+    tab: basic
+  - title: Verify the group and cell
+    text: The **Info** tab still lists the 32 centring vectors, rows 17 to 32 with time reversal.
+    page: structure
+    target: generated.space_group_symop_magn_centering.list
+    tab: info
 results:
-- A Type IV BNS number, anti-translation, fitted moments and reopen check are unverified for a selected teaching case. The
-  D20 catalogue fit is a comparison control for lesson 5.1.
+- 'The prepared fit ends with reduced χ² 1.05 and Rwp 5.04 % after 4 iterations, with 4 free parameters: scale 0.0999(3),
+  W 0.4093(7), Ni moment (0.72(11), 0.72(11), −1.60(6)) μB, size 1.90 μB.'
+- 'The pattern was calculated with scale 0.1, W 0.41 and the moment (0.78, 0.78, −1.56) μB, size 1.91 μB: every fitted value
+  is within one standard uncertainty of it. [`docs/user/cli/pd-neut-cwl_nio-d20_synthetic/expected.json`](docs/user/cli/pd-neut-cwl_nio-d20_synthetic/expected.json).'
+- After the reopen, the magnetic group C_c2/c (BNS 15.90), the parent group Fm-3m, the transform 2a,2b,2c;0,0,0, the 32 centring
+  vectors and the 8.35 Å cell are unchanged.
 data:
-- Catalogue project `pd-neut-cwl_cosio-d20_2k` → `projects/pd-neut-cwl_cosio-d20_2k.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- Catalogue project `pd-neut-cwl_cosio-d20` → `projects/pd-neut-cwl_cosio-d20.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+- Catalogue project `pd-neut-cwl_nio-d20_synthetic` → `projects/pd-neut-cwl_nio-d20_synthetic.zip`. [Published collection
+  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- 'The pattern is simulated; how it was made, with the generating values: [`PROVENANCE.md`](docs/user/cli/pd-neut-cwl_nio-d20_synthetic/PROVENANCE.md).'
 next: '6.1'

@@ -1,0 +1,209 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the Type IV start",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the Type IV start",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_nio-d20_synthetic**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_nio-d20_synthetic"
+        },
+        {
+          "title": "Open the Type IV start",
+          "text": "Click **NiO [C_c2/c] · D20 @ ILL, simulated** to open it: NiO with its Type IV magnetic model and a simulated D20 pattern.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_nio-d20_synthetic",
+          "check": "example:pd-neut-cwl_nio-d20_synthetic"
+        },
+        {
+          "title": "Open the Type IV start",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Open the Type IV start",
+          "text": "**Name BNS** reads **C_c 2/c** and **Number BNS** reads **15.90**: the magnetic space group of NiO.",
+          "page": "structure",
+          "target": "magneticSpaceGroup.nameBns",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the cell transform",
+          "text": "The **Propagation vectors** table gives k = `1/2,1/2,1/2` of the parent cell: neighbouring Ni planes along the cube diagonal have opposite moments.",
+          "page": "structure",
+          "target": "propagationVector.vector.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the cell transform",
+          "text": "**a**, **b** and **c** are 8.35 Å: the magnetic cell is twice the parent cubic cell, 4.175 Å, along each axis.",
+          "page": "structure",
+          "target": "cell.length_a",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the cell transform",
+          "text": "The parent space group is on the **Extra** tab: **F m -3m**, number **225**, the cubic group of NiO above its ordering temperature.",
+          "page": "structure",
+          "target": "parentSpaceGroup.name",
+          "tab": "extras"
+        },
+        {
+          "title": "Inspect the cell transform",
+          "text": "The Text tab shows the structure block. The line `_parent_space_group.child_transform_Pp_abc 2a,2b,2c;0,0,0` is the transform from the parent cell to the magnetic cell.",
+          "page": "structure",
+          "target": "text.view",
+          "tab": "text"
+        },
+        {
+          "title": "Find the anti-translations",
+          "text": "The **Info** tab lists the magnetic centring vectors: 32 translations of the magnetic cell. The last entry of each, `+1` or `-1`, says whether time reverses. Rows 17 to 32 end in `-1`, such as `x+3/4,y+3/4,z,-1`: these anti-translations make the group Type IV.",
+          "page": "structure",
+          "target": "generated.space_group_symop_magn_centering.list",
+          "tab": "info"
+        },
+        {
+          "title": "Inspect the Wyckoff site",
+          "text": "In **Atom sites**, Ni sits at (0, 0, 0) on Wyckoff position **c** of the magnetic group. The site fixes all three coordinates, so none of them can be fitted.",
+          "page": "structure",
+          "target": "atomSite.wyckoffLetter.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the tied moment",
+          "text": "The **Symmetry** column of the Ni moment reads **My,My,Mz**: Mx always equals My, so only My and Mz are independent. The moment starts at (0.5, 0.5, −1.0) μB, along (1, 1, −2).",
+          "page": "structure",
+          "target": "atomSiteMoments.list",
+          "tab": "basic"
+        },
+        {
+          "title": "Run the prepared fit",
+          "text": "Open the **Analysis** page.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the prepared fit",
+          "text": "Press **Fit** in the status bar. The project frees four values: the scale, W, and the Ni moment's My and Mz.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Run the prepared fit",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.05. Then close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.list",
+          "check": "results-closed"
+        },
+        {
+          "title": "Run the prepared fit",
+          "text": "Open the **Structure** page.",
+          "page": "analysis",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Run the prepared fit",
+          "text": "The fitted moment is about (0.72, 0.72, −1.60) μB, 1.90 μB in size. The pattern was calculated with (0.78, 0.78, −1.56) μB, within one standard uncertainty.",
+          "page": "structure",
+          "target": "atomSiteMoments.list",
+          "tab": "basic"
+        },
+        {
+          "title": "Save the result",
+          "text": "Open the **Project** page.",
+          "page": "structure",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Save the result",
+          "text": "Click **Save project as**.",
+          "page": "project",
+          "target": "project.saveAs",
+          "check": "menu:project.saveAs.folder",
+          "tab": "basic"
+        },
+        {
+          "title": "Save the result",
+          "text": "Choose **As project folder…**. In the file dialog that opens, save the project as a new folder named `nio_type_iv`.",
+          "page": "project",
+          "target": "project.saveAs.folder",
+          "check": "menu-closed:project.saveAs.folder;saved-as:nio_type_iv",
+          "tab": "basic"
+        },
+        {
+          "title": "Save the result",
+          "text": "**Location** now ends in `nio_type_iv`: the fitted project is saved there.",
+          "page": "project",
+          "target": "project.location",
+          "tab": "basic"
+        },
+        {
+          "title": "Reopen the result",
+          "text": "Click **Load project**.",
+          "page": "project",
+          "target": "project.load",
+          "check": "menu:project.load.folder",
+          "tab": "basic"
+        },
+        {
+          "title": "Reopen the result",
+          "text": "Choose **Open project folder…**. In the file dialog that opens, pick the `nio_type_iv` folder you saved and open it.",
+          "page": "project",
+          "target": "project.load.folder",
+          "check": "menu-closed:project.load.folder;opened:nio_type_iv",
+          "tab": "basic"
+        },
+        {
+          "title": "Reopen the result",
+          "text": "**Location** ends in `nio_type_iv`: the project you saw is the saved one, read back from disk.",
+          "page": "project",
+          "target": "project.location",
+          "tab": "basic"
+        },
+        {
+          "title": "Verify the group and cell",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Verify the group and cell",
+          "text": "**Name BNS** still reads **C_c 2/c** and **Number BNS** **15.90**.",
+          "page": "structure",
+          "target": "magneticSpaceGroup.nameBns",
+          "tab": "basic"
+        },
+        {
+          "title": "Verify the group and cell",
+          "text": "**a**, **b** and **c** are still 8.35 Å, the doubled cell.",
+          "page": "structure",
+          "target": "cell.length_a",
+          "tab": "basic"
+        },
+        {
+          "title": "Verify the group and cell",
+          "text": "The **Info** tab still lists the 32 centring vectors, rows 17 to 32 with time reversal.",
+          "page": "structure",
+          "target": "generated.space_group_symop_magn_centering.list",
+          "tab": "info"
+        }
+      ]
+    }
+  ]
+}

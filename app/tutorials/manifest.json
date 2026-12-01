@@ -656,6 +656,31 @@
       ]
     },
     {
+      "id": "lesson-5.5",
+      "title": "5.5. Type IV",
+      "description": "Read an anti-translation and magnetic cell setting. Check symmetry-tied positions and moments. Reload a Type IV model.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/5.5.json",
+      "tags": [
+        "tutorial:Lesson",
+        "time:≈ 4 min",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal",
+        "structure:magnetic"
+      ]
+    },
+    {
       "id": "lesson-6.1",
       "title": "6.1. Two phases in one pattern",
       "description": "Manage a second structure. Link two phases and read phase fractions with a shared profile.",
