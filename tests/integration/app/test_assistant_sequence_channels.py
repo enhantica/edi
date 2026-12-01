@@ -153,13 +153,25 @@ def test_codex_sequence_call_reaches_engine_and_has_one_desktop_undo(tmp_path):
         actor.close()
 
 
+@pytest.fixture(scope='module')
+def copilot_default_observations(tmp_path_factory):
+    observations = {}
+    for scenario in ('copilot-listed-default', ''):
+        folder = tmp_path_factory.mktemp('copilot-default')
+        rows, _ = run_probe(folder, 'copilot', scenario=scenario)
+        (settings,) = [row for row in rows if row['event'] == 'copilot-prompt-settings']
+        observations[scenario] = settings
+    return observations
+
+
 @pytest.mark.skipif(os.name == 'nt', reason='The offline CLI fixture is a shell script')
 @pytest.mark.parametrize(
     ('scenario', 'expected'), [('copilot-listed-default', 'gpt-6.2-sol'), ('', 'gpt-4.1')]
 )
-def test_fresh_copilot_composer_applies_only_an_offered_default(tmp_path, scenario, expected):
-    rows, _ = run_probe(tmp_path, 'copilot', scenario=scenario)
-    (settings,) = [row for row in rows if row['event'] == 'copilot-prompt-settings']
+def test_fresh_copilot_composer_applies_only_an_offered_default(
+    copilot_default_observations, scenario, expected
+):
+    settings = copilot_default_observations[scenario]
     assert settings['model'] == expected, (
         'A new conversation must use the configured default only when its account offers it'
     )

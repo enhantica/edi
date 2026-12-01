@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-01T16:11:34Z
+# measured_utc = 2026-12-01T16:16:44Z
 #
-# Recorded from: scoped assistant sequence gate repair runs
-# Collected tests: 273114; with a reported duration: 90693
-# Module-scoped fixture costs recorded: 228
+# Recorded from: scoped assistant sequence and Copilot gate repair runs
+# Collected tests: 273114; with a reported duration: 90691
+# Module-scoped fixture costs recorded: 229
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -31,8 +31,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 273099
 # inventory_cpp = 15
-# inventory_measured = 192691
-# inventory_unmeasured = 80423
+# inventory_measured = 192692
+# inventory_unmeasured = 80422
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 94311
 
@@ -113,8 +113,8 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_send_during_f
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_send_during_fit.py::test_ordinary_send_during_fit_preserves_order_and_conversation[deliver]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_sequence_channels.py::test_codex_sends_base_instructions_and_keeps_only_hosted_search
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_sequence_channels.py::test_codex_sequence_call_reaches_engine_and_has_one_desktop_undo
-0.990	tests/integration/app/test_assistant_sequence_channels.py::test_fresh_copilot_composer_applies_only_an_offered_default[-gpt-4.1]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_sequence_channels.py::test_fresh_copilot_composer_applies_only_an_offered_default[copilot-listed-default-gpt-6.2-sol]
+0.000	tests/integration/app/test_assistant_sequence_channels.py::test_fresh_copilot_composer_applies_only_an_offered_default[-gpt-4.1]
+0.002	tests/integration/app/test_assistant_sequence_channels.py::test_fresh_copilot_composer_applies_only_an_offered_default[copilot-listed-default-gpt-6.2-sol]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_sequence_channels.py::test_launch_delivers_the_shared_fit_rules_to_the_conversation[claude]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_sequence_channels.py::test_launch_delivers_the_shared_fit_rules_to_the_conversation[copilot]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_assistant_sequence_channels.py::test_research_refuses_a_local_file_and_bounds_search_offline
@@ -273163,6 +273163,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 53.063	tests/integration/app/test_assistant_fit_settlement_faults.py
 # module-cost: 30.584	tests/integration/app/test_assistant_misfit_workflow.py
 # module-cost: 70.695	tests/integration/app/test_assistant_review_receipts.py
+# module-cost: 2.118	tests/integration/app/test_assistant_sequence_channels.py
 # module-cost: 16.504	tests/integration/app/test_assistant_shown_fit_details.py
 # module-cost: 19.405	tests/integration/app/test_assistant_startup_reopen.py
 # module-cost: 14.161	tests/integration/app/test_assistant_status_order.py

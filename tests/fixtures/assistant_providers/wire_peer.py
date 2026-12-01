@@ -48,27 +48,17 @@ def copilot_options(state):
     # The configuration options as ACP reports them for this process's current selection.
     scenario = os.environ.get('EDI_PROVIDER_TEST_SCENARIO', '')
     if scenario == 'copilot-listed-default':
-        return [
-            {
-                **COPILOT_MODELS[0],
-                'currentValue': state['model'],
-                'options': [
-                    *COPILOT_MODELS[0]['options'],
-                    {'value': 'gpt-6.2-sol', 'name': 'GPT-6.2 Sol'},
-                ],
-            }
-        ]
-    if not scenario.startswith('copilot-settings-'):
+        effort_model = {'value': 'gpt-6.2-sol', 'name': 'GPT-6.2 Sol'}
+    elif scenario.startswith('copilot-settings-'):
+        effort_model = {'value': EFFORT_MODEL, 'name': 'Fixture Effort'}
+    else:
         return COPILOT_MODELS
     model = {
         **COPILOT_MODELS[0],
         'currentValue': state['model'],
-        'options': [
-            *COPILOT_MODELS[0]['options'],
-            {'value': EFFORT_MODEL, 'name': 'Fixture Effort'},
-        ],
+        'options': [*COPILOT_MODELS[0]['options'], effort_model],
     }
-    if state['model'] != EFFORT_MODEL:
+    if state['model'] != effort_model['value']:
         return [model]
     effort = {
         'id': 'thought_level',

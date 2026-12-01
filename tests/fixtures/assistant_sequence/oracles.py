@@ -26,7 +26,7 @@ FAMILIES = {
         'background',
         'profile',
         'asymmetry',
-        'doublet',
+        'wavelength_ratio',
         'absorption',
         'adp',
         'coordinates',
