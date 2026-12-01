@@ -1,0 +1,126 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the supplied Si project",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the supplied Si project",
+          "text": "In **Examples** on the Project page, type **pd-neut-tof_si-sepd** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-tof_si-sepd"
+        },
+        {
+          "title": "Open the supplied Si project",
+          "text": "Click **Silicon [Fd-3m] · SEPD @ Argonne** to open it: the example with its structure and measured data already set up.",
+          "page": "project",
+          "target": "examples.open.pd-neut-tof_si-sepd",
+          "check": "example:pd-neut-tof_si-sepd"
+        },
+        {
+          "title": "Inspect the time-of-flight coordinate",
+          "text": "Open the **Experiment** page.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Inspect the time-of-flight coordinate",
+          "text": "The **Pattern** view plots the measured and calculated intensity against time of flight, in µs. Long d spacings arrive late, on the right.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Inspect d spacing",
+          "text": "Choose **x: d-spacing** in the x-axis box above the chart.",
+          "page": "experiment",
+          "target": "chart.toolbar.xaxis",
+          "check": "pick:chart.toolbar.xaxis=x: d"
+        },
+        {
+          "title": "Inspect d spacing",
+          "text": "The same pattern is now plotted against d spacing, in Å.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Inspect d spacing",
+          "text": "Choose **TOF** in the x-axis box to go back to time of flight.",
+          "page": "experiment",
+          "target": "chart.toolbar.xaxis",
+          "check": "pick:chart.toolbar.xaxis=TOF"
+        },
+        {
+          "title": "Identify the d-to-TOF coefficients",
+          "text": "**TOF offset** is the constant term of the conversion from d to time of flight.",
+          "page": "experiment",
+          "target": "instrument.calib_d_to_tof_offset",
+          "tab": "basic"
+        },
+        {
+          "title": "Identify the d-to-TOF coefficients",
+          "text": "**TOF linear** multiplies d. It carries most of the conversion.",
+          "page": "experiment",
+          "target": "instrument.calib_d_to_tof_linear",
+          "tab": "basic"
+        },
+        {
+          "title": "Identify the d-to-TOF coefficients",
+          "text": "**TOF quadratic** multiplies d².",
+          "page": "experiment",
+          "target": "instrument.calib_d_to_tof_quadratic",
+          "tab": "basic"
+        },
+        {
+          "title": "Identify the d-to-TOF coefficients",
+          "text": "**TOF reciprocal** multiplies 1/d.",
+          "page": "experiment",
+          "target": "instrument.calib_d_to_tof_reciprocal",
+          "tab": "basic"
+        },
+        {
+          "title": "Identify the peak profile",
+          "text": "**Profile** names the peak shape: **Jorgensen-Von Dreele**, a time-of-flight profile with a sharp rise and a slower decay.",
+          "page": "experiment",
+          "target": "peak.type",
+          "tab": "basic"
+        },
+        {
+          "title": "Run the prepared fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Run the prepared fit",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Inspect a fitted coefficient",
+          "text": "**TOF offset** now holds its fitted value, with the uncertainty in brackets.",
+          "page": "experiment",
+          "target": "instrument.calib_d_to_tof_offset",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect a fitted coefficient",
+          "text": "**TOF linear** was held fixed, so it keeps its value and has no uncertainty.",
+          "page": "experiment",
+          "target": "instrument.calib_d_to_tof_linear",
+          "tab": "basic"
+        }
+      ]
+    }
+  ]
+}

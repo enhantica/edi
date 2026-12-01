@@ -49,6 +49,23 @@ steps:
     project = edi.Project.load(path)
 
     experiment = project.experiments[''sepd'']'
+  callouts:
+  - title: Open the supplied Si project
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open the supplied Si project
+    text: In **Examples** on the Project page, type **pd-neut-tof_si-sepd** in the search.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-tof_si-sepd
+  - title: Open the supplied Si project
+    text: 'Click **Silicon [Fd-3m] · SEPD @ Argonne** to open it: the example with its structure and measured data already
+      set up.'
+    page: project
+    target: examples.open.pd-neut-tof_si-sepd
+    check: example:pd-neut-tof_si-sepd
 - id: step-02
   action: Inspect the time-of-flight coordinate.
   interfaces:
@@ -60,6 +77,17 @@ steps:
     print(f''{len(tof)} points from {tof[0]:.0f} to {tof[-1]:.0f} µs'')
 
     project.display.pattern(''sepd'')'
+  callouts:
+  - title: Inspect the time-of-flight coordinate
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Inspect the time-of-flight coordinate
+    text: The **Pattern** view plots the measured and calculated intensity against time of flight, in µs. Long d spacings
+      arrive late, on the right.
+    page: experiment
+    target: chart.view.main
 - id: step-03
   action: Inspect d spacing.
   interfaces:
@@ -69,6 +97,21 @@ steps:
   python: 'd = experiment.data.d_spacing
 
     print(f''d from {d[0]:.4f} to {d[-1]:.4f} Å'')'
+  callouts:
+  - title: Inspect d spacing
+    text: 'Choose **x: d-spacing** in the x-axis box above the chart.'
+    page: experiment
+    target: chart.toolbar.xaxis
+    check: 'pick:chart.toolbar.xaxis=x: d'
+  - title: Inspect d spacing
+    text: The same pattern is now plotted against d spacing, in Å.
+    page: experiment
+    target: chart.view.main
+  - title: Inspect d spacing
+    text: Choose **TOF** in the x-axis box to go back to time of flight.
+    page: experiment
+    target: chart.toolbar.xaxis
+    check: pick:chart.toolbar.xaxis=TOF
 - id: step-04
   action: Identify the d-to-TOF coefficients.
   interfaces:
@@ -84,6 +127,27 @@ steps:
     print(instrument.calib_d_to_tof_quadratic)
 
     print(instrument.calib_d_to_tof_reciprocal)'
+  callouts:
+  - title: Identify the d-to-TOF coefficients
+    text: '**TOF offset** is the constant term of the conversion from d to time of flight.'
+    page: experiment
+    target: instrument.calib_d_to_tof_offset
+    tab: basic
+  - title: Identify the d-to-TOF coefficients
+    text: '**TOF linear** multiplies d. It carries most of the conversion.'
+    page: experiment
+    target: instrument.calib_d_to_tof_linear
+    tab: basic
+  - title: Identify the d-to-TOF coefficients
+    text: '**TOF quadratic** multiplies d².'
+    page: experiment
+    target: instrument.calib_d_to_tof_quadratic
+    tab: basic
+  - title: Identify the d-to-TOF coefficients
+    text: '**TOF reciprocal** multiplies 1/d.'
+    page: experiment
+    target: instrument.calib_d_to_tof_reciprocal
+    tab: basic
 - id: step-05
   action: Identify the peak profile.
   interfaces:
@@ -91,6 +155,13 @@ steps:
   - python
   - cli
   python: experiment.peak.show_supported()
+  callouts:
+  - title: Identify the peak profile
+    text: '**Profile** names the peak shape: **Jorgensen-Von Dreele**, a time-of-flight profile with a sharp rise and a slower
+      decay.'
+    page: experiment
+    target: peak.type
+    tab: basic
 - id: step-06
   action: Run the prepared fit.
   interfaces:
@@ -100,6 +171,17 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  callouts:
+  - title: Run the prepared fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Run the prepared fit
+    text: Read the fit results, then press **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
 - id: step-07
   action: Inspect a fitted calibration coefficient.
   interfaces:
@@ -109,6 +191,17 @@ steps:
   python: 'print(instrument.calib_d_to_tof_offset)
 
     print(instrument.calib_d_to_tof_linear)'
+  callouts:
+  - title: Inspect a fitted coefficient
+    text: '**TOF offset** now holds its fitted value, with the uncertainty in brackets.'
+    page: experiment
+    target: instrument.calib_d_to_tof_offset
+    tab: basic
+  - title: Inspect a fitted coefficient
+    text: '**TOF linear** was held fixed, so it keeps its value and has no uncertainty.'
+    page: experiment
+    target: instrument.calib_d_to_tof_linear
+    tab: basic
 results:
 - Check the fitted TOF offset and the held linear coefficient.
 - '`_instrument.calib_d_to_tof_offset -8.416(82)` from saved `pd-neut-tof_si-sepd/experiments/sepd.edi:34`.'

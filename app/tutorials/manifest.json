@@ -258,6 +258,22 @@
       ]
     },
     {
+      "id": "lesson-3.8",
+      "title": "3.8 Time-of-flight data",
+      "description": "Read time of flight and d spacing. Recognise a TOF instrument and the Jorgensen–Von Dreele profile.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/3.8.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "pd-neut-cwl_lbco-hrpt",
       "title": "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
       "description": "Cubic perovskite · La and Ba sharing one site · Profile, background, displacements",
