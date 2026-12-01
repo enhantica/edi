@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Open the example and fit it",
-          "text": "Click **Start** to begin on the Project page.",
+          "text": "Before this: lessons 3.2 and 3.6. This lesson opens the Herbertsmithite example, so it needs nothing saved from them. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -162,7 +162,7 @@
         },
         {
           "title": "Compare the first and last points",
-          "text": "The last point, at 164.9°, now reads 520.103, also below the 538.173 you noted, for the same reason. The points between moved too, because the estimate places them afresh.",
+          "text": "The last point, at 164.9°, now reads 520.103, also below the 538.173 you noted, for the same reason. The points between moved too, because the estimate places them afresh. Next: lesson 3.8, **3.8. Time-of-flight data**, in **Home → Tutorials**.",
           "page": "experiment",
           "tab": "basic",
           "target": "background.intensity.4"
