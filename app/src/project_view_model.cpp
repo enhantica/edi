@@ -4672,7 +4672,7 @@ int ProjectViewModel::findMagneticGroups(int index, const QString& k, const QStr
             return QString::fromUtf8(refusal.what());
         }
     }));
-    return static_cast<int>(search);
+    return static_cast<int>(search);  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks) the watcher is parented to this and deleteLater on finished
 }
 
 QString ProjectViewModel::magneticGroupMoments(int node) {
@@ -5340,7 +5340,7 @@ void ProjectViewModel::findPropagationVectors(qint64 id) {
             return QString::fromUtf8(refusal.what());
         }
     }));
-}
+}  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks) the watcher is parented to this and deleteLater on finished
 
 void ProjectViewModel::loadScan() {
     evolution_ = new EvolutionViewModel(this);
