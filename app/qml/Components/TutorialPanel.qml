@@ -228,6 +228,13 @@ Popup {
         if (panel.temporary && Session.hasProjectSetAside)
             Session.restoreProjectSetAside();
     }
+    // The last step's Keep working: the tutorial's project stays open as the user's, unsaved until they save it.
+    function keepWorking() {
+        RunLog.note("tutorial finished, its project kept");
+        Session.dropProjectSetAside();
+        panel.temporary = false;
+        panel.close();
+    }
     function stop() {
         RunLog.note(panel.introducing ? "tutorial closed at its introduction" : panel.atEnd ? "tutorial finished" : `tutorial stopped at step ${panel.step + 1 - panel.firstStep}`);
         panel.restoreUserProject();
@@ -2605,8 +2612,8 @@ Popup {
             width: parent.width
             wrapMode: Text.WordWrap
             text: {
-                const back = Session.projectSetAsideName !== "" ? qsTr("Close tutorial closes this project and brings back yours.") : qsTr("Close tutorial closes this project without saving it.");
-                const keep = qsTr("Keep working keeps it open as your project, unsaved until you save it.");
+                const back = Session.projectSetAsideName !== "" ? qsTr("✕ closes this project and brings back yours.") : qsTr("✕ closes this project without saving it.");
+                const keep = qsTr("✓ keeps it open as your project, unsaved until you save it.");
                 const unsaved = Session.projectSetAsideModified ? " " + qsTr("Keeping it closes %1 without saving its changes.").arg(Session.projectSetAsideName) : "";
                 return `${back} ${keep}${unsaved}`;
             }
@@ -2645,30 +2652,6 @@ Popup {
                 anchors.right: parent.right
                 spacing: EaStyle.Sizes.fontPixelSize * 0.5
 
-                // The last step's two ways on, left of the arrows on their row, each an icon with a short label (owner
-                // record 2026-11-11, item 8).
-                IconLink {
-                    objectName: "tutorial.discard"
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: panel.atEnd && panel.offersKeep
-                    fontIcon: "times-circle"
-                    text: qsTr("Close tutorial")
-                    onClicked: panel.stop()
-                }
-                IconLink {
-                    objectName: "tutorial.keep"
-                    anchors.verticalCenter: parent.verticalCenter
-                    visible: panel.atEnd && panel.offersKeep
-                    fontIcon: "check-circle"
-                    text: qsTr("Keep working")
-                    // The tutorial's project stays open as the user's, unsaved until they save it.
-                    onClicked: {
-                        RunLog.note("tutorial finished, its project kept");
-                        Session.dropProjectSetAside();
-                        panel.temporary = false;
-                        panel.close();
-                    }
-                }
                 TutorialControls {
                     id: calloutControls
 
@@ -2676,7 +2659,6 @@ Popup {
                     // Off while the introduction fades out after Start: a hidden button still takes clicks.
                     enabled: !panel.starting
                     tutorial: panel
-                    stopShown: panel.canGoOn
                 }
             }
         }

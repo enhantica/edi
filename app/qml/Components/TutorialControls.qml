@@ -21,8 +21,11 @@ Row {
     // On the introduction the callout's Stop closes it and its Next starts the tutorial, under the names those two had
     // as text buttons; the same three icons as every step (the owner, 2026-12-01).
     readonly property bool introducing: tutorial !== null && tutorial.introShown && !round
-    readonly property string stopName: introducing ? "tutorial.close" : `${namePrefix}.stop`
-    readonly property string nextName: introducing ? "tutorial.start" : `${namePrefix}.next`
+    // On a temporary project's last step the callout's Stop closes it (discarding its project) and Next becomes Keep
+    // working, under the names those two had as text buttons (the owner, 2026-12-01).
+    readonly property bool ending: tutorial !== null && tutorial.atEnd && tutorial.offersKeep && !round
+    readonly property string stopName: introducing ? "tutorial.close" : ending ? "tutorial.discard" : `${namePrefix}.stop`
+    readonly property string nextName: introducing ? "tutorial.start" : ending ? "tutorial.keep" : `${namePrefix}.next`
     // Stop, unless the last step's own choices stand in for it (the callout's Keep and Discard).
     property bool stopShown: true
     // The status bar's round buttons; plain icons otherwise.
@@ -36,8 +39,8 @@ Row {
     readonly property bool canGoBack: tutorial !== null && tutorial.step > tutorial.firstStep
     // On the last step Next stays where it is, off, so nothing moves under the pointer; Stop ends the tutorial there.
     readonly property bool canGoOn: tutorial !== null && !tutorial.atEnd
-    readonly property string stopTip: introducing ? qsTr("Close the tutorial (Esc)") : tutorial && tutorial.atEnd ? qsTr("Finish the tutorial (Esc)") : qsTr("Stop the tutorial (Esc)")
-    readonly property string nextTip: introducing ? qsTr("Start the tutorial (Right arrow)") : qsTr("Next step (Right arrow)")
+    readonly property string stopTip: introducing ? qsTr("Close the tutorial (Esc)") : ending ? qsTr("Close the tutorial and its project") : tutorial && tutorial.atEnd ? qsTr("Finish the tutorial (Esc)") : qsTr("Stop the tutorial (Esc)")
+    readonly property string nextTip: introducing ? qsTr("Start the tutorial (Right arrow)") : ending ? qsTr("Keep working in this project") : qsTr("Next step (Right arrow)")
 
     spacing: Math.round(EaStyle.Sizes.fontPixelSize * 0.5)
 
@@ -169,7 +172,7 @@ Row {
                 showBackground: false
                 fontIcon: "times"
                 ToolTip.text: controls.stopTip
-                Accessible.name: qsTr("Stop")
+                Accessible.name: controls.ending ? qsTr("Close tutorial") : qsTr("Stop")
                 onClicked: controls.tutorial.stop()
             }
             EaElements.ToolButton {
@@ -190,11 +193,11 @@ Row {
                     x: controls.inkShift(nextInk)
                 }
                 showBackground: false
-                enabled: controls.canGoOn
-                fontIcon: "chevron-right"
+                enabled: controls.canGoOn || controls.ending
+                fontIcon: controls.ending ? "check" : "chevron-right"
                 ToolTip.text: controls.nextTip
-                Accessible.name: qsTr("Next")
-                onClicked: controls.tutorial.forward()
+                Accessible.name: controls.ending ? qsTr("Keep working") : qsTr("Next")
+                onClicked: controls.ending ? controls.tutorial.keepWorking() : controls.tutorial.forward()
             }
         }
     }
