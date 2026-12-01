@@ -20,15 +20,19 @@ Everything view shows them. The sidebar did not follow it.
 1. **A sixth sidebar tab, Info, between Extra and Text.** The order is Main, Extra, Info, Text, Tools, Settings, on
    every page, as every page shows all its tabs; a page with nothing to show there says so, as the other tabs do.
 2. **Info holds the groups the Text tab shows under Everything and not under Editable**: the categories the
-   dictionary marks output, and the magnetic group's derived symbols. On Structure: Symmetry operators, Atoms in the
-   cell, Magnetic operators, Magnetic centring vectors, Moments in the cell, Magnetic group symbols. On Experiment: the
-   measured data and a powder's reflections. On Analysis: the fit's start values and results. On Report: the saved
-   reports. Main and Extra no longer show them.
-3. **A group with a user action stays where the action is.** A single crystal's reflections keep their include and
-   exclude control on Extra. Bond settings keep the bond table they compute, and Linked structures the weight
-   fraction beside each scale, until the owner rules on splitting them.
+   dictionary marks output, the items the program writes, and the magnetic group's derived symbols. On Project: the
+   project's times and location. On Structure: Symmetry operators, Atoms in the cell, Bonds, Magnetic operators,
+   Magnetic centring vectors, Moments in the cell, Magnetic group symbols. On Experiment: the measured data and a
+   powder's reflections. On Analysis: the fit's start values and results, the fit quality of each experiment among
+   them. On Report: the saved reports. Main and Extra no longer show them.
+3. **A group with a user action stays where the action is; a group that mixes inputs and results splits** (decided
+   2026-12-01). A single crystal's reflections keep their include and exclude control on Extra, with no copy on Info.
+   Bond settings keep their cutoffs on Extra, and the bonds they give are a group of their own on Info, Bonds. Linked
+   structures keep the weight fraction beside each scale on Main: a derived value read beside the input it follows.
 4. **Info shows values, not inputs.** A value on Info is plain text at full contrast, selectable and copyable, with no
-   input frame, spin box or edit cursor.
+   input frame, spin box or edit cursor: a calculated choice or flag reads as its label or Yes and No, and a table
+   offers a cell's value or its row to copy. A value the program derives rather than reads, such as a magnetic
+   symbol from crysta's table, is grey, and still text.
 5. **The status bar keeps the summary.** Its clickable fit status is the working summary of a fit; Info holds the
    detail.
 6. **Order on every tab: crystal groups first, magnetic groups after** (ADR-0017 §3), so no magnetic group sits

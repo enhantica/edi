@@ -65,10 +65,13 @@ std::vector<edi::Category> shown_categories(edi::Structure& structure) {
             categories.push_back({"space_group_symop_magn_operation", true, structure.magnetic->operations.size()});
         categories.push_back({"space_group_magn_symbols"});
     }
-    // The bond cutoffs and the bonds they give: a designed group in Extra (GeomGroup.qml).
+    // The bond cutoffs, a designed group in Extra (GeomGroup.qml), and the bonds they give, calculated, on Info
+    // (BondsGroup.qml; edi ADR-0118).
     edi::Category geom;
     geom.id = "geom";
     categories.push_back(std::move(geom));
+    if (std::none_of(categories.begin(), categories.end(), [](const edi::Category& category) { return category.id == "geom_bond"; }))
+        categories.push_back({"geom_bond"});
     for (edi::Category& category : categories)
         if (category.id == "atom_site_aniso") category.rows = structure.atom_sites.size();
     // A Le Bail or Pawley structure shows no atom sites, displacements or moments; they stay in the model (edi ADR-0114).

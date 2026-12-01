@@ -256,7 +256,7 @@ private slots:
         }
         QVERIFY(zeros > 0);
 
-        expand("group.geom");
+        expand("group.geom_bond");
         QQuickItem* bonds = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(take(bonds, shown("geom.bonds")) && bonds->property("count").toInt() > 0, 20000);
         QVERIFY(bonds->property("readOnly").toBool());
@@ -266,8 +266,8 @@ private slots:
         QVERIFY2(QRegularExpression("^\\d+_\\d{3,}$").match(symmetry->property("text").toString()).hasMatch(), qPrintable(symmetry->property("text").toString()));
         QQuickItem* site = shown("geom.bonds.site1.0");
         QVERIFY(site);
-        // A read-only table's value cells take the grey of a cell shown, not edited.
-        QVERIFY(site->property("readOnlyRow").toBool());
+        // On Info a read-only table's values show at full contrast, not in the grey of a cell shown elsewhere.
+        QVERIFY(!site->property("readOnlyRow").toBool());
 
         // The magnetic space group's BNS and UNI symbols share the row in two equal columns.
         QVERIFY2(session->openProject(QUrl::fromLocalFile(QStringLiteral(EDI_SOURCE_DIR "/docs/user/cli/pd-neut-cwl_cosio-d20_2k/project"))), qPrintable(session->lastError()));

@@ -29,6 +29,8 @@ SideBarGroup {
     // Shown on this tab whatever the category's own tab: a single crystal's reflections, whose include and exclude
     // control keeps them on Extra though the category is output (edi ADR-0118).
     property bool alsoShown: false
+    // Only the items the program writes (a project's times and location, on Info; edi ADR-0118).
+    property bool programItemsOnly: false
 
     readonly property string categoryId: model.categoryId
     // The key its open or closed state is kept by, across the blocks the page shows.
@@ -82,6 +84,7 @@ SideBarGroup {
             // Read only while open: the text is a save of the project.
             source: group.collapsed ? null : group.textSource
             categoryId: group.categoryId
+            programItemsOnly: group.programItemsOnly
         }
     }
 }

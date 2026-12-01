@@ -93,6 +93,21 @@ WorkflowPage {
             }
         }
     }
+    // Info: what the program writes in `project.edi`, its times and location, to read (edi ADR-0118).
+    infoItem: Component {
+        EaComponents.SideBarColumn {
+            Repeater {
+                model: page.project ? page.project.categories : null
+                delegate: CategoryGroup {
+                    shownTier: "Info"
+                    textSource: page.project ? page.project.metadataText : null
+                    admitted: categoryId === "metadata"
+                    alsoShown: true
+                    programItemsOnly: true
+                }
+            }
+        }
+    }
     // Settings: whether this project's measured data is saved with it, kept in the app's settings for the project,
     // never in its `.edi` text (owner, 2026-11-28, sidebar tabs by role; edi ADR-0017 §2).
     settingsItem: Component {

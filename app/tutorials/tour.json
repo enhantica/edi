@@ -160,7 +160,7 @@
         },
         {
           "title": "Extra tab",
-          "text": "Extra: scattering lengths and bonds.",
+          "text": "Extra: scattering lengths and the bond settings.",
           "target": "sideBar.tab.extras",
           "open": true
         },
@@ -170,13 +170,13 @@
           "target": "group.scattering_length"
         },
         {
-          "title": "Bonds",
-          "text": "The bond lengths between neighbouring atoms.",
-          "target": "geom.bonds"
+          "title": "Bond settings",
+          "text": "The distances within which two atoms are drawn and listed as bonded.",
+          "target": "group.geom"
         },
         {
           "title": "Info tab",
-          "text": "Info: what the structure gives, to read: the symmetry operators and the atoms in the cell.",
+          "text": "Info: what the structure gives, to read: the symmetry operators, the atoms in the cell and the bonds.",
           "target": "sideBar.tab.info",
           "open": true
         },
@@ -189,6 +189,11 @@
           "title": "Cell atoms",
           "text": "Every atom in the cell, as the symmetry places them.",
           "target": "group.expanded_atom_site"
+        },
+        {
+          "title": "Bonds",
+          "text": "The bond lengths between neighbouring atoms.",
+          "target": "geom.bonds"
         },
         {
           "title": "Appearance",

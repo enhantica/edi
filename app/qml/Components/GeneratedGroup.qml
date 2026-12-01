@@ -42,12 +42,17 @@ Column {
         categoryId: group.categoryId
     }
 
-    // Single items: labelled fields, up to four a row.
+    // Single items: labelled fields, up to four a row; with programItemsOnly, only the items the program writes.
+    property bool programItemsOnly: false
+    function itemShown(name: string): bool {
+        return !programItemsOnly || categoryData.setByProgram.includes(name);
+    }
     Grid {
         id: fields
 
+        readonly property int shownCount: categoryData.names.filter(name => group.itemShown(name)).length
         visible: !categoryData.loop
-        columns: Math.min(4, Math.max(1, categoryData.names.length))
+        columns: Math.min(4, Math.max(1, shownCount))
         columnSpacing: AppSizes.inputSpacing
         rowSpacing: AppSizes.groupContentSpacing
 
@@ -64,6 +69,8 @@ Column {
                 readonly property string value: categoryData.rowCount > 0 ? categoryData.value(0, index) : ""
                 readonly property bool editable: !categoryData.output && !categoryData.setByProgram.includes(modelData) && group.source !== null && group.source.file !== ""
 
+                visible: group.itemShown(modelData)
+                active: visible
                 width: (EaStyle.Sizes.sideBarContentWidth - (fields.columns - 1) * AppSizes.inputSpacing) / fields.columns
                 sourceComponent: kind === "readout" ? readoutField : kind === "choice" ? choiceField : kind === "flag" ? flagField : valueField
 

@@ -37,7 +37,8 @@ WorkflowPage {
             "parent_space_group": parentSpaceGroupContent,
             "parent_propagation_vector": propagationVectorsContent,
             "scattering_length": scatteringLengthsContent,
-            "geom": geomContent
+            "geom": geomContent,
+            "geom_bond": bondsContent
         })
 
     pageName: "structure"
@@ -207,6 +208,12 @@ WorkflowPage {
     Component {
         id: geomContent
         GeomGroup {
+            structure: page.structure
+        }
+    }
+    Component {
+        id: bondsContent
+        BondsGroup {
             structure: page.structure
         }
     }
