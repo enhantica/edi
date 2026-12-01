@@ -78,18 +78,24 @@ def lesson_sources(ids: list[str]) -> list[Path]:
     import lesson_pages  # noqa: PLC0415 - a tool script beside the site's, loaded when asked for
 
     _, records = lesson_pages.load()
-    LESSONS.mkdir(parents=True, exist_ok=True)
-    for old in LESSONS.glob('lesson-*'):
-        old.unlink()
-    lesson_pages.write_notebooks(records, LESSONS)
-    sources = sorted(LESSONS.glob('lesson-*.py'), key=lambda path: lesson_key(path.stem))
     if ids:
-        wanted = {f'lesson-{lesson}' for lesson in ids}
-        sources = [source for source in sources if source.stem in wanted]
-        missing = wanted - {source.stem for source in sources}
+        missing = [lesson for lesson in ids if lesson not in records]
         if missing:
-            raise SystemExit(f'no notebook for {", ".join(sorted(missing))}')
-    return sources
+            raise SystemExit(f'no lesson {", ".join(missing)}')
+        records = {lesson: records[lesson] for lesson in ids}
+    # Only the lessons asked for are written, so runs of different lessons can share the folder.
+    for lesson in records:
+        for old in LESSONS.glob(f'lesson-{lesson}.*'):
+            old.unlink()
+    lesson_pages.write_notebooks(records, LESSONS)
+    return sorted(
+        (
+            LESSONS / f'lesson-{lesson}.py'
+            for lesson in records
+            if (LESSONS / f'lesson-{lesson}.py').is_file()
+        ),
+        key=lambda path: lesson_key(path.stem),
+    )
 
 
 def lesson_key(stem: str) -> tuple[int, ...]:
