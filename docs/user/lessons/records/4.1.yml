@@ -39,6 +39,18 @@ steps:
   - app
   - python
   - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=sc-neut-cwl_tb2ti2o7-heidi
+  - reveal:examples.open.sc-neut-cwl_tb2ti2o7-heidi
+  - examples.open.sc-neut-cwl_tb2ti2o7-heidi
 - id: step-02
   action: Select the single-crystal experiment type.
   interfaces:

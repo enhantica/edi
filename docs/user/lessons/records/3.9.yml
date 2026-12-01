@@ -31,6 +31,18 @@ steps:
   - app
   - python
   - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-tof_ceo2-pearl
+  - reveal:examples.open.pd-neut-tof_ceo2-pearl
+  - examples.open.pd-neut-tof_ceo2-pearl
 - id: step-02
   action: Read the fixed cell value.
   interfaces:

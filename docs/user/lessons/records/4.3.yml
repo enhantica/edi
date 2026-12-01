@@ -37,6 +37,18 @@ steps:
   - app
   - python
   - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=sc-neut-tof_taurine-senju
+  - reveal:examples.open.sc-neut-tof_taurine-senju
+  - examples.open.sc-neut-tof_taurine-senju
 - id: step-02
   action: Select SENJU bank 1.
   interfaces:

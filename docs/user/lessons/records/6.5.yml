@@ -43,6 +43,18 @@ steps:
   - app
   - python
   - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-xray-cwl_latp-bm01_scan
+  - reveal:examples.open.pd-xray-cwl_latp-bm01_scan
+  - examples.open.pd-xray-cwl_latp-bm01_scan
 - id: step-02
   action: Load the supplied scan folder.
   interfaces:

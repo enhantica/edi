@@ -38,6 +38,18 @@ steps:
   - app
   - python
   - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-xray-cwl_pbso4-lab
+  - reveal:examples.open.pd-xray-cwl_pbso4-lab
+  - examples.open.pd-xray-cwl_pbso4-lab
 - id: step-02
   action: Inspect the probe and source.
   interfaces:

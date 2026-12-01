@@ -40,6 +40,18 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_cosio-d20_2k
+  - reveal:examples.open.pd-neut-cwl_cosio-d20_2k
+  - examples.open.pd-neut-cwl_cosio-d20_2k
 - id: step-02
   action: Fit candidate A.
   interfaces:

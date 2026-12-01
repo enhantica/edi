@@ -32,6 +32,18 @@ steps:
   - app
   - python
   - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_hs-hrpt
+  - reveal:examples.open.pd-neut-cwl_hs-hrpt
+  - examples.open.pd-neut-cwl_hs-hrpt
 - id: step-02
   action: Set the anchor point count from the comparison recipe.
   interfaces:

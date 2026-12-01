@@ -33,6 +33,18 @@ steps:
   - app
   - python
   - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_lmo-echidna
+  - reveal:examples.open.pd-neut-cwl_lmo-echidna
+  - examples.open.pd-neut-cwl_lmo-echidna
 - id: step-02
   action: Inspect the mixing-site rows.
   interfaces:

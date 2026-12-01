@@ -32,6 +32,18 @@ steps:
   - app
   - python
   - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_lbco_simulation
+  - reveal:examples.open.pd-neut-cwl_lbco_simulation
+  - examples.open.pd-neut-cwl_lbco_simulation
 - id: step-02
   action: Locate project.edi.
   interfaces:

@@ -33,6 +33,18 @@ steps:
   - app
   - python
   - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_yalo3-al2o3-spodi
+  - reveal:examples.open.pd-neut-cwl_yalo3-al2o3-spodi
+  - examples.open.pd-neut-cwl_yalo3-al2o3-spodi
 - id: step-02
   action: Identify the two structures.
   interfaces:

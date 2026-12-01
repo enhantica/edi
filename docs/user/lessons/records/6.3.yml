@@ -37,6 +37,18 @@ steps:
   - app
   - python
   - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-tof_ncaf-wish
+  - reveal:examples.open.pd-neut-tof_ncaf-wish
+  - examples.open.pd-neut-tof_ncaf-wish
 - id: step-02
   action: Select one bank.
   interfaces:

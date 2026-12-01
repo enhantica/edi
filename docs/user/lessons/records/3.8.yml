@@ -32,6 +32,18 @@ steps:
   - app
   - python
   - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-tof_si-sepd
+  - reveal:examples.open.pd-neut-tof_si-sepd
+  - examples.open.pd-neut-tof_si-sepd
 - id: step-02
   action: Inspect the time-of-flight coordinate.
   interfaces:

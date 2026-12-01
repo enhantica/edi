@@ -34,6 +34,18 @@ steps:
   - app
   - python
   - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-xray-cwl_pbso4-d1a-lab
+  - reveal:examples.open.pd-neut-xray-cwl_pbso4-d1a-lab
+  - examples.open.pd-neut-xray-cwl_pbso4-d1a-lab
 - id: step-02
   action: Inspect the common structure link.
   interfaces:

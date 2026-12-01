@@ -39,6 +39,18 @@ steps:
   - app
   - python
   - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_cosio-d20
+  - reveal:examples.open.pd-neut-cwl_cosio-d20
+  - examples.open.pd-neut-cwl_cosio-d20
 - id: step-02
   action: Locate an independent oxygen coordinate.
   interfaces:
