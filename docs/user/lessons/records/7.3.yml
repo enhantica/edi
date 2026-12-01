@@ -44,6 +44,26 @@ steps:
   - fill:examples.search=pd-neut-cwl_lbco-hrpt
   - reveal:examples.open.pd-neut-cwl_lbco-hrpt
   - examples.open.pd-neut-cwl_lbco-hrpt
+  callouts:
+  - title: Give the published instructions
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Give the published instructions
+    text: In **Examples** on the Project page, type **pd-neut-cwl_lbco-hrpt** in the search.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_lbco-hrpt
+  - title: Give the published instructions
+    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: it stands in for the project your own assistant will
+      produce.'
+    page: project
+    target: examples.open.pd-neut-cwl_lbco-hrpt
+    check: example:pd-neut-cwl_lbco-hrpt
+  - title: Give the published instructions
+    text: Steps 1 to 5 happen outside the app, with your own assistant and Python or the command line. First give it the published
+      instructions for edi’s Python and command-line interfaces.
 - id: step-02
   action: Provide the structure file.
   interfaces:
@@ -51,6 +71,11 @@ steps:
   - python
   - cli
   note: Python or CLI route. This action is separate from the App steps.
+  callouts:
+  - title: Provide the structure file
+    text: 'Give it the structure file, **tutorial-lbco.cif**: the same structure as this example’s **lbco**.'
+    page: project
+    target: project.structures
 - id: step-03
   action: Provide the data file.
   interfaces:
@@ -58,6 +83,12 @@ steps:
   - python
   - cli
   note: Python or CLI route. This action is separate from the App steps.
+  callouts:
+  - title: Provide the data file
+    text: 'Give it the data file, **pd-neut-cwl_lbco-hrpt-hrpt.xye**: the HRPT pattern this example’s **hrpt** experiment
+      holds.'
+    page: project
+    target: project.experiments
 - id: step-04
   action: Ask for a notebook or saved project.
   interfaces:
@@ -65,6 +96,9 @@ steps:
   - python
   - cli
   note: Python or CLI route. This action is separate from the App steps.
+  callouts:
+  - title: Ask for a notebook or saved project
+    text: Ask it for a notebook, or for a project saved to a fresh folder.
 - id: step-05
   action: Run the produced analysis.
   interfaces:
@@ -72,18 +106,48 @@ steps:
   - python
   - cli
   note: Python or CLI route. This action is separate from the App steps.
+  callouts:
+  - title: Run the produced analysis
+    text: Run the notebook or script it gave you in Python, so the fitted project is written to its folder.
 - id: step-06
   action: Open the resulting project.
   interfaces:
   - app
   - python
   - cli
+  callouts:
+  - title: Open the resulting project
+    text: '**Load project ▾** opens the folder your assistant saved. In this tutorial the example stands in for it.'
+    page: project
+    target: project.load
 - id: step-07
   action: Inspect its fitted result.
   interfaces:
   - app
   - python
   - cli
+  callouts:
+  - title: Inspect its fitted result
+    text: Open the **Analysis** page.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Inspect its fitted result
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Inspect its fitted result
+    text: Compare the reduced χ² and Rwp with the manual control’s, 1.30 and 7.2 %, then press **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  - title: Inspect its fitted result
+    text: 'The **Free** column shows which parameters the fit varied. Check that they are the ones the manual control frees:
+      a match means your assistant set up the same model.'
+    page: analysis
+    target: parameters.freeHeader
+    tab: basic
 results:
 - Compare the produced project to the manual control after checking the chosen model and free set. A live outside assistant
   result is unverified.
