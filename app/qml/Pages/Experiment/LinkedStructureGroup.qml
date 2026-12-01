@@ -38,7 +38,7 @@ Column {
         // beside it), scale and weight fraction numbers; the rest of the row is left empty, so the remove button always
         // shows (the owner, 2026-11-21).
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
-        columnKinds: ["index", "mark", "name", "value", "number", "control", "control"]
+        columnKinds: ["index", "mark", "name", "value", "number", 1, "control", "control"]
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -61,6 +61,8 @@ Column {
                 horizontalAlignment: Text.AlignRight
                 uid: "linked_structure.weight_fraction"
             }
+            // The spare width, so the weight fraction's column stays as wide as its header and values.
+            EaComponents.ListViewLabel {}
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
@@ -194,6 +196,9 @@ Column {
                 derivedName: row.model.scale ? row.model.scale.fullName.slice(0, row.model.scale.fullName.lastIndexOf(".") + 1) + "weight_fraction" : ""
                 color: EaStyle.Colors.themeForegroundMinor
                 ToolTip.text: row.weightFraction?.extracted ? qsTr("No weight fraction: a linked structure's intensities are extracted (Le Bail or Pawley), so its amount is unknown") : Session.tooltip("linked_structure.weight_fraction")
+            }
+            Item {
+                height: parent.height
             }
             // Disabled as a constraint is: kept and saved, but neither calculated nor fitted.
             EaComponents.ListViewButton {
