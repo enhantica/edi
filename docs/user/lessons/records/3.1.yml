@@ -2,8 +2,7 @@ id: '3.1'
 section: 3
 title: Load powder data and set the experiment
 level: Beginner
-purpose:
-- refinement
+purpose: []
 minutes: 15
 prerequisites:
 - '1.1'
@@ -16,7 +15,7 @@ interfaces:
 interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
   views in CLI.
 learn:
-- Choose the experiment type before loading data.
+- Check the experiment type before loading data, while it can still change.
 - Import measured powder data.
 - Set wavelength and instrument inputs.
 start:
@@ -66,7 +65,8 @@ steps:
     ls lbco lbco/experiments'
   callouts:
   - title: Open the supplied calculation project
-    text: Click **Start** to begin on the Project page.
+    text: 'Before this: lessons 1.1 and 2.1. This lesson opens an example of its own, so it needs nothing saved from them.
+      Click **Start** to begin on the Project page.'
     page: home
     target: home.start
     check: page:project
@@ -125,7 +125,9 @@ steps:
     tab: basic
   - title: Check the experiment type
     text: 'The four type settings of `hrpt_measured` already match the HRPT data: **Sample form** is **Powder**, **Beam mode**
-      **Constant wavelength** (HRPT measures at one wavelength), **Probe** **Neutron** and **Scattering type** **Bragg**.'
+      is **Constant wavelength** (HRPT measures at one wavelength), **Probe** is **Neutron** and **Scattering type** is **Bragg**.
+      Check them now: the type can change only while the experiment has no measured data. For X-ray or time-of-flight data
+      you would choose the other value in these boxes before loading.'
     page: experiment
     tab: basic
     target: experimentType
@@ -355,7 +357,8 @@ steps:
     target: chart.view.main
   - title: Inspect the measured pattern
     text: '**Scale** 9 sets the height of the calculated pattern: its tallest peak reaches about 5.1×10³, the tallest measured
-      one about 3.5×10³. Lesson 3.3 fits the scale.'
+      one about 3.5×10³. Lesson 3.3 fits the scale. Next: lesson 3.2, **3.2. Background and excluded regions**, in **Home
+      → Tutorials**.'
     page: experiment
     tab: basic
     target: linkedStructure.scale.0
