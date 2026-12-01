@@ -12,7 +12,7 @@
         },
         {
           "title": "Open the supplied two-probe project",
-          "text": "In **Examples** on the Project page, type **pd-neut-xray-cwl_pbso4-d1a-lab** in the search.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-xray-cwl_pbso4-d1a-lab**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-xray-cwl_pbso4-d1a-lab"
@@ -41,30 +41,23 @@
         },
         {
           "title": "Inspect the common structure link",
-          "text": "**pbso4** is linked to both experiments: this row is its scale in **lab**, the row above its scale in **d1a**. One structure, one scale per experiment.",
+          "text": "**pbso4** is linked to both experiments, so its **Scale** shows twice: 1.5 in the first row, for **d1a**, and 0.001 in the second, for **lab**. One structure, one scale per experiment.",
           "page": "analysis",
-          "target": "parameters.name@experiments.lab.linked_structures.pbso4.scale",
+          "target": "parameters.list",
           "tab": "basic"
         },
         {
           "title": "Choose joint fitting",
-          "text": "**Fitting mode** on the **Extra** tab is **Joint**: both experiments are fitted at once, against one structure. A project with several experiments always fits them jointly.",
+          "text": "**Mode** in **Fitting mode** reads **Joint: all patterns as one fit**: both experiments are fitted at once, against one structure. A project with several experiments always fits them jointly.",
           "page": "analysis",
           "target": "fittingMode.type",
           "tab": "extras"
         },
         {
           "title": "Inspect the two experiment weights",
-          "text": "The weight of **d1a** is **0.5**.",
+          "text": "**Joint-fit weights** gives **d1a** and **lab** the same weight, 0.5 each: the two patterns count equally in the joint χ².",
           "page": "analysis",
-          "target": "jointFit.weight.0",
-          "tab": "extras"
-        },
-        {
-          "title": "Inspect the two experiment weights",
-          "text": "The weight of **lab** is **0.5** too: the two patterns count equally in the joint χ².",
-          "page": "analysis",
-          "target": "jointFit.weight.1",
+          "target": "jointFit.list",
           "tab": "extras"
         },
         {
@@ -76,9 +69,9 @@
         },
         {
           "title": "Run the prepared fit",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.96 (it was 242.73 before this fit). Then close the results with **OK** in the dialog.",
           "page": "analysis",
-          "target": "fit.results.ok",
+          "target": "fit.results.list",
           "check": "results-closed"
         },
         {
@@ -97,13 +90,13 @@
         },
         {
           "title": "Read the neutron result",
-          "text": "The **d1a** pattern, with the R values of the neutron data alone above it.",
+          "text": "The **d1a** pattern, with the R values of the neutron data alone above it: Rwp about 4.5 %.",
           "page": "report",
           "target": "report.pattern.0"
         },
         {
           "title": "Read the X-ray result",
-          "text": "The **lab** pattern, with the R values of the X-ray data. They are higher than the neutron ones.",
+          "text": "The **lab** pattern, with the R values of the X-ray data: Rwp about 8.7 %, higher than the neutron one.",
           "page": "report",
           "target": "report.pattern.1"
         }
