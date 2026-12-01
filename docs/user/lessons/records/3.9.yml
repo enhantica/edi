@@ -103,48 +103,22 @@ steps:
 
     project.display.parameters.free()'
   callouts:
-  - title: Free the calibration parameters
+  - title: Check the calibration parameters
     text: Open the **Analysis** page.
     page: structure
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Free the calibration parameters
+  - title: Check the calibration parameters
     text: Choose **Instrument** as the category filter above the **Parameters** table.
     page: analysis
     target: parameters.category
     check: pick:parameters.category=Instrument
     tab: basic
-  - title: Free the calibration parameters
-    text: 'The example may come with some of them free already. Set a baseline first: click the **Free** column header of
-      the **Parameters** table.'
+  - title: Check the calibration parameters
+    text: 'The example already frees exactly the terms this lesson calibrates: **Free** is ticked for **TOF offset**, **TOF
+      linear** and **TOF quadratic**. **TOF reciprocal** stays fixed, and so does cell length a.'
     page: analysis
-    target: parameters.freeHeader
-    check: free-menu
-    tab: basic
-  - title: Free the calibration parameters
-    text: Choose **Fixed · all**. The next three cards free **TOF offset**, **TOF linear** and **TOF quadratic**; **TOF reciprocal**
-      stays fixed.
-    page: analysis
-    target: parameters.freeHeader.fixed
-    check: free-choice:fixed:Instrument
-    tab: basic
-  - title: Free the calibration parameters
-    text: Tick **Free** for **TOF offset**.
-    page: analysis
-    target: parameters.free@experiment.instrument.calib_d_to_tof_offset
-    check: tick:experiment.instrument.calib_d_to_tof_offset
-    tab: basic
-  - title: Free the calibration parameters
-    text: Tick **Free** for **TOF linear**.
-    page: analysis
-    target: parameters.free@experiment.instrument.calib_d_to_tof_linear
-    check: tick:experiment.instrument.calib_d_to_tof_linear
-    tab: basic
-  - title: Free the calibration parameters
-    text: Tick **Free** for **TOF quadratic**.
-    page: analysis
-    target: parameters.free@experiment.instrument.calib_d_to_tof_quadratic
-    check: tick:experiment.instrument.calib_d_to_tof_quadratic
+    target: parameters.list
     tab: basic
 - id: step-04
   action: Run the prepared calibration fit.
