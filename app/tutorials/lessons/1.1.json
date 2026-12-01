@@ -1,0 +1,162 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the supplied project",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the supplied project",
+          "text": "In **Examples** on the Project page, type **pd-neut-cwl_lbco-hrpt** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Open the supplied project",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: a measured LBCO pattern with its structure, instrument and fit already set up.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_lbco-hrpt",
+          "check": "example:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Find its structure",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Find its structure",
+          "text": "**Structures** lists the project's one structure, **lbco**. The groups below it hold its space group, cell and atom sites.",
+          "page": "structure",
+          "target": "group.structures",
+          "tab": "basic"
+        },
+        {
+          "title": "Find its structure",
+          "text": "The structure view draws the cell of lbco and its atoms. Drag it to turn it.",
+          "page": "structure",
+          "target": "structure.view"
+        },
+        {
+          "title": "Find its experiment",
+          "text": "Open the **Experiment** page.",
+          "page": "structure",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Find its experiment",
+          "text": "**Experiments** lists the project's one experiment, **hrpt**, with its measured data file.",
+          "page": "experiment",
+          "target": "group.experiments",
+          "tab": "basic"
+        },
+        {
+          "title": "Find its experiment",
+          "text": "The **Pattern** view shows the measured pattern of hrpt in blue and the curve the model calculates in red.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Find its Analysis view",
+          "text": "Open the **Analysis** page.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Find its Analysis view",
+          "text": "The **Parameters** table lists every parameter of the project. Its **Free** column marks the ones a fit may change.",
+          "page": "analysis",
+          "target": "group.parameters",
+          "tab": "basic"
+        },
+        {
+          "title": "Find its Report view",
+          "text": "Open the **Report** page.",
+          "page": "analysis",
+          "target": "appBar.tab.report",
+          "check": "page:report"
+        },
+        {
+          "title": "Find its Report view",
+          "text": "The report collects the structure, the experiment and the fit, as it will be saved.",
+          "page": "report",
+          "target": "report.preview"
+        },
+        {
+          "title": "Change one display preference",
+          "text": "Open the **Project** page.",
+          "page": "report",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Change one display preference",
+          "text": "Open the **Text** tab of the sidebar. It shows this page's part of the project as text.",
+          "page": "project",
+          "target": "sideBar.tab.text",
+          "check": "open:sideBar.tab.text"
+        },
+        {
+          "title": "Change one display preference",
+          "text": "Choose **Everything** in the **Show** box above the text. This is an app preference: it applies to every Text tab, and **Preferences** (the cog) holds the same choice as **Text tab shows**.",
+          "page": "project",
+          "target": "text.show",
+          "tab": "text",
+          "check": "pick:text.show=Everything"
+        },
+        {
+          "title": "Save a working copy",
+          "text": "Open the **Main** tab of the sidebar.",
+          "page": "project",
+          "target": "sideBar.tab.basic",
+          "check": "open:sideBar.tab.basic"
+        },
+        {
+          "title": "Save a working copy",
+          "text": "Click **Save project as**.",
+          "page": "project",
+          "target": "project.saveAs",
+          "tab": "basic",
+          "check": "menu:project.saveAs.folder"
+        },
+        {
+          "title": "Save a working copy",
+          "text": "Choose **As project folder…** and save the copy in a new folder, for example **lbco_hrpt_copy**. From then on you work on the copy.",
+          "page": "project",
+          "target": "project.saveAs.folder",
+          "tab": "basic",
+          "check": "menu-closed:project.saveAs.folder"
+        },
+        {
+          "title": "Restore the original preference",
+          "text": "Open the **Text** tab of the sidebar again.",
+          "page": "project",
+          "target": "sideBar.tab.text",
+          "check": "open:sideBar.tab.text"
+        },
+        {
+          "title": "Restore the original preference",
+          "text": "Choose **Editable** in the **Show** box, the setting the app had before.",
+          "page": "project",
+          "target": "text.show",
+          "tab": "text",
+          "check": "pick:text.show=Editable"
+        },
+        {
+          "title": "Restore your own project",
+          "text": "End the tour with **✕** below. It closes this example and brings back the project you had open, if any.",
+          "page": "project"
+        }
+      ]
+    }
+  ]
+}
