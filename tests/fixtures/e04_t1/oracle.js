@@ -8537,6 +8537,126 @@ var frozen = {
       }
     },
     {
+      "id": "pd-neut-cwl_lbco-hrpt_le-bail",
+      "path": "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project",
+      "metadata": {
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_metadata.name": "pd-neut-cwl_lbco-hrpt_le-bail",
+        "_metadata.title": "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
+        "_metadata.description": "Cubic perovskite · Le Bail fit · Atoms kept for the switch back to Rietveld",
+        "_metadata.authors": "."
+      },
+      "analysis": {
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_fitting_mode.type": "single",
+        "_minimizer.type": "crysta"
+      },
+      "structures": [
+        {
+          "name": "lbco",
+          "atoms": 4,
+          "cellA": 3.88,
+          "displayCell": [
+            3.88,
+            3.88,
+            3.88,
+            90.0,
+            90.0,
+            90.0
+          ],
+          "spaceGroup": "P m -3 m",
+          "cell": [
+            3.88,
+            3.88,
+            3.88,
+            90.0,
+            90.0,
+            90.0
+          ]
+        }
+      ],
+      "experiments": [
+        "hrpt"
+      ],
+      "datasets": [],
+      "series": null,
+      "loaderWarning": "",
+      "files": {
+        "project.edi": "f5acd6b14e9a490a3d2ed5371bfd72dc67124d3f2fe9edd2fbe83e63497063cf",
+        "structures/lbco.edi": "4755fff9d90143ea1635c080e8788d36a315569df0faaea7167e9ce20a2c835d",
+        "experiments/hrpt.edi": "f0c0e3839ffa3b6043992fb768eef3794ced6c869ceb7da52a57b8a387cac3f2",
+        "analysis/analysis.edi": "ae205ba68be6b6b68ba2350d8b4ca0f931ed5f7a228ab4186be120f55de7899c"
+      }
+    },
+    {
+      "id": "pd-xray-cwl_pbso4-lab_pawley",
+      "path": "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project",
+      "metadata": {
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_metadata.name": "pd-xray-cwl_pbso4-lab_pawley",
+        "_metadata.title": "PbSO₄ [Pnma] · Laboratory X-ray",
+        "_metadata.description": "Rietveld round-robin data · Pawley fit · Cell and space group, no atoms",
+        "_metadata.authors": "."
+      },
+      "analysis": {
+        "_edi.schema_version": {
+          "value": 3.0,
+          "free": false,
+          "uncertainty": 0.0
+        },
+        "_fitting_mode.type": "single",
+        "_minimizer.type": "crysta"
+      },
+      "structures": [
+        {
+          "name": "pbso4",
+          "atoms": 0,
+          "cellA": 8.486,
+          "displayCell": [
+            8.486,
+            5.402,
+            6.965,
+            90.0,
+            90.0,
+            90.0
+          ],
+          "spaceGroup": "P n m a",
+          "cell": [
+            8.486,
+            5.402,
+            6.965,
+            90.0,
+            90.0,
+            90.0
+          ]
+        }
+      ],
+      "experiments": [
+        "lab"
+      ],
+      "datasets": [],
+      "series": null,
+      "loaderWarning": "",
+      "files": {
+        "project.edi": "ddff60eb75c0edb21bdf324911e61a0ca249440d1839b7cc9bea9795da2db2a6",
+        "structures/pbso4.edi": "d1338ab4c7c7cd787055bbe9237e1a5130e0e34f782895bab07531d6727073ea",
+        "experiments/lab.edi": "96e368e945a2a52da2d34c0c8ef8500acb560d4f207b9278a404318ad7c011de",
+        "analysis/analysis.edi": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3"
+      }
+    },
+    {
       "id": "pd-neut-cwl_lbco_simulation",
       "path": "docs/user/cli/pd-neut-cwl_lbco_simulation/project",
       "metadata": {
@@ -18604,126 +18724,6 @@ var frozen = {
         "experiments/heidi_300k.edi": "b6223d3a5a943ccaaafa1971b7b2ddce91f3e43962cbc8447b66fc27018ca965",
         "experiments/heidi_55k.edi": "bb9ae92f454146e7c6a7baa1dd248c42696acd620a624504a808a9a9854a3102",
         "analysis/analysis.edi": "620e93ea4cb063a908db88aff58acfed83234bd6975be42c117a9b433128d7d9"
-      }
-    },
-    {
-      "id": "pd-neut-cwl_lbco-hrpt_le-bail",
-      "path": "docs/user/cli/pd-neut-cwl_lbco-hrpt_le-bail/project",
-      "metadata": {
-        "_edi.schema_version": {
-          "value": 3.0,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_metadata.name": "pd-neut-cwl_lbco-hrpt_le-bail",
-        "_metadata.title": "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
-        "_metadata.description": "Cubic perovskite · Le Bail fit · Atoms kept for the switch back to Rietveld",
-        "_metadata.authors": "."
-      },
-      "analysis": {
-        "_edi.schema_version": {
-          "value": 3.0,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_fitting_mode.type": "single",
-        "_minimizer.type": "crysta"
-      },
-      "structures": [
-        {
-          "name": "lbco",
-          "atoms": 4,
-          "cellA": 3.88,
-          "displayCell": [
-            3.88,
-            3.88,
-            3.88,
-            90.0,
-            90.0,
-            90.0
-          ],
-          "spaceGroup": "P m -3 m",
-          "cell": [
-            3.88,
-            3.88,
-            3.88,
-            90.0,
-            90.0,
-            90.0
-          ]
-        }
-      ],
-      "experiments": [
-        "hrpt"
-      ],
-      "datasets": [],
-      "series": null,
-      "loaderWarning": "",
-      "files": {
-        "project.edi": "f5acd6b14e9a490a3d2ed5371bfd72dc67124d3f2fe9edd2fbe83e63497063cf",
-        "structures/lbco.edi": "4755fff9d90143ea1635c080e8788d36a315569df0faaea7167e9ce20a2c835d",
-        "experiments/hrpt.edi": "f0c0e3839ffa3b6043992fb768eef3794ced6c869ceb7da52a57b8a387cac3f2",
-        "analysis/analysis.edi": "ae205ba68be6b6b68ba2350d8b4ca0f931ed5f7a228ab4186be120f55de7899c"
-      }
-    },
-    {
-      "id": "pd-xray-cwl_pbso4-lab_pawley",
-      "path": "docs/user/cli/pd-xray-cwl_pbso4-lab_pawley/project",
-      "metadata": {
-        "_edi.schema_version": {
-          "value": 3.0,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_metadata.name": "pd-xray-cwl_pbso4-lab_pawley",
-        "_metadata.title": "PbSO₄ [Pnma] · Laboratory X-ray",
-        "_metadata.description": "Rietveld round-robin data · Pawley fit · Cell and space group, no atoms",
-        "_metadata.authors": "."
-      },
-      "analysis": {
-        "_edi.schema_version": {
-          "value": 3.0,
-          "free": false,
-          "uncertainty": 0.0
-        },
-        "_fitting_mode.type": "single",
-        "_minimizer.type": "crysta"
-      },
-      "structures": [
-        {
-          "name": "pbso4",
-          "atoms": 0,
-          "cellA": 8.486,
-          "displayCell": [
-            8.486,
-            5.402,
-            6.965,
-            90.0,
-            90.0,
-            90.0
-          ],
-          "spaceGroup": "P n m a",
-          "cell": [
-            8.486,
-            5.402,
-            6.965,
-            90.0,
-            90.0,
-            90.0
-          ]
-        }
-      ],
-      "experiments": [
-        "lab"
-      ],
-      "datasets": [],
-      "series": null,
-      "loaderWarning": "",
-      "files": {
-        "project.edi": "ddff60eb75c0edb21bdf324911e61a0ca249440d1839b7cc9bea9795da2db2a6",
-        "structures/pbso4.edi": "d1338ab4c7c7cd787055bbe9237e1a5130e0e34f782895bab07531d6727073ea",
-        "experiments/lab.edi": "96e368e945a2a52da2d34c0c8ef8500acb560d4f207b9278a404318ad7c011de",
-        "analysis/analysis.edi": "1e59c0da22d1a5246a031013c7dc61ac906ee4aa6c1cc4c72b321be27c9480d3"
       }
     }
   ],
