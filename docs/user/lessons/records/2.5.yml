@@ -19,8 +19,9 @@ learn:
 - Set a user constraint.
 - Check complementary occupancies.
 start:
-  note: Supply the LiNiO₂ fit-ready case and a copy missing constraint 3 and the occ_Ni1 alias only. Keep occ_Li1 because
-    the other occupancy equations use it. Use the original analysis file as the equation sheet.
+  note: 'Supply the LiNiO₂ fit-ready case and a copy missing constraint 3 and the occ_Ni1 alias only. Keep occ_Li1 because
+    the other occupancy equations use it. Use the original analysis file as the equation sheet. Downloads from the collection:
+    pd-neut-cwl_lmo-echidna, 39 kB.'
   cases:
   - case: pd-neut-cwl_lmo-echidna
     files:
@@ -58,7 +59,7 @@ steps:
     project.analysis.constraints.remove(''3'')
 
     project.analysis.aliases.remove(''occ_Ni1'')'
-  cli: '# In a new empty folder, as in lesson 1.1.
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
     python -m edi download-data pd-neut-cwl_lmo-echidna -d downloads
 
@@ -68,7 +69,7 @@ steps:
 
     # Remove constraint 3 and the occ_Ni1 alias it uses.
 
-    sed -i ''/^occ_Ni1 /d; /^3 "occ_Ni1/d'' lmo/analysis/analysis.edi'
+    perl -ni -e ''print unless /^occ_Ni1 / or /^3 "occ_Ni1/'' lmo/analysis/analysis.edi'
   callouts:
   - title: Open the example
     text: Click **Start** to begin on the Project page.
@@ -168,7 +169,7 @@ steps:
   python: project.analysis.aliases.create(id='occ_Ni1', param=structure.atom_sites['Ni1'].occupancy)
   cli: '# Add the alias row occ_Ni1 for the occupancy of Ni1, after occ_Li2.
 
-    sed -i ''/^occ_Li2 /a occ_Ni1 lmo.atom_site.Ni1.occupancy'' lmo/analysis/analysis.edi
+    perl -pi -e ''$_ .= qq{occ_Ni1 lmo.atom_site.Ni1.occupancy\n} if /^occ_Li2 /'' lmo/analysis/analysis.edi
 
     grep ''^occ_'' lmo/analysis/analysis.edi'
   callouts:
@@ -204,7 +205,7 @@ steps:
     project.display.constraints()'
   cli: '# Add constraint 3 after constraint 2: Ni fills what Li leaves of the site.
 
-    sed -i ''/^2 "biso_Li2/a 3 "occ_Ni1 = 1 - occ_Li1"'' lmo/analysis/analysis.edi
+    perl -pi -e ''$_ .= qq{3 "occ_Ni1 = 1 - occ_Li1"\n} if /^2 "biso_Li2/'' lmo/analysis/analysis.edi
 
     sed -n ''/^_constraint.id/,$p'' lmo/analysis/analysis.edi
 
@@ -292,7 +293,9 @@ results:
 - 'Every interface: reduced χ² 2.39, with the Ni1 occupancy 0.0149(19) and the Li1 occupancy 0.9851(19), which add to 1.0000.'
 - 'Saved by the command line fit: `Ni1 Ni 0 0 0.5 b 3 0.0149(19) 1.47(12) Biso` and `Li1 Li 0 0 0.5 b 3 0.9851(19) 1.47(12)
   Biso`.'
+- A rerun on another computer can differ by 1 in the last digit shown. Counts, Wyckoff letters and fixed values match exactly.
 data:
-- Catalogue project `pd-neut-cwl_lmo-echidna` → `projects/pd-neut-cwl_lmo-echidna.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+- Catalogue project `pd-neut-cwl_lmo-echidna` → `projects/pd-neut-cwl_lmo-echidna.zip`, 39 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- The lesson start is this project with constraint 3 and the occ_Ni1 alias removed in step 1. Its original analysis file is
+  the answer.
 next: '3.1'
