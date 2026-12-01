@@ -90,11 +90,6 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Inspect the probe and source
-    text: '**Probe**, at the top of the **Main** tab, reads **X-ray**: the pattern was measured with X-rays.'
-    page: experiment
-    target: experimentType.radiationProbe
-    tab: basic
-  - title: Inspect the probe and source
     text: 'On the **Extra** tab, under **Scattering source**, **X-ray form factors** reads **International Tables C (1992)**:
       the table the calculation takes the atomic form factors from.'
     page: experiment
@@ -105,6 +100,11 @@ steps:
     page: experiment
     target: scatteringSource.xray_dispersion
     tab: extras
+  - title: Inspect the probe and source
+    text: 'Back on the **Main** tab, **Probe**, at the top, reads **X-ray**: the pattern was measured with X-rays.'
+    page: experiment
+    target: experimentType.radiationProbe
+    tab: basic
 - id: step-03
   action: Inspect the two wavelengths.
   interfaces:
@@ -118,8 +118,7 @@ steps:
     print(instrument.setup_wavelength_2)'
   callouts:
   - title: Inspect the two wavelengths
-    text: Back on the **Main** tab, in the **Instrument** group, **Wavelength 1**, 1.54056 Å, is the Kα₁ line of the copper
-      tube.
+    text: Further down, in the **Instrument** group, **Wavelength 1**, 1.54056 Å, is the Kα₁ line of the copper tube.
     page: experiment
     target: instrument.setup_wavelength
     tab: basic
@@ -196,8 +195,8 @@ steps:
   - title: Read the result
     text: 'The calculated pattern now follows the measured one, each peak drawn as its Kα₁ and Kα₂ pair. The residual below
       shrinks from about ±5×10³ to about ±2.5×10³, and the line above the chart reads reduced χ² 2.98. The pair is resolved
-      only at high angle: near 100° in 2θ the two lines are about 0.3° apart, Kα₂ half as tall. Zoom in with the mouse wheel
-      to see it.'
+      only at high angle: near 100° in 2θ the two lines are about 0.3° apart, Kα₂ half as tall. The tutorial cannot zoom the
+      chart for you; zoom in there with the mouse wheel to see it.'
     page: experiment
     target: chart.view.main
 results:
