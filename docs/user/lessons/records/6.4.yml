@@ -89,9 +89,9 @@ steps:
     check: example:sc-neut-tof_taurine-senju
 - id: step-02
   action: Select a shared extinction coefficient.
-  python: "# x11, x22 and x33 of bank 1; every bank has its own set\nfor name in ('coefficient_11', 'coefficient_22', 'coefficient_33'):\n\
-    \    print(name, getattr(extinction, name))"
-  cli: '# x11, x22 and x33 of bank 1; every bank has its own set
+  python: "# x11 (coefficient_11), x22 and x33 of bank 1; the next step edits x11\nfor name in ('coefficient_11', 'coefficient_22',\
+    \ 'coefficient_33'):\n    print(name, getattr(extinction, name))"
+  cli: '# the extinction fields of bank 1: x11 is _extinction.coefficient_11, the one the next step edits
 
     grep ''^_extinction\.'' senju/experiments/senju_1.edi'
   interfaces:
@@ -121,6 +121,8 @@ steps:
     page: analysis
     target: parameters.name@experiments.senju_1.extinction.coefficient_11
     tab: basic
+  explain: 'In the app you choose **x11** in the table. Python and the command line read the extinction fields of bank 1:
+    **x11** is `coefficient_11`, the one the next step edits.'
 - id: step-03
   action: Clear and tick its Shared box again.
   explain: This step only edits the list of shared parameters and puts it back as it was; the fit at step 6 uses the shared
@@ -224,6 +226,10 @@ steps:
     14704.8.'
   python: 'result = project.analysis.fit()
 
+    # The results view is HTML that loads a library from the internet. Open the notebook
+
+    # in Jupyter or VS Code with an internet connection to see it.
+
     project.display.fit.results()
 
     print(''reduced χ²'', round(result.reduced_chi_square, 2))'
@@ -288,9 +294,11 @@ steps:
     \        coefficient.shared = False\n        ties.analysis.aliases.create(id=f'x{c}_{b}', param=coefficient)\n       \
     \ if b > 1:\n            # Banks 2 to 6 take their value from the constraint, so they are not free\n            coefficient.free\
     \ = False\n            ties.analysis.constraints.create(id=f'x{c}_{b}', expression=f'x{c}_{b} = x{c}_1')\nprint('aliases:',\
-    \ len(ties.analysis.aliases), 'constraints:', len(ties.analysis.constraints))\ntied = ties.analysis.fit()\n# The same\
-    \ fit: x11 about 0.0584 and reduced χ² 30.27\nprint('reduced χ²', round(tied.reduced_chi_square, 2))\nfor bank in ('senju_1',\
-    \ 'senju_2'):\n    print(bank, ties.experiments[bank].extinction.coefficient_11)"
+    \ len(ties.analysis.aliases), 'constraints:', len(ties.analysis.constraints))\n# The first two alias rows: alias, then\
+    \ the parameter it names\nfor alias in list(ties.analysis.aliases)[:2]:\n    print(alias.id, alias.parameter_unique_name)\n\
+    # The first constraint row: bank 2's x11 takes bank 1's value\nconstraint = list(ties.analysis.constraints)[0]\nprint(constraint.id,\
+    \ constraint.expression)\ntied = ties.analysis.fit()\n# The same fit: x11 about 0.0584 and reduced χ² 30.27\nprint('reduced\
+    \ χ²', round(tied.reduced_chi_square, 2))\nfor bank in ('senju_1', 'senju_2'):\n    print(bank, ties.experiments[bank].extinction.coefficient_11)"
   cli: "# rebuild the manual-tie form from the start copy: no Shared rows, one alias per\n# bank's coefficient and one constraint\
     \ per bank 2 to 6, such as x11_2 = x11_1\ncp -r senju-start ties\npython - <<'PY'\nfrom pathlib import Path\np = Path('ties/analysis/analysis.edi')\n\
     text = p.read_text()\nstart = text.index('loop_\\n_parametric_fit_shared')\nend = text.find('\\n\\n', start)\nend = len(text)\
@@ -299,9 +307,10 @@ steps:
     \ \"x{c}_{b} = x{c}_1\"')\ntied = ('loop_\\n_alias.id\\n_alias.parameter_unique_name\\n' + '\\n'.join(aliases) + '\\n\\\
     n'\n        'loop_\\n_constraint.id\\n_constraint.expression\\n' + '\\n'.join(constraints) + '\\n')\np.write_text(text[:start]\
     \ + tied + text[end:])\nPY\n# banks 2 to 6 take their coefficients from the constraints, so they are fixed\nsed -i 's/^\\\
-    (_extinction.coefficient_\\(11\\|22\\|33\\)\\) 0()$/\\1 0/' ties/experiments/senju_[2-6].edi\npython -m edi fit ties\n\
-    # the same fit: x11 about 0.0584 and reduced χ² 30.27\ngrep -H '_extinction.coefficient_11' ties/experiments/senju_1.edi\
-    \ ties/experiments/senju_2.edi"
+    (_extinction.coefficient_\\(11\\|22\\|33\\)\\) 0()$/\\1 0/' ties/experiments/senju_[2-6].edi\n# the first two alias rows\
+    \ and the first constraint row\nsed -n '/^_alias.id/,/^$/p' ties/analysis/analysis.edi | head -4\nsed -n '/^_constraint.id/,/^$/p'\
+    \ ties/analysis/analysis.edi | head -3\npython -m edi fit ties\n# the same fit: x11 about 0.0584 and reduced χ² 30.27\n\
+    grep -H '_extinction.coefficient_11' ties/experiments/senju_1.edi ties/experiments/senju_2.edi"
   interfaces:
   - app
   - python
