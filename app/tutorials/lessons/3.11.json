@@ -1,0 +1,165 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the supplied Le Bail example",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the supplied Le Bail example",
+          "text": "In **Examples** on the Project page, type **pd-neut-cwl_lbco-hrpt** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Open the supplied Le Bail example",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the example with its structure and measured data already set up.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_lbco-hrpt",
+          "check": "example:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Open the supplied Le Bail example",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Open the supplied Le Bail example",
+          "text": "Choose **Le Bail** in the **Calculation** column of the **Structures** table.",
+          "page": "structure",
+          "target": "structures.calcMethod.0",
+          "check": "pick:structures.calcMethod.0=Le Bail",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the structure calculation method",
+          "text": "**Calculation** reads **Le Bail**: the peak intensities now come from the measured pattern, not from the atoms.",
+          "page": "structure",
+          "target": "structures.calcMethod.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Run the prepared Le Bail fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Run the prepared Le Bail fit",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Inspect the extracted intensity table",
+          "text": "Open the **Experiment** page.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Inspect the extracted intensity table",
+          "text": "Open the **Info** tab of the sidebar.",
+          "page": "experiment",
+          "target": "sideBar.tab.info",
+          "check": "open:sideBar.tab.info"
+        },
+        {
+          "title": "Inspect the extracted intensity table",
+          "text": "The **Reflections** table lists each hkl with the F² extracted from the pattern.",
+          "page": "experiment",
+          "target": "reflections.list",
+          "tab": "info"
+        },
+        {
+          "title": "Open the supplied Pawley example",
+          "text": "Open the **Project** page.",
+          "page": "experiment",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the supplied Pawley example",
+          "text": "In **Examples** on the Project page, type **pd-xray-cwl_pbso4-lab** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-xray-cwl_pbso4-lab"
+        },
+        {
+          "title": "Open the supplied Pawley example",
+          "text": "Click **PbSO₄ [Pnma] · Laboratory X-ray** to open it.",
+          "page": "project",
+          "target": "examples.open.pd-xray-cwl_pbso4-lab",
+          "check": "example:pd-xray-cwl_pbso4-lab"
+        },
+        {
+          "title": "Open the supplied Pawley example",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Open the supplied Pawley example",
+          "text": "Choose **Pawley** in the **Calculation** column of the **Structures** table.",
+          "page": "structure",
+          "target": "structures.calcMethod.0",
+          "check": "pick:structures.calcMethod.0=Pawley",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect its structure calculation method",
+          "text": "**Calculation** reads **Pawley**: each peak intensity becomes a parameter of the fit.",
+          "page": "structure",
+          "target": "structures.calcMethod.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Run the prepared Pawley fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Run the prepared Pawley fit",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Export the extracted intensities",
+          "text": "Open the **Experiment** page.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Export the extracted intensities",
+          "text": "Open the **Info** tab of the sidebar.",
+          "page": "experiment",
+          "target": "sideBar.tab.info",
+          "check": "open:sideBar.tab.info"
+        },
+        {
+          "title": "Export the extracted intensities",
+          "text": "The **Reflections** table lists each hkl with its fitted F² and s.u. The app has no export of this table; the Python route writes it to a file.",
+          "page": "experiment",
+          "target": "reflections.list",
+          "tab": "info"
+        }
+      ]
+    }
+  ]
+}
