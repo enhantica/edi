@@ -12,7 +12,7 @@
         },
         {
           "title": "Open the supplied profile start",
-          "text": "In **Examples** on the Project page, type `pd-neut-cwl_hs-hrpt` in the search.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_hs-hrpt**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_hs-hrpt"
@@ -72,7 +72,13 @@
         },
         {
           "title": "Open the supplied profile start",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.27.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Open the supplied profile start",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -93,28 +99,28 @@
         },
         {
           "title": "Inspect the peak widths",
-          "text": "**U** makes the peaks wider as 2θ grows.",
+          "text": "**U**, 0.2852 deg², makes the peaks wider as 2θ grows.",
           "page": "experiment",
           "target": "peak.broad_gauss_u",
           "tab": "basic"
         },
         {
           "title": "Inspect the peak widths",
-          "text": "**V** adjusts the width between low and high 2θ. It is often negative.",
+          "text": "**V**, −0.269 deg², adjusts the width between low and high 2θ. It is often negative.",
           "page": "experiment",
           "target": "peak.broad_gauss_v",
           "tab": "basic"
         },
         {
           "title": "Inspect the peak widths",
-          "text": "**W** sets the Gaussian peak width at low 2θ.",
+          "text": "**W**, 0.3419 deg², sets the Gaussian peak width at low 2θ.",
           "page": "experiment",
           "target": "peak.broad_gauss_w",
           "tab": "basic"
         },
         {
           "title": "Inspect the peak widths",
-          "text": "**Eta0** sets the Lorentzian share of the peak shape.",
+          "text": "**Eta0**, 0.3974, sets the Lorentzian share of the peak shape.",
           "page": "experiment",
           "target": "peak.mixing_eta_0",
           "tab": "basic"
@@ -165,21 +171,27 @@
         },
         {
           "title": "Fit the asymmetry stage",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.15. It was 2.27 before the asymmetry stage.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Fit the asymmetry stage",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
         },
         {
           "title": "Fit the asymmetry stage",
-          "text": "The **Parameters** table shows the fitted Bérar–Baldinozzi terms A₀, B₀, A₁ and B₁.",
+          "text": "The **Parameters** table shows the fitted Bérar–Baldinozzi terms, all moved from 0: A₀ −0.159, B₀ −0.0424, A₁ 0.009 and B₁ 0.0382.",
           "page": "analysis",
           "target": "parameters.list",
           "tab": "basic"
         },
         {
           "title": "Inspect the affected peak flank",
-          "text": "Look at 15°–42° again. The calculated peaks now follow the low-angle tails.",
+          "text": "Look at 15°–42° again. The calculated peaks now follow the low-angle tails, and the line above the chart reads reduced χ² 2.15, down from 2.27.",
           "page": "analysis",
           "target": "chart.view.main"
         }
