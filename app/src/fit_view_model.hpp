@@ -463,6 +463,7 @@ class FitViewModel : public QObject {
     // The status bar's fit items and the results table from the result the project records (a project
     // opened with one).
     void showRecord();
+    void showRestoredRecord();
 
     edi::Project& project_;
     std::uint64_t collection_wait_ = 0;  // the newest fit waiting for collection data

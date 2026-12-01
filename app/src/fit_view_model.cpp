@@ -837,9 +837,7 @@ bool FitViewModel::undo() {
         undo_target_ = {};
         candidate_ = manual_since_accepted_ = false;
         trial_files_.clear();
-        setProgress(QString(), QString(), QString());
-        setElapsed(QString());
-        results_->setRecord(project_);
+        showRestoredRecord();
         return true;
     }
     return false;
@@ -871,8 +869,20 @@ bool FitViewModel::restoreAccepted(quint64 owner) {
     candidate_ = stop_rollback_ = false;
     dropTrialHistory();
     manual_since_accepted_ = false;
-    results_->setRecord(project_);
+    showRestoredRecord();
     return true;
+}
+
+void FitViewModel::showRestoredRecord() {
+    // A restore that brought an earlier fit back (the accepted project, with its fit record) shows that fit in the
+    // status bar and the results window; one that took the record away clears them.
+    if (project_.fit_result.held()) {
+        showRecord();
+        return;
+    }
+    setProgress(QString(), QString(), QString());
+    setElapsed(QString());
+    results_->setRecord(project_);
 }
 
 void FitViewModel::saved() {
