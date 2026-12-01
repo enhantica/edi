@@ -38,7 +38,9 @@ steps:
   - fill:createProject.name=lbco_hrpt
   - createProject.accept
   python: project = edi.Project(name='lbco_hrpt')
-  cli: '# A project is a folder with project.edi and folders for structures, experiments and the analysis
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    # A project is a folder with project.edi and folders for structures, experiments and the analysis
 
     mkdir -p lbco_hrpt/structures lbco_hrpt/experiments lbco_hrpt/analysis
 
@@ -603,7 +605,7 @@ steps:
 
     python -m edi calc lbco_hrpt --report human
 
-    python -m edi report lbco_hrpt --output lbco_hrpt-report.html
+    python -m edi report lbco_hrpt --offline --output lbco_hrpt-report.html
 
     # Open lbco_hrpt-report.html in a browser: the grey trace Background (bkg) is the flat line at 160.
 
