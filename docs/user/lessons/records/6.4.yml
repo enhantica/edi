@@ -52,6 +52,23 @@ steps:
   - fill:examples.search=sc-neut-tof_taurine-senju
   - reveal:examples.open.sc-neut-tof_taurine-senju
   - examples.open.sc-neut-tof_taurine-senju
+  callouts:
+  - title: Open the supplied pre-sharing copy
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open the supplied pre-sharing copy
+    text: In **Examples** on the Project page, type **sc-neut-tof_taurine-senju** in the search.
+    page: project
+    target: examples.search
+    check: examples-search:sc-neut-tof_taurine-senju
+  - title: Open the supplied pre-sharing copy
+    text: 'Click **Taurine [P2₁/c] · SENJU @ J-PARC** to open it: one taurine crystal measured on six SENJU banks. It is the
+      manual control: hand-written constraints tie the banks’ extinction, while the pre-sharing copy is not in **Examples**.'
+    page: project
+    target: examples.open.sc-neut-tof_taurine-senju
+    check: example:sc-neut-tof_taurine-senju
 - id: step-02
   action: Select a compatible extinction parameter.
   interfaces:
@@ -59,6 +76,29 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  callouts:
+  - title: Select a compatible extinction parameter
+    text: Open the **Analysis** page.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Select a compatible extinction parameter
+    text: Choose **senju_1** as the datablock filter above the **Parameters** table.
+    page: analysis
+    target: parameters.datablock
+    check: pick:parameters.datablock=senju_1
+    tab: basic
+  - title: Select a compatible extinction parameter
+    text: Choose **Extinction** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Extinction
+    tab: basic
+  - title: Select a compatible extinction parameter
+    text: '**x11** is one of the extinction coefficients. Every bank has it, so it can be shared.'
+    page: analysis
+    target: parameters.name@experiments.senju_1.extinction.coefficient_11
+    tab: basic
 - id: step-03
   action: Share it across the selected banks.
   interfaces:
@@ -66,6 +106,14 @@ steps:
   - python
   - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command. Exact action unverified.
+  callouts:
+  - title: Share it across the selected banks
+    text: 'In the pre-sharing copy you tick **Shared** for **x11**, and banks 2 to 6 take bank 1’s value. Here the box does
+      not take: a parameter that a constraint sets cannot be shared, and this example’s constraints already set the other
+      banks’ copies.'
+    page: analysis
+    target: parameters.shared@experiments.senju_1.extinction.coefficient_11
+    tab: basic
 - id: step-04
   action: Inspect the generated aliases.
   interfaces:
@@ -73,6 +121,13 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  callouts:
+  - title: Inspect the generated aliases
+    text: '**Aliases** names each bank’s coefficients, such as **x11_2** for bank 2: the hand-written ties use these names.
+      Sharing adds no alias.'
+    page: analysis
+    target: aliases.list
+    tab: extras
 - id: step-05
   action: Inspect the generated constraints.
   interfaces:
@@ -80,6 +135,13 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  callouts:
+  - title: Inspect the generated constraints
+    text: '**Constraints** ties each bank to bank 1, for example `x11_2 = x11_1`. Sharing gives the same equality without
+      these rows.'
+    page: analysis
+    target: constraints.list
+    tab: extras
 - id: step-06
   action: Run the joint fit.
   interfaces:
@@ -87,6 +149,17 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  callouts:
+  - title: Run the joint fit
+    text: Press **Fit** in the status bar. The six banks are fitted together.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Run the joint fit
+    text: Read the fit results, then press **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
 - id: step-07
   action: Compare the shared coefficient across banks.
   interfaces:
@@ -94,6 +167,12 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  callouts:
+  - title: Compare the coefficient across banks
+    text: The fitted **x11** of **senju_1**. The constraints give banks 2 to 6 the same value.
+    page: analysis
+    target: parameters.value@experiments.senju_1.extinction.coefficient_11
+    tab: basic
 - id: step-08
   action: Compare it with the supplied manual-equivalence control.
   interfaces:
@@ -101,6 +180,12 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  callouts:
+  - title: Compare it with the manual control
+    text: This example is the manual control. The pre-sharing copy, fitted with **x11** shared, should give this same value.
+    page: analysis
+    target: parameters.value@experiments.senju_1.extinction.coefficient_11
+    tab: basic
 results:
 - The original independent-bank fitted control gives different values. Values for the shared choice and its matching hand-written
   ties are unverified.
