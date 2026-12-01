@@ -127,7 +127,7 @@ qt_add_qml_module(edi_app_module
         ${EDI_APP_VOICE_SOURCES}
         src/example_list_model.hpp src/example_list_model.cpp
         src/engine_setup.hpp src/engine_setup.cpp
-        src/demo_driver.hpp src/demo_driver.cpp src/demo_documentation.cpp
+        src/demo_driver.hpp src/demo_driver.cpp src/demo_documentation.cpp src/demo_replay.cpp
         src/run_log.hpp src/run_log.cpp
         src/stall_probe.hpp src/stall_probe.cpp
         src/ui_probe.hpp src/ui_probe.cpp

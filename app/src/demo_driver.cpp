@@ -3051,7 +3051,8 @@ void DemoDriver::start() {
 
 void DemoDriver::run_step() {
     if (current_ == steps_.size()) {
-        const int code = !documentation_ || saveDocumentationManifest("complete") ? 0 : 1;
+        // The fast replay writes its receipts (replay.json) in place of the captures' manifest.
+        const int code = !documentation_ || (replay_ ? save_replay() : saveDocumentationManifest("complete")) ? 0 : 1;
         if (trace_complete(code)) return;
         QCoreApplication::exit(code);
         return;
@@ -3072,7 +3073,7 @@ void DemoDriver::run_step() {
             nav_base_ = now;
             nav_index_ = 0;
         }
-        const qint64 due = nav_base_ + qint64{100} * nav_index_++;
+        const qint64 due = replay_ ? now : nav_base_ + qint64{100} * nav_index_++;
         QTimer::singleShot(static_cast<int>(std::max<qint64>(0, due - now)), Qt::PreciseTimer, this, [this] { next_action(); });
         return;
     }
@@ -3885,6 +3886,7 @@ void DemoDriver::next_action() {
     if (documentation_skip_) {
         documentation_scenes_.append(QJsonObject{{"id", step.image}, {"page", step.page},
             {"sidebar", step.sidebar}, {"status", "skipped"}, {"reason", "sidebar tab is disabled"}});
+        if (replay_) replay_end_step();
         ++current_;
         run_step();
         return;
@@ -3922,6 +3924,7 @@ void DemoDriver::next_action() {
     if (action_ < step.actions.size()) {
         const QString& action = step.actions.at(action_);
         ++action_;
+        if (replay_) replay_begin_action(action);
         if (documentation_) documentation_actions_.append(QJsonObject{{"scene", step.image}, {"action", action}});
         if (action == QLatin1String("capture-now") || action.startsWith(QLatin1String("capture-at:"))) {
             next_action();
@@ -4673,6 +4676,7 @@ void DemoDriver::next_action() {
         if (issues && step.navigation != 0) {
             trace_issued(step);
             // The press is the step: the next one follows on its schedule, with no capture or wait in between.
+            if (replay_) replay_end_step();
             ++current_;
             run_step();
             return;
@@ -4687,13 +4691,20 @@ void DemoDriver::next_action() {
         // A capture-at right after the action times itself from the action.
         const bool captures = action_ < step.actions.size() && step.actions.at(action_).startsWith(QLatin1String("capture-at:"));
         if (unsettled || waits) {
-            QTimer::singleShot(captures ? 0 : kSettleIntervalMs, this, [this] { next_action(); });
+            QTimer::singleShot(captures || replay_ ? 0 : kSettleIntervalMs, this, [this] { next_action(); });
         } else {
             settle_then([this] { next_action(); });
         }
         return;
     }
     const auto save = [this] {
+        // The fast replay saves no image: the step's receipt, then the next step.
+        if (replay_) {
+            replay_end_step();
+            ++current_;
+            run_step();
+            return;
+        }
         // EDI_DEMO_NO_IMAGES: the checks alone, no frame saved (a long width series).
         if (!steps_[current_].capture || qEnvironmentVariableIsSet("EDI_DEMO_NO_IMAGES")) {
             ++current_;
@@ -4729,7 +4740,7 @@ void DemoDriver::next_action() {
         ++current_;
         run_step();
     };
-    if (unsettled) {
+    if (unsettled && !replay_) {
         QTimer::singleShot(unsettled_ms, this, [this, save] {
             previous_frame_ = grab();
             save();
@@ -6464,6 +6475,7 @@ bool DemoDriver::click_item(QQuickItem* item) {
     }
     const QPointF centre = target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
     const QPointF global = window_.mapToGlobal(centre);
+    replay_target(target);
     QMouseEvent press(QEvent::MouseButtonPress, centre, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
     QCoreApplication::sendEvent(&window_, &press);
     QMouseEvent release(QEvent::MouseButtonRelease, centre, global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
@@ -6495,6 +6507,10 @@ void DemoDriver::park_pointer() {
 }
 
 void DemoDriver::settle_then(const std::function<void()>& next) {
+    if (replay_) {
+        replay_settle_then(next, 0, 0);
+        return;
+    }
     settle_attempts_ = 0;
     preparing_attempts_ = 0;
     previous_frame_ = QImage();

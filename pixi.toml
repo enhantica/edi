@@ -296,6 +296,9 @@ app-bank-frames = { cmd = ["python", "tools/ci/latency_bank.py", "--run-app"], d
 app-lint = { cmd = ["bash", "tools/ci/app-lint.sh"], depends-on = [{ task = "app-build", environment = "app" }] }
 app-format-check = { cmd = ["bash", "tools/ci/app-format-check.sh"], depends-on = [{ task = "app-build", environment = "app" }] }
 app-format = { cmd = ["bash", "tools/ci/app-format-check.sh", "--apply"] }
+# The app's documentation walkthroughs replayed fast, real input and no images, each with its estimated learner time
+# (edi ADR-0060, fast replay); a walkthrough that does not finish fails the task.
+docs-replay = { cmd = ["python", "tools/docs/replay_plans.py", "build/docs-replay"], depends-on = [{ task = "app-build", environment = "app" }] }
 # The UI test: the demo's page images against the one committed set, by SSIM; `app-ui-bless` replaces
 # the set with the last run (a reviewed act — commit it with the reason).
 app-ui-test = { cmd = ["bash", "tools/ci/app-ui-test.sh"], depends-on = [{ task = "app-build", environment = "app" }] }

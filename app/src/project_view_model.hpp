@@ -564,6 +564,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // first; its site ids with whether each is ticked by default ({id, type, magnetic}).
     Q_INVOKABLE QVariantList magneticPresets(int index) const;
     Q_INVOKABLE QVariantList magneticSites(int index) const;
+    // Whether a magnetic group or k-vector search is running on its worker (the fast replay waits for it).
+    bool magneticSearchRunning() const;
     // Finds the magnetic groups `k` allows for structure `index` off the GUI thread; magneticGroupsFound or
     // magneticGroupsRefused answers. A newer search supersedes an older one. Returns the request's identity;
     // magneticGroupsFound carries it as the graph's `graphId` and magneticGroupsRefused as its second argument, so each

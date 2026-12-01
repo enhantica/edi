@@ -50,6 +50,9 @@ class DemoDriver : public QObject {
     void start();
     /// Load a documentation walkthrough; see ADR-0060. Refuses invalid scripts or fixture inputs.
     bool loadDocumentationScript(const QString& path, QString* error);
+    /// The fast replay of a documentation walkthrough (ADR-0060): every action with real input, no image, no frame
+    /// comparison and no animation, and a receipt per step (replay.json) for the lesson timing model.
+    void setReplay(bool on);
 
    private:
     // One image and the actions that lead to it, in order. An action is an objectName to click, or:
@@ -280,6 +283,23 @@ class DemoDriver : public QObject {
     QJsonArray documentation_scenes_;
     QJsonArray documentation_actions_;
     QJsonObject documentation_inputs_;
+
+    // The fast replay (demo_replay.cpp).
+    bool replay_ = false;
+    QElapsedTimer replay_clock_;
+    // Where a learner's pointer is: the last target it went to (the driver parks its own pointer between actions).
+    QPointF replay_pointer_{-1, -1};
+    QJsonArray replay_steps_;
+    QJsonArray replay_events_;
+    QJsonObject replay_current_;
+    qint64 replay_action_started_ = -1;
+    qint64 replay_step_started_ = -1;
+    void replay_begin_action(const QString& action);
+    void replay_end_action();
+    void replay_target(QQuickItem* target);
+    void replay_end_step();
+    void replay_settle_then(const std::function<void()>& next, int polls, int idle);
+    bool save_replay();
 };
 
 }  // namespace edi_app

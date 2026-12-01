@@ -1008,6 +1008,10 @@ jobs:
       - name: qmlformat changes nothing
         if: ${{ runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true') }}
         run: pixi run -e app --skip-deps app-format-check
+      # The documentation walkthroughs replayed fast with real input and no images (ADR-0060): each must finish.
+      - name: Fast replay of the documentation walkthroughs
+        if: ${{ runner.os == 'Linux' && (!cancelled() && steps.inputs.outputs.run == 'true') }}
+        run: pixi run -e app --skip-deps docs-replay
       # The C++ static checks over edi's own code (ADR-0093) run in the `static` jobs. What they take from the compile
       # commands of this full build is listed here, and `static · <platform>` requires their parts to cover it.
       - name: List the files the static checks take from this build

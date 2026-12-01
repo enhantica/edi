@@ -4552,6 +4552,8 @@ QThreadPool* magneticPool() {
 }
 }  // namespace
 
+bool ProjectViewModel::magneticSearchRunning() const { return magneticPool()->activeThreadCount() > 0; }
+
 QVariantList ProjectViewModel::magneticPresets(int index) const {
     QVariantList out;
     if (index < 0 || index >= static_cast<int>(project_->structures.size())) return out;
