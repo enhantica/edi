@@ -52,7 +52,7 @@
     {
       "id": "lesson-1.1",
       "title": "1.1. Open, save and find your way",
-      "description": "Open and save a project. Find the project, structure, experiment, analysis and report views. Change an application preference.",
+      "description": "Open and save a project. Find the project, structure, experiment, analysis and report views. Change an application preference (app only).",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -331,7 +331,7 @@
     {
       "id": "lesson-3.6",
       "title": "3.6. Peak profile and asymmetry",
-      "description": "Choose a powder profile. Distinguish width from asymmetry. Fit Bérar–Baldinozzi terms.",
+      "description": "Read which powder profile an experiment uses. Distinguish width from asymmetry. Fit Bérar–Baldinozzi terms.",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -446,7 +446,7 @@
     {
       "id": "lesson-3.11",
       "title": "3.11. Le Bail and Pawley fitting",
-      "description": "Switch to extracted intensities. Compare the two extraction methods.",
+      "description": "Switch a structure from Rietveld to Le Bail or Pawley. Read the extracted intensities, with an s.u. (Pawley) or without one (Le Bail).",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -457,7 +457,14 @@
       "tour": "lessons/3.11.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement"
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "probe:xray",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -556,7 +563,7 @@
     {
       "id": "lesson-5.2",
       "title": "5.2. Find k",
-      "description": "Mark unexplained peaks against a nuclear model. Read the ranked propagation vectors.",
+      "description": "Find the peaks a nuclear model leaves unexplained. Mark them and read the ranked propagation vectors (App only). Check that a propagation vector puts a reflection under an unexplained peak.",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -580,7 +587,7 @@
     {
       "id": "lesson-5.3",
       "title": "5.3. Choose a magnetic group",
-      "description": "Read group–subgroup relationships and irrep labels when supplied. Inspect admitted magnetic sites. Build a candidate.",
+      "description": "Read the group–subgroup graph and the irreps of the magnetic groups (App only). Find the moment components each magnetic group allows on each site. Add a candidate magnetic group and calculate its pattern.",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -675,7 +682,7 @@
     {
       "id": "lesson-6.2",
       "title": "6.2. Joint fit of neutron and X-ray data",
-      "description": "Link one structure to two experiments. Set joint-fit weights. Read separate residuals.",
+      "description": "Read how one structure is linked to two experiments. Read the joint-fit weights and where you set them. Tell the statistics of the whole joint fit from those of each experiment.",
       "project": "temporary",
       "start": "aside",
       "completion": [

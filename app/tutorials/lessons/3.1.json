@@ -91,7 +91,7 @@
         },
         {
           "title": "Set the wavelength from the case",
-          "text": "Enter `1.494` as **Wavelength**, in Å.",
+          "text": "Enter `1.494` as **Wavelength**, in Å. The peak widths keep the starting values the app gave the new experiment.",
           "page": "experiment",
           "target": "instrument.setup_wavelength",
           "check": "field:instrument.setup_wavelength=1.494",
@@ -113,13 +113,13 @@
         },
         {
           "title": "Inspect the measured pattern",
-          "text": "The main view shows the measured HRPT pattern and the pattern calculated from lbco. Their peaks line up; the tallest are at about 39° and 45° in 2θ.",
+          "text": "The main view shows the measured HRPT pattern and the pattern calculated from lbco. Each calculated peak sits close to a measured one, about 0.5° lower in 2θ. The tallest measured peaks are at 39.5° and 45.8°.",
           "page": "experiment",
           "target": "chart.view.main"
         },
         {
           "title": "Inspect the measured pattern",
-          "text": "**Scale** 9 sets the height of the calculated pattern: its tallest peaks now reach about 5×10³ in the chart, as the measured ones do.",
+          "text": "**Scale** 9 sets the height of the calculated pattern: its tallest peak reaches about 5.1×10³, the tallest measured one about 3.5×10³. Lesson 3.3 fits the scale.",
           "page": "experiment",
           "tab": "basic",
           "target": "linkedStructure.scale.0"

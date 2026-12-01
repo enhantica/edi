@@ -21,7 +21,7 @@ learn:
 - Set wavelength and instrument inputs.
 start:
   note: Supply the complete LBCO simulation project and the catalogue HRPT data. Add a separate experiment named hrpt_measured.
-    Use the measured case experiment as the settings sheet.
+    Read the wavelength from the measured case experiment.
   cases:
   - case: pd-neut-cwl_lbco_simulation
     files:
@@ -85,7 +85,6 @@ steps:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: '# The type is given when the experiment is created with its data, so collect it first.
 
     settings = {''name'': ''hrpt_measured'', ''sample_form'': ''powder''}'
@@ -128,13 +127,14 @@ steps:
     page: experiment
     tab: basic
     target: experimentType
+  explain: In the app the new experiment appears at once. In Python the settings are collected first, and `hrpt_measured`
+    is created with its data at step 6. On the command line the experiment is a new file in `experiments/`.
 - id: step-03
   action: Choose constant wavelength.
   interfaces:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: settings['beam_mode'] = 'constant wavelength'
   cli: '# HRPT measures at one wavelength
 
@@ -145,7 +145,6 @@ steps:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: settings['radiation_probe'] = 'neutron'
   cli: echo '_experiment_type.radiation_probe neutron' >> lbco/experiments/hrpt_measured.edi
 - id: step-05
@@ -154,7 +153,6 @@ steps:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: settings['scattering_type'] = 'bragg'
   cli: 'echo ''_experiment_type.scattering_type bragg'' >> lbco/experiments/hrpt_measured.edi
 
@@ -165,7 +163,6 @@ steps:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: 'data_path = edi.download_data(''pd-neut-cwl_lbco-hrpt-hrpt-data'', destination=''data'')
 
     project.experiments.add_from_data_path(data_path=data_path, **settings)
@@ -210,30 +207,45 @@ steps:
     page: experiment
     target: onlineLoad.row.0
     check: web-row:data:pd-neut-cwl_lbco-hrpt-hrpt-data=hrpt_measured
+  explain: In Python this step creates `hrpt_measured`. The data have 3098 points, from 10° to 164.85° in 2θ.
 - id: step-07
-  action: Set the wavelength from the case.
+  action: Set the wavelength to 1.494 Å, the value of the measured case.
   interfaces:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file. CLI uses the exact case file edit or
-    a supplied stage snapshot.
-  python: experiment.instrument.setup_wavelength = 1.494
-  cli: '# The wavelength, with the 2θ offset and peak shape copied from the measured case, our settings sheet
+  python: 'experiment.instrument.setup_wavelength = 1.494
 
-    python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
+    # The 2θ offset and starting peak widths the app gives a new experiment
+
+    experiment.instrument.calib_twotheta_offset = 0
+
+    experiment.peak.broad_gauss_u = 0.1
+
+    experiment.peak.broad_gauss_v = -0.1
+
+    experiment.peak.broad_gauss_w = 0.1
+
+    experiment.peak.broad_lorentz_x = 0
+
+    experiment.peak.broad_lorentz_y = 0
+
+    experiment.peak.cutoff_fwhm = 8
+
+    print(experiment.instrument.setup_wavelength)'
+  cli: '# The wavelength, then the 2θ offset and starting peak widths the app gives a new experiment
 
     cat >> lbco/experiments/hrpt_measured.edi <<''EOF''
 
 
     _instrument.setup_wavelength 1.494
 
-    _instrument.calib_twotheta_offset 0.3
+    _instrument.calib_twotheta_offset 0
 
 
     _peak.type cwl-tch-pseudo-voigt
 
-    _peak.broad_gauss_u 0.08
+    _peak.broad_gauss_u 0.1
 
     _peak.broad_gauss_v -0.1
 
@@ -241,29 +253,35 @@ steps:
 
     _peak.broad_lorentz_x 0
 
-    _peak.broad_lorentz_y 0.08
+    _peak.broad_lorentz_y 0
 
-    _peak.cutoff_fwhm 30
+    _peak.cutoff_fwhm 8
 
     EOF
 
-    # The same values in the measured case
+    # The wavelength now in hrpt_measured, and the one in the measured case
 
-    grep -E ''^_instrument.(setup_wavelength|calib_twotheta)|^_peak'' downloads/*/pd-neut-cwl_lbco-hrpt/experiments/hrpt.edi'
+    python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
+
+    grep ''^_instrument.setup_wavelength'' lbco/experiments/hrpt_measured.edi
+
+    grep ''^_instrument.setup_wavelength'' downloads/*/pd-neut-cwl_lbco-hrpt/experiments/hrpt.edi'
   callouts:
   - title: Set the wavelength from the case
-    text: Enter `1.494` as **Wavelength**, in Å.
+    text: Enter `1.494` as **Wavelength**, in Å. The peak widths keep the starting values the app gave the new experiment.
     page: experiment
     target: instrument.setup_wavelength
     check: field:instrument.setup_wavelength=1.494
     tab: basic
+  explain: 'The app gives a new experiment a 2θ offset of 0 and starting peak widths: `_peak.broad_gauss_u` 0.1, `_peak.broad_gauss_v`
+    −0.1, `_peak.broad_gauss_w` 0.1 and the Lorentzian terms 0. In Python and on the command line the new experiment lacks
+    them, and edi cannot calculate peaks without them, so set the same values here.'
 - id: step-08
-  action: Link the LBCO structure.
+  action: Link the LBCO structure at a scale of 9.
   interfaces:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: experiment.linked_structures.create(structure_id='lbco', scale=9)
   cli: 'cat >> lbco/experiments/hrpt_measured.edi <<''EOF''
 
@@ -284,20 +302,38 @@ steps:
     target: linkedStructure.scale.0
     check: field:linkedStructure.scale.0=9
     tab: basic
+  explain: The app links **lbco** to the new experiment by itself, at a scale of 2.8281. In Python and on the command line
+    you add the link. The scale sets the height of the calculated pattern.
 - id: step-09
-  action: Inspect the measured pattern.
+  action: Calculate and inspect the measured and calculated patterns.
   interfaces:
   - app
   - python
   - cli
-  python: project.display.pattern('hrpt_measured')
-  cli: '# Calculate the pattern of lbco for both experiments and write the report with the charts
+  python: 'project.calculate()
+
+    data = experiment.data
+
+    two_theta = list(data.two_theta)
+
+    meas, calc = list(data.intensity_meas), list(data.intensity_calc)
+
+    i, j = meas.index(max(meas)), calc.index(max(calc))
+
+    print(f''Tallest measured point: {two_theta[i]}°, {meas[i]:.0f}'')
+
+    print(f''Tallest calculated point: {two_theta[j]}°, {calc[j]:.0f}'')
+
+    project.display.pattern(''hrpt_measured'')'
+  cli: '# Calculate the pattern of lbco for both experiments and write the report with the charts.
+
+    # The point count is the 3001 points of the simulation hrpt plus the 3098 of hrpt_measured.
 
     python -m edi calc lbco --report human
 
     python -m edi report lbco --output lbco-report.html
 
-    # lbco-report.html shows hrpt_measured with its measured and calculated patterns.
+    # Open lbco-report.html in a browser: it shows hrpt_measured with its measured and calculated patterns.
 
     # The tallest measured points (2θ, intensity, s.u.) and calculated points (point, 2θ, intensity):
 
@@ -311,20 +347,25 @@ steps:
     page: experiment
     target: mainArea.blocks
   - title: Inspect the measured pattern
-    text: The main view shows the measured HRPT pattern and the pattern calculated from lbco. Their peaks line up; the tallest
-      are at about 39° and 45° in 2θ.
+    text: The main view shows the measured HRPT pattern and the pattern calculated from lbco. Each calculated peak sits close
+      to a measured one, about 0.5° lower in 2θ. The tallest measured peaks are at 39.5° and 45.8°.
     page: experiment
     target: chart.view.main
   - title: Inspect the measured pattern
-    text: '**Scale** 9 sets the height of the calculated pattern: its tallest peaks now reach about 5×10³ in the chart, as
-      the measured ones do.'
+    text: '**Scale** 9 sets the height of the calculated pattern: its tallest peak reaches about 5.1×10³, the tallest measured
+      one about 3.5×10³. Lesson 3.3 fits the scale.'
     page: experiment
     tab: basic
     target: linkedStructure.scale.0
+  explain: The tallest measured peak is at 39.5° with 3532 counts. The calculated peak next to it is at 38.95°, about 5.1×10³
+    high, so the calculated pattern is still too tall and about 0.5° too low in 2θ. Lesson 3.3 fits these differences. In
+    a Python notebook the chart needs a front end that shows HTML output, such as JupyterLab; without one you see only the
+    `View(html=…)` text.
 results:
-- The released Python load of the verified catalogue file gave 3098 measured rows from 10.0° to 164.85°. Check the saved wavelength
-  and verify the type before loading. The project retains the unmeasured comparison experiment.
-- '`_instrument.setup_wavelength 1.494` from saved `pd-neut-cwl_lbco-hrpt/experiments/hrpt.edi:24`.'
+- The measured data of `hrpt_measured` have 3098 points from 10.0° to 164.85° in 2θ. The project still holds `hrpt`, the simulation
+  without measured data.
+- The wavelength of `hrpt_measured` is 1.494 Å, the value `_instrument.setup_wavelength 1.494` of the measured case (`pd-neut-cwl_lbco-hrpt/experiments/hrpt.edi`).
+- The tallest measured point is at 39.5° (3532 counts); the tallest calculated point is at 38.95° (about 5131 counts).
 data:
 - Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
