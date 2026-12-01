@@ -115,13 +115,15 @@ steps:
     check: pick:parameters.category=Instrument
     tab: basic
   - title: Free the calibration parameters
-    text: The example may come with some of them free already. Click the **Free** column header of the **Parameters** table.
+    text: 'The example may come with some of them free already. Set a baseline first: click the **Free** column header of
+      the **Parameters** table.'
     page: analysis
     target: parameters.freeHeader
     check: free-menu
     tab: basic
   - title: Free the calibration parameters
-    text: Choose **Fixed · all** to start the instrument from nothing free.
+    text: Choose **Fixed · all**. The next three cards free **TOF offset**, **TOF linear** and **TOF quadratic**; **TOF reciprocal**
+      stays fixed.
     page: analysis
     target: parameters.freeHeader.fixed
     check: free-choice:fixed:Instrument
