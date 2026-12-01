@@ -56,13 +56,13 @@ steps:
     target: home.start
     check: page:project
   - title: Open the supplied Le Bail example
-    text: In **Examples** on the Project page, type **pd-neut-cwl_lbco-hrpt** in the search.
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.
     page: project
     target: examples.search
     check: examples-search:pd-neut-cwl_lbco-hrpt
   - title: Open the supplied Le Bail example
-    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the example with its structure and measured data already
-      set up.'
+    text: 'Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Fitting** to open it: the example with its structure
+      and measured data already set up.'
     page: project
     target: examples.open.pd-neut-cwl_lbco-hrpt
     check: example:pd-neut-cwl_lbco-hrpt
@@ -104,12 +104,17 @@ steps:
   callouts:
   - title: Run the prepared Le Bail fit
     text: Press **Fit** in the status bar.
-    page: analysis
+    page: structure
     target: statusBar.fit.button
     check: fit-done
   - title: Run the prepared Le Bail fit
-    text: Read the fit results, then press **OK**.
-    page: analysis
+    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.41. **Extracted
+      intensities** reads 30: Le Bail takes them from the data, not from the atoms.'
+    page: structure
+    target: fit.results.list
+  - title: Run the prepared Le Bail fit
+    text: Close the results with **OK** in the dialog.
+    page: structure
     target: fit.results.ok
     check: results-closed
 - id: step-04
@@ -124,7 +129,7 @@ steps:
   callouts:
   - title: Inspect the extracted intensity table
     text: Open the **Experiment** page.
-    page: analysis
+    page: structure
     target: appBar.tab.experiment
     check: page:experiment
   - title: Inspect the extracted intensity table
@@ -133,7 +138,8 @@ steps:
     target: sideBar.tab.info
     check: open:sideBar.tab.info
   - title: Inspect the extracted intensity table
-    text: The **Reflections** table lists each hkl with the F² extracted from the pattern.
+    text: 'The **Reflections** table lists each hkl with the F² extracted from the pattern: 1 1 1, at 39.466°, has 4.380 and
+      2 0 0, at 45.782°, has 6.366.'
     page: experiment
     target: reflections.list
     tab: info
@@ -160,7 +166,7 @@ steps:
     target: appBar.tab.project
     check: page:project
   - title: Open the supplied Pawley example
-    text: In **Examples** on the Project page, type **pd-xray-cwl_pbso4-lab** in the search.
+    text: In **Examples** on the Project page, replace any text in the search with **pd-xray-cwl_pbso4-lab**.
     page: project
     target: examples.search
     check: examples-search:pd-xray-cwl_pbso4-lab
@@ -207,12 +213,16 @@ steps:
   callouts:
   - title: Run the prepared Pawley fit
     text: Press **Fit** in the status bar.
-    page: analysis
+    page: structure
     target: statusBar.fit.button
     check: fit-done
   - title: Run the prepared Pawley fit
-    text: Read the fit results, then press **OK**.
-    page: analysis
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.20.
+    page: structure
+    target: fit.results.list
+  - title: Run the prepared Pawley fit
+    text: Close the results with **OK** in the dialog.
+    page: structure
     target: fit.results.ok
     check: results-closed
 - id: step-08
@@ -229,7 +239,7 @@ steps:
   callouts:
   - title: Export the extracted intensities
     text: Open the **Experiment** page.
-    page: analysis
+    page: structure
     target: appBar.tab.experiment
     check: page:experiment
   - title: Export the extracted intensities
@@ -238,8 +248,8 @@ steps:
     target: sideBar.tab.info
     check: open:sideBar.tab.info
   - title: Export the extracted intensities
-    text: The **Reflections** table lists each hkl with its fitted F² and s.u. The app has no export of this table; the Python
-      route writes it to a file.
+    text: 'The **Reflections** table lists each hkl with its fitted F² and s.u.: the first row, 1 0 1 at 16.428°, has 464.537
+      with an s.u. of 18.359. The app has no export of this table; the Python route writes it to a file.'
     page: experiment
     target: reflections.list
     tab: info
