@@ -1108,7 +1108,7 @@
         },
         {
           "title": "Find the measured data",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-cwl_lbco-hrpt-hrpt-data** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_lbco-hrpt-hrpt-data** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:data:pd-neut-cwl_lbco-hrpt-hrpt-data"
@@ -1361,7 +1361,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.87. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -1414,7 +1414,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.95. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -1487,7 +1487,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -1548,7 +1548,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.3. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -1673,7 +1673,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.3. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -1787,7 +1787,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-cwl_lbco_simulation-hrpt** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_lbco_simulation-hrpt** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-cwl_lbco_simulation-hrpt"
@@ -1901,7 +1901,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **sc-neut-cwl_tb2ti2o7-heidi_simulation-heidi** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **sc-neut-cwl_tb2ti2o7-heidi_simulation-heidi** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:sc-neut-cwl_tb2ti2o7-heidi_simulation-heidi"
@@ -2023,7 +2023,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-cwl_hs-hrpt-hrpt** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_hs-hrpt-hrpt** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-cwl_hs-hrpt-hrpt"
@@ -2125,7 +2125,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 44.7. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -2184,7 +2184,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 36. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -2263,7 +2263,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 13.8. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -2331,7 +2331,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.15. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -2404,7 +2404,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.27. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -2481,7 +2481,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.15. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -2595,7 +2595,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-cwl_cosio-d20-d20** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_cosio-d20-d20** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-cwl_cosio-d20-d20"
@@ -2707,7 +2707,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 111. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -2771,7 +2771,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.45. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -2855,7 +2855,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.43. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -2934,7 +2934,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.82. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -3019,7 +3019,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.49. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -3200,7 +3200,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.57. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -3295,7 +3295,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.45. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -3410,7 +3410,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-cwl_cosio-d20_2k-d20** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_cosio-d20_2k-d20** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-cwl_cosio-d20_2k-d20"
@@ -3720,7 +3720,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 9.88. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -3791,7 +3791,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.93. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -3902,7 +3902,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.86. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -4009,7 +4009,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.86. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -4093,7 +4093,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.25. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -4207,7 +4207,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-cwl_lmo-echidna-echidna** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_lmo-echidna-echidna** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-cwl_lmo-echidna-echidna"
@@ -4660,7 +4660,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.16. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -4709,7 +4709,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.14. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -4769,7 +4769,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.98. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -4849,7 +4849,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.9. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -4906,7 +4906,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.67. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -4974,7 +4974,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.7. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5035,7 +5035,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.39. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5149,7 +5149,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-cwl_y2o3-spodi-spodi** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_y2o3-spodi-spodi** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-cwl_y2o3-spodi-spodi"
@@ -5258,7 +5258,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.61. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5327,7 +5327,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.7. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5407,7 +5407,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.1. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5483,7 +5483,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.39. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5571,7 +5571,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.24. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5713,7 +5713,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-cwl_yalo3-al2o3-spodi-spodi** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_yalo3-al2o3-spodi-spodi** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-cwl_yalo3-al2o3-spodi-spodi"
@@ -5836,7 +5836,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 104. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5914,7 +5914,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 84.1. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6012,7 +6012,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 77.3. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6098,7 +6098,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 75. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6193,7 +6193,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 24.7. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6294,7 +6294,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**. Al1 in the minor Al₂O₃ phase ends at a slightly negative B iso, −0.37 with an s.u. of 0.25. The few weak Al₂O₃ peaks cannot pin it down, and within about 1.5 s.u. it is zero. A negative displacement is not physical; in your own work, fix it or tie it to the other atoms of that phase.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 9.73. Then press **OK** in the dialog. Al1 in the minor Al₂O₃ phase ends at a slightly negative B iso, −0.37 with an s.u. of 0.25. The few weak Al₂O₃ peaks cannot pin it down, and within about 1.5 s.u. it is zero. A negative displacement is not physical; in your own work, fix it or tie it to the other atoms of that phase.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6408,7 +6408,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-tof_si-sepd-sepd** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-tof_si-sepd-sepd** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-tof_si-sepd-sepd"
@@ -6531,7 +6531,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.16. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6593,7 +6593,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.16. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6657,7 +6657,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.13. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6706,7 +6706,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.97. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6764,7 +6764,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.97. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6832,7 +6832,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.86. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6946,7 +6946,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-tof_cecoal-polaris-polaris** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-tof_cecoal-polaris-polaris** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-tof_cecoal-polaris-polaris"
@@ -7067,7 +7067,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 11.1. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7208,7 +7208,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.51. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7271,7 +7271,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.51. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7339,7 +7339,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7412,7 +7412,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.89. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7478,7 +7478,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7545,7 +7545,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**. Al3's occupancy ends at 1.020 with an s.u. of 0.008, a little above a full site, because it moves with the site's displacement. A site cannot be more than full, so in your own work keep it fixed at 1.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.85. Then press **OK** in the dialog. Al3's occupancy ends at 1.020 with an s.u. of 0.008, a little above a full site, because it moves with the site's displacement. A site cannot be more than full, so in your own work keep it fixed at 1.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7659,7 +7659,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-tof_ceo2-pearl-pearl** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-tof_ceo2-pearl-pearl** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-tof_ceo2-pearl-pearl"
@@ -7754,7 +7754,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 23.3. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7807,7 +7807,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.24. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7862,7 +7862,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.43. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7902,7 +7902,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.3. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7969,7 +7969,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.44. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8030,7 +8030,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.88. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8084,7 +8084,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.88. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8226,7 +8226,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-tof_lbco-si-mcstas-mcstas** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-tof_lbco-si-mcstas-mcstas** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-tof_lbco-si-mcstas-mcstas"
@@ -8320,7 +8320,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 84.5. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8382,7 +8382,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 71.8. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8455,7 +8455,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 70.7. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8531,7 +8531,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 70.9. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8617,7 +8617,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.16. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8731,7 +8731,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-tof_ncaf-wish-wish_1_10** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-tof_ncaf-wish-wish_1_10** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-tof_ncaf-wish-wish_1_10"
@@ -8759,7 +8759,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-tof_ncaf-wish-wish_2_9** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-tof_ncaf-wish-wish_2_9** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-tof_ncaf-wish-wish_2_9"
@@ -8787,7 +8787,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-tof_ncaf-wish-wish_3_8** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-tof_ncaf-wish-wish_3_8** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-tof_ncaf-wish-wish_3_8"
@@ -8815,7 +8815,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-tof_ncaf-wish-wish_4_7** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-tof_ncaf-wish-wish_4_7** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-tof_ncaf-wish-wish_4_7"
@@ -8843,7 +8843,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-tof_ncaf-wish-wish_5_6** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-tof_ncaf-wish-wish_5_6** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-tof_ncaf-wish-wish_5_6"
@@ -9133,7 +9133,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 63. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -9546,7 +9546,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 31.2. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -9895,7 +9895,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 16.8. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -10243,7 +10243,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 15.9. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -10472,7 +10472,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 15.9. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -10801,7 +10801,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 15.7. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -11036,7 +11036,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 10.4. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -11277,7 +11277,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 9.5. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -11419,7 +11419,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-tof_ferrite-austenite-beer-expt_s2** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-tof_ferrite-austenite-beer-expt_s2** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-tof_ferrite-austenite-beer-expt_s2"
@@ -11447,7 +11447,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-tof_ferrite-austenite-beer-expt_n2** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-tof_ferrite-austenite-beer-expt_n2** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-tof_ferrite-austenite-beer-expt_n2"
@@ -11858,7 +11858,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 76. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -12085,7 +12085,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 44.1. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -12288,7 +12288,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 36.4. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -12412,7 +12412,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.89. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -12526,7 +12526,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-xray-cwl_pbso4-lab-lab** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-xray-cwl_pbso4-lab-lab** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-xray-cwl_pbso4-lab-lab"
@@ -12602,7 +12602,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 72.2. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -12650,7 +12650,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 38. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -12704,7 +12704,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 35.7. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -12778,7 +12778,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 7.62. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -12838,7 +12838,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.84. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -12918,7 +12918,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.99. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -12981,7 +12981,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.9. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -13057,7 +13057,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.98. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -13171,7 +13171,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-xray-cwl_lam7o3-p021-p021** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-xray-cwl_lam7o3-p021-p021** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-xray-cwl_lam7o3-p021-p021"
@@ -13715,7 +13715,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 76.2. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -13785,7 +13785,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 7.57. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -13875,7 +13875,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.53. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -13973,7 +13973,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.53. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -14054,7 +14054,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.22. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -14138,7 +14138,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.19. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -14253,7 +14253,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-xray-cwl_pbso4-d1a-lab-d1a** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-xray-cwl_pbso4-d1a-lab-d1a** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-xray-cwl_pbso4-d1a-lab-d1a"
@@ -14281,7 +14281,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **pd-neut-xray-cwl_pbso4-d1a-lab-lab** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-xray-cwl_pbso4-d1a-lab-lab** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-xray-cwl_pbso4-d1a-lab-lab"
@@ -14460,7 +14460,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 23.2. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -14582,7 +14582,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 21.2. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -14720,7 +14720,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 7.53. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -14814,7 +14814,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.39. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -14910,7 +14910,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.19. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15001,7 +15001,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.17. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15097,7 +15097,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.96. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15270,7 +15270,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 55.8. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15336,7 +15336,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 50.6. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15413,7 +15413,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 49.4. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15493,7 +15493,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 49.3. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15578,7 +15578,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 47.8. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15667,7 +15667,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.24. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15704,7 +15704,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "Find **Overall status**, **Success**, and the reduced χ². Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15926,7 +15926,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.4e+08. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -16012,7 +16012,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.41e+08. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -16118,7 +16118,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.42e+08. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -16210,7 +16210,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.42e+08. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -16374,7 +16374,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.42e+08. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -16510,7 +16510,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.42e+08. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -16533,7 +16533,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "Find **Overall status**, **Success**, and the reduced χ². Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -16647,7 +16647,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **sc-neut-cwl_tb2ti2o7-heidi-heidi** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **sc-neut-cwl_tb2ti2o7-heidi-heidi** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:sc-neut-cwl_tb2ti2o7-heidi-heidi"
@@ -16706,7 +16706,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 58.9. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -16743,7 +16743,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 33.4. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -16796,7 +16796,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.93. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -16851,7 +16851,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.33. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -16965,7 +16965,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **sc-neut-cwl_pr2nio4-5c2-llb_5c2** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **sc-neut-cwl_pr2nio4-5c2-llb_5c2** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:sc-neut-cwl_pr2nio4-5c2-llb_5c2"
@@ -17024,7 +17024,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.16e+03. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -17073,7 +17073,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.06e+03. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -17115,7 +17115,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**. Freed on its own, Od's displacement goes negative, −0.34 with an s.u. of 0.48, larger than the value. This interstitial oxygen fills only part of its site, so its displacement is barely determined yet; the next stage frees every displacement together and it settles at 2.57.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.07e+03. Then press **OK** in the dialog. Freed on its own, Od's displacement goes negative, −0.34 with an s.u. of 0.48, larger than the value. This interstitial oxygen fills only part of its site, so its displacement is barely determined yet; the next stage frees every displacement together and it settles at 2.57.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -17173,7 +17173,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 9.75. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -17287,7 +17287,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **sc-neut-tof_taurine-senju-senju_1** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **sc-neut-tof_taurine-senju-senju_1** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:sc-neut-tof_taurine-senju-senju_1"
@@ -17315,7 +17315,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **sc-neut-tof_taurine-senju-senju_2** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **sc-neut-tof_taurine-senju-senju_2** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:sc-neut-tof_taurine-senju-senju_2"
@@ -17343,7 +17343,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **sc-neut-tof_taurine-senju-senju_3** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **sc-neut-tof_taurine-senju-senju_3** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:sc-neut-tof_taurine-senju-senju_3"
@@ -17371,7 +17371,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **sc-neut-tof_taurine-senju-senju_4** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **sc-neut-tof_taurine-senju-senju_4** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:sc-neut-tof_taurine-senju-senju_4"
@@ -17399,7 +17399,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **sc-neut-tof_taurine-senju-senju_5** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **sc-neut-tof_taurine-senju-senju_5** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:sc-neut-tof_taurine-senju-senju_5"
@@ -17427,7 +17427,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **sc-neut-tof_taurine-senju-senju_6** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **sc-neut-tof_taurine-senju-senju_6** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:sc-neut-tof_taurine-senju-senju_6"
@@ -17663,7 +17663,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 471. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -17726,7 +17726,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 130. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -17816,7 +17816,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 73.5. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -17924,7 +17924,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 54.5. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -18214,7 +18214,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 30.3. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -18385,7 +18385,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **sc-neut-cwl_cosio-heidi-heidi_300k** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **sc-neut-cwl_cosio-heidi-heidi_300k** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:sc-neut-cwl_cosio-heidi-heidi_300k"
@@ -18413,7 +18413,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **sc-neut-cwl_cosio-heidi-heidi_55k** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **sc-neut-cwl_cosio-heidi-heidi_55k** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:sc-neut-cwl_cosio-heidi-heidi_55k"
@@ -18441,7 +18441,7 @@
         },
         {
           "title": "Find the experiment",
-          "text": "With **EasyDiffraction** as the **Source**, enter **sc-neut-cwl_cosio-heidi-heidi_2k5** as the **ID** and press **Search**.",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **sc-neut-cwl_cosio-heidi-heidi_2k5** as the **ID** and press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:sc-neut-cwl_cosio-heidi-heidi_2k5"
@@ -18525,7 +18525,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.07. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -18596,7 +18596,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.03. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -18695,7 +18695,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.77. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -18800,7 +18800,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.5. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -18898,7 +18898,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.22. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -19015,7 +19015,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.17. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -19138,7 +19138,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.34. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -19289,7 +19289,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.62. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -19433,7 +19433,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.72. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -19596,7 +19596,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.69. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -19765,7 +19765,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.32. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -19962,7 +19962,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.92. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -20163,7 +20163,7 @@
         },
         {
           "title": "Fit results",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.62. Then press **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"

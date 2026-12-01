@@ -622,7 +622,10 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
         ]
         if kind == 'structure' and not picked:
             raise SystemExit(f'{where}: no {"choose:"!r} action after onlineLoad.source')
-        source = picked[0].removeprefix('choose:') if picked else 'EasyDiffraction'
+        # The dialog's own label for the edi database (OnlineLoadDialog, online_sources.cpp).
+        source = picked[0].removeprefix('choose:') if picked else 'EasyDiffraction Database'
+        if source == 'EasyDiffraction':
+            source = 'EasyDiffraction Database'
         pending.append((kind, entry, item['description']))
         page = 'structure' if kind == 'structure' else 'experiment'
         # Measured data opens from the experiment's own Data file cell (Load data… ▾).
@@ -733,6 +736,16 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
                     'pattern that has no row yet, from the last fitted values.'
                 ),
             )
+        expected = stage_expectation(case, int(number.group(1))) if number else {}
+        # The results card names what to find: the status, and the stage's reduced χ² from the
+        # case's page.
+        read = (
+            f'**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about '
+            f'{expected["expectChi2"]:.3g}. Then press **OK** in the dialog.'
+            if 'expectChi2' in expected
+            else 'Find **Overall status**, **Success**, and the reduced χ². Then press **OK** '
+            'in the dialog.'
+        )
         return [
             *stopped,
             step(
@@ -741,14 +754,14 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
                 'analysis',
                 'statusBar.fit.button',
                 'fit-done',
-                **(stage_expectation(case, int(number.group(1))) if number else {}),
+                **expected,
             ),
             step(
                 'Fit results',
                 ' '.join(
                     part
                     for part in (
-                        'Read the fit results, then press **OK**.',
+                        read,
                         NOTES.get(case, {}).get(int(number.group(1)) if number else 0, ''),
                     )
                     if part
