@@ -692,7 +692,9 @@ AppDialog {
 
     // Esc unpins a pinned card before it would close the dialog: while a lineage is pinned the dialog itself does not
     // take Esc, so it reaches the shortcut below.
-    closePolicy: graphView.pinned >= 0 ? Popup.CloseOnPressOutside : Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    // During a tutorial a press outside, such as the status bar's Next, keeps the dialog open: the tutorial's next step
+    // is inside it (as OnlineLoadDialog).
+    closePolicy: AppState.tutorialRunning ? Popup.CloseOnEscape : graphView.pinned >= 0 ? Popup.CloseOnPressOutside : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     // Application-wide, as a window shortcut does not reach this modal dialog, and taking no focus from its controls.
     Shortcut {
         sequences: [StandardKey.Cancel]
