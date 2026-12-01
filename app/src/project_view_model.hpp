@@ -1694,11 +1694,37 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::optional<PreparedScan> scan;
         std::function<bool()> second;
     };
+    // The copied scan or series folder a load made (edi ADR-0117): owned by the pending load from the moment no job
+    // writes it until a publication takes it, and removed with its owner on every other exit, a project closing in a
+    // notification included.
+    struct ScanCopy {
+        std::optional<PreparedScan> scan;
+        bool owned = false;
+        ScanCopy() = default;
+        ScanCopy(const ScanCopy&) = delete;
+        ScanCopy& operator=(const ScanCopy&) = delete;
+        ScanCopy(ScanCopy&& other) noexcept : scan(std::move(other.scan)), owned(std::exchange(other.owned, false)) {}
+        ScanCopy& operator=(ScanCopy&& other) noexcept {
+            if (this != &other) {
+                release();
+                scan = std::move(other.scan);
+                owned = std::exchange(other.owned, false);
+            }
+            return *this;
+        }
+        ~ScanCopy() { release(); }
+        void own() noexcept { owned = scan.has_value(); }  // the job that wrote it is done
+        void transfer() noexcept { owned = false; }        // the publication holds it now
+        void release() noexcept {
+            if (owned) removeScanCopy(scan);
+            owned = false;
+        }
+    };
     struct PendingLoad {
         int id = 0;
         QString text;
         qint64 started_ms = 0;
-        std::optional<PreparedScan> scan;
+        ScanCopy copy;
         std::function<bool()> second;
         std::shared_ptr<std::atomic<bool>> cancelled;
         QMetaObject::Connection watch;  // the target experiment's removal

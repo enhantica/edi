@@ -551,11 +551,8 @@ void ProjectViewModel::retire() noexcept {
     // A load waiting in its popup or preparing its plan owns a copied scan folder (edi ADR-0117): the project closing
     // removes it, since no job will.
     if (pending_load_) {
-        try {
-            pending_load_->cancelled->store(true);
-            if (pending_load_->asking || pending_load_->preparing) removeScanCopy(pending_load_->scan);
-        } catch (...) {
-        }
+        pending_load_->cancelled->store(true);
+        pending_load_.reset();  // its ScanCopy removes a folder no job writes any more
     }
     // apply/recalculate own a local shared State and stop when the destructor
     // closes it. No worker request may continue from a retired publication hook.
@@ -2883,7 +2880,8 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                         scan.directory = QFileInfo(target).absolutePath();
                         scan.folder = QFileInfo(target).fileName();
                         scan.fresh_root = freshRoot;
-                        series.scan = scan;
+                        series.copy.scan = scan;
+                        series.copy.own();  // the worker that wrote it is done
                     }
                     LoadPlan plan;
                     plan.revision = revision;
@@ -4143,7 +4141,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     pending.id = load_serial_;
     pending.text = reading_text(order.files);
     pending.started_ms = QDateTime::currentMSecsSinceEpoch();
-    pending.scan = order.scan;
+    pending.copy.scan = order.scan;  // the job writes it: owned once the job is done (finishDataLoad)
     pending.second = std::move(order.second);
     pending.cancelled = std::make_shared<std::atomic<bool>>(false);
     const int id = pending.id;
@@ -4236,6 +4234,7 @@ void ProjectViewModel::finishDataLoad(int id, std::map<std::string, ReadOutcome>
     if (!pending_load_ || pending_load_->id != id) return;
     PendingLoad pending = std::move(*pending_load_);
     pending_load_.reset();
+    pending.copy.own();  // the job is done writing: the copy goes with this load unless a publication takes it
     load_clock_.stop();
     const QPointer<ProjectViewModel> self(this);
     if (!copy_error.isEmpty()) {
@@ -4243,7 +4242,6 @@ void ProjectViewModel::finishDataLoad(int id, std::map<std::string, ReadOutcome>
         emit loadingDataChanged();
         emit readingDataChanged();
         if (!self || retired_) return;
-        removeScanCopy(pending.scan);
         setLastError(copy_error);
         announceRefused(copy_error);
         if (self) emit dataLoadSettled(id, false);
@@ -4280,7 +4278,7 @@ void ProjectViewModel::proceedDataLoad(PendingLoad pending, std::map<std::string
         // The route's own code again, every read taken from the job; a read it asks for that the job did not make
         // means the project changed meanwhile, and refuses. It stages its plan instead of publishing.
         preread_ = std::move(outcomes);
-        prepared_scan_ = pending.scan;
+        prepared_scan_ = pending.copy.scan;
         second_phase_ = true;
         staged_plan_.reset();
         const auto clear = qScopeGuard([this, self] {
@@ -4303,7 +4301,6 @@ void ProjectViewModel::proceedDataLoad(PendingLoad pending, std::map<std::string
         staged_plan_.reset();
         if (!staged || !plan) {
             disconnect(pending.watch);
-            removeScanCopy(pending.scan);
             emit loadingDataChanged();
             emit readingDataChanged();
             if (self && !retired_) emit dataLoadSettled(id, false);
@@ -4400,7 +4397,7 @@ void ProjectViewModel::publishLoadPlan(int id, LoadNotes notes, const QString& e
         }
     }
     if (!self) return;
-    if (!loaded) removeScanCopy(pending.scan);
+    if (loaded) pending.copy.transfer();  // else the copy goes with `pending`
     emit dataLoadSettled(id, loaded);
 }
 
@@ -4586,9 +4583,7 @@ void ProjectViewModel::dropDataLoad() {
     pending_load_->cancelled->store(true);  // the job stops between files and only cleans up
     disconnect(pending_load_->watch);
     const bool asking = pending_load_->asking;
-    // Asking or preparing, no job owns the copied scan folder any more: it goes here (edi ADR-0117).
-    if (asking || pending_load_->preparing) removeScanCopy(pending_load_->scan);
-    pending_load_.reset();
+    pending_load_.reset();  // asking or preparing, its ScanCopy removes the copied folder; reading, the job does
     load_clock_.stop();
     if (asking) {
         // Cancel in the popup: the load's reads are dropped and nothing changes.
