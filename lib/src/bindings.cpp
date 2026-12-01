@@ -1380,6 +1380,8 @@ void after_change(const ConstraintsView& view) { relations_changed(*view.owner);
 void after_change(const AtomSitesView& view) { sync_atom_site_aniso(*view.owner); }
 
 void after_change(const AtomSiteAnisoView& view) { sync_atom_site_aniso(*view.owner); }
+// A moment added or replaced takes its symmetry form and tied components as a loaded one does.
+void after_change(const AtomSiteMomentView& view) { complete_atom_site_moments(*view.owner); }
 }  // namespace edi::views
 
 // The text either side of a constraint's first '=' (diffraction-lib Constraint._split_expression).
