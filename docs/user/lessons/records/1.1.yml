@@ -17,8 +17,10 @@ learn:
 - Find the project, structure, experiment, analysis and report views.
 - Change an application preference (app only).
 start:
-  note: Use the measured LBCO start declared by the existing tour manifest. Start on a disposable copy. Keep the already-open
-    user work set aside if present.
+  note: 'The example project pd-neut-cwl_lbco-hrpt from the collection: a measured LBCO pattern from HRPT, with its structure
+    and a fit set up but not run. The app opens it from **Examples**. Python and the command line download it into a new empty
+    folder. If your own project is open in the app, save it first. Downloads from the collection: pd-neut-cwl_lbco-hrpt, 16
+    kB.'
   cases:
   - case: pd-neut-cwl_lbco-hrpt
     files:
@@ -45,10 +47,18 @@ steps:
   - fill:examples.search=pd-neut-cwl_lbco-hrpt
   - reveal:examples.open.pd-neut-cwl_lbco-hrpt
   - examples.open.pd-neut-cwl_lbco-hrpt
-  python: 'path = edi.download_data(''pd-neut-cwl_lbco-hrpt'', destination=''data'')
+  python: 'edi.list_data(''project'')
+
+    path = edi.download_data(''pd-neut-cwl_lbco-hrpt'', destination=''data'')
 
     project = edi.Project.load(path)'
   cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed.
+
+    # Lessons that edit a file use perl, which Linux and macOS include.
+
+    # Find the example in the collection, as the app''s Examples search does.
+
+    python -m edi list-data --kind project | grep -E ''^#|lbco''
 
     python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
 
@@ -74,7 +84,8 @@ steps:
     page: project
     target: examples.open.pd-neut-cwl_lbco-hrpt
     check: example:pd-neut-cwl_lbco-hrpt
-  explain: The project opens with its structure, its experiment and a fit set up, but not yet run.
+  explain: The collection lists the example as pd-neut-cwl_lbco-hrpt, a project. It opens with its structure, its experiment
+    and a fit set up, but not yet run.
 - id: step-02
   action: Find its structure.
   interfaces:
@@ -159,12 +170,26 @@ steps:
   - python
   - cli
   note: Python and CLI inspect the corresponding project file or result.
-  python: project.report
+  python: '# Save the report into the project''s reports folder, then check that it matches the project.
+
+    print(project.report.save())
+
+    print(project.report.check())
+
+    project.report'
   cli: '# Write the report; open the HTML file in a browser to see the structure and the experiment.
+
+    # It loads its chart library from the internet: add --offline to embed it instead.
 
     # The fit section reads "Not fitted yet": this is where the results go after a fit.
 
-    python -m edi report lbco'
+    python -m edi report lbco
+
+    # Check that the saved report matches the project. The exit status is 0 when every report is current.
+
+    python -m edi report lbco --check
+
+    echo "exit status: $?"'
   callouts:
   - title: Find its Report view
     text: The **Report** tab collects the structure, the experiment and the fit into one report. The tour **Getting around**
@@ -172,7 +197,9 @@ steps:
     page: project
     target: appBar.tab.report
   explain: The report collects the structure, the experiment and the fit. The example is not fitted yet, so the report reads
-    "Not fitted yet" where the fit results go after a fit.
+    "Not fitted yet" where the fit results go after a fit. Python and the command line save it as reports/pd-neut-cwl_lbco-hrpt.html
+    in the project. The check lists it as current, and the command line exits with status 0. A later change to the project
+    makes it out of date, and the check then exits with status 1.
 - id: step-06
   action: Change one display preference.
   interfaces:
@@ -284,5 +311,5 @@ results:
 - The working copy `lbco_hrpt_copy` holds the same measured HRPT data as the example, 3098 points, and the wavelength `_instrument.setup_wavelength
   1.494` (Å).
 data:
-- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`, 16 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '1.2'

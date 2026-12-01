@@ -285,7 +285,7 @@
     {
       "id": "lesson-3.4",
       "title": "3.4. Fit quality and the report",
-      "description": "Read reduced χ², R factors and standard uncertainties. Save the report as HTML, PDF and CIF. Match the CIF report's fitted values and s.u. with the report.",
+      "description": "Read reduced χ², R factors and standard uncertainties. Save the report as HTML and CIF in every interface, and as PDF in the app. Match the CIF report's fitted values and s.u. with the report.",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -587,7 +587,7 @@
     {
       "id": "lesson-5.3",
       "title": "5.3. Choose a magnetic group",
-      "description": "Read the group–subgroup graph and the irreps of the magnetic groups (App only). Find the moment components each magnetic group allows on each site. Add a candidate magnetic group and calculate its pattern.",
+      "description": "Read the group–subgroup graph and the irreps of the magnetic groups (App only). Find the moment components each magnetic group allows on each site (App and Python). Add a candidate magnetic group and calculate its pattern.",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -611,7 +611,7 @@
     {
       "id": "lesson-5.4",
       "title": "5.4. Compare candidates",
-      "description": "Fit two candidate magnetic groups from the same start. Compare their fit statistics, residuals and moments, and choose one.",
+      "description": "Fit two candidate magnetic groups, the second started from the fitted first. Compare their fit statistics, residuals and moments, and choose one.",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -659,7 +659,7 @@
     {
       "id": "lesson-6.1",
       "title": "6.1. Two phases in one pattern",
-      "description": "Manage a second structure. Link two phases and read phase fractions with a shared profile.",
+      "description": "Manage a second structure. Inspect and fit two phases linked to one experiment, and read their phase fractions with a shared profile.",
       "project": "temporary",
       "start": "aside",
       "completion": [
