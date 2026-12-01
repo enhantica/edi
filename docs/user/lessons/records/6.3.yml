@@ -69,7 +69,7 @@ steps:
   - examples.open.pd-neut-tof_ncaf-wish
   callouts:
   - title: Open the supplied WISH project
-    text: Click **Start** to begin on the Project page.
+    text: Click **Start** to begin on the Project page. This lesson builds on lessons 3.8, 3.9 and 6.2.
     page: home
     target: home.start
     check: page:project
@@ -215,11 +215,17 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Run the prepared joint fit
-    text: 'The fit results open. Find **Success** in **Overall status** and the reduced χ², about 9.50 (it was 141.54 before
-      this fit). Below, the table gives the R values of all datasets together and of each bank pair: **Rwp** stays between
-      about 4.7 % and 8.3 % for every bank, so no bank fits much worse than the others.'
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 9.50 (it was 141.54 before
+      this fit).
+    page: analysis
+    target: fit.results.list
+  - title: Run the prepared joint fit
+    text: 'This table gives the R values of all datasets together and of each bank pair: **Rwp** stays between about 4.7 %
+      and 8.3 % for every bank, so no bank fits much worse than the others.'
     page: analysis
     target: fit.results.agreement
+    reads:
+    - fit.results.agreement
   - title: Run the prepared joint fit
     text: Close the results with **OK** at the bottom of the dialog.
     page: analysis
@@ -251,10 +257,20 @@ steps:
   - cli
   callouts:
   - title: Compare the two coefficient sets
-    text: 'The fitted **TOF linear** of **wish_2_9**, about 10389.8 μs/Å, with its value before the fit, 10400, on its left.
-      Each pair also keeps its own **Scale**, under the **Linked structures** category: about 36.18 here, from 40.'
+    text: The fitted **TOF linear** of **wish_2_9**, about 10389.8 μs/Å, with its value before the fit, 10400, on its left.
     page: analysis
     target: parameters.value@experiments.wish_2_9.instrument.calib_d_to_tof_linear
+    tab: basic
+  - title: Compare the two coefficient sets
+    text: Choose **Linked structures** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Linked structures
+    tab: basic
+  - title: Compare the two coefficient sets
+    text: The fitted **Scale** of **ncaf** in **wish_2_9**, about 36.18, from 40 before the fit.
+    page: analysis
+    target: parameters.value@experiments.wish_2_9.linked_structures.ncaf.scale
     tab: basic
   - title: Compare the two coefficient sets
     text: Choose **wish_1_10** as the datablock filter again.
@@ -263,7 +279,19 @@ steps:
     check: pick:parameters.datablock=wish_1_10
     tab: basic
   - title: Compare the two coefficient sets
-    text: 'The fitted **TOF linear** of **wish_1_10**, about 4985.3 μs/Å: a separate value from the one of **wish_2_9**.'
+    text: 'The **Scale** of **ncaf** in **wish_1_10**, about 37.07, also from 40: each pair of banks keeps its own scale.'
+    page: analysis
+    target: parameters.value@experiments.wish_1_10.linked_structures.ncaf.scale
+    tab: basic
+  - title: Compare the two coefficient sets
+    text: Choose **Instrument** as the category filter again.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Instrument
+    tab: basic
+  - title: Compare the two coefficient sets
+    text: 'The fitted **TOF linear** of **wish_1_10**, about 4985.3 μs/Å: a separate value from the one of **wish_2_9**. Next:
+      lesson 6.4, Shared parameters.'
     page: analysis
     target: parameters.value@experiments.wish_1_10.instrument.calib_d_to_tof_linear
     tab: basic
