@@ -808,9 +808,9 @@ Popup {
         case "shown":
             {
                 // "chart.kVectorPopup": the card's own button pressed, which opens it.
-                const button = panel.locate(panel.current.target) as T.AbstractButton;
+                const button = panel.locate(panel.current.target);
                 if (button !== null && button.enabled && !panel.holds(check))
-                    button.click();
+                    panel.press(button);
                 return;
             }
         case "current":
@@ -844,9 +844,9 @@ Popup {
             {
                 // "report.embedLibraries=true": the check box clicked when it is not as the step asks.
                 const equals = argument.indexOf("=");
-                const box = panel.locate(argument.slice(0, equals)) as T.AbstractButton;
+                const box = panel.locate(argument.slice(0, equals));
                 if (box !== null && box.enabled && box.checked !== (argument.slice(equals + 1) === "true"))
-                    box.click();
+                    panel.press(box);
                 return;
             }
         case "free-menu":
@@ -1252,7 +1252,7 @@ Popup {
         case "checked":
             {
                 const equals = argument.indexOf("=");
-                const box = panel.locate(argument.slice(0, equals)) as T.AbstractButton;
+                const box = panel.locate(argument.slice(0, equals));
                 return box !== null && box.checked === (argument.slice(equals + 1) === "true");
             }
         case "free-menu":
