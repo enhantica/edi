@@ -214,7 +214,7 @@ QStringList claude_runtime_arguments(const QString& workspace, const QString& mo
     if (!model.isEmpty()) arguments << QStringLiteral("--model") << model;
     if (!effort.isEmpty()) arguments << QStringLiteral("--effort") << effort;
     arguments << (resume ? QStringLiteral("--resume") : QStringLiteral("--session-id")) << sessionId;
-    arguments << QStringLiteral("--append-system-prompt-file")
+    arguments << QStringLiteral("--system-prompt-file")
               << edi_path(workspace, QStringLiteral("instructions.md"));
     // A resumed thread reads edi's current instructions and skills.
     arguments << QStringLiteral("--system-prompt-snapshot") << QStringLiteral("off");

@@ -726,7 +726,7 @@ bool AssistantRuntimeTranslator::providerSkillsCurrent() const {
 }
 
 bool AssistantRuntimeTranslator::writeInstructions(const QString& text) const {
-    // Claude reads them through --append-system-prompt-file, Copilot from AGENTS.md (ADR-0108 §4, §5).
+    // Claude reads them through --system-prompt-file, which replaces its own prompt; Copilot from AGENTS.md (ADR-0118).
     const QDir workspace(launch_.workspace);
     const auto path = provider_ == AssistantProviderId::Claude
                           ? workspace.filePath(QStringLiteral(".edi/instructions.md"))
@@ -788,7 +788,9 @@ void AssistantRuntimeTranslator::openThread(const QString& id, const QString& me
         refuse(id, method, kRefused, tr("edi's skills changed after they were checked."));
         return;
     }
-    launch_.instructions = assistant_provider_instructions(provider_, string_field(params, "developerInstructions"));
+    // The base text, then the skill bodies, as one document: the provider's own prompt is replaced where it allows.
+    launch_.instructions = assistant_provider_instructions(
+        provider_, string_field(params, "baseInstructions") + string_field(params, "developerInstructions"));
     if (!writeInstructions(launch_.instructions)) {
         refuse(id, method, kRefused, tr("The assistant instructions could not be written."));
         return;

@@ -32,6 +32,8 @@ function(edi_core_sources root out)
         ${root}/core/src/assistant_stream.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/assistant_skills_data.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/openai_capabilities_data.cpp
+        ${CMAKE_CURRENT_BINARY_DIR}/assistant_instructions_data.cpp
+        ${CMAKE_CURRENT_BINARY_DIR}/assistant_model_defaults_data.cpp
         ${root}/core/src/report_model.cpp
         ${root}/core/src/report_json.cpp
         ${root}/core/src/report_html.cpp
@@ -107,6 +109,19 @@ function(edi_core_sources root out)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${EDI_OPENAI_CAPABILITIES_FILE})
     edi_embed_text(edi_openai_capabilities FILE "${EDI_OPENAI_CAPABILITIES_FILE}")
     configure_file(${root}/core/src/openai_capabilities_data.cpp.in ${CMAKE_CURRENT_BINARY_DIR}/openai_capabilities_data.cpp @ONLY)
+
+    # The assistant's instructions: one text every provider receives (ADR-0118).
+    set(EDI_ASSISTANT_INSTRUCTIONS_FILE ${root}/data/assistant/instructions.md)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${EDI_ASSISTANT_INSTRUCTIONS_FILE})
+    edi_embed_text(edi_assistant_instructions FILE "${EDI_ASSISTANT_INSTRUCTIONS_FILE}")
+    configure_file(${root}/core/src/assistant_instructions_data.cpp.in ${CMAKE_CURRENT_BINARY_DIR}/assistant_instructions_data.cpp
+                   @ONLY)
+    # The model and effort each provider's composer opens on when nothing is saved (ADR-0118).
+    set(EDI_ASSISTANT_MODEL_DEFAULTS_FILE ${root}/data/assistant/model-defaults.json)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${EDI_ASSISTANT_MODEL_DEFAULTS_FILE})
+    edi_embed_text(edi_assistant_model_defaults FILE "${EDI_ASSISTANT_MODEL_DEFAULTS_FILE}")
+    configure_file(${root}/core/src/assistant_model_defaults_data.cpp.in
+                   ${CMAKE_CURRENT_BINARY_DIR}/assistant_model_defaults_data.cpp @ONLY)
 
     # ADR0058: package-relative skills are immutable product resources, not runtime paths.
     set(EDI_SKILL_ROOT ${root}/data/assistant/skills)

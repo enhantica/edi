@@ -178,7 +178,7 @@ static int assistantToolPeer() {
             if (!receipt.isEmpty()) {
                 QFile file(receipt);
                 if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return 1;
-                file.write(params.value("developerInstructions").toString().toUtf8());
+                file.write((params.value("baseInstructions").toString() + params.value("developerInstructions").toString()).toUtf8());
             }
             const auto effort = params.value("config").toObject().value("model_reasoning_effort");
             const auto tools = params.value("dynamicTools").toArray();
@@ -592,7 +592,7 @@ private slots:
                 while (!receipt.atEnd() && instructions.isEmpty()) {
                     const auto argv = QJsonDocument::fromJson(receipt.readLine()).object().value("argv").toArray();
                     for (qsizetype index = 0; index + 1 < argv.size(); ++index)
-                        if (argv.at(index).toString() == "--append-system-prompt-file")
+                        if (argv.at(index).toString() == "--system-prompt-file")
                             instructions = argv.at(index + 1).toString();
                 }
                 QVERIFY2(QFile::remove(instructions) && QDir().mkdir(instructions),

@@ -965,8 +965,8 @@ def main():
         skill_files=skill_bytes(skill_root) if workspace else {},
         chatgpt_skill_files=skill_bytes(workspace / '.agents/skills') if workspace else {},
         instructions=(
-            read_instructions(Path(option(argv, '--append-system-prompt-file')))
-            if '--append-system-prompt-file' in argv
+            read_instructions(Path(option(argv, '--system-prompt-file')))
+            if '--system-prompt-file' in argv
             else ''
         ),
     )
