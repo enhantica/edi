@@ -12,12 +12,12 @@ CASE = 'docs/user/cli/pd-neut-cwl_cosio-d20_2k'
 DOCUMENT = f'{CASE}/expected.json'
 EXPERIMENT = f'{CASE}/project/experiments/d20.edi'
 BEFORE = '3128980b8c228944e6da3dc170ccf2cfa5da6c8e'
-AFTER = 'b73bab8b'
+AFTER = '5f1f36bf'
 FILES = {
     DOCUMENT: (
         'd20-manual-expected.json',
         'c25181322f98ce89f461d9d7ba100a6850c50d80fd33c982d31012c622c9e932',
-        '3ac73d07f201dc117a50b87bab93c521709ac6285583d2a65300c41de8dc88b3',
+        '86692a48e1af9f23d4928d9f5e36a66a55fa44b0691d63006cad600e47c19eeb',
     ),
     EXPERIMENT: (
         'd20-manual-experiment.edi',
