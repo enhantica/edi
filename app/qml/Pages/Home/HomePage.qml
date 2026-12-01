@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
+
+import "../../Components/HomeSeasons.js" as Holidays
 
 import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Elements as EaElements
@@ -16,6 +20,40 @@ Item {
     // The wordmark the intro lands in (HomeIntro), and whether the intro is playing.
     readonly property Wordmark wordmark: wordmarkBlock.wordmark
     property bool introRunning: false
+    // Shown: a visible window without focus still counts, a minimized one does not (ADR-0117).
+    readonly property bool onHome: visible && EaGlobals.Vars.appBarCurrentIndex === 0 && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
+    readonly property bool watchSeason: ApplicationInfo.homeIntroAllowed && onHome
+    readonly property var ambienceComponents: ({
+            "high-flakes": highFlakes
+        })
+    readonly property Component ambienceComponent: ambienceComponents[ambience] || null
+    readonly property var idleDecorations: ({
+            "cuff-flex": cuffFlex
+        })
+    readonly property Component idleDecoration: idleDecorations[idleEffect] || null
+    property string ambience: ""
+    property string idleEffect: ""
+
+    function refreshSeason() {
+        const season = Holidays.homeSeasons.forDay(ApplicationInfo.copenhagenCalendarDay());
+        ambience = season ? season.ambience || "" : "";
+        idleEffect = season ? season.idle || "" : "";
+        seasonClock.interval = 60000 - Date.now() % 60000;
+        seasonClock.restart();
+    }
+
+    onWatchSeasonChanged: {
+        if (watchSeason)
+            refreshSeason();
+        else
+            seasonClock.stop();
+    }
+
+    Timer {
+        id: seasonClock
+
+        onTriggered: home.refreshSeason()
+    }
 
     // The idle spin: after 30 s on Home without input, the logo turns twice, and again after each further 30 s
     // (the owner, 2026-11-14). Always on, apart from demo and test runs, whose images stay still.
@@ -23,7 +61,7 @@ Item {
         id: idleWait
 
         interval: 30000
-        running: ApplicationInfo.homeIntroAllowed && !home.introRunning && EaGlobals.Vars.appBarCurrentIndex === 0 && home.Window.active
+        running: home.watchSeason && !home.introRunning
         repeat: true
         onTriggered: home.wordmark.spin()
     }
@@ -35,13 +73,41 @@ Item {
         }
     }
 
+    Loader {
+        anchors.fill: parent
+        active: home.watchSeason && home.ambienceComponent !== null
+        visible: active && !home.introRunning
+        sourceComponent: home.ambienceComponent
+    }
+
+    Component {
+        id: highFlakes
+
+        HomeSnow {
+            homeContent: homeColumn
+            falling: home.watchSeason && !home.introRunning
+        }
+    }
+
+    Component {
+        id: cuffFlex
+
+        DecemberIdleHat {
+            diameter: home.wordmark.markDiameter
+            cycleElapsed: home.wordmark.idleCycleElapsed
+        }
+    }
+
     Column {
+        id: homeColumn
+
         anchors.centerIn: parent
 
         WordmarkWithVersion {
             id: wordmarkBlock
             anchors.horizontalCenter: parent.horizontalCenter
             versionObjectName: "home.version"
+            idleDecoration: home.watchSeason ? home.idleDecoration : null
         }
         // A newer release, said here because Home has no status bar (owner, 2026-11-17).
         IconLink {

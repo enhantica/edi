@@ -23,7 +23,7 @@ bool codex_measured_size(const QJsonValue&, quint64& size);
 quint64 codex_json_capacity(quint64 bytes);
 // Signs an added ChatGPT account out in its own folder (`home`, given as CODEX_HOME) with no connection: starts the
 // runtime for this only, asks it to sign out and stops it. `done` runs once, with the runtime's reason on failure.
-void codex_sign_out(QObject* context, const QString& home, std::function<void(bool, const QString&)> done);
+void codex_sign_out(QObject* context, const QString& home, const std::function<void(bool, const QString&)>& done);
 // App-internal transport for the pinned runtime, ChatGPT's provider (ADR-0108). It owns no account
 // or provider protocol; the VM owns admitted rows, approvals and scientific state.
 class CodexAgent final : public AssistantProvider {

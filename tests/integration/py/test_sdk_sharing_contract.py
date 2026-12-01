@@ -292,6 +292,19 @@ def test_sdk_recipe_invalidates_every_local_producer_build_input(tmp_path, chang
 
 
 def test_sdk_consumers_bind_same_run_artifacts_and_refuse_foreign_transport():
+    for filename, routes in (
+        ('installers.yml', {'installers': {'preview-version', 'crysta-sdk'}}),
+        ('pages.yml', {'docs': {'pin', 'crysta-sdk'}, 'wasm': {'pin', 'crysta-sdk'}}),
+        ('coverage.yml', {'coverage': {'pin', 'crysta-sdk'}}),
+    ):
+        jobs = document('.github/workflows/' + filename)['jobs']
+        assert jobs['crysta-sdk']['uses'] == './.github/workflows/crysta-sdk.yml', (
+            'Each SDK-dependent workflow starts the same qualified build'
+        )
+        for name, needs in routes.items():
+            assert set(jobs[name]['needs']) == needs, (
+                'Each SDK consumer waits for its own workflow SDK call before allocation'
+            )
     action = document('.github/actions/crysta-sdk/action.yml')
     current_run_download(action)
     for mutation in ('run-id', 'repository', 'name', 'cache', 'optional', 'always-retry'):

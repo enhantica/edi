@@ -2,7 +2,7 @@
 """Check a change against the public-content rules: its files, commit messages and pull request.
 
     python tools/public-release/content_check.py --base SHA|root [--head SHA]
-        [--title TEXT] [--body-file PATH]
+        [--title TEXT] [--body-file PATH] [--squash [--no-commits]]
 
 `--base root` (or GitHub's all-zero base) checks every file and every commit up to --head: a
 repository's first push.
@@ -21,6 +21,10 @@ Commit messages (each commit in the range) and the pull request's title and body
 - a subject or title of at most 72 characters, and a short body;
 - no credential, no task, issue or hub ids, no personal or run paths, no private citations;
 - no attribution lines (`Co-Authored-By:`, `Signed-off-by:`, "Generated with", and the like).
+
+`--squash --no-commits` is for the release pull request from dev to main: it is merged as one
+squash commit, so none of dev's commits reach main and only the files and the squash message
+(the pull request's title and body) are checked.
 """
 
 from __future__ import annotations
@@ -163,10 +167,19 @@ def main(argv: list[str] | None = None) -> int:
         action='store_true',
         help='the title and body are also the squash commit sent to main: check them as a commit',
     )
+    parser.add_argument(
+        '--no-commits',
+        action='store_true',
+        help="skip the range's commit messages: none reaches main, only the --squash commit does",
+    )
     args = parser.parse_args(argv)
+    if args.no_commits and not (args.squash and args.title is not None):
+        parser.error('--no-commits needs --squash and --title: the squash message must be checked')
     if set(args.base) == {'0'}:
         args.base = 'root'
-    problems = file_problems(args.base, args.head) + commit_problems(args.base, args.head)
+    problems = file_problems(args.base, args.head)
+    if not args.no_commits:
+        problems += commit_problems(args.base, args.head)
     if args.title is not None:
         body = args.body_file.read_text(encoding='utf-8') if args.body_file else ''
         problems += text_problems(

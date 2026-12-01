@@ -995,10 +995,10 @@ def _feedback_dialog_texts(qml: str) -> dict:
         ).group(1)
         for key in ('name', 'email', 'affiliation')
     }
-    # The privacy line as the app shows it without the log and system details, which only the
-    # app sends.
+    # The privacy line as the app shows it without the log, system details and AI work report,
+    # which only the app sends: the last choice before the shared sentence.
     privacy = one(
-        r'includeBox\.checked \? qsTr\("[^"]*"\) : qsTr\("([^"]*)"\)\) '
+        r'text: \(includeBox\.checked \?.*: qsTr\("([^"]*)"\)\)+ '
         r'\+ " " \+ qsTr\("([^"]*)"\)',
         'the privacy line',
     )
@@ -1154,6 +1154,13 @@ def _build_concept(name: str, base_url: str | None, output: Path) -> None:
         _check_feature_types()
         _write_docs_base(built, OFFICIAL_BASE)
         _write_feedback_form(built)
+        for asset in (
+            'app/qml/Components/HomeSeasons.js',
+            'app/qml/Components/DecemberIntro.js',
+            'app/web/DecemberHatSvg.js',
+        ):
+            source = ROOT.parent / asset
+            shutil.copyfile(source, built / 'assets' / source.name)
         _check_catalogue(built)
         _check_parameter_reference(built)
     _version_assets(built)

@@ -10,7 +10,9 @@ sites:
   - file: tests/system/py/test_powder_calculation_cli.py
     catalogue: true
     executing_projects: [pd-neut-cwl_lbco-hrpt_le-bail, pd-xray-cwl_pbso4-lab_pawley]
-    why: The standalone CLI fits disposable byte-identical copies of two declared powder examples.
+    analysis_variants:
+      pd-xray-cwl_pbso4-lab_pawley: powder_calculation/pawley-analysis.edi
+    why: The native CLI fits both published patterns, using the declared shorter analysis for Pawley.
     assertion_feed: The persisted structure method and uniquely keyed intensities, with Pawley uncertainties.
     audit: The Le Bail and Pawley examples run through the ordinary fit command.
   - file: tests/system/py/test_cosio_heidi_case.py

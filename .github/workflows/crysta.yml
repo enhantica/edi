@@ -714,7 +714,8 @@ jobs:
           DIAGNOSTIC: ${{ inputs.diagnostic }}
           EDI_READ_AUDIT_LOG: ${{ runner.temp }}/edi-reads.txt
           EDI_READ_AUDIT_ROOT: ${{ github.workspace }}
-          PYTEST_ADDOPTS: --tb=no -rN --disable-warnings
+          # Each test's id and outcome, never a failure's message, which can quote crysta's corpus.
+          PYTEST_ADDOPTS: -v --tb=no -rN --disable-warnings
         run: |
           export PYTHONPATH="$GITHUB_WORKSPACE/tools/ci/read-audit${PYTHONPATH:+:$PYTHONPATH}"
           if [ "$DIAGNOSTIC" = true ] || ! grep -q "^CRYSTA_COMMIT = \"$CRYSTA_SHA\"" pixi.toml; then

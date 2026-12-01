@@ -4554,23 +4554,21 @@ QThreadPool* magneticPool() {
 
 bool ProjectViewModel::magneticSearchRunning() const { return magneticPool()->activeThreadCount() > 0; }
 
-QVariantList ProjectViewModel::magneticPresets(int index) const {
-    QVariantList out;
+QList<MagneticPreset> ProjectViewModel::magneticPresets(int index) const {
+    QList<MagneticPreset> out;
     if (index < 0 || index >= static_cast<int>(project_->structures.size())) return out;
     try {
         for (const edi::MagneticPreset& p : edi::magnetic_presets(*project_->structures[static_cast<std::size_t>(index)])) {
-            out.push_back(QVariantMap{{QStringLiteral("k"), QString::fromStdString(p.k)},
-                                      {QStringLiteral("label"), QString::fromStdString(p.label)},
-                                      {QStringLiteral("cell"), QString::fromStdString(p.cell)}});
+            out.push_back({QString::fromStdString(p.k), QString::fromStdString(p.label), QString::fromStdString(p.cell)});
         }
     } catch (const std::exception&) {
-        out.push_back(QVariantMap{{QStringLiteral("k"), QStringLiteral("0,0,0")}, {QStringLiteral("label"), QStringLiteral("Γ")}});
+        out.push_back({QStringLiteral("0,0,0"), QStringLiteral("Γ"), QString()});
     }
     return out;
 }
 
-QVariantList ProjectViewModel::magneticSites(int index) const {
-    QVariantList out;
+QList<MagneticSite> ProjectViewModel::magneticSites(int index) const {
+    QList<MagneticSite> out;
     if (index < 0 || index >= static_cast<int>(project_->structures.size())) return out;
     const edi::Structure& parent = *project_->structures[static_cast<std::size_t>(index)];
     std::vector<std::string> ticked;
@@ -4580,9 +4578,8 @@ QVariantList ProjectViewModel::magneticSites(int index) const {
     }
     for (const auto& site : parent.atom_sites) {
         const std::string id = site->id.value();
-        out.push_back(QVariantMap{{QStringLiteral("id"), QString::fromStdString(id)},
-                                  {QStringLiteral("type"), QString::fromStdString(site->type_symbol.value())},
-                                  {QStringLiteral("magnetic"), std::find(ticked.begin(), ticked.end(), id) != ticked.end()}});
+        out.push_back({QString::fromStdString(id), QString::fromStdString(site->type_symbol.value()),
+                       std::find(ticked.begin(), ticked.end(), id) != ticked.end()});
     }
     return out;
 }
@@ -4641,31 +4638,30 @@ int ProjectViewModel::findMagneticGroups(int index, const QString& k, const QStr
         magnetic_graph_id_ = static_cast<int>(search);
         magnetic_graph_snapshot_ = snapshot;
         magnetic_graph_row_ = row;
-        QVariantList nodes;
+        MagneticGraph graph;
+        graph.graphId = static_cast<int>(search);
+        graph.snapshot = snapshot;
+        graph.row = row;
+        graph.cell = QString::fromStdString(magnetic_graph_->cell);
+        graph.parentCells = static_cast<int>(magnetic_graph_->parent_cells);
+        graph.parent = {QString::fromStdString(magnetic_graph_->parent.bns), QString::fromStdString(magnetic_graph_->parent.name),
+                        magnetic_graph_->parent.type};
         for (const edi::MagneticCandidateNode& n : magnetic_graph_->nodes) {
-            QVariantList subgroups;
-            for (const std::size_t s : n.subgroups) subgroups.push_back(static_cast<int>(s));
-            nodes.push_back(QVariantMap{{QStringLiteral("bns"), QString::fromStdString(n.bns)},
-                                        {QStringLiteral("name"), QString::fromStdString(n.name)},
-                                        {QStringLiteral("type"), n.type},
-                                        {QStringLiteral("row"), n.row},
-                                        {QStringLiteral("embedding"), static_cast<int>(n.embedding)},
-                                        {QStringLiteral("domains"), static_cast<int>(n.domains)},
-                                        {QStringLiteral("netMoment"), n.net_moment},
-                                        {QStringLiteral("momentAllowed"), n.moment_allowed},
-                                        {QStringLiteral("transform"), QString::fromStdString(n.transform_to_bns)},
-                                        {QStringLiteral("moments"), QString::fromStdString(n.moments)},
-                                        {QStringLiteral("subgroups"), subgroups}});
+            MagneticNode node;
+            node.bns = QString::fromStdString(n.bns);
+            node.name = QString::fromStdString(n.name);
+            node.type = n.type;
+            node.row = n.row;
+            node.embedding = static_cast<int>(n.embedding);
+            node.domains = static_cast<int>(n.domains);
+            node.netMoment = n.net_moment;
+            node.momentAllowed = n.moment_allowed;
+            node.transform = QString::fromStdString(n.transform_to_bns);
+            node.moments = QString::fromStdString(n.moments);
+            for (const std::size_t s : n.subgroups) node.subgroups.push_back(static_cast<int>(s));
+            graph.nodes.push_back(std::move(node));
         }
-        emit magneticGroupsFound(QVariantMap{{QStringLiteral("graphId"), static_cast<int>(search)},
-                                             {QStringLiteral("snapshot"), snapshot},
-                                             {QStringLiteral("row"), row},
-                                             {QStringLiteral("cell"), QString::fromStdString(magnetic_graph_->cell)},
-                                             {QStringLiteral("parentCells"), static_cast<int>(magnetic_graph_->parent_cells)},
-                                             {QStringLiteral("parent"), QVariantMap{{QStringLiteral("bns"), QString::fromStdString(magnetic_graph_->parent.bns)},
-                                                                                    {QStringLiteral("name"), QString::fromStdString(magnetic_graph_->parent.name)},
-                                                                                    {QStringLiteral("type"), magnetic_graph_->parent.type}}},
-                                             {QStringLiteral("nodes"), nodes}});
+        emit magneticGroupsFound(graph);
     });
     watcher->setFuture(QtConcurrent::run(magneticPool(), [parent, k = searched.toStdString(), ticked, withZeroMomentGroups]() -> Result {
         try {
@@ -4674,7 +4670,7 @@ int ProjectViewModel::findMagneticGroups(int index, const QString& k, const QStr
             return QString::fromUtf8(refusal.what());
         }
     }));
-    return static_cast<int>(search);
+    return static_cast<int>(search);  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks) the watcher is parented to this and deleteLater on finished
 }
 
 QString ProjectViewModel::magneticGroupMoments(int node) {
@@ -4720,8 +4716,7 @@ bool ProjectViewModel::addMagneticCandidates(int graph, const QList<int>& nodes,
         last_magnetic_note_ = quiet.join(QStringLiteral(" · "));
         last_magnetic_added_list_.clear();
         for (std::size_t i = 0; i < prepared->size(); ++i) {
-            const QString name = QString::fromStdString(prepared->name(i));
-            last_magnetic_added_list_.push_back(QVariantMap{{QStringLiteral("name"), name}});
+            last_magnetic_added_list_.push_back(QString::fromStdString(prepared->name(i)));
         }
     } catch (const std::exception& refusal) {
         error = QString::fromUtf8(refusal.what());
@@ -4786,8 +4781,8 @@ int ProjectViewModel::magneticParentOf(int experiment) const {
     return found;
 }
 
-QVariantList ProjectViewModel::magneticDataChoices(int index) const {
-    QVariantList out;
+QList<MagneticDataChoice> ProjectViewModel::magneticDataChoices(int index) const {
+    QList<MagneticDataChoice> out;
     if (index < 0 || index >= static_cast<int>(project_->structures.size())) return out;
     const std::string parent = project_->structures[static_cast<std::size_t>(index)]->name.value();
     for (std::size_t i = 0; i < project_->experiments.size(); ++i) {
@@ -4809,10 +4804,7 @@ QVariantList ProjectViewModel::magneticDataChoices(int index) const {
                 reason = QString::fromUtf8(refusal.what());
             }
         }
-        out.push_back(QVariantMap{{QStringLiteral("index"), static_cast<int>(i)},
-                                  {QStringLiteral("name"), QString::fromStdString(experiment->name)},
-                                  {QStringLiteral("eligible"), reason.isEmpty()},
-                                  {QStringLiteral("reason"), reason}});
+        out.push_back({static_cast<int>(i), QString::fromStdString(experiment->name), reason.isEmpty(), reason});
     }
     return out;
 }
@@ -4831,49 +4823,37 @@ void ProjectViewModel::takeKSnapshot(int index, int experiment, std::vector<edi:
 }
 
 namespace {
-QVariantMap peak_map(const edi::MagneticPeak& p) {
-    return {{QStringLiteral("x"), p.x},
-            {QStringLiteral("d"), p.d},
-            {QStringLiteral("tolerance"), p.tolerance},
-            {QStringLiteral("significance"), p.significance},
-            {QStringLiteral("halfWidth"), p.half_width},
-            {QStringLiteral("onAllowed"), p.on_allowed_reflection},
-            {QStringLiteral("suggested"), p.suggested},
-            // the older name the k dialog reads: a peak on an allowed line
-            {QStringLiteral("suggestion"), p.on_allowed_reflection}};
+MagneticPeak peak_value(const edi::MagneticPeak& p) {
+    return {p.x, p.d, p.tolerance, p.significance, p.half_width, p.on_allowed_reflection, p.suggested};
 }
 }  // namespace
 
-QVariantList ProjectViewModel::magneticMarkCandidates(int index, int experiment) {
-    QVariantList out;
+QList<MagneticPeak> ProjectViewModel::magneticMarkCandidates(int index, int experiment) {
+    QList<MagneticPeak> out;
     try {
         if (index < 0 || index >= static_cast<int>(project_->structures.size()))
             throw std::invalid_argument("the project has no such structure");
         for (const edi::MagneticPeak& p : edi::magnetic_mark_candidates(*project_, static_cast<std::size_t>(experiment),
                                                                          static_cast<std::size_t>(index)))
-            out.push_back(peak_map(p));
+            out.push_back(peak_value(p));
     } catch (const std::exception& refusal) {
         setLastError(QString::fromUtf8(refusal.what()));
     }
     return out;
 }
 
-QVariantMap ProjectViewModel::kSearch() const {
-    QVariantList candidates;
-    for (const edi::MagneticPeak& p : k_marks_.candidates) candidates.push_back(peak_map(p));
-    QVariantList marks;
-    for (const int m : k_marks_.marks) marks.push_back(m);
-    QVariantMap roles;
-    for (std::size_t i = 0; i < k_marks_.marks.size() && i < static_cast<std::size_t>(k_marks_.roles.size()); ++i)
-        roles.insert(QString::number(k_marks_.marks[i]), k_marks_.roles[static_cast<qsizetype>(i)]);
-    return {{QStringLiteral("active"), k_marks_.active},
-            {QStringLiteral("session"), static_cast<double>(k_session_)},
-            {QStringLiteral("experiment"), k_marks_.experiment},
-            {QStringLiteral("parent"), k_marks_.parent},
-            {QStringLiteral("note"), k_marks_.note},
-            {QStringLiteral("candidates"), candidates},
-            {QStringLiteral("marks"), marks},
-            {QStringLiteral("roles"), roles}};
+KSearchState ProjectViewModel::kSearch() const {
+    KSearchState state;
+    state.active = k_marks_.active;
+    state.session = static_cast<int>(k_session_);
+    state.experiment = k_marks_.experiment;
+    state.parent = k_marks_.parent;
+    state.note = k_marks_.note;
+    for (const edi::MagneticPeak& p : k_marks_.candidates) state.candidates.push_back(peak_value(p));
+    for (const int m : k_marks_.marks) state.marks.push_back(m);
+    // A role per mark, from a search on exactly these marks; none before one.
+    state.roles = k_marks_.roles.mid(0, static_cast<qsizetype>(k_marks_.marks.size()));
+    return state;
 }
 
 void ProjectViewModel::setKNote(const QString& note) {
@@ -5171,7 +5151,7 @@ bool ProjectViewModel::kMarkingCurrent() const {
            project_->structures[static_cast<std::size_t>(k_marks_.parent)]->name.value() == k_marks_.parent_name;
 }
 
-QVariantMap ProjectViewModel::kSnapshot() {
+KSearchSnapshotHandle ProjectViewModel::kSnapshot() {
     if (k_marks_.marks.empty()) {
         setLastError(tr("mark at least one peak"));
         return {};
@@ -5204,10 +5184,10 @@ QVariantMap ProjectViewModel::kSnapshot() {
         setLastError(QString::fromUtf8(refusal.what()));
         return {};
     }
-    QVariantList marks;
+    KSearchSnapshotHandle handle;
     for (const int m : k_marks_.marks) {
         snapshot->marks.push_back(k_marks_.candidates[static_cast<std::size_t>(m)]);
-        marks.push_back(peak_map(snapshot->marks.back()));
+        handle.marks.push_back(peak_value(snapshot->marks.back()));
     }
     snapshot->id = ++k_next_snapshot_;
     // A newer Find k retires every older snapshot and the rows ranked for it.
@@ -5216,10 +5196,10 @@ QVariantMap ProjectViewModel::kSnapshot() {
     k_row_roles_.clear();
     k_marks_.roles.clear();
     k_snapshots_[snapshot->id] = snapshot;
-    return {{QStringLiteral("id"), snapshot->id},
-            {QStringLiteral("parent"), snapshot->parent},
-            {QStringLiteral("experiment"), snapshot->experiment},
-            {QStringLiteral("marks"), marks}};
+    handle.id = snapshot->id;
+    handle.parent = snapshot->parent;
+    handle.experiment = snapshot->experiment;
+    return handle;
 }
 
 bool ProjectViewModel::kSnapshotCurrent(qint64 id) const {
@@ -5244,16 +5224,14 @@ bool ProjectViewModel::kSnapshotCurrent(qint64 id) const {
     }
 }
 
-QVariantList ProjectViewModel::magneticPeaks(int index, int experiment) {
-    QVariantList out;
+QList<MagneticPeak> ProjectViewModel::magneticPeaks(int index, int experiment) {
+    QList<MagneticPeak> out;
     k_snapshot_.reset();
     try {
         bool eligible = false;
-        for (const QVariant& choice : magneticDataChoices(index)) {
-            const QVariantMap c = choice.toMap();
-            if (c.value(QStringLiteral("index")).toInt() == experiment) {
-                if (!c.value(QStringLiteral("eligible")).toBool())
-                    throw std::invalid_argument(c.value(QStringLiteral("reason")).toString().toStdString());
+        for (const MagneticDataChoice& choice : magneticDataChoices(index)) {
+            if (choice.index == experiment) {
+                if (!choice.eligible) throw std::invalid_argument(choice.reason.toStdString());
                 eligible = true;
             }
         }
@@ -5265,13 +5243,7 @@ QVariantList ProjectViewModel::magneticPeaks(int index, int experiment) {
         setLastError(QString::fromUtf8(refusal.what()));
         return out;
     }
-    for (const edi::MagneticPeak& p : k_snapshot_->peaks) {
-        out.push_back(QVariantMap{{QStringLiteral("x"), p.x},
-                                  {QStringLiteral("d"), p.d},
-                                  {QStringLiteral("tolerance"), p.tolerance},
-                                  {QStringLiteral("significance"), p.significance},
-                                  {QStringLiteral("halfWidth"), p.half_width}});
-    }
+    for (const edi::MagneticPeak& p : k_snapshot_->peaks) out.push_back(peak_value(p));
     return out;
 }
 
@@ -5301,35 +5273,29 @@ void ProjectViewModel::findPropagationVectors(qint64 id) {
             emit propagationVectorsRefused(*refusal, id);
             return;
         }
-        QVariantList rows;
+        QList<KVectorRow> rows;
         const auto& found = std::get<std::vector<edi::MagneticKRow>>(result);
-        for (const edi::MagneticKRow& r : found) {
-            rows.push_back(QVariantMap{{QStringLiteral("rank"), static_cast<int>(rows.size())},
-                                       {QStringLiteral("k"), QString::fromStdString(r.k)},
-                                       {QStringLiteral("label"), QString::fromStdString(r.label)},
-                                       {QStringLiteral("stage"), r.stage},
-                                       {QStringLiteral("explained"), static_cast<int>(r.explained)},
-                                       {QStringLiteral("misfit"), r.worst_misfit},
-                                       {QStringLiteral("equallyGood"), r.equally_good},
-                                       {QStringLiteral("verdict"), QString::fromStdString(r.verdict)},
-                                       {QStringLiteral("parentCells"), static_cast<int>(r.parent_cells)},
-                                       {QStringLiteral("undetermined"), static_cast<int>(r.undetermined)},
-                                       {QStringLiteral("estimate"), QString::fromStdString(r.estimate)},
-                                       {QStringLiteral("roles"), [&r] {
-                                            QStringList roles;
-                                            for (const std::string& role : r.roles) roles.append(QString::fromStdString(role));
-                                            return roles;
-                                        }()}});
-        }
         std::vector<std::string>& ranked = k_rows_[id];
         std::vector<QStringList>& ranked_roles = k_row_roles_[id];
         ranked.clear();
         ranked_roles.clear();
         for (const edi::MagneticKRow& r : found) {
+            KVectorRow row;
+            row.rank = static_cast<int>(rows.size());
+            row.k = QString::fromStdString(r.k);
+            row.label = QString::fromStdString(r.label);
+            row.stage = r.stage;
+            row.explained = static_cast<int>(r.explained);
+            row.misfit = r.worst_misfit;
+            row.equallyGood = r.equally_good;
+            row.verdict = QString::fromStdString(r.verdict);
+            row.parentCells = static_cast<int>(r.parent_cells);
+            row.undetermined = static_cast<int>(r.undetermined);
+            row.estimate = QString::fromStdString(r.estimate);
+            for (const std::string& role : r.roles) row.roles.append(QString::fromStdString(role));
             ranked.push_back(r.k);
-            QStringList roles;
-            for (const std::string& role : r.roles) roles.append(QString::fromStdString(role));
-            ranked_roles.push_back(roles);
+            ranked_roles.push_back(row.roles);
+            rows.push_back(std::move(row));
         }
         // No role is shown until the k dialog selects a row (showKRoles).
         emit propagationVectorsFound(rows, id);
@@ -5342,7 +5308,7 @@ void ProjectViewModel::findPropagationVectors(qint64 id) {
             return QString::fromUtf8(refusal.what());
         }
     }));
-}
+}  // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks) the watcher is parented to this and deleteLater on finished
 
 void ProjectViewModel::loadScan() {
     evolution_ = new EvolutionViewModel(this);

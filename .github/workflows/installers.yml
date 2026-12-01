@@ -117,8 +117,10 @@ jobs:
           PYTHON
 
   installers:
-    # Each installer waits for its own platform's SDK (.github/actions/crysta-sdk), not the whole SDK call.
-    needs: [preview-version]
+    # After the SDK call, so no installer holds a runner while an SDK builds: the hosted macOS runners are few,
+    # and jobs waiting in them can keep the macOS SDK build from starting. A Windows diagnostic builds the
+    # Windows SDK alone.
+    needs: [preview-version, crysta-sdk]
     if: >-
       github.event.pull_request.head.repo.fork == false && !cancelled() && inputs.preview_run == '' && !inputs.capture_pages
       && (needs.preview-version.result == 'success' || needs.preview-version.result == 'skipped')

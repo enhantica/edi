@@ -822,7 +822,7 @@ void CodexAgent::retire() {
     connect(process.data(), qOverload<int, QProcess::ExitStatus>(&QProcess::finished), process.data(), &QObject::deleteLater);
     if (process->state() == QProcess::NotRunning) process->deleteLater();
 }
-void codex_sign_out(QObject* context, const QString& home, std::function<void(bool, const QString&)> done) {
+void codex_sign_out(QObject* context, const QString& home, const std::function<void(bool, const QString&)>& done) {
     constexpr quint64 sign_out_ms = 30000;
     auto* agent = new CodexAgent(context);
     // The runtime needs a folder to start in; it reads nothing there.

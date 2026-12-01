@@ -71,7 +71,7 @@ AppDialog {
     readonly property string reportText: Payload.reportText(payload)
 
     // The app's lines as a plain object, in the order the form shows them: where the message comes from always, the
-    // system's lines only with "Include app version, system and log" (`full`).
+    // system's lines only with "Include system details and log" (`full`).
     function appDetails(full) {
         return Payload.appLines(RunLog.reportInfo(), Qt.platform.os, full !== false);
     }
@@ -350,7 +350,7 @@ AppDialog {
                             anchors.verticalCenter: parent.verticalCenter
                             leftPadding: 0
                             checked: true
-                            text: qsTr("Include app version, system and log")
+                            text: qsTr("Include system details and log")
                         }
                         IconLink {
                             id: attachLink

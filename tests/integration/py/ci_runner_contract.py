@@ -79,7 +79,7 @@ def platform_job(jobs, area, platform):
     candidates = [
         job
         for key, job in jobs.items()
-        if key in {area, area + '-macos'}
+        if key in {area, area + '-macos', area + '-windows'}
         if any(
             runner[1] == {'osx-arm64': 'macOS', 'linux-64': 'Linux', 'win-64': 'Windows'}[platform]
             for runner in self_hosted_runners(job)

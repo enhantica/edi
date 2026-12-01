@@ -10,6 +10,8 @@ import edi
 import gemmi
 import pytest
 
+from tests.fixtures.powder_calculation import PAWLEY_EXAMPLE, use_pawley_test_stop
+
 ROOT = Path(__file__).resolve().parents[3]
 METHOD = '_structure.calc_method'
 INTENSITY_FIELDS = ('structure_id', 'index_h', 'index_k', 'index_l', 'f_squared')
@@ -19,7 +21,7 @@ INTENSITY_FIELDS = ('structure_id', 'index_h', 'index_k', 'index_l', 'f_squared'
     ('example', 'method'),
     [
         ('pd-neut-cwl_lbco-hrpt_le-bail', 'le_bail'),
-        ('pd-xray-cwl_pbso4-lab_pawley', 'pawley'),
+        (PAWLEY_EXAMPLE, 'pawley'),
     ],
 )
 def test_example_fits_and_saves_extracted_rows(tmp_path, example, method):
@@ -29,6 +31,8 @@ def test_example_fits_and_saves_extracted_rows(tmp_path, example, method):
     )
     work = tmp_path / 'project'
     shutil.copytree(source, work)
+    if example == PAWLEY_EXAMPLE:
+        use_pawley_test_stop(work)
     phase = only_block(work / 'structures')
     detector = only_block(work / 'experiments')
     structure = read_block(phase).name

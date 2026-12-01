@@ -67,6 +67,16 @@
         "app_group": "structures"
       },
       {
+        "page": "application/structure/magnetic-analysis.md",
+        "title": "Magnetic symmetry analysis",
+        "tab": "Tools",
+        "icon": "magnet",
+        "components": [
+          "MagneticAnalysisGroup"
+        ],
+        "app_group": "magnetic_analysis"
+      },
+      {
         "page": "application/structure/space-group.md",
         "title": "Space group",
         "tab": "Main",
@@ -509,6 +519,16 @@
         "components": [
           "ScatteringSourceGroup"
         ]
+      },
+      {
+        "page": "application/experiment/k-vector-search.md",
+        "title": "k-vector search",
+        "tab": "Extra",
+        "icon": "magnet",
+        "components": [
+          "KSearchGroup"
+        ],
+        "app_group": "k_search"
       },
       {
         "page": "application/experiment/fitted-reflections.md",

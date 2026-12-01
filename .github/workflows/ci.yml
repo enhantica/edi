@@ -1,6 +1,10 @@
 # edi's CI for a public repository, on GitHub-hosted runners. The runner of each platform is named
-# once, as a YAML anchor: `&linux` and `&macos` on the `changes` job, whose `platforms` output names
-# them again for the native, core and cli-python matrices.
+# once, as a YAML anchor: `&linux` and `&macos` on the `changes` job.
+#
+# Each platform's jobs start only once that platform's inputs exist: its crysta SDK (the `sdk-*` jobs)
+# and its native build (`native`, `native-macos`, `native-windows`). A job that started first would hold
+# its runner while it waited, and the hosted macOS runners are few: jobs waiting in all of them once kept
+# the macOS SDK build they waited for from ever starting.
 #
 # A pull request into `dev` is a task's round and runs the Linux jobs only; a pull request into
 # `main` (the release from `dev`), a push and a dispatch run every platform (ADR-0115).
@@ -60,7 +64,7 @@ concurrency:
 permissions:
   contents: read
   pull-requests: read
-  # A job reads its own platform's SDK artifact as it lands (.github/actions/crysta-sdk).
+  # A job checks that its own platform's SDK and native build are handed on (.github/actions/crysta-sdk, edi-native).
   actions: read
 
 jobs:
@@ -72,7 +76,6 @@ jobs:
     outputs:
       # 'false' only for a task's pull request into dev, which runs the Linux jobs alone
       full: ${{ github.event_name != 'pull_request' || github.base_ref != 'dev' }}
-      platforms: ${{ (github.event_name == 'pull_request' && github.base_ref == 'dev') && '[{"platform":"Linux","runner":"ubuntu-24.04","sdk":"linux-64"}]' || '[{"platform":"Linux","runner":"ubuntu-24.04","sdk":"linux-64"},{"platform":"macOS","runner":"macos-15","sdk":"osx-arm64"},{"platform":"Windows","runner":"windows-2022","sdk":"win-64"}]' }}
       app_build: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || steps.filter.outputs.app_build == 'true' }}
       crysta_sha: ${{ steps.crysta-source.outputs.sha }}
       wasm_build: ${{ steps.filter.outputs.wasm_build == 'true' }}
@@ -119,6 +122,42 @@ jobs:
       linux-only: ${{ needs.changes.outputs.full != 'true' }}
       set: ${{ inputs.release == true && 'release' || '' }}
 
+  # The SDK builds are one matrix in one call, which a job cannot need by platform, so a small Linux job per
+  # platform waits for that platform's SDK, and the platform's native job needs it.
+  sdk-linux:
+    name: crysta SDK ready · Linux
+    if: github.event.pull_request.head.repo.fork == false
+    needs: changes
+    runs-on: *linux
+    env:
+      SDK_PLATFORM: linux-64
+    steps: &sdk-ready-steps
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: tools/ci
+      - name: Wait for this platform's crysta SDK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/crysta_sdk_wait.py "edi-crysta-sdk-$SDK_PLATFORM" "$SDK_PLATFORM"
+
+  sdk-macos:
+    name: crysta SDK ready · macOS
+    if: github.event.pull_request.head.repo.fork == false && needs.changes.outputs.full == 'true'
+    needs: changes
+    runs-on: *linux
+    env:
+      SDK_PLATFORM: osx-arm64
+    steps: *sdk-ready-steps
+
+  sdk-windows:
+    name: crysta SDK ready · Windows
+    if: github.event.pull_request.head.repo.fork == false && needs.changes.outputs.full == 'true'
+    needs: changes
+    runs-on: *linux
+    env:
+      SDK_PLATFORM: win-64
+    steps: *sdk-ready-steps
+
   lint:
     name: lint
     if: inputs.core_only != true
@@ -138,18 +177,18 @@ jobs:
     name: native · ${{ matrix.platform }}
     if: github.event.pull_request.head.repo.fork == false
     environment: crysta-sdk
-    needs: [changes]
+    needs: [changes, sdk-linux]
     env:
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
     strategy:
-      fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.changes.outputs.platforms) }}
+        include:
+          - {platform: Linux, runner: *linux, sdk: linux-64}
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
-    steps:
+    steps: &native-steps
       - &windows-git
         name: Enable long paths on Windows
         if: runner.os == 'Windows'
@@ -216,14 +255,47 @@ jobs:
           path: ~/.cache/edi-ccache
           key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
 
+  native-macos:
+    name: native · ${{ matrix.platform }}
+    if: github.event.pull_request.head.repo.fork == false && needs.changes.outputs.full == 'true'
+    environment: crysta-sdk
+    needs: [changes, sdk-macos]
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+    strategy:
+      matrix:
+        include:
+          - {platform: macOS, runner: *macos, sdk: osx-arm64}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps: *native-steps
+
+  native-windows:
+    name: native · ${{ matrix.platform }}
+    if: github.event.pull_request.head.repo.fork == false && needs.changes.outputs.full == 'true'
+    environment: crysta-sdk
+    needs: [changes, sdk-windows]
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+    strategy:
+      matrix:
+        include:
+          - {platform: Windows, runner: windows-2022, sdk: win-64}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps: *native-steps
 
   audit:
     name: audit
     if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
     environment: crysta-sdk
-    # After the core tests, which take the runners first. It runs even when core fails, so one round lists
-    # every failure.
-    needs: [changes]
+    # After this platform's native build, which it restores. It runs even when the native tests or core fail,
+    # so one round lists every failure.
+    needs: [changes, native]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -263,20 +335,20 @@ jobs:
     name: core · ${{ matrix.platform }}
     if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false }}
     environment: crysta-sdk
-    needs: [changes]
+    needs: [changes, native]
     env:
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
       # edi's own C++ builds without a warning (ADR-0093), MSVC's /W4 set included.
       EDI_WERROR: 'ON'
     strategy:
-      fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.changes.outputs.platforms) }}
+        include:
+          - {platform: Linux, runner: *linux, sdk: linux-64}
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
-    steps:
+    steps: &core-steps
       - *windows-git
       - *native-checkout
       - *windows-compiler
@@ -340,6 +412,42 @@ jobs:
         # A hang must fail the step instead of holding the run.
         timeout-minutes: 20
         run: pixi run --skip-deps tsan-worker
+
+  core-macos:
+    name: core · ${{ matrix.platform }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false }}
+    environment: crysta-sdk
+    needs: [changes, native-macos]
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      EDI_WERROR: 'ON'
+    strategy:
+      matrix:
+        include:
+          - {platform: macOS, runner: *macos, sdk: osx-arm64}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps: *core-steps
+
+  core-windows:
+    name: core · ${{ matrix.platform }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false }}
+    environment: crysta-sdk
+    needs: [changes, native-windows]
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      EDI_WERROR: 'ON'
+    strategy:
+      matrix:
+        include:
+          - {platform: Windows, runner: windows-2022, sdk: win-64}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps: *core-steps
 
   # The declared group's system tier, split into three parts by pytest-split on recorded test times
   # (tools/ci/system-tests-part.sh). A test with no recorded time counts as the average. Each part
@@ -573,9 +681,8 @@ jobs:
     # every failure; a fork's pull request skips it, as it skips the native job.
     if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
     environment: crysta-sdk
-    # After the native build and the core tests of this run, which take the runners first. Each job still
-    # validates and restores this run's default native build before notebook execution.
-    needs: [changes]
+    # After this run's native build, which it validates and restores before notebook execution.
+    needs: [changes, native]
     env:
       # Pull requests and main pushes run only the marker step below; the nightly and manual runs do the work.
       NIGHTLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
@@ -636,20 +743,20 @@ jobs:
     name: cli-python · ${{ matrix.platform }}
     if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
     environment: crysta-sdk
-    # After the core tests, which take the runners first. It runs even when core fails, so one round lists
-    # every failure.
-    needs: [changes]
+    # After this platform's native build, which it restores. It runs even when the native tests or core fail,
+    # so one round lists every failure.
+    needs: [changes, native]
     env:
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
     strategy:
-      fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.changes.outputs.platforms) }}
+        include:
+          - {platform: Linux, runner: *linux, sdk: linux-64}
     runs-on: ${{ matrix.runner }}
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
-    steps:
+    steps: &cli-python-steps
       - *windows-git
       - *native-checkout
       - *windows-compiler
@@ -678,6 +785,40 @@ jobs:
       - name: Execute the CLI projects through python -m edi fit
         run: pixi run cli-projects
 
+  cli-python-macos:
+    name: cli-python · ${{ matrix.platform }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
+    environment: crysta-sdk
+    needs: [changes, native-macos]
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+    strategy:
+      matrix:
+        include:
+          - {platform: macOS, runner: *macos, sdk: osx-arm64}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps: *cli-python-steps
+
+  cli-python-windows:
+    name: cli-python · ${{ matrix.platform }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
+    environment: crysta-sdk
+    needs: [changes, native-windows]
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+    strategy:
+      matrix:
+        include:
+          - {platform: Windows, runner: windows-2022, sdk: win-64}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps: *cli-python-steps
+
   cli-native:
     name: cli-native · ${{ matrix.platform }}
     if: github.event_name == 'workflow_dispatch'
@@ -701,9 +842,9 @@ jobs:
     name: docs
     if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
     environment: crysta-sdk
-    # After the core tests, which take the runners first. It runs even when core fails, so one round lists
-    # every failure.
-    needs: [changes]
+    # After this platform's native build, which it restores. It runs even when the native tests or core fail,
+    # so one round lists every failure.
+    needs: [changes, native]
     env:
       # Pull requests and main pushes run only the marker step below; the nightly and manual runs do the work.
       NIGHTLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
@@ -783,7 +924,7 @@ jobs:
     environment: crysta-sdk
     # It starts as soon as the native build and the SDK are ready, beside the core tests, so one round lists every
     # failure sooner.
-    needs: &app-needs [changes]
+    needs: &app-needs [changes, native]
     env:
       APP_PLATFORM: Linux
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -1170,7 +1311,7 @@ jobs:
     name: app · macOS
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
     environment: crysta-sdk
-    needs: *app-needs
+    needs: &app-macos-needs [changes, native-macos]
     env:
       APP_PLATFORM: macOS
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -1185,7 +1326,7 @@ jobs:
     name: app · Windows
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
     environment: crysta-sdk
-    needs: *app-needs
+    needs: [changes, native-windows]
     env:
       APP_PLATFORM: Windows
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -1284,7 +1425,7 @@ jobs:
     name: static · macOS · ${{ matrix.part }}/2
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
     environment: crysta-sdk
-    needs: *app-needs
+    needs: *app-macos-needs
     env:
       APP_PLATFORM: macOS
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -1366,9 +1507,9 @@ jobs:
     # Browser input changes qualify the multithread kit and both isolation routes on pull requests too.
     if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && (github.event_name != 'pull_request' || needs.changes.outputs.wasm_build == 'true') && inputs.core_only != true }}
     environment: crysta-sdk
-    # Browser qualification restores the native producer artifact after it finishes;
+    # Browser qualification restores the native producer artifact, so it starts after the native build;
     # its own scientific checks remain independent of the native test outcome.
-    needs: [changes]
+    needs: [changes, native]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}

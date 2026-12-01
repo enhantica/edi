@@ -51,13 +51,14 @@ void OptionListModel::setItemOptions(const std::string& uid, const std::vector<s
     std::vector<std::string> short_forms;
     labels.reserve(tokens.size());
     short_forms.reserve(tokens.size());
+    const QString key_prefix = QString::fromStdString(uid + "=");
     for (const std::string& token : tokens) {
         try {
             labels.push_back(edi::option_label(uid, token));
         } catch (const std::invalid_argument&) {
             labels.push_back(token);
         }
-        const LabelForms* forms = find_label_forms(QString::fromStdString(uid + "=" + token));
+        const LabelForms* forms = find_label_forms(key_prefix + QString::fromStdString(token));
         short_forms.push_back(forms != nullptr ? forms->short_text.toStdString() : std::string());
     }
     setOptions(tokens, default_token, labels, short_forms);

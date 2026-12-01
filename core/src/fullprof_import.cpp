@@ -2022,6 +2022,7 @@ void check_reflection_lists(const PCR& pcr, const Project& project,
             }
         }
         std::vector<std::array<int, 3>> hkls;
+        hkls.reserve(list.rows.size());
         for (const auto& row : list.rows) {
             hkls.push_back({row[0], row[1], row[2]});
         }

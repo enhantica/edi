@@ -41,7 +41,8 @@ Item {
     readonly property var peakMarks: marksShown ? kState.marks : []
     readonly property string peakNote: peakMode ? kState.note : ""
     // Each marked peak's role under the best-ranked k of the last search on these marks, by candidate index.
-    readonly property var peakRoles: marksShown ? kState.roles : ({})
+    // A role per mark (peakMarks' order) once the k dialog selects a row; empty before a search.
+    readonly property var peakRoles: marksShown ? kState.roles : []
     // The marked peak under the pointer or under its table row in the k search group, by candidate index, else -1: its
     // line and pin turn grey, and its row is highlighted (owner, 2026-11-27).
     property int hoveredMark: -1
@@ -84,7 +85,7 @@ Item {
     // changed.
     function openKVectors() {
         const snapshot = chart.axisProject.kSnapshot();
-        if (snapshot.id === undefined)
+        if (!snapshot.id)  // refused: nothing marked, or the parent no longer the experiment's one crystal
             return;
         const popup = chart.kVector.createObject(Overlay.overlay, {
             project: chart.axisProject,
@@ -107,10 +108,10 @@ Item {
         analysis.added.connect(count => {
             // Each added structure, in the order of its groups, with its BNS symbol (owner, 2026-11-28: no note).
             const added = chart.axisProject.lastMagneticAdded();
-            const entries = added.map((a, i) => {
+            const entries = added.map((name, i) => {
                 const node = analysis.nodes[analysis.selected[i]];
                 return {
-                    "name": a.name,
+                    "name": name,
                     "symbol": node ? `${node.name} ${node.bns}` : ""
                 };
             });

@@ -32,6 +32,7 @@
 #include <functional>
 #include <iostream>
 #include <memory>
+#include "edi/display.hpp"
 #ifndef __EMSCRIPTEN__
 #include "codex_agent.hpp"
 #include "claude_session.hpp"
@@ -67,6 +68,13 @@
 #include <sys/inotify.h>
 #include <unistd.h>
 #endif
+
+// The answers the question cards are given, as the dictionary names them.
+static QString neutronLabel() {
+    return QString::fromStdString(edi::option_label("experiment_type.radiation_probe", "neutron"));
+}
+static QString powderLabel() { return QString::fromStdString(edi::option_label("experiment_type.sample_form", "powder")); }
+static QString wavelengthLabel() { return QString::fromStdString(edi::label("instrument.setup_wavelength")); }
 
 // Keeps what a retried check found, for the steps after it, without an assignment inside the check.
 template <class T, class U>
@@ -194,7 +202,10 @@ static int assistantToolPeer() {
         } else if (method == "thread/list") result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
         else if (method == "account/rateLimits/read") {
             result = {{"rateLimits", QJsonValue::Null}};
-            if (held) QFile(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".held-seen").open(QIODevice::WriteOnly);
+            if (held) {
+                QFile seen(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".held-seen");
+                if (!seen.open(QIODevice::WriteOnly)) qWarning("The held-seen marker could not be written");
+            }
         }
         write({{"id", request.value("id")}, {"result", result}});
         if (method == "turn/start") {
@@ -775,7 +786,7 @@ private slots:
             const QString shared = "Which probe and wavelength were used?";
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Probe: " + shared, qPrintable(assistant->lastError()), 3000);
             assistant->setSessionDraft("already in the composer");
-            assistant->answerQuestion(assistant->pendingQuestion().question_id, "Neutron");
+            assistant->answerQuestion(assistant->pendingQuestion().question_id, neutronLabel());
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Wavelength: " + shared, qPrintable(assistant->lastError()), 3000);
             assistant->answerQuestion(assistant->pendingQuestion().question_id, "1.494 Å");
             const auto answerTexts = [&] {
@@ -788,13 +799,13 @@ private slots:
             if (scenario == "copilot-question-receipt-then-exit") {
                 QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() && !assistant->connected(),
                                           qPrintable(errors.join(u'\n')), 5000);
-                QCOMPARE(answerTexts(), QStringList({"Neutron", "1.494 Å"}));
+                QCOMPARE(answerTexts(), QStringList({neutronLabel(), "1.494 Å"}));
                 QCOMPARE(assistant->sessionDraft(), QString("already in the composer"));
                 QVERIFY2(std::none_of(errors.cbegin(), errors.cend(), [](const QString& line) { return line.contains("question card"); }),
                          qPrintable(errors.join(u'\n')));
                 return;
             }
-            const QString expected = "Neutron\n\n1.494 Å\n\nalready in the composer";
+            const QString expected = neutronLabel() + "\n\n1.494 Å\n\nalready in the composer";
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() && !assistant->connected() &&
                                           std::any_of(errors.cbegin(), errors.cend(), [](const QString& line) {
                                               return line.contains("What you typed in the question card is in the message box.");
@@ -818,9 +829,9 @@ private slots:
             const auto savedDraft = [&] {
                 QSettings saved(edi_app::settings_file_path(), QSettings::IniFormat);
                 QStringList drafts;
-                for (const auto& key : saved.allKeys()) {
-                    if (!key.endsWith("/sessions")) continue;
-                    const auto threads = QJsonDocument::fromJson(saved.value(key).toByteArray()).object().value("threads").toObject();
+                for (const auto& name : saved.allKeys()) {
+                    if (!name.endsWith("/sessions")) continue;
+                    const auto threads = QJsonDocument::fromJson(saved.value(name).toByteArray()).object().value("threads").toObject();
                     for (const auto& record : threads)
                         if (record.toObject().value("account") == id) drafts.append(record.toObject().value("draft").toString());
                 }
@@ -845,9 +856,9 @@ private slots:
         if (scenario == "copilot-question-at-limit") {
             const QString shared(4096, u'Q');
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == shared, qPrintable(assistant->lastError()), 3000);
-            assistant->answerQuestion(assistant->pendingQuestion().question_id, "Neutron");
+            assistant->answerQuestion(assistant->pendingQuestion().question_id, neutronLabel());
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == shared, qPrintable(assistant->lastError()), 3000);
-            assistant->answerQuestion(assistant->pendingQuestion().question_id, "Powder");
+            assistant->answerQuestion(assistant->pendingQuestion().question_id, powderLabel());
             QTRY_VERIFY2_WITH_TIMEOUT(appearsInTranscript() && assistant->state() == "idle", qPrintable(assistant->lastError()), 3000);
             return;
         }
@@ -908,10 +919,10 @@ private slots:
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Probe: " + shared, qPrintable(assistant->pendingQuestion().text), 3000);
             if (scenario == "copilot-question-composer") {
                 const auto first = assistant->pendingQuestion();
-                assistant->setQuestionDraft(first.question_id, "Neutron");
+                assistant->setQuestionDraft(first.question_id, neutronLabel());
                 assistant->chooseQuestionOption(first.question_id, first.options.first().id);
             } else
-                assistant->answerQuestion(assistant->pendingQuestion().question_id, "Neutron");
+                assistant->answerQuestion(assistant->pendingQuestion().question_id, neutronLabel());
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Wavelength: " + shared, qPrintable(assistant->pendingQuestion().text), 3000);
             if (scenario == "copilot-question-composer") {
                 const auto question = assistant->pendingQuestion().question_id;
@@ -923,10 +934,14 @@ private slots:
                 assistant->answerQuestion(question, "1.494 Å");
                 QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Sample: " + shared,
                                           qPrintable(assistant->pendingQuestion().text), 3000);
-                assistant->answerQuestion(assistant->pendingQuestion().question_id, "Powder");
+                assistant->answerQuestion(assistant->pendingQuestion().question_id, powderLabel());
                 // The field text the choice did not take comes back once, exactly.
                 QString returned;
-                QTRY_VERIFY2_WITH_TIMEOUT((returned += assistant->takeReturnedMessages(), returned == "Neutron"), qPrintable(returned), 3000);
+                const auto returnedOnce = [&] {
+                    returned += assistant->takeReturnedMessages();
+                    return returned == neutronLabel();
+                };
+                QTRY_VERIFY2_WITH_TIMEOUT(returnedOnce(), qPrintable(returned), 3000);
             } else
                 assistant->answerQuestion(assistant->pendingQuestion().question_id, "1.494 Å");
             QTRY_VERIFY2_WITH_TIMEOUT(appearsInTranscript() && assistant->state() == "idle", qPrintable(assistant->lastError()), 3000);
@@ -943,10 +958,10 @@ private slots:
             QString text;
             for (const auto& item : parsed.value("content").toArray()) text += item.toObject().value("text").toString();
             const auto answers = QJsonDocument::fromJson(text.toUtf8()).object().value("answers").toObject();
-            QCOMPARE(answers.value("radiation_probe").toObject().value("answers").toArray(), QJsonArray{"Neutron"});
+            QCOMPARE(answers.value("radiation_probe").toObject().value("answers").toArray(), QJsonArray{neutronLabel()});
             QCOMPARE(answers.value("wavelength").toObject().value("answers").toArray(), QJsonArray{"1.494 Å"});
             if (scenario == "copilot-question-composer")
-                QCOMPARE(answers.value("sample").toObject().value("answers").toArray(), QJsonArray{"Powder"});
+                QCOMPARE(answers.value("sample").toObject().value("answers").toArray(), QJsonArray{powderLabel()});
             return;
         }
         // copilot-late-name: the unlisted tool is named only in a later update of a call titled as one of edi's.
@@ -1329,7 +1344,7 @@ private slots:
         for (const auto& value : recorded.value("providers").toArray()) {
             const auto entry = value.toObject();
             const auto provider = edi_app::assistant_provider_from_key(entry.value("provider").toString());
-            QVERIFY(provider);
+            if (!provider) QFAIL("The recorded provider is unknown");
             QStringList derived, reported;
             for (const auto& tool : entry.value("tools").toArray())
                 derived.append(edi_app::assistant_provider_tool_name(*provider, tool.toString()));
@@ -1829,14 +1844,14 @@ private slots:
     // while the card waits; and a transport failure hands the card's text to this conversation's composer and its saved
     // draft, with a notice.
     void questionCardHoldsAnswersUntilConfirmed() {
-        const auto choice = [](const char* label) { return QJsonObject{{"label", label}, {"description", ""}}; };
+        const auto choice = [](const QString& label) { return QJsonObject{{"label", label}, {"description", ""}}; };
         const QJsonArray questions{
             QJsonObject{{"id", "probe"}, {"header", "Probe"}, {"question", "Which probe?"}, {"isOther", true}, {"isSecret", false},
                         {"options", QJsonArray{choice("Neutrons"), choice("X-rays")}}},
-            QJsonObject{{"id", "wavelength"}, {"header", "Wavelength"}, {"question", "Which wavelength?"}, {"isOther", true},
+            QJsonObject{{"id", "wavelength"}, {"header", wavelengthLabel()}, {"question", "Which wavelength?"}, {"isOther", true},
                         {"isSecret", false}, {"options", QJsonArray{choice("1.494 Å")}}},
             QJsonObject{{"id", "sample"}, {"header", "Sample"}, {"question", "Which sample form?"}, {"isOther", true},
-                        {"isSecret", false}, {"options", QJsonArray{choice("Powder")}}}};
+                        {"isSecret", false}, {"options", QJsonArray{choice(powderLabel())}}}};
         const QJsonArray sequence{QJsonObject{{"tool", "request_user_input"}, {"arguments", QJsonObject{{"questions", questions}}}},
                                   QJsonObject{{"tool", "request_user_input"}, {"arguments", QJsonObject{{"questions", QJsonArray{questions.first()}}}}}};
         QTemporaryDir storage;
@@ -1909,16 +1924,16 @@ private slots:
         // card end, the answers show as sent, and the field text the click did not take come back, beside the
         // composer's own text.
         const auto last = assistant->pendingQuestion().question_id;
-        typeInto(shown("assistant.question.answer"), "Powder");
+        typeInto(shown("assistant.question.answer"), powderLabel());
         QVERIFY(QMetaObject::invokeMethod(shown("assistant.question.answer"), "accepted"));
         // The card ends (the peer's next card may already follow it).
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id != last &&
-                                      answerRows() == QStringList({"Neutrons", "1.494 Å", "Powder"}),
+                                      answerRows() == QStringList({"Neutrons", "1.494 Å", powderLabel()}),
                                   qPrintable(answerRows().join(u'|') + " " + assistant->lastError()), 10000);
         const auto answers = QJsonDocument::fromJson(fileText(path + ".answer").toUtf8()).object().value("answers").toObject();
         QCOMPARE(answers.value("probe").toObject().value("answers").toArray(), QJsonArray{"Neutrons"});
         QCOMPARE(answers.value("wavelength").toObject().value("answers").toArray(), QJsonArray{"1.494 Å"});
-        QCOMPARE(answers.value("sample").toObject().value("answers").toArray(), QJsonArray{"Powder"});
+        QCOMPARE(answers.value("sample").toObject().value("answers").toArray(), QJsonArray{powderLabel()});
         QTRY_COMPARE_WITH_TIMEOUT(composer->property("text").toString(), QString("Neutrons\n\ntyped in the composer"), 5000);
         // 4. The next card's answer is entered; Codex reads it and never acknowledges it, so the card shows it is sending
         // and takes no more. Then the transport fails (the peer process ends): the answer comes back to this
@@ -1961,7 +1976,7 @@ private slots:
         QCOMPARE(composer->property("text").toString(), QString("typed when the transport failed"));
         QVERIFY2(assistant->lastError().contains("What you typed in the question card is in the message box."),
                  qPrintable(assistant->lastError()));
-        QCOMPARE(answerRows(), QStringList({"Neutrons", "1.494 Å", "Powder"}));
+        QCOMPARE(answerRows(), QStringList({"Neutrons", "1.494 Å", powderLabel()}));
         // The conversation's draft, the text its record is saved with before the teardown (the local peer's conversation
         // is not one edi keeps a record for, so the reopen itself is not exercised here).
         QCOMPARE(assistant->sessionDraft(), QString("typed when the transport failed"));

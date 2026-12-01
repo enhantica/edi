@@ -171,7 +171,9 @@ AliasListModel::AliasListModel(edi::Project& project, ProjectEditor& editor, QOb
 void AliasListModel::sync() {
     QList<Row> rows;
     const edi::ActiveView view(project_);  // the one view of what a disabled link hides (reviews 31 and 32)
-    for (const edi::ParameterAlias* alias : view.aliases()) {
+    for (const auto& owned : project_.aliases) {
+        const edi::ParameterAlias* alias = owned.get();
+        if (!view.shown(*alias)) continue;
         rows.append({alias,
                      {QString::fromStdString(alias->id.value()),
                       QString::fromStdString(alias->parameter_unique_name.value())}});
@@ -254,7 +256,10 @@ ConstraintListModel::ConstraintListModel(edi::Project& project, ProjectEditor& e
 
 void ConstraintListModel::sync() {
     QList<Row> rows;
-    for (const edi::ParameterConstraint* constraint : edi::ActiveView(project_).constraints()) {
+    const edi::ActiveView view(project_);
+    for (const auto& owned : project_.constraints) {
+        const edi::ParameterConstraint* constraint = owned.get();
+        if (!view.shown(*constraint)) continue;
         rows.append({constraint,
                      {QString::fromStdString(constraint->id.value()),
                       QString::fromStdString(constraint->expression.value()), constraint->enabled.get()}});
@@ -315,7 +320,10 @@ void ConstraintListModel::append() {
     std::map<std::string, double> values;
     for (const edi::NamedParameter& named : edi::named_parameters(project)) values[named.unique_name] = named.parameter->value.get();
     // Only the aliases the table shows: a disabled phase's stay out of a new expression too.
-    const std::vector<const edi::ParameterAlias*> shown = edi::ActiveView(project).aliases();
+    const edi::ActiveView view(project);
+    std::vector<const edi::ParameterAlias*> shown;
+    for (const auto& owned : project.aliases)
+        if (view.shown(*owned)) shown.push_back(owned.get());
     for (std::size_t dependent = 1; dependent < shown.size() && constraint.expression.value().empty(); ++dependent) {
         const std::string& name = shown[dependent]->id.value();
         if (dependents.contains(name)) continue;

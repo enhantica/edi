@@ -10,16 +10,16 @@ inputs:
 runs:
   using: composite
   steps:
-    # Within this run, only this platform's native job: a job needs no `native` matrix (and `actions: read`).
+    # Within this run, only this platform's native job, which the job needs, so this finds its artifact at once.
     - name: Wait for this platform's native build
       if: inputs.run-id == ''
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-        PLATFORM: ${{ inputs.platform }}
+        NATIVE_PLATFORM: ${{ inputs.platform }}
       run: |
-        case "$PLATFORM" in linux-64) job='native · Linux' ;; osx-arm64) job='native · macOS' ;; win-64) job='native · Windows' ;; *) echo "unknown platform $PLATFORM" >&2; exit 1 ;; esac
-        python3 tools/ci/crysta_sdk_wait.py --job "edi-native-$PLATFORM" "$job"
+        case "$NATIVE_PLATFORM" in linux-64) job='native · Linux' ;; osx-arm64) job='native · macOS' ;; win-64) job='native · Windows' ;; *) echo "unknown platform $NATIVE_PLATFORM" >&2; exit 1 ;; esac
+        python3 tools/ci/crysta_sdk_wait.py --job "edi-native-$NATIVE_PLATFORM" "$job"
     # A just-finished upload can still be out of the download's reach for a few seconds: try twice more.
     - id: first
       uses: actions/download-artifact@v4

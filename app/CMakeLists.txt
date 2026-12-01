@@ -106,6 +106,9 @@ configure_file(src/app_build_info.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/app_build_i
 set_source_files_properties(qml/Globals/AppState.qml qml/Globals/DialogFolders.qml qml/Globals/FactorText.qml qml/Globals/FieldTitles.qml qml/Globals/FitOutcomes.qml qml/Globals/NumberText.qml qml/Globals/ParameterNames.qml
                             qml/Globals/Preferences.qml qml/Globals/RecentProjects.qml qml/Globals/SideBarGroups.qml qml/Globals/TypedInput.qml
                             qml/Style/AppColors.qml qml/Style/AppSizes.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+# Keep the browser scripts as QML resources imported explicitly by path.
+set_source_files_properties(qml/Components/HomeSeasons.js qml/Components/DecemberIntro.js
+                            PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
 qt_add_library(edi_app_module STATIC)
 qt_add_qml_module(edi_app_module
     URI edi.app
@@ -120,6 +123,7 @@ qt_add_qml_module(edi_app_module
         src/assistant_message_presentation.hpp
         src/assistant_step_folds.hpp
         src/assistant_values.hpp
+        src/magnetic_values.hpp
         src/assistant_panel_presentation.hpp
         src/assistant_data.hpp
         src/assistant_data_summary.hpp
@@ -266,6 +270,10 @@ qt_add_qml_module(edi_app_module
         qml/Components/ExampleCell.qml
         qml/Components/ExampleFilters.qml
         qml/Components/HomeIntro.qml
+        qml/Components/HomeSeasons.js
+        qml/Components/DecemberIntro.js
+        qml/Components/DecemberHat.qml
+        qml/Components/DecemberIdleHat.qml
         qml/Components/IconLink.qml
         qml/Components/AssistantDownloadLink.qml
         qml/Components/MissingComponentDialog.qml
@@ -345,6 +353,7 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Home/AboutDialog.qml
         qml/Pages/Home/CitationDialog.qml
         qml/Pages/Home/HomePage.qml
+        qml/Pages/Home/HomeSnow.qml
         qml/Pages/Home/TutorialsDialog.qml
         qml/Pages/Project/BlockNames.qml
         qml/Pages/Project/DescriptionRow.qml

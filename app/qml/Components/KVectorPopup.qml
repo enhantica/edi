@@ -117,9 +117,9 @@ AppDialog {
                     horizontalAlignment: Text.AlignLeft
                     text: qsTr("Special point")
                 }
-                EaComponents.ListViewLabel {
+                HeaderLabel {
+                    uid: "parent_propagation_vector.kxkykz"
                     horizontalAlignment: Text.AlignLeft
-                    text: qsTr("k")
                 }
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignHCenter
@@ -252,7 +252,7 @@ AppDialog {
             const role = r.roles[i] ?? "";
             return {
                 "indexed": role !== "",
-                "text": `${markedPeaks[i].x.toFixed(2)}° ${names[role] ?? role}`
+                "text": `${Session.display("data_range.two_theta", markedPeaks[i].x)}° ${names[role] ?? role}`
             };
         });
     }
