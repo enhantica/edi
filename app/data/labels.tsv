@@ -213,6 +213,12 @@ cell.length_a	a		ruler
 cell.length_b	b		ruler
 cell.length_c	c		ruler
 change.error	The change was not made		
+chart.findK.addedDialog	Magnetic structures added		
+chart.findK.addedDialog.close	Close		times
+chart.findK.openStructure	Open in Structure page		layer-group
+chart.kVectorPopup	Possible propagation vectors		
+chart.kVectorPopup.analyse	Analyse		magnet
+chart.kVectorPopup.cancel	Cancel		times
 citation.copy.bibtex	Copy as BibTeX		copy
 citation.copy.text	Copy as text		copy
 citation.doi	DOI		external-link-alt
@@ -462,6 +468,7 @@ geom_bond.site_symmetry_1	Symmetry 1	Sym 1
 geom_bond.site_symmetry_2	Symmetry 2	Sym 2	
 group.examples	Examples		database
 group.getStarted	Get started		rocket
+group.magnetic_analysis	Magnetic symmetry analysis		magnet
 group.patternUpdates	Pattern updates during a scan		chart-line
 group.performance	Performance		tachometer-alt
 group.polyhedra	Polyhedra		dice-d20
@@ -470,31 +477,43 @@ group.reportContents	Contents		list
 group.reportExport	Export		download
 group.save_data	Data on save		database
 group.shownParameters	Parameters shown		filter
+header.2θ	2θ (°)		
+header.bns	BNS		
 header.change	Change		
 header.component	Component		
+header.d_å	d (Å)		
 header.data_file	Data file		
 header.datablock	Datablock		
 header.dataset	Dataset		
 header.experiment	Experiment		
 header.fit	Fit		
 header.formula	Formula		
+header.group	Group		
 header.h_k_l	h k l		
 header.id	ID		
+header.indexed	Indexed		
+header.k	k		
 header.last_modified	Last modified		
+header.level	Level		
 header.licence	Licence		
+header.magnetic_cell	Magnetic cell		
 header.max	Max		
 header.min	Min		
 header.name	Name		
 header.name_description	Name / description		
+header.net_moment	Net moment		
 header.resid	Resid		
+header.role	Role		
 header.s_u	s.u.		
 header.session	Session		
 header.source	Source		
+header.special_point	Special point		
 header.start	Start		
 header.structure	Structure		
 header.type	Type		
 header.value	Value		
 header.version	Version		
+header.worst_misfit	Worst misfit		
 header.θ	θ		
 header.φ	φ		
 home.changes	What's new		bullhorn
@@ -526,6 +545,7 @@ instrument.setup_wavelength_2	Wavelength 2		radiation
 instrument.setup_wavelength_2_to_1_ratio	Intensity ratio 2/1		radiation
 joint_fit	Joint-fit weights		link
 joint_fit.weight	Weight		
+kSearch.findK	Find k		search
 likes.never	Don't ask again		
 likes.no	Not really		thumbs-down
 likes.unsure	Not sure		question
@@ -538,6 +558,10 @@ linked_structure.enabled	Enabled
 linked_structure.scale	Scale		weight
 linked_structure.structure_id	Structure		
 linked_structure.weight_fraction	Weight fraction		
+magnetic.cancel	Cancel		times
+magnetic.clear	Clear		eraser
+magnetic.parentHeader	Parent grey group		
+magnetic.selectAll	Select all		check-double
 magneticSpaceGroup.nameBns	Name BNS		
 magneticSpaceGroup.numberBns	Number BNS		
 magneticSpaceGroup.setting	Setting		
@@ -793,12 +817,14 @@ sideBar.tab.basic	Main
 sideBar.tab.extras	Extra		
 sideBar.tab.settings	Settings		
 sideBar.tab.text	Text		
+sideBar.tab.tools	Tools		
 sideBar.width.auto	Auto		
 sideBar.width.bounds	No change		
 sideBar.width.compact	Compact		
 sideBar.width.full	Full		
 sideBar.width.manual	Manual		
 sideBar.width.values	Fit values		
+spaceGroup.magneticAnalysis	Magnetic symmetry analysis…		magnet
 space_group	Space group		satellite
 space_group.coord_system_code	Code		
 space_group.it_number	Number		
@@ -881,6 +907,7 @@ structures.duplicate	Duplicate structure	Duplicate	clone
 structures.load	Load		upload
 structures.load.file	From file…		file
 structures.load.web	From web…		globe
+structures.magneticPopup	Magnetic symmetry analysis		
 structures.toCrystal	Make the structure a crystal		
 su_format	Standard uncertainties		balance-scale
 su_format.rule	Rule		
