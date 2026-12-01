@@ -62,7 +62,7 @@ var decemberIntro = (() => {
         return outline + " Z";
     }
 
-    function hatPose(elapsed) {
+    function hatPose(elapsed, crownCompression = 0) {
         const progress = clamp(elapsed / rollMs);
         const velocity = Math.pow(1 - progress, power - 1);
         const braking = Math.pow(1 - progress, power - 2);
@@ -72,7 +72,7 @@ var decemberIntro = (() => {
         const tipX = mix(-32, -34.4, fall) - 31 * velocity - 8 * braking;
         const tipY = -12 + 21 * fall - 1.1 * Math.pow(Math.sin(contact * Math.PI), 2);
         const curl = 21 * fall;
-        const rise = 22 - 7 * velocity - 2 * braking - 2 * slip;
+        const rise = 22 - 7 * velocity - 2 * braking - 2 * slip - crownCompression;
         const peak = -1 - 12 * velocity - 4 * braking;
         const hanging = smooth(clamp((tipY + 10) / 14));
         const tuck = mix(-14 - 4 * velocity, -20.6, hanging);
@@ -89,6 +89,8 @@ var decemberIntro = (() => {
             tilt: -7.5 * slip,
             pomX: tipX - .8,
             pomY: tipY,
+            cuff: cuff,
+            cuffLight: cuffLight,
             cap: `M-22 0 Q-21 ${leftControlY} ${tuck} ${tuckY} ${tail}
                   Q${tipX - 3} ${tipY + .2} ${tipX} ${tipY - 3.1}
                   C${upperX} ${upperY} ${peak - 12} ${-rise - 2.4} ${peak} ${-rise}

@@ -2,7 +2,7 @@
 var homeSeasons = (() => {
     // Annual ranges use inclusive month/day values such as 1201 for December 1.
     const seasons = [
-        { from: 1201, through: 1231, intro: "snowy-cuff-long", ambience: "high-flakes" },
+        { from: 1201, through: 1231, intro: "snowy-cuff-long", ambience: "high-flakes", idle: "cuff-flex" },
     ];
 
     function forDay(day) {

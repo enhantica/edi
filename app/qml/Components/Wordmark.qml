@@ -18,6 +18,10 @@ Item {
 
     required property real markDiameter
     property string link: ""  // opened by a click on the mark, when set
+    property Component idleDecoration: null
+    property bool showIdleDecoration: true
+    property real idleCycleElapsed: 0
+    readonly property int idleCycleDuration: 2500
 
     readonly property real nameX: markDiameter * 1.1094  // the mark, then the gap before the name
     readonly property real namePixelSize: markDiameter * 0.4309
@@ -55,6 +59,15 @@ Item {
         }
     }
 
+    Loader {
+        width: wordmark.markDiameter
+        height: width
+        active: wordmark.idleDecoration !== null
+        visible: wordmark.showIdleDecoration
+        enabled: false
+        sourceComponent: wordmark.idleDecoration
+    }
+
     EaElements.Label {
         id: prefix
         x: wordmark.nameX
@@ -76,15 +89,30 @@ Item {
         text: ApplicationInfo.nameSuffixForLogo
     }
 
-    RotationAnimator {
+    ParallelAnimation {
         id: idleSpin
-        target: mark
-        from: 0
-        to: -360 * 6
-        duration: 2500
+
         loops: 2
-        easing.type: Easing.OutElastic
-        easing.amplitude: 1
-        easing.period: 0.3
+        onRunningChanged: {
+            if (!running)
+                wordmark.idleCycleElapsed = 0;
+        }
+
+        RotationAnimator {
+            target: mark
+            from: 0
+            to: -360 * 6
+            duration: wordmark.idleCycleDuration
+            easing.type: Easing.OutElastic
+            easing.amplitude: 1
+            easing.period: 0.3
+        }
+        NumberAnimation {
+            target: wordmark
+            property: "idleCycleElapsed"
+            from: 0
+            to: wordmark.idleCycleDuration
+            duration: wordmark.idleDecoration ? wordmark.idleCycleDuration : 0
+        }
     }
 }

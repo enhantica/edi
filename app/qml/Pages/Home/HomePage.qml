@@ -22,11 +22,15 @@ Item {
     readonly property bool watchSeason: ApplicationInfo.homeIntroAllowed && onHome && home.Window.active
     readonly property var ambienceComponents: ({ "high-flakes": highFlakes })
     readonly property Component ambienceComponent: ambienceComponents[ambience] || null
+    readonly property var idleDecorations: ({ "cuff-flex": cuffFlex })
+    readonly property Component idleDecoration: idleDecorations[idleEffect] || null
     property string ambience: ""
+    property string idleEffect: ""
 
     function refreshSeason() {
         const season = Holidays.homeSeasons.forDay(ApplicationInfo.copenhagenCalendarDay());
         ambience = season ? season.ambience || "" : "";
+        idleEffect = season ? season.idle || "" : "";
         seasonClock.interval = 60000 - Date.now() % 60000;
         seasonClock.restart();
     }
@@ -78,6 +82,15 @@ Item {
         }
     }
 
+    Component {
+        id: cuffFlex
+
+        DecemberIdleHat {
+            diameter: home.wordmark.markDiameter
+            cycleElapsed: home.wordmark.idleCycleElapsed
+        }
+    }
+
     Column {
         id: homeColumn
 
@@ -87,6 +100,8 @@ Item {
             id: wordmarkBlock
             anchors.horizontalCenter: parent.horizontalCenter
             versionObjectName: "home.version"
+            idleDecoration: ApplicationInfo.homeIntroAllowed && home.onHome ? home.idleDecoration : null
+            showIdleDecoration: !home.introRunning
         }
         // A newer release, said here because Home has no status bar (owner, 2026-11-17).
         IconLink {

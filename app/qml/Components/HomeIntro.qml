@@ -24,7 +24,7 @@ Item {
     required property Wordmark wordmark
     property bool running: false
     readonly property var seasonalEffects: ({
-        "snowy-cuff-long": { motion: Seasonal.decemberIntro, overlay: decemberHat }
+        "snowy-cuff-long": { motion: Seasonal.decemberIntro, overlay: decemberHat, holdForHandoff: true }
     })
     property var seasonalEffect: null
 
@@ -234,7 +234,8 @@ Item {
 
         active: intro.seasonalEffect !== null && intro.running
         visible: rollingMark.visible
-        opacity: 1 - intro.reveal
+        opacity: intro.seasonalEffect && intro.seasonalEffect.holdForHandoff && intro.wordmark.idleDecoration
+                 ? 1 : 1 - intro.reveal
         x: rollingMark.x + rollingMark.width / 2
         y: intro.markEnd.y + (intro.seasonalWheel ? intro.seasonalWheel.top : 0)
 
@@ -245,8 +246,8 @@ Item {
         id: decemberHat
 
         DecemberHat {
-            elapsed: intro.seasonalElapsed
             diameter: intro.markSize
+            pose: Seasonal.decemberIntro.hatPose(intro.seasonalElapsed)
         }
     }
 

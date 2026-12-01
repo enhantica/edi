@@ -9,11 +9,11 @@ import "DecemberIntro.js" as Seasonal
 Item {
     id: hatAnchor
 
-    required property real elapsed
     required property real diameter
+    required property var pose
+    property bool seated: false
 
     readonly property var motion: Seasonal.decemberIntro
-    readonly property var pose: motion.hatPose(elapsed)
     readonly property real unit: diameter / motion.hatDiameter
 
     Shape {
@@ -25,6 +25,21 @@ Item {
         scale: hatAnchor.unit
         rotation: hatAnchor.pose.tilt
 
+        ShapePath {
+            strokeColor: "transparent"
+            fillGradient: LinearGradient {
+                y1: 6
+                y2: 10.4
+                GradientStop { position: 0; color: "#45083b62" }
+                GradientStop { position: 1; color: "#00083b62" }
+            }
+            PathSvg {
+                // This contact shadow sits inside the wheel at every angle along the rim.
+                path: hatAnchor.seated
+                      ? "M-20 6.5 Q-17 9.2 -13 7.7 Q0 5.3 13 7.7 Q17 9.2 20 6.5 L19 8.6 Q17 10.4 14 10.2 Q0 7.3 -14 10.2 Q-17 10.4 -19 8.6 Z"
+                      : ""
+            }
+        }
         ShapePath {
             strokeColor: "#a61d39"
             strokeWidth: 0.65
@@ -62,14 +77,14 @@ Item {
                 GradientStop { position: 0.54; color: "#fffaf4" }
                 GradientStop { position: 1; color: "#ddd4dc" }
             }
-            PathSvg { path: hatAnchor.motion.cuff }
+            PathSvg { path: hatAnchor.pose.cuff }
         }
         ShapePath {
             fillColor: "transparent"
             strokeColor: "#bfffffff"
             strokeWidth: 0.7
             capStyle: ShapePath.RoundCap
-            PathSvg { path: hatAnchor.motion.cuffLight }
+            PathSvg { path: hatAnchor.pose.cuffLight }
         }
         Shape {
             x: hatAnchor.pose.pomX
