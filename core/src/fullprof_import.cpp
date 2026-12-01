@@ -1810,6 +1810,8 @@ void classic_combined_magnetic_symmetry(const PCR& pcr, Structure& structure, st
     }
     magnetic.parent.name_h_m_alt = setting->name_h_m;
     magnetic.parent.it_number = std::to_string(setting->it_number);
+    if (!setting->coord_system_code.empty())
+        magnetic.parent.reference_setting = std::to_string(setting->it_number) + ":" + setting->coord_system_code;
     assign_space_group_setting(structure.space_group, *setting, true);
     structure.magnetic = std::move(magnetic);
 }

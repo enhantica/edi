@@ -1491,6 +1491,13 @@ void set_magnetic_symmetry(Structure& s, std::vector<std::pair<std::string, std:
     const bool type_iv = crysta::holds_anti_translation(rows(operations), rows(centerings));
     const bool keeps_names = group.has_value() || (type_iv ? verifies(s.magnetic->group) : is_table(s.magnetic->group));
     const auto replace = [&](MagneticDescription& magnetic) {
+        // A parent filled in from the old group goes, all of it, and admission fills it in from the new one.
+        if (magnetic.derived.parent_inferred) {
+            magnetic.parent.name_h_m_alt.clear();
+            magnetic.parent.it_number.clear();
+            magnetic.parent.reference_setting.clear();
+            magnetic.derived.parent_inferred = false;
+        }
         magnetic.operations = operations;
         magnetic.centerings = centerings;
         if (group) {
@@ -1506,6 +1513,8 @@ void set_magnetic_symmetry(Structure& s, std::vector<std::pair<std::string, std:
             magnetic.group = crysta::MagneticGroupName{};
             magnetic.parent.name_h_m_alt.clear();
             magnetic.parent.it_number.clear();
+            // The setting it was inferred in goes with it, or a save would keep a parent setting with no parent.
+            magnetic.parent.reference_setting.clear();
         }
     };
     Structure trial = s;
@@ -1987,10 +1996,13 @@ bool adopt_magnetic_family_setting(Structure& s, bool reinfer_letters) {
     identify_magnetic_group(s, *setting);
     s.magnetic.modify([&setting](MagneticDescription& magnetic) {
         magnetic.space_group_declared = true;
-        // A structure without a parent space group gets the magnetic group's own (edi ADR-0078); a declared one stays.
-        if (magnetic.parent.name_h_m_alt.empty() && magnetic.parent.it_number.empty()) {
+        // A structure without a parent space group gets the magnetic group's own (edi ADR-0078); a declared one stays,
+        // a parent given only by its reference setting too.
+        if (magnetic.parent.name_h_m_alt.empty() && magnetic.parent.it_number.empty() &&
+            magnetic.parent.reference_setting.empty()) {
             magnetic.parent.name_h_m_alt = setting->name_h_m;
             magnetic.parent.it_number = std::to_string(setting->it_number);
+            magnetic.derived.parent_inferred = true;
             // Its setting too, which the name alone may not tell (R 3 names a hexagonal and a rhombohedral one): a
             // save writes it, so a project read back keeps it.
             if (!setting->coord_system_code.empty())
@@ -2211,6 +2223,7 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
             description.parent.it_number = std::to_string(group.it_number);
             if (!group.coord_system_code.empty())
                 description.parent.reference_setting = std::to_string(group.it_number) + ":" + group.coord_system_code;
+            description.derived.parent_inferred = true;
             if (!transform.empty()) description.transforms = {{"1", crysta::MagneticTransform{transform, "BNS"}}};
         });
         set_magnetic_symmetry(trial, std::move(operations), std::move(centerings), name);

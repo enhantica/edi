@@ -1224,17 +1224,21 @@ ParentGroupView StructureViewModel::parentGroup() const {
     // of the number shares (R 3 names both its hexagonal and its rhombohedral setting).
     bool standard = false;
     try {
-        const bool given = !parent.name_h_m_alt.empty() || !parent.it_number.empty();
-        const int number = !parent.it_number.empty() ? std::stoi(parent.it_number) : edi::space_group_it_number(structure_.space_group);
+        const bool given = !parent.name_h_m_alt.empty() || !parent.it_number.empty() || !parent.reference_setting.empty();
+        const std::size_t colon = parent.reference_setting.rfind(':');
+        // The parent's own number: its IT number, else its reference setting's ("146:h"), else the structure's.
+        const int number = !parent.it_number.empty() ? std::stoi(parent.it_number)
+                           : colon != std::string::npos && colon > 0 ? std::stoi(parent.reference_setting.substr(0, colon))
+                                                                    : edi::space_group_it_number(structure_.space_group);
         std::string code;
-        if (const std::size_t colon = parent.reference_setting.rfind(':'); colon != std::string::npos) {
+        if (colon != std::string::npos) {
             code = parent.reference_setting.substr(colon + 1);
             std::erase(code, ' ');
         } else if (!given) {
             code = structure_.space_group.coord_system_code.value();
         }
         std::string held = given ? named : own;
-        if (held.empty() && !code.empty())  // a parent given by its number and reference setting alone
+        if (held.empty() && !code.empty())  // a parent given by its reference setting, with or without its number
             if (const auto declared = edi::space_group_setting_for_code(number, code)) {
                 held = declared->name_h_m;
                 std::erase(held, ' ');

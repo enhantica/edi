@@ -2883,6 +2883,9 @@ inline constexpr const auto& kMagneticRadialItems = crysta::kMagneticRadialItems
 // Where names came from, not what the structure is: two descriptions that differ only in it are the same, so a save
 // read back equals what was saved.
 struct MagneticNameProvenance : crysta::MagneticGroupName {
+    // The parent space group was filled in from the magnetic group (not given by the file or the user): an edit of the
+    // group or its setting replaces it. Not saved: a project read back states its parent as given.
+    bool parent_inferred = false;
     MagneticNameProvenance& operator=(const crysta::MagneticGroupName& names) {
         crysta::MagneticGroupName::operator=(names);
         return *this;
