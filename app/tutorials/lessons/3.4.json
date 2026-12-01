@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Open the example and fit it",
-          "text": "Click **Start** to begin on the Project page.",
+          "text": "Before this: lesson 3.3. This lesson opens the HRPT fitting example and fits it again, so it needs nothing saved from lesson 3.3. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -112,7 +112,7 @@
         },
         {
           "title": "Save the report for offline use",
-          "text": "Press **Save report**. The HTML, PDF and CIF files go into the project's `reports` folder, and the box beside each of **HTML**, **PDF** and **CIF** shows its file name instead of *not saved yet*. The tutorial cannot check this save, so Next goes on without it: press the button yourself.",
+          "text": "Press **Save report**. The HTML, PDF and CIF files go into the project's `reports` folder, and the box beside each of **HTML**, **PDF** and **CIF** shows its file name instead of *not saved yet*. Saving again writes over the files of the same name. The tutorial cannot check this save, so Next goes on without it: press the button yourself.",
           "page": "report",
           "target": "report.save",
           "tab": "tools"
@@ -124,16 +124,16 @@
           "target": "report.preview"
         },
         {
-          "title": "Find the fitted pattern in the report",
-          "text": "Under **Experiments**, the report shows the measured and calculated patterns with the residual below. The line above the chart reads Rwp 7.23 % and reduced χ² 1.30, as in the app.",
-          "page": "report",
-          "target": "report.pattern.0"
-        },
-        {
           "title": "Find the agreement statistics",
-          "text": "Back at the top of the report, under its title, section **2. Analysis** follows the project summary. Its **Fit result** table, below **Software** and **Minimizer**, lists the same reduced χ², 1.30, and Rwp, 7.23 %.",
+          "text": "At the top of the report, under its title, section **2. Analysis** follows the project summary. Its **Fit result** table, below **Software** and **Minimizer**, lists the same reduced χ², 1.30, and Rwp, 7.23 %.",
           "page": "report",
           "target": "report.preview.title"
+        },
+        {
+          "title": "Find the fitted pattern in the report",
+          "text": "Further down, under **Experiments**, the report shows the measured and calculated patterns with the residual below. The line above the chart reads Rwp 7.23 % and reduced χ² 1.30, as in the app.",
+          "page": "report",
+          "target": "report.pattern.0"
         },
         {
           "title": "Open the saved CIF",
@@ -144,7 +144,7 @@
         },
         {
           "title": "Match the s.u. with the report",
-          "text": "In the CIF, `_cell.length_a` reads 3.89079(4) and the La row of `_atom_site` gives `B_iso_or_equiv` 0.52(3). The report's **Cell** and **Atom sites** tables show the same a, 3.89079(4) Å, and La B iso, 0.52(3) Å².",
+          "text": "In the CIF, the `_atom_site` rows give `B_iso_or_equiv` 0.52(3) for La and Ba, and 1.392(17) for O. The report's **Atom sites** table, at the top of the preview, shows the same Ba 0.52(3) and O 1.392(17) Å². La is the row above Ba, and **Cell** above that table gives a = 3.89079(4) Å, as `_cell.length_a` in the CIF. Next: lesson 3.5, **3.5. Correlations and ties**, in **Home → Tutorials**.",
           "page": "report",
           "target": "report.preview"
         }
