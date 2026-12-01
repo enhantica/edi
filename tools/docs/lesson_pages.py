@@ -70,9 +70,9 @@ def check_steps(where: str, record: dict) -> list[str]:
             problems.append(f'{where}: {step.get("id")} has no action')
         if set(step.get('interfaces', [])) - set(record['interfaces']):
             problems.append(f'{where}: {step.get("id")} names an interface the lesson lacks')
-        # Sections 1 to 5 have Python versions (edi ADR-0119): each Python step has code.
+        # A step offered in Python has its code.
         offered = 'python' in step.get('interfaces', record['interfaces'])
-        if record.get('section', 0) <= 5 and offered and not step.get('python'):
+        if offered and not step.get('python'):
             problems.append(f'{where}: {step.get("id")} is offered in Python but has no code')
     return problems
 
@@ -134,6 +134,13 @@ def cli_lines(commands: str) -> list[str]:
     return [f'    {line}'.rstrip() for line in commands.rstrip().splitlines()]
 
 
+def link(other: dict, interface: str) -> str:
+    """A link to another lesson in this interface, else to its App page."""
+    if interface in other['interfaces']:
+        return f'[{lesson_title(other)}](../{interface}/{other["id"]}.md)'
+    return f'[{lesson_title(other)}](../app/{other["id"]}.md) (App only)'
+
+
 def page(record: dict, interface: str, records: dict[str, dict]) -> str:
     """One interface's page of a lesson: the headings and step anchors every interface shares."""
     lines = [f'# {lesson_title(record)}', '']
@@ -149,10 +156,7 @@ def page(record: dict, interface: str, records: dict[str, dict]) -> str:
         '',
     ]
     if record['prerequisites']:
-        before = ', '.join(
-            f'[{lesson_title(records[str(p)])}](../{interface}/{p}.md)'
-            for p in record['prerequisites']
-        )
+        before = ', '.join(link(records[str(p)], interface) for p in record['prerequisites'])
         lines += [f'**Before this** {before}', '']
     lines += ['## What you will learn', ''] + [f'- {item}' for item in record['learn']] + ['']
     lines += ['## Starting state', '']
@@ -176,7 +180,7 @@ def page(record: dict, interface: str, records: dict[str, dict]) -> str:
         lines += [
             '## Next',
             '',
-            f'[{lesson_title(nxt)}](../{interface}/{nxt["id"]}.md)',
+            link(nxt, interface),
             '',
         ]
     return '\n'.join(lines)
