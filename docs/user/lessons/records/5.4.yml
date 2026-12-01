@@ -73,7 +73,7 @@ steps:
     target: home.start
     check: page:project
   - title: Open candidate A
-    text: In **Examples** on the Project page, type **pd-neut-cwl_cosio-d20_2k** in the search.
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_cosio-d20_2k**.
     page: project
     target: examples.search
     check: examples-search:pd-neut-cwl_cosio-d20_2k
@@ -114,14 +114,32 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Fit candidate A
-    text: Read the fit results, then press **OK**.
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.25 (it was 36.81 before
+      this fit). Then close the results with **OK** in the dialog.
     page: analysis
-    target: fit.results.ok
+    target: fit.results.list
     check: results-closed
   - title: Fit candidate A
-    text: The fit values in the status bar end with the reduced χ² before and after the fit. Note candidate A's final value.
+    text: The fit values in the status bar end with the reduced χ² before and after the fit. Note candidate A's final value,
+      about 6.25.
     page: analysis
     target: statusBar.fit.values
+  - title: Fit candidate A
+    text: Note candidate A's residual from 10° to 40°, where the purely magnetic peaks are. You compare it with candidate
+      B's later.
+    page: analysis
+    target: chart.view.residual
+  - title: Fit candidate A
+    text: Open the **Structure** page.
+    page: analysis
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Fit candidate A
+    text: 'Note candidate A''s fitted moments: **|M|** of Co1 about 3.15 μB, and **My** of Co2 about 2.59 μB. You compare
+      them with candidate B''s later.'
+    page: structure
+    target: atomSiteMoments.list
+    tab: basic
 - id: step-03
   action: Save candidate A.
   interfaces:
@@ -132,7 +150,25 @@ steps:
   python: project_a.save_as('cosio_candidate_a')
   callouts:
   - title: Save candidate A
-    text: On the Project page, click **Save project as** and save candidate A under a name such as `cosio_candidate_a`.
+    text: Open the **Project** page.
+    page: structure
+    target: appBar.tab.project
+    check: page:project
+  - title: Save candidate A
+    text: Click **Save project as**.
+    page: project
+    target: project.saveAs
+    tab: basic
+    check: menu:project.saveAs.folder
+  - title: Save candidate A
+    text: Choose **As project folder…**.
+    page: project
+    target: project.saveAs.folder
+    tab: basic
+    check: menu-closed:project.saveAs.folder
+  - title: Save candidate A
+    text: In the file dialog that opens, save candidate A as a new folder named `cosio_candidate_a`. **Location** then ends
+      in `cosio_candidate_a`.
     page: project
     target: project.saveAs
     tab: basic
@@ -149,7 +185,7 @@ steps:
   callouts:
   - title: Open candidate B
     text: Open the **Structure** page.
-    page: analysis
+    page: project
     target: appBar.tab.structure
     check: page:structure
   - title: Open candidate B
@@ -180,9 +216,10 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Fit candidate B
-    text: Read the fit results, then press **OK**.
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 57.02. Then close the results
+      with **OK** in the dialog.
     page: analysis
-    target: fit.results.ok
+    target: fit.results.list
     check: results-closed
 - id: step-06
   action: Save candidate B.
@@ -194,7 +231,25 @@ steps:
   python: project_b.save_as('cosio_candidate_b')
   callouts:
   - title: Save candidate B
-    text: On the Project page, click **Save project as** and save candidate B under another name, such as `cosio_candidate_b`.
+    text: Open the **Project** page.
+    page: analysis
+    target: appBar.tab.project
+    check: page:project
+  - title: Save candidate B
+    text: Click **Save project as**.
+    page: project
+    target: project.saveAs
+    tab: basic
+    check: menu:project.saveAs.folder
+  - title: Save candidate B
+    text: Choose **As project folder…**.
+    page: project
+    target: project.saveAs.folder
+    tab: basic
+    check: menu-closed:project.saveAs.folder
+  - title: Save candidate B
+    text: In the file dialog that opens, save candidate B as a new folder named `cosio_candidate_b`. **Location** then ends
+      in `cosio_candidate_b`.
     page: project
     target: project.saveAs
     tab: basic
@@ -212,8 +267,13 @@ steps:
     project_b.display.pattern(''d20'', x_min=10, x_max=40)'
   callouts:
   - title: Compare the same residual region
-    text: Look at the residual at low angles, from 10° to 40°, where the purely magnetic peaks are. Compare it with candidate
-      A's at the same angles.
+    text: Open the **Analysis** page.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Compare the same residual region
+    text: Look at the residual from 10° to 40°, where the purely magnetic peaks are. Compare it with the one you noted for
+      candidate A at the same angles.
     page: analysis
     target: chart.view.residual
 - id: step-08
@@ -233,8 +293,8 @@ steps:
     target: appBar.tab.structure
     check: page:structure
   - title: Compare moment components
-    text: Compare the Co1 and Co2 moments with candidate A's. The **Symmetry** column shows the components the group allows
-      on each site.
+    text: 'Candidate B''s moments: **|M|** of Co1 about 1.47 μB and **My** of Co2 about 0.44 μB, much smaller than the 3.15
+      and 2.59 μB you noted for candidate A. The **Symmetry** column shows the components the group allows on each site.'
     page: structure
     target: atomSiteMoments.list
     tab: basic
@@ -255,8 +315,9 @@ steps:
     target: appBar.tab.analysis
     check: page:analysis
   - title: Record the choice
-    text: Compare candidate B's final reduced χ² in the status bar with A's. Keep the candidate with the lower value, provided
-      its residual is also flat at the magnetic peaks.
+    text: 'Candidate B ends at a reduced χ² of about 57.02, candidate A at about 6.25. Keep the candidate with the lower value,
+      provided its residual is also flat at the magnetic peaks: here candidate A. To look at candidate A again, open the `cosio_candidate_a`
+      folder with **Load project** → **Open project folder…** on the Project page.'
     page: analysis
     target: statusBar.fit.values
 results:
