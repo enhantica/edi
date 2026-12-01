@@ -375,6 +375,10 @@ steps:
   action: Run the produced analysis.
   python: 'result = project.analysis.fit()
 
+    # The results view is HTML that loads a library from the internet. Open the notebook
+
+    # in Jupyter or VS Code with an internet connection to see it.
+
     project.display.fit.results()
 
     project.save_as(''lbco_ai'')'
@@ -417,61 +421,40 @@ steps:
 - id: step-07
   action: Inspect its fitted result.
   explain: Matching fit numbers and free parameters alone do not prove the same model, so the step also compares the structure,
-    the measured data and the constraint with the manual control.
-  python: "# The fitted result: reduced χ² about 1.30, 15 free parameters, Rwp about 7.2 %\nprint('assistant: reduced χ²',\
-    \ round(result.reduced_chi_square, 2), 'free', len(reopened.free_parameters), 'Rwp', round(result.rwp * 100, 2), '%')\n\
-    # The manual control: the catalogue project, fitted as it comes\ncontrol = edi.Project.load(edi.download_data('pd-neut-cwl_lbco-hrpt',\
-    \ destination='data'))\nchecked = control.analysis.fit()\nprint('control:   reduced χ²', round(checked.reduced_chi_square,\
-    \ 2), 'free', len(control.free_parameters), 'Rwp', round(checked.rwp * 100, 2), '%')\n# The parameters each fit varied\n\
-    same_free = sorted(str(p.name) for p in reopened.free_parameters) == sorted(str(p.name) for p in control.free_parameters)\n\
-    print('same free parameters' if same_free else 'different free parameters')\n# The same structure: cell length a and the\
-    \ atom sites\ndef sites(project):\n    return [(s.id, s.type_symbol, s.fract_x.value, s.fract_y.value, s.fract_z.value,\
-    \ s.occupancy.value)\n            for s in project.structures['lbco'].atom_sites]\nprint('cell a', reopened.structures['lbco'].cell.length_a,\
-    \ control.structures['lbco'].cell.length_a)\nprint('same atom sites' if sites(reopened) == sites(control) else 'different\
-    \ atom sites')\n# The same measured data: every 2θ and intensity\nmine, theirs = reopened.experiments['hrpt'].data, control.experiments['hrpt'].data\n\
-    same_data = list(mine.two_theta) == list(theirs.two_theta) and list(mine.intensity_meas) == list(theirs.intensity_meas)\n\
-    print(len(mine.two_theta), 'points,', 'same measured data' if same_data else 'different measured data')\n# And the same\
-    \ constraint\nfor project in (reopened, control):\n    print([c.expression for c in project.analysis.constraints.values()])"
-  cli: '# the fitted result: reduced χ², free parameters and Rwp
-
-    grep ''_fit_result.reduced_chi_square\|_fit_result.n_free_parameters\|^_fit_result.prof_wr_factor'' lbco_ai/analysis/analysis.edi
-
-    # the manual control: the catalogue project, fitted as it comes
-
-    python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
-
-    mv downloads/*/pd-neut-cwl_lbco-hrpt control
-
-    python -m edi fit control --verbosity off
-
-    grep ''_fit_result.reduced_chi_square\|_fit_result.n_free_parameters\|^_fit_result.prof_wr_factor'' control/analysis/analysis.edi
-
-    # the parameters each fit varied: no line printed means the same free set
-
-    free() { sed -n ''/^_fit_parameter.id/,/^$/p'' "$1/analysis/analysis.edi" | awk ''NR > 4 && NF {print $1}'' | sort; }
-
-    diff <(free lbco_ai) <(free control) && echo ''same free parameters''
-
-    # the same structure: cell length a, space group and the atom sites (id to occupancy)
-
-    grep -H ''^_cell.length_a\|^_space_group.name_h_m'' lbco_ai/structures/lbco.edi control/structures/lbco.edi
-
-    sites() { grep -E ''^(La|Ba|Co|O) '' "$1/structures/lbco.edi" | cut -d '' '' -f 1-7; }
-
-    diff <(sites lbco_ai) <(sites control) && echo ''same atom sites''
-
-    # the same measured data: 2θ, intensity and its s.u. of every point
-
-    meas() { awk ''/^_data\./ {on = 1; next} /^(_|loop_)/ {on = 0} on && NF {print $1, $2, $3}'' "$1/experiments/hrpt.edi";
-    }
-
-    meas lbco_ai | wc -l
-
-    diff <(meas lbco_ai) <(meas control) > /dev/null && echo ''same measured data''
-
-    # and the same constraint
-
-    grep -h ''"biso_Ba'' lbco_ai/analysis/analysis.edi control/analysis/analysis.edi'
+    the measured data with its s.u., and the constraint with the manual control. Every number comes from the reopened folder,
+    so the check holds for a project another script or notebook wrote.
+  python: "# Refit the reopened project: a fitted project ends at the same result. This reads the numbers\n# from the folder\
+    \ on disk, not from a variable an earlier cell or another script left behind\nrechecked = reopened.analysis.fit()\n# The\
+    \ fitted result: reduced χ² about 1.30, 15 free parameters, Rwp about 7.2 %\nprint('assistant: reduced χ²', round(rechecked.reduced_chi_square,\
+    \ 2), 'free', len(reopened.free_parameters), 'Rwp', round(rechecked.rwp * 100, 2), '%')\n# The manual control: the catalogue\
+    \ project, fitted as it comes\ncontrol = edi.Project.load(edi.download_data('pd-neut-cwl_lbco-hrpt', destination='data'))\n\
+    checked = control.analysis.fit()\nprint('control:   reduced χ²', round(checked.reduced_chi_square, 2), 'free', len(control.free_parameters),\
+    \ 'Rwp', round(checked.rwp * 100, 2), '%')\n# The parameters each fit varied\nsame_free = sorted(str(p.name) for p in\
+    \ reopened.free_parameters) == sorted(str(p.name) for p in control.free_parameters)\nprint('same free parameters' if same_free\
+    \ else 'different free parameters')\n# The same structure: cell length a and the atom sites, occupancy included\ndef sites(project):\n\
+    \    return [(s.id, s.type_symbol, s.fract_x.value, s.fract_y.value, s.fract_z.value, s.occupancy.value)\n           \
+    \ for s in project.structures['lbco'].atom_sites]\nprint('cell a', reopened.structures['lbco'].cell.length_a, control.structures['lbco'].cell.length_a)\n\
+    print('same atom sites' if sites(reopened) == sites(control) else 'different atom sites')\n# The same measured data: every\
+    \ 2θ, intensity and its s.u., which weights the fit\nmine, theirs = reopened.experiments['hrpt'].data, control.experiments['hrpt'].data\n\
+    same_data = all(list(getattr(mine, name)) == list(getattr(theirs, name))\n                for name in ('two_theta', 'intensity_meas',\
+    \ 'intensity_meas_su'))\nprint(len(mine.two_theta), 'points,', 'same measured data' if same_data else 'different measured\
+    \ data')\n# And the same constraint\nfor project in (reopened, control):\n    print([c.expression for c in project.analysis.constraints.values()])"
+  cli: "# the fitted result: reduced χ², free parameters and Rwp\ngrep '_fit_result.reduced_chi_square\\|_fit_result.n_free_parameters\\\
+    |^_fit_result.prof_wr_factor' lbco_ai/analysis/analysis.edi\n# the manual control: the catalogue project, fitted as it\
+    \ comes\npython -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads\nmv downloads/*/pd-neut-cwl_lbco-hrpt control\n\
+    python -m edi fit control --verbosity off\ngrep '_fit_result.reduced_chi_square\\|_fit_result.n_free_parameters\\|^_fit_result.prof_wr_factor'\
+    \ control/analysis/analysis.edi\n# compare: each check prints \"same ...\" or \"different ...\" with the first differing\
+    \ lines,\n# and the step ends with an error if any check differs\nfailed=0\nsame() {\n  if diff <(\"$2\" lbco_ai) <(\"\
+    $2\" control) > /dev/null; then echo \"same $1\"\n  else echo \"different $1:\"; diff <(\"$2\" lbco_ai) <(\"$2\" control)\
+    \ | head -6 || true; failed=1; fi\n}\n# the parameters each fit varied\nfree() { sed -n '/^_fit_parameter.id/,/^$/p' \"\
+    $1/analysis/analysis.edi\" | awk 'NR > 4 && NF {print $1}' | sort; }\nsame 'free parameters' free\n# the structure: cell\
+    \ length a, space group and the atom sites, from id to occupancy\n# (field 8 of a site row, after the wyckoff letter and\
+    \ the multiplicity)\ngrep -H '^_cell.length_a\\|^_space_group.name_h_m' lbco_ai/structures/lbco.edi control/structures/lbco.edi\n\
+    sites() { grep -E '^(La|Ba|Co|O) ' \"$1/structures/lbco.edi\" | cut -d ' ' -f 1-8; }\nsame 'atom sites' sites\n# the measured\
+    \ data: 2θ, intensity and its s.u. of every point\nmeas() { awk '/^_data\\./ {on = 1; next} /^(_|loop_)/ {on = 0} on &&\
+    \ NF {print $1, $2, $3}' \"$1/experiments/hrpt.edi\"; }\nmeas lbco_ai | wc -l\nsame 'measured data' meas\n# and the constraint\n\
+    constraints() { sed -n '/^_constraint.id/,/^$/p' \"$1/analysis/analysis.edi\"; }\nsame 'constraints' constraints\ngrep\
+    \ -h '\"biso_Ba' lbco_ai/analysis/analysis.edi control/analysis/analysis.edi\ntest \"$failed\" -eq 0"
   interfaces:
   - app
   - python
