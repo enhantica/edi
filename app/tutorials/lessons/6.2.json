@@ -1,0 +1,113 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the supplied two-probe project",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the supplied two-probe project",
+          "text": "In **Examples** on the Project page, type **pd-neut-xray-cwl_pbso4-d1a-lab** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-xray-cwl_pbso4-d1a-lab"
+        },
+        {
+          "title": "Open the supplied two-probe project",
+          "text": "Click **PbSO₄ [Pnma] · D1A @ ILL and laboratory X-ray** to open it: one PbSO₄ structure with a neutron and an X-ray experiment.",
+          "page": "project",
+          "target": "examples.open.pd-neut-xray-cwl_pbso4-d1a-lab",
+          "check": "example:pd-neut-xray-cwl_pbso4-d1a-lab"
+        },
+        {
+          "title": "Inspect the common structure link",
+          "text": "Open the **Analysis** page.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Inspect the common structure link",
+          "text": "Choose **Linked structures** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Linked structures",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the common structure link",
+          "text": "**pbso4** is linked to both experiments: this row is its scale in **lab**, the row above its scale in **d1a**. One structure, one scale per experiment.",
+          "page": "analysis",
+          "target": "parameters.name@experiments.lab.linked_structures.pbso4.scale",
+          "tab": "basic"
+        },
+        {
+          "title": "Choose joint fitting",
+          "text": "**Fitting mode** on the **Extra** tab is **Joint**: both experiments are fitted at once, against one structure. A project with several experiments always fits them jointly.",
+          "page": "analysis",
+          "target": "fittingMode.type",
+          "tab": "extras"
+        },
+        {
+          "title": "Inspect the two experiment weights",
+          "text": "The weight of **d1a** is **0.5**.",
+          "page": "analysis",
+          "target": "jointFit.weight.0",
+          "tab": "extras"
+        },
+        {
+          "title": "Inspect the two experiment weights",
+          "text": "The weight of **lab** is **0.5** too: the two patterns count equally in the joint χ².",
+          "page": "analysis",
+          "target": "jointFit.weight.1",
+          "tab": "extras"
+        },
+        {
+          "title": "Run the prepared fit",
+          "text": "Press **Fit** in the status bar. The example comes with its parameters already free.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Run the prepared fit",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Read the neutron result",
+          "text": "Open the **Report** page.",
+          "page": "analysis",
+          "target": "appBar.tab.report",
+          "check": "page:report"
+        },
+        {
+          "title": "Read the neutron result",
+          "text": "**Contents** chooses what the report shows. With **Charts** ticked, each experiment has its pattern with its R values.",
+          "page": "report",
+          "target": "group.reportContents",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the neutron result",
+          "text": "The **d1a** pattern, with the R values of the neutron data alone above it.",
+          "page": "report",
+          "target": "report.pattern.0"
+        },
+        {
+          "title": "Read the X-ray result",
+          "text": "The **lab** pattern, with the R values of the X-ray data. They are higher than the neutron ones.",
+          "page": "report",
+          "target": "report.pattern.1"
+        }
+      ]
+    }
+  ]
+}
