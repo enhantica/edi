@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Open the Type IV start",
-          "text": "Click **Start** to begin on the Project page.",
+          "text": "This lesson follows lessons 5.3 and 5.4. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -68,7 +68,14 @@
         },
         {
           "title": "Find the anti-translations",
-          "text": "The **Info** tab lists the magnetic centring vectors: 32 translations of the magnetic cell. The last entry of each, `+1` or `-1`, says whether time reverses. Rows 17 to 32 end in `-1`, such as `x+3/4,y+3/4,z,-1`: these anti-translations make the group Type IV.",
+          "text": "The **Info** tab lists the **Magnetic centring vectors**: 32 translations of the magnetic cell.",
+          "page": "structure",
+          "target": "group.space_group_symop_magn_centering",
+          "tab": "info"
+        },
+        {
+          "title": "Find the anti-translations",
+          "text": "The last entry of each vector, `+1` or `-1`, says whether time reverses. Scroll the table down: rows 17 to 32 end in `-1`, such as `x+3/4,y+3/4,z,-1`. These anti-translations make the group Type IV.",
           "page": "structure",
           "target": "generated.space_group_symop_magn_centering.list",
           "tab": "info"
@@ -110,6 +117,21 @@
         },
         {
           "title": "Run the prepared fit",
+          "text": "Choose **Magnetic moments** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Magnetic moments",
+          "tab": "basic"
+        },
+        {
+          "title": "Run the prepared fit",
+          "text": "**My** of Ni is about 0.72 μB with an s.u. of about 0.12 μB, and **Mz** about −1.60 μB with an s.u. of about 0.06 μB. Mx is not fitted: it follows My.",
+          "page": "analysis",
+          "target": "parameters.value@structure.atom_site_moment.Ni.crystalaxis_y",
+          "tab": "basic"
+        },
+        {
+          "title": "Run the prepared fit",
           "text": "Open the **Structure** page.",
           "page": "analysis",
           "target": "appBar.tab.structure",
@@ -117,7 +139,7 @@
         },
         {
           "title": "Run the prepared fit",
-          "text": "The fitted moment is about (0.72, 0.72, −1.60) μB, 1.90 μB in size. The pattern was calculated with (0.78, 0.78, −1.56) μB, within one standard uncertainty.",
+          "text": "The fitted moment is about (0.72, 0.72, −1.60) μB, 1.90 μB in size. The pattern was calculated with (0.78, 0.78, −1.56) μB: the differences, 0.06 and 0.04 μB, are each within the s.u. you just read.",
           "page": "structure",
           "target": "atomSiteMoments.list",
           "tab": "basic"
@@ -198,7 +220,14 @@
         },
         {
           "title": "Verify the group and cell",
-          "text": "The **Info** tab still lists the 32 centring vectors, rows 17 to 32 with time reversal.",
+          "text": "The **Info** tab still lists the 32 **Magnetic centring vectors**.",
+          "page": "structure",
+          "target": "group.space_group_symop_magn_centering",
+          "tab": "info"
+        },
+        {
+          "title": "Verify the group and cell",
+          "text": "Scroll the table down: rows 17 to 32 still end in `-1`, with time reversal. Next: lesson 6.1, Two phases in one pattern, starts the lessons on several phases and experiments.",
           "page": "structure",
           "target": "generated.space_group_symop_magn_centering.list",
           "tab": "info"
