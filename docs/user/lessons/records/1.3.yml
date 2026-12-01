@@ -60,7 +60,7 @@ steps:
     mv downloads/*/pd-neut-cwl_lbco_simulation sim'
   callouts:
   - title: Open the supplied project
-    text: Click **Start** to begin on the Project page.
+    text: This lesson follows **1.2. Your first calculated pattern**. Click **Start** to begin on the Project page.
     page: home
     target: home.start
     check: page:project
@@ -170,8 +170,9 @@ steps:
     target: appBar.tab.project
     check: page:project
   - title: Show Editable
-    text: 'Note what **Show** above the text reads now, so you can set it back at the end. It reads **Editable** in a new
-      installation: the text holds only what you can edit. If it reads **Everything**, choose **Editable**.'
+    text: 'Note what **Show** above the text reads now, so you can set it back after the lesson. The lesson edits in **Editable**,
+      the value in a new installation: the text then holds only what you can edit. If **Show** reads **Everything**, choose
+      **Editable**.'
     page: project
     target: text.show
     tab: text
@@ -297,7 +298,7 @@ steps:
     target: appBar.button.undo
     check: field:project.title=La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI
   - title: Set Show back
-    text: Set **Show** back to the value you noted at the start, **Editable** in a new installation.
+    text: Set **Show** back to **Editable**.
     page: project
     target: text.show
     tab: text
@@ -329,8 +330,9 @@ steps:
     grep -o -m1 ''La₀.₅Ba₀.₅CoO₃ \[Pm-3m\] · HRPT @ PSI'' check.html'
   callouts:
   - title: Check the restored title
-    text: The **Title** reads **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** again, and **Show** reads the value you noted at the
-      start.
+    text: 'The **Title** reads **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** again, and **Show** reads **Editable**. If **Show**
+      read **Everything** before the lesson, choose it again. Next: lesson **2.1. Build a structure by hand** in **Home →
+      Tutorials**.'
     page: project
     target: project.title
   explain: The title reads La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI again.
