@@ -80,7 +80,7 @@
           "check": "page:report"
         },
         {
-          "title": "Select HTML output",
+          "title": "HTML is ticked already",
           "text": "**HTML** under **Export** is ticked by default, so the report is saved as an HTML file.",
           "page": "report",
           "target": "report.writesHtml",
@@ -96,7 +96,7 @@
         },
         {
           "title": "Save the report for offline use",
-          "text": "Press **Save report**. The HTML file goes into the project's `reports` folder, and the box beside **HTML** shows its name instead of *not saved yet*.",
+          "text": "Press **Save report**. The HTML file goes into the project's `reports` folder, and the box beside **HTML** shows its name instead of *not saved yet*. The tutorial cannot check this save, so Next goes on without it: press the button yourself.",
           "page": "report",
           "target": "report.save",
           "tab": "tools"
@@ -115,9 +115,9 @@
         },
         {
           "title": "Find the agreement statistics",
-          "text": "Scroll up to **Analysis** in the preview: its **Fit result** table lists the agreement statistics, with the same reduced χ², 1.30, and Rwp, 7.23 %.",
+          "text": "Back at the top of the report, under its title, section **2. Analysis** follows the project summary. Its **Fit result** table, below **Software** and **Minimizer**, lists the same reduced χ², 1.30, and Rwp, 7.23 %.",
           "page": "report",
-          "target": "report.preview"
+          "target": "report.preview.title"
         }
       ]
     }
