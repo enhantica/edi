@@ -125,9 +125,11 @@ built from it was accepted on 2026-11-21.
    - **T12** The vertical scroll bar shows exactly when the content is taller than the view.
 
    Only the Analysis parameter table drops columns, whole ones by its priority (Change, Max, Min, Start, then the
-   unit); every other table keeps its columns and its numbers lose digits. A table never scrolls sideways, with one
-   exception: Measured data, where every linked structure adds a column, scrolls sideways once its columns at their
-   titles' widths pass the panel, its row numbers kept in view (the owner, 2026-11-30, a measured-data display fix).
+   unit); every other table keeps its columns and its numbers lose digits. A table never scrolls sideways, with two
+   exceptions: Measured data, where every linked structure adds a column, scrolls sideways once its columns at their
+   titles' widths pass the panel, its row numbers kept in view (the owner, 2026-11-30, a measured-data display fix);
+   and the single-crystal Reflections table the same way, whose ten columns otherwise cut its last three at a 1280
+   pixel window (rule 1 below outranks the fit).
    This replaces ADR-0029's content fitting: its shared header and cell widths and alignments stay.
 
    **When rules conflict** the higher wins: (1) nothing the app wrote is cut, numbers, headers and fixed labels;
