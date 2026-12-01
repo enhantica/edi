@@ -12,7 +12,7 @@
         },
         {
           "title": "Open the HEiDi start",
-          "text": "In **Examples** on the Project page, type **sc-neut-cwl_tb2ti2o7-heidi** in the search.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **sc-neut-cwl_tb2ti2o7-heidi**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:sc-neut-cwl_tb2ti2o7-heidi"
@@ -83,9 +83,9 @@
         },
         {
           "title": "Add the index exclusion",
-          "text": "Click the icon in the **Fit** column of **4 0 0** to leave it out too.",
+          "text": "Scroll the **Reflections** table to **4 0 0**, the fifth row, and click the icon in its **Fit** column to leave it out too.",
           "page": "experiment",
-          "target": "singleCrystal.reflections.fitUse.4",
+          "target": "singleCrystal.reflections",
           "check": "reflection-excluded:4 0 0",
           "tab": "extras"
         },
@@ -99,7 +99,14 @@
         },
         {
           "title": "Add the range exclusion",
-          "text": "Enter `0.85` as the **Start** of region 1.",
+          "text": "The axis of region 1 is **d**, so the range you enter is a d-spacing, in Å.",
+          "page": "experiment",
+          "target": "excludedRegion.axis.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Add the range exclusion",
+          "text": "Enter `0.85` as the **Start** of region 1, in Å.",
           "page": "experiment",
           "target": "excludedRegion.start.0",
           "check": "field:excludedRegion.start.0=0.85",
@@ -107,17 +114,10 @@
         },
         {
           "title": "Add the range exclusion",
-          "text": "Enter `0.9` as the **End** of region 1.",
+          "text": "Enter `0.9` as the **End** of region 1, in Å.",
           "page": "experiment",
           "target": "excludedRegion.end.0",
           "check": "field:excludedRegion.end.0=0.9",
-          "tab": "basic"
-        },
-        {
-          "title": "Add the range exclusion",
-          "text": "The axis of region 1 is already **d**, so the range is in d-spacing, in Å.",
-          "page": "experiment",
-          "target": "excludedRegion.axis.0",
           "tab": "basic"
         },
         {
@@ -129,7 +129,7 @@
         },
         {
           "title": "Check the excluded reflections",
-          "text": "The summary counts them as excluded.",
+          "text": "The summary now reads used 210, excluded 10, out of 220 measured: 1 1 1, 4 0 0 and the reflections with d from 0.85 to 0.90 Å.",
           "page": "experiment",
           "target": "reflns.admissionSummary",
           "tab": "extras"
