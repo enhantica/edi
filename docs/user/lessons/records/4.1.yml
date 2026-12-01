@@ -111,6 +111,12 @@ steps:
     experiment.instrument.setup_wavelength = 0.793
 
     experiment.linked_structures.create(structure_id=''tb2ti2o7'', scale=3.653)'
+  callouts:
+  - title: Load the HEiDi reflections
+    text: 'The example has the HEiDi reflections loaded: each row is one reflection with its measured F² and s.u.'
+    page: experiment
+    target: singleCrystal.reflections
+    tab: extras
 - id: step-04
   action: Inspect h, k and l.
   interfaces:
@@ -122,8 +128,8 @@ steps:
     \ reflections.intensity_meas[row])"
   callouts:
   - title: Inspect h, k and l
-    text: 'The example has the HEiDi reflections loaded: each row is one reflection with its measured F² and s.u. The **h**,
-      **k** and **l** columns give its Miller indices; the first rows are 1 1 1, 2 2 0 and 3 1 1.'
+    text: The **h**, **k** and **l** columns give each reflection's Miller indices. The first rows are 1 1 1, 2 2 0 and 3
+      1 1.
     page: experiment
     target: singleCrystal.reflections
     tab: extras
@@ -176,11 +182,13 @@ steps:
     text: In the **Reflections** table, click the icon in the **Fit** column of **1 1 1** to leave it out of the fit.
     page: experiment
     target: singleCrystal.reflections.fitUse.0
+    check: reflection-excluded:1 1 1
     tab: extras
   - title: Add the index exclusion
     text: Click the icon in the **Fit** column of **4 0 0** to leave it out too.
     page: experiment
     target: singleCrystal.reflections.fitUse.4
+    check: reflection-excluded:4 0 0
     tab: extras
 - id: step-07
   action: Add the range exclusion shown by the fixture.

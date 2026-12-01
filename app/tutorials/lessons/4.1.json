@@ -39,8 +39,15 @@
           "tab": "basic"
         },
         {
+          "title": "Load the HEiDi reflections",
+          "text": "The example has the HEiDi reflections loaded: each row is one reflection with its measured F² and s.u.",
+          "page": "experiment",
+          "target": "singleCrystal.reflections",
+          "tab": "extras"
+        },
+        {
           "title": "Inspect h, k and l",
-          "text": "The example has the HEiDi reflections loaded: each row is one reflection with its measured F² and s.u. The **h**, **k** and **l** columns give its Miller indices; the first rows are 1 1 1, 2 2 0 and 3 1 1.",
+          "text": "The **h**, **k** and **l** columns give each reflection's Miller indices. The first rows are 1 1 1, 2 2 0 and 3 1 1.",
           "page": "experiment",
           "target": "singleCrystal.reflections",
           "tab": "extras"
@@ -71,6 +78,7 @@
           "text": "In the **Reflections** table, click the icon in the **Fit** column of **1 1 1** to leave it out of the fit.",
           "page": "experiment",
           "target": "singleCrystal.reflections.fitUse.0",
+          "check": "reflection-excluded:1 1 1",
           "tab": "extras"
         },
         {
@@ -78,6 +86,7 @@
           "text": "Click the icon in the **Fit** column of **4 0 0** to leave it out too.",
           "page": "experiment",
           "target": "singleCrystal.reflections.fitUse.4",
+          "check": "reflection-excluded:4 0 0",
           "tab": "extras"
         },
         {
