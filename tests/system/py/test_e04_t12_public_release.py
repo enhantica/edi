@@ -616,6 +616,7 @@ def public_token_findings(documents):
                 resolve_runner_matrix(
                     job,
                     doc['jobs'].get('plan'),
+                    resolver=doc['jobs'].get('resolve'),
                     bindings={**outputs, 'inputs.linux-only': False},
                 )
             )
