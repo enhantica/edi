@@ -12320,8 +12320,9 @@ std::vector<std::string> magnetic_candidates_without_intensity(const Project& pr
         const crysta::Structure engine = to_crysta_structure(*candidate);
         bool none = true;
         for (const std::size_t e : experiments) {
-            none = none && crysta::lacks_magnetic_intensity(engine, k.engine.experiments.at(e),
-                                                            project.experiments[e]->data.value().axis());
+            const auto& data = project.experiments[e]->data;
+            if (!data.has_value()) continue;  // filtered above; keeps the access checked for clang-tidy
+            none = none && crysta::lacks_magnetic_intensity(engine, k.engine.experiments.at(e), data->axis());
         }
         if (none) out.push_back(candidate->name.value());
     }
