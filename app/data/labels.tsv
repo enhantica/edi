@@ -477,11 +477,9 @@ group.reportContents	Contents		list
 group.reportExport	Export		download
 group.save_data	Data on save		database
 group.shownParameters	Parameters shown		filter
-header.2θ	2θ (°)		
 header.bns	BNS		
 header.change	Change		
 header.component	Component		
-header.d_å	d (Å)		
 header.data_file	Data file		
 header.datablock	Datablock		
 header.dataset	Dataset		
@@ -492,7 +490,6 @@ header.group	Group
 header.h_k_l	h k l		
 header.id	ID		
 header.indexed	Indexed		
-header.k	k		
 header.last_modified	Last modified		
 header.level	Level		
 header.licence	Licence		
