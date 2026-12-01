@@ -212,6 +212,21 @@ def builtin_steps(record: dict) -> str:
     )
 
 
+def lesson_tags(record: dict) -> list[str]:
+    """ "Lesson", then its start cases' descriptive tags, as the case tutorials carry them."""
+    catalogue = ROOT / 'app/examples/metadata.json'
+    metadata = json.loads(catalogue.read_text(encoding='utf-8'))['examples']
+    facets = json.loads((ROOT / 'app/examples/tags.json').read_text(encoding='utf-8'))['tags']
+    cases = [c['case'] for c in record['start'].get('cases', []) if c['case'] in metadata]
+    tags = ['tutorial:Lesson']
+    for facet in facets:
+        for case in cases:
+            for value in metadata[case]['values'].get(facet, []):
+                if value and f'{facet}:{value}' not in tags:
+                    tags.append(f'{facet}:{value}')
+    return tags
+
+
 def builtin_entries() -> list[dict]:
     """The in-app list's entries of the lessons that run in the app, in the path's order."""
     sections, records = load()
@@ -230,7 +245,7 @@ def builtin_entries() -> list[dict]:
                 'completion': ['keep', 'discard'],
                 'stop': 'restore-user-project',
                 'tour': f'lessons/{lesson}.json',
-                'tags': ['tutorial:Lesson'],
+                'tags': lesson_tags(record),
             })
     return entries
 

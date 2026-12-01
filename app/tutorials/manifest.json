@@ -30,7 +30,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/1.1.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -46,7 +53,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/1.2.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:simulation",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -62,7 +76,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/1.3.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:simulation",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -78,7 +99,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/2.1.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:simulation",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -94,7 +122,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/2.2.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:simulation",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -110,7 +145,15 @@
       "stop": "restore-user-project",
       "tour": "lessons/2.3.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "purpose:simulation",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -126,7 +169,15 @@
       "stop": "restore-user-project",
       "tour": "lessons/2.4.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "purpose:simulation",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -142,7 +193,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/2.5.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -158,7 +216,15 @@
       "stop": "restore-user-project",
       "tour": "lessons/3.1.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:simulation",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -174,7 +240,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/3.2.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -190,7 +263,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/3.3.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -206,7 +286,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/3.4.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -222,7 +309,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/3.5.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -238,7 +332,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/3.6.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -254,7 +355,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/3.7.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -270,7 +378,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/3.8.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:time-of-flight",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -286,7 +401,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/3.9.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:time-of-flight",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -302,7 +424,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/3.10.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:xray",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -334,7 +463,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/4.1.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:single crystal",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -350,7 +486,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/4.2.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:single crystal",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -366,7 +509,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/4.3.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:joint",
+        "sampleForm:single crystal",
+        "probe:neutron",
+        "beamMode:time-of-flight",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -382,7 +532,15 @@
       "stop": "restore-user-project",
       "tour": "lessons/5.1.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal",
+        "structure:magnetic"
       ]
     },
     {
@@ -398,7 +556,15 @@
       "stop": "restore-user-project",
       "tour": "lessons/5.2.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal",
+        "structure:magnetic"
       ]
     },
     {
@@ -414,7 +580,15 @@
       "stop": "restore-user-project",
       "tour": "lessons/5.4.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal",
+        "structure:magnetic"
       ]
     },
     {
@@ -430,7 +604,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/6.1.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -446,7 +627,15 @@
       "stop": "restore-user-project",
       "tour": "lessons/6.2.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:joint",
+        "sampleForm:powder",
+        "probe:neutron",
+        "probe:xray",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -462,7 +651,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/6.3.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:joint",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:time-of-flight",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -478,7 +674,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/6.4.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:joint",
+        "sampleForm:single crystal",
+        "probe:neutron",
+        "beamMode:time-of-flight",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -494,7 +697,16 @@
       "stop": "restore-user-project",
       "tour": "lessons/6.5.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:sequential",
+        "sampleForm:powder",
+        "probe:xray",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal",
+        "structure:magnetic"
       ]
     },
     {
@@ -526,7 +738,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/7.1.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -542,7 +761,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/7.2.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
@@ -558,7 +784,14 @@
       "stop": "restore-user-project",
       "tour": "lessons/7.3.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
