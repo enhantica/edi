@@ -4,36 +4,36 @@
       "page": "project",
       "steps": [
         {
-          "title": "Open the supplied fitted project",
+          "title": "Open the example and fit it",
           "text": "Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
-          "title": "Open the supplied fitted project",
+          "title": "Open the example and fit it",
           "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_lbco-hrpt"
         },
         {
-          "title": "Open the supplied fitted project",
+          "title": "Open the example and fit it",
           "text": "Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Fitting** to open it: the example with its structure and measured data already set up.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_lbco-hrpt",
           "check": "example:pd-neut-cwl_lbco-hrpt"
         },
         {
-          "title": "Open the supplied fitted project",
+          "title": "Open the example and fit it",
           "text": "Open the **Analysis** page.",
           "page": "project",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
         {
-          "title": "Open the supplied fitted project",
-          "text": "The example comes with its parameters free. Press **Fit** in the status bar to fit them.",
+          "title": "Open the example and fit it",
+          "text": "The example comes with its parameters free but not yet fitted. Press **Fit** in the status bar to fit them.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
