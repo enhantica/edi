@@ -567,7 +567,8 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
         return [
             step(
                 'Find the example',
-                f'In **Examples** on the Project page, type **{case}** in the search.',
+                'In **Examples** on the Project page, replace any text in the search with '
+                f'**{case}**.',
                 'project',
                 'examples.search',
                 f'examples-search:{case}',
