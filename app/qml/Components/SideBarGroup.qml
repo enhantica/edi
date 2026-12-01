@@ -31,6 +31,23 @@ EaElements.GroupBox {
         }
     }
 
+    // No line under the last group shown in its column: the base counts a group last only when it is the column's last
+    // child, which a spacer, a loader or a hidden group after it is not (the owner, 2026-12-01).
+    last: {
+        const siblings = parent ? parent.children : [];
+        let after = false;
+        for (let i = 0; i < siblings.length; ++i) {
+            const sibling = siblings[i];
+            if (sibling === group) {
+                after = true;
+                continue;
+            }
+            if (after && sibling instanceof EaElements.GroupBox && sibling.visible)
+                return false;
+        }
+        return after;
+    }
+
     // The name a pin is remembered by, between sessions.
     property string pinKey: objectName
     readonly property bool pinned: pinKey !== "" && Preferences.pinnedGroups.split(",").includes(pinKey)
