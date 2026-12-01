@@ -611,7 +611,11 @@ def public_token_findings(documents):
                 ):
                     findings.append(filename + ':' + name + ':unreviewed reusable workflow')
                 continue
-            runners = runner_values(resolve_runner_matrix(job, doc['jobs'].get('plan')))
+            runners = runner_values(
+                resolve_runner_matrix(
+                    job, doc['jobs'].get('plan'), resolver=doc['jobs'].get('resolve')
+                )
+            )
             hosted = all(
                 re.fullmatch(r'(?:ubuntu|macos|windows)-(?:latest|\d[\w.-]*)', r) for r in runners
             )
