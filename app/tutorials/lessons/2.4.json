@@ -53,55 +53,16 @@
           "tab": "basic"
         },
         {
-          "title": "Inspect the LBCO ADP type",
-          "text": "To see an isotropic site, open the LBCO comparison example for a moment. It replaces Y₂O₃ as the tutorial's project, and the lesson opens Y₂O₃ again after. In **Examples**, replace the text in the search with `pd-neut-cwl_lbco_simulation`.",
-          "page": "project",
-          "target": "examples.search",
-          "tab": "basic",
-          "check": "examples-search:pd-neut-cwl_lbco_simulation"
-        },
-        {
-          "title": "Inspect the LBCO ADP type",
-          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open the comparison example.",
-          "page": "project",
-          "target": "examples.open.pd-neut-cwl_lbco_simulation",
-          "tab": "basic",
-          "check": "example:pd-neut-cwl_lbco_simulation"
-        },
-        {
-          "title": "Inspect the LBCO ADP type",
-          "text": "Open the **Structure** page.",
-          "page": "project",
-          "target": "appBar.tab.structure",
-          "check": "page:structure"
-        },
-        {
-          "title": "Inspect the LBCO ADP type",
-          "text": "In **Atomic displacement**, the **Type** of La reads **Biso**, isotropic: one number, its **Iso/eq** of 0.5 Å², gives its displacement.",
+          "title": "Compare with an isotropic site",
+          "text": "An isotropic site has **Biso** as its **Type** and one number, its **Iso/eq** in Å². La in the LBCO example of lessons 1.2 and 2.1 is such a site, at 0.5 Å². Y2 is **beta**, so its **Iso/eq**, 0.4998, is the equivalent value worked out from its tensor.",
           "page": "structure",
-          "target": "atomSiteAdp.iso.0",
+          "target": "atomSiteAdp.iso.1",
           "tab": "basic"
         },
         {
           "title": "Run the prepared Y₂O₃ fit",
-          "text": "Back in **Examples**, replace the text in the search with `pd-neut-cwl_y2o3-spodi`.",
-          "page": "project",
-          "target": "examples.search",
-          "tab": "basic",
-          "check": "examples-search:pd-neut-cwl_y2o3-spodi"
-        },
-        {
-          "title": "Run the prepared Y₂O₃ fit",
-          "text": "Click **Y₂O₃ [Ia-3] · SPODI @ FRM II** to open it again, fresh, ready to fit.",
-          "page": "project",
-          "target": "examples.open.pd-neut-cwl_y2o3-spodi",
-          "tab": "basic",
-          "check": "example:pd-neut-cwl_y2o3-spodi"
-        },
-        {
-          "title": "Run the prepared Y₂O₃ fit",
-          "text": "Open the **Analysis** page. The example comes with its parameters already free.",
-          "page": "project",
+          "text": "Open the **Analysis** page. Y₂O₃ is still open as the example left it, with its parameters already free.",
+          "page": "structure",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
@@ -114,7 +75,13 @@
         },
         {
           "title": "Run the prepared Y₂O₃ fit",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **1.20**, down from 127.71 before the fit: the closer to 1, the better the model matches the data. Then close the results with **OK** at the bottom of the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **1.20**, down from 127.71 before the fit: the closer to 1, the better the model matches the data.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Run the prepared Y₂O₃ fit",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -132,6 +99,20 @@
           "page": "structure",
           "target": "atomSiteAdp.ani11.1",
           "tab": "basic"
+        },
+        {
+          "title": "Read the full tensor values",
+          "text": "The table cells are too narrow for the full values. Open the **Text** tab of the sidebar: it shows them in full.",
+          "page": "structure",
+          "target": "sideBar.tab.text",
+          "check": "open:sideBar.tab.text"
+        },
+        {
+          "title": "Read the full tensor values",
+          "text": "Scroll down to the `_atom_site_aniso` rows. Y2 reads `0.00070(14)` for 11 and `-0.00009(18)` for 12, with the uncertainty in brackets. 22 and 33 read `0.000696252`, the full value of 11, and 13 and 23 read `-0.0000915838`, the full value of 12: they follow it, so they have no uncertainty of their own.",
+          "page": "structure",
+          "target": "text.view",
+          "tab": "text"
         }
       ]
     }
