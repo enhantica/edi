@@ -306,7 +306,7 @@
         },
         {
           "title": "Inspect the excluded points",
-          "text": "The **Excluded regions** table holds 0° to 5° and 165° to 180°. The measured pattern runs from 10° to 164.85° in 2θ, so no measured point falls inside either region and the fit still uses every point. A point inside a region would be left out of the fit.",
+          "text": "The **Excluded regions** table holds 0° to 5° and 165° to 180°. The measured pattern runs from 10° to 164.85° in 2θ, so no measured point falls inside either region and the fit still uses every point. A region from 10° to 12° would hold 41 points, and the fit would leave them out.",
           "page": "experiment",
           "tab": "basic",
           "target": "excludedRegions.list"

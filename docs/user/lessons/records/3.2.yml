@@ -200,6 +200,8 @@ steps:
     page: experiment
     target: experimentType
     tab: basic
+  explain: In the app the new experiment appears at once. In Python the settings are collected first, and `hrpt` is created
+    with its data at step 4. On the command line the experiment is a new file in `experiments/`.
 - id: step-04
   action: Load the measured HRPT data from the web.
   interfaces:
@@ -257,6 +259,7 @@ steps:
     page: experiment
     target: onlineLoad.row.0
     check: web-row:data:pd-neut-cwl_lbco-hrpt-hrpt-data=hrpt
+  explain: In Python this step creates `hrpt`. The data have 3098 points, from 10° to 164.85° in 2θ.
 - id: step-05
   action: Set the wavelength to 1.494 Å.
   interfaces:
@@ -270,20 +273,36 @@ steps:
   - reveal:instrument.setup_wavelength
   - fill:instrument.setup_wavelength=1.494
   - key:Return
-  python: experiment.instrument.setup_wavelength = 1.494
-  cli: '# The wavelength, with the 2θ offset and peak shape every powder experiment needs
+  python: 'experiment.instrument.setup_wavelength = 1.494
+
+    # The 2θ offset and starting peak widths the app gives a new experiment
+
+    experiment.instrument.calib_twotheta_offset = 0
+
+    experiment.peak.broad_gauss_u = 0.1
+
+    experiment.peak.broad_gauss_v = -0.1
+
+    experiment.peak.broad_gauss_w = 0.1
+
+    experiment.peak.broad_lorentz_x = 0
+
+    experiment.peak.broad_lorentz_y = 0
+
+    experiment.peak.cutoff_fwhm = 8'
+  cli: '# The wavelength, then the 2θ offset and starting peak widths the app gives a new experiment
 
     cat >> lbco_hrpt/experiments/hrpt.edi <<''EOF''
 
 
     _instrument.setup_wavelength 1.494
 
-    _instrument.calib_twotheta_offset 0.3
+    _instrument.calib_twotheta_offset 0
 
 
     _peak.type cwl-tch-pseudo-voigt
 
-    _peak.broad_gauss_u 0.08
+    _peak.broad_gauss_u 0.1
 
     _peak.broad_gauss_v -0.1
 
@@ -291,9 +310,9 @@ steps:
 
     _peak.broad_lorentz_x 0
 
-    _peak.broad_lorentz_y 0.08
+    _peak.broad_lorentz_y 0
 
-    _peak.cutoff_fwhm 30
+    _peak.cutoff_fwhm 8
 
     EOF'
   callouts:
@@ -303,13 +322,15 @@ steps:
     target: instrument.setup_wavelength
     tab: basic
     check: field:instrument.setup_wavelength=1.494
+  explain: 'The app gives a new experiment a 2θ offset of 0 and starting peak widths: `_peak.broad_gauss_u` 0.1, `_peak.broad_gauss_v`
+    −0.1, `_peak.broad_gauss_w` 0.1 and the Lorentzian terms 0. In Python and on the command line the new experiment lacks
+    them, and edi cannot calculate the pattern without them, so set the same values here.'
 - id: step-06
-  action: Link lbco at scale 9.
+  action: Link lbco at a scale of 9.
   interfaces:
   - app
   - python
   - cli
-  note: In the app the new experiment links lbco already; Python links it here.
   page: experiment
   app:
   - reveal:group.linked_structure
@@ -338,13 +359,14 @@ steps:
     target: linkedStructure.scale.0
     tab: basic
     check: field:linkedStructure.scale.0=9
+  explain: The app links `lbco` to the new experiment by itself, at a scale of 2.8281. In Python and on the command line you
+    add the link. The link and its scale are needed to calculate the pattern.
 - id: step-07
   action: Choose the line-segment background.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: experiment.background.type = 'line-segment'
   cli: '# Straight lines join the background points entered next
 
@@ -356,12 +378,11 @@ steps:
     target: background.type
     tab: basic
 - id: step-08
-  action: Set the 10° background point to 160.
+  action: Set the background point at 10° to 160 counts.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot. Python starts with no point and creates the 10° row.
   python: experiment.background.create(position=10, intensity=160)
   cli: '# The background points are a loop: id, position in 2θ, intensity
 
@@ -391,13 +412,14 @@ steps:
     target: background.intensity.0
     tab: basic
     check: field:background.intensity.0=160
+  explain: In the app the loaded data come with one background point at 10°, with intensity 158, and you change its intensity.
+    In Python and on the command line the experiment has no background point, so you create this one.
 - id: step-09
-  action: Enter the 30° background row.
+  action: Add a background point at 30° with 160 counts.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: experiment.background.create(position=30, intensity=160)
   cli: '# Each new point is one more row at the end of the loop
 
@@ -417,12 +439,11 @@ steps:
     check: field:background.position.1=30
     tab: basic
 - id: step-10
-  action: Enter the 50° background row.
+  action: Add a background point at 50° with 160 counts.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: experiment.background.create(position=50, intensity=160)
   cli: echo '3 50 160' >> lbco_hrpt/experiments/hrpt.edi
   callouts:
@@ -439,12 +460,11 @@ steps:
     check: field:background.position.2=50
     tab: basic
 - id: step-11
-  action: Enter the 110° background row.
+  action: Add a background point at 110° with 160 counts.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: experiment.background.create(position=110, intensity=160)
   cli: echo '4 110 160' >> lbco_hrpt/experiments/hrpt.edi
   callouts:
@@ -461,12 +481,11 @@ steps:
     check: field:background.position.3=110
     tab: basic
 - id: step-12
-  action: Enter the 165° background row.
+  action: Add a background point at 165° with 160 counts.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: experiment.background.create(position=165, intensity=160)
   cli: 'echo ''5 165 160'' >> lbco_hrpt/experiments/hrpt.edi
 
@@ -490,12 +509,11 @@ steps:
     tab: basic
     target: background.list
 - id: step-13
-  action: Enter the low-angle exclusion.
+  action: Exclude the region from 0° to 5° in 2θ.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: experiment.excluded_regions.create(start=0, end=5)
   cli: '# Excluded regions are a loop too: id, start, end in 2θ
 
@@ -527,13 +545,14 @@ steps:
     target: excludedRegion.end.0
     check: field:excludedRegion.end.0=5
     tab: basic
+  explain: 'The data start at 10°, so this region holds no measured point: it practises entering a region. A region inside
+    the data, for example 10° to 12°, would leave its 41 points out of the fit.'
 - id: step-14
-  action: Enter the high-angle exclusion.
+  action: Exclude the region from 165° to 180° in 2θ.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: experiment.excluded_regions.create(start=165, end=180)
   cli: 'echo ''2 165 180'' >> lbco_hrpt/experiments/hrpt.edi
 
@@ -560,26 +579,35 @@ steps:
     target: excludedRegion.start.1
     check: field:excludedRegion.start.1=165
     tab: basic
+  explain: The data end at 164.85°, so this region also holds no measured point, and the fit keeps all 3098 points.
 - id: step-15
-  action: Inspect the measured range.
+  action: Calculate the pattern and inspect the measured range and the background.
   interfaces:
   - app
   - python
   - cli
-  python: 'two_theta = experiment.data.two_theta
+  python: 'project.calculate()
+
+    two_theta = list(experiment.data.two_theta)
 
     print(f''{len(two_theta)} points from {min(two_theta)}° to {max(two_theta)}°'')
+
+    at_20 = two_theta.index(20)
+
+    print(f''At 20°: background {experiment.data.intensity_bkg[at_20]:.1f}, calculated {experiment.data.intensity_calc[at_20]:.1f}'')
 
     project.display.pattern(''hrpt'')'
   cli: 'echo "$(wc -l < hrpt.xye) points from $(head -1 hrpt.xye | cut -d'' '' -f1)° to $(tail -1 hrpt.xye | cut -d'' '' -f1)°"
 
-    # Calculate the pattern and write the report: its chart shows the points and the flat background at 160
+    # Calculate the pattern and write the report
 
     python -m edi calc lbco_hrpt --report human
 
     python -m edi report lbco_hrpt --output lbco_hrpt-report.html
 
-    # At 20°, where there is no peak, the calculated intensity (point, 2θ, intensity) is the background
+    # Open lbco_hrpt-report.html in a browser: the grey trace Background (bkg) is the flat line at 160.
+
+    # At 20°, where there is no peak, the calculated intensity (point, 2θ, intensity) is the background alone
 
     sed -n ''/^_data_calc.intensity_calc/,$p'' lbco_hrpt/experiments/hrpt.edi | awk ''$2 == 20'''
   callouts:
@@ -588,32 +616,42 @@ steps:
       the five points you entered, from 10° to 165°.'
     page: experiment
     target: chart.view.main
+  explain: 'The chart shows the measured points and the background, a flat line at 160 counts through the five points. At
+    20°, away from any peak, the calculated intensity is 160: the background alone. In a Python notebook the chart needs a
+    front end that shows HTML output, such as JupyterLab; without one you see only the `View(html=…)` text.'
 - id: step-16
-  action: Inspect the excluded points.
+  action: Count the measured points in the excluded regions.
   interfaces:
   - app
   - python
   - cli
   python: "excluded = [\n    x for x in two_theta if any(start <= x <= end for start, end in experiment.excluded_regions)\n\
-    ]\nprint(f'{len(excluded)} of {len(two_theta)} points fall in an excluded region')"
+    ]\nprint(f'{len(excluded)} of {len(two_theta)} points fall in an excluded region')\n# A region inside the data would leave\
+    \ points out\ninside = [x for x in two_theta if 10 <= x <= 12]\nprint(f'A region from 10° to 12° would hold {len(inside)}\
+    \ points')"
   cli: '# Count the measured points inside 0–5° or 165–180°
 
     excluded=$(awk ''($1 >= 0 && $1 <= 5) || ($1 >= 165 && $1 <= 180)'' hrpt.xye | wc -l)
 
-    echo "$excluded of $(wc -l < hrpt.xye) points fall in an excluded region"'
+    echo "$excluded of $(wc -l < hrpt.xye) points fall in an excluded region"
+
+    # A region inside the data would leave points out
+
+    echo "A region from 10° to 12° would hold $(awk ''$1 >= 10 && $1 <= 12'' hrpt.xye | wc -l) points"'
   callouts:
   - title: Inspect the excluded points
     text: The **Excluded regions** table holds 0° to 5° and 165° to 180°. The measured pattern runs from 10° to 164.85° in
-      2θ, so no measured point falls inside either region and the fit still uses every point. A point inside a region would
-      be left out of the fit.
+      2θ, so no measured point falls inside either region and the fit still uses every point. A region from 10° to 12° would
+      hold 41 points, and the fit would leave them out.
     page: experiment
     tab: basic
     target: excludedRegions.list
+  explain: No measured point falls in either region, so the fit uses all 3098 points. The same count for a region from 10°
+    to 12° gives 41 points, which a fit would leave out.
 results:
-- Check the background rows at 10, 30, 50, 110 and 165 degrees, at 160 counts each before fitting, and the excluded intervals
-  0–5° and 165–180°. These inputs come from the lesson's source notebook. The later saved fit reports the number of observations
-  used.
-- '`_fit_result.n_data_points 3098` from saved `lbco-pre-tie/analysis/analysis.edi:43`.'
+- The background of `hrpt` has five points, at 10°, 30°, 50°, 110° and 165° in 2θ, each at 160 counts. The calculated intensity
+  at 20° is 160, the background alone.
+- The excluded regions are 0° to 5° and 165° to 180°. They hold 0 of the 3098 measured points, so a fit uses every point.
 data:
 - Catalogue input `pd-neut-cwl_lbco-hrpt-lbco` → `structures/pd-neut-cwl_lbco-hrpt-lbco.edi`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue input `pd-neut-cwl_lbco-hrpt-hrpt-data` → `data/pd-neut-cwl_lbco-hrpt-hrpt.xye`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
