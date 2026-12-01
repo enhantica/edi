@@ -1,0 +1,119 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the supplied measured project",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the supplied measured project",
+          "text": "In **Examples** on the Project page, type **pd-neut-cwl_hs-hrpt** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_hs-hrpt"
+        },
+        {
+          "title": "Open the supplied measured project",
+          "text": "Click **ZnCu₃(OD)₆Cl₂ [R-3m] · HRPT @ PSI** to open it: the example with its structure and measured data already set up.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_hs-hrpt",
+          "check": "example:pd-neut-cwl_hs-hrpt"
+        },
+        {
+          "title": "Set the anchor point count",
+          "text": "Open the **Experiment** page.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Set the anchor point count",
+          "text": "Open the **Tools** tab of the sidebar.",
+          "page": "experiment",
+          "target": "sideBar.tab.tools",
+          "check": "open:sideBar.tab.tools"
+        },
+        {
+          "title": "Set the anchor point count",
+          "text": "Enter `5` as **Anchor points** in **Background estimation**.",
+          "page": "experiment",
+          "target": "background_estimate.n_points",
+          "check": "field:background_estimate.n_points=5",
+          "tab": "tools"
+        },
+        {
+          "title": "Select ignore for calculated peaks",
+          "text": "Choose **Ignore** for **Calculated peaks**: the estimate then reads the measured data alone.",
+          "page": "experiment",
+          "target": "background_estimate.use_model",
+          "check": "token:background_estimate.use_model=ignore",
+          "tab": "tools"
+        },
+        {
+          "title": "Run the first background estimate",
+          "text": "Press **Estimate** in the **Background** group.",
+          "page": "experiment",
+          "target": "background.estimate",
+          "check": "background-estimated:points=5,model=ignore",
+          "tab": "basic"
+        },
+        {
+          "title": "Run the first background estimate",
+          "text": "The **Background** table now holds five points estimated from the data. Note the intensities of the first and the last point.",
+          "page": "experiment",
+          "target": "background.list",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the supplied fitted comparison",
+          "text": "The app holds one project at a time, so this lesson fits the open project instead of a second copy. Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Open the supplied fitted comparison",
+          "text": "Read the fit results, then press **OK**. The fitted pattern is the model the next estimate subtracts.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Set the same anchor point count",
+          "text": "**Anchor points** in **Background estimation** still reads `5` from the first estimate, so the second one uses the same count.",
+          "page": "experiment",
+          "target": "background_estimate.n_points",
+          "tab": "tools"
+        },
+        {
+          "title": "Select subtract for calculated peaks",
+          "text": "Choose **Subtract** for **Calculated peaks**: the estimate then removes the fitted peaks from the data first.",
+          "page": "experiment",
+          "target": "background_estimate.use_model",
+          "check": "token:background_estimate.use_model=subtract",
+          "tab": "tools"
+        },
+        {
+          "title": "Run the second estimate",
+          "text": "Press **Estimate** in the **Background** group.",
+          "page": "experiment",
+          "target": "background.estimate",
+          "check": "background-estimated:points=5,model=subtract",
+          "tab": "basic"
+        },
+        {
+          "title": "Compare the first and last points",
+          "text": "Compare the first and the last point with the ones you noted from the first estimate.",
+          "page": "experiment",
+          "target": "background.list",
+          "tab": "basic"
+        }
+      ]
+    }
+  ]
+}

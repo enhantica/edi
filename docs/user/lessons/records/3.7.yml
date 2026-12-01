@@ -49,6 +49,23 @@ steps:
     project = edi.Project.load(path)
 
     experiment = project.experiments[''hrpt'']'
+  callouts:
+  - title: Open the supplied measured project
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open the supplied measured project
+    text: In **Examples** on the Project page, type **pd-neut-cwl_hs-hrpt** in the search.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_hs-hrpt
+  - title: Open the supplied measured project
+    text: 'Click **ZnCu₃(OD)₆Cl₂ [R-3m] · HRPT @ PSI** to open it: the example with its structure and measured data already
+      set up.'
+    page: project
+    target: examples.open.pd-neut-cwl_hs-hrpt
+    check: example:pd-neut-cwl_hs-hrpt
 - id: step-02
   action: Set the anchor point count from the comparison recipe.
   interfaces:
@@ -59,6 +76,23 @@ steps:
   python: 'estimate = experiment.background_estimate
 
     estimate.n_points = 5'
+  callouts:
+  - title: Set the anchor point count
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Set the anchor point count
+    text: Open the **Tools** tab of the sidebar.
+    page: experiment
+    target: sideBar.tab.tools
+    check: open:sideBar.tab.tools
+  - title: Set the anchor point count
+    text: Enter `5` as **Anchor points** in **Background estimation**.
+    page: experiment
+    target: background_estimate.n_points
+    check: field:background_estimate.n_points=5
+    tab: tools
 - id: step-03
   action: Select ignore for calculated peaks.
   interfaces:
@@ -67,6 +101,13 @@ steps:
   - cli
   note: CLI has no background-estimation command. Use prepared inputs.
   python: estimate.use_model = 'ignore'
+  callouts:
+  - title: Select ignore for calculated peaks
+    text: 'Choose **Ignore** for **Calculated peaks**: the estimate then reads the measured data alone.'
+    page: experiment
+    target: background_estimate.use_model
+    check: token:background_estimate.use_model=ignore
+    tab: tools
 - id: step-04
   action: Run the first background estimate.
   interfaces:
@@ -76,6 +117,19 @@ steps:
   note: CLI has no background-estimation command. Use prepared inputs.
   python: "# In auto mode each calculation re-estimates the points from these settings.\nestimate.mode = 'auto'\nproject.calculate()\n\
     for point in experiment.background:\n    print(point.position, f'{point.intensity.value:.3f}')"
+  callouts:
+  - title: Run the first background estimate
+    text: Press **Estimate** in the **Background** group.
+    page: experiment
+    target: background.estimate
+    check: background-estimated:points=5,model=ignore
+    tab: basic
+  - title: Run the first background estimate
+    text: The **Background** table now holds five points estimated from the data. Note the intensities of the first and the
+      last point.
+    page: experiment
+    target: background.list
+    tab: basic
 - id: step-05
   action: Open the supplied fitted comparison.
   interfaces:
@@ -91,6 +145,18 @@ steps:
     fitted.analysis.fit()
 
     fitted.display.fit.results()'
+  callouts:
+  - title: Open the supplied fitted comparison
+    text: The app holds one project at a time, so this lesson fits the open project instead of a second copy. Press **Fit**
+      in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Open the supplied fitted comparison
+    text: Read the fit results, then press **OK**. The fitted pattern is the model the next estimate subtracts.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
 - id: step-06
   action: Set the same anchor point count.
   interfaces:
@@ -101,6 +167,13 @@ steps:
   python: 'fitted_estimate = fitted_experiment.background_estimate
 
     fitted_estimate.n_points = 5'
+  callouts:
+  - title: Set the same anchor point count
+    text: '**Anchor points** in **Background estimation** still reads `5` from the first estimate, so the second one uses
+      the same count.'
+    page: experiment
+    target: background_estimate.n_points
+    tab: tools
 - id: step-07
   action: Select subtract for calculated peaks.
   interfaces:
@@ -111,6 +184,13 @@ steps:
   python: 'fitted_estimate.use_model = ''subtract''
 
     print(fitted_estimate.model_reason)'
+  callouts:
+  - title: Select subtract for calculated peaks
+    text: 'Choose **Subtract** for **Calculated peaks**: the estimate then removes the fitted peaks from the data first.'
+    page: experiment
+    target: background_estimate.use_model
+    check: token:background_estimate.use_model=subtract
+    tab: tools
 - id: step-08
   action: Run the second estimate.
   interfaces:
@@ -120,6 +200,13 @@ steps:
   note: CLI has no background-estimation command. Use prepared inputs.
   python: "fitted_estimate.mode = 'auto'\nfitted.calculate()\nfor point in fitted_experiment.background:\n    print(point.position,\
     \ f'{point.intensity.value:.3f}')"
+  callouts:
+  - title: Run the second estimate
+    text: Press **Estimate** in the **Background** group.
+    page: experiment
+    target: background.estimate
+    check: background-estimated:points=5,model=subtract
+    tab: basic
 - id: step-09
   action: Compare the first and last estimated points.
   interfaces:
@@ -129,6 +216,12 @@ steps:
   python: "for name, points in (('ignore', experiment.background),\n                     ('subtract', fitted_experiment.background)):\n\
     \    first, last = points[0], points[-1]\n    print(f'{name}: {first.position} {first.intensity.value:.3f}, '\n      \
     \    f'{last.position} {last.intensity.value:.3f}')"
+  callouts:
+  - title: Compare the first and last points
+    text: Compare the first and the last point with the ones you noted from the first estimate.
+    page: experiment
+    target: background.list
+    tab: basic
 results:
 - Use five anchors in each estimate. Compare the endpoints from the start using ignore and from the fitted copy using subtract.
   Read position in degrees and intensity in counts.
