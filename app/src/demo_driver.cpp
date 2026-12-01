@@ -80,6 +80,8 @@ constexpr int kSettleIntervalMs = 100;
 constexpr int kSettleMaxAttempts = 30;
 // A fit the demo starts ends within this, or the run fails; `capture-now` captures this long after its actions.
 constexpr int kFitWaitMs = 300000;
+// How long `wait:<objectName>` gives an item to appear (the magnetic dialog finds its groups in a worker).
+constexpr int kAppearWaitMs = 180000;
 // The timed scenario's idle poll: fine enough not to blur a measured interval.
 constexpr int kIdlePollMs = 5;
 constexpr int kUnsettledCaptureMs = 150;
@@ -4210,6 +4212,11 @@ void DemoDriver::next_action() {
             wait_fit_then([this] { settle_then([this] { next_action(); }); });
             return;
         }
+        // `wait:<objectName>`: the next action once the named item is shown, for a state a worker brings.
+        if (action.startsWith(QLatin1String("wait:"))) {
+            wait_shown_then(action.mid(5), [this] { settle_then([this] { next_action(); }); });
+            return;
+        }
         // A running scan keeps the worker busy, so its step is captured unsettled (capture-now).
         if (action.startsWith(QLatin1String("wait-files:"))) {
             wait_fit_then([this] { next_action(); }, 0, action.mid(11).toInt());
@@ -4639,6 +4646,20 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     });
 }
 
+void DemoDriver::wait_shown_then(const QString& object_name, const std::function<void()>& next, int waited_ms) {
+    // Shown, not on screen: a card below the dialog's fold counts, and `reveal:` scrolls to it.
+    QQuickItem* item = locate(object_name, false);
+    if (item != nullptr && item->isVisible() && item->width() > 0) {
+        next();
+        return;
+    }
+    if (waited_ms >= kAppearWaitMs) {
+        fail(QStringLiteral("step %1: '%2' did not appear in %3 s").arg(steps_[current_].image, object_name).arg(kAppearWaitMs / 1000));
+        return;
+    }
+    QTimer::singleShot(200, this, [this, object_name, next, waited_ms] { wait_shown_then(object_name, next, waited_ms + 200); });
+}
+
 void DemoDriver::wait_fit_then(const std::function<void()>& next, int waited_ms, int files) {
     QQmlEngine* engine = qmlEngine(window_.contentItem());
     auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
@@ -4687,6 +4708,18 @@ bool DemoDriver::perform(const QString& action) {
             return false;
         }
         return true;  // nothing around it scrolls: it shows as it is
+    }
+    // `hover:<objectName>`: the pointer rests on the item, for its hover state (a card's lineage, a tooltip).
+    if (action.startsWith(QLatin1String("hover:"))) {
+        QQuickItem* item = locate(action.mid(6), true);
+        if (item == nullptr) {
+            fail(QStringLiteral("step %1: cannot hover '%2'").arg(steps_[current_].image, action.mid(6)));
+            return false;
+        }
+        const QPointF at = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+        QMouseEvent move(QEvent::MouseMove, at, window_.mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&window_, &move);
+        return true;
     }
     if (action.startsWith(QLatin1String("key:"))) {
         const QKeyCombination key = QKeySequence::fromString(action.mid(4))[0];
