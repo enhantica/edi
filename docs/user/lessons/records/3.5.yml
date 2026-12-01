@@ -69,7 +69,9 @@ steps:
     result = project.analysis.fit()
 
     free_before, chi2_before = len(result.values), result.reduced_chi_square'
-  cli: 'python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
 
     mv downloads/*/pd-neut-cwl_lbco-hrpt lbco
 
@@ -89,7 +91,7 @@ steps:
 
     # Free Ba''s B iso
 
-    sed -i -E ''s/^(Ba .* [0-9.]+) Biso$/\1() Biso/'' lbco/structures/lbco.edi
+    perl -pi -e ''s/^(Ba .* [0-9.]+) Biso$/${1}() Biso/'' lbco/structures/lbco.edi
 
     grep ''Biso$'' lbco/structures/lbco.edi
 
@@ -232,7 +234,7 @@ steps:
   python: ba.free = False
   cli: '# Fix Ba''s B iso: remove the s.u. bracket after its value; the value stays
 
-    sed -i -E ''s/^(Ba .* [0-9.]+)\([0-9]*\) Biso$/\1 Biso/'' lbco/structures/lbco.edi
+    perl -pi -e ''s/^(Ba .* [0-9.]+)\([0-9]*\) Biso$/$1 Biso/'' lbco/structures/lbco.edi
 
     grep ''^Ba '' lbco/structures/lbco.edi'
   callouts:
@@ -422,6 +424,7 @@ results:
 - 'After the tie: 15 free parameters, reduced χ² 1.30, no La/Ba correlation, La B iso 0.515 ± 0.028 Å². The saved files give
   `La La 0 0 0 a 1 0.5 0.515(28) Biso`, the same for Ba, `_fit_result.reduced_chi_square 1.29685` and `_fit_result.n_free_parameters
   15`.'
+- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
 data:
-- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`, 16 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '3.6'
