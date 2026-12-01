@@ -865,19 +865,34 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
     if (experiment.computed_current() && refln.size() > 0 && experiment.data.has_value()) {
         ReportCategory next = category("refln");
         const char* position_uid = experiment.data->two_theta.has_value() ? "refln.two_theta" : "refln.time_of_flight";
+        // A magnetic structure's |F_M⊥|² and total F² + |F_M⊥|² after F² calc, as the app's Reflections table shows
+        // them: crysta gives both only when some structure is magnetic (edi ADR-0078).
+        const bool magnetic =
+            refln.f_m_perp_squared_calc.size() == refln.size() && refln.f_squared_total_calc.size() == refln.size();
         next.table.columns = {header("refln.structure_id"),   header("refln.d_spacing"),
                               header("refln.sin_theta_over_lambda"), header("refln.index_h"),
                               header("refln.index_k"),        header("refln.index_l"),
-                              header("refln.f_calc"),         header("refln.f_squared_calc"),
-                              header(position_uid)};
+                              header("refln.f_calc"),         header("refln.f_squared_calc")};
+        if (magnetic) {
+            next.table.columns.push_back(header("refln.f_m_perp_squared_calc"));
+            next.table.columns.push_back(header("refln.f_squared_total_calc"));
+        }
+        next.table.columns.push_back(header(position_uid));
         for (std::size_t row = 0; row < refln.size(); ++row) {
-            next.table.rows.push_back(
-                {refln.structure_id[row], formatted("refln.d_spacing", refln.d_spacing[row]),
-                 formatted("refln.sin_theta_over_lambda", refln.sin_theta_over_lambda[row]),
-                 formatted("refln.index_h", refln.index_h[row]), formatted("refln.index_k", refln.index_k[row]),
-                 formatted("refln.index_l", refln.index_l[row]), formatted("refln.f_calc", refln.f_calc[row]),
-                 formatted("refln.f_squared_calc", refln.f_squared_calc[row]),
-                 formatted(position_uid, refln.position[row])});
+            std::vector<std::string> cells{refln.structure_id[row],
+                                           formatted("refln.d_spacing", refln.d_spacing[row]),
+                                           formatted("refln.sin_theta_over_lambda", refln.sin_theta_over_lambda[row]),
+                                           formatted("refln.index_h", refln.index_h[row]),
+                                           formatted("refln.index_k", refln.index_k[row]),
+                                           formatted("refln.index_l", refln.index_l[row]),
+                                           formatted("refln.f_calc", refln.f_calc[row]),
+                                           formatted("refln.f_squared_calc", refln.f_squared_calc[row])};
+            if (magnetic) {
+                cells.push_back(formatted("refln.f_m_perp_squared_calc", refln.f_m_perp_squared_calc[row]));
+                cells.push_back(formatted("refln.f_squared_total_calc", refln.f_squared_total_calc[row]));
+            }
+            cells.push_back(formatted(position_uid, refln.position[row]));
+            next.table.rows.push_back(std::move(cells));
         }
         out.categories.push_back(std::move(next));
     }
