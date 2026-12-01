@@ -86,7 +86,13 @@ _ENTRY_POINTS = _project_fit_entry_points()
 # The derived set TODAY, pinned as a fail-loud drift ALARM — the derivation above stays the
 # wrapping authority. added fit_sequential to the retired hand tuple; a future surface move
 # fails here by name so the pin is moved deliberately, never silently.
-_EXPECTED_ENTRY_POINTS = ('fit', 'fit_independent', 'fit_joint', 'fit_sequential')
+_EXPECTED_ENTRY_POINTS = (
+    'fit',
+    'fit_independent',
+    'fit_joint',
+    'fit_joint_scan',
+    'fit_sequential',
+)
 if _ENTRY_POINTS != _EXPECTED_ENTRY_POINTS:
     raise RuntimeError(
         f'fit_policy: the public fit surface moved - derived {_ENTRY_POINTS}, pinned '
@@ -195,7 +201,9 @@ def _declared_catalogue_origin(node_file: str, origin: str | None) -> bool:
     """ADR-0080 gate 2 fits the declared catalogue through each actual public interface.
 
     This is a second named corpus authority, restricted to an exact registered gate file.
-    Copies must match the whole canonical starting tree, including the analysis recipe.
+    A gate may name exact executing CLI examples in place of the user-facing catalogue.
+    Copies must match the whole canonical starting tree, with an exact registered analysis
+    replacement allowed for the named example and gate.
     Unit-tier refusal and resolution of the linked engine corpus remain preconditions.
     """
     if origin is None:
@@ -216,11 +224,28 @@ def _catalogue_origin_matches(repo: Path, node_file: str, staged: Path) -> bool:
     actual = _catalogue_tree_bytes(staged)
     if not actual or 'project.edi' not in actual:
         return False
+    executing_projects = matches[0].get('executing_projects')
     for row in rows:
-        if row.get('user-facing') is True:
+        admitted = (
+            row.get('user-facing') is True
+            if executing_projects is None
+            else isinstance(executing_projects, list)
+            and row.get('executing') is True
+            and row['id'] in executing_projects
+        )
+        if admitted:
             source = repo / 'docs/user/cli' / row['id'] / 'project'
-            if actual == _catalogue_tree_bytes(source):
+            canonical = _catalogue_tree_bytes(source)
+            if actual == canonical:
                 return True
+            variant = matches[0].get('analysis_variants', {}).get(row['id'])
+            if variant and 'analysis/analysis.edi' in canonical:
+                fixtures = repo / 'tests/fixtures'
+                analysis = (fixtures / variant).resolve()
+                if analysis.is_relative_to(fixtures.resolve()):
+                    canonical['analysis/analysis.edi'] = analysis.read_bytes()
+                    if actual == canonical:
+                        return True
     return False
 
 

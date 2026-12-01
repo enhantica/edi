@@ -3,6 +3,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
+import "HomeSeasons.js" as Holidays
+import "DecemberIntro.js" as Seasonal
+
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
 
@@ -20,6 +23,14 @@ Item {
 
     required property Wordmark wordmark
     property bool running: false
+    readonly property var seasonalEffects: ({
+            "snowy-cuff-long": {
+                motion: Seasonal.decemberIntro,
+                overlay: decemberHat,
+                holdForHandoff: true
+            }
+        })
+    property var seasonalEffect: null
 
     // Each phase's progress, 0 to 1; the items below are bound to them.
     property real wordsIn: 0
@@ -49,6 +60,10 @@ Item {
         return (distance * (1 - Math.pow(1 - progress, 4)) - distance) / (markSize / 2) * 180 / Math.PI;
     }
     readonly property real filmTurn: turnAt(Math.floor(roll * rollTime * filmRate) / (rollTime * filmRate))
+    readonly property var seasonal: seasonalEffect ? seasonalEffect.motion : null
+    readonly property real seasonalElapsed: seasonal ? roll * seasonal.duration : 0
+    readonly property real seasonalDistance: seasonal ? seasonal.rollDistance(markEnd.x, markSize) : 0
+    readonly property var seasonalWheel: seasonal && markSize > 0 ? seasonal.wheelPose(seasonalElapsed, markSize, seasonalDistance, wordmark.nameX - markSize) : null
 
     readonly property real pixelSize: wordmark ? wordmark.namePixelSize : 40
     readonly property real lineBaseline: height / 2
@@ -67,15 +82,27 @@ Item {
     property point easyEnd
     property point diffractionEnd
     property point markEnd
-    property real markSize: wordmark ? wordmark.markItem.width : 100
+    property real markSize: wordmark ? (seasonal ? wordmark.markDiameter : wordmark.markItem.width) : 100
+
+    onWidthChanged: if (running && roll > 0)
+        Qt.callLater(place)
+    onHeightChanged: if (running && roll > 0)
+        Qt.callLater(place)
 
     function place() {
         easyEnd = wordmark.prefixItem.mapToItem(intro, 0, 0);
         diffractionEnd = wordmark.suffixItem.mapToItem(intro, 0, 0);
-        markEnd = wordmark.markItem.mapToItem(intro, 0, 0);
-        markSize = wordmark.markItem.width;
+        if (seasonal) {
+            markEnd = wordmark.mapToItem(intro, 0, 0);
+            markSize = wordmark.markDiameter;
+        } else {
+            markEnd = wordmark.markItem.mapToItem(intro, 0, 0);
+            markSize = wordmark.markItem.width;
+        }
     }
     function start() {
+        const season = Holidays.homeSeasons.forDay(ApplicationInfo.copenhagenCalendarDay());
+        seasonalEffect = season ? seasonalEffects[season.intro] || null : null;
         running = true;
         wordmark.opacity = 0;
         play.start();
@@ -180,13 +207,19 @@ Item {
     Item {
         id: rollingMark
 
-        readonly property real trail: Math.min(12, intro.frameTurn * 180 / Math.PI * intro.speed) * (intro.speed > 0.05 ? 1 : 0)
+        readonly property real trail: intro.seasonal ? 0 : Math.min(12, intro.frameTurn * 180 / Math.PI * intro.speed) * (intro.speed > 0.05 ? 1 : 0)
 
         width: intro.markSize
         height: width
-        x: intro.markEnd.x - intro.distance * (1 - intro.rolled)
-        y: intro.markEnd.y
+        x: intro.markEnd.x + (intro.seasonalWheel ? intro.seasonalWheel.x : -intro.distance * (1 - intro.rolled))
+        y: intro.markEnd.y + (intro.seasonalWheel ? intro.seasonalWheel.y : 0)
         visible: intro.roll > 0
+        transform: Scale {
+            origin.x: rollingMark.width / 2
+            origin.y: rollingMark.height / 2
+            xScale: intro.seasonalWheel ? intro.seasonalWheel.scaleX : 1
+            yScale: intro.seasonalWheel ? intro.seasonalWheel.scaleY : 1
+        }
 
         Repeater {
             model: 4
@@ -197,13 +230,34 @@ Item {
                 height: width
                 x: (rollingMark.width - width) / 2
                 y: x
-                rotation: intro.filmTurn - rollingMark.trail * index / 3
+                rotation: intro.seasonalWheel ? intro.seasonalWheel.turn : intro.filmTurn - rollingMark.trail * index / 3
                 opacity: index === 0 ? 1 : rollingMark.trail > 0 ? 0.25 : 0
                 z: index
                 source: Qt.resolvedUrl("../../resources/logo/App.svg")
                 sourceSize: Qt.size(width, height)
                 antialiasing: true
             }
+        }
+    }
+
+    Loader {
+        id: hat
+
+        active: intro.seasonalEffect !== null && intro.running
+        visible: rollingMark.visible && !(intro.skipping && intro.roll === 1 && intro.wordmark.idleDecoration)
+        opacity: intro.seasonalEffect && intro.seasonalEffect.holdForHandoff && intro.wordmark.idleDecoration ? 1 : 1 - intro.reveal
+        x: rollingMark.x
+        y: intro.markEnd.y + (intro.seasonalWheel ? intro.seasonalWheel.top : 0)
+
+        sourceComponent: intro.seasonalEffect ? intro.seasonalEffect.overlay : null
+    }
+
+    Component {
+        id: decemberHat
+
+        DecemberHat {
+            diameter: intro.markSize
+            pose: Seasonal.decemberIntro.hatPose(intro.seasonalElapsed)
         }
     }
 
@@ -296,7 +350,7 @@ Item {
                 target: intro
                 property: "roll"
                 to: 1
-                duration: intro.rollTime * 1000
+                duration: intro.seasonal ? intro.seasonal.duration : intro.rollTime * 1000
             }
         }
         NumberAnimation {

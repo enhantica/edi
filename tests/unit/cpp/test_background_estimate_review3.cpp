@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "../../project_copy.hpp"
 #include "edi/background_estimate.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
@@ -32,10 +33,13 @@ struct Scratch {
         fs::remove_all(root, ignored);
     }
 };
-edi::Project input(const std::string& kind, bool full_span = false) {
-    auto p = edi::load_project((fs::path(__FILE__).parent_path().parent_path().parent_path() /
-                                "fixtures/background_estimate/projects" / ("fitted-auto-" + kind))
-                                   .string());
+fs::path background_fixture(const std::string& kind) {
+    return fs::path(__FILE__).parent_path().parent_path().parent_path() /
+           "fixtures/background_estimate/projects" / ("fitted-auto-" + kind);
+}
+
+edi::Project sampled_background(const fs::path& source, bool full_span) {
+    auto p = edi::load_project(source.string());
     // A short angular window and every sixteenth sample bound these lifecycle-only controls.
     const auto& old = *p.experiment().data;
     std::vector<double> x, y, sigma;
@@ -51,6 +55,10 @@ edi::Project input(const std::string& kind, bool full_span = false) {
     sampled.intensity_meas_su = sigma;
     p.experiment().data = sampled;
     return p;
+}
+
+edi::Project input(const std::string& kind, bool full_span = false) {
+    return sampled_background(background_fixture(kind), full_span);
 }
 std::vector<double> values(const edi::ExperimentBase& e) {
     std::vector<double> result;
@@ -203,7 +211,8 @@ void typed_undo(const std::string& source, const std::string& target) {
 }
 void explicit_fit(const std::string& kind, bool joint, bool simulation, bool phases,
                   bool automatic = true, bool already_current = false) {
-    auto p = input(kind);
+    const test_support::ProjectCopy fixture(background_fixture(kind));
+    auto p = sampled_background(fixture.path(), false);
     // The oracle is observed at provider construction; a single solver step is sufficient.
     p.minimizer_max_iterations = 1;
     p.experiment().background_estimate_use_model = "ignore";

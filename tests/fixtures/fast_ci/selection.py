@@ -9,7 +9,7 @@ import sys
 from tests.fixtures.e09_t75_workflow import active
 
 
-def shard_selection(root, scratch, event, platform, workflow, *, core_only=False):
+def shard_selection(root, scratch, event, platform, workflow, *, core_only=False, release=False):
     scripts = scratch / 'tools/ci'
     scripts.mkdir(parents=True)
     shutil.copy2(root / 'tools/ci/system-tests-part.sh', scripts)
@@ -35,7 +35,8 @@ def shard_selection(root, scratch, event, platform, workflow, *, core_only=False
     }
     env.pop('EDI_RUN_NIGHTLY_ONLY', None)
     jobs = workflow['jobs']
-    for job in jobs.values():
+    selected = 'system' if platform == 'Linux' else 'system-macos'
+    for job in [jobs[selected]]:
         for step in job.get('steps', []):
             if 'system-tests-part' not in step.get('run', ''):
                 continue
@@ -46,7 +47,12 @@ def shard_selection(root, scratch, event, platform, workflow, *, core_only=False
                     expression = str(value).replace('matrix.platform', repr(platform))
                     resolved = (
                         'true'
-                        if active({'if': expression}, event, core_only=core_only)
+                        if active(
+                            {'if': expression},
+                            event,
+                            core_only=core_only,
+                            bindings={'inputs.release': release},
+                        )
                         else 'false'
                     )
                 else:

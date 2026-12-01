@@ -33,6 +33,7 @@ def source_edges(document):
             for owner, key in edges
             if owner in jobs
             and key in jobs[owner].get('outputs', {})
+            and key not in {'full', 'platforms', 'app_build', 'wasm_build'}
             and 'crysta' in yaml.safe_dump(jobs[owner]).lower()
         }
         assert source, f' unit 8: CI dependency consumer {name} needs the shared crysta resolution'

@@ -40,6 +40,10 @@ extra_css:
   - assets/parameter-reference.css
   - assets/about/about.css
 extra_javascript:
+  - assets/HomeSeasons.js
+  - assets/DecemberIntro.js
+  - assets/DecemberHatSvg.js
+  - assets/seasonal-wordmark.js
   - assets/example-catalogue.js
   # Written by build.py from the app's settings.
   - assets/feedback-form.js
@@ -124,6 +128,7 @@ nav:
     - Structure:
       - application/structure/index.md
       - Structures: application/structure/structures.md
+      - Magnetic symmetry analysis: application/structure/magnetic-analysis.md
       - Space group: application/structure/space-group.md
       - Cell: application/structure/cell.md
       - Atom sites: application/structure/atom-sites.md
@@ -157,6 +162,7 @@ nav:
       - Preferred orientations: application/experiment/preferred-orientations.md
       - Observed reflections: application/experiment/observed-reflections.md
       - Scattering source: application/experiment/scattering-source.md
+      - k-vector search: application/experiment/k-vector-search.md
       - Fitted reflections: application/experiment/fitted-reflections.md
       - Data source: application/experiment/data-source.md
       - Measured data: application/experiment/measured-data.md

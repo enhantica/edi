@@ -146,6 +146,9 @@ struct BackgroundState {
     std::uint64_t written = 0;
 };
 BackgroundState capture_background(const ExperimentBase& experiment);
+/// What an estimate is computed from: the type, mode, method, measured points and the rows with what they came from.
+/// A load's job estimates on a copy; the app applies that estimate only while the live experiment's basis is the same.
+std::uint64_t background_estimate_basis(const ExperimentBase& experiment);
 void restore_background(ExperimentBase& experiment, const BackgroundState& state);
 
 }  // namespace edi

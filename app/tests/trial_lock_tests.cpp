@@ -22,6 +22,7 @@
 #include "fit_view_model.hpp"
 #include "parameter_item.hpp"
 #include "project_view_model.hpp"
+#include "load_wait.hpp"
 #include "session.hpp"
 
 namespace edi_app {
@@ -187,7 +188,7 @@ private slots:
         const QUrl data = QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye");
         ProjectViewModel project(lbcoProject(std::nullopt), nullptr);  // HRPT's LBCO wavelength, 1.494 Å
         QSignalSpy notes(&project, &ProjectViewModel::information);
-        QVERIFY(project.loadData(0, data));
+        QVERIFY(wait_for_load(project, project.loadData(0, data)));
         edi::Project& model = *project.assistantProject();
         edi::ExperimentBase& experiment = *model.experiments[0];
         QVERIFY(std::abs(peakRatioOf(model) - 1.0) < 1e-6);
@@ -216,7 +217,7 @@ private slots:
         edi::Edit::restore_experiment_controls(model, std::move(before))();
         QCOMPARE(experiment.background.size(), std::size_t(0));
         QCOMPARE(experiment.linked_structures.size(), std::size_t(1));
-        QVERIFY(project.loadData(0, data));  // the same file again is still a load
+        QVERIFY(wait_for_load(project, project.loadData(0, data)));  // the same file again is still a load
         QVERIFY(std::abs(peakRatioOf(*project.assistantProject()) - 1.0) < 1e-6);
     }
     // A new project declares no minimizer settings and shows the defaults the owner chose (2026-11-17): 50 iterations,
@@ -340,7 +341,7 @@ private slots:
         }
         ProjectViewModel project(lbcoProject(std::nullopt), nullptr);
         QSignalSpy notes(&project, &ProjectViewModel::information);
-        QVERIFY(project.loadDatasets(project.experimentModels().value(0), files, false));
+        QVERIFY(wait_for_load(project, project.loadDatasets(project.experimentModels().value(0), files, false)));
         const edi::Project& model = *project.assistantProject();
         QCOMPARE(model.experiments.size(), std::size_t(3));
         int started = 0;
@@ -364,7 +365,7 @@ private slots:
         const QUrl data = QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye");
         ProjectViewModel project(lbcoProject(1.0), nullptr);  // the 1 Å a new experiment starts at
         QSignalSpy notes(&project, &ProjectViewModel::information);
-        QVERIFY(project.loadData(0, data));
+        QVERIFY(wait_for_load(project, project.loadData(0, data)));
         QVERIFY(std::abs(peakRatioOf(*project.assistantProject()) - 1.0) < 1e-6);
         bool warned = false;
         for (const auto& note : notes) warned = warned || note.at(0).toString().contains("do not line up");
@@ -594,6 +595,62 @@ private slots:
         fit->ended(report);
         QCOMPARE(project.assistantProject()->structures[0]->cell.length_a.value.get(), 1.0);
         QCOMPARE(project.assistantProject()->fit_result.fitting_time, 1.0);
+    }
+    void restoredAcceptedFitStaysInTheStatusBar() {
+        ProjectViewModel project(model(), nullptr);
+        auto& record = project.assistantProject()->fit_result;
+        record.result_kind = "deterministic";
+        record.exit_reason = "done";
+        record.iterations = 7;
+        record.reduced_chi_square = 2.5;
+        record.fitting_time = 1.0;
+        candidate(project);
+        auto* fit = project.fit();
+        // The trial's own fit is what the status bar shows until the restore.
+        record.iterations = 3;
+        record.reduced_chi_square = 9.0;
+        fit->showRecord();
+        QCOMPARE(fit->iterations(), QStringLiteral("3"));
+        QVERIFY2(fit->restoreAccepted(11), "the accepted state must come back");
+        QVERIFY2(project.assistantProject()->fit_result.held(), "the accepted state keeps its fit record");
+        QCOMPARE(fit->iterations(), QStringLiteral("7"));
+        QVERIFY2(!fit->outcome().isEmpty(), "the status bar's fit group needs the restored fit's outcome");
+        QVERIFY2(!fit->status().isEmpty(), "the status bar names how the restored fit ended");
+    }
+    void assistantUndoShowsTheEarlierFit() {
+        Session session(nullptr);
+        QVERIFY(session.openProject(
+            QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")));
+        ProjectViewModel& project = *session.project();
+        project.assistantProject()->minimizer_max_iterations = 2;
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 30000);
+        auto* fit = project.fit();
+        const auto run = [&] {
+            bool fitted = false;
+            fit->startNative([&](const edi::FitReport&, bool) { fitted = true; }, 0);
+            QTRY_VERIFY_WITH_TIMEOUT(fitted, 30000);
+            QTRY_VERIFY_WITH_TIMEOUT(!fit->presenting_ && !project.calculating(), 30000);
+        };
+        run();
+        QVERIFY2(fit->accepted_fit_, "the first fit is the accepted state");
+        QVERIFY2(project.assistantProject()->fit_result.held(), "the first fit leaves its record");
+        const std::optional<double> first_chi = project.assistantProject()->fit_result.reduced_chi_square;
+        const int first_iterations = project.assistantProject()->fit_result.iterations;
+        run();
+        QVERIFY2(project.assistantProject()->fit_result.reduced_chi_square != first_chi,
+                 "the second fit goes on from the first, so its chi-square differs");
+        {
+            ProjectViewModel::AssistantEditScope edit(&project, 9);
+            const auto input = project.prepareFitUndo();
+            project.undo();
+            project.finishFitUndo(input);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 30000);
+        const auto& back = project.assistantProject()->fit_result;
+        QVERIFY2(back.held(), "the undo brings the first fit's record back");
+        QVERIFY2(back.reduced_chi_square == first_chi, "the earlier fit's chi-square comes back");
+        QCOMPARE(fit->iterations(), QString::number(first_iterations));
+        QVERIFY2(!fit->outcome().isEmpty(), "the status bar's fit group must show the earlier fit");
     }
 };
 }

@@ -32,6 +32,10 @@ const char* identity_category(const std::string& tag);
 void require_representable_id(const std::string& value, const std::string& category,
                               const std::string& where);
 
+// The alias a constraint sets and the aliases its right-hand side references, read by crysta's own
+// grammar; std::invalid_argument when the text is no constraint (the loader keeps such a rule for repair).
+std::vector<std::string> constraint_names(const std::string& expression);
+
 // Crysta's physical domains, so edi's readers admit exactly what the engine's calculation
 // admits — the refusal text, or empty when admissible.
 std::string cell_domain_message(double a, double b, double c, double alpha_deg, double beta_deg,
@@ -45,6 +49,13 @@ std::string current_edi_name(const std::string& tag, bool every_name);
 // Why `value` cannot be the `_structure_view` item `item` by crysta's dictionary (its tokens, a flag, a number in the
 // range the view draws), or empty when it can.
 std::string structure_view_refusal(const std::string& item, const std::string& value);
+
+// Whether `item` is one of crysta's `_structure_view` items; another program's (diffraction-lib's `show_labels`) is not.
+bool is_structure_view_item(const std::string& item);
+
+// One propagation vector row read as crysta admits it (its exact value, its denominator bound); throws
+// std::invalid_argument naming why not.
+void check_propagation_vector(const std::string& text, const std::string& id);
 
 // Replaces `file`, inside the folder `root`, with `text`, whole or not at all, by crysta's writer (its
 // output::replace_file); throws std::invalid_argument when it cannot write.

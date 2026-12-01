@@ -26,6 +26,18 @@
   let skip = null;
   const animations = [];
   const outExpo = "cubic-bezier(0.16, 1, 0.3, 1)";
+  const data = window.ediIntroWords;
+  const season = typeof homeSeasons === "undefined" ? null : homeSeasons.forDay(homeSeasons.browserDay());
+  const haveHat = typeof decemberIntro !== "undefined" && typeof decemberHatSvg !== "undefined";
+
+  if (season?.idle === "cuff-flex" && haveHat && data) {
+    const hat = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    hat.setAttribute("viewBox", `0 0 ${data.width} ${data.frame}`);
+    hat.setAttribute("aria-hidden", "true");
+    hat.classList.add("splash-hat");
+    hat.innerHTML = decemberHatSvg.resting(decemberIntro, "splash-hat", 0, 0, data.frame);
+    splash.appendChild(hat);
+  }
 
   function stored() {
     try {
@@ -93,7 +105,6 @@
   };
   if (!wanted) return;
 
-  const data = window.ediIntroWords;
   const box = splash.getBoundingClientRect();
   const page = loading.getBoundingClientRect();
   const scale = box.width / data.width;  // px per logo unit
@@ -104,6 +115,12 @@
   splash.style.visibility = "hidden";
   status.style.visibility = "hidden";
 
+  // The splash stays centred as the viewport changes. Keep the intro on the same origin.
+  function position(element, x, y) {
+    element.style.left = `calc(50% + ${x - (page.left + page.width / 2)}px)`;
+    element.style.top = `calc(50% + ${y - (page.top + page.height / 2)}px)`;
+  }
+
   // A word as an outline, its baseline at (x, y) in the page.
   function word(key, x, y) {
     const shape = data.words[key];
@@ -112,8 +129,7 @@
     svg.setAttribute("viewBox", `0 ${-data.ascent} ${shape.advance} ${height}`);
     svg.setAttribute("width", shape.advance * scale);
     svg.setAttribute("height", height * scale);
-    svg.style.left = `${x}px`;
-    svg.style.top = `${y - data.ascent * scale}px`;
+    position(svg, x, y - data.ascent * scale);
     svg.style.opacity = "0";
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", shape.d);
@@ -127,6 +143,45 @@
     const animation = element.animate(keyframes, { delay: start, duration, easing, fill });
     animations.push(animation);
     return animation;
+  }
+
+  // The atlas lets the compositor change the cloth shape while Wasm starts on the main thread.
+  function seasonalHat(seasonal, frames, markSize, start) {
+    const tileWidth = 112;
+    const tileHeight = 64;
+    const originX = 82 - seasonal.hatDiameter / 2;
+    const originY = 32;
+    const columns = 8;
+    const rows = Math.ceil(frames.length / columns);
+    const unit = markSize / seasonal.hatDiameter;
+    const viewport = document.createElement("div");
+    viewport.style.position = "absolute";
+    viewport.style.overflow = "hidden";
+    viewport.style.pointerEvents = "none";
+    position(viewport, box.left - originX * unit, box.top - originY * unit);
+    viewport.style.width = `${tileWidth * unit}px`;
+    viewport.style.height = `${tileHeight * unit}px`;
+    viewport.setAttribute("aria-hidden", "true");
+    const atlas = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    atlas.setAttribute("viewBox", `0 0 ${tileWidth * columns} ${tileHeight * rows}`);
+    atlas.setAttribute("width", tileWidth * unit * columns);
+    atlas.setAttribute("height", tileHeight * unit * rows);
+    atlas.innerHTML = `${decemberHatSvg.defs(seasonal, "intro-hat")}
+      ${frames.map(({ elapsed }, index) => {
+        const pose = seasonal.hatPose(elapsed);
+        const x = index % columns * tileWidth + originX + pose.x;
+        const y = Math.floor(index / columns) * tileHeight + originY + pose.y;
+        return `<g transform="translate(${x} ${y}) rotate(${pose.tilt})">${decemberHatSvg.cloth(pose, "intro-hat")}</g>`;
+      }).join("")}`;
+    viewport.appendChild(atlas);
+    layer.appendChild(viewport);
+    play(viewport, frames.map(({ offset, pose }) => ({
+      offset, transform: `translate(${pose.x}px, ${pose.top}px)`,
+    })), start, seasonal.duration);
+    play(atlas, frames.map(({ offset }, index) => ({
+      offset, easing: "steps(1, end)",
+      transform: `translate(${-index % columns * tileWidth * unit}px, ${-Math.floor(index / columns) * tileHeight * unit}px)`,
+    })), start, seasonal.duration);
   }
 
   // The tagline, centred on the page, "easy" laid out in SemiBold.
@@ -174,22 +229,45 @@
   mark.className = "intro-mark";
   mark.style.width = `${markSize}px`;
   mark.style.height = `${markSize}px`;
-  mark.style.left = `${box.left}px`;
-  mark.style.top = `${box.top}px`;
+  position(mark, box.left, box.top);
   const markImage = document.createElement("img");
   markImage.src = splash.querySelector(".mark").src;
   markImage.alt = "";
   mark.appendChild(markImage);
   layer.appendChild(mark);
-  const distance = box.left + markSize * 1.2;
+  const seasonalEffects = {
+    "snowy-cuff-long": haveHat ? { motion: decemberIntro, overlay: seasonalHat } : null,
+  };
+  const effect = season && seasonalEffects[season.intro];
+  const seasonal = effect && effect.motion;
+  const rollDuration = seasonal ? seasonal.duration : 1200;
   const roll = [];
-  for (let i = 0; i <= 60; ++i) {
-    const left = Math.pow(1 - i / 60, 4) * distance;  // still to go
-    roll.push({ offset: i / 60, transform: `translate(${-left}px, 0) rotate(${(-left / (markSize / 2)) * (180 / Math.PI)}deg)` });
+  if (seasonal) {
+    const distance = seasonal.rollDistance(box.left, markSize);
+    const gap = (data.nameX - data.frame) * scale;
+    const count = Math.ceil(rollDuration / 1000 * 36);
+    const frames = Array.from({ length: count + 1 }, (_, index) => {
+      const offset = index / count;
+      const elapsed = offset * rollDuration;
+      return { offset, elapsed, pose: seasonal.wheelPose(elapsed, markSize, distance, gap) };
+    });
+    for (const { offset, pose } of frames) {
+      roll.push({
+        offset,
+        transform: `translate(${pose.x}px, ${pose.y}px) scale(${pose.scaleX}, ${pose.scaleY}) rotate(${pose.turn}deg)`,
+      });
+    }
+    effect.overlay(seasonal, frames, markSize, 7000);
+  } else {
+    const distance = box.left + markSize * 1.2;
+    for (let i = 0; i <= 60; ++i) {
+      const left = Math.pow(1 - i / 60, 4) * distance;
+      roll.push({ offset: i / 60, transform: `translate(${-left}px, 0) rotate(${(-left / (markSize / 2)) * (180 / Math.PI)}deg)` });
+    }
   }
   // The intro ends when the roll has finished on the animations' own clock, which starts with the first frame drawn
   // and so can lag a timer started now.
-  play(mark, roll, 7000, 1200).finished.then(() => {
+  play(mark, roll, 7000, rollDuration).finished.then(() => {
     ended = true;
     if (loaded) reveal();
     else toSplash();

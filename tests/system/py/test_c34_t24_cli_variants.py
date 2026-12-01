@@ -16,6 +16,12 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures.powder_calculation import (
+    PAWLEY_EXAMPLE,
+    PAWLEY_TEST_ANALYSIS,
+    use_pawley_test_stop,
+)
+
 ROOT = Path(__file__).resolve().parents[3]
 CLI = ROOT / 'docs/user/cli'
 SEEDS = (
@@ -97,6 +103,8 @@ def run_project(
             **units[variant_index],
         }
         expected_path.write_text(json.dumps(expected))
+        if project_id == PAWLEY_EXAMPLE:
+            use_pawley_test_stop(target / 'project')
     if corrupt_status:
         assert expected['variants']['asymmetry-off']['status'] == 'max_iter', (
             'The status control must begin with the decided LATP iteration-limit outcome'
@@ -113,6 +121,13 @@ def run_project(
     )
     analysis_before = (target / 'project/analysis/analysis.edi').read_bytes()
     log = tmp_path / 'launches.jsonl'
+    env = {**os.environ, 'OMP_NUM_THREADS': '1', 'OPENBLAS_NUM_THREADS': '1'}
+    if project_id == PAWLEY_EXAMPLE and variant_index is not None:
+        env.update(
+            OMP_NUM_THREADS=str(min(os.cpu_count() or 1, 4)),
+            OMP_WAIT_POLICY='PASSIVE',
+            GOMP_SPINCOUNT='200000',
+        )
     result = subprocess.run(
         [
             sys.executable,
@@ -124,7 +139,7 @@ def run_project(
             project_id,
         ],
         cwd=ROOT,
-        env={**os.environ, 'OMP_NUM_THREADS': '1', 'OPENBLAS_NUM_THREADS': '1'},
+        env=env,
         capture_output=True,
         text=True,
         timeout=120,
@@ -246,6 +261,10 @@ def test_every_executing_project_runs_every_pinned_variant_from_project_data(
     )
     call, selected = calls[0], descents[0]
     assert_launched_unit(call, selected, expected, project_id)
+    if project_id == PAWLEY_EXAMPLE:
+        assert call['analysis'] == PAWLEY_TEST_ANALYSIS.read_text(), (
+            'The real Pawley launch uses the bounded test conditions from the copied project'
+        )
     if project_id in SEEDS:
         assert float(declared(call['analysis'], 'chi_square_tolerance')) == 1e-4, (
             ' switched-on seeds must run at their originally pinned tolerance'

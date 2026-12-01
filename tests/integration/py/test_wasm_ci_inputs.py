@@ -109,19 +109,35 @@ def test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_chec
     assert job['runs-on'] == 'ubuntu-24.04', (
         'Required linux wasm compile routes through sdk build and exclusion check.'
     )
-    assert set(job['needs']) == {'changes', 'native', 'crysta-sdk'}, (
+    assert set(job['needs']) == {'changes', 'native'}, (
         'Required linux wasm compile routes through sdk build and exclusion check.'
     )
-    resolved = {**job, 'if': job['if'].replace('needs.changes.outputs.wasm_build', repr(owed))}
     selected = active(
-        resolved,
-        'pull_request',
-        states={'changes': 'success', 'native': 'success', 'crysta-sdk': 'success'},
+        job, 'pull_request', states={'changes': 'success'}, wasm_build=owed == 'true'
     )
     assert selected == (owed == 'true'), (
         'The dedicated browser job consumes the real changed-input decision on PRs'
     )
     steps = job['steps']
+    parallel = next(
+        s for s in steps if s.get('name') == 'Check the parallel engine in the browser'
+    )
+    for event, release in (
+        ('pull_request', False),
+        ('push', False),
+        ('schedule', False),
+        ('workflow_dispatch', False),
+        ('workflow_dispatch', True),
+    ):
+        for outcome in ('success', 'failure', 'skipped'):
+            assert active(
+                parallel,
+                event,
+                outputs={('site', 'outcome'): outcome},
+                bindings={'inputs.release': release},
+            ) == (outcome == 'success' and (event in {'push', 'schedule'} or release)), (
+                'The parallel browser proof needs a successful site on push, nightly or release'
+            )
     sdk = next(s for s in steps if s.get('uses') == './.github/actions/crysta-sdk')
     native = next(s for s in steps if s.get('uses') == './.github/actions/edi-native')
     source = next(s for s in steps if s.get('uses') == './.github/actions/crysta-source')

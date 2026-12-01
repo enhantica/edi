@@ -13,9 +13,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import active
+from tests.fixtures.e09_t75_workflow import active, download_attempts
 from tests.fixtures.fast_ci.workflow import run_shell, workflow_shell
 from tests.fixtures.native_process import environment_bash
+from tests.fixtures.public_artifact_contract import CRYSTA_SDK_ARTIFACT
 
 ROOT = Path(__file__).resolve().parents[3]
 PRODUCER = '.github/workflows/crysta-sdk.yml'
@@ -43,15 +44,26 @@ def expanded_identity(template, *, platform='linux-64', pin='a7' * 20, recipe='c
 
 def current_run_download(action):
     steps = action['runs']['steps']
-    downloads = [step for step in steps if step.get('uses') == 'actions/download-artifact@v4']
-    assert len(downloads) == 1, 'Each consumer takes one exact platform artifact'
+    downloads = download_attempts(steps)
+    selected = downloads[0]['with']
+    assert all(step['with'] == selected for step in downloads), (
+        'Each retry downloads the same SDK artifact'
+    )
+    wait = steps[0]
+    platform = '${{ inputs.platform }}'
+    assert (
+        wait.get('env', {}).get('GH_TOKEN') == '${{ github.token }}'
+        and f'crysta_sdk_wait.py "{selected["name"]}" "{platform}"' in wait.get('run', '')
+        and 'if' not in wait
+        and not wait.get('continue-on-error')
+    ), 'SDK downloads wait for the same run and platform they select'
     assert not any('cache' in step.get('uses', '') for step in steps), (
         'A consumer uses its producer artifact rather than cache availability'
     )
-    selected = downloads[0]['with']
-    assert selected.get('name') == 'crysta-sdk-${{ inputs.platform }}', (
-        'Consumers select the exact platform SDK artifact'
-    )
+    assert selected.get('name') == (
+        'edi-crysta-sdk-${{ inputs.platform }}'
+        "${{ inputs.diagnostic == 'true' && '-diagnostic' || '' }}"
+    ), 'Consumers select the exact platform SDK artifact for the requested run mode'
     assert selected.get('path') == 'crysta-sdk-archives', (
         'Consumers download SDK archives into their declared directory'
     )
@@ -66,15 +78,17 @@ def current_run_download(action):
     )
     assert any(
         'CRYSTA_SDK_ARCHIVES=$GITHUB_WORKSPACE/crysta-sdk-archives' in step.get('run', '')
-        for step in steps
+        and not step.get('if')
+        and not step.get('continue-on-error')
+        for step in steps[steps.index(downloads[-1]) + 1 :]
     ), 'The actual reader receives the downloaded archive directory'
 
 
 def test_sdk_producer_serializes_platform_pin_and_recipe_without_cancelling_waiters():
     workflow = document(PRODUCER)
     triggers = workflow.get('on', workflow.get(True))
-    assert {'workflow_dispatch', 'workflow_call'} <= set(triggers), (
-        'The producer supports both reusable and manually dispatched runs'
+    assert set(triggers) == {'workflow_call'}, (
+        'The SDK producer receives its immutable pin from a calling workflow'
     )
     build = workflow['jobs']['build']
     assert build['needs'] == 'resolve', (
@@ -115,12 +129,12 @@ def test_sdk_cold_and_warm_producers_publish_required_artifacts_only_after_succe
         step
         for step in steps
         if step.get('uses') == './.github/actions/store'
-        and step.get('with', {}).get('artifact') == 'crysta-sdk-${{ matrix.platform }}'
+        and step.get('with', {}).get('artifact') == CRYSTA_SDK_ARTIFACT
     )
     assert steps.index(package) < steps.index(upload), (
         'SDK packaging finishes before its artifacts are uploaded'
     )
-    assert upload['with']['artifact'] == 'crysta-sdk-${{ matrix.platform }}', (
+    assert upload['with']['artifact'] == CRYSTA_SDK_ARTIFACT, (
         'Producers publish the artifact for their exact matrix platform'
     )
     assert upload['with']['path'] == 'crysta-sdk-archives', (
@@ -166,7 +180,7 @@ def test_sdk_producer_rejects_missing_empty_changed_and_misdirected_outputs(  # 
         step
         for step in steps
         if step.get('uses') == './.github/actions/store'
-        and step.get('with', {}).get('artifact') == 'crysta-sdk-${{ matrix.platform }}'
+        and step.get('with', {}).get('artifact') == CRYSTA_SDK_ARTIFACT
     )
     assert steps.index(guard) < steps.index(upload), (
         'Complete output validation precedes every SDK artifact upload'
@@ -240,7 +254,8 @@ def test_sdk_producer_rejects_missing_empty_changed_and_misdirected_outputs(  # 
 def test_sdk_recipe_invalidates_every_local_producer_build_input(tmp_path, changed):
     steps = document(PRODUCER)['jobs']['resolve']['steps']
     recipe = next(step['run'] for step in steps if step.get('id') == 'recipe')
-    for name in INPUTS:
+    added_inputs = ('tools/ci/crysta_sdk_record.py', 'tools/ci/crysta_subject.py')
+    for name in (*INPUTS, *added_inputs):
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / name, path)
@@ -265,23 +280,42 @@ def test_sdk_recipe_invalidates_every_local_producer_build_input(tmp_path, chang
         return fields['sha']
 
     before = resolve()
-    path = tmp_path / changed
-    path.write_bytes(path.read_bytes() + b'\n# independent recipe invalidation control\n')
-    assert resolve() != before, 'Changed producer build inputs cannot reuse an older SDK recipe'
+    challenges = (changed, *added_inputs) if changed == PRODUCER else (changed,)
+    for name in challenges:
+        path = tmp_path / name
+        original = path.read_bytes()
+        path.write_bytes(original + b'\n# independent recipe invalidation control\n')
+        assert resolve() != before, (
+            f'Changed producer input {name} cannot reuse the old SDK recipe'
+        )
+        path.write_bytes(original)
 
 
 def test_sdk_consumers_bind_same_run_artifacts_and_refuse_foreign_transport():
+    for filename, routes in (
+        ('installers.yml', {'installers': {'preview-version', 'crysta-sdk'}}),
+        ('pages.yml', {'docs': {'pin', 'crysta-sdk'}, 'wasm': {'pin', 'crysta-sdk'}}),
+        ('coverage.yml', {'coverage': {'pin', 'crysta-sdk'}}),
+    ):
+        jobs = document('.github/workflows/' + filename)['jobs']
+        assert jobs['crysta-sdk']['uses'] == './.github/workflows/crysta-sdk.yml', (
+            'Each SDK-dependent workflow starts the same qualified build'
+        )
+        for name, needs in routes.items():
+            assert set(jobs[name]['needs']) == needs, (
+                'Each SDK consumer waits for its own workflow SDK call before allocation'
+            )
     action = document('.github/actions/crysta-sdk/action.yml')
     current_run_download(action)
-    for mutation in ('run-id', 'repository', 'name', 'cache'):
+    for mutation in ('run-id', 'repository', 'name', 'cache', 'optional', 'always-retry'):
         changed = copy.deepcopy(action)
-        download = next(
-            step
-            for step in changed['runs']['steps']
-            if step.get('uses') == 'actions/download-artifact@v4'
-        )
+        download = download_attempts(changed['runs']['steps'])[-1]
         if mutation == 'cache':
             download['uses'] = 'actions/cache/restore@v4'
+        elif mutation == 'optional':
+            download['continue-on-error'] = True
+        elif mutation == 'always-retry':
+            download.pop('if')
         else:
             download['with'][mutation] = 'foreign'
         with pytest.raises(AssertionError):
@@ -295,7 +329,7 @@ def test_release_sdk_download_uses_the_exact_qualified_installer_run():
         step
         for step in steps
         if step.get('uses') == 'actions/download-artifact@v4'
-        and step.get('with', {}).get('pattern') == 'crysta-sdk-*'
+        and step.get('with', {}).get('pattern') == '*crysta-sdk-[low]*'
     )
     assert steps.index(promotion) < steps.index(download), (
         'Installer promotion is validated before downloading qualified SDK artifacts'
@@ -321,7 +355,10 @@ def test_release_sdk_download_uses_the_exact_qualified_installer_run():
 
 
 def test_native_sdk_matrix_and_windows_compiler_match_the_declared_platform_contract():
-    build = document(PRODUCER)['jobs']['build']
+    from tests.fixtures.e09_t75_workflow import resolve_runner_matrix  # noqa: PLC0415
+
+    jobs = document(PRODUCER)['jobs']
+    build = resolve_runner_matrix(jobs['build'], None, resolver=jobs['resolve'])
     matrix = {row['platform']: row['runner'] for row in build['strategy']['matrix']['include']}
     assert matrix == {
         'linux-64': 'ubuntu-24.04',
@@ -661,21 +698,44 @@ def no_ambiguous_windows_platform_environment(node):
 @pytest.mark.parametrize('workflow', [PRODUCER, '.github/workflows/installers.yml'])
 def test_windows_sdk_workflows_refuse_case_ambiguous_platform_environment_routes(workflow):
     source = document(workflow)
-    no_ambiguous_windows_platform_environment(source)
+
+    def check(doc):
+        for name, job in doc['jobs'].items():
+            if name == 'resolve' and workflow == PRODUCER:
+                assert job.get('runs-on') == 'ubuntu-24.04', (
+                    'Cache resolution keeps its platform environment on Linux'
+                )
+        windows_routes = {
+            name: job
+            for name, job in doc['jobs'].items()
+            if not str(job.get('runs-on', '')).startswith(('ubuntu-', 'macos-'))
+        }
+        no_ambiguous_windows_platform_environment({**doc, 'jobs': windows_routes})
+
+    check(source)
     for spelling in ('PLATFORM', 'Platform', 'platform'):
         for scope in ('workflow', 'job', 'step'):
             changed = copy.deepcopy(source)
-            job = next(job for job in changed['jobs'].values() if job.get('steps'))
+            job = next(
+                job
+                for job in changed['jobs'].values()
+                if job.get('steps')
+                and not str(job.get('runs-on', '')).startswith(('ubuntu-', 'macos-'))
+            )
             target = changed if scope == 'workflow' else job if scope == 'job' else job['steps'][0]
             target.setdefault('env', {})[spelling] = '${{ matrix.platform }}'
             with pytest.raises(AssertionError, match='task-specific'):
-                no_ambiguous_windows_platform_environment(changed)
+                check(changed)
         changed = copy.deepcopy(source)
-        next(job for job in changed['jobs'].values() if job.get('steps'))['steps'][0]['run'] = (
-            'printf "%s" "$' + spelling + '"'
+        windows = next(
+            job
+            for job in changed['jobs'].values()
+            if job.get('steps')
+            and not str(job.get('runs-on', '')).startswith(('ubuntu-', 'macos-'))
         )
+        windows['steps'][0]['run'] = 'printf "%s" "$' + spelling + '"'
         with pytest.raises(AssertionError, match='case-ambiguous'):
-            no_ambiguous_windows_platform_environment(changed)
+            check(changed)
 
 
 def test_runtime_audit_fetches_the_immutable_source_history_its_collection_reads():

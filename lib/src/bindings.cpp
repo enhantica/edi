@@ -24,6 +24,9 @@
 #include <atomic>
 #include <cmath>
 #include <filesystem>
+#include <string>
+#include <string_view>
+#include <system_error>
 #include <deque>
 #include <limits>
 #include <numeric>
@@ -68,6 +71,87 @@
 
 namespace nb = nanobind;
 using namespace nb::literals;
+
+// Core reads a narrow path in the process code page: UTF-8 on Linux and macOS, on Windows the system's
+// unless its UTF-8 setting is on (ADR-0113). Every path argument passes through core_path, so a str and a
+// Path reach core alike, and a name the code page cannot hold is refused before core sees it.
+#if defined(_WIN32)
+static std::filesystem::path path_from_utf8(const std::string& text) {
+#if defined(__cpp_char8_t)
+    return std::filesystem::path(
+        std::u8string_view(reinterpret_cast<const char8_t*>(text.data()), text.size()));
+#else
+    return std::filesystem::u8path(text);
+#endif
+}
+#endif
+
+static std::string utf8_text(const std::filesystem::path& path) {
+#if defined(__cpp_char8_t)
+    const std::u8string text = path.u8string();
+    return std::string(reinterpret_cast<const char*>(text.data()), text.size());
+#else
+    return path.u8string();
+#endif
+}
+
+static std::string core_path(const std::filesystem::path& path) {
+#if defined(_WIN32)
+    try {
+        return path.string();
+    } catch (const std::system_error&) {
+        throw nb::value_error(("this path has letters that the Windows code page here cannot hold; turn on "
+                               "'Use Unicode UTF-8 for worldwide language support' in the system's language "
+                               "settings: " + utf8_text(path)).c_str());
+    }
+#else
+    return path.string();
+#endif
+}
+
+// A path given as a str (UTF-8).
+static std::string core_path_text(const std::string& text) {
+#if defined(_WIN32)
+    return core_path(path_from_utf8(text));
+#else
+    return text;
+#endif
+}
+
+// A path core hands back, as the UTF-8 a Python str holds.
+static std::string python_path_text(const std::string& core) {
+#if defined(_WIN32)
+    return utf8_text(std::filesystem::path(core));
+#else
+    return core;
+#endif
+}
+
+// Core's message text as a Python str. On Windows a message can name a path in the process code page,
+// which python.exe keeps as the system's, so text that is not UTF-8 is read in that code page.
+static nb::str python_text(const std::string& core) {
+#if defined(_WIN32)
+    const auto size = static_cast<Py_ssize_t>(core.size());
+    PyObject* text = PyUnicode_DecodeUTF8(core.data(), size, nullptr);
+    if (text == nullptr) {
+        PyErr_Clear();
+        text = PyUnicode_DecodeMBCS(core.data(), size, "replace");
+    }
+    if (text == nullptr) {
+        throw nb::python_error();
+    }
+    return nb::steal<nb::str>(text);
+#else
+    return nb::str(core.c_str(), core.size());
+#endif
+}
+
+// Core's message as a Python UserWarning (python_text).
+static void warn_text(const std::string& message) {
+    if (PyErr_WarnEx(PyExc_UserWarning, python_text(message).c_str(), 1) < 0) {
+        throw nb::python_error();
+    }
+}
 
 // Metadata access on a bound Parameter. Fail-closed — a Parameter no model constructor attached
 // a spec to has no metadata to report, and answering with a placeholder would hide exactly the
@@ -319,6 +403,7 @@ static void change_setting(edi::SpaceGroup& group, Change change) {
             structure->magnetic.modify([](edi::MagneticDescription& magnetic) { magnetic.space_group_declared = true; });
         }
         edi::complete_atom_site_moments(*structure);
+        edi::rekey_extracted_intensities(*structure);  // the rows follow the new group's orbits
     }
 }
 
@@ -807,9 +892,40 @@ static void def_free_parameters(nb::class_<Class>& cls) {
         "free_parameters",
         [](Class& self) {
             edi::detail::point_parameters(self);  // X12: each handle's row
-            return self.free_parameters();
+            std::vector<edi::Parameter*> free = self.free_parameters();
+            if constexpr (std::is_same_v<Class, edi::Project>) {
+                // A Joint shared group is one fitted coordinate, free if any copy is (ADR-0116): listed once, by its
+                // listed copy, as the fit's ties count it.
+                if (!self.sequential_fit.declared() && self.fitting_mode == "joint" && !self.sequential_fit.shared.empty()) {
+                    std::vector<edi::Parameter*> out;
+                    for (edi::Parameter* parameter : free) {
+                        edi::Parameter* counted = parameter;
+                        if (edi::parametric_shared(self, *parameter)) {
+                            if (const edi::Parameter* leader = edi::shared_leader(self, *parameter)) {
+                                counted = const_cast<edi::Parameter*>(leader);  // the project's own parameter
+                            }
+                        }
+                        if (std::find(out.begin(), out.end(), counted) == out.end()) out.push_back(counted);
+                    }
+                    return out;
+                }
+            }
+            return free;
         },
-        nb::rv_policy::reference_internal, "The subset of `parameters` whose `free` is set.");
+        nb::rv_policy::reference_internal,
+        "The subset of `parameters` whose `free` is set and that a fit varies: a disabled link's, a structure no "
+        "enabled link names and, under Le Bail or Pawley, what crysta leaves out (atoms, the link scale) are not "
+        "listed; a Joint shared group counts once, by its listed copy.");
+}
+
+// Pending scan edits live in the running model only: a save says how many it will not keep.
+// A warning raised as an error stops the save before it writes.
+static void warn_unfitted_edits(const edi::Project& project) {
+    const std::size_t pending = project.sequential_fit.starts.size();
+    if (pending == 0) return;
+    const std::string message = std::to_string(pending) + (pending == 1 ? " edit" : " edits") +
+                                " not yet fitted will not be kept";
+    if (PyErr_WarnEx(PyExc_UserWarning, message.c_str(), 1) != 0) throw nb::python_error();
 }
 
 // The Python edi.IoError type (subclass of ValueError), kept alive for the exception translator so a
@@ -1020,9 +1136,7 @@ static void warn_python(const std::string& message) {
     if (!edi::log_shows("warning")) {
         return;
     }
-    if (PyErr_WarnEx(PyExc_UserWarning, message.c_str(), 1) < 0) {
-        throw nb::python_error();
-    }
+    warn_text(message);
 }
 
 // The project a relation row belongs to, once that project handed its collection out; else null.
@@ -2061,9 +2175,7 @@ static void def_collection_views(nb::module_& m) {
                 edi::ExperimentBase& experiment = *self.experiment;
                 const edi::BackgroundEstimate estimate = edi::estimate_background(experiment, options);
                 for (const std::string& warning : estimate.warnings) {
-                    if (PyErr_WarnEx(PyExc_UserWarning, warning.c_str(), 1) != 0) {
-                        throw nb::python_error();
-                    }
+                    warn_text(warning);
                 }
                 if (estimate.points.empty() && estimate.terms.empty()) {
                     return;  // nothing measured to estimate from: the background stays
@@ -2182,6 +2294,16 @@ struct PropagationVectorRef {
     }
 };
 
+// One extracted intensity as Python reads it (edi ADR-0114): a copy, never written back.
+struct ExtractedIntensityRow {
+    std::string structure_id;
+    int index_h = 0;
+    int index_k = 0;
+    int index_l = 0;
+    double f_squared = 0.0;
+    std::optional<double> f_squared_su;
+};
+
 }  // namespace
 
 NB_MODULE(_edi, m) {
@@ -2239,7 +2361,11 @@ NB_MODULE(_edi, m) {
     m.def(
         "_single_crystal_with_reflections",
         [](const edi::BraggPdExperiment& experiment, const std::string& path) {
-            edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, path, false);
+            edi::PlainDataLoad load = edi::experiment_with_plain_data(experiment, core_path_text(path), false);
+#if defined(_WIN32)
+            // The name the project records is UTF-8, as every name in its files, not the code-page text core read.
+            load.experiment.data_file = utf8_text(path_from_utf8(path).filename());
+#endif
             return edi::BraggPdExperiment(load.experiment);
         },
         "experiment"_a, "path"_a);
@@ -2248,7 +2374,7 @@ NB_MODULE(_edi, m) {
     m.def(
         "_read_plain_data",
         [](const std::string& path) {
-            edi::PlainDataRows read = edi::read_plain_data(path);
+            edi::PlainDataRows read = edi::read_plain_data(core_path_text(path));
             nb::dict rows;
             rows["x"] = read.x;
             rows["y"] = read.y;
@@ -2316,6 +2442,19 @@ NB_MODULE(_edi, m) {
     m.def("log_level", [] { return edi::log_level(); }, "The current message level.");
     m.def("_set_engine_threads", &edi::set_engine_threads, "count"_a);
     m.def("_set_scan_workers", &edi::set_scan_workers, "count"_a);
+    m.def("_set_cores_for_fitting", &edi::set_cores_for_fitting, "count"_a);
+    m.def("_apply_cores_for_mode", &edi::apply_cores_for_mode, "mode"_a);
+    // One fit's cores, held for the fit (`with _cores_for_fit(mode):`), so another thread's fit does not change them.
+    struct CoresForFit {
+        explicit CoresForFit(const std::string& mode) : budget(edi::cores_budget_for_mode(mode)) {}
+        edi::CoresBudget budget;
+        std::optional<edi::ScopedCores> held;
+    };
+    nb::class_<CoresForFit>(m, "_cores_for_fit")
+        .def(nb::init<const std::string&>(), "mode"_a)
+        .def("__enter__",
+             [](CoresForFit& self) { self.held.emplace(self.budget); })
+        .def("__exit__", [](CoresForFit& self, const nb::args&) { self.held.reset(); });
     m.def("_collection_defaults", [] {
         return nb::make_tuple(edi::online::default_collection_sources(), edi::online::default_tutorials_source());
     });
@@ -2326,14 +2465,16 @@ NB_MODULE(_edi, m) {
     m.def("_collection_fetch", [python_transport](const std::vector<std::string>& sources, const std::string& text,
                                                   const std::string& id, const std::string& into,
                                                   const nb::callable& transport) {
-        return edi::online::fetch(sources, text, id, into, python_transport(transport));
+        return python_path_text(
+            edi::online::fetch(sources, text, id, core_path_text(into), python_transport(transport)));
     }, "sources"_a, "text"_a, "id"_a, "into"_a, "transport"_a);
     m.def("_collection_download", [python_transport](const std::vector<std::string>& sources, const std::string& text,
                                                      const std::string& name, const std::string& kind,
                                                      const std::string& format, const std::string& destination,
                                                      bool overwrite, const nb::callable& transport) {
-        return edi::online::download(sources, text, name, kind, format, destination, overwrite,
-                                     python_transport(transport));
+        return python_path_text(edi::online::download(sources, text, name, kind, format,
+                                                      core_path_text(destination), overwrite,
+                                                      python_transport(transport)));
     }, "sources"_a, "text"_a, "name"_a, "kind"_a, "format"_a, "destination"_a, "overwrite"_a, "transport"_a);
     m.def("_sha256_hex", [](const nb::bytes& bytes) { return edi::online::sha256_hex(std::string_view(bytes.c_str(), bytes.size())); },
           "bytes"_a);
@@ -2355,10 +2496,10 @@ NB_MODULE(_edi, m) {
             try {
                 std::rethrow_exception(pointer);
             } catch (const edi::IoError& error) {
-                nb::object exception = (*g_io_error_type)(nb::str(error.what()));
+                nb::object exception = (*g_io_error_type)(python_text(error.what()));
                 nb::dict entry;
                 entry["code"] = "io-error";
-                entry["message"] = nb::str(error.what());
+                entry["message"] = python_text(error.what());
                 nb::list diagnostics;
                 diagnostics.append(entry);
                 exception.attr("diagnostics") = diagnostics;
@@ -2375,9 +2516,16 @@ NB_MODULE(_edi, m) {
     nb::class_<edi::Diagnostic>(m, "Diagnostic")
         .def_ro("code", &edi::Diagnostic::code)
         .def_ro("severity", &edi::Diagnostic::severity)
-        .def_ro("path", &edi::Diagnostic::path)
-        .def_ro("message", &edi::Diagnostic::message)
-        .def_ro("params", &edi::Diagnostic::params)
+        .def_prop_ro("path", [](const edi::Diagnostic& diagnostic) { return python_text(diagnostic.path); })
+        .def_prop_ro("message", [](const edi::Diagnostic& diagnostic) { return python_text(diagnostic.message); })
+        .def_prop_ro("params",
+                     [](const edi::Diagnostic& diagnostic) {
+                         nb::dict params;
+                         for (const auto& [key, value] : diagnostic.params) {
+                             params[python_text(key)] = python_text(value);
+                         }
+                         return params;
+                     })
         .def_ro("source", &edi::Diagnostic::source)
         .def("__repr__", [](const edi::Diagnostic& diagnostic) {
             std::string repr = "<Diagnostic " + diagnostic.code + " " +
@@ -2385,7 +2533,7 @@ NB_MODULE(_edi, m) {
             if (!diagnostic.path.empty()) {
                 repr += " @" + diagnostic.path;
             }
-            return repr + ": " + diagnostic.message + ">";
+            return python_text(repr + ": " + diagnostic.message + ">");
         });
     auto make_error_type = [&m](const char* name, const nb::object& base) {
         const std::string qualified = "edi._edi." + std::string(name);
@@ -2408,7 +2556,7 @@ NB_MODULE(_edi, m) {
                                          : error.tier() == 2 ? types.schema
                                          : error.tier() == 3 ? types.domain
                                                              : types.base;
-                nb::object exception = type(nb::str(error.what()));
+                nb::object exception = type(python_text(error.what()));
                 exception.attr("diagnostics") = nb::cast(error.diagnostics());
                 PyErr_SetObject(type.ptr(), exception.ptr());
             }
@@ -2448,6 +2596,12 @@ NB_MODULE(_edi, m) {
                     throw;
                 }
                 complete_tensors_of(p.category.get());
+                // ADR-0116: a shared group has one value.
+                if (edi::Project* owner = project_of(p); owner != nullptr) {
+                    for (edi::Parameter* member : edi::shared_group(*owner, p)) {
+                        if (member != &p) member->value = value;
+                    }
+                }
             })
         .def_prop_rw(
             "uncertainty", [](const edi::Parameter& p) { return p.uncertainty.get(); },
@@ -2481,7 +2635,8 @@ NB_MODULE(_edi, m) {
                 if (const std::string refusal = edi::free_refusal(p); free && !refusal.empty()) {
                     throw std::invalid_argument(parameter_name(p) + " " + refusal);
                 }
-                if (!edi::set_free(p, free)) {
+                edi::Project* owner = project_of(p);  // a shared group has one free flag (ADR-0116)
+                if (!(owner != nullptr ? edi::set_group_free(*owner, p, free) : edi::set_free(p, free))) {
                     const std::string name = p.spec != nullptr ? p.spec->name : std::string("parameter");
                     const std::string message =
                         "crysta.domain.dependent_free_ignored: parameter '" + name + "' is " +
@@ -2490,10 +2645,28 @@ NB_MODULE(_edi, m) {
                                                                           : "constrained by symmetry") +
                         "; free = True is ignored and it stays dependent" +
                         (p.fit_reason.empty() ? std::string() : " (cannot be fitted: " + p.fit_reason + ")");
-                    if (PyErr_WarnEx(PyExc_UserWarning, message.c_str(), 1) < 0) {
-                        throw nb::python_error();
-                    }
+                    warn_text(message);
                 }
+            })
+        // ADR-0116: whether the parametric fit gives this parameter one value for every point, fixed or free. It is
+        // independent of `free`.
+        .def_prop_rw(
+            "shared",
+            [](const edi::Parameter& p) {
+                const edi::Project* project = project_of(p);
+                return project != nullptr && edi::parametric_shared(*project, p);
+            },
+            [](edi::Parameter& p, bool shared) {
+                refuse_detached(p);
+                edi::Project* project = project_of(p);
+                if (project == nullptr) {
+                    if (shared) {
+                        throw std::invalid_argument(parameter_name(p) + " belongs to no project and cannot be shared");
+                    }
+                    return;
+                }
+                (void)dependence_now(p);
+                edi::set_parametric_shared(*project, p, shared);
             })
         // Whether a declared constraint or the space group sets this parameter (diffraction-lib
         // GenericParameter.user_constrained / .symmetry_constrained), from crysta's relation graph.
@@ -2807,6 +2980,13 @@ NB_MODULE(_edi, m) {
             [](edi::Structure& self, std::map<std::string, double> value) {
                 self.scattering_lengths_fm = std::move(value);
             })
+        // How the structure's intensities are calculated (edi ADR-0114). A switch follows crysta's rule: one crysta
+        // does not offer raises ValueError with its reason, and back on Rietveld the structure's links take
+        // crysta's scale start.
+        .def_prop_rw(
+            "calc_method", [](const edi::Structure& self) { return edi::calc_method_token(self); },
+            [](edi::Structure& self, const std::string& value) { edi::select_calc_method(self, value); },
+            "How the structure's reflection intensities are calculated: 'rietveld', 'le_bail' or 'pawley'.")
         // The bond cutoffs (an input), and crysta's computed structure categories — the
         // stored unit-cell result, each property read calculating through crysta when it is
         // not current and returning an object that holds what it read. edi computes none of
@@ -3550,6 +3730,15 @@ NB_MODULE(_edi, m) {
         .def_ro("modulus", &edi::SphericalMoment::modulus, "The moment's size, in uB.")
         .def_ro("polar", &edi::SphericalMoment::polar, "Its angle from +z (along c*), in degrees.")
         .def_ro("azimuth", &edi::SphericalMoment::azimuthal, "Its angle about z from +x (along a), in degrees.");
+    nb::class_<ExtractedIntensityRow>(m, "ExtractedIntensity",
+                                      "One extracted intensity of a Le Bail or Pawley structure, read-only.")
+        .def_ro("structure_id", &ExtractedIntensityRow::structure_id, "The structure it belongs to.")
+        .def_ro("index_h", &ExtractedIntensityRow::index_h, "The h index of its reflection's Laue orbit.")
+        .def_ro("index_k", &ExtractedIntensityRow::index_k, "The k index of its reflection's Laue orbit.")
+        .def_ro("index_l", &ExtractedIntensityRow::index_l, "The l index of its reflection's Laue orbit.")
+        .def_ro("f_squared", &ExtractedIntensityRow::f_squared, "Its |F|², in the units of F² calc.")
+        .def_ro("f_squared_su", &ExtractedIntensityRow::f_squared_su,
+                "Its standard uncertainty (a fitted Pawley value), or None.");
     nb::class_<edi::WeightFraction>(m, "WeightFraction", "A derived weight fraction, read-only.")
         .def_ro("value", &edi::WeightFraction::value, "The weight fraction, 0 to 1.")
         .def_ro("uncertainty", &edi::WeightFraction::uncertainty,
@@ -3690,7 +3879,20 @@ NB_MODULE(_edi, m) {
                                                         &edi::LinkedStructure::structure_id};
             },
             nb::keep_alive<0, 1>(), "The linked structures (phases), keyed by structure_id.")
-        .def_rw("dataset_weight", &edi::ExperimentBase::dataset_weight);
+        .def_rw("dataset_weight", &edi::ExperimentBase::dataset_weight)
+        // The intensities a Le Bail or Pawley fit holds, a copy of each row (edi ADR-0114).
+        .def_prop_ro(
+            "extracted_intensities",
+            [](const edi::ExperimentBase& self) {
+                std::vector<ExtractedIntensityRow> rows;
+                rows.reserve(self.extracted_intensities.size());
+                for (const auto& row : self.extracted_intensities) {
+                    rows.push_back({row->structure_id.value(), row->index_h.get(), row->index_k.get(),
+                                    row->index_l.get(), row->f_squared.value.get(), row->f_squared.uncertainty.get()});
+                }
+                return rows;
+            },
+            "The intensities a Le Bail or Pawley fit holds, one row per structure and Laue orbit, read-only.");
     // The scattering tables (`_scattering_source`), as the app's Experiment page chooses them: each
     // reads the table the calculation uses, None when the item is of the other probe; setting None
     // goes back to the default.
@@ -4688,7 +4890,7 @@ NB_MODULE(_edi, m) {
                 return nb::cast(std::filesystem::path(self.path));
             },
             [](edi::ProjectMetadata& self, const std::filesystem::path& value) {
-                self.path = value.string();
+                self.path = core_path(value);
             },
             "The project directory as a Path (None until loaded or saved).")
         .def_prop_ro(
@@ -4794,7 +4996,7 @@ NB_MODULE(_edi, m) {
             edi::register_project_importer(
                 {program, suffixes, [function](const std::string& path, const edi::WarningSink&) {
                      nb::gil_scoped_acquire gil;
-                     return nb::cast<edi::Project>(nb::handle(function)(path));
+                     return nb::cast<edi::Project>(nb::handle(function)(python_path_text(path)));
                  }});
         },
         "program"_a, "suffixes"_a, "convert"_a,
@@ -4803,7 +5005,7 @@ NB_MODULE(_edi, m) {
     m.def(
         "check_import_roundtrip",
         [](edi::Project& project, const std::filesystem::path& directory) {
-            edi::check_import_roundtrip(project, directory.string());
+            edi::check_import_roundtrip(project, core_path(directory));
         },
         "project"_a, "directory"_a,
         "Save an imported project into directory, open it again and compare every parameter; raises edi.IoError at "
@@ -5053,13 +5255,18 @@ NB_MODULE(_edi, m) {
         // Whether the project declares a scan: independent without one fits each experiment alone (edi ADR-0081).
         .def_prop_ro("_scan_declared", [](const edi::Project& self) { return self.sequential_fit.declared(); })
         .def_prop_rw(
-            "_template_file", [](const edi::Project& self) { return self.sequential_fit.template_file; },
-            [](edi::Project& self, const std::string& file) { edi::set_scan_template_file(self, file); })
+            "_template_file",
+            [](const edi::Project& self) { return python_path_text(self.sequential_fit.template_file); },
+            [](edi::Project& self, const std::string& file) {
+                edi::set_scan_template_file(self, core_path_text(file));
+            })
         // The scan block (`_sequential_fit`), as the loader takes it, for the analysis facade's
         // sequential_fit and sequential_fit_extract.
         .def_prop_rw(
-            "_sequential_data_dir", [](const edi::Project& self) { return self.sequential_fit.data_dir; },
-            [](edi::Project& self, const std::string& data_dir) {
+            "_sequential_data_dir",
+            [](const edi::Project& self) { return python_path_text(self.sequential_fit.data_dir); },
+            [](edi::Project& self, const std::string& text) {
+                const std::string data_dir = core_path_text(text);
                 edi::validate_sequential_data_dir(data_dir, " (sequential_fit.data_dir)");
                 self.sequential_fit.data_dir = data_dir;
             })
@@ -5070,6 +5277,14 @@ NB_MODULE(_edi, m) {
                     throw std::invalid_argument("sequential_fit.file_pattern is empty");
                 }
                 self.sequential_fit.file_pattern = pattern;
+            })
+        .def_prop_rw(
+            "_sequential_parallel_fits", [](const edi::Project& self) { return self.sequential_fit.parallel_fits; },
+            [](edi::Project& self, int count) {
+                if (count < 1 || count > 1024) {
+                    throw std::invalid_argument("parallel_fits must be a whole number from 1 to 1024");
+                }
+                self.sequential_fit.parallel_fits = count;
             })
         .def_prop_rw(
             "_sequential_reverse", [](const edi::Project& self) { return self.sequential_fit.reverse; },
@@ -5110,7 +5325,18 @@ NB_MODULE(_edi, m) {
                     throw std::invalid_argument("_fitting_mode.type is '" + value + "', expected " +
                                                 edi::declared_fitting_modes());
                 }
+                // The stored shared groups are admitted again for the mode now in effect, as the app's mode
+                // edit admits them (ADR-0116): a group no longer whole is dropped and said. Worked out on a copy and
+                // said first, so a warning raised as an error leaves the project as it was.
+                edi::Project trial = self;
+                trial.fitting_mode = value;
+                for (const std::string& note : edi::settle_parametric_shared(trial)) {
+                    if (PyErr_WarnEx(PyExc_UserWarning, ("crysta.domain.shared_ignored: " + note).c_str(), 1) != 0) {
+                        throw nb::python_error();
+                    }
+                }
                 self.fitting_mode = value;
+                (void)edi::settle_parametric_shared(self);
             })
         .def(
             "reflection_admission",
@@ -5176,23 +5402,22 @@ NB_MODULE(_edi, m) {
         .def_static(
             "load",
             [](const std::filesystem::path& directory) {
+                const std::string where = core_path(directory);
                 // crysta's coded warnings reach Python as warnings led by the code; the loader's
                 // own notes keep their stderr line.
-                edi::Project project = edi::load_project(directory.string(), [](const std::string& message) {
+                edi::Project project = edi::load_project(where, [](const std::string& message) {
                     if (message.rfind("crysta.", 0) == 0) {
-                        if (PyErr_WarnEx(PyExc_UserWarning, message.c_str(), 1) < 0) {
-                            throw nb::python_error();
-                        }
+                        warn_text(message);
                         return;
                     }
                     std::cerr << "Warning: " << message << "\n";
                 });
                 // A project opened from a .zip works in the folder it was unpacked into, and save() rewrites the
                 // archive from it (edi ADR-0052): the archive is its location.
-                if (edi::is_project_archive(directory.string())) {
+                if (edi::is_project_archive(where)) {
                     project.path = project.scan_data_root;
                     project.scan_data_root.clear();
-                    project.archive = std::filesystem::absolute(directory).string();
+                    project.archive = core_path(std::filesystem::absolute(directory));
                 }
                 return project;
             },
@@ -5279,7 +5504,10 @@ NB_MODULE(_edi, m) {
                                      std::move(colour_scheme), std::move(correlation_experiment));
                 const edi::ReportSaveResult result =
                     edi::save_report(self, overrides, report_libraries(self, overrides, data_dir));
-                return std::make_pair(result.written, result.pdf_left);
+                std::vector<std::string> written;
+                written.reserve(result.written.size());
+                for (const std::string& file : result.written) written.push_back(python_path_text(file));
+                return std::make_pair(written, result.pdf_left);
             },
             "data_dir"_a, "offline"_a = nb::none(), "x_axis"_a = nb::none(), "correlation_threshold"_a = nb::none(),
             "excluded"_a = nb::none(), "colour_scheme"_a = nb::none(), "correlation_experiment"_a = nb::none())
@@ -5298,16 +5526,18 @@ NB_MODULE(_edi, m) {
         .def(
             "save_as",
             [](edi::Project& self, const std::filesystem::path& directory) {
+                warn_unfitted_edits(self);
                 // edi NARRATES its saves (the display facade is edi's, R6); the write itself
                 // is delegated to crysta's silent writer (:save_project validates and hands
                 // over).
+                const std::string where = core_path(directory);
                 nb::module_::import_("builtins").attr("print")(
-                    "Saving project to '" + directory.string() + "'");
+                    "Saving project to '" + utf8_text(directory) + "'");
                 // review-32 F2: upstream advances on save;: BEFORE the write, rolled back
                 // on failure, so the record holds the advanced value.
-                save_project_advancing_last_modified(self, directory.string());
-                self.path = directory.string();
-                self.metadata.path = directory.string();
+                save_project_advancing_last_modified(self, where);
+                self.path = where;
+                self.metadata.path = where;
                 self.archive.clear();
             },
             "directory"_a,
@@ -5350,6 +5580,7 @@ NB_MODULE(_edi, m) {
                 // `directory` (the project's path from here on; a scan's analysis/results*.csv),
                 // while a scan's data are read in place from the directory this project was
                 // loaded from — never copied.
+                const std::string where = core_path(directory);
                 if (self.path.empty() && self.scan_data_root.empty()) {
                     throw std::invalid_argument(
                         "this project has no directory (never loaded or saved): nothing to run "
@@ -5359,7 +5590,7 @@ NB_MODULE(_edi, m) {
                 if (!self.path.empty()) {
                     self.scan_data_root = self.path;
                 }
-                self.path = directory.string();
+                self.path = where;
                 self.metadata.path = self.path;
                 // A dry run writes nothing back: an archive the project came from is not its output.
                 self.archive.clear();
@@ -5372,9 +5603,10 @@ NB_MODULE(_edi, m) {
             [](edi::Project& self, const std::filesystem::path& directory) {
                 // The CLI's --output: save_as without the narration line, so the machine channel's
                 // stdout stays the record.
-                save_project_advancing_last_modified(self, directory.string());
-                self.path = directory.string();
-                self.metadata.path = directory.string();
+                const std::string where = core_path(directory);
+                save_project_advancing_last_modified(self, where);
+                self.path = where;
+                self.metadata.path = where;
                 self.scan_data_root.clear();
                 self.archive.clear();
             },
@@ -5390,7 +5622,7 @@ NB_MODULE(_edi, m) {
                     folder = edi::fresh_archive_directory("export");
                     edi::save_project(self, folder);
                 }
-                edi::write_project_archive(folder, archive.string());
+                edi::write_project_archive(folder, core_path(archive));
             },
             "archive"_a,
             "Write the project's folder, as last saved and with its reports, as one .zip archive at `archive` "
@@ -5420,8 +5652,9 @@ NB_MODULE(_edi, m) {
                         "this project has no directory yet (never loaded or saved): use "
                         "save_as(directory) first");
                 }
+                warn_unfitted_edits(self);
                 nb::module_::import_("builtins").attr("print")(
-                    "Saving project to '" + (self.archive.empty() ? self.path : self.archive) + "'");
+                    "Saving project to '" + python_path_text(self.archive.empty() ? self.path : self.archive) + "'");
                 // review-32 F2 +: advance before the write, roll back on failure.
                 save_project_advancing_last_modified(self, self.path);
                 // A project opened from a .zip: the archive is rewritten from the folder it works in (edi ADR-0052).
@@ -5565,6 +5798,29 @@ NB_MODULE(_edi, m) {
             "Carries the same scan-event subscribers as `fit_sequential`. `should_cancel` is polled between iterations; true, or a "
             "KeyboardInterrupt raised in any callback, stops the fit cleanly with a CANCELLED "
             "result.")
+        .def(
+            "fit_joint_scan",
+            [](edi::Project& self, const std::optional<nb::callable>& on_iteration,
+               const std::optional<nb::callable>& on_start,
+               const std::optional<nb::callable>& on_scan_start,
+               const std::optional<nb::callable>& on_file_complete,
+               const std::optional<nb::callable>& should_cancel) {
+                warn_dependents(self);
+                return fit_with_scan_callbacks(
+                    on_iteration, on_start, on_scan_start, on_file_complete, should_cancel,
+                    [&](const edi::IterationCallback& cb, const edi::PreambleCallback& pre,
+                        const edi::ScanStartCallback& scan_start,
+                        const edi::FileCompleteCallback& file_complete,
+                        const edi::CancelCallback& cancel) {
+                        return self.fit_parametric(cb, pre, scan_start, file_complete, cancel);
+                    });
+            },
+            "on_iteration"_a = nb::none(), "on_start"_a = nb::none(),
+            "on_scan_start"_a = nb::none(), "on_file_complete"_a = nb::none(),
+            "should_cancel"_a = nb::none(),
+            "The joint fit of a scan: every file of the scan in one fit, the shared parameters "
+            "(Parameter.shared) one value for all files. Rows are written as the 'independent' mode "
+            "writes them. Raises ValueError unless the fitting mode is 'joint' over a declared scan.")
         // The stop rules are model state too, as crysta reads them; the setter validates the list.
         .def_prop_rw(
             "stop_rules",

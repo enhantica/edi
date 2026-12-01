@@ -10,7 +10,42 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/download-artifact@v4
+    # Within this run, only this platform's native job, which the job needs, so this finds its artifact at once.
+    - name: Wait for this platform's native build
+      if: inputs.run-id == ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        NATIVE_PLATFORM: ${{ inputs.platform }}
+      run: |
+        case "$NATIVE_PLATFORM" in linux-64) job='native · Linux' ;; osx-arm64) job='native · macOS' ;; win-64) job='native · Windows' ;; *) echo "unknown platform $NATIVE_PLATFORM" >&2; exit 1 ;; esac
+        python3 tools/ci/crysta_sdk_wait.py --job "edi-native-$NATIVE_PLATFORM" "$job"
+    # A just-finished upload can still be out of the download's reach for a few seconds: try twice more.
+    - id: first
+      uses: actions/download-artifact@v4
+      continue-on-error: true
+      with:
+        github-token: ${{ inputs.run-id != '' && github.token || '' }}
+        run-id: ${{ inputs.run-id }}
+        name: edi-native-${{ inputs.platform }}
+        path: build/edi-native-artifact
+    - if: steps.first.outcome == 'failure'
+      shell: bash
+      run: sleep 20
+    - id: second
+      if: steps.first.outcome == 'failure'
+      uses: actions/download-artifact@v4
+      continue-on-error: true
+      with:
+        github-token: ${{ inputs.run-id != '' && github.token || '' }}
+        run-id: ${{ inputs.run-id }}
+        name: edi-native-${{ inputs.platform }}
+        path: build/edi-native-artifact
+    - if: steps.first.outcome == 'failure' && steps.second.outcome == 'failure'
+      shell: bash
+      run: sleep 60
+    - if: steps.first.outcome == 'failure' && steps.second.outcome == 'failure'
+      uses: actions/download-artifact@v4
       with:
         github-token: ${{ inputs.run-id != '' && github.token || '' }}
         run-id: ${{ inputs.run-id }}

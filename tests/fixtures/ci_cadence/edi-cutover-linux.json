@@ -1,0 +1,461 @@
+{
+  "role": "Regression pin for the reachable Linux commands of the merged CI cutover",
+  "routes": {
+    "pull_request": {
+      "app {}": {
+        "Build the app host, the test runner and the image comparator": "0ee5d761d762e228dda109b55721cba3c753cd97b485d00ba17a94af1dce94f8",
+        "Build the native code": "2e5e598f1edbd29eda9625baadf20eecde14fa0525dddb4f4e49ed1c1d822dee",
+        "Check assistant edits, controls and runtime lifetime": "e687b871ff4b79b248e18ccc37741232397635dd5ab77d2e8054a851ea0c98e2",
+        "Check those surfaces' notices": "db53a9e39d535ce4cc226bd74cfe16f36c49738860d022ce50d05df0b7957ec7",
+        "Decide whether this run builds and tests the app": "e19c71184865ddf553d3a49fea20b9345b5a61828b42c18768a63fe0c1738008",
+        "Fetch the tiny speech model for the voice input tests": "3ad629621dd262293bcca42ebf130e13552ef29bd3f37fe63477e98843f56992",
+        "List the files the static checks take from this build": "8ef199b3b15f9524d2ead021171a4ec59bd2b41ade7daf10dc7642a808016ce7",
+        "Native wiring vectors on this run's test runner": "97130d53c02f66065ec9cc84e09f213bf73edacfed647deaded78e15c01aecf0",
+        "Stage the desktop, Python and CLI surfaces": "f613d012ced84fde1df2b254047239e4c7bdbe7450831514f4359a97f90f7904",
+        "The unsplit clang-tidy run, kept": "26126b1162ddca15e3b46b83a53085d4f85dcb226f1709957ee388ef8c4e6777",
+        "The unsplit cppcheck run, kept": "feaa4bc539ada08b777a2ed63396da425d3aad96219267857c9cccaa5a61f921",
+        "Voice input journey in the app (tests/system/app/test_assistant_voice_input.py)": "915485f3ef8f4c1b665a93eb09a179d74c3dae33709867346c5202d102e7c9d7",
+        "Voice input recogniser, request owner and Unicode install path": "81483c61d443aaf18af7130cc73de3e4c969db8b995d3768399af43f7471ee88",
+        "Zero the compiler cache's statistics": "ee717296f871045c346efa6d6102e50b0cbfa35a69f2d5903433f12669cf13c2",
+        "app-build recovers a build/app configured under another toolchain": "cbb8bbf6436e180b762dadf5163522d03f7fc750d51a9490fa646a06e399b631",
+        "qmlformat changes nothing": "227afcf926d270f418905ad574b8f1f63a55d4aa0ff997b6e507c985dabc0e4a",
+        "qmllint over edi's QML (zero warnings)": "b3dec3046d24252aed2751d472d2919b3a94a05de3ed002291cb5467f42ff20a"
+      },
+      "audit {}": {
+        "Build the native code": "81a2a20502000f91785dbd863801c684420d31c0b8694646521ada5144786010",
+        "Runtime-manifest equality audit": "666d173f749a0ce7efa3a3ea9f3f9ebdf5aac65f726e2755dd46a5a9a98530b8"
+      },
+      "changes {}": {
+        "Read the crysta pin": "691cf6f07230fb098c1e9aa868efd792070a8e26aa20ce0b5a680e405f9ea925"
+      },
+      "cli-python {\"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code": "81a2a20502000f91785dbd863801c684420d31c0b8694646521ada5144786010",
+        "Execute the CLI projects through python -m edi fit": "6b91b70f2cb59812060e8b7c638df3003b45a31bff02e2c4de6a55b89d6d573e"
+      },
+      "core {\"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code": "13e2961c438db35b220b624002b47ab4203f73c4a8645596b46dd0b13be2a000",
+        "Python surface, CLI vocabulary and label registry checks": "908025848ad9f652901b3066ce92fcc4005335d9e169dbd7ec9a4fa9473c2fb7",
+        "The crysta consumer proof": "26394551d5679feff3ef5c3abd1f94828de6994e58ec3be52f0b640c8eeec3a1"
+      },
+      "docs {}": {},
+      "lint {}": {},
+      "native {\"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code once (core-build, then edi_tests in the same tree)": "8a7315f662c4cfd1cd95238c2e7068e99759907ecae42751d094ad38ddf9f982",
+        "Pack the validated native build": "e76faaf516e6ad89f5adbc74b7dee6ac7131ec2c00648d355e4f8128485844af",
+        "Standalone and Python fit output agree": "9e09ade72b9b0d2b067bedf3faea92d80600e743a04ecc082600e3caf33f25b9"
+      },
+      "notebooks {}": {},
+      "static-linux {\"matrix.part\": 1}": {
+        "Configure the app's build tree": "ca06cfdc7a8303f7ea4abe1a4a0313807d8dff30bf66116eae1a7b85aa087851",
+        "Decide whether this run builds and tests the app": "b1eda47867fb0bcef827c31889864f2171ef1fce6f957fe67e2dc2898b31becc",
+        "Restore this run's native build": "216e89cbae3e068ef26ec6fde49db89d8c018ff0b81e2996a926a01da89c7dc6",
+        "clang-tidy with the Clang Static Analyzer (zero findings)": "4ac0707ef2b327e7f81c05de8a119ec4567c2c417f9216f26ea6dcc140bc4a80",
+        "cppcheck (zero findings)": "4ce6a54de3165b1c922bd42e4fb958955a8ec945e3bddbc9208a56c89b2ae8c7",
+        "moc for every app target, which clang-tidy reads": "19175b6176e7579d2313299b64a0706103bfa09c268dec8d2634f6eec4b689d3"
+      },
+      "static-linux {\"matrix.part\": 2}": {
+        "Configure the app's build tree": "61c9d3335fadc295fb687fdf0ed6d571286a3adafe726b03af748803bdbe2f51",
+        "Decide whether this run builds and tests the app": "baf132d7c5b2b8a25dde6f642c9b9a90e85deeae3bc764a0855f7b7c9c34dae2",
+        "Restore this run's native build": "232095c379a777bac0068aa8c0fbb81fc504ef3f82160dbf3c61bf00838c2b9c",
+        "clang-tidy with the Clang Static Analyzer (zero findings)": "04df7f6da47769c5444cd9d126f7fafd9ed94ee97c69d8bcb23527de069644df",
+        "cppcheck (zero findings)": "3e13cac4524f539df4dfb6236f8ffaae3b3a2e019f0272ca0d751650ea78f523",
+        "moc for every app target, which clang-tidy reads": "c1875a493bdc0f23503941dd3395b040be212ea3deddb4b9aaef0c58a7060ac2"
+      },
+      "static-linux {\"matrix.part\": 3}": {
+        "Configure the app's build tree": "d64aa2603727690a50ac48a24a2c8b861a0cf962bebceb5c773a2bdd2580d99b",
+        "Decide whether this run builds and tests the app": "ac268c0c05738bdac4d76b36fd7fbc710a7d9fd699ec69e501eb85b3a695bdc8",
+        "Restore this run's native build": "057fb670e0f474c31410090812ff2b91b5d462d43d687b5d3bdfe07ce8e5acbe",
+        "clang-tidy with the Clang Static Analyzer (zero findings)": "11596bd77bf6a2f5ac819d1a6d949b69d22793a124e9cee65558144ef436a7a1",
+        "cppcheck (zero findings)": "90335baccf626e26a33db405b2fd81e8f97dd28cda1611cad610a4744d212204",
+        "moc for every app target, which clang-tidy reads": "1c1f2cd1023b6887784df90129cd8a1a2e02fcec7f651437c564e449eee0b0b2"
+      },
+      "static-linux-join {}": {},
+      "static-macos-join {}": {}
+    },
+    "push": {
+      "app {}": {
+        "Build the app host, the test runner and the image comparator": "0ee5d761d762e228dda109b55721cba3c753cd97b485d00ba17a94af1dce94f8",
+        "Build the native code": "2e5e598f1edbd29eda9625baadf20eecde14fa0525dddb4f4e49ed1c1d822dee",
+        "Build the tutorial transaction observer for the system jobs": "de54c5fe2df7abf0e6a9500f32610714284bcbc9a4680374d8b580053b8e1d8c",
+        "Check assistant edits, controls and runtime lifetime": "e687b871ff4b79b248e18ccc37741232397635dd5ab77d2e8054a851ea0c98e2",
+        "Check those surfaces' notices": "db53a9e39d535ce4cc226bd74cfe16f36c49738860d022ce50d05df0b7957ec7",
+        "Decide whether this run builds and tests the app": "2648f71fce863e59da5425e92773f469b11b8c1a53e174d46b7b4d77219f1434",
+        "Fetch the tiny speech model for the voice input tests": "3ad629621dd262293bcca42ebf130e13552ef29bd3f37fe63477e98843f56992",
+        "List the files the static checks take from this build": "8ef199b3b15f9524d2ead021171a4ec59bd2b41ade7daf10dc7642a808016ce7",
+        "Native wiring vectors on this run's test runner": "97130d53c02f66065ec9cc84e09f213bf73edacfed647deaded78e15c01aecf0",
+        "Stage the desktop, Python and CLI surfaces": "f613d012ced84fde1df2b254047239e4c7bdbe7450831514f4359a97f90f7904",
+        "The unsplit clang-tidy run, kept": "26126b1162ddca15e3b46b83a53085d4f85dcb226f1709957ee388ef8c4e6777",
+        "The unsplit cppcheck run, kept": "feaa4bc539ada08b777a2ed63396da425d3aad96219267857c9cccaa5a61f921",
+        "Voice input journey in the app (tests/system/app/test_assistant_voice_input.py)": "915485f3ef8f4c1b665a93eb09a179d74c3dae33709867346c5202d102e7c9d7",
+        "Voice input recogniser, request owner and Unicode install path": "81483c61d443aaf18af7130cc73de3e4c969db8b995d3768399af43f7471ee88",
+        "Zero the compiler cache's statistics": "ee717296f871045c346efa6d6102e50b0cbfa35a69f2d5903433f12669cf13c2",
+        "app-build recovers a build/app configured under another toolchain": "cbb8bbf6436e180b762dadf5163522d03f7fc750d51a9490fa646a06e399b631",
+        "qmlformat changes nothing": "227afcf926d270f418905ad574b8f1f63a55d4aa0ff997b6e507c985dabc0e4a",
+        "qmllint over edi's QML (zero warnings)": "b3dec3046d24252aed2751d472d2919b3a94a05de3ed002291cb5467f42ff20a"
+      },
+      "app-wasm {}": {
+        "Browser compiler-cache statistics": "73a6759eb8cd4a3bd9fbf842cfb384aed893069c756e687b47d2a9ffa02f7179",
+        "Build the multithread kit and pack the site": "ba830f6acb2ed694bc612d75e7fca65f4b51e082be9d0ed372e0fa58c96e5650",
+        "Build the native code": "13e2961c438db35b220b624002b47ab4203f73c4a8645596b46dd0b13be2a000",
+        "Check the first click after opening a project": "1fb0f1fe384477ef61f93028d01d16c83c4a0daecb59e349ff85dcd71dff3b87",
+        "Check the parallel engine in the browser": "740c6fa3b4225e94712800bc694518a81c23804c699fa1e1d2d4df48f0a83d9b",
+        "Check the site in the browser": "4ca12d7326e24121953a5560a66b2c014ee68166147fecbf2d6516b54dd1d773",
+        "Check the web surface's notices": "c2c7fa0f619cdcbef648128c4687f9409ffc9a7ce7946bed6b1cfab91e33ef51",
+        "Install the WebAssembly toolchain": "083a85e14931507402727cad7aac2a2e2495d7b0b994c27de3c1a59c167e5aa8",
+        "Reset browser compiler-cache statistics": "6bed2d586613516230ecfa6c3c03a244ae9c532a84b29a9d10e91064a39f867a",
+        "Stage the web surface": "a68010f5f23747b87d14ea3fd6f7b392957319e35582dd6ee109e5dca0b4f8ae",
+        "Survey event windows in the browser": "b27c936ba59a206fd9140a39d2756ea62a79f2e51eae8f22b2af95f66008eb76"
+      },
+      "audit {}": {
+        "Build the native code": "81a2a20502000f91785dbd863801c684420d31c0b8694646521ada5144786010",
+        "Runtime-manifest equality audit": "666d173f749a0ce7efa3a3ea9f3f9ebdf5aac65f726e2755dd46a5a9a98530b8"
+      },
+      "changes {}": {
+        "Read the crysta pin": "691cf6f07230fb098c1e9aa868efd792070a8e26aa20ce0b5a680e405f9ea925"
+      },
+      "cli-python {\"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code": "81a2a20502000f91785dbd863801c684420d31c0b8694646521ada5144786010",
+        "Execute the CLI projects through python -m edi fit": "6b91b70f2cb59812060e8b7c638df3003b45a31bff02e2c4de6a55b89d6d573e"
+      },
+      "core {\"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code": "13e2961c438db35b220b624002b47ab4203f73c4a8645596b46dd0b13be2a000",
+        "Python surface, CLI vocabulary and label registry checks": "908025848ad9f652901b3066ce92fcc4005335d9e169dbd7ec9a4fa9473c2fb7",
+        "The crysta consumer proof": "26394551d5679feff3ef5c3abd1f94828de6994e58ec3be52f0b640c8eeec3a1",
+        "The two-thread witness (ThreadSanitizer)": "d704862e72f0dcce4ceae9024002bd25364c44fa8ee569f52109ce09f1aefe80"
+      },
+      "docs {}": {},
+      "lint {}": {},
+      "native {\"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code once (core-build, then edi_tests in the same tree)": "8a7315f662c4cfd1cd95238c2e7068e99759907ecae42751d094ad38ddf9f982",
+        "Pack the validated native build": "e76faaf516e6ad89f5adbc74b7dee6ac7131ec2c00648d355e4f8128485844af",
+        "Standalone and Python fit output agree": "9e09ade72b9b0d2b067bedf3faea92d80600e743a04ecc082600e3caf33f25b9"
+      },
+      "notebooks {}": {},
+      "static-linux {\"matrix.part\": 1}": {
+        "Configure the app's build tree": "ca06cfdc7a8303f7ea4abe1a4a0313807d8dff30bf66116eae1a7b85aa087851",
+        "Decide whether this run builds and tests the app": "5c39751d39612ccca70b223803b02ad10e5edc0f20765a5246aec695899da124",
+        "Restore this run's native build": "216e89cbae3e068ef26ec6fde49db89d8c018ff0b81e2996a926a01da89c7dc6",
+        "clang-tidy with the Clang Static Analyzer (zero findings)": "4ac0707ef2b327e7f81c05de8a119ec4567c2c417f9216f26ea6dcc140bc4a80",
+        "cppcheck (zero findings)": "4ce6a54de3165b1c922bd42e4fb958955a8ec945e3bddbc9208a56c89b2ae8c7",
+        "moc for every app target, which clang-tidy reads": "19175b6176e7579d2313299b64a0706103bfa09c268dec8d2634f6eec4b689d3"
+      },
+      "static-linux {\"matrix.part\": 2}": {
+        "Configure the app's build tree": "61c9d3335fadc295fb687fdf0ed6d571286a3adafe726b03af748803bdbe2f51",
+        "Decide whether this run builds and tests the app": "8cc08ed99562a9de35a9347e59aca5f87dccfb00754c951a0a2cfa66ade73e8a",
+        "Restore this run's native build": "232095c379a777bac0068aa8c0fbb81fc504ef3f82160dbf3c61bf00838c2b9c",
+        "clang-tidy with the Clang Static Analyzer (zero findings)": "04df7f6da47769c5444cd9d126f7fafd9ed94ee97c69d8bcb23527de069644df",
+        "cppcheck (zero findings)": "3e13cac4524f539df4dfb6236f8ffaae3b3a2e019f0272ca0d751650ea78f523",
+        "moc for every app target, which clang-tidy reads": "c1875a493bdc0f23503941dd3395b040be212ea3deddb4b9aaef0c58a7060ac2"
+      },
+      "static-linux {\"matrix.part\": 3}": {
+        "Configure the app's build tree": "d64aa2603727690a50ac48a24a2c8b861a0cf962bebceb5c773a2bdd2580d99b",
+        "Decide whether this run builds and tests the app": "c4440836db398c3b87cd90c2797deed04ad02e3d067b22c27a17190c329e7034",
+        "Restore this run's native build": "057fb670e0f474c31410090812ff2b91b5d462d43d687b5d3bdfe07ce8e5acbe",
+        "clang-tidy with the Clang Static Analyzer (zero findings)": "11596bd77bf6a2f5ac819d1a6d949b69d22793a124e9cee65558144ef436a7a1",
+        "cppcheck (zero findings)": "90335baccf626e26a33db405b2fd81e8f97dd28cda1611cad610a4744d212204",
+        "moc for every app target, which clang-tidy reads": "1c1f2cd1023b6887784df90129cd8a1a2e02fcec7f651437c564e449eee0b0b2"
+      },
+      "static-linux-join {}": {},
+      "static-macos-join {}": {}
+    },
+    "release": {
+      "app {}": {
+        "Build the app host, the test runner and the image comparator": "0ee5d761d762e228dda109b55721cba3c753cd97b485d00ba17a94af1dce94f8",
+        "Build the native code": "2e5e598f1edbd29eda9625baadf20eecde14fa0525dddb4f4e49ed1c1d822dee",
+        "Build the tutorial transaction observer for the system jobs": "de54c5fe2df7abf0e6a9500f32610714284bcbc9a4680374d8b580053b8e1d8c",
+        "Check assistant edits, controls and runtime lifetime": "e687b871ff4b79b248e18ccc37741232397635dd5ab77d2e8054a851ea0c98e2",
+        "Check those surfaces' notices": "db53a9e39d535ce4cc226bd74cfe16f36c49738860d022ce50d05df0b7957ec7",
+        "Decide whether this run builds and tests the app": "2648f71fce863e59da5425e92773f469b11b8c1a53e174d46b7b4d77219f1434",
+        "Fetch the tiny speech model for the voice input tests": "3ad629621dd262293bcca42ebf130e13552ef29bd3f37fe63477e98843f56992",
+        "List the files the static checks take from this build": "8ef199b3b15f9524d2ead021171a4ec59bd2b41ade7daf10dc7642a808016ce7",
+        "Native wiring vectors on this run's test runner": "97130d53c02f66065ec9cc84e09f213bf73edacfed647deaded78e15c01aecf0",
+        "Stage the desktop, Python and CLI surfaces": "f613d012ced84fde1df2b254047239e4c7bdbe7450831514f4359a97f90f7904",
+        "The UI test against the one committed image set": "1b8248beb86e78ab05e50f5f596618fb499bd8f56e1325cbe182b0cf8e9da19b",
+        "The app's Qt Quick Test tier": "67f1ca3353a1c7a49142f548de0107e57c0aae9716f165e2c51aa31286469bdf",
+        "The unsplit clang-tidy run, kept": "26126b1162ddca15e3b46b83a53085d4f85dcb226f1709957ee388ef8c4e6777",
+        "The unsplit cppcheck run, kept": "feaa4bc539ada08b777a2ed63396da425d3aad96219267857c9cccaa5a61f921",
+        "Voice input journey in the app (tests/system/app/test_assistant_voice_input.py)": "915485f3ef8f4c1b665a93eb09a179d74c3dae33709867346c5202d102e7c9d7",
+        "Voice input recogniser, request owner and Unicode install path": "81483c61d443aaf18af7130cc73de3e4c969db8b995d3768399af43f7471ee88",
+        "Zero the compiler cache's statistics": "ee717296f871045c346efa6d6102e50b0cbfa35a69f2d5903433f12669cf13c2",
+        "app-build recovers a build/app configured under another toolchain": "cbb8bbf6436e180b762dadf5163522d03f7fc750d51a9490fa646a06e399b631",
+        "qmlformat changes nothing": "227afcf926d270f418905ad574b8f1f63a55d4aa0ff997b6e507c985dabc0e4a",
+        "qmllint over edi's QML (zero warnings)": "b3dec3046d24252aed2751d472d2919b3a94a05de3ed002291cb5467f42ff20a"
+      },
+      "app-wasm {}": {
+        "Browser compiler-cache statistics": "73a6759eb8cd4a3bd9fbf842cfb384aed893069c756e687b47d2a9ffa02f7179",
+        "Build the multithread kit and pack the site": "ba830f6acb2ed694bc612d75e7fca65f4b51e082be9d0ed372e0fa58c96e5650",
+        "Build the native code": "13e2961c438db35b220b624002b47ab4203f73c4a8645596b46dd0b13be2a000",
+        "Check the first click after opening a project": "1fb0f1fe384477ef61f93028d01d16c83c4a0daecb59e349ff85dcd71dff3b87",
+        "Check the parallel engine in the browser": "740c6fa3b4225e94712800bc694518a81c23804c699fa1e1d2d4df48f0a83d9b",
+        "Check the site in the browser": "4ca12d7326e24121953a5560a66b2c014ee68166147fecbf2d6516b54dd1d773",
+        "Check the web surface's notices": "c2c7fa0f619cdcbef648128c4687f9409ffc9a7ce7946bed6b1cfab91e33ef51",
+        "Install the WebAssembly toolchain": "083a85e14931507402727cad7aac2a2e2495d7b0b994c27de3c1a59c167e5aa8",
+        "Reset browser compiler-cache statistics": "6bed2d586613516230ecfa6c3c03a244ae9c532a84b29a9d10e91064a39f867a",
+        "Stage the web surface": "a68010f5f23747b87d14ea3fd6f7b392957319e35582dd6ee109e5dca0b4f8ae",
+        "Survey event windows in the browser": "b27c936ba59a206fd9140a39d2756ea62a79f2e51eae8f22b2af95f66008eb76"
+      },
+      "audit {}": {
+        "Build the native code": "81a2a20502000f91785dbd863801c684420d31c0b8694646521ada5144786010",
+        "Runtime-manifest equality audit": "666d173f749a0ce7efa3a3ea9f3f9ebdf5aac65f726e2755dd46a5a9a98530b8"
+      },
+      "changes {}": {
+        "Read the crysta pin": "691cf6f07230fb098c1e9aa868efd792070a8e26aa20ce0b5a680e405f9ea925"
+      },
+      "cli-python {\"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code": "81a2a20502000f91785dbd863801c684420d31c0b8694646521ada5144786010",
+        "Execute the CLI projects through python -m edi fit": "6b91b70f2cb59812060e8b7c638df3003b45a31bff02e2c4de6a55b89d6d573e"
+      },
+      "core {\"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code": "13e2961c438db35b220b624002b47ab4203f73c4a8645596b46dd0b13be2a000",
+        "Python surface, CLI vocabulary and label registry checks": "908025848ad9f652901b3066ce92fcc4005335d9e169dbd7ec9a4fa9473c2fb7",
+        "The crysta consumer proof": "26394551d5679feff3ef5c3abd1f94828de6994e58ec3be52f0b640c8eeec3a1",
+        "The two-thread witness (ThreadSanitizer)": "d704862e72f0dcce4ceae9024002bd25364c44fa8ee569f52109ce09f1aefe80"
+      },
+      "docs {}": {
+        "Build the native code": "0201545769fa23c70e311c4b9798a2d49890cbb7f4972a4711c1e661e7a4e86b",
+        "Build the public site": "92bae0b8895cdd6752f5eee74fdc742068defd656317bfb7be006ba2af6e65f9",
+        "Execute notebooks for rendering": "4f7f31c6bd936a997dccd51832cc702b7ecdaced0086d1a0ced28d4d2f2b56fd",
+        "Run the tutorial notebooks": "e995816a8954ce8e903ba37b9051e8d53cf8b6c0133e7ddc62827f66721b4bd1",
+        "Strict docs build": "39c00ade10f2111f585c4a0905da6415541a643e2b85e9bff5a5a31e11af3af8"
+      },
+      "lint {}": {},
+      "native {\"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code once (core-build, then edi_tests in the same tree)": "8a7315f662c4cfd1cd95238c2e7068e99759907ecae42751d094ad38ddf9f982",
+        "Pack the validated native build": "e76faaf516e6ad89f5adbc74b7dee6ac7131ec2c00648d355e4f8128485844af",
+        "Standalone and Python fit output agree": "9e09ade72b9b0d2b067bedf3faea92d80600e743a04ecc082600e3caf33f25b9"
+      },
+      "notebooks {}": {
+        "Build the native code": "16abe5a42ad61c6343fd3f35f3d66887cdd2459b0fa4f42f5f7701b71b506369",
+        "Execute the verification notebooks": "020c6bbc22d55f927d3a606e365d0be46e57c2b3ec8ca8d5c1f70701f0009ef1"
+      },
+      "static-linux {\"matrix.part\": 1}": {
+        "Configure the app's build tree": "ca06cfdc7a8303f7ea4abe1a4a0313807d8dff30bf66116eae1a7b85aa087851",
+        "Decide whether this run builds and tests the app": "5c39751d39612ccca70b223803b02ad10e5edc0f20765a5246aec695899da124",
+        "Restore this run's native build": "216e89cbae3e068ef26ec6fde49db89d8c018ff0b81e2996a926a01da89c7dc6",
+        "clang-tidy with the Clang Static Analyzer (zero findings)": "4ac0707ef2b327e7f81c05de8a119ec4567c2c417f9216f26ea6dcc140bc4a80",
+        "cppcheck (zero findings)": "4ce6a54de3165b1c922bd42e4fb958955a8ec945e3bddbc9208a56c89b2ae8c7",
+        "moc for every app target, which clang-tidy reads": "19175b6176e7579d2313299b64a0706103bfa09c268dec8d2634f6eec4b689d3"
+      },
+      "static-linux {\"matrix.part\": 2}": {
+        "Configure the app's build tree": "61c9d3335fadc295fb687fdf0ed6d571286a3adafe726b03af748803bdbe2f51",
+        "Decide whether this run builds and tests the app": "8cc08ed99562a9de35a9347e59aca5f87dccfb00754c951a0a2cfa66ade73e8a",
+        "Restore this run's native build": "232095c379a777bac0068aa8c0fbb81fc504ef3f82160dbf3c61bf00838c2b9c",
+        "clang-tidy with the Clang Static Analyzer (zero findings)": "04df7f6da47769c5444cd9d126f7fafd9ed94ee97c69d8bcb23527de069644df",
+        "cppcheck (zero findings)": "3e13cac4524f539df4dfb6236f8ffaae3b3a2e019f0272ca0d751650ea78f523",
+        "moc for every app target, which clang-tidy reads": "c1875a493bdc0f23503941dd3395b040be212ea3deddb4b9aaef0c58a7060ac2"
+      },
+      "static-linux {\"matrix.part\": 3}": {
+        "Configure the app's build tree": "d64aa2603727690a50ac48a24a2c8b861a0cf962bebceb5c773a2bdd2580d99b",
+        "Decide whether this run builds and tests the app": "c4440836db398c3b87cd90c2797deed04ad02e3d067b22c27a17190c329e7034",
+        "Restore this run's native build": "057fb670e0f474c31410090812ff2b91b5d462d43d687b5d3bdfe07ce8e5acbe",
+        "clang-tidy with the Clang Static Analyzer (zero findings)": "11596bd77bf6a2f5ac819d1a6d949b69d22793a124e9cee65558144ef436a7a1",
+        "cppcheck (zero findings)": "90335baccf626e26a33db405b2fd81e8f97dd28cda1611cad610a4744d212204",
+        "moc for every app target, which clang-tidy reads": "1c1f2cd1023b6887784df90129cd8a1a2e02fcec7f651437c564e449eee0b0b2"
+      },
+      "static-linux-join {}": {},
+      "static-macos-join {}": {},
+      "system {\"matrix.part\": 1, \"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code": "81a2a20502000f91785dbd863801c684420d31c0b8694646521ada5144786010",
+        "Seeded series (slow cadence)": "3300b24278d3aa00af6c775b94a1f582e081236b32f5a79899e33e45ee17150a"
+      },
+      "system {\"matrix.part\": 2, \"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code": "81a2a20502000f91785dbd863801c684420d31c0b8694646521ada5144786010"
+      },
+      "system {\"matrix.part\": 3, \"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code": "81a2a20502000f91785dbd863801c684420d31c0b8694646521ada5144786010"
+      }
+    },
+    "schedule": {
+      "app {}": {
+        "Build the app host, the test runner and the image comparator": "0ee5d761d762e228dda109b55721cba3c753cd97b485d00ba17a94af1dce94f8",
+        "Build the native code": "2e5e598f1edbd29eda9625baadf20eecde14fa0525dddb4f4e49ed1c1d822dee",
+        "Build the tutorial transaction observer for the system jobs": "de54c5fe2df7abf0e6a9500f32610714284bcbc9a4680374d8b580053b8e1d8c",
+        "Check assistant edits, controls and runtime lifetime": "e687b871ff4b79b248e18ccc37741232397635dd5ab77d2e8054a851ea0c98e2",
+        "Check those surfaces' notices": "db53a9e39d535ce4cc226bd74cfe16f36c49738860d022ce50d05df0b7957ec7",
+        "Decide whether this run builds and tests the app": "2648f71fce863e59da5425e92773f469b11b8c1a53e174d46b7b4d77219f1434",
+        "Fetch the tiny speech model for the voice input tests": "3ad629621dd262293bcca42ebf130e13552ef29bd3f37fe63477e98843f56992",
+        "List the files the static checks take from this build": "8ef199b3b15f9524d2ead021171a4ec59bd2b41ade7daf10dc7642a808016ce7",
+        "Native wiring vectors on this run's test runner": "97130d53c02f66065ec9cc84e09f213bf73edacfed647deaded78e15c01aecf0",
+        "Stage the desktop, Python and CLI surfaces": "f613d012ced84fde1df2b254047239e4c7bdbe7450831514f4359a97f90f7904",
+        "The UI test against the one committed image set": "1b8248beb86e78ab05e50f5f596618fb499bd8f56e1325cbe182b0cf8e9da19b",
+        "The app's Qt Quick Test tier": "67f1ca3353a1c7a49142f548de0107e57c0aae9716f165e2c51aa31286469bdf",
+        "The unsplit clang-tidy run, kept": "26126b1162ddca15e3b46b83a53085d4f85dcb226f1709957ee388ef8c4e6777",
+        "The unsplit cppcheck run, kept": "feaa4bc539ada08b777a2ed63396da425d3aad96219267857c9cccaa5a61f921",
+        "Voice input journey in the app (tests/system/app/test_assistant_voice_input.py)": "915485f3ef8f4c1b665a93eb09a179d74c3dae33709867346c5202d102e7c9d7",
+        "Voice input recogniser, request owner and Unicode install path": "81483c61d443aaf18af7130cc73de3e4c969db8b995d3768399af43f7471ee88",
+        "Zero the compiler cache's statistics": "ee717296f871045c346efa6d6102e50b0cbfa35a69f2d5903433f12669cf13c2",
+        "app-build recovers a build/app configured under another toolchain": "cbb8bbf6436e180b762dadf5163522d03f7fc750d51a9490fa646a06e399b631",
+        "qmlformat changes nothing": "227afcf926d270f418905ad574b8f1f63a55d4aa0ff997b6e507c985dabc0e4a",
+        "qmllint over edi's QML (zero warnings)": "b3dec3046d24252aed2751d472d2919b3a94a05de3ed002291cb5467f42ff20a"
+      },
+      "app-wasm {}": {
+        "Browser compiler-cache statistics": "73a6759eb8cd4a3bd9fbf842cfb384aed893069c756e687b47d2a9ffa02f7179",
+        "Build the multithread kit and pack the site": "ba830f6acb2ed694bc612d75e7fca65f4b51e082be9d0ed372e0fa58c96e5650",
+        "Build the native code": "13e2961c438db35b220b624002b47ab4203f73c4a8645596b46dd0b13be2a000",
+        "Check the first click after opening a project": "1fb0f1fe384477ef61f93028d01d16c83c4a0daecb59e349ff85dcd71dff3b87",
+        "Check the parallel engine in the browser": "740c6fa3b4225e94712800bc694518a81c23804c699fa1e1d2d4df48f0a83d9b",
+        "Check the site in the browser": "4ca12d7326e24121953a5560a66b2c014ee68166147fecbf2d6516b54dd1d773",
+        "Check the web surface's notices": "c2c7fa0f619cdcbef648128c4687f9409ffc9a7ce7946bed6b1cfab91e33ef51",
+        "Install the WebAssembly toolchain": "083a85e14931507402727cad7aac2a2e2495d7b0b994c27de3c1a59c167e5aa8",
+        "Reset browser compiler-cache statistics": "6bed2d586613516230ecfa6c3c03a244ae9c532a84b29a9d10e91064a39f867a",
+        "Stage the web surface": "a68010f5f23747b87d14ea3fd6f7b392957319e35582dd6ee109e5dca0b4f8ae",
+        "Survey event windows in the browser": "b27c936ba59a206fd9140a39d2756ea62a79f2e51eae8f22b2af95f66008eb76"
+      },
+      "audit {}": {
+        "Build the native code": "81a2a20502000f91785dbd863801c684420d31c0b8694646521ada5144786010",
+        "Runtime-manifest equality audit": "666d173f749a0ce7efa3a3ea9f3f9ebdf5aac65f726e2755dd46a5a9a98530b8"
+      },
+      "changes {}": {
+        "Read the crysta pin": "691cf6f07230fb098c1e9aa868efd792070a8e26aa20ce0b5a680e405f9ea925"
+      },
+      "cli-python {\"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code": "81a2a20502000f91785dbd863801c684420d31c0b8694646521ada5144786010",
+        "Execute the CLI projects through python -m edi fit": "6b91b70f2cb59812060e8b7c638df3003b45a31bff02e2c4de6a55b89d6d573e"
+      },
+      "core {\"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code": "13e2961c438db35b220b624002b47ab4203f73c4a8645596b46dd0b13be2a000",
+        "Python surface, CLI vocabulary and label registry checks": "908025848ad9f652901b3066ce92fcc4005335d9e169dbd7ec9a4fa9473c2fb7",
+        "The crysta consumer proof": "26394551d5679feff3ef5c3abd1f94828de6994e58ec3be52f0b640c8eeec3a1",
+        "The two-thread witness (ThreadSanitizer)": "d704862e72f0dcce4ceae9024002bd25364c44fa8ee569f52109ce09f1aefe80"
+      },
+      "docs {}": {
+        "Build the native code": "0201545769fa23c70e311c4b9798a2d49890cbb7f4972a4711c1e661e7a4e86b",
+        "Build the public site": "92bae0b8895cdd6752f5eee74fdc742068defd656317bfb7be006ba2af6e65f9",
+        "Execute notebooks for rendering": "4f7f31c6bd936a997dccd51832cc702b7ecdaced0086d1a0ced28d4d2f2b56fd",
+        "Run the tutorial notebooks": "e995816a8954ce8e903ba37b9051e8d53cf8b6c0133e7ddc62827f66721b4bd1",
+        "Strict docs build": "39c00ade10f2111f585c4a0905da6415541a643e2b85e9bff5a5a31e11af3af8"
+      },
+      "lint {}": {},
+      "native {\"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code once (core-build, then edi_tests in the same tree)": "8a7315f662c4cfd1cd95238c2e7068e99759907ecae42751d094ad38ddf9f982",
+        "Pack the validated native build": "e76faaf516e6ad89f5adbc74b7dee6ac7131ec2c00648d355e4f8128485844af",
+        "Standalone and Python fit output agree": "9e09ade72b9b0d2b067bedf3faea92d80600e743a04ecc082600e3caf33f25b9"
+      },
+      "notebooks {}": {
+        "Build the native code": "16abe5a42ad61c6343fd3f35f3d66887cdd2459b0fa4f42f5f7701b71b506369",
+        "Execute the verification notebooks": "020c6bbc22d55f927d3a606e365d0be46e57c2b3ec8ca8d5c1f70701f0009ef1"
+      },
+      "static-linux {\"matrix.part\": 1}": {
+        "Configure the app's build tree": "ca06cfdc7a8303f7ea4abe1a4a0313807d8dff30bf66116eae1a7b85aa087851",
+        "Decide whether this run builds and tests the app": "5c39751d39612ccca70b223803b02ad10e5edc0f20765a5246aec695899da124",
+        "Restore this run's native build": "216e89cbae3e068ef26ec6fde49db89d8c018ff0b81e2996a926a01da89c7dc6",
+        "clang-tidy with the Clang Static Analyzer (zero findings)": "4ac0707ef2b327e7f81c05de8a119ec4567c2c417f9216f26ea6dcc140bc4a80",
+        "cppcheck (zero findings)": "4ce6a54de3165b1c922bd42e4fb958955a8ec945e3bddbc9208a56c89b2ae8c7",
+        "moc for every app target, which clang-tidy reads": "19175b6176e7579d2313299b64a0706103bfa09c268dec8d2634f6eec4b689d3"
+      },
+      "static-linux {\"matrix.part\": 2}": {
+        "Configure the app's build tree": "61c9d3335fadc295fb687fdf0ed6d571286a3adafe726b03af748803bdbe2f51",
+        "Decide whether this run builds and tests the app": "8cc08ed99562a9de35a9347e59aca5f87dccfb00754c951a0a2cfa66ade73e8a",
+        "Restore this run's native build": "232095c379a777bac0068aa8c0fbb81fc504ef3f82160dbf3c61bf00838c2b9c",
+        "clang-tidy with the Clang Static Analyzer (zero findings)": "04df7f6da47769c5444cd9d126f7fafd9ed94ee97c69d8bcb23527de069644df",
+        "cppcheck (zero findings)": "3e13cac4524f539df4dfb6236f8ffaae3b3a2e019f0272ca0d751650ea78f523",
+        "moc for every app target, which clang-tidy reads": "c1875a493bdc0f23503941dd3395b040be212ea3deddb4b9aaef0c58a7060ac2"
+      },
+      "static-linux {\"matrix.part\": 3}": {
+        "Configure the app's build tree": "d64aa2603727690a50ac48a24a2c8b861a0cf962bebceb5c773a2bdd2580d99b",
+        "Decide whether this run builds and tests the app": "c4440836db398c3b87cd90c2797deed04ad02e3d067b22c27a17190c329e7034",
+        "Restore this run's native build": "057fb670e0f474c31410090812ff2b91b5d462d43d687b5d3bdfe07ce8e5acbe",
+        "clang-tidy with the Clang Static Analyzer (zero findings)": "11596bd77bf6a2f5ac819d1a6d949b69d22793a124e9cee65558144ef436a7a1",
+        "cppcheck (zero findings)": "90335baccf626e26a33db405b2fd81e8f97dd28cda1611cad610a4744d212204",
+        "moc for every app target, which clang-tidy reads": "1c1f2cd1023b6887784df90129cd8a1a2e02fcec7f651437c564e449eee0b0b2"
+      },
+      "static-linux-join {}": {},
+      "static-macos-join {}": {},
+      "system {\"matrix.part\": 1, \"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code": "81a2a20502000f91785dbd863801c684420d31c0b8694646521ada5144786010",
+        "Seeded series (slow cadence)": "3300b24278d3aa00af6c775b94a1f582e081236b32f5a79899e33e45ee17150a"
+      },
+      "system {\"matrix.part\": 2, \"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code": "81a2a20502000f91785dbd863801c684420d31c0b8694646521ada5144786010"
+      },
+      "system {\"matrix.part\": 3, \"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code": "81a2a20502000f91785dbd863801c684420d31c0b8694646521ada5144786010"
+      },
+      "system-durations {\"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\"}": {}
+    },
+    "workflow_dispatch": {
+      "app {}": {
+        "Build the app host, the test runner and the image comparator": "0ee5d761d762e228dda109b55721cba3c753cd97b485d00ba17a94af1dce94f8",
+        "Build the native code": "2e5e598f1edbd29eda9625baadf20eecde14fa0525dddb4f4e49ed1c1d822dee",
+        "Check assistant edits, controls and runtime lifetime": "e687b871ff4b79b248e18ccc37741232397635dd5ab77d2e8054a851ea0c98e2",
+        "Check those surfaces' notices": "db53a9e39d535ce4cc226bd74cfe16f36c49738860d022ce50d05df0b7957ec7",
+        "Decide whether this run builds and tests the app": "2648f71fce863e59da5425e92773f469b11b8c1a53e174d46b7b4d77219f1434",
+        "Fetch the tiny speech model for the voice input tests": "3ad629621dd262293bcca42ebf130e13552ef29bd3f37fe63477e98843f56992",
+        "List the files the static checks take from this build": "8ef199b3b15f9524d2ead021171a4ec59bd2b41ade7daf10dc7642a808016ce7",
+        "Native wiring vectors on this run's test runner": "97130d53c02f66065ec9cc84e09f213bf73edacfed647deaded78e15c01aecf0",
+        "Stage the desktop, Python and CLI surfaces": "f613d012ced84fde1df2b254047239e4c7bdbe7450831514f4359a97f90f7904",
+        "The unsplit clang-tidy run, kept": "26126b1162ddca15e3b46b83a53085d4f85dcb226f1709957ee388ef8c4e6777",
+        "The unsplit cppcheck run, kept": "feaa4bc539ada08b777a2ed63396da425d3aad96219267857c9cccaa5a61f921",
+        "Voice input journey in the app (tests/system/app/test_assistant_voice_input.py)": "915485f3ef8f4c1b665a93eb09a179d74c3dae33709867346c5202d102e7c9d7",
+        "Voice input recogniser, request owner and Unicode install path": "81483c61d443aaf18af7130cc73de3e4c969db8b995d3768399af43f7471ee88",
+        "Zero the compiler cache's statistics": "ee717296f871045c346efa6d6102e50b0cbfa35a69f2d5903433f12669cf13c2",
+        "app-build recovers a build/app configured under another toolchain": "cbb8bbf6436e180b762dadf5163522d03f7fc750d51a9490fa646a06e399b631",
+        "qmlformat changes nothing": "227afcf926d270f418905ad574b8f1f63a55d4aa0ff997b6e507c985dabc0e4a",
+        "qmllint over edi's QML (zero warnings)": "b3dec3046d24252aed2751d472d2919b3a94a05de3ed002291cb5467f42ff20a"
+      },
+      "app-wasm {}": {
+        "Browser compiler-cache statistics": "73a6759eb8cd4a3bd9fbf842cfb384aed893069c756e687b47d2a9ffa02f7179",
+        "Build the multithread kit and pack the site": "ba830f6acb2ed694bc612d75e7fca65f4b51e082be9d0ed372e0fa58c96e5650",
+        "Build the native code": "13e2961c438db35b220b624002b47ab4203f73c4a8645596b46dd0b13be2a000",
+        "Check the first click after opening a project": "1fb0f1fe384477ef61f93028d01d16c83c4a0daecb59e349ff85dcd71dff3b87",
+        "Check the site in the browser": "4ca12d7326e24121953a5560a66b2c014ee68166147fecbf2d6516b54dd1d773",
+        "Check the web surface's notices": "c2c7fa0f619cdcbef648128c4687f9409ffc9a7ce7946bed6b1cfab91e33ef51",
+        "Install the WebAssembly toolchain": "083a85e14931507402727cad7aac2a2e2495d7b0b994c27de3c1a59c167e5aa8",
+        "Reset browser compiler-cache statistics": "6bed2d586613516230ecfa6c3c03a244ae9c532a84b29a9d10e91064a39f867a",
+        "Stage the web surface": "a68010f5f23747b87d14ea3fd6f7b392957319e35582dd6ee109e5dca0b4f8ae",
+        "Survey event windows in the browser": "b27c936ba59a206fd9140a39d2756ea62a79f2e51eae8f22b2af95f66008eb76"
+      },
+      "audit {}": {
+        "Build the native code": "81a2a20502000f91785dbd863801c684420d31c0b8694646521ada5144786010",
+        "Runtime-manifest equality audit": "666d173f749a0ce7efa3a3ea9f3f9ebdf5aac65f726e2755dd46a5a9a98530b8"
+      },
+      "changes {}": {
+        "Read the crysta pin": "691cf6f07230fb098c1e9aa868efd792070a8e26aa20ce0b5a680e405f9ea925"
+      },
+      "cli-python {\"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code": "81a2a20502000f91785dbd863801c684420d31c0b8694646521ada5144786010",
+        "Execute the CLI projects through python -m edi fit": "6b91b70f2cb59812060e8b7c638df3003b45a31bff02e2c4de6a55b89d6d573e"
+      },
+      "core {\"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code": "13e2961c438db35b220b624002b47ab4203f73c4a8645596b46dd0b13be2a000",
+        "Python surface, CLI vocabulary and label registry checks": "908025848ad9f652901b3066ce92fcc4005335d9e169dbd7ec9a4fa9473c2fb7",
+        "The crysta consumer proof": "26394551d5679feff3ef5c3abd1f94828de6994e58ec3be52f0b640c8eeec3a1"
+      },
+      "docs {}": {},
+      "lint {}": {},
+      "native {\"matrix.platform\": \"Linux\", \"matrix.runner\": \"ubuntu-24.04\", \"matrix.sdk\": \"linux-64\"}": {
+        "Build the native code once (core-build, then edi_tests in the same tree)": "8a7315f662c4cfd1cd95238c2e7068e99759907ecae42751d094ad38ddf9f982",
+        "Pack the validated native build": "e76faaf516e6ad89f5adbc74b7dee6ac7131ec2c00648d355e4f8128485844af",
+        "Standalone and Python fit output agree": "9e09ade72b9b0d2b067bedf3faea92d80600e743a04ecc082600e3caf33f25b9"
+      },
+      "notebooks {}": {},
+      "static-linux {\"matrix.part\": 1}": {
+        "Configure the app's build tree": "ca06cfdc7a8303f7ea4abe1a4a0313807d8dff30bf66116eae1a7b85aa087851",
+        "Decide whether this run builds and tests the app": "5c39751d39612ccca70b223803b02ad10e5edc0f20765a5246aec695899da124",
+        "Restore this run's native build": "216e89cbae3e068ef26ec6fde49db89d8c018ff0b81e2996a926a01da89c7dc6",
+        "clang-tidy with the Clang Static Analyzer (zero findings)": "4ac0707ef2b327e7f81c05de8a119ec4567c2c417f9216f26ea6dcc140bc4a80",
+        "cppcheck (zero findings)": "4ce6a54de3165b1c922bd42e4fb958955a8ec945e3bddbc9208a56c89b2ae8c7",
+        "moc for every app target, which clang-tidy reads": "19175b6176e7579d2313299b64a0706103bfa09c268dec8d2634f6eec4b689d3"
+      },
+      "static-linux {\"matrix.part\": 2}": {
+        "Configure the app's build tree": "61c9d3335fadc295fb687fdf0ed6d571286a3adafe726b03af748803bdbe2f51",
+        "Decide whether this run builds and tests the app": "8cc08ed99562a9de35a9347e59aca5f87dccfb00754c951a0a2cfa66ade73e8a",
+        "Restore this run's native build": "232095c379a777bac0068aa8c0fbb81fc504ef3f82160dbf3c61bf00838c2b9c",
+        "clang-tidy with the Clang Static Analyzer (zero findings)": "04df7f6da47769c5444cd9d126f7fafd9ed94ee97c69d8bcb23527de069644df",
+        "cppcheck (zero findings)": "3e13cac4524f539df4dfb6236f8ffaae3b3a2e019f0272ca0d751650ea78f523",
+        "moc for every app target, which clang-tidy reads": "c1875a493bdc0f23503941dd3395b040be212ea3deddb4b9aaef0c58a7060ac2"
+      },
+      "static-linux {\"matrix.part\": 3}": {
+        "Configure the app's build tree": "d64aa2603727690a50ac48a24a2c8b861a0cf962bebceb5c773a2bdd2580d99b",
+        "Decide whether this run builds and tests the app": "c4440836db398c3b87cd90c2797deed04ad02e3d067b22c27a17190c329e7034",
+        "Restore this run's native build": "057fb670e0f474c31410090812ff2b91b5d462d43d687b5d3bdfe07ce8e5acbe",
+        "clang-tidy with the Clang Static Analyzer (zero findings)": "11596bd77bf6a2f5ac819d1a6d949b69d22793a124e9cee65558144ef436a7a1",
+        "cppcheck (zero findings)": "90335baccf626e26a33db405b2fd81e8f97dd28cda1611cad610a4744d212204",
+        "moc for every app target, which clang-tidy reads": "1c1f2cd1023b6887784df90129cd8a1a2e02fcec7f651437c564e449eee0b0b2"
+      },
+      "static-linux-join {}": {},
+      "static-macos-join {}": {}
+    }
+  },
+  "source": "8b408344:.github/workflows/ci.yml"
+}

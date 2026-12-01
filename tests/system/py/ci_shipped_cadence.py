@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -33,8 +34,8 @@ SUITE_STEPS = {
 }
 
 
-def suite_steps(workflow, event, platform, repo):
-    for name, job, ctx, actual in contexts(workflow, event, names=False):
+def suite_steps(workflow, event, platform, repo, *, release=False):
+    for name, job, ctx, actual in contexts(workflow, event, names=False, release=release):
         if (
             actual != platform
             or not value(job.get('if'), ctx)
@@ -49,7 +50,8 @@ def suite_steps(workflow, event, platform, repo):
                     matrix = json.dumps(
                         {k: v for k, v in ctx.items() if k.startswith('matrix.')}, sort_keys=True
                     )
-                    identity = (name, matrix)
+                    # Frames compare the same shard identity across the split jobs.
+                    identity = ('system' if name == 'system-macos' else name, matrix)
                 yield (*identity, step['name']), job, step, ctx
 
 
@@ -102,10 +104,11 @@ def task_name(argv):
     return ''
 
 
-def cadence_errors(tmp_path, baseline, actual, event, platform, repo):
-    required = list(suite_steps(baseline, event, platform, repo))
+def cadence_errors(tmp_path, baseline, actual, event, platform, repo, *, release=False):
+    required = list(suite_steps(baseline, event, platform, repo, release=release))
     observed = {
-        key: (job, step, ctx) for key, job, step, ctx in suite_steps(actual, event, platform, repo)
+        key: (job, step, ctx)
+        for key, job, step, ctx in suite_steps(actual, event, platform, repo, release=release)
     }
     errors = []
     if not required:
@@ -131,13 +134,13 @@ def cadence_errors(tmp_path, baseline, actual, event, platform, repo):
     return errors
 
 
-def linux_jobs(workflow, event):
+def linux_jobs(workflow, event, *, release=False):
     return {
         (
             name,
             json.dumps({k: v for k, v in ctx.items() if k.startswith('matrix.')}, sort_keys=True),
         ): (job, ctx, platform)
-        for name, job, ctx, platform in contexts(workflow, event, names=False)
+        for name, job, ctx, platform in contexts(workflow, event, names=False, release=release)
         if not job.get('name', name).startswith((
             'performance',
             'wheels',
@@ -153,7 +156,7 @@ def linux_condition(condition, ctx):
     # The accepted Darwin-only bootstrap consults committed fixture files. Assign
     # their presence here; neither value can enable that step on the Linux axis.
     condition = (
-        re.sub(r'hashFiles\([^)]*\)', "'fixture-present'", str(condition))
+        re.sub(r'hashFiles\((?:format\([^()]*\)|[^()]*)\)', "'fixture-present'", str(condition))
         if isinstance(condition, str)
         else condition
     )
@@ -188,6 +191,38 @@ def command_text(script):
         for line in script.splitlines()
         if line.strip() and not line.lstrip().startswith('#')
     )
+
+
+def linux_gate_fingerprints(workflow, event, *, release=False):
+    """Fingerprint reachable Linux commands and their resolved execution settings."""
+    result = {}
+    for (name, matrix), (job, context, platform) in linux_jobs(
+        workflow,
+        event,
+        release=release,
+    ).items():
+        if platform != 'linux-64' or job.get('continue-on-error'):
+            continue
+        ctx = {
+            **context,
+            **{
+                'env.' + key: render(setting, context)
+                for key, setting in job.get('env', {}).items()
+            },
+        }
+        steps = {}
+        for step in non_suite_gates(job, ctx, 'edi'):
+            title = step['name']
+            assert sum(item.get('name') == title for item in job['steps']) == 1, (
+                'A Linux job must not duplicate a required gate name'
+            )
+            assert not step.get('continue-on-error'), 'Linux gate failures remain required'
+            command = command_text(render(step['run'], ctx))
+            shell, env = run_settings(workflow, job, step, ctx)
+            spec = json.dumps([command, shell, env, step.get('if')], sort_keys=True)
+            steps[title] = hashlib.sha256(spec.encode()).hexdigest()
+        result[name + ' ' + matrix] = steps
+    return result
 
 
 def linux_gate_errors(baseline, actual, event, repo):

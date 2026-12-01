@@ -18,6 +18,7 @@ from tests.fixtures.cif_import_baseline.canonical_positions import (
     reader_values,
     restore_representative,
 )
+from tests.fixtures.metadata_transition import shared_taurine
 
 BASE = Path(__file__).resolve().parents[2] / 'fixtures/cif_import_baseline'
 PINS = json.loads(gzip.decompress((BASE / 'readers-before.json.gz').read_bytes()))
@@ -55,6 +56,9 @@ def test_main_reader_model_regression_pin_changes_only_published_parameter_state
     expected = reader_values(row['path'], expected, row['values'])
     original = reference.source_path(row['path'])
     expected = source_free_markers.reader_values(
+        original.relative_to(case.ROOT).as_posix(), expected, original.read_bytes()
+    )
+    expected = shared_taurine.reader_values(
         original.relative_to(case.ROOT).as_posix(), expected, original.read_bytes()
     )
     published = Path(row['path']).suffix.lower() == '.cif'

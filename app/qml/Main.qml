@@ -656,8 +656,11 @@ EaComponents.ApplicationWindow {
         id: assistantDesktopOnlyDialog
         objectName: "assistant.desktopOnly"
         title: qsTr("AI assistant")
-        // The web build's note (the owner, 2026-11-04): what the desktop app offers and how it signs in.
-        message: ApplicationInfo.assistantBuilt ? ApplicationInfo.assistantUnavailableReason : qsTr("The AI assistant is available in the desktop app with your ChatGPT account. It signs in through OpenAI's official app server; your plan's usage limits apply.")
+        // The web build's note (the owner, 2026-11-04): what the desktop app offers. It names only the providers
+        // public builds offer (the bundled distribution policy).
+        readonly property var publicProviders: ApplicationInfo.assistantPublicProviders
+        readonly property string providerNames: publicProviders.length > 1 ? qsTr("%1 or %2").arg(publicProviders.slice(0, -1).join(", ")).arg(publicProviders[publicProviders.length - 1]) : publicProviders.length === 1 ? publicProviders[0] : ""
+        message: ApplicationInfo.assistantBuilt ? ApplicationInfo.assistantUnavailableReason : qsTr("The AI assistant is available in the desktop app with your %1 account. Your plan's usage limits apply.").arg(providerNames)
         updatesText: qsTr("Open Updates in Preferences to add the AI assistant")
         updatesShown: ApplicationInfo.assistantBuilt && DesktopUpdates.managed
         downloadShown: !ApplicationInfo.assistantBuilt
@@ -837,6 +840,13 @@ EaComponents.ApplicationWindow {
             Preferences.sideBarStepValues = steps.values;
             Preferences.sideBarStepCompact = steps.compact;
         }
+    }
+    // The Parameters table shows the Shared column in the Joint and Parametric modes (as ParametersGroup.sharedShown),
+    // and the sidebar's Auto and Full widths make room for it.
+    Binding {
+        target: AppSizes
+        property: "sharedColumnShown"
+        value: Session.project !== null && Session.project.fit.measured && Session.project.analysis !== null && Session.project.analysis.fittingMode === "joint"
     }
     // Full's fixed width, edi main's rule: from the window's edge to the Experiment button's centre in the top bar.
     Binding {
@@ -1486,6 +1496,9 @@ EaComponents.ApplicationWindow {
         }
         function onRefused(message) {
             ApplicationInfo.windowFailure(3, message);
+        }
+        function onResultsUnreadable(message) {
+            ApplicationInfo.windowFailure(4, message);
         }
     }
 

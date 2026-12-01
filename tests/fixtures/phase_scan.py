@@ -12,14 +12,14 @@ from tests.fixtures.multiphase import support
 COEFFICIENTS = [(2.75, 0.375), (1.625, 0.8125), (3.125, 0.21875)]
 
 
-def materialize(root, mode='sequential', *, negative=False, zero=False):
+def materialize(root, mode='sequential', *, negative=False, zero=False, coefficients=COEFFICIENTS):
     root = support.write_project(root, scales={'alpha': '1.125()', 'beta': '0.875()'})
     basis = json.loads(
         (Path(__file__).parent / 'multiphase/scale-basis-regression-pin.json').read_text()
     )['basis']
     scan = root / 'experiments/scan'
     scan.mkdir()
-    for index, (alpha, beta) in enumerate(COEFFICIENTS):
+    for index, (alpha, beta) in enumerate(coefficients):
         values = alpha * np.asarray(basis['alpha']) + beta * np.asarray(basis['beta'])
         rows = [f'{x:.17g} {y:.17g} 1' for x, y in zip(support.grid(), values, strict=True)]
         if negative and index == 1:

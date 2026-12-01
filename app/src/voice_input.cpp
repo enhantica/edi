@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "voice_input.hpp"
 
+#include "desktop_updates.hpp"
 #include "speech_recogniser.hpp"
 
 #include <QCoreApplication>
@@ -126,7 +127,21 @@ QString title_case(const QString& name) {
 
 }  // namespace
 
-VoiceInput::VoiceInput(QObject* parent) : VoiceInput(app_capture(), app_model(), app_detector(), parent) {}
+VoiceRoute voice_install_route(bool managed, bool testing) {
+    return managed && !testing ? VoiceRoute::MaintenanceTool : VoiceRoute::OfflineInstaller;
+}
+
+QString voice_missing_text(VoiceRoute route) {
+    if (route == VoiceRoute::MaintenanceTool)
+        return VoiceInput::tr("The voice input component is not installed. Add it with Maintenance Tool: open Updates in "
+                              "Preferences, choose Add or remove components and tick Voice input.");
+    return VoiceInput::tr("The voice input component is not installed. For now it comes only with the offline "
+                          "installer: tick Voice input when you install EasyDiffraction with it.");
+}
+
+VoiceInput::VoiceInput(QObject* parent) : VoiceInput(app_capture(), app_model(), app_detector(), parent) {
+    route_ = voice_install_route(desktop_installation_managed(), desktop_testing_channel());
+}
 
 VoiceInput::VoiceInput(std::unique_ptr<AudioCapture> capture, QString model, QString detector, QObject* parent)
     : QObject(parent), capture_(std::move(capture)), model_(std::move(model)), detectorFile_(std::move(detector)) {
@@ -147,9 +162,7 @@ bool VoiceInput::available() const { return installed() && SpeechRecogniser::cpu
 
 QString VoiceInput::unavailableReason() const {
     if (!installed())
-        // Maintenance Tool cannot add it: the online repository has no voice component yet (ADR-0107).
-        return tr("The voice input component is not installed. For now it comes only with the offline installer: "
-                  "tick Voice input when you install EasyDiffraction with it.");
+        return voice_missing_text(route_);
     if (!SpeechRecogniser::cpu_supported())
         return tr("This computer's processor cannot run voice input: it needs AVX2.");
     return {};

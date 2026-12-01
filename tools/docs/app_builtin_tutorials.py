@@ -216,7 +216,7 @@ TRANSLATED = {
 }
 # The plan steps whose actions set up a stage: walked action by action (setup_steps).
 WALKED = re.compile(
-    r'nothing-free|relations-start|joint-weights|reflection-cutoff|background-estimate-.+|stage-\d+-free|group-filter'
+    r'nothing-free|relations-start|shared-start(-clear)?|joint-weights|reflection-cutoff|background-estimate-.+|stage-\d+-free|group-filter'
     r'|group-free-all'
     r'|structure-(created|cell|sites|adp)|experiment-(created|instrument|background|linked)'
 )
@@ -425,6 +425,18 @@ def action_steps(case: str, item: dict, title: str, context: dict) -> list[dict]
                 if kind == 'tick'
                 else f'Clear **Free** for **{words}**.',
                 f'parameters.free@{dotted}',
+                f'{kind}:{dotted}',
+            )
+            index += 1
+        elif action.startswith(('share:', 'unshare:')):
+            kind, path = action.split(':', 1)
+            dotted = re.sub(r'\[([^\]]*)\]', r'.\1', path)
+            words = parameter_words(path, site_variant(case, path, context))
+            add(
+                f'Tick **Shared** for **{words}**.'
+                if kind == 'share'
+                else f'Clear **Shared** for **{words}**.',
+                f'parameters.shared@{dotted}',
                 f'{kind}:{dotted}',
             )
             index += 1
@@ -806,6 +818,8 @@ WHERE = (
     'free',
     'tick:',
     'untick:',
+    'share:',
+    'unshare:',
     'filters-clear',
     'max-iterations:',
     'open:',
@@ -873,6 +887,9 @@ def with_reasons(case: str, steps: list[dict]) -> list[dict]:
 
     for s in steps:
         check = s.get('check', '')
+        # A shared parameter says why, on whichever tab it is ticked.
+        if check.startswith('share:') and reasons.get('shared'):
+            s['why'] = reasons['shared']
         if s.get('tab') != 'extras' or check.startswith(WHERE):
             continue
         why = reason(check)

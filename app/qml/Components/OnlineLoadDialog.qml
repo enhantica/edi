@@ -211,6 +211,20 @@ AppDialog {
 
     // A late answer is refused when its project is no longer the open one, or its measured-data target has gone.
     property string deliveryMessage: ""
+    // A data file is read after the dialog closes (edi ADR-0110): its entry counts as loaded once the load this dialog
+    // started, and no other, ends with the data in the project. A newer load replacing it ends it as not loaded.
+    property var pendingDataEntry: null
+    Connections {
+        target: dialog.pendingDataEntry !== null ? dialog.project : null
+        function onDataLoadSettled(load: int, loaded: bool) {
+            const entry = dialog.pendingDataEntry;
+            if (entry === null || load !== entry.load)
+                return;
+            dialog.pendingDataEntry = null;
+            if (loaded)
+                AppState.onlineEntryLoaded(entry.kind, entry.id);
+        }
+    }
 
     Connections {
         target: dialog.search
@@ -218,9 +232,8 @@ AppDialog {
             if (!dialog.visible || dialog.project === null || project !== dialog.project)
                 return;
             dialog.close();
+            // The entries count as loaded only when the load the recipient starts with them ends with the data in.
             dialog.datasetsReady(files, target, origins);
-            for (const origin of origins)
-                AppState.onlineEntryLoaded("data", origin.id);
         }
         function onFileReady(kind, file, entry, project, target, newTarget) {
             if (!dialog.visible || dialog.project === null)
@@ -245,7 +258,16 @@ AppDialog {
                 done = dialog.project.loadDataIntoNewExperiment(file, type.sampleForm, type.beamMode, type.radiationProbe);
             }
             if (done) {
-                AppState.onlineEntryLoaded(kind, entry.id);
+                // A started data load ends later; a structure or an experiment file is loaded now.
+                const load = kind !== "structure" && kind !== "experiment" ? dialog.project.startedDataLoad() : 0;
+                if (load !== 0)
+                    dialog.pendingDataEntry = {
+                        kind: kind,
+                        id: entry.id,
+                        load: load
+                    };
+                else
+                    AppState.onlineEntryLoaded(kind, entry.id);
                 dialog.close();
             }
         }

@@ -21,9 +21,31 @@ def test_the_publish_job_ends_with_the_submission_and_cannot_fail_on_it():
     prepare, keep = steps[-2], steps[-1]
     assert prepare['name'] == 'Prepare the SmartScreen submission'
     assert 'tools/release/smartscreen.py' in prepare['run'] and '::warning::' in prepare['run']
-    assert keep['uses'].startswith('actions/upload-artifact@')
-    assert keep['with']['name'] == 'smartscreen-submission'
+    assert '--output smartscreen-submission' in prepare['run']
+    # Kept through the repository's checked store, as every file this job keeps: the files are
+    # checked against the installers' receipts, then uploaded as the named artifact.
+    assert keep['uses'] == './.github/actions/store'
+    assert keep['with']['artifact'] == 'smartscreen-submission'
+    assert keep['with']['path'] == 'smartscreen-submission'
+    assert keep['with']['receipt'] == 'source-checks'
+    assert keep['with']['if-no-files-found'] == 'warn'
     assert prepare['continue-on-error'] is True and keep['continue-on-error'] is True
+    assert prepare['if'] == 'success()' and keep['if'] == 'success()'
+
+
+def test_the_checked_store_uploads_the_named_artifact_after_checking_it():
+    yaml = pytest.importorskip('yaml')
+    action = yaml.safe_load((ROOT / '.github/actions/store/action.yml').read_text())
+    steps = action['runs']['steps']
+    check = next(step for step in steps if step.get('name') == 'Check what is stored')
+    assert 'tools/ci/stored_source.py' in check['run']
+    assert check['env']['RECEIPT'] == '${{ inputs.receipt }}'
+    upload = next(step for step in steps if step.get('if') == "inputs.artifact != ''")
+    assert steps.index(check) < steps.index(upload)
+    assert upload['uses'].startswith('actions/upload-artifact@')
+    assert upload['with']['name'] == '${{ inputs.artifact }}'
+    assert upload['with']['path'] == '${{ inputs.path }}'
+    assert upload['with']['if-no-files-found'] == '${{ inputs.if-no-files-found }}'
 
 
 def publication(tmp_path, *, zipped):

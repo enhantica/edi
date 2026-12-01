@@ -416,6 +416,25 @@ def put_surface(archive: Path, record: bytes) -> None:
     checksum.write_text(f'{sha256(archive)}  {archive.name}\n', encoding='ascii', newline='\n')
 
 
+def receipt(sha: str, platform: str) -> str:
+    """The provenance line of this run's SDK archive, for a job that consumes it as it is."""
+    archives = Path(
+        os.environ.get('CRYSTA_SDK_ARCHIVES') or ROOT / 'build' / 'crysta-sdk-archives'
+    )
+    tarball = archives / archive_name(sha, platform)
+    with tarfile.open(tarball) as tar:
+        names = [m for m in tar.getmembers() if m.name.removeprefix('./') == MANIFEST]
+        data = tar.extractfile(names[0]) if len(names) == 1 else None
+        manifest = json.load(data) if data else {}
+    found = (manifest.get('source_sha'), manifest.get('platform')) if manifest else ()
+    if found != (sha, platform) or not manifest.get('source_tree'):
+        refuse(f'{tarball}: its manifest is not the SDK of {sha} on {platform}')
+    return (
+        f'crysta: using SDK build-{sha} tree {manifest["source_tree"]} '
+        f'sha256 {sha256(tarball)} platform {platform}'
+    )
+
+
 def main(argv: list[str]) -> int:
     """Dispatch a subcommand; a refusal exits 1."""
     parser = argparse.ArgumentParser(prog='crysta_sdk.py', description=__doc__)
@@ -433,6 +452,9 @@ def main(argv: list[str]) -> int:
     put.add_argument('--source', required=True, type=Path)
     put.add_argument('--commit', required=True)
     put.add_argument('archives', nargs='+', type=Path)
+    shown = sub.add_parser('receipt')
+    shown.add_argument('--sha', required=True)
+    shown.add_argument('--platform', required=True, choices=PLATFORMS)
     p = sub.add_parser('check')
     p.add_argument('--sdk', required=True, type=Path)
     p.add_argument('--platform', required=True, choices=PLATFORMS)
@@ -453,6 +475,9 @@ def main(argv: list[str]) -> int:
 
 def run(a: argparse.Namespace) -> None:
     """Run one subcommand; `fetch` and `check` print the provenance line the CI evidence reads."""
+    if a.cmd == 'receipt':
+        print(receipt(a.sha, a.platform))
+        return
     if a.cmd == 'pins':
         print(pinned(a.pixi_toml.read_text(encoding='utf-8')))
         return
