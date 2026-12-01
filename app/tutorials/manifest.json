@@ -788,7 +788,13 @@
       "tour": "lessons/6.6.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement"
+        "purpose:refinement",
+        "fittingMode:sequential",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:time-of-flight",
+        "scatteringType:bragg",
+        "structure:crystal"
       ]
     },
     {
