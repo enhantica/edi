@@ -1939,7 +1939,7 @@ private slots:
         // A model that misreads which tools it has must not stop the work on that reading (edi-feedback 139): no
         // "not offered, say so and stop" clause in the instructions or the skill.
         QVERIFY2(policy.contains("Ask every question with the request_user_input tool") &&
-                 policy.contains("never request_user_input_async or plain text") &&
+                 policy.contains("never in plain text or through another question tool") &&
                  !policy.contains("not offered") && !policy.contains("questions cannot be asked here"),
                  "The actual runtime contract requires clickable questions and never tells the model to stop instead");
         const auto skill = fileText(QString::fromUtf8(EDI_SOURCE_DIR) + "/data/assistant/skills/project-assistance/SKILL.md");
