@@ -67,13 +67,13 @@ SideBarGroup {
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignHCenter
                 }
-                EaComponents.ListViewLabel {
-                    horizontalAlignment: Text.AlignHCenter
-                    text: qsTr("2θ (°)")
+                HeaderLabel {
+                    uid: "data_range.two_theta"
+                    withUnits: true
                 }
-                EaComponents.ListViewLabel {
-                    horizontalAlignment: Text.AlignHCenter
-                    text: qsTr("d (Å)")
+                HeaderLabel {
+                    uid: "data.d_spacing"
+                    withUnits: true
                 }
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignLeft
@@ -123,12 +123,12 @@ SideBarGroup {
                     horizontalAlignment: Text.AlignHCenter
                     objectName: `kSearch.x.${row.index}`
                     color: row.textColor
-                    text: row.modelData.peak.x.toFixed(2)
+                    text: Session.display("data_range.two_theta", row.modelData.peak.x)
                 }
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignHCenter
                     color: row.textColor
-                    text: row.modelData.peak.d.toFixed(4)
+                    text: Session.display("data.d_spacing", row.modelData.peak.d)
                 }
                 EaComponents.ListViewLabel {
                     horizontalAlignment: Text.AlignLeft
