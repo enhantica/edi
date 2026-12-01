@@ -54,54 +54,15 @@
         },
         {
           "title": "Inspect the shared La/Ba site",
-          "text": "To see a site that two elements share, open the LBCO comparison example for a moment. It replaces Co₂SiO₄ as the tutorial's project, and the lesson opens Co₂SiO₄ again after. In **Examples**, replace the text in the search with `pd-neut-cwl_lbco_simulation`.",
-          "page": "project",
-          "target": "examples.search",
-          "tab": "basic",
-          "check": "examples-search:pd-neut-cwl_lbco_simulation"
-        },
-        {
-          "title": "Inspect the shared La/Ba site",
-          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open the comparison example.",
-          "page": "project",
-          "target": "examples.open.pd-neut-cwl_lbco_simulation",
-          "tab": "basic",
-          "check": "example:pd-neut-cwl_lbco_simulation"
-        },
-        {
-          "title": "Inspect the shared La/Ba site",
-          "text": "Open the **Structure** page.",
-          "page": "project",
-          "target": "appBar.tab.structure",
-          "check": "page:structure"
-        },
-        {
-          "title": "Inspect the shared La/Ba site",
-          "text": "In **Atom sites**, La and Ba both sit on Wyckoff position a at 0, 0, 0, each with occupancy 0.5: together they fill the site.",
+          "text": "A site that two elements share has two rows on one position, each with part of the occupancy. In the LBCO example of lessons 1.2 and 2.1, La and Ba both sit on Wyckoff position a at 0, 0, 0 with **Occ** 0.5 each: together they fill the site. Co₂SiO₄ has no shared site, so it stays open for the fit.",
           "page": "structure",
           "target": "group.atom_site",
           "tab": "basic"
         },
         {
-          "title": "Reopen the Co₂SiO₄ fit start",
-          "text": "Back in **Examples**, replace the text in the search with `pd-neut-cwl_cosio-d20`.",
-          "page": "project",
-          "target": "examples.search",
-          "tab": "basic",
-          "check": "examples-search:pd-neut-cwl_cosio-d20"
-        },
-        {
-          "title": "Reopen the Co₂SiO₄ fit start",
-          "text": "Click **Co₂SiO₄ [Pnma] · D20 @ ILL** to open it again. It opens fresh, so the fit starts from the example's own values.",
-          "page": "project",
-          "target": "examples.open.pd-neut-cwl_cosio-d20",
-          "tab": "basic",
-          "check": "example:pd-neut-cwl_cosio-d20"
-        },
-        {
           "title": "Run the prepared fit",
           "text": "Open the **Analysis** page. The example comes with its parameters already free, the oxygen occupancies among them.",
-          "page": "project",
+          "page": "structure",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
@@ -114,7 +75,13 @@
         },
         {
           "title": "Run the prepared fit",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **4.45**, down from 464.20 before the fit: the closer to 1, the better the model matches the data. Then close the results with **OK** at the bottom of the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **4.45**, down from 464.20 before the fit: the closer to 1, the better the model matches the data.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Run the prepared fit",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
