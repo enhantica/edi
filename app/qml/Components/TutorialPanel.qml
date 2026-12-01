@@ -2300,11 +2300,17 @@ Popup {
         const inAppBar = appBar !== null && panel.isWithin(item, appBar);
         if (inAppBar)
             obstacles.push(ItemLocator.visibleRect(appBar));
-        // A control in the main view: the sidebar beside it stays clear, as the table it explains may be there.
+        // The card never covers what it explains (the owner's review, 2026-12-01). A control in the sidebar: the whole
+        // sidebar stays clear, its table's rows and columns included, so the card goes into the main view. A chart or
+        // other large area in the main view: the area stays clear, so the card goes beside it, over the sidebar. A
+        // small control in the main view: the sidebar beside it stays clear, as the table it explains may be there.
         const mainView = ItemLocator.find(window, `workflow.${panel.current.page}.mainContent`);
         const sidebar = ItemLocator.find(window, `workflow.${panel.current.page}.sidebarHost`);
-        if (mainView && sidebar && panel.isWithin(item, mainView))
+        const large = rect.width * rect.height > width * height * 0.12;
+        if (sidebar && panel.isWithin(item, sidebar))
             obstacles.push(ItemLocator.visibleRect(sidebar));
+        else if (mainView && panel.isWithin(item, mainView))
+            obstacles.push(large ? rect : ItemLocator.visibleRect(sidebar));
         const free = (x, y) => obstacles.every(o => o.width <= 0 || x >= o.x + o.width || x + panel.width <= o.x || y >= o.y + o.height || y + panel.height <= o.y);
         const besideY = clampY(middleY - panel.height / 2);
         const alongX = clampX(middleX - panel.width / 2);
@@ -2324,6 +2330,11 @@ Popup {
             panel.side = "above";
             panel.x = alongX;
             panel.y = rect.y - panel.gap - panel.height;
+        } else if (sidebar && panel.isWithin(item, sidebar) && ItemLocator.visibleRect(sidebar).x - panel.gap - panel.width >= margin && free(ItemLocator.visibleRect(sidebar).x - panel.gap - panel.width, besideY)) {
+            // A sidebar control: beside the whole sidebar, level with the control, the sidebar left in view.
+            panel.side = "left";
+            panel.x = ItemLocator.visibleRect(sidebar).x - panel.gap - panel.width;
+            panel.y = besideY;
         } else {
             panel.side = "inside";
             panel.x = clampX(rect.x + rect.width - panel.width - margin);
