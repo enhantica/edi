@@ -76,6 +76,11 @@
 
 namespace edi_app {
 namespace {
+// The built-in tutorials' list, or the one in EDI_TUTORIALS_DIR as the app reads it there (ApplicationInfo).
+QString tutorial_manifest_path() {
+    const QString folder = qEnvironmentVariable("EDI_TUTORIALS_DIR");
+    return folder.isEmpty() ? QStringLiteral(":/edi/tutorials/manifest.json") : QDir(folder).filePath(QStringLiteral("manifest.json"));
+}
 
 // A frame counts as settled when two grabs this far apart are identical (the base's animations run
 // up to 1 s); a state that never settles within the bound fails the run.
@@ -776,7 +781,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // (`--demo-only tutorials-`, or `tutorials-<n>-` for one).
     if (only.startsWith(QLatin1String("tutorials-"))) {
         QStringList ids;
-        if (QFile manifest(QStringLiteral(":/edi/tutorials/manifest.json")); manifest.open(QIODevice::ReadOnly)) {
+        if (QFile manifest(tutorial_manifest_path()); manifest.open(QIODevice::ReadOnly)) {
             const QJsonDocument document = QJsonDocument::fromJson(manifest.readAll());
             const QJsonArray list = document.isObject() ? document.object().value(QStringLiteral("tutorials")).toArray() : document.array();
             for (const auto& tutorial : list) ids.append(tutorial.toObject().value(QStringLiteral("id")).toString());
@@ -796,7 +801,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         const qsizetype row = ExampleListModel::bundledIds().indexOf(longest);
         // The Tutorials list is in the manifest's order, the Interface tour first.
         qsizetype tutorial = -1;
-        if (QFile manifest(QStringLiteral(":/edi/tutorials/manifest.json")); manifest.open(QIODevice::ReadOnly)) {
+        if (QFile manifest(tutorial_manifest_path()); manifest.open(QIODevice::ReadOnly)) {
             const QJsonArray list = QJsonDocument::fromJson(manifest.readAll()).object().value(QStringLiteral("tutorials")).toArray();
             for (qsizetype i = 0; i < list.size() && tutorial < 0; ++i)
                 if (list[i].toObject().value(QStringLiteral("id")).toString() == longest) tutorial = i;
@@ -5026,6 +5031,9 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     }
     // One press per step, again only if the step has not moved a while after it.
     if (clickable && (clicked_ms < 0 || waited_ms - clicked_ms > 3000)) {
+        // EDI_DEMO_TUTORIAL_SHOTS, for writing tutorials: each step's card as it stands before Next is pressed.
+        if (clicked_ms < 0 && qEnvironmentVariableIsSet("EDI_DEMO_TUTORIAL_SHOTS"))
+            grab().save(output_dir_.filePath(QStringLiteral("%1-step-%2.png").arg(steps_[current_].image).arg(now + 1 - first, 2, 10, QLatin1Char('0'))));
         click_item(button);
         clicked_ms = waited_ms;
     }

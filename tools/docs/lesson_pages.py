@@ -207,6 +207,29 @@ def builtin_steps(record: dict) -> str:
     )
 
 
+def builtin_entries() -> list[dict]:
+    """The in-app list's entries of the lessons that run in the app, in the path's order."""
+    sections, records = load()
+    entries = []
+    for section in sections:
+        for lesson in map(str, section['lessons']):
+            record = records[lesson]
+            if not any(step.get('callouts') for step in record['steps']):
+                continue
+            entries.append({
+                'id': f'lesson-{lesson}',
+                'title': f'{lesson} {record["title"]}',
+                'description': ' '.join(record['learn']),
+                'project': 'temporary',
+                'start': 'aside',
+                'completion': ['keep', 'discard'],
+                'stop': 'restore-user-project',
+                'tour': f'lessons/{lesson}.json',
+                'tags': ['tutorial:Lesson'],
+            })
+    return entries
+
+
 def check_builtins(records: dict[str, dict]) -> list[str]:
     """Every lesson with callouts has its steps file, written from its record, never by hand."""
     problems = []

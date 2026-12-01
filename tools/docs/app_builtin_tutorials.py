@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/docs'))
 sys.path.insert(0, str(ROOT / 'website'))
 
+import lesson_pages  # noqa: E402
 from app_groups import Tracker, dictionary, load_case, unrolled  # noqa: E402
 
 DICTIONARY = dictionary()
@@ -38,9 +39,9 @@ METADATA = ROOT / 'app/examples/metadata.json'
 TUTORIALS = ROOT / 'docs/user/tutorials'
 CLI = ROOT / 'docs/user/cli'
 GETTING_STARTED = 'pd-neut-cwl_lbco-hrpt'
-# Kept as they are: the Interface tour and the learning path's lessons that run in the app
-# (their steps written from their lesson records, tools/docs/lesson_pages.py --builtin).
-BUILT_INS = ('interface', 'lesson-3.3')
+# Kept as it is: the Interface tour, written by hand. The learning path's lessons follow it, from
+# their records (tools/docs/lesson_pages.py).
+BUILT_INS = ('interface',)
 # The LBCO simulation teaches building a simulation by hand (owner record 70c8d4339): these steps
 # stand in for opening its example.
 BY_HAND_SIMULATION = ROOT / 'app/tutorials/lbco-simulation-by-hand.json'
@@ -1075,6 +1076,7 @@ def build() -> dict:
     examples = [case for case in metadata['examples'] if case not in app_only]
     cases = sorted(examples, key=lambda case: case != GETTING_STARTED)
     tutorials = sorted(kept, key=lambda entry: BUILT_INS.index(entry['id']))
+    tutorials += lesson_pages.builtin_entries()
     for case in cases:
         entry = metadata['examples'][case]
         origin = f' · {entry["origin"]}' if entry.get('origin') else ''

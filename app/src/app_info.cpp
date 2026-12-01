@@ -349,6 +349,13 @@ QString ApplicationInfo::description() const {
 
 QList<Tutorial> ApplicationInfo::tutorials() const {
     const auto read = [](const QString& name) {
+        // EDI_TUTORIALS_DIR, for writing tutorials only: the files read from that folder (app/tutorials) instead of
+        // the ones built in, so a changed step shows without a rebuild. Never set in a release.
+        const QString folder = qEnvironmentVariable("EDI_TUTORIALS_DIR");
+        if (!folder.isEmpty()) {
+            QFile file(QDir(folder).filePath(name));
+            return QJsonDocument::fromJson(file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray());
+        }
         return QJsonDocument::fromJson(read_resource(QStringLiteral(":/edi/tutorials/") + name).toUtf8());
     };
     const auto text = [](const QJsonObject& object, const char* key) {

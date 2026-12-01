@@ -492,9 +492,11 @@ foreach(id IN LISTS EDI_APP_EXAMPLE_IDS)
 endforeach()
 # The example projects themselves are not bundled: the app downloads them from the data collections (ADR-0068);
 # only the catalogue (metadata, tags, the id list) is.
+# Every lesson that runs in the app has its steps file, written from its record (tools/docs/lesson_pages.py).
+file(GLOB EDI_LESSON_STEPS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS tutorials/lessons/*.json)
 qt_add_resources(edi_app_module "edi_tutorials" PREFIX "/edi/tutorials"
                  BASE ${CMAKE_CURRENT_SOURCE_DIR}/tutorials
-                 FILES tutorials/manifest.json tutorials/tour.json tutorials/introduction.json tutorials/lessons/3.3.json)
+                 FILES tutorials/manifest.json tutorials/tour.json tutorials/introduction.json ${EDI_LESSON_STEPS})
 # The tutorials' two input files (tutorials/files) are not bundled either: the session fetches them from the
 # collection, which `build_collection.py populate` writes them into.
 qt_add_resources(edi_app_module "edi_documentation_script" PREFIX "/edi/docs"
