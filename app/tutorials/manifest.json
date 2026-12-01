@@ -226,6 +226,22 @@
       ]
     },
     {
+      "id": "lesson-3.6",
+      "title": "3.6 Peak profile and asymmetry",
+      "description": "Choose a powder profile. Distinguish width from asymmetry. Fit Bérar–Baldinozzi terms.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/3.6.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "pd-neut-cwl_lbco-hrpt",
       "title": "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
       "description": "Cubic perovskite · La and Ba sharing one site · Profile, background, displacements",

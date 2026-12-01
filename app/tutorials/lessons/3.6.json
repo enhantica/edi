@@ -1,0 +1,189 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the supplied profile start",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the supplied profile start",
+          "text": "In **Examples** on the Project page, type `pd-neut-cwl_hs-hrpt` in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_hs-hrpt"
+        },
+        {
+          "title": "Open the supplied profile start",
+          "text": "Click **ZnCu₃(OD)₆Cl₂ [R-3m] · HRPT @ PSI** to open it: the Herbertsmithite example with its structure and measured data.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_hs-hrpt",
+          "check": "example:pd-neut-cwl_hs-hrpt"
+        },
+        {
+          "title": "Open the supplied profile start",
+          "text": "Open the **Analysis** page.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Open the supplied profile start",
+          "text": "Choose **Peak asymmetry** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Peak asymmetry",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the supplied profile start",
+          "text": "The example comes with the asymmetry terms free. This lesson starts before the asymmetry stage, so fix them first. Click the **Free** column header of the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.freeHeader",
+          "check": "free-menu",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the supplied profile start",
+          "text": "Choose **Fixed · all**.",
+          "page": "analysis",
+          "target": "parameters.freeHeader.fixed",
+          "check": "free-choice:fixed:Peak asymmetry",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the supplied profile start",
+          "text": "Clear the filters with the eraser.",
+          "page": "analysis",
+          "target": "parameters.clearFilters",
+          "check": "filters-clear",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the supplied profile start",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Open the supplied profile start",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Inspect the powder profile type",
+          "text": "Open the **Experiment** page.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Inspect the powder profile type",
+          "text": "**Profile** is **Pseudo-Voigt + Bérar-Baldinozzi asymmetry**: a pseudo-Voigt peak with a correction for asymmetry at low angles.",
+          "page": "experiment",
+          "target": "peak.type",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the peak widths",
+          "text": "**U** makes the peaks wider as 2θ grows.",
+          "page": "experiment",
+          "target": "peak.broad_gauss_u",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the peak widths",
+          "text": "**V** adjusts the width between low and high 2θ. It is often negative.",
+          "page": "experiment",
+          "target": "peak.broad_gauss_v",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the peak widths",
+          "text": "**W** sets the Gaussian peak width at low 2θ.",
+          "page": "experiment",
+          "target": "peak.broad_gauss_w",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the peak widths",
+          "text": "**Eta0** sets the Lorentzian share of the peak shape.",
+          "page": "experiment",
+          "target": "peak.mixing_eta_0",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect low-angle peak asymmetry",
+          "text": "Look at the peaks between 15° and 42°. Their low-angle side has a tail the calculated peaks miss: that is asymmetry, not width.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Free the asymmetry parameters",
+          "text": "Open the **Analysis** page.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Free the asymmetry parameters",
+          "text": "Choose **Peak asymmetry** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Peak asymmetry",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the asymmetry parameters",
+          "text": "Click the **Free** column header of the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.freeHeader",
+          "check": "free-menu",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the asymmetry parameters",
+          "text": "Choose **Free · all**.",
+          "page": "analysis",
+          "target": "parameters.freeHeader.free",
+          "check": "free-choice:free:Peak asymmetry",
+          "tab": "basic"
+        },
+        {
+          "title": "Fit the asymmetry stage",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Fit the asymmetry stage",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Fit the asymmetry stage",
+          "text": "The **Parameters** table shows the fitted Bérar–Baldinozzi terms A₀, B₀, A₁ and B₁.",
+          "page": "analysis",
+          "target": "parameters.list",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the affected peak flank",
+          "text": "Look at 15°–42° again. The calculated peaks now follow the low-angle tails.",
+          "page": "analysis",
+          "target": "chart.view.main"
+        }
+      ]
+    }
+  ]
+}
