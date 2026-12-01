@@ -12,7 +12,7 @@
         },
         {
           "title": "Open the supplied WISH scan template",
-          "text": "In **Examples** on the Project page, type **pd-neut-tof_ncaf-wish-5bank_synthetic-100p** in the search.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-tof_ncaf-wish-5bank_synthetic-100p**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-tof_ncaf-wish-5bank_synthetic-100p"
@@ -46,7 +46,7 @@
         },
         {
           "title": "Inspect the banks of one point",
-          "text": "The **Experiment** selector beside it picks one of that point’s five banks.",
+          "text": "The **Experiment** selector beside it picks one of that point's five banks. Choosing another bank keeps **p000**: the cell length **a** stays the same for all five, while each bank has its own scale.",
           "page": "experiment",
           "target": "mainArea.series.bank"
         },
@@ -93,19 +93,19 @@
         },
         {
           "title": "Check the coverage of all points",
-          "text": "The chart shows the points fitted before **Stop**. A full run covers all 100 points.",
+          "text": "The chart shows the points fitted before **Stop**, and the status bar counts them out of 100, for example 5/100. A full run covers all 100 points.",
           "page": "analysis",
           "target": "evolution.view"
         },
         {
           "title": "Inspect one value at several points",
-          "text": "Choose a parameter in the selector above the chart, for example **a**, to follow it from point to point.",
+          "text": "The selector above the chart shows one parameter, here **ncaf.atom_site.Ca1.fract_x**, the x of Ca1. The chart follows it from point to point; choose another parameter there to follow it instead.",
           "page": "analysis",
           "target": "evolution.parameters"
         },
         {
           "title": "Check whether it was declared shared",
-          "text": "The **Mode** in **Fitting mode** shows how the series runs. A parameter is declared shared across points with the **Shared** column of the **Parameters** table, which shows only in the **Joint** mode; in any other mode the series fits each point on its own.",
+          "text": "In this project **Mode** reads **Sequential: each from the previous**, so nothing is shared across points: each point is fitted on its own, starting from the one before. Within one point, the five banks share the structure through their joint fit. Sharing across points uses the **Shared** column of the **Parameters** table, shown only in the **Joint** mode.",
           "page": "analysis",
           "target": "fittingMode.type",
           "tab": "extras"
