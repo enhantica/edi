@@ -7,6 +7,7 @@
 #include <set>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <filesystem>
 #include <map>
@@ -211,6 +212,16 @@ void SpaceGroupViewModel::sync() {
     QString system;
     try {
         system = QString::fromStdString(edi::crystal_system_name(structure_.space_group));
+        // A magnetic structure without `_space_group` (one the symmetry analysis added) is in its BNS number's family.
+        if (edi::structure_magnetic(structure_) && !structure_.magnetic->space_group_declared) {
+            const std::string& bns = structure_.magnetic->group.number_bns;
+            const int family = bns.empty() ? 0 : std::atoi(bns.c_str());
+            if (const auto setting = family > 0 ? edi::space_group_setting_for_number(family) : std::nullopt) {
+                edi::SpaceGroup table;
+                table.name_h_m = setting->name_h_m;
+                system = QString::fromStdString(edi::crystal_system_name(table));
+            }
+        }
         number = number > 0 ? number : edi::space_group_it_number(structure_.space_group);
     } catch (const std::exception&) {
         system.clear();  // an unresolvable setting has no crystal system; the calculation says why
