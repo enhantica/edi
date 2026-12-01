@@ -1,0 +1,145 @@
+# 0118. The assistant's fitting sequence, research and instructions
+
+- **Status:** Accepted
+- **Date:** 2026-12-01
+- **Implementation:** 🟡 Partially implemented — the shared instruction text, the per-provider default model and the
+  per-account model choice are shipped; the fitting sequence, the research tool, the providers' web reading and the
+  recorded comparison are pending
+- **Priority:** High
+- **Forward constraint (binding on new features):** a fit the assistant runs for the user goes through
+  `run_fit_sequence`; a new fit kind or experiment type adds its stages to the sequence's table, never to a skill or
+  to one provider's instructions. Every provider receives the one text in `data/assistant/instructions.md`.
+
+## Context
+
+The same request, given to the assistant through ChatGPT, Claude and GitHub Copilot, gave different fits of the same
+LBCO pattern. One found the X/Y correlation, undid the step and fitted a subset of the profile; one stopped at
+reduced χ² 1.19; one gave a cell parameter of 3.88037 Å against 3.89079 Å and no reduced χ². With Copilot's "Auto" model
+the assistant left the Lorentzian Y untried at a negative start; with GPT-6.2 Sol it tried both Lorentzian terms and
+rejected them for non-physical low-angle widths. Each difference was a choice the instructions left to the model.
+
+The instructions also reached each provider differently: Codex as developer instructions beside its own base prompt,
+Claude appended to Claude Code's system prompt, Copilot through an `AGENTS.md` file behind Copilot's own prompt.
+Claude's and Copilot's web tools were off (ADR-0108 §6), so their research was narrowed to what the weakest provider
+could do.
+
+This extends ADR-0055 (controller and tools), ADR-0058 (product skills) and ADR-0108 (providers and accounts).
+
+## Decision
+
+### 1. The standard fit is code
+
+`edi::run_fit_sequence` runs the standard fitting sequence for every supported experiment type. The assistant calls it
+as one tool, `run_fit_sequence`, and Python calls the same function as `Project.fit_sequence()`. The model picks no
+stage, group, threshold, undo or stop; it reads the request, asks for missing facts with question cards, explains the
+result and explains a hand-back. `run_fit` and `undo_fit` remain for an explicit user request outside the standard
+sequence.
+
+- **Stages per experiment family**, from the project's sample form, beam mode, probe and joint state:
+  - powder, constant wavelength (neutron and X-ray): scale, zero and cell with the wavelength held; background;
+    symmetric profile; asymmetry; for X-ray the Kα ratio and absorption only when active and anchored; ADPs; coordinates;
+  - powder, time of flight: scale, offset and cell with the calibration held; background; calibration terms only when
+    a given, a standard or another dataset anchors the cell, lower order first; symmetric profile; asymmetric rise and
+    decay; ADPs; coordinates;
+  - joint, multi-bank and multi-phase powder: links, scales, each shared cell against one anchored dataset first, then
+    background, calibration and profile per dataset in stable order, then shared ADPs and coordinates;
+  - single crystal, constant wavelength and time of flight: scale (per dataset), extinction when present, coordinates,
+    ADPs keeping the isotropic or anisotropic model; no cell, profile or background stage.
+
+  Background is estimated before the first fit and held for the first stage. A group with no eligible parameter is
+  skipped and the skip is recorded. User-fixed parameters, existing relations, declared calibration and an explicit
+  user subset are respected.
+- **Advance.** Accepted parameters stay free and the next group is added. A stage is accepted when the fit is
+  adopted and converged, the objective is finite, the weighted sum of squares is no larger than the accepted one (plus
+  `1e-12 × max(1, wss)`), every free value is finite, the correlation rule passes and the stage checks pass.
+- **Correlation.** After each stage fit, a pair of free parameters with |r| > 0.95 undoes the stage. Pairs are sorted
+  by |r|, then by parameter path; the lower-priority new member of the first pair is removed until no pair remains
+  (accepted before new; a supplied anchor stays fixed; lower order before higher, so X before Y; then path). The reduced
+  set is fitted once and must pass the same rules. The 0.95 value is revised only with evidence from the comparison
+  below.
+- **Stage checks.** Every value the stage changed, free or driven through a relation (ADR-0024), must be physical:
+  scales > 0, Biso ≥ 0, a changed anisotropic tensor positive definite, occupancy in [0, 1], cell lengths > 0 with a
+  positive-definite metric, extinction ≥ 0, and a positive peak width at every listed reflection from the family's
+  closed form. A held, unchanged value is not checked. In a joint fit no dataset's weighted sum of squares may rise,
+  even when the pooled one falls. Residual windows without a measured limit are recorded in the report and gate nothing.
+- **Hand-back.** A strong pair between two accepted parameters, missing covariance, a failed reduced-set fit, no
+  remaining subset, a failed or unavailable check, missing prerequisites or an engine refusal stop the sequence at the
+  last accepted state with a typed reason.
+- **Stop.** Every stage is completed or skipped. After the last, at most one more same-set fit tests
+  `|χ²ᵣ,new − χ²ᵣ,old| ≤ 0.001 × max(1, |χ²ᵣ,old|)`. The stop reason and each fit's own stopping rule are recorded.
+- **Mixed sites.** Before the ADP stage, atoms sharing a site in one phase get one shared isotropic displacement
+  relation, reusing a matching one; occupancies stay fixed; a request to keep distinct ADPs wins.
+- **Result.** One structured report: the summary (scope, stop reason, N, P, N − P, χ²ᵣ, Rp, Rwp and Rexp for powder,
+  R(F²) and wR(F²) for single crystal, pooled and per dataset for joint fits), the free parameters with s.u. or the
+  reason one is missing, the relations, and every stage. The desktop panel shows it as its own card, the same for every
+  provider; numbers come from the fit records, never from model text.
+- **Effect on the project.** A completed sequence or a hand-back publishes the last accepted state as one Undo step;
+  a cancellation, an early refusal or an error restores the project as it was before.
+
+### 2. Research
+
+Every provider has the edi tool `research` (search and fetch) over a versioned catalogue: the EasyDiffraction guides and
+physics pages, edi's documentation at the build's commit, and approved papers starting with McCusker et al. (1999) and
+Toby (2006). It fetches only by HTTPS GET from an exact catalogued origin and path, rechecks every redirect, refuses IP
+literals and private addresses, and returns at most 8 KiB of text from at most 1 MiB, within 10 s. The instructions name
+it as the first place to look. Each provider's own web reading is on: Claude's WebSearch and WebFetch, Copilot's
+`web_fetch` and GitHub's `web_search`, ChatGPT's hosted search. File, command and agent tools stay off. ADR-0108 §6 is
+amended to match.
+
+### 3. One instruction text
+
+`data/assistant/instructions.md` is the one text every provider receives, embedded at build time with this build's
+commit filled in. Codex takes it as `baseInstructions` on `thread/start` and `thread/resume`, which replace its own base
+prompt; the bundled skill bodies follow as developer instructions. Claude reads the same text, skill bodies included,
+through `--system-prompt-file`, which replaces Claude Code's prompt. Copilot still reads it from `AGENTS.md`; the headless
+`session.create` with `systemMessage` in `replace` mode becomes Copilot's route once a signed-in trial shows it keeps
+identity, cancellation, effort, edi's tools, history and the tool denials, and becomes required if that trial shows
+Copilot does not read `AGENTS.md`. The text carries a check phrase so a live session can show which text it received.
+
+The text states the peak-profile rules every model follows whether or not a skill is loaded: try both Lorentzian terms,
+judge a profile change by the total width over the measured range, and undo and refit the lower-order term when two
+profile terms correlate above 0.95.
+
+### 4. A default model per provider
+
+`data/assistant/model-defaults.json` names the model and effort each provider's composer opens on when nothing is
+saved, matched by id or by the name the catalogue lists. It is used only when the account's catalogue offers it; "Auto"
+and every other listed model stay selectable. The first defaults are GPT-6-Luna at medium for ChatGPT and GPT-6.2 Sol at
+medium for Copilot; Claude has none until compared. A comparison of two or three models per provider on the LBCO fit
+confirms or replaces them.
+
+A choice is saved per account as well as per provider. An account's own saved choice that its catalogue no longer
+offers shows "The saved model is unavailable"; the provider-wide choice from another account is only a hint, so a fresh
+sign-in opens on the default without that notice.
+
+### 5. Comparison across providers
+
+Each experiment type has committed cases run through ChatGPT, Claude and Copilot once on a maintainer's machine. The
+recordings are replayed with no network. The same case must call `run_fit_sequence` with identical inputs and give the
+same stages, and the numbers must agree within `|a − b| ≤ 1e-10 + 1e-8 × max(|a|, |b|)`. Separately, the sequence alone
+is compared with FullProf or published values on matched models, with χ²ᵣ recomputed from the reference's own
+profiles or reflection lists; a quantity without such a reference is a labelled regression pin.
+
+### 6. What remains of earlier assistant plans
+
+The read surface (`inspect_project`, `inspect_data`) and the sequence report cover the planned state snapshot and
+structured diagnostics. Each hand-back names a suggested action. A separate residual-only preview is not built: an
+undoable sequence trial serves that purpose. The per-type sequences are the strategy presets. FullProf conversion cases
+enter through the comparison cases; a GSAS-II full CIF acceptance case is left for later.
+
+## Consequences
+
+- Two providers given the same request reach the same fit, because the fit is the same code.
+- The skills shrink to language and explanation; a fitting rule changes in one table, with tests.
+- Replacing Claude Code's and Codex's own prompts removes their general guidance; anything edi needs from it has to be
+  in edi's text or in the tool descriptions.
+- The default models are a judgement until the comparison runs; they never hide another model from the user.
+
+## Alternatives considered
+
+| Alternative | Verdict (why rejected / deferred) |
+|---|---|
+| Stricter skill text only | Rejected: models still choose when to load a skill and how to read it; the four runs above followed the same skill. |
+| Turning research off for every provider to match the weakest | Rejected: it narrows two providers to the limits of one. |
+| Keeping Copilot's ACP route with `AGENTS.md` as final | Deferred to the signed-in trial; the headless route replaces Copilot's own prompt. |
+| A global Codex config file for the instructions | Rejected: the per-thread field binds the text to the thread edi starts. |

@@ -13,6 +13,11 @@ This ADR extends ADR-0055 (the provider transport behind the controller), ADR-00
 (the panel, the Codex runtime and its account card), ADR-0058 (product skills), ADR-0071 (installers) and ADR-0091
 (code signing). It keeps every rule they set except the clauses named under "What this replaces".
 
+**Amended 2026-12-01 by ADR-0118:** the instructions come from one file, `data/assistant/instructions.md`; Codex takes
+them as base instructions and Claude through `--system-prompt-file`, which replaces Claude Code's own prompt (section 4).
+Section 6 changes when ADR-0118's research work lands: each runtime's own web reading is turned on, while its file,
+command and agent tools stay off.
+
 ## Context
 
 The desktop assistant speaks one runtime, OpenAI's Codex app-server, so only ChatGPT users can use it. The owner
@@ -243,7 +248,7 @@ claude -p --input-format stream-json --output-format stream-json --verbose --inc
   --tools "Skill" --allowedTools "mcp__edi__*,Skill"
   --setting-sources local --plugin-dir <workspace>/.edi/claude-plugin
   --model <id> [--effort <level>] (--session-id <new uuid> | --resume <uuid>)
-  --append-system-prompt-file <workspace>/.edi/instructions.md --system-prompt-snapshot off
+  --system-prompt-file <workspace>/.edi/instructions.md --system-prompt-snapshot off
 ```
 
 - **Tools.** `--tools "Skill"` leaves one built-in tool, the skill loader the bundled skills need; command, file,
