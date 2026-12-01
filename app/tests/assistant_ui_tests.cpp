@@ -1352,10 +1352,17 @@ private slots:
             else qputenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE", previous);
         });
         edi_app::AssistantAccounts store(edi_app::settings_file_path(), edi_app::AssistantAccounts::defaultAccountsRoot());
+        const auto before = store.active();
         auto record = store.create(edi_app::AssistantProviderId::Claude, {});
         record.email = "selected@example.invalid";
         store.save(record);
         store.setActive(edi_app::AssistantProviderId::Claude, record.id);
+        // The next cases share this settings file: they start on the account that was active before.
+        const auto unselect = qScopeGuard([&] {
+            store.remove(edi_app::AssistantProviderId::Claude, record.id);
+            if (before) store.setActive(before->provider, before->id);
+            else store.setActive(edi_app::AssistantProviderId::ChatGpt, {});
+        });
         auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
         QVERIFY(session);
         session->assistant()->switchAccount("claude", record.id);
