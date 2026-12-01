@@ -39,14 +39,14 @@
           "tab": "basic"
         },
         {
-          "title": "Link the second structure",
+          "title": "Find the link of the second structure",
           "text": "Open the **Experiment** page.",
           "page": "structure",
           "target": "appBar.tab.experiment",
           "check": "page:experiment"
         },
         {
-          "title": "Link the second structure",
+          "title": "Find the link of the second structure",
           "text": "**Linked structures** says which structures add to the pattern. In this example **Al2O3** is linked already, in the second row. In your own project, press **Add linked structure** and choose the structure in the new row.",
           "page": "experiment",
           "target": "linkedStructure.structureId.1",
@@ -96,7 +96,7 @@
         },
         {
           "title": "Inspect the phase fractions",
-          "text": "**Weight fraction**, worked out from the scales and the cells: about 0.992 for **YAlO3** and 0.008 for **Al2O3**, under 1 %. The main phase dominates the sample.",
+          "text": "**Weight fraction**, worked out from the scales and the cells: about 0.992 for **YAlO3** and 0.0078 for **Al2O3**, under 1 %. A scale is not a share of the sample; the weight fraction is. The main phase dominates the sample.",
           "page": "experiment",
           "target": "linkedStructure.list",
           "tab": "basic"
