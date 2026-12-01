@@ -114,6 +114,8 @@ steps:
     page: structure
     files: true
     check: files-saved
+    target: workflow.structure.mainContent
+    coversTarget: true
   - title: Import lbco.cif
     text: Click **Load** in **Structures**.
     page: structure
