@@ -59,31 +59,10 @@
         },
         {
           "title": "Identify the d-to-TOF coefficients",
-          "text": "**TOF offset**, 0 µs, is the constant term of the conversion from d to time of flight.",
+          "text": "The four fields convert d to time of flight: TOF = **TOF offset** + **TOF linear** · d + **TOF quadratic** · d² + **TOF reciprocal** / d. Here they read 0 µs, 7.48×10³ µs/Å, −1.54 µs/Å² and 0 µs·Å, so the linear term carries most of it: Si 111 at 3.14 Å lands near 2.3×10⁴ µs.",
           "page": "experiment",
-          "target": "instrument.calib_d_to_tof_offset",
-          "tab": "basic"
-        },
-        {
-          "title": "Identify the d-to-TOF coefficients",
-          "text": "**TOF linear**, 7.48×10³ µs/Å, multiplies d. It carries most of the conversion.",
-          "page": "experiment",
-          "target": "instrument.calib_d_to_tof_linear",
-          "tab": "basic"
-        },
-        {
-          "title": "Identify the d-to-TOF coefficients",
-          "text": "**TOF quadratic**, −1.54 µs/Å², multiplies d².",
-          "page": "experiment",
-          "target": "instrument.calib_d_to_tof_quadratic",
-          "tab": "basic"
-        },
-        {
-          "title": "Identify the d-to-TOF coefficients",
-          "text": "**TOF reciprocal**, 0 µs·Å, multiplies 1/d.",
-          "page": "experiment",
-          "target": "instrument.calib_d_to_tof_reciprocal",
-          "tab": "basic"
+          "tab": "basic",
+          "target": "group.instrument"
         },
         {
           "title": "Identify the peak profile",
