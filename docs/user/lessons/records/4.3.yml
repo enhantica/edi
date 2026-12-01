@@ -55,7 +55,9 @@ steps:
   python: 'path = edi.download_data(''sc-neut-tof_taurine-senju'', destination=''data'')
 
     project = edi.Project.load(path)'
-  cli: 'python -m edi download-data sc-neut-tof_taurine-senju -d downloads && mv downloads/*/sc-neut-tof_taurine-senju taurine
+  cli: '# In a new empty folder, as in lesson 1.1.
+
+    python -m edi download-data sc-neut-tof_taurine-senju -d downloads && mv downloads/*/sc-neut-tof_taurine-senju taurine
 
     grep _metadata.title taurine/project.edi
 
@@ -177,6 +179,10 @@ steps:
   - cli
   python: 'project.analysis.fit()
 
+    # The results show in a notebook front end that renders HTML, such as JupyterLab or VS Code.
+
+    # Its charts load their libraries from the web, so they need an internet connection.
+
     project.display.fit.results()'
   cli: 'python -m edi fit taurine
 
@@ -206,12 +212,18 @@ steps:
   - app
   - python
   - cli
-  python: "project.save_as('taurine_senju')\nsaved = edi.Project.load('taurine_senju')\nextinction = saved.experiments['senju_1'].extinction\n\
-    print(extinction.type)\nfor coefficient in (extinction.coefficient_11, extinction.coefficient_22, extinction.coefficient_33):\n\
-    \    print(coefficient)"
+  python: "from pathlib import Path\n\nproject.save_as('taurine_senju')\nsaved = edi.Project.load('taurine_senju')\nextinction\
+    \ = saved.experiments['senju_1'].extinction\nprint(extinction.type)\nfor coefficient in (extinction.coefficient_11, extinction.coefficient_22,\
+    \ extinction.coefficient_33):\n    print(coefficient)\n# The fit summary saved in analysis.edi\nfor line in Path(saved.location,\
+    \ 'analysis', 'analysis.edi').read_text(encoding='utf-8').splitlines():\n    if line.startswith(('_fit_result.reduced_chi_square',\
+    \ '_fit_result.n_data_points')):\n        print(line)"
   cli: '# The model and the three fitted coefficients of bank 1, as saved
 
     grep -E ''_extinction.(type|coefficient_(11|22|33))'' taurine/experiments/senju_1.edi
+
+    # The fit summary saved in analysis.edi: points and reduced χ²
+
+    grep -E ''_fit_result.(n_data_points|reduced_chi_square)'' taurine/analysis/analysis.edi
 
     '
   callouts:
@@ -234,14 +246,24 @@ steps:
     page: analysis
     target: parameters.value@experiments.senju_1.extinction.coefficient_11
     tab: basic
-  explain: Bank 1 keeps the `larson-anisotropic` model, with x11 0.0584(36), x22 0.0139(15) and x33 0.0076(15). The command
-    line fit has already saved the project.
+  explain: 'Bank 1 keeps the `larson-anisotropic` model, with x11 0.0584(36), x22 0.0139(15) and x33 0.0076(15). The command
+    line fit has already saved the project. The saved fit summary does not match this fit: its `_fit_result` rows in `analysis/analysis.edi`
+    count all 1540 reflections, not the 947 above the threshold, and give a reduced χ² of about 14704.8. Take the reduced
+    χ² from the fit results of step 6, 30.27.'
 results:
 - 'The joint fit of the six banks: reduced χ² 30.27 and wR(F²) 12.19 %, over 947 of 1540 reflections, with 135 free parameters.'
 - Bank 1 keeps `_extinction.type larson-anisotropic`, with `coefficient_11` 0.0584(36), `coefficient_22` 0.0139(15) and `coefficient_33`
   0.0076(15), in `experiments/senju_1.edi`.
-- 'Independent reference: FullProf from the same start gives χ² 30.1 and x11 0.0567, x22 0.0135, x33 0.0071 (the case PROVENANCE.md,
-  which also explains the small difference).'
+- The saved `_fit_result` rows in `analysis/analysis.edi` count all 1540 reflections and give a reduced χ² of about 14704.8.
+  The right value for this fit is the 30.27 of the fit results.
+- 'Independent reference: FullProf 8.40 fits the same 947 reflections, with F² above 3 times its s.u., from the same start.
+  It converges in 40 cycles to χ² 30.1 and RF2w 12.2 %, with x11 0.0567, x22 0.0135 and x33 0.0071. Each of the 135 parameters
+  is within 0.6 s.u. of the edi value.'
+- 'FullProf stops just above the minimum: its own reflection list gives a reduced χ² of 30.39, and edi goes on to 30.27. FullProf
+  prints the s.u. of the scales and the extinction terms at a fifth, because this input gives them a codeword coefficient
+  of 0.20. How the reference was made: [`PROVENANCE.md`](https://github.com/enhantica/edi/blob/main/docs/user/cli/sc-neut-tof_taurine-senju/PROVENANCE.md).'
+- Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within
+  1 in the last digit shown.
 data:
 - Catalogue project `sc-neut-tof_taurine-senju` → `projects/sc-neut-tof_taurine-senju.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '5.1'
