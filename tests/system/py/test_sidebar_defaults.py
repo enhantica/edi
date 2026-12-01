@@ -35,7 +35,7 @@ def sidebar_captures(request, tmp_path_factory):
                 '-,txt',
                 'SidebarDefaults::test_every_tab:' + page,
             ],
-            env=dict(os.environ, EDI_RENDER_ACCEPTANCE_STORE=str(store)),
+            env=dict(os.environ, XDG_CONFIG_HOME=str(store.parent.parent)),
             timeout=90,
         )
     border = 'folded_defaults_and_last_visible_border'

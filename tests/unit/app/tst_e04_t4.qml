@@ -5,6 +5,7 @@ import QtTest
 import "ExampleProjects.js" as Examples
 import edi.app
 import EdiAcceptance 1.0
+import ReportAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "UiInteraction.js" as Ui
 import "E04Review.js" as Review
@@ -264,17 +265,34 @@ TestCase {
                     Math.abs(header.mapToItem(table, 0, 0).x - cell.mapToItem(table, 0, 0).x) > 1)
                     failures.push("Measured data header " + i + " is clipped or misaligned");
             }
-            const experiment = Session.project.currentExperiment;
-            experiment.excludedRegions.setEnd(0, 12.30);
-            tryCompare(Session.project, "calculating", false, 5000, "The exclusion is applied to the measured pattern");
-            const status = named(table.itemAtIndex(0), "data.status.0");
-            const meaning = String(status.text ?? "") + " " + String(status.toolTip ?? "");
-            if (!/exclud/i.test(meaning) || status.icon === "minus-circle")
-                failures.push("The independently excluded 12.25 degree point needs a clearly named non-remove status");
         }
         Session.closeProject();
         const joint = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/magnetic_type_iv/gui/popup"));
-        verify(Session.openProject(joint), "The two-phase, two-experiment fixture opens for the shared ratios control");
+        const path = "experiments/first.edi";
+        const input = SettingsProof.fileObservation(joint, path);
+        verify(input.exists && input.text.includes("\n20 0 1\n"),
+            "The two-phase fixture contains an independent first measurement at 20 degrees");
+        const exclusion = "\nloop_\n_excluded_region.id\n_excluded_region.start\n_excluded_region.end\nfirst-point 19.9 20.1\n";
+        verify(SettingsProof.write(joint, path, input.text + exclusion),
+            "The private two-phase fixture excludes only its first measurement");
+        verify(Session.openProject(joint), "The two-phase, two-experiment fixture opens with the authored exclusion");
+        tryCompare(Session.project, "calculating", false, 5000,
+            "The two-phase pattern is calculated before reading its excluded-point status");
+        if (info) {
+            pane("experiment", "info");
+            const table = named(group("data"), "data.list");
+            table.forceLayout();
+            let status;
+            tryVerify(() => {
+                const first = table.itemAtIndex(0);
+                status = first && Review.find(first, "data.status.0");
+                return status && status.status !== "pending";
+            }, 5000, "The excluded-point readout settles on the loaded measurement");
+            if (!/exclud/i.test(String(status.text ?? "") + " " + String(status.toolTip ?? "")))
+                failures.push("The excluded 20 degree point has status " + status.status + " and tooltip " + status.toolTip);
+            if (status.icon === "minus-circle")
+                failures.push("The excluded point's icon must not look like a remove button");
+        }
         pane("experiment", "basic");
         group("linked_structure");
         const ratios = () => Review.descendants(Ui.page(appWindow)).find(item => Ui.inPane(item) &&

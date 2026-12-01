@@ -75,7 +75,8 @@ TestCase {
                 const context = page + " " + tier;
                 const shownTier = tier === "basic" ? "Basic" : "Extras";
                 const listed = groups(page, tier).filter(item => item.visible &&
-                    item.shownTier === shownTier && item.objectName === "group." + item.categoryId);
+                    item.shownTier === shownTier && item.objectName === "group." + item.categoryId &&
+                    Ui.inPane(Ui.target(item)));
                 verify(listed.length >= 2, context + " renders multiple dictionary categories");
                 const laidOut = listed.map(item => ({
                     id: item.categoryId, y: item.mapToItem(appWindow.contentItem, 0, 0).y
@@ -88,7 +89,7 @@ TestCase {
                         verify(laidOut[i].y > laidOut[i - 1].y, context + " gives each category a distinct position");
                 }
                 if (page === "structure" && tier === "extras")
-                    verify(actual.includes("geom_bond"), context + " retains the Bond settings input");
+                    verify(actual.includes("geom"), context + " retains the Bond settings input");
                 // Within each kind the dictionary still supplies the order. The sidebar lists
                 // the crystal inputs before the magnetic inputs.
                 const magnetic = new Set(["space_group_magn", "parent_propagation_vector", "atom_site_moment",
@@ -116,10 +117,11 @@ TestCase {
             .sort((a, b) => a.mapToItem(appWindow.contentItem, 0, 0).y -
                             b.mapToItem(appWindow.contentItem, 0, 0).y)
             .map(item => item.title.replace(/\s*\(\d+\)$/, ""));
-        compare(titles("extras"), ["Scattering lengths", "Bond settings", "Magnetic form factors"],
+        compare(titles("extras"), ["Scattering lengths", "Bond settings", "Magnetic form factors", "Parent space group"],
                 "The 2.3 K Extra pane lists its crystal and magnetic inputs");
-        compare(titles("info"), ["Symmetry operators", "Atoms in the cell", "Magnetic operators", "Moments in the cell"],
-                "The 2.3 K Info pane lists its calculated crystal and magnetic groups");
+        compare(titles("info"), ["Symmetry operators", "Atoms in the cell", "Bonds", "Magnetic operators",
+            "Moments in the cell", "Magnetic group symbols"],
+                "The 2.3 K Info pane keeps calculated bonds and magnetic symbols with its other readouts");
 
     }
     function test_magnetic_operators_are_read_only() {

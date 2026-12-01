@@ -4,7 +4,6 @@ import QtQuick.Controls
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
-import ChartBackendAcceptance 1.0
 import ReportAcceptance 1.0
 import "../../unit/app/RenderedTable.js" as Render
 import "../../unit/app/UiInteraction.js" as Ui
@@ -17,7 +16,6 @@ Item {
         when: windowShown
         property var app: null
         property int sidebarTabCount: 0
-        function initTestCase() { ChartBackendProof.useStore(); }
         function cleanup() {
             Session.closeProject();
             if (app) { app.close(); app.destroy(); }
