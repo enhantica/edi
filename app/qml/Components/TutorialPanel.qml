@@ -93,6 +93,9 @@ Popup {
     // Where the callout sits against its control: "right", "left", "below" or "above" it with the pointer toward it,
     // "inside" a control too large to sit beside, or "" when the control is not on screen (the window's corner).
     property string side: ""
+    // Why Next stayed on this step, shown on the card until the step changes (the owner, 2026-12-01: Next that does
+    // nothing says why).
+    property string waitText: ""
     // Along the callout's edge facing the control, where the pointer points from.
     property real pointerAt: 0
     readonly property real gap: EaStyle.Sizes.fontPixelSize * 0.9
@@ -257,6 +260,8 @@ Popup {
             readyAgain.tries = 0;
             panel.perform(panel.current.check);
             if (!panel.holds(panel.current.check)) {
+                panel.waitText = panel.waitReason(panel.current.check);
+                panel.place();
                 RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} waits for ${panel.current.check} (fits ${panel.fitsDone - panel.fitsAtStep}, results shown ${AppState.fitResultsShown - panel.resultsAtStep}, results open ${AppState.fitResultsOpen}${panel.groupState()})`);
                 return;
             }
@@ -801,6 +806,12 @@ Popup {
                 // "free:Cell:hrpt:calib": Free · all (or Fixed · all) chosen in the open menu, on what the filters show.
                 const header = panel.locate("parameters.freeHeader");
                 const menu = header !== null ? header.menu as FreeHeaderMenu : null;
+                // Only on the category the step names: with another one shown, Next would free or fix the wrong rows,
+                // so it stays and says which category to choose.
+                const box = panel.locate("parameters.category") as T.ComboBox;
+                const title = argument.split(":")[1] ?? "";
+                if (box === null || !box.displayText.startsWith(title))
+                    return;
                 if (menu !== null && header.interactionEnabled) {
                     // As the menu's own item does: the choice made, then the menu closed once it has taken effect.
                     menu.apply(argument.startsWith("free"));
@@ -1202,7 +1213,10 @@ Popup {
                 if (filter === null || box === null || menu === null)
                     return false;
                 const filtered = filter.datablockFilter === panel.datablockKey(filter, datablock ?? "") && box.displayText.startsWith(title) && filter.nameFilter === (word ?? "");
-                return filtered && menu.fittableCount > 0 && (state === "free" ? menu.freeCount === menu.fittableCount : menu.freeCount === 0);
+                // Counted from the rows the filters show, not from the menu, whose counts are kept only while it is
+                // open: a group freed by its header menu, row by row or in a popup counts the same.
+                const counts = panel.shownCounts(filter);
+                return filtered && counts.fittable > 0 && (state === "free" ? counts.fittableFree === counts.fittable : counts.free === 0);
             }
         case "adp-iso":
             {
@@ -1401,6 +1415,7 @@ Popup {
     }
     // Opens the step's page, then reveals its control and places the callout once the page is laid out.
     function show() {
+        panel.waitText = "";
         panel.closeLeftMenus();
         panel.showFittedExperiment();
         panel.revealTries = 0;
@@ -1551,6 +1566,39 @@ Popup {
         settled.start();
         panel.place();
     }
+    // What the learner still has to do when Next cannot do it for them, in one sentence.
+    function waitReason(check) {
+        const first = String(check ?? "").split(";")[0].trim();
+        const colon = first.indexOf(":");
+        const kind = colon < 0 ? first : first.slice(0, colon);
+        const argument = colon < 0 ? "" : first.slice(colon + 1);
+        switch (kind) {
+        case "fit-done":
+            return AppState.fitResultsOpen ? qsTr("Close the fit results with OK first.") : qsTr("Press Fit in the status bar first and wait until it finishes.");
+        case "results-closed":
+            return qsTr("Close the fit results with OK first.");
+        case "free-choice":
+        case "group":
+            {
+                const [state, title] = argument.split(":");
+                const box = panel.locate("parameters.category") as T.ComboBox;
+                if (box !== null && !box.displayText.startsWith(title))
+                    return qsTr("Choose %1 as the category filter of the Parameters table first.").arg(title);
+                const counts = panel.shownCounts(panel.parameterFilter());
+                return state === "free" ? qsTr("Free all %1 parameters shown first: %2 of them are free.").arg(counts.fittable).arg(counts.fittableFree) : qsTr("Fix all parameters shown first: %1 of them are free.").arg(counts.free);
+            }
+        case "tick":
+            return qsTr("Tick Free for this parameter first.");
+        case "untick":
+            return qsTr("Clear Free for this parameter first.");
+        case "pick":
+            return qsTr("Choose %1 first.").arg(argument.slice(argument.indexOf("=") + 1));
+        case "page":
+            return qsTr("Open the page this step names first.");
+        default:
+            return qsTr("Do what this step asks first; Next cannot do it here.");
+        }
+    }
     // What a group step's check reads, for the run log when the step stays put.
     function groupState() {
         if (!/(^|;)\s*group:/.test(panel.current.check))
@@ -1558,8 +1606,8 @@ Popup {
         const filter = panel.parameterFilter();
         const box = panel.locate("parameters.category") as T.ComboBox;
         const header = panel.locate("parameters.freeHeader");
-        const menu = header !== null ? header.menu as FreeHeaderMenu : null;
-        return `, datablock "${filter?.datablockFilter ?? "?"}", category "${box?.displayText ?? "?"}", name "${filter?.nameFilter ?? "?"}", free ${menu?.freeCount ?? "?"} of ${menu?.fittableCount ?? "?"}, header enabled ${header?.interactionEnabled ?? "?"}`;
+        const counts = panel.shownCounts(filter);
+        return `, datablock "${filter?.datablockFilter ?? "?"}", category "${box?.displayText ?? "?"}", name "${filter?.nameFilter ?? "?"}", free ${counts.fittableFree} of ${counts.fittable}, header enabled ${header?.interactionEnabled ?? "?"}`;
     }
     // Each row control's list, by the control's name before its row number.
     readonly property var rowLists: ({
@@ -1639,6 +1687,27 @@ Popup {
         const header = panel.locate("parameters.freeHeader");
         const menu = header !== null ? header.menu as FreeHeaderMenu : null;
         return menu !== null ? menu.filter : null;
+    }
+    // The rows the filters show: how many can be fitted, how many of those are free, and how many are free at all.
+    function shownCounts(filter) {
+        const counts = {
+            "fittable": 0,
+            "fittableFree": 0,
+            "free": 0
+        };
+        for (let row = 0; filter !== null && row < filter.rowCount(); ++row) {
+            const parameter = filter.parameterAt(row);
+            if (parameter === null)
+                continue;
+            if (parameter.fittable) {
+                ++counts.fittable;
+                if (parameter.free)
+                    ++counts.fittableFree;
+            }
+            if (parameter.free)
+                ++counts.free;
+        }
+        return counts;
     }
     // The filter's key for a datablock named in a step ("kind:name"); empty, all datablocks, for no name.
     function datablockKey(filter, name) {
@@ -1865,7 +1934,10 @@ Popup {
                     return ancestor;
             }
         }
-        return panel.current.via ? ItemLocator.find(window, panel.current.via) : null;
+        // An entry of the Free menu once the menu has closed (chosen by hand, or closed): the menu's header, which
+        // opens it again, so the step keeps its callout.
+        const via = panel.current.via || (panel.current.target.startsWith("parameters.freeHeader.") ? "parameters.freeHeader" : "");
+        return via ? ItemLocator.find(window, via) : null;
     }
     // The input a labelled control holds (its text field or combo box), which the pointer aims at; the control itself
     // when it holds none.
@@ -1914,10 +1986,15 @@ Popup {
         // timer below keep trying.
         if (!item && panel.revealing)
             return;
-        panel.anchored = item !== null;
+        panel.anchored = item !== null || panel.waitText !== "";
         if (!item) {
             outlineBox.visible = false;
             panel.side = "";
+            // Refused by Next with its control out of sight: in the middle of the window, so the reason shows.
+            if (panel.waitText !== "") {
+                panel.x = clampX((width - panel.width) / 2);
+                panel.y = clampY((height - panel.height) / 2);
+            }
             return;
         }
         // A field's input, not a group, a button or a whole area: those are pointed at as they are.
@@ -2503,6 +2580,15 @@ Popup {
             // The steps are written in Markdown: bold controls, italics and code show as such.
             textFormat: Text.MarkdownText
             text: panel.shown ? panel.shown.text : ""
+        }
+        // Why Next stayed here.
+        EaElements.Label {
+            objectName: "tutorial.waiting"
+            visible: panel.waitText !== ""
+            width: parent.width
+            wrapMode: Text.WordWrap
+            color: EaStyle.Colors.orange
+            text: panel.waitText
         }
         // The tutorial's own files, for a step that works with them.
         IconLink {
