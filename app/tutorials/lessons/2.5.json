@@ -139,7 +139,7 @@
         },
         {
           "title": "Run the prepared fit",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **2.51**, down from 82.51 before the fit: the closer to 1, the better the model matches the data.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **2.39**, down from 82.54 before the fit: the closer to 1, the better the model matches the data.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -159,7 +159,7 @@
         },
         {
           "title": "Check the paired occupancies",
-          "text": "The **Occ** of Ni1 reads 0.0103 and the **Occ** of Li1 below it 0.9897. They add up to 1, as constraint 3 asks.",
+          "text": "The **Occ** of Ni1 reads 0.0149 and the **Occ** of Li1 below it 0.9851. They add up to 1, as constraint 3 asks.",
           "page": "structure",
           "target": "atomSite.occupancy.1",
           "tab": "basic"

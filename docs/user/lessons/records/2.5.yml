@@ -250,8 +250,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Run the prepared fit
-    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **2.51**, down
-      from 82.51 before the fit: the closer to 1, the better the model matches the data.'
+    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **2.39**, down
+      from 82.54 before the fit: the closer to 1, the better the model matches the data.'
     page: analysis
     target: fit.results.list
   - title: Run the prepared fit
@@ -259,8 +259,7 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: Python and the command line fit 24 free parameters and reach reduced χ² 2.39, down from 82.54. The app currently
-    leaves the B iso of Ni2 out of the free set, so it fits 23 and reaches 2.51, down from 82.51.
+  explain: Every interface fits the same 24 free parameters and reaches reduced χ² 2.39, down from 82.54.
 - id: step-07
   action: Check the sum of the paired occupancies.
   interfaces:
@@ -284,19 +283,15 @@ steps:
     target: appBar.tab.structure
     check: page:structure
   - title: Check the paired occupancies
-    text: The **Occ** of Ni1 reads 0.0103 and the **Occ** of Li1 below it 0.9897. They add up to 1, as constraint 3 asks.
+    text: The **Occ** of Ni1 reads 0.0149 and the **Occ** of Li1 below it 0.9851. They add up to 1, as constraint 3 asks.
     page: structure
     target: atomSite.occupancy.1
     tab: basic
-  explain: 'In Python and on the command line, Ni1 is 0.0149 and Li1 0.9851: they add to 1.0000, as constraint 3 asks. In
-    the app, with one free parameter fewer, they are 0.0103 and 0.9897, which also add to 1.'
+  explain: 'Ni1 is 0.0149 and Li1 0.9851: they add to 1.0000, as constraint 3 asks.'
 results:
-- 'Python and the command line: reduced χ² 2.39, with the Ni1 occupancy 0.0149(19) and the Li1 occupancy 0.9851(19), which
-  add to 1.0000.'
+- 'Every interface: reduced χ² 2.39, with the Ni1 occupancy 0.0149(19) and the Li1 occupancy 0.9851(19), which add to 1.0000.'
 - 'Saved by the command line fit: `Ni1 Ni 0 0 0.5 b 3 0.0149(19) 1.47(12) Biso` and `Li1 Li 0 0 0.5 b 3 0.9851(19) 1.47(12)
   Biso`.'
-- The app leaves the B iso of Ni2 fixed, so it fits 23 parameters instead of 24 and reaches reduced χ² 2.51, with 0.0103 and
-  0.9897. Both pairs add to 1.
 data:
 - Catalogue project `pd-neut-cwl_lmo-echidna` → `projects/pd-neut-cwl_lmo-echidna.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
