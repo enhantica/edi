@@ -19,7 +19,8 @@ learn:
 - Read wavelength on individual reflections.
 - Inspect the wavelength-dependent correction in use.
 start:
-  note: Use the SENJU catalogue case with all bank files. Focus on the first named bank for inspection.
+  note: Use the SENJU example with the reflection files of all six detector banks. The lesson inspects bank 1 and then fits
+    all six banks together.
   cases:
   - case: sc-neut-tof_taurine-senju
     files:
@@ -102,6 +103,7 @@ steps:
     page: experiment
     target: experiments.name.0
     tab: basic
+  explain: Bank 1 is the bank this lesson inspects. The fit in step 6 still fits all six banks together.
 - id: step-03
   action: Inspect its wavelength column.
   interfaces:
@@ -122,6 +124,7 @@ steps:
     page: experiment
     target: singleCrystal.reflections.sort.wavelength
     tab: extras
+  explain: In time of flight each reflection is measured at its own wavelength. The first row, -4 10 -3, is at 1.1004 Å.
 - id: step-04
   action: Inspect the wavelength band.
   interfaces:
@@ -141,6 +144,7 @@ steps:
     page: experiment
     target: instrument.wavelengthBand
     tab: basic
+  explain: Bank 1 has 286 reflections, from 0.993 to 4.176 Å.
 - id: step-05
   action: Inspect the Larson anisotropic extinction model.
   interfaces:
@@ -162,8 +166,11 @@ steps:
     page: experiment
     target: extinction.type
     tab: basic
+  explain: 'Extinction weakens the strongest reflections. The Larson anisotropic model is empirical: its six coefficients,
+    x11 to x23 (`_extinction.coefficient_11` to `_extinction.coefficient_23`), form a tensor, so the correction changes with
+    the direction of each reflection in the crystal. This example fits x11, x22 and x33, all starting at 0.'
 - id: step-06
-  action: Run the prepared fit if supported by the release.
+  action: Fit all six banks together.
   interfaces:
   - app
   - python
@@ -186,23 +193,25 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Run the prepared fit
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (it was 6.57×10³ before
-      this fit). Then close the results with **OK** in the dialog.
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (6.57×10³ before this
+      fit). The fit used all six banks. Then close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.list
     check: results-closed
+  explain: 'The fit uses every bank, not only bank 1: 947 of the 1540 reflections have F² above 3 times its s.u. (`_refine_ls.threshold_sigma
+    3`), with 135 free parameters. The reduced χ² drops from 6566.11 to 30.27 in 4 iterations, with wR(F²) 12.19 %.'
 - id: step-07
-  action: Inspect the saved bank result.
+  action: Save the project and inspect the bank 1 extinction result.
   interfaces:
   - app
   - python
   - cli
-  python: 'project.save_as(''taurine_senju'')
+  python: "project.save_as('taurine_senju')\nsaved = edi.Project.load('taurine_senju')\nextinction = saved.experiments['senju_1'].extinction\n\
+    print(extinction.type)\nfor coefficient in (extinction.coefficient_11, extinction.coefficient_22, extinction.coefficient_33):\n\
+    \    print(coefficient)"
+  cli: '# The model and the three fitted coefficients of bank 1, as saved
 
-    saved = edi.Project.load(''taurine_senju'')
-
-    saved.experiments[''senju_1''].extinction.coefficient_11'
-  cli: 'grep -E ''_extinction.coefficient_(11|22|33)'' taurine/experiments/senju_1.edi
+    grep -E ''_extinction.(type|coefficient_(11|22|33))'' taurine/experiments/senju_1.edi
 
     '
   callouts:
@@ -220,16 +229,17 @@ steps:
     check: pick:parameters.category=Extinction
     tab: basic
   - title: Inspect the fitted bank result
-    text: The fitted **x11** of bank 1 is about 0.058, with an s.u. of about 0.004; it started at 0. The value is in the open
-      project; **Save project as** on the Project page keeps it on disk.
+    text: The fitted **x11** of bank 1 is about 0.058, with an s.u. of about 0.004; it started at 0. **x22** and **x33** are
+      about 0.014 and 0.008. The values are in the open project; **Save project as** on the Project page keeps them on disk.
     page: analysis
     target: parameters.value@experiments.senju_1.extinction.coefficient_11
     tab: basic
+  explain: Bank 1 keeps the `larson-anisotropic` model, with x11 0.0584(36), x22 0.0139(15) and x33 0.0076(15). The command
+    line fit has already saved the project.
 results:
-- Inspect the bank 1 extinction model and its fitted coefficients after the prepared fit.
-- '`_extinction.type larson-anisotropic` in `experiments/senju_1.edi`.'
-- 'After the fit: reduced χ² 30.27 over 947 reflections, bank 1 `coefficient_11` 0.0584(36), `coefficient_22` 0.0139(15),
-  `coefficient_33` 0.0076(15).'
+- 'The joint fit of the six banks: reduced χ² 30.27 and wR(F²) 12.19 %, over 947 of 1540 reflections, with 135 free parameters.'
+- Bank 1 keeps `_extinction.type larson-anisotropic`, with `coefficient_11` 0.0584(36), `coefficient_22` 0.0139(15) and `coefficient_33`
+  0.0076(15), in `experiments/senju_1.edi`.
 - 'Independent reference: FullProf from the same start gives χ² 30.1 and x11 0.0567, x22 0.0135, x33 0.0071 (the case PROVENANCE.md,
   which also explains the small difference).'
 data:

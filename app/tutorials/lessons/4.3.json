@@ -75,7 +75,7 @@
         },
         {
           "title": "Run the prepared fit",
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (it was 6.57×10³ before this fit). Then close the results with **OK** in the dialog.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (6.57×10³ before this fit). The fit used all six banks. Then close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed"
@@ -98,7 +98,7 @@
         },
         {
           "title": "Inspect the fitted bank result",
-          "text": "The fitted **x11** of bank 1 is about 0.058, with an s.u. of about 0.004; it started at 0. The value is in the open project; **Save project as** on the Project page keeps it on disk.",
+          "text": "The fitted **x11** of bank 1 is about 0.058, with an s.u. of about 0.004; it started at 0. **x22** and **x33** are about 0.014 and 0.008. The values are in the open project; **Save project as** on the Project page keeps them on disk.",
           "page": "analysis",
           "target": "parameters.value@experiments.senju_1.extinction.coefficient_11",
           "tab": "basic"
