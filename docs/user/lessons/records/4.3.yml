@@ -82,7 +82,7 @@ steps:
   - cli
   python: experiment = project.experiments['senju_1']
   callouts:
-  - title: Select SENJU bank 1
+  - title: Check that SENJU bank 1 is current
     text: 'Bank 1, **senju_1**, is already the current experiment: its row is marked in the **Experiments** table. To look
       at another bank, click its row.'
     page: experiment
@@ -175,20 +175,20 @@ steps:
 
     saved.experiments[''senju_1''].extinction.coefficient_11'
   callouts:
-  - title: Inspect the saved bank result
+  - title: Inspect the fitted bank result
     text: Choose **senju_1** as the datablock filter above the **Parameters** table. The fit refined all six banks together;
       the filter only changes which bank's parameters the table shows.
     page: analysis
     target: parameters.datablock
     check: pick:parameters.datablock=senju_1
     tab: basic
-  - title: Inspect the saved bank result
+  - title: Inspect the fitted bank result
     text: Choose **Extinction** as the category filter above the **Parameters** table.
     page: analysis
     target: parameters.category
     check: pick:parameters.category=Extinction
     tab: basic
-  - title: Inspect the saved bank result
+  - title: Inspect the fitted bank result
     text: The fitted **x11** of bank 1 is about 0.058, with an s.u. of about 0.004; it started at 0. The value is in the open
       project; **Save project as** on the Project page keeps it on disk.
     page: analysis
