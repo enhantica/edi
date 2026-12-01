@@ -26,6 +26,9 @@ AppDialog {
     readonly property bool outdated: Session.project !== null && Session.project.fit.outOfDate
 
     objectName: "fit.results"
+    // During a tutorial a press outside, such as the status bar's Next on a card that reads the results, keeps the
+    // dialog open: the step that closes it is its OK (as OnlineLoadDialog).
+    closePolicy: AppState.tutorialRunning ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     title: qsTr("Least-squares fit results")
     standardButtons: Dialog.Ok
     // Its OK, by name, for the tutorial step that closes it.
