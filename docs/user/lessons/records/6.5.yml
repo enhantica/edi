@@ -55,6 +55,23 @@ steps:
   - fill:examples.search=pd-xray-cwl_latp-bm01_scan
   - reveal:examples.open.pd-xray-cwl_latp-bm01_scan
   - examples.open.pd-xray-cwl_latp-bm01_scan
+  callouts:
+  - title: Open the supplied LATP case
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open the supplied LATP case
+    text: In **Examples** on the Project page, type **pd-xray-cwl_latp-bm01_scan** in the search.
+    page: project
+    target: examples.search
+    check: examples-search:pd-xray-cwl_latp-bm01_scan
+  - title: Open the supplied LATP case
+    text: 'Click **LATP [R-3c] / AlPO₄ [C222₁] / AlPO₄ [P6₃mc] · BM01 @ ESRF** to open it: one template pattern and a scan
+      of 73 files.'
+    page: project
+    target: examples.open.pd-xray-cwl_latp-bm01_scan
+    check: example:pd-xray-cwl_latp-bm01_scan
 - id: step-02
   action: Load the supplied scan folder.
   interfaces:
@@ -62,6 +79,18 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  callouts:
+  - title: Load the supplied scan folder
+    text: Open the **Analysis** page.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Load the supplied scan folder
+    text: 'The example comes with its scan loaded: the scan folder is **experiments/bm01_scan**. For your own scan, use **Load
+      ▾** → **Folder as a series…** on the Experiment page.'
+    page: analysis
+    target: sequentialFit.dataDir
+    tab: extras
 - id: step-03
   action: Select the template dataset.
   interfaces:
@@ -69,12 +98,41 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  callouts:
+  - title: Select the template dataset
+    text: Open the **Experiment** page.
+    page: analysis
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Select the template dataset
+    text: 'The **Experiments** table lists the 73 files of the scan. The **Start** mark is on the first row, **latp_312.dat**:
+      the template, whose fitted values the scan starts from.'
+    page: experiment
+    target: experiments.start.0
+    tab: basic
 - id: step-04
   action: Fit the template.
   interfaces:
   - app
   - python
   - cli
+  callouts:
+  - title: Fit the template
+    text: 'In **Fitting mode** on the **Extra** tab, choose **Single experiment** as the **Mode**: the template alone is fitted.'
+    page: analysis
+    target: fittingMode.type
+    check: fitting-mode:single
+    tab: extras
+  - title: Fit the template
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Fit the template
+    text: Read the fit results, then press **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
 - id: step-05
   action: Select the series fitting mode.
   interfaces:
@@ -82,12 +140,30 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  callouts:
+  - title: Select the series fitting mode
+    text: 'Choose **Sequential: each from the previous** as the **Mode**: each file is fitted in turn, starting from the template.'
+    page: analysis
+    target: fittingMode.type
+    check: fitting-mode:sequential
+    tab: extras
 - id: step-06
   action: Run the scan.
   interfaces:
   - app
   - python
   - cli
+  callouts:
+  - title: Run the scan
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Run the scan
+    text: Read the fit results, then press **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
 - id: step-07
   action: Select a parameter in Evolution.
   interfaces:
@@ -95,18 +171,39 @@ steps:
   - python
   - cli
   note: App Evolution view. Read the results CSV in CLI or Python.
+  callouts:
+  - title: Select a parameter in Evolution
+    text: Open the **Evolution** view.
+    page: analysis
+    target: mainArea.tab.evolution
+    check: open:mainArea.tab.evolution
+  - title: Select a parameter in Evolution
+    text: Choose a parameter in the selector above the chart, for example a cell length of **latp**. The chart shows its value
+      at each file of the scan.
+    page: analysis
+    target: evolution.parameters
 - id: step-08
   action: Check the scan coverage.
   interfaces:
   - app
   - python
   - cli
+  callouts:
+  - title: Check the scan coverage
+    text: 'One point per file: all 73 files of the scan were fitted.'
+    page: analysis
+    target: evolution.view
 - id: step-09
   action: Save the project.
   interfaces:
   - app
   - python
   - cli
+  callouts:
+  - title: Save the project
+    text: Click **Save project as ▾** to keep the scan results with the project.
+    page: project
+    target: project.saveAs
 results:
 - Check the saved scan's coverage and endpoint rows. Use this release run for coverage only. Its fit-quality results need
   target-build diagnosis before they become lesson checks.

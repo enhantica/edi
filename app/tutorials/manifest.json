@@ -482,6 +482,22 @@
       ]
     },
     {
+      "id": "lesson-6.5",
+      "title": "6.5 Sequential fits",
+      "description": "Fit a scan template. Run sequential fits. Read a parameter's evolution.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/6.5.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "pd-neut-cwl_lbco-hrpt",
       "title": "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
       "description": "Cubic perovskite · La and Ba sharing one site · Profile, background, displacements",

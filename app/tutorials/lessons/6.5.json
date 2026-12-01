@@ -1,0 +1,127 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the supplied LATP case",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the supplied LATP case",
+          "text": "In **Examples** on the Project page, type **pd-xray-cwl_latp-bm01_scan** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-xray-cwl_latp-bm01_scan"
+        },
+        {
+          "title": "Open the supplied LATP case",
+          "text": "Click **LATP [R-3c] / AlPO₄ [C222₁] / AlPO₄ [P6₃mc] · BM01 @ ESRF** to open it: one template pattern and a scan of 73 files.",
+          "page": "project",
+          "target": "examples.open.pd-xray-cwl_latp-bm01_scan",
+          "check": "example:pd-xray-cwl_latp-bm01_scan"
+        },
+        {
+          "title": "Load the supplied scan folder",
+          "text": "Open the **Analysis** page.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Load the supplied scan folder",
+          "text": "The example comes with its scan loaded: the scan folder is **experiments/bm01_scan**. For your own scan, use **Load ▾** → **Folder as a series…** on the Experiment page.",
+          "page": "analysis",
+          "target": "sequentialFit.dataDir",
+          "tab": "extras"
+        },
+        {
+          "title": "Select the template dataset",
+          "text": "Open the **Experiment** page.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Select the template dataset",
+          "text": "The **Experiments** table lists the 73 files of the scan. The **Start** mark is on the first row, **latp_312.dat**: the template, whose fitted values the scan starts from.",
+          "page": "experiment",
+          "target": "experiments.start.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Fit the template",
+          "text": "In **Fitting mode** on the **Extra** tab, choose **Single experiment** as the **Mode**: the template alone is fitted.",
+          "page": "analysis",
+          "target": "fittingMode.type",
+          "check": "fitting-mode:single",
+          "tab": "extras"
+        },
+        {
+          "title": "Fit the template",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Fit the template",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Select the series fitting mode",
+          "text": "Choose **Sequential: each from the previous** as the **Mode**: each file is fitted in turn, starting from the template.",
+          "page": "analysis",
+          "target": "fittingMode.type",
+          "check": "fitting-mode:sequential",
+          "tab": "extras"
+        },
+        {
+          "title": "Run the scan",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Run the scan",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Select a parameter in Evolution",
+          "text": "Open the **Evolution** view.",
+          "page": "analysis",
+          "target": "mainArea.tab.evolution",
+          "check": "open:mainArea.tab.evolution"
+        },
+        {
+          "title": "Select a parameter in Evolution",
+          "text": "Choose a parameter in the selector above the chart, for example a cell length of **latp**. The chart shows its value at each file of the scan.",
+          "page": "analysis",
+          "target": "evolution.parameters"
+        },
+        {
+          "title": "Check the scan coverage",
+          "text": "One point per file: all 73 files of the scan were fitted.",
+          "page": "analysis",
+          "target": "evolution.view"
+        },
+        {
+          "title": "Save the project",
+          "text": "Click **Save project as ▾** to keep the scan results with the project.",
+          "page": "project",
+          "target": "project.saveAs"
+        }
+      ]
+    }
+  ]
+}
