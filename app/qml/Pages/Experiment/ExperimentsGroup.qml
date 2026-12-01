@@ -34,7 +34,12 @@ SideBarGroup {
             project.setExperimentListShown(group, listShown);
     }
     onListShownChanged: reportListShown()
-    onProjectChanged: reportListShown()
+    onProjectChanged: {
+        reportListShown();
+        // An online batch's wait ends unannounced with the project that started its load (pendingOnlineEntries).
+        if (group.pendingOnlineEntries !== null && group.pendingOnlineEntries.project !== group.project)
+            group.pendingOnlineEntries = null;
+    }
     Component.onDestruction: {
         ApplicationInfo.formPickerDestroyed();
         if (project)
@@ -680,6 +685,42 @@ SideBarGroup {
         }
     }
 
+    // Entries chosen From the web count as loaded once the load they were handed to, and no other, ends with the data in
+    // the project; a decline, a refusal or a newer load replacing it ends it as not loaded.
+    // The wait listens to the project that started the load: load numbers start again in a new project, so replacing the
+    // project ends the wait without an announcement.
+    property var pendingOnlineEntries: null
+    Connections {
+        target: group.pendingOnlineEntries !== null ? group.pendingOnlineEntries.project : null
+        function onDataLoadSettled(load: int, loaded: bool) {
+            const pending = group.pendingOnlineEntries;
+            if (pending === null || load !== pending.load || pending.project !== group.project)
+                return;
+            group.pendingOnlineEntries = null;
+            if (loaded)
+                group.announceOnlineEntries(pending.origins);
+        }
+    }
+    function announceOnlineEntries(origins) {
+        for (const origin of origins)
+            AppState.onlineEntryLoaded("data", origin.id);
+    }
+    // After a load route returned: `started` is whether it took the files; the entries wait for its load number.
+    function settleOnlineEntries(started, origins) {
+        group.pendingOnlineEntries = null;
+        if (!started || origins.length === 0 || group.project === null)
+            return;
+        const load = group.project.startedDataLoad();
+        if (load === 0)
+            group.announceOnlineEntries(origins);
+        else
+            group.pendingOnlineEntries = {
+                project: group.project,
+                load: load,
+                origins: origins
+            };
+    }
+
     OnlineLoadDialog {
         id: onlineLoad
         project: group.project
@@ -904,12 +945,11 @@ SideBarGroup {
             contentHeight: datasetsColumn.implicitHeight
             onClosed: destroy()
             onAccepted: {
-                if (group.project !== null && datasetsChoice.experiment !== null && datasetsChoice.asSeries) {
-                    group.project.loadSeriesOfJointFits(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.copy || datasetsChoice.mustCopy);
+                if (group.project === null || datasetsChoice.experiment === null)
                     return;
-                }
-                if (group.project !== null && datasetsChoice.experiment !== null)
-                    group.project.loadDatasets(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.asScan, datasetsChoice.copy || datasetsChoice.mustCopy, datasetsChoice.origins);
+                const origins = datasetsChoice.origins;
+                const started = datasetsChoice.asSeries ? group.project.loadSeriesOfJointFits(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.copy || datasetsChoice.mustCopy) : group.project.loadDatasets(datasetsChoice.experiment, datasetsChoice.files, datasetsChoice.asScan, datasetsChoice.copy || datasetsChoice.mustCopy, origins);
+                group.settleOnlineEntries(started, origins);
             }
 
             Column {

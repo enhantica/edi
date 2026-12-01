@@ -362,12 +362,10 @@ def _assert_nightly_inclusion(switch, active):
     for platform in ('Linux', 'macOS'):
         expression = str(switch).replace('matrix.platform', repr(platform))
         for event in sorted(events):
-            for core_only in (False, True):
-                included = active({'if': expression}, event, core_only=core_only)
-                expected = event == 'schedule' or (event == 'workflow_dispatch' and not core_only)
-                assert included is expected, (
-                    'Nightly app builders run only on schedules and full manual runs; '
-                    'PR, push, core-only manual and every other event exclude them'
+            for release in (False, True) if event == 'workflow_dispatch' else (False,):
+                included = active({'if': expression}, event, bindings={'inputs.release': release})
+                assert included is (event == 'schedule' or release), (
+                    'Nightly app builders require a schedule or an explicit release dispatch'
                 )
 
 
@@ -522,7 +520,7 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
         step for step in jobs['core']['steps'] if 'pixi run core-tests' in step.get('run', '')
     )
     assert core_step['env']['EDI_RUN_NIGHTLY_ONLY'] == switch, (
-        'The core and system runners retain the same schedule and full-manual nightly switch'
+        'Core and system use the same schedule and release nightly switch'
     )
     _assert_nightly_inclusion(switch, active)
     weekly_paths = groups['weekly-only']['paths']
@@ -587,6 +585,94 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
     ], 'The local exclusive-nightly entry point must execute every declared nightly file'
 
 
+def _assert_core_and_system_scopes(jobs, triggers, active):
+    from tests.integration.py.test_e04_t11_ci_order import (  # noqa: PLC0415
+        assert_core_failure_reporting,
+    )
+    from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415
+        public_system_app_route,
+        require_public_steps,
+        selects_sdk,
+    )
+
+    core = jobs['core']
+    assert_core_failure_reporting(core)
+    assert set(core['needs']) == {'changes'}, (
+        'Core waits for source selection and restores its platform artifacts in the job'
+    )
+    core_sources = [
+        step
+        for step in core['steps']
+        if step.get('uses') in {'./.github/actions/crysta-sdk', './.github/actions/edi-native'}
+    ]
+    assert len(core_sources) == 2 and all(
+        step['with'].get('platform') == '${{ matrix.sdk }}' for step in core_sources
+    ), 'Each core leg must acquire the SDK and native build of its matrix platform'
+    require_public_steps(core, 'core', None)
+    assert triggers['workflow_dispatch']['inputs']['release']['type'] == 'boolean' and (
+        triggers['workflow_dispatch']['inputs']['release']['default'] is False
+    ), 'The full release matrix requires an explicit Boolean dispatch input'
+    for name, app, platform, sdk in (
+        ('system', 'app', 'Linux', 'linux-64'),
+        ('system-macos', 'app-macos', 'macOS', 'osx-arm64'),
+    ):
+        job = jobs[name]
+        assert_core_failure_reporting(job)
+        assert set(job['needs']) == {'changes', app}, (
+            f'{platform} system shards wait only for changes and their own app'
+        )
+        legs = job['strategy']['matrix']['include']
+        assert len(legs) == 3 and {(leg['platform'], leg['sdk'], leg['part']) for leg in legs} == {
+            (platform, sdk, part) for part in (1, 2, 3)
+        }, f'{platform} system job keeps all three shards on its SDK platform'
+        public_system_app_route(job)
+        require_public_steps(job, 'system', sdk)
+        assert not job.get('continue-on-error'), 'A red system shard must remain a red gate'
+        assert job['env']['CRYSTA_SOURCE_SHA'] == '${{ needs.changes.outputs.crysta_sha }}', (
+            'Each system shard keeps the resolved crysta source identity'
+        )
+        transfers = [
+            step
+            for step in job['steps']
+            if step.get('uses') in {'./.github/actions/crysta-sdk', './.github/actions/edi-native'}
+        ]
+        assert len(transfers) == 2 and all(selects_sdk(step, sdk) for step in transfers), (
+            f'{platform} system shards restore both artifacts for their own platform'
+        )
+        for event, release in (
+            ('pull_request', False),
+            ('push', False),
+            ('schedule', False),
+            ('workflow_dispatch', False),
+            ('workflow_dispatch', True),
+        ):
+            bindings = {'inputs.release': release}
+            states = {'changes': 'success', app: 'success'}
+            assert active(core, event, states=states, bindings=bindings), (
+                'Core executes on both dispatch routes and every regular event'
+            )
+            assert active(job, event, states=states, bindings=bindings) is (
+                event == 'schedule' or release
+            ), f'{platform} system shards execute only on the nightly and release routes'
+            assert not active(job, event, states=states, bindings=bindings, cancelled=True), (
+                f'{platform} system shards stop when the run is cancelled'
+            )
+        for node in (job, core):
+            assert not active(
+                node,
+                'pull_request',
+                states={'changes': 'success', app: 'success'},
+                bindings={'inputs.release': False},
+                fork=True,
+            ), 'Private SDK consumers exclude forked pull requests'
+    durations = jobs['system-durations']
+    assert durations.get('if') == "github.event_name == 'schedule'" and set(
+        durations['needs']
+    ) == {'system', 'system-macos'}, (
+        'Nightly duration refresh follows all system parts on both platforms'
+    )
+
+
 def test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces() -> None:
     workflow = (ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
     assert re.search(r'(?m)^\s*pull_request:\s*$', workflow)
@@ -636,12 +722,6 @@ def test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces() -> None:
         # Before: one event-selected aggregator. After the parallel-jobs
         # decision: the exact same tier selection across required core and parts.
         from tests.fixtures.e09_t75_workflow import active  # noqa: PLC0415
-        from tests.integration.py.test_e04_t11_ci_order import (  # noqa: PLC0415
-            assert_core_failure_reporting,
-        )
-        from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415
-            public_build_boundary,
-        )
 
         for group, python_task in (('quick', 'quick-tests'), ('full', 'test')):
             assert tasks[groups[group]['task']]['depends-on'] == [
@@ -702,28 +782,7 @@ def test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces() -> None:
         _assert_platform_nightly_partition(groups, tasks, jobs, active)
         _assert_licence_delivery(jobs, active)
         _assert_licence_delivery_controls(jobs, active)
-        for name in ('core', 'system'):
-            assert_core_failure_reporting(jobs[name])
-            for platform in ('linux-64', 'osx-arm64'):
-                public_build_boundary(jobs, name, platform)
-            for event in ('pull_request', 'push', 'schedule', 'workflow_dispatch'):
-                assert active(
-                    jobs[name],
-                    event,
-                    states={
-                        'changes': 'success',
-                        'native': 'success',
-                        'app': 'success',
-                        'crysta-sdk': 'success',
-                    },
-                ) == (name == 'core' or event in {'schedule', 'workflow_dispatch'}), (
-                    'Core runs on every event; nightly and manual also execute every system part'
-                )
-        durations = jobs['system-durations']
-        assert (
-            durations.get('if') == "github.event_name == 'schedule'"
-            and durations['needs'] == 'system'
-        ), 'Nightly duration refresh follows all system parts'
+        _assert_core_and_system_scopes(jobs, triggers, active)
     assert 'edi verification' in workflow.lower() or 'crysta-consumer' in workflow
     local = ROOT / 'tools/ci/local-ci.sh'
     assert local.is_file()

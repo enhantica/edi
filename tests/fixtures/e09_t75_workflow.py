@@ -227,6 +227,54 @@ def workflow_env(job, step, base, resolve):
     return env
 
 
+def resolve_runner_matrix(job, producer, *, resolver=None):
+    """Read every literal performance row emitted by the declared planner."""
+    matrix = job.get('strategy', {}).get('matrix', {})
+    include = matrix.get('include')
+    if not isinstance(include, str):
+        return job
+    if include == '${{ fromJSON(needs.resolve.outputs.build) }}':
+        assert resolver and resolver['outputs']['build'] == '${{ steps.build.outputs.build }}', (
+            'SDK runner rows must come from the cache resolver'
+        )
+        script = next(step['run'] for step in resolver['steps'] if step.get('id') == 'build')
+        assigned = re.search(r'^rows = (\[.*\])$', script, re.MULTILINE)
+        assert assigned and 'for p, r in rows if not hit[p]' in script, (
+            'The SDK cache resolver filters a literal platform and runner inventory'
+        )
+        rows = [
+            {'platform': platform, 'runner': runner}
+            for platform, runner in ast.literal_eval(assigned[1])
+        ]
+        return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
+    if include == '${{ fromJSON(needs.plan.outputs.python_full) }}':
+        assert (
+            producer
+            and producer['outputs']['python_full'] == '${{ steps.plan.outputs.python_full }}'
+        ), 'Full Python shards must come from the workflow planner'
+        assert '${{ matrix.' not in str(job['runs-on']), (
+            'The full Python matrix selects shards and uses one fixed runner'
+        )
+        return job
+    assert include == '${{ fromJSON(needs.plan.outputs.performance) }}', (
+        'A generated runner matrix must use the reviewed performance plan'
+    )
+    assert producer and producer['outputs']['performance'] == (
+        '${{ steps.plan.outputs.performance }}'
+    ), 'Performance runners must come from the declared planner step'
+    script = next(step['run'] for step in producer['steps'] if step.get('id') == 'plan')
+    rows = []
+    for line in script.splitlines():
+        if line.strip().startswith('performance='):
+            literal = re.fullmatch(r"performance='(.*)'", line.strip())
+            assert literal, 'Planner runner alternatives must be inspectable literal JSON'
+            rows.extend(json.loads(literal[1]))
+    assert rows and 'echo "performance=$performance"' in script, (
+        'Every declared performance runner must be emitted by the planner'
+    )
+    return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
+
+
 def expanded_jobs(document, root, stack=()):
     """Observe every local reusable workflow; an opaque or cyclic call cannot prove scope."""
     assert isinstance(document, dict) and isinstance(document.get('jobs'), dict), (

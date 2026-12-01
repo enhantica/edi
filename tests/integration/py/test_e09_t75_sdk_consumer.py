@@ -399,9 +399,15 @@ def test_d3_update_token_and_trigger_are_distinct_from_the_readonly_app():
         'The SDK producer must retain a read-only repository token'
     )
     trigger = doc.get('on', doc.get(True))
-    assert {'workflow_call', 'workflow_dispatch'} <= set(trigger), (
-        'The SDK producer must support ordinary consumers and explicit diagnostic dispatch'
-    )
+    assert set(trigger) == {'workflow_call'}, 'Only a caller selects the SDK source commit'
+    diagnostic = yaml.safe_load((ROOT / '.github/workflows/crysta-diagnostic.yml').read_text())
+    dispatch = diagnostic.get('on', diagnostic.get(True))
+    assert set(dispatch) == {'workflow_dispatch'}, 'Diagnostics use their dedicated dispatch route'
+    assert any(
+        job.get('uses') == './.github/workflows/crysta-sdk.yml'
+        and job.get('with', {}).get('diagnostic') is True
+        for job in diagnostic['jobs'].values()
+    ), 'Diagnostic SDK builds use the common producer with diagnostic cache isolation'
     source_calls = [
         (name, step)
         for name, job in doc['jobs'].items()
