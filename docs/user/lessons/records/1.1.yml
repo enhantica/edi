@@ -54,7 +54,7 @@ steps:
     target: home.start
     check: page:project
   - title: Open the supplied project
-    text: In **Examples** on the Project page, type **pd-neut-cwl_lbco-hrpt** in the search.
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.
     page: project
     target: examples.search
     check: examples-search:pd-neut-cwl_lbco-hrpt
@@ -76,20 +76,11 @@ steps:
     project.display.structure(''lbco'')'
   callouts:
   - title: Find its structure
-    text: Open the **Structure** page.
+    text: 'Open the **Structure** page. It holds the project''s one structure, **lbco**: its space group, cell and atom sites,
+      and a view of its cell.'
     page: project
     target: appBar.tab.structure
     check: page:structure
-  - title: Find its structure
-    text: '**Structures** lists the project''s one structure, **lbco**. The groups below it hold its space group, cell and
-      atom sites.'
-    page: structure
-    target: group.structures
-    tab: basic
-  - title: Find its structure
-    text: The structure view draws the cell of lbco and its atoms. Drag it to turn it.
-    page: structure
-    target: structure.view
 - id: step-03
   action: Find its experiment.
   interfaces:
@@ -102,19 +93,11 @@ steps:
     project.display.pattern(''hrpt'')'
   callouts:
   - title: Find its experiment
-    text: Open the **Experiment** page.
+    text: 'Open the **Experiment** page. It holds the experiment **hrpt**: its instrument, its measured data and the pattern
+      view.'
     page: structure
     target: appBar.tab.experiment
     check: page:experiment
-  - title: Find its experiment
-    text: '**Experiments** lists the project''s one experiment, **hrpt**, with its measured data file.'
-    page: experiment
-    target: group.experiments
-    tab: basic
-  - title: Find its experiment
-    text: The **Pattern** view shows the measured pattern of hrpt in blue and the curve the model calculates in red.
-    page: experiment
-    target: chart.view.main
 - id: step-04
   action: Find its Analysis view.
   interfaces:
@@ -125,15 +108,10 @@ steps:
   python: project.display.parameters.free()
   callouts:
   - title: Find its Analysis view
-    text: Open the **Analysis** page.
+    text: Open the **Analysis** page. It lists every parameter of the project and runs the fit.
     page: experiment
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Find its Analysis view
-    text: The **Parameters** table lists every parameter of the project. Its **Free** column marks the ones a fit may change.
-    page: analysis
-    target: group.parameters
-    tab: basic
 - id: step-05
   action: Find its Report view.
   interfaces:
@@ -144,14 +122,10 @@ steps:
   python: project.report
   callouts:
   - title: Find its Report view
-    text: Open the **Report** page.
+    text: Open the **Report** page. It collects the structure, the experiment and the fit into one report.
     page: analysis
     target: appBar.tab.report
     check: page:report
-  - title: Find its Report view
-    text: The report collects the structure, the experiment and the fit, as it will be saved.
-    page: report
-    target: report.preview
 - id: step-06
   action: Change one display preference.
   interfaces:
@@ -170,12 +144,28 @@ steps:
     target: sideBar.tab.text
     check: open:sideBar.tab.text
   - title: Change one display preference
-    text: 'Choose **Everything** in the **Show** box above the text. This is an app preference: it applies to every Text tab,
-      and **Preferences** (the cog) holds the same choice as **Text tab shows**.'
+    text: Note what **Show** above the text reads now, so you can set it back. In a new installation it reads **Editable**.
+    page: project
+    target: text.show
+    tab: text
+  - title: Change one display preference
+    text: Choose **Everything** in **Show**.
     page: project
     target: text.show
     tab: text
     check: pick:text.show=Everything
+  - title: Change one display preference
+    text: 'The text now also holds lines the app writes itself, such as `_metadata.created`. **Show** is an app preference:
+      it applies to every Text tab, and **Preferences** (the cog) holds the same choice as **Text tab shows**.'
+    page: project
+    target: text.view
+    tab: text
+  - title: Change one display preference
+    text: Set **Show** back to the value you noted, **Editable** in a new installation.
+    page: project
+    target: text.show
+    tab: text
+    check: pick:text.show=Editable
 - id: step-07
   action: Save a working copy.
   interfaces:
@@ -185,23 +175,28 @@ steps:
   python: project.save_as('lbco_hrpt_copy')
   callouts:
   - title: Save a working copy
-    text: Open the **Main** tab of the sidebar.
-    page: project
-    target: sideBar.tab.basic
-    check: open:sideBar.tab.basic
-  - title: Save a working copy
-    text: Click **Save project as**.
+    text: Click **Save project as** on the **Main** tab.
     page: project
     target: project.saveAs
     tab: basic
     check: menu:project.saveAs.folder
   - title: Save a working copy
-    text: Choose **As project folder…** and save the copy in a new folder, for example **lbco_hrpt_copy**. From then on you
-      work on the copy.
+    text: 'Choose **As project folder…**. Leave **Save a copy** unticked: with it ticked, the app writes the copy and keeps
+      you on the example.'
     page: project
     target: project.saveAs.folder
     tab: basic
     check: menu-closed:project.saveAs.folder
+  - title: Save a working copy
+    text: In the file dialog that opens, save the project as a new folder named `lbco_hrpt_copy`.
+    page: project
+    target: project.saveAs
+    tab: basic
+    check: saved-as:lbco_hrpt_copy
+  - title: Save a working copy
+    text: '**Location** now ends in **lbco_hrpt_copy**: from here on you work on the copy, and the example stays as it was.'
+    page: project
+    target: project.location
 - id: step-08
   action: Restore the original preference.
   interfaces:
@@ -210,16 +205,11 @@ steps:
   note: App control only. Python and CLI have no equivalent GUI step.
   callouts:
   - title: Restore the original preference
-    text: Open the **Text** tab of the sidebar again.
-    page: project
-    target: sideBar.tab.text
-    check: open:sideBar.tab.text
-  - title: Restore the original preference
-    text: Choose **Editable** in the **Show** box, the setting the app had before.
+    text: '**Show** reads the value you noted again: you set it back before saving. A preference belongs to the app, not to
+      the project, so saving did not store it.'
     page: project
     target: text.show
     tab: text
-    check: pick:text.show=Editable
 - id: step-09
   action: Restore the project that was open before the tour.
   interfaces:
@@ -228,9 +218,9 @@ steps:
   note: App control only. Python and CLI have no equivalent GUI step.
   callouts:
   - title: Restore your own project
-    text: 'End the tour with **✕** below: it closes this example and brings back the project you had open, if any. Next, **Tour:
-      Getting around** in **Home → Tutorials** shows the rest of the window: the workflow tabs, the main view and its charts,
-      the status bar and the sidebar.'
+    text: 'End the lesson with **✕** below: it closes the copy and brings back the project you had open, if any. **✓** keeps
+      the copy open instead. Either way the **lbco_hrpt_copy** folder stays on disk where you saved it. Next, **Tour: Getting
+      around** in **Home → Tutorials** shows each page in full.'
 results:
 - Check the working copy retains the same measured HRPT data. The ordinary fitted case retained the wavelength below. That
   fit is a control for the later lessons.
