@@ -373,8 +373,13 @@ EaComponents.ListView {
     onParentChanged: Qt.callLater(placeInfo)
     // Its values as text: a cell's whole value (a number shown shorter, in full), and a row's cells tab-separated, the
     // row number left out.
+    // A cell that shows no text of its own (an icon, a parameter's name drawn with its icons) says what it copies in
+    // `copyText`.
     function cellText(cell): string {
-        return String(cell.full ?? cell.fullText ?? cell.text ?? "");
+        // A number cell showing nothing (no calculation yet, an excluded point) copies nothing, not its NaN.
+        if (cell.copyText === undefined && cell.number !== undefined && cell.number === "")
+            return "";
+        return String(cell.copyText ?? cell.full ?? cell.fullText ?? cell.text ?? "");
     }
     function rowCells(row): var {
         const cells = [];

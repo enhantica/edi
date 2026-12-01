@@ -15,6 +15,7 @@
 #include <QFile>
 #include <QFont>
 #include <QFontMetricsF>
+#include <QClipboard>
 #include <QGuiApplication>
 #include <QJSValue>
 #include <QRegularExpression>
@@ -6215,6 +6216,12 @@ bool DemoDriver::perform(const QString& action) {
     if (action.startsWith(QLatin1String("resize:"))) {
         const QStringList size = action.mid(7).split(QLatin1Char('x'));
         window_.resize(size.value(0).toInt(), size.value(1).toInt());
+        return true;
+    }
+    // `log-clipboard`: the clipboard's text in the run's log, to check what a copy action put there.
+    if (action == QLatin1String("log-clipboard")) {
+        std::fprintf(stdout, "clipboard: %s\n", qPrintable(QGuiApplication::clipboard()->text().replace(QLatin1Char('\t'), QStringLiteral("<TAB>"))));
+        std::fflush(stdout);
         return true;
     }
     if (action.startsWith(QLatin1String("k-mark:"))) {

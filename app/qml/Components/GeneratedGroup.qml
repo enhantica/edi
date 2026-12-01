@@ -227,6 +227,7 @@ Column {
 
                                     required property var modelData
                                     readonly property string name: row.values[modelData.column] ?? ""
+                                    readonly property string copyText: name
                                     readonly property ParameterItem parameter: Session.project !== null && name !== "" ? Session.project.parameterNamed(name) : null
                                     property int horizontalAlignment: Text.AlignLeft
 
