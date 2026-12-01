@@ -4,57 +4,42 @@
       "page": "project",
       "steps": [
         {
-          "title": "Open the supplied calculation project",
+          "title": "Create a new empty project",
           "text": "Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
-          "title": "Open the supplied calculation project",
-          "text": "In **Examples** on the Project page, type **pd-neut-cwl_lbco_simulation** in the search.",
+          "title": "Create a new empty project",
+          "text": "Create a new project with **Create a new project**.",
           "page": "project",
-          "target": "examples.search",
-          "check": "examples-search:pd-neut-cwl_lbco_simulation"
+          "target": "project.create",
+          "check": "creating"
         },
         {
-          "title": "Open the supplied calculation project",
-          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the LBCO structure linked to an HRPT experiment, with no measured data.",
+          "title": "Create a new empty project",
+          "text": "Give the project a name, for example **lbco**.",
           "page": "project",
-          "target": "examples.open.pd-neut-cwl_lbco_simulation",
-          "check": "example:pd-neut-cwl_lbco_simulation"
+          "target": "createProject.name",
+          "check": "text:createProject.name=lbco"
         },
         {
-          "title": "Remove the HRPT structure link",
-          "text": "Open the **Experiment** page.",
+          "title": "Create a new empty project",
+          "text": "Click **OK** to create the project. It starts empty: no structure and no experiment.",
           "page": "project",
-          "target": "appBar.tab.experiment",
-          "check": "page:experiment"
+          "target": "createProject.accept",
+          "check": "project"
         },
         {
-          "title": "Remove the HRPT structure link",
-          "text": "Under **Linked structures**, the remove button of lbco is off: an experiment keeps at least one linked structure. The link goes with the structure in the next step.",
-          "page": "experiment",
-          "target": "linkedStructure.remove.0",
-          "tab": "basic"
-        },
-        {
-          "title": "Remove the source lbco structure",
+          "title": "Add a structure named lbco",
           "text": "Open the **Structure** page.",
-          "page": "experiment",
+          "page": "project",
           "target": "appBar.tab.structure",
           "check": "page:structure"
         },
         {
-          "title": "Remove the source lbco structure",
-          "text": "In **Structures**, click the remove button of **lbco**. Its link to hrpt goes with it.",
-          "page": "structure",
-          "target": "structures.remove.0",
-          "tab": "basic",
-          "check": "rows-at-most:structures.create=0"
-        },
-        {
-          "title": "Add an empty structure named lbco",
+          "title": "Add a structure named lbco",
           "text": "Click **Create structure**.",
           "page": "structure",
           "target": "structures.create",
@@ -62,7 +47,7 @@
           "check": "rows:structures.create=1"
         },
         {
-          "title": "Add an empty structure named lbco",
+          "title": "Add a structure named lbco",
           "text": "A new structure is called structure1. Click its name and type **lbco**.",
           "page": "structure",
           "target": "structures.name.0",
@@ -70,7 +55,7 @@
           "check": "structure:lbco"
         },
         {
-          "title": "Set the space group",
+          "title": "Set the space group P m -3 m",
           "text": "A new structure starts in P b n m. Choose **P m -3 m**, number 221, as the space group.",
           "page": "structure",
           "target": "spaceGroup.nameHM",
@@ -119,7 +104,7 @@
         },
         {
           "title": "Add the Ba row",
-          "text": "Click **Append new atom site** to add site 2.",
+          "text": "Click **Append new atom site** to add site 2. It starts as a random element at a random position; the next cards make it Ba.",
           "page": "structure",
           "target": "atomSites.append",
           "tab": "basic",
@@ -167,7 +152,7 @@
         },
         {
           "title": "Add the Co row",
-          "text": "Click **Append new atom site** to add site 3.",
+          "text": "Click **Append new atom site** to add site 3. It starts as a random element at a random position; the next cards make it Co.",
           "page": "structure",
           "target": "atomSites.append",
           "tab": "basic",
@@ -207,7 +192,7 @@
         },
         {
           "title": "Add the O row",
-          "text": "Click **Append new atom site** to add site 4.",
+          "text": "Click **Append new atom site** to add site 4. It starts as a random element at a random position; the next cards make it O.",
           "page": "structure",
           "target": "atomSites.append",
           "tab": "basic",
@@ -246,31 +231,52 @@
           "check": "field:atomSiteAdp.iso.3=0.5"
         },
         {
-          "title": "Link lbco to hrpt at scale 10",
+          "title": "Load the HRPT experiment",
           "text": "Open the **Experiment** page.",
           "page": "structure",
           "target": "appBar.tab.experiment",
           "check": "page:experiment"
         },
         {
-          "title": "Link lbco to hrpt at scale 10",
-          "text": "Click **Add linked structure** to link lbco to hrpt.",
+          "title": "Load the HRPT experiment",
+          "text": "Click **Load ▾**.",
           "page": "experiment",
-          "target": "linkedStructure.append",
+          "target": "experiments.load",
           "tab": "basic",
-          "check": "rows:linkedStructure.append=1"
+          "check": "menu:experiments.load.experimentWeb"
         },
         {
-          "title": "Link lbco to hrpt at scale 10",
-          "text": "Enter **10** as the scale of lbco, the scale of the source project.",
+          "title": "Load the HRPT experiment",
+          "text": "Choose **From web…**.",
+          "page": "experiment",
+          "target": "experiments.load.experimentWeb",
+          "tab": "basic",
+          "check": "web-dialog:experiment"
+        },
+        {
+          "title": "Load the HRPT experiment",
+          "text": "With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_lbco_simulation-hrpt** as the **ID** and press **Search**. It is the HRPT calculation experiment, with no measured data.",
+          "page": "experiment",
+          "target": "onlineLoad.search",
+          "check": "web-search:experiment:pd-neut-cwl_lbco_simulation-hrpt"
+        },
+        {
+          "title": "Load the HRPT experiment",
+          "text": "Click the row of **pd-neut-cwl_lbco_simulation-hrpt** to load it as **hrpt**.",
+          "page": "experiment",
+          "target": "onlineLoad.row.0",
+          "check": "web-row:experiment:pd-neut-cwl_lbco_simulation-hrpt=hrpt"
+        },
+        {
+          "title": "Check the link to lbco",
+          "text": "Under **Linked structures**, the experiment file links **lbco** at scale **10**: it names the structure by its name, so the one in this project takes part.",
           "page": "experiment",
           "target": "linkedStructure.scale.0",
-          "tab": "basic",
-          "check": "scale:10"
+          "tab": "basic"
         },
         {
           "title": "Calculate the pattern",
-          "text": "The app calculates the pattern as soon as lbco is linked. It matches the pattern of the example you opened.",
+          "text": "The app calculates the pattern as soon as lbco and hrpt are both in the project. It matches the pattern of the LBCO simulation example peak for peak.",
           "page": "experiment",
           "target": "chart.view.main"
         }
