@@ -184,6 +184,13 @@ The decisions it rests on, unchanged here:
   | `fit_parameter` | **Fit start values** (was *Fit start state*) | ✓ | `history` |
 
   The block lists keep theirs: `Structures (N)` (`layer-group`) and `Experiments (N)` (`microscope`).
+- **Crystal groups first, magnetic groups after, on every tab of every page** (the owner, 2026-11-30): the crystal
+  groups keep the dictionary's order, and the magnetic ones follow in one order of the app's
+  (`category_list_model.cpp`, `sidebar_order`), so no magnetic group sits between crystal ones. Structure Main:
+  Space group, Cell, Atom sites, Atomic displacement, then Magnetic space group, Propagation vectors, Magnetic moments;
+  Extra: Scattering lengths, Bond settings, then Magnetic form factors, Parent space group, Magnetic setting transforms;
+  the read-only groups: Symmetry operators, Atoms in the cell, then Magnetic operators, Magnetic centring vectors,
+  Moments in the cell, Magnetic group symbols.
 - **Only the first group of each page's Main tab starts unfolded, every other folded** (the owner, 2026-11-30,
   replacing "the first group of every tab" of 2026-10-25, which replaced "all foldable groups start folded" of
   2026-09-29): on every page the first group Main shows is open while nothing is remembered for it, every group on

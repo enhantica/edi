@@ -6,6 +6,8 @@
 #include <QScopedValueRollback>
 #include <algorithm>
 #include <string>
+#include <string_view>
+#include <tuple>
 #include <utility>
 
 #include "edi/display.hpp"
@@ -71,8 +73,29 @@ CategoryPresentation category_presentation(const QString& id) {
 }
 
 namespace {
-// The sidebar's order is the dictionary's order number, the files' order, so the app
-// keeps no order of its own; categories the dictionary does not order keep the core's order, last. A category
+// Where a category stands on its tab: crystal groups first, in the dictionary's order (its order number, the files'
+// order), then the magnetic ones in the app's order, so no magnetic group sits between crystal ones (the owner,
+// 2026-11-30): on Main the magnetic group, propagation vectors and moments; on Extra the form factors, the parent
+// group and the setting transforms; on Info the operators, centring vectors, moments in the cell and the group
+// symbols. Categories the dictionary does not order keep the core's order, after the ordered crystal ones.
+std::tuple<int, int, std::size_t> sidebar_order(std::string_view id) {
+    static constexpr std::string_view kMagnetic[] = {"space_group_magn",
+                                                     "parent_propagation_vector",
+                                                     "atom_site_moment",
+                                                     "magnetic_form_factor",
+                                                     "parent_space_group",
+                                                     "space_group_magn_transforms",
+                                                     "space_group_symop_magn_operation",
+                                                     "space_group_symop_magn_centering",
+                                                     "expanded_atom_site_moment",
+                                                     "space_group_magn_symbols"};
+    const auto* found = std::find(std::begin(kMagnetic), std::end(kMagnetic), id);
+    if (found != std::end(kMagnetic)) return {1, static_cast<int>(found - std::begin(kMagnetic)), 0};
+    const auto [order, declared] = edi::category_order(id);
+    return {0, order, declared};
+}
+
+// The sidebar's order (sidebar_order), so the app keeps no order of its own beyond the magnetic groups'. A category
 // shown elsewhere has no sidebar group: the experiment type is edited in the Experiments explorer, and a
 // structure's saved view (`_structure_view`) in Extra's Appearance group.
 std::vector<const edi::Category*> presentation_order(const std::vector<edi::Category>& categories) {
@@ -85,7 +108,7 @@ std::vector<const edi::Category*> presentation_order(const std::vector<edi::Cate
         }
     }
     std::stable_sort(ordered.begin(), ordered.end(), [](const edi::Category* a, const edi::Category* b) {
-        return edi::category_order(a->id) < edi::category_order(b->id);
+        return sidebar_order(a->id) < sidebar_order(b->id);
     });
     return ordered;
 }
@@ -218,7 +241,7 @@ void CategoryListModel::setCategories(const std::vector<edi::Category>& categori
         }
     }
     std::stable_sort(target.begin(), target.end(), [](const Row& a, const Row& b) {
-        return edi::category_order(a.id.toStdString()) < edi::category_order(b.id.toStdString());
+        return sidebar_order(a.id.toStdString()) < sidebar_order(b.id.toStdString());
     });
     applyRows(target);
 }
