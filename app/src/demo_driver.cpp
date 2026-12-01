@@ -5294,6 +5294,50 @@ bool DemoDriver::perform(const QString& action) {
             QTextStream(&summary) << steps_[current_].image << "\treport-figures-missing\t" << savedEvolution << " of " << evolution << " evolution charts\n";
         return true;
     }
+    // `layout:<page>`: the page as a learner sees it, for the Interface tour's order (tools/docs/interface_tour.py):
+    // its main-area tabs left to right, its sidebar tabs left to right, and on the open sidebar tab its groups top to
+    // bottom. One record per call, added to tour-layout.json in the output folder.
+    if (action.startsWith(QLatin1String("layout:"))) {
+        const QString page = action.section(QLatin1Char(':'), 1);
+        std::vector<std::pair<double, QString>> main_tabs, side_tabs, groups;
+        QString open_tab;
+        std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
+            for (QQuickItem* child : parent->childItems()) {
+                const QString name = child->objectName();
+                if (child->isVisible() && on_screen(child)) {
+                    const QPointF at = child->mapToScene(QPointF());
+                    const bool main_tab = name.startsWith(QLatin1String("mainArea.")) && name.contains(QLatin1String(".tab."));
+                    if (main_tab) main_tabs.emplace_back(at.x(), name);
+                    if (name.startsWith(QLatin1String("sideBar.tab."))) {
+                        side_tabs.emplace_back(at.x(), name);
+                        if (child->property("checked").toBool()) open_tab = name;
+                    }
+                    if (name.startsWith(QLatin1String("group.")) && child->property("title").isValid())
+                        groups.emplace_back(at.y(), name);
+                }
+                walk(child);
+            }
+        };
+        walk(window_.contentItem());
+        const auto names = [](std::vector<std::pair<double, QString>> items) {
+            std::stable_sort(items.begin(), items.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+            QJsonArray out;
+            for (const auto& item : items)
+                if (!out.contains(item.second)) out.append(item.second);
+            return out;
+        };
+        QFile file(output_dir_.filePath(QStringLiteral("tour-layout.json")));
+        QJsonArray records = file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).array() : QJsonArray();
+        file.close();
+        records.append(QJsonObject{{"page", page}, {"mainTabs", names(main_tabs)}, {"sideTabs", names(side_tabs)},
+                                   {"openTab", open_tab}, {"groups", names(groups)}});
+        if (!file.open(QIODevice::WriteOnly)) {
+            fail(QStringLiteral("cannot write %1").arg(file.fileName()));
+            return false;
+        }
+        file.write(QJsonDocument(records).toJson());
+        return true;
+    }
     // `note-sidebar:<key>` keeps the sidebar's width under a key; `check-sidebar:<key>` notes "sidebar-moved" when the
     // width now differs from it by more than a pixel (the owner, 2026-11-23: Full one width on every page, and no
     // width moved by a fit).
