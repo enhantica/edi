@@ -5017,8 +5017,13 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     // The introduction is passed by its own Start, as a user passes it (told by its kind, never its text); the status
     // bar's strip shows only from the first step.
     QQuickItem* button = find(introduction ? QStringLiteral("tutorial.start") : QStringLiteral("statusBar.tutorial.next"), false);
-    const bool clickable = button != nullptr && button->isVisible() && button->isEnabled() &&
-                           (introduction || button->property("clickable").toBool()) && on_screen(button);
+    bool clickable = button != nullptr && button->isVisible() && button->isEnabled() &&
+                     (introduction || button->property("clickable").toBool()) && on_screen(button);
+    // On a page without the status bar (Home) the callout's own Next, as a user there presses it.
+    if (!clickable && !introduction) {
+        button = find(QStringLiteral("tutorial.next"), false);
+        clickable = button != nullptr && button->isVisible() && button->isEnabled() && on_screen(button);
+    }
     // One press per step, again only if the step has not moved a while after it.
     if (clickable && (clicked_ms < 0 || waited_ms - clicked_ms > 3000)) {
         click_item(button);
