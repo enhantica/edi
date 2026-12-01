@@ -41,7 +41,7 @@
         },
         {
           "title": "Open the supplied profile start",
-          "text": "The example comes with the asymmetry terms free. This lesson starts before the asymmetry stage, so fix them first. Click the **Free** column header of the **Parameters** table.",
+          "text": "The example comes with the asymmetry terms free. This lesson fits them as a separate stage, so set a baseline with them fixed: click the **Free** column header of the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.freeHeader",
           "check": "free-menu",
@@ -49,7 +49,7 @@
         },
         {
           "title": "Open the supplied profile start",
-          "text": "Choose **Fixed · all**.",
+          "text": "Choose **Fixed · all**. The fit that follows is the baseline without asymmetry.",
           "page": "analysis",
           "target": "parameters.freeHeader.fixed",
           "check": "free-choice:fixed:Peak asymmetry",
@@ -156,7 +156,7 @@
         },
         {
           "title": "Free the asymmetry parameters",
-          "text": "Choose **Free · all**.",
+          "text": "Choose **Free · all**. A₀, B₀, A₁ and B₁ are now the stage added to the baseline.",
           "page": "analysis",
           "target": "parameters.freeHeader.free",
           "check": "free-choice:free:Peak asymmetry",
