@@ -58,9 +58,8 @@ pdffit2, bumps, lmfit, cctbx, EasyScience, diffraction-lib, SasView and the othe
    (a sequential series fitted as one joint fit) will offer it through the Free box, with three states: fixed, free in
    each experiment, free and the same in all.
 4. **Phase ratios shared across patterns.** A set's Linked structures category has an Extra part, Phase ratios, with
-   "Share these phase ratios with the set" (moved from Main's Linked structures, a set-wide setting changed rarely,
-   the owner 2026-11-30). On, with `a` the
-   leader, `r` its first enabled linked structure and every member linking the same structures: for each other member
+   "Share these phase ratios with the set". On, with `a` the leader, `r` its first enabled linked structure and every
+   member linking the same structures: for each other member
    `e` and structure `p ≠ r`, the constraint `s(e,p) = s(e,r) * s(a,p) / s(a,r)` on the linked scales. Each pattern's
    `s(e,r)` stays free as its overall scale; the ratios come from the leader. The reference `r` is the leader's first
    enabled linked structure whose scale is not zero; when every leader scale is zero, or members link different
