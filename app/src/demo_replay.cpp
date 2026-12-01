@@ -120,6 +120,8 @@ bool DemoDriver::save_replay() {
                               {"example", documentation_example_},
                               {"workflow", documentation_workflow_},
                               {"window", QJsonArray{window_.width(), window_.height()}},
+                              // The separate inputs the plan started from, each with its hash, as a capture's manifest.
+                              {"inputs", documentation_inputs_},
                               {"elapsed_ms", replay_clock_.elapsed()},
                               {"steps", replay_steps_}};
     QSaveFile file(output_dir_.filePath(QStringLiteral("replay.json")));
