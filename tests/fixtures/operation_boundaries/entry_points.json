@@ -687,42 +687,42 @@
         },
         "addMagneticCandidates": {
           "domain": "model-publication",
-          "proof": null,
+          "proof": "tests/system/py/test_operation_contracts.py",
           "overloads": 1
         },
         "clearKMarks": {
           "domain": "model-publication",
-          "proof": null,
+          "proof": "tests/system/py/test_operation_contracts.py",
           "overloads": 1
         },
         "removeKMark": {
           "domain": "model-publication",
-          "proof": null,
+          "proof": "tests/system/py/test_operation_contracts.py",
           "overloads": 1
         },
         "toggleKMarkAt": {
           "domain": "model-publication",
-          "proof": null,
+          "proof": "tests/system/py/test_operation_contracts.py",
           "overloads": 1
         },
         "setKSearchActive": {
           "domain": "model-publication",
-          "proof": null,
+          "proof": "tests/system/py/test_operation_contracts.py",
           "overloads": 1
         },
         "showKRoles": {
           "domain": "model-publication",
-          "proof": null,
+          "proof": "tests/system/py/test_operation_contracts.py",
           "overloads": 1
         },
         "findMagneticGroups": {
           "domain": "query-generation",
-          "proof": null,
+          "proof": "tests/system/py/test_query_operation_ownership.py",
           "overloads": 1
         },
         "findPropagationVectors": {
           "domain": "query-generation",
-          "proof": null,
+          "proof": "tests/system/py/test_query_operation_ownership.py",
           "overloads": 1
         }
       },
