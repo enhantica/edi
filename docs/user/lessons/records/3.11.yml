@@ -50,13 +50,15 @@ steps:
     experiment = project.experiments[''hrpt'']
 
     structure.calc_method = ''le_bail'''
-  cli: 'python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
 
     mv downloads/*/pd-neut-cwl_lbco-hrpt lbco
 
     # Switch the structure''s calculation from Rietveld to Le Bail: add the calc_method line
 
-    sed -i ''s/^_edi.schema_version 3$/&\n\n_structure.calc_method le_bail/'' lbco/structures/lbco.edi'
+    perl -pi -e ''s/^_edi\.schema_version 3$/$&\n\n_structure.calc_method le_bail/'' lbco/structures/lbco.edi'
   callouts:
   - title: Open the LBCO example
     text: Click **Start** to begin on the Project page.
@@ -109,6 +111,10 @@ steps:
   - python
   - cli
   python: 'project.analysis.fit()
+
+    # The results table needs a notebook front end that shows HTML output, such as JupyterLab or VS Code,
+
+    # and a network connection, because it loads its library from the web.
 
     project.display.fit.results()'
   cli: 'python -m edi fit lbco
@@ -190,7 +196,7 @@ steps:
 
     # Switch this structure to Pawley
 
-    sed -i ''s/^_edi.schema_version 3$/&\n\n_structure.calc_method pawley/'' pbso4/structures/pbso4.edi'
+    perl -pi -e ''s/^_edi\.schema_version 3$/$&\n\n_structure.calc_method pawley/'' pbso4/structures/pbso4.edi'
   callouts:
   - title: Open the PbSO₄ example
     text: Open the **Project** page. The app holds one project at a time, so opening the Pawley example replaces the Le Bail
@@ -219,8 +225,8 @@ steps:
     target: structures.calcMethod.0
     check: pick:structures.calcMethod.0=Pawley
     tab: basic
-  explain: Pawley fits each intensity as a parameter of the fit, so each one gets an s.u. This example is a different sample
-    measured with X-rays, so compare what each method gives, not the two fit scores.
+  explain: Pawley fits each intensity as a parameter of the fit, so each one that stays free gets an s.u. This example is
+    a different sample measured with X-rays, so compare what each method gives, not the two fit scores.
 - id: step-06
   action: Check its structure calculation method.
   interfaces:
@@ -310,22 +316,24 @@ steps:
     check: open:sideBar.tab.info
   - title: Inspect the Pawley intensities
     text: 'The **Reflections** table lists each hkl with its fitted F² and, unlike Le Bail, an **s.u.** column, because each
-      intensity is a fit parameter: the first row, 1 0 1 at 16.428°, has 464.537 with an s.u. of 18.359. The app has no export
-      of this table; the Python and command-line versions of this step write it to a file.'
+      free intensity is a fit parameter: the first row, 1 0 1 at 16.428°, has 464.537 with an s.u. of 18.359. An intensity
+      held at zero has no s.u. The app has no export of this table; the Python and command-line versions of this step write
+      it to a file.'
     page: experiment
     target: reflections.list
     tab: info
-  explain: 'Unlike Le Bail, each Pawley intensity has an s.u.: 1 0 1 has F² 464.54 with an s.u. of 18.36. Python and the command
-    line also write all 397 rows to `pbso4_pawley_intensities.txt`, in hkl order, with the 52 zero intensities left without
-    an s.u. The command line reads the saved project, which keeps the s.u. to two digits, rounded up: there 1 0 1 reads 465
-    with an s.u. of 19. The app shows the table but has no export of it.'
+  explain: 'Unlike Le Bail, each free Pawley intensity has an s.u.: 1 0 1 has F² 464.54 with an s.u. of 18.36. The 52 intensities
+    held at zero are not free, so they have no s.u. Python and the command line write all 397 rows to `pbso4_pawley_intensities.txt`,
+    in hkl order, with the s.u. left empty for those 52. The command line reads the saved project, which keeps the s.u. to
+    two digits, rounded up: there 1 0 1 reads 465 with an s.u. of 19. The app shows the table but has no export of it.'
 results:
 - 'Le Bail, LBCO: **Success**, reduced χ² 1.41, Rwp 7.54 %, 30 extracted intensities without an s.u.; 1 1 1 has F² 4.380 and
   2 0 0 has 6.366.'
 - 'Pawley, PbSO₄: **Success**, reduced χ² 2.20, Rwp 7.02 %, 397 extracted intensities, 52 of them held at zero. 1 0 1 has
   F² 464.54 with an s.u. of 18.36 (465 and 19 in the saved project).'
 - '`pbso4_pawley_intensities.txt` holds a header and 397 rows, written by the Python or command-line version.'
+- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
 data:
-- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- Catalogue project `pd-xray-cwl_pbso4-lab` → `projects/pd-xray-cwl_pbso4-lab.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`, 16 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-xray-cwl_pbso4-lab` → `projects/pd-xray-cwl_pbso4-lab.zip`, 43 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '4.1'

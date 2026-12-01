@@ -166,7 +166,7 @@
         },
         {
           "title": "Inspect the Pawley intensities",
-          "text": "The **Reflections** table lists each hkl with its fitted F² and, unlike Le Bail, an **s.u.** column, because each intensity is a fit parameter: the first row, 1 0 1 at 16.428°, has 464.537 with an s.u. of 18.359. The app has no export of this table; the Python and command-line versions of this step write it to a file.",
+          "text": "The **Reflections** table lists each hkl with its fitted F² and, unlike Le Bail, an **s.u.** column, because each free intensity is a fit parameter: the first row, 1 0 1 at 16.428°, has 464.537 with an s.u. of 18.359. An intensity held at zero has no s.u. The app has no export of this table; the Python and command-line versions of this step write it to a file.",
           "page": "experiment",
           "target": "reflections.list",
           "tab": "info"
