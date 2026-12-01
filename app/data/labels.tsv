@@ -517,6 +517,8 @@ instrument.setup_wavelength	Wavelength		radiation
 instrument.setup_wavelength@doublet	Wavelength 1		radiation
 instrument.setup_wavelength_2	Wavelength 2		radiation
 instrument.setup_wavelength_2_to_1_ratio	Intensity ratio 2/1		radiation
+iso_magneticmode.label	Mode		
+iso_magneticmode.value	Amplitude		
 joint_fit	Joint-fit weights		link
 joint_fit.weight	Weight		
 likes.never	Don't ask again		
