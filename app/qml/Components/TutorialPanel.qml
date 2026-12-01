@@ -1979,6 +1979,21 @@ Popup {
             if (!(ancestor instanceof Flickable) || ancestor === item)
                 continue;
             const flickable = ancestor as Flickable;
+            // A table that scrolls sideways (DataTable.scrollsSideways) brings the cell into view across too.
+            if (flickable.scrollsSideways === true) {
+                const across = item.mapToItem(flickable.contentItem, 0, 0, item.width, item.height);
+                let left = flickable.contentX;
+                if (across.x + across.width > left + flickable.width)
+                    left = across.x + across.width - flickable.width + margin;
+                if (across.x < left)
+                    left = across.x - margin;
+                const widest = Math.max(flickable.originX, flickable.originX + flickable.contentWidth - flickable.width);
+                const placed = Math.max(flickable.originX, Math.min(widest, left));
+                if (placed !== flickable.contentX) {
+                    flickable.contentX = placed;
+                    moved = true;
+                }
+            }
             // Only a list that scrolls up and down, and only when it has to move. A tab view's own list scrolls
             // sideways; setting its position while it slides to a new tab stopped the slide half way, leaving the
             // previous tab's place, emptied, on screen under the new tab's name.
