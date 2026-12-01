@@ -177,14 +177,18 @@ steps:
     tab: basic
 - id: step-05
   action: Run the series of joint fits.
-  explain: The whole series of 100 points takes many minutes. Python and the command line have no **Stop**, so they copy the
-    first six points, `p000` to `p005`, into a folder of their own and fit those; the downloaded files stay as they are.
+  explain: 'The whole series of 100 points takes many minutes, so the lesson fits a shorter run. Python and the command line
+    copy the first six points, `p000` to `p005`, into a folder `first6` inside the project and fit those; the files in `data/`
+    stay as they are. The fit writes `results.csv` and `results_experiments.csv` into the project''s `analysis/` folder. To
+    repeat the lesson from the start, use a fresh download. On the command line, Ctrl+C also stops a series cleanly: the points
+    done stay saved, and the same command resumes the series.'
   python: "# Copy the first six points into their own folder and fit those\nfirst = Path(project.location, 'first6')\nfirst.mkdir(exist_ok=True)\n\
     for file in Path(project.location, 'data').glob('p00[0-5]_*'):\n    shutil.copy(file, first)\nproject.analysis.sequential_fit.data_dir\
-    \ = 'first6'\nseries = project.analysis.fit()"
-  cli: '# no Stop on the command line: copy the first six points, p000 to p005, into their own
+    \ = 'first6'\nseries = project.analysis.fit()\n# The results are in the project's analysis/ folder\nprint(sorted(p.name\
+    \ for p in Path(project.location, 'analysis').iterdir()))"
+  cli: '# a shorter run: copy the first six points, p000 to p005, into their own folder
 
-    # folder and fit those; the downloaded files in data/ stay as they are
+    # and fit those; the downloaded files in data/ stay as they are
 
     mkdir -p wishscan/first6
 
@@ -255,7 +259,8 @@ steps:
 - id: step-07
   action: Inspect one value at several points.
   python: "# The x of Ca1 and its uncertainty, point by point\nfor row in rows:\n    print(row['point'], row['ncaf.atom_site.Ca1.fract_x'],\
-    \ row['ncaf.atom_site.Ca1.fract_x.uncertainty'])\nproject.display.fit.series()"
+    \ row['ncaf.atom_site.Ca1.fract_x.uncertainty'])\n# The chart is HTML that loads its plotting library from the internet.\
+    \ Open the notebook\n# in Jupyter or VS Code with an internet connection to see it.\nproject.display.fit.series()"
   cli: '# the x of Ca1 and its uncertainty, point by point
 
     cut -d, -f1,5,6 wishscan/analysis/results.csv'
@@ -284,9 +289,10 @@ steps:
 
     grep ''^_fitting_mode.type'' wishscan/analysis/analysis.edi
 
-    # nothing is shared across points: the count of shared-parameter rows is 0
+    # nothing is shared across points: the shared-parameter loop has 0 rows
 
-    echo "shared-parameter rows: $(grep -c ''^_parametric_fit_shared'' wishscan/analysis/analysis.edi || true)"'
+    echo "shared-parameter rows: $(sed -n ''/^_parametric_fit_shared.parameter_unique_name/,/^$/p'' wishscan/analysis/analysis.edi
+    | grep -vc ''^_\|^$'' || true)"'
   interfaces:
   - app
   - python
@@ -309,6 +315,8 @@ results:
 - In the App, the counts are those of the points fitted before **Stop**, five bank rows for each.
 - 'Within a point the five banks share one structure through the joint fit. Across points nothing is shared: the analysis
   has 0 shared-parameter rows, and each point starts from the values of the one before.'
+- Next, on the command line or in Python, go to lesson 7.3. Lessons 7.1 and 7.2 use the built-in assistant, which only the
+  App has.
 data:
 - Catalogue project `pd-neut-tof_ncaf-wish-5bank_synthetic-100p` → `projects/pd-neut-tof_ncaf-wish-5bank_synthetic-100p.zip`.
   [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
