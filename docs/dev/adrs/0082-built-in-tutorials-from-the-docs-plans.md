@@ -56,6 +56,14 @@ datablock, choose a fitting mode, fix a group, or set an ADP type, all of which 
    tutorial per case. The hand-written Simulation and Fitting guides are gone; the LBCO simulation builds its
    structure and experiment by hand instead of opening its example (`app/tutorials/lbco-simulation-by-hand.json`).
 
+### App plans from lesson records (amendment, 2026-12-01)
+
+A lesson's App plan is generated from its lesson record ([ADR-0119](0119-lesson-records.md)), not from a case's docs
+plan. Runnable in-app callouts come first for 1.1 Interface tour, 1.2 First calculated pattern and 3.3 First Rietveld
+fit. The Interface tour keeps its hand-written exception: its replay and state checks and the restoration of the
+user's set-aside project stay, and its fit is for orientation only. Every other row of the list links to the App page
+in the docs.
+
 ## Consequences
 
 - The docs pages and the built-in tutorials cannot tell a different story: both come from one plan and one wording.

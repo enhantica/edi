@@ -1,0 +1,45 @@
+# 0119. Lesson records and the learning path
+
+- **Status:** Proposed
+- **Date:** 2026-12-01
+- **Implementation:** 🟡 In progress — the record format, the 36 records and the generator stub; the pages, notebooks
+  and in-app callouts follow
+- **Priority:** High
+
+Amends [ADR-0048](0048-one-example-catalogue.md), [ADR-0064](0064-built-in-tutorials.md),
+[ADR-0080](0080-the-case-record.md) and [ADR-0082](0082-built-in-tutorials-from-the-docs-plans.md), one change each.
+
+## Context
+
+The tutorials grew one per case: each walks a whole case in the App, in Python and on the command line, so a learner
+meets the same skill many times and none of them in order. A learning path teaches each skill once, in the lesson where
+it belongs, and after that does it in one line with a link back. The three interfaces must keep matching step for step,
+and a lesson must be checkable: that its steps still run on the build, and how long it takes.
+
+## Decision
+
+1. **Seven sections, 36 lessons.** 1 Getting started (1.1-1.3), 2 Structures (2.1-2.5), 3 Powder diffraction
+   (3.1-3.11), 4 Single-crystal diffraction (4.1-4.3), 5 Magnetic structures (5.1-5.5), 6 Several phases and datasets
+   (6.1-6.6), 7 AI assistant (7.1-7.3). `docs/user/lessons/sections.yml` lists them in order with their titles.
+2. **One record per lesson**, `docs/user/lessons/records/<id>.yml`: its id, section, title, level, target minutes,
+   prerequisite lessons, interfaces, what it teaches, its starting state, its ordered steps and its result checks,
+   then a summary and the next lesson. A step has a stable id (`step-01`), one action, the interfaces that support it,
+   and, where it has one, the App plan actions the fast replay runs (ADR-0060). A skill a lesson reuses is one step
+   that names the home lesson.
+3. **Cases, not copies.** A record names the catalogue case its start comes from and the files it uses; the inputs, the
+   pins and the expected values stay in the case record (ADR-0080). A result check quotes the value it expects and
+   says where it comes from.
+4. **Generated pages.** `tools/docs/lesson_pages.py` checks every record (unique ids, steps numbered in order,
+   prerequisites and next lessons that exist, a section that lists the lesson) and writes the App, Python and CLI
+   pages of a lesson with the same headings and the same step anchors, a step one interface lacks marked as such. It
+   writes the App plan of a lesson's replayable steps and counts the words of its App page for the timing model.
+5. **Unreleased features.** A lesson for a feature not yet released is written like the others, and ships only once its
+   replay and notebook pass on the release build; until then the index leaves it out.
+
+## Consequences
+
+- The Tutorials list in the app and the docs index come from the same sections file (ADR-0064).
+- A case can serve several lessons and a lesson can start from an authored state (ADR-0048).
+- The App plans a built-in tutorial runs come from the records (ADR-0082).
+- The fast replay (ADR-0060) runs every lesson's App steps; the timing model sizes each lesson from its replay and its
+  page's words.
