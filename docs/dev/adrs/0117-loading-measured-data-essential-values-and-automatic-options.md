@@ -36,7 +36,10 @@ background and the scale belong to the loaded data, in the order regions, backgr
    `value`, the FullProf header and `.int` readers. The project file carries the mark as CIF's unknown, `?`: a
    placeholder is written as `_instrument.setup_wavelength ?` and read back as the start value, still unsupplied, so
    Save and Open keep an untouched start unknown and a supplied 1 Å known; a file from elsewhere that declares a
-   number has supplied it. The popup, the editor, the file and the final apply read the same mark. The table, over
+   number has supplied it. The spelling belongs to the format, not to a second writer: the placeholder crosses to
+   crysta as the item it declares unknown (`unknown_items`, crysta ADR-0140), crysta's writer puts the `?` in the
+   staged, validated document every save path shares (the project folder, the Text tab, an archive), and crysta's
+   loader reads it as edi's parser does; nothing rewrites a published file. The popup, the editor, the file and the final apply read the same mark. The table, over
    every type crysta computes (`supported_experiment_types`):
 
    | type | essential value | why the file cannot supply it |
