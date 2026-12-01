@@ -212,8 +212,11 @@ steps:
     check: fit-done
   - title: Run the prepared fit
     text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **2.51**, down
-      from 82.51 before the fit: the closer to 1, the better the model matches the data. Then close the results with **OK**
-      at the bottom of the dialog.'
+      from 82.51 before the fit: the closer to 1, the better the model matches the data.'
+    page: analysis
+    target: fit.results.list
+  - title: Run the prepared fit
+    text: Close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.ok
     check: results-closed
