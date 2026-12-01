@@ -49,7 +49,7 @@ jobs:
     secrets: inherit
     with:
       crysta-sha: ${{ needs.pin.outputs.sha }}
-      # The docs and the web app build on Linux; each job waits for that SDK alone (.github/actions/crysta-sdk).
+      # The docs and the web app build on Linux, after that SDK alone.
       linux-only: true
 
   # The publishers below run only from main or, for a stable release, its v* tag: the refs the public-site
@@ -70,7 +70,7 @@ jobs:
           gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "$PAGES_REF" "${args[@]}"
 
   docs:
-    needs: pin
+    needs: [pin, crysta-sdk]
     name: build documentation
     permissions:
       contents: read
@@ -137,7 +137,7 @@ jobs:
 
           retention-days: 1  # the publish job takes it in this run
   wasm:
-    needs: pin
+    needs: [pin, crysta-sdk]
     name: build WebAssembly
     if: github.event.pull_request.head.repo.fork == false && github.repository == 'enhantica/edi' && (github.event_name != 'release' || !github.event.release.prerelease) && (github.event_name != 'workflow_dispatch' || inputs.component != 'docs')
     environment: crysta-sdk

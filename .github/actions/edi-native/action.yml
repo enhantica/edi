@@ -10,7 +10,7 @@ inputs:
 runs:
   using: composite
   steps:
-    # Within this run, only this platform's native job: a job needs no `native` matrix (and `actions: read`).
+    # Within this run, only this platform's native job, which the job needs, so this finds its artifact at once.
     - name: Wait for this platform's native build
       if: inputs.run-id == ''
       shell: bash

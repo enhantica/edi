@@ -23,7 +23,7 @@ jobs:
       - id: pin
         run: bash tools/ci/crysta-source.sh
 
-  # The crysta SDK, built once per crysta commit (edi ADR-0083): Linux's alone, which the coverage job waits for.
+  # The crysta SDK, built once per crysta commit (edi ADR-0083): Linux's alone, which the coverage job needs.
   crysta-sdk:
     needs: pin
     uses: ./.github/workflows/crysta-sdk.yml
@@ -33,7 +33,7 @@ jobs:
       linux-only: true
 
   coverage:
-    needs: pin
+    needs: [pin, crysta-sdk]
     name: unit coverage, both languages (Linux)
     if: github.event_name == 'workflow_dispatch'
     environment: crysta-sdk

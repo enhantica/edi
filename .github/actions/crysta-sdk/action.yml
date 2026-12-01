@@ -12,7 +12,7 @@ inputs:
 runs:
   using: composite
   steps:
-    # Only this platform's SDK: a job does not wait for the other platforms' SDK jobs (it needs no crysta-sdk job).
+    # Only this platform's SDK. The Tests jobs start once it is ready (ci.yml `sdk-*`), so there this finds it at once.
     - name: Wait for this platform's crysta SDK
       shell: bash
       env:

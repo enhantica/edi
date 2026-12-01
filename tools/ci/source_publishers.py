@@ -103,6 +103,15 @@ CACHES = {
         ],
         CORE,
     ),
+    # The macOS and Windows jobs of the per-platform native, core and CLI builds.
+    **dict.fromkeys(
+        [
+            f'ci.yml/{job}-{platform}'
+            for job in ('native', 'core', 'cli-python')
+            for platform in ('macos', 'windows')
+        ],
+        CORE,
+    ),
     'ci.yml/system': {
         **CORE,
         **DURATIONS,
