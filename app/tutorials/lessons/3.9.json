@@ -1,0 +1,140 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the supplied standard project",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the supplied standard project",
+          "text": "In **Examples** on the Project page, type **pd-neut-tof_ceo2-pearl** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-tof_ceo2-pearl"
+        },
+        {
+          "title": "Open the supplied standard project",
+          "text": "Click **CeO₂ [Fm-3m] · PEARL @ ISIS** to open it: the example with its structure and measured data already set up.",
+          "page": "project",
+          "target": "examples.open.pd-neut-tof_ceo2-pearl",
+          "check": "example:pd-neut-tof_ceo2-pearl"
+        },
+        {
+          "title": "Read the fixed cell value",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Read the fixed cell value",
+          "text": "Cell length **a** reads `5.4105` Å, the known value of the standard. It stays fixed, so the fit moves the calibration instead.",
+          "page": "structure",
+          "target": "cell.length_a",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the calibration parameters",
+          "text": "Open the **Analysis** page.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Free the calibration parameters",
+          "text": "Choose **Instrument** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Instrument",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the calibration parameters",
+          "text": "The example may come with some of them free already. Click the **Free** column header of the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.freeHeader",
+          "check": "free-menu",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the calibration parameters",
+          "text": "Choose **Fixed · all** to start the instrument from nothing free.",
+          "page": "analysis",
+          "target": "parameters.freeHeader.fixed",
+          "check": "free-choice:fixed:Instrument",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the calibration parameters",
+          "text": "Tick **Free** for **TOF offset**.",
+          "page": "analysis",
+          "target": "parameters.free@experiment.instrument.calib_d_to_tof_offset",
+          "check": "tick:experiment.instrument.calib_d_to_tof_offset",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the calibration parameters",
+          "text": "Tick **Free** for **TOF linear**.",
+          "page": "analysis",
+          "target": "parameters.free@experiment.instrument.calib_d_to_tof_linear",
+          "check": "tick:experiment.instrument.calib_d_to_tof_linear",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the calibration parameters",
+          "text": "Tick **Free** for **TOF quadratic**.",
+          "page": "analysis",
+          "target": "parameters.free@experiment.instrument.calib_d_to_tof_quadratic",
+          "check": "tick:experiment.instrument.calib_d_to_tof_quadratic",
+          "tab": "basic"
+        },
+        {
+          "title": "Run the prepared calibration fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Run the prepared calibration fit",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Inspect the fitted coefficients",
+          "text": "**TOF offset** now holds its fitted value, with the uncertainty in brackets.",
+          "page": "experiment",
+          "target": "instrument.calib_d_to_tof_offset",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the fitted coefficients",
+          "text": "**TOF linear** now holds its fitted value.",
+          "page": "experiment",
+          "target": "instrument.calib_d_to_tof_linear",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the fitted coefficients",
+          "text": "**TOF quadratic** now holds its fitted value.",
+          "page": "experiment",
+          "target": "instrument.calib_d_to_tof_quadratic",
+          "tab": "basic"
+        },
+        {
+          "title": "Save the calibrated project",
+          "text": "To keep the calibrated project, click **Save project as** and choose a folder. The lesson works on a temporary copy, so this is up to you.",
+          "page": "project",
+          "target": "project.saveAs"
+        }
+      ]
+    }
+  ]
+}
