@@ -12,7 +12,7 @@
         },
         {
           "title": "Open the supplied Si project",
-          "text": "In **Examples** on the Project page, type **pd-neut-tof_si-sepd** in the search.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-tof_si-sepd**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-tof_si-sepd"
@@ -33,54 +33,54 @@
         },
         {
           "title": "Inspect the time-of-flight coordinate",
-          "text": "The **Pattern** view plots the measured and calculated intensity against time of flight, in µs. Long d spacings arrive late, on the right.",
+          "text": "The **Pattern** view plots the measured and calculated intensity against time of flight, in µs. Long d spacings arrive late, on the right: the tallest peak, Si 111, sits near 2.3×10⁴ µs.",
           "page": "experiment",
           "target": "chart.view.main"
         },
         {
           "title": "Inspect d spacing",
-          "text": "Choose **x: d-spacing** in the x-axis box above the chart.",
+          "text": "The x-axis box above the chart reads **x: TOF**, its starting choice. Choose **x: d-spacing** in it.",
           "page": "experiment",
           "target": "chart.toolbar.xaxis",
           "check": "pick:chart.toolbar.xaxis=x: d"
         },
         {
           "title": "Inspect d spacing",
-          "text": "The same pattern is now plotted against d spacing, in Å.",
+          "text": "The same pattern is now plotted against d spacing, in Å. The tallest peak, Si 111, sits at about 3.14 Å.",
           "page": "experiment",
           "target": "chart.view.main"
         },
         {
           "title": "Inspect d spacing",
-          "text": "Choose **TOF** in the x-axis box to go back to time of flight.",
+          "text": "Choose **x: TOF** in the x-axis box, the choice it had at the start.",
           "page": "experiment",
           "target": "chart.toolbar.xaxis",
           "check": "pick:chart.toolbar.xaxis=TOF"
         },
         {
           "title": "Identify the d-to-TOF coefficients",
-          "text": "**TOF offset** is the constant term of the conversion from d to time of flight.",
+          "text": "**TOF offset**, 0 µs, is the constant term of the conversion from d to time of flight.",
           "page": "experiment",
           "target": "instrument.calib_d_to_tof_offset",
           "tab": "basic"
         },
         {
           "title": "Identify the d-to-TOF coefficients",
-          "text": "**TOF linear** multiplies d. It carries most of the conversion.",
+          "text": "**TOF linear**, 7.48×10³ µs/Å, multiplies d. It carries most of the conversion.",
           "page": "experiment",
           "target": "instrument.calib_d_to_tof_linear",
           "tab": "basic"
         },
         {
           "title": "Identify the d-to-TOF coefficients",
-          "text": "**TOF quadratic** multiplies d².",
+          "text": "**TOF quadratic**, −1.54 µs/Å², multiplies d².",
           "page": "experiment",
           "target": "instrument.calib_d_to_tof_quadratic",
           "tab": "basic"
         },
         {
           "title": "Identify the d-to-TOF coefficients",
-          "text": "**TOF reciprocal** multiplies 1/d.",
+          "text": "**TOF reciprocal**, 0 µs·Å, multiplies 1/d.",
           "page": "experiment",
           "target": "instrument.calib_d_to_tof_reciprocal",
           "tab": "basic"
@@ -95,27 +95,33 @@
         {
           "title": "Run the prepared fit",
           "text": "Press **Fit** in the status bar.",
-          "page": "analysis",
+          "page": "experiment",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
           "title": "Run the prepared fit",
-          "text": "Read the fit results, then press **OK**.",
-          "page": "analysis",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.61.",
+          "page": "experiment",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Run the prepared fit",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "experiment",
           "target": "fit.results.ok",
           "check": "results-closed"
         },
         {
           "title": "Inspect a fitted coefficient",
-          "text": "**TOF offset** now holds its fitted value, with the uncertainty in brackets.",
+          "text": "**TOF offset** has moved from 0 to about −8.416 µs, the value the fit found.",
           "page": "experiment",
           "target": "instrument.calib_d_to_tof_offset",
           "tab": "basic"
         },
         {
           "title": "Inspect a fitted coefficient",
-          "text": "**TOF linear** was held fixed, so it keeps its value and has no uncertainty.",
+          "text": "**TOF linear** was held fixed, so it still reads 7.48×10³ µs/Å.",
           "page": "experiment",
           "target": "instrument.calib_d_to_tof_linear",
           "tab": "basic"
