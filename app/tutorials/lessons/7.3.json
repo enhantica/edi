@@ -12,7 +12,7 @@
         },
         {
           "title": "Give the published instructions",
-          "text": "In **Examples** on the Project page, type **pd-neut-cwl_lbco-hrpt** in the search.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_lbco-hrpt"
@@ -26,7 +26,7 @@
         },
         {
           "title": "Give the published instructions",
-          "text": "Steps 1 to 5 happen outside the app, with your own assistant and Python or the command line. First give it the published instructions for edi’s Python and command-line interfaces."
+          "text": "This step and the next four happen outside the app, with your own assistant and Python or the command line. First give it the published instructions for edi's Python and command-line interfaces, on the documentation site."
         },
         {
           "title": "Provide the structure file",
@@ -50,13 +50,13 @@
         },
         {
           "title": "Open the resulting project",
-          "text": "**Load project ▾** opens the folder your assistant saved. In this tutorial the example stands in for it.",
+          "text": "**Load project ▾** opens the folder your assistant saved: the one holding its `project.edi`. **Location** then shows that folder. In this tutorial the example stands in for it.",
           "page": "project",
           "target": "project.load"
         },
         {
           "title": "Inspect its fitted result",
-          "text": "Open the **Analysis** page.",
+          "text": "Open the **Analysis** page. If your assistant saved a fitted project, its values are already there; press **Fit** only to check that it ends at the same result.",
           "page": "project",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
@@ -70,14 +70,14 @@
         },
         {
           "title": "Inspect its fitted result",
-          "text": "Compare the reduced χ² and Rwp with the manual control’s, 1.30 and 7.2 %, then press **OK**.",
+          "text": "The fit results open. Find **Success** in **Overall status**, the reduced χ², about 1.30, and Rwp, about 7.2 %: the manual control's values. Then close the results with **OK** in the dialog.",
           "page": "analysis",
-          "target": "fit.results.ok",
+          "target": "fit.results.list",
           "check": "results-closed"
         },
         {
           "title": "Inspect its fitted result",
-          "text": "The **Free** column shows which parameters the fit varied. Check that they are the ones the manual control frees: a match means your assistant set up the same model.",
+          "text": "The **Free** column shows which parameters the fit varied; check that they are the ones the manual control frees. Then compare the structure, the data file and any constraints with the manual control too: matching Free boxes alone do not prove the same model.",
           "page": "analysis",
           "target": "parameters.freeHeader",
           "tab": "basic"
