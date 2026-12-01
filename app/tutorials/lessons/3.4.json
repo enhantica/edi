@@ -46,14 +46,8 @@
           "check": "results-closed"
         },
         {
-          "title": "Inspect reduced χ²",
-          "text": "The line above the chart repeats the fit's **reduced χ²**. Close to 1 means the model fits the data within its uncertainties.",
-          "page": "analysis",
-          "target": "mainArea.blocks"
-        },
-        {
           "title": "Inspect Rwp",
-          "text": "The same line gives **Rwp**, the weighted profile R factor, in %. The lower it is, the closer the calculated pattern follows the measured one.",
+          "text": "The line above the chart repeats the fit's **reduced χ²** and **Rwp**. A reduced χ² close to 1 means the model fits the data within its uncertainties; Rwp, the weighted profile R factor in %, is lower the closer the calculated pattern follows the measured one.",
           "page": "analysis",
           "target": "mainArea.blocks"
         },

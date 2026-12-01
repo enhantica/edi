@@ -89,11 +89,6 @@ steps:
   python: 'project.display.fit.results()
 
     print(f''Reduced χ²: {result.reduced_chi_square:.2f}'')'
-  callouts:
-  - title: Inspect reduced χ²
-    text: The line above the chart repeats the fit's **reduced χ²**. Close to 1 means the model fits the data within its uncertainties.
-    page: analysis
-    target: mainArea.blocks
 - id: step-03
   action: Inspect Rwp.
   interfaces:
@@ -103,7 +98,8 @@ steps:
   python: 'print(f''Rwp: {result.rwp:.2%}'')'
   callouts:
   - title: Inspect Rwp
-    text: The same line gives **Rwp**, the weighted profile R factor, in %. The lower it is, the closer the calculated pattern
+    text: The line above the chart repeats the fit's **reduced χ²** and **Rwp**. A reduced χ² close to 1 means the model fits
+      the data within its uncertainties; Rwp, the weighted profile R factor in %, is lower the closer the calculated pattern
       follows the measured one.
     page: analysis
     target: mainArea.blocks
