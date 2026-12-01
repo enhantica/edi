@@ -510,6 +510,12 @@ prepared workspace. A runtime writes only inside its config home, its cache and 
 ChatGPT account keeps ADR-0057's caveat: its runtime runs in the user's default Codex home and reads the user's own
 Codex configuration there, which edi does not claim to confine.
 
+**Amended 2026-12-01 by ADR-0118:** web reading is on for every provider. Claude runs with `--tools
+"Skill,WebSearch,WebFetch"` and the same names allowed, and its startup check expects them in `system/init`; Copilot has
+its `web_fetch` with `--allow-all-urls`, and GitHub's `web_search` joins once a signed-in session shows the name it is
+offered under. Tools that read or write files, run commands or start agents stay off, and every provider also has edi's
+`research` tool.
+
 ### 7. Skills per provider
 
 The approved skill bytes of ADR-0058 are staged once into `<workspace>/.agents/skills` and verified against their

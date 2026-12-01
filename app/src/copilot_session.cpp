@@ -39,6 +39,7 @@ const QString prompt_header = QStringLiteral("Message from the edi user:");
 
 // The CLI's skill loader (`skill`) stays available: Copilot reads the bundled skills through it (ADR-0108 §6, §7).
 const QString skill_tool = QStringLiteral("skill");
+const QString web_fetch_tool = QStringLiteral("web_fetch");
 
 QString normalizedHost(QString host) {
     host = host.trimmed().toLower();
@@ -201,7 +202,9 @@ QStringList CopilotSession::availableTools(const QStringList& expectedTools) {
         for (const auto& name : assistant_native_tool_names()) names.append(name.toString());
         names.append(QStringLiteral("request_user_input"));
     }
-    QStringList tools{skill_tool};
+    // Copilot's own page reading is on (edi ADR-0118 §2); GitHub's web search joins once a signed-in session shows the
+    // name it is offered under.
+    QStringList tools{skill_tool, web_fetch_tool};
     for (const auto& name : names) {
         const auto tool = assistant_provider_tool_name(AssistantProviderId::Copilot, name);
         if (!tool.isEmpty() && !tools.contains(tool)) tools.append(tool);
@@ -249,11 +252,16 @@ QStringList CopilotSession::arguments(const QString& workspace, const QStringLis
             QStringLiteral("--disable-builtin-mcps"),
             QStringLiteral("--disable-mcp-server"),
             QStringLiteral("computer-use"),
-            // A closed list: shell, file, web, agent and question tools are not available at all.
+            // A closed list: shell, file, agent and question tools are not available at all.
             QStringLiteral("--available-tools"),
             availableTools.join(QLatin1Char(',')),
             QStringLiteral("--allow-tool"),
             skill_tool,
+            QStringLiteral("--allow-tool"),
+            web_fetch_tool,
+            // Public pages without a prompt per address, as Claude's page reading; web_fetch keeps its own refusal of
+            // local and private addresses.
+            QStringLiteral("--allow-all-urls"),
             QStringLiteral("--allow-tool"),
             QStringLiteral("edi"),
             QStringLiteral("--additional-mcp-config"),
@@ -1526,7 +1534,7 @@ void CopilotSession::toolUpdate(Thread& thread, const QJsonObject& update) {
         if (!completedTool.isEmpty()) emit toolCompleted(session, turn, completedTool, id);
         return;
     }
-    if (call.name == skill_tool) {
+    if (call.name == skill_tool || call.name == web_fetch_tool) {
         call.reported = true;
         return;
     }

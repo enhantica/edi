@@ -2,9 +2,10 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-01
-- **Implementation:** 🟡 Partially implemented — the shared instruction text, the per-provider default model and the
-  per-account model choice are shipped; the fitting sequence, the research tool, the providers' web reading and the
-  recorded comparison are pending
+- **Implementation:** 🟡 Partially implemented — the shared instruction text, the per-provider default model, the
+  per-account model choice, the research tool, the providers' web reading (Copilot's `web_search` aside) and the fitting
+  sequence in the core and in Python are shipped; the sequence's assistant tool and report card, Copilot's `web_search`
+  and the recorded comparison are pending
 - **Priority:** High
 - **Forward constraint (binding on new features):** a fit the assistant runs for the user goes through
   `run_fit_sequence`; a new fit kind or experiment type adds its stages to the sequence's table, never to a skill or
@@ -82,8 +83,8 @@ Every provider has the edi tool `research` (search and fetch) over a versioned c
 physics pages, edi's documentation at the build's commit, and approved papers starting with McCusker et al. (1999) and
 Toby (2006). It fetches only by HTTPS GET from an exact catalogued origin and path, rechecks every redirect, refuses IP
 literals and private addresses, and returns at most 8 KiB of text from at most 1 MiB, within 10 s. The instructions name
-it as the first place to look. Each provider's own web reading is on: Claude's WebSearch and WebFetch, Copilot's
-`web_fetch` and GitHub's `web_search`, ChatGPT's hosted search. File, command and agent tools stay off. ADR-0108 §6 is
+it as the first place to look. The catalogue is `data/assistant/research/catalog.json`: the physics reference and edi's user guide are bundled at build time and served from this build, with the build's commit as their revision, so they need no network; a paper is catalogued with its citation, DOI and a summary, and its full text is read only when the catalogue names an open page for it. The desktop transport resolves the host and refuses a private address before connecting; the connection resolves the name again, so a name whose answer changes between the two is not caught, and only catalogued hosts are ever asked. Each provider's own web reading is on: Claude's WebSearch and WebFetch, Copilot's
+`web_fetch` (GitHub's `web_search` once a signed-in session shows the name it is offered under), ChatGPT's hosted search. File, command and agent tools stay off. ADR-0108 §6 is
 amended to match.
 
 ### 3. One instruction text

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include "edi/research.hpp"
+#include "edi/version.hpp"
 #include <QtTest/QtTest>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -1438,9 +1440,10 @@ private slots:
             }
             QCOMPARE(names.size(), catalogue.size());
         }
-        // Copilot's closed tool list holds every edi tool under that name, and the skill loader.
+        // Copilot's closed tool list holds every edi tool under that name, the skill loader and its page reader.
         const auto copilot = edi_app::CopilotSession::availableTools(catalogue);
-        QCOMPARE(copilot.size(), catalogue.size() + 1);
+        QCOMPARE(copilot.size(), catalogue.size() + 2);
+        QVERIFY(copilot.contains("skill") && copilot.contains("web_fetch"));
         for (const auto& tool : catalogue)
             QVERIFY(copilot.contains(edi_app::assistant_provider_tool_name(edi_app::AssistantProviderId::Copilot, tool)));
         // The instructions and skills name the question tool as each provider calls it; Claude and Copilot have it from
@@ -1478,18 +1481,55 @@ private slots:
         }
         QVERIFY(QJsonDocument(edi_app::assistant_provider_tools(edi_app::AssistantProviderId::ChatGpt, served)).toJson() ==
                 QJsonDocument(served).toJson());
-        // Claude and Copilot have no web tools: no research paragraph tells them to search, one sentence says so.
-        const QString research = "A. Use hosted public search/read when needed. Keep URLs. No research detour is required to repeat a "
-                                 "known native fact.\n\nB.\nConsult bundled skills first. For uncovered usage or scientific questions, "
-                                 "search https://easydiffraction.org/. Preserve attribution; experiment data and private paths are not "
-                                 "search queries.\nC.";
+        // Every provider reads the same research guidance, web reading included; edi's research tool is spelled as
+        // the provider calls it and the ordinary word "research" is left alone.
+        const QString research = "A. Use hosted public search/read when needed. No research detour is required.\nB. Then look "
+                                 "things up with `research`. Search https://easydiffraction.org/.\nC.";
         QCOMPARE(edi_app::assistant_provider_instructions(edi_app::AssistantProviderId::ChatGpt, research), research);
         for (const auto provider : {edi_app::AssistantProviderId::Claude, edi_app::AssistantProviderId::Copilot}) {
-            const auto local = edi_app::assistant_provider_instructions(provider, research);
-            QVERIFY2(!local.contains("search/read") && !local.contains("easydiffraction.org") && local.startsWith("A. B.") &&
-                         local.contains("cannot search the web or open web pages") && local.endsWith("C."),
-                     qPrintable(local));
+            auto expected = research;
+            expected.replace("`research`", QLatin1Char('`') + edi_app::assistant_provider_tool_name(provider, "research") + QLatin1Char('`'));
+            QCOMPARE(edi_app::assistant_provider_instructions(provider, research), expected);
         }
+        QCOMPARE(edi_app::assistant_provider_text(edi_app::AssistantProviderId::Copilot, "No research detour; call `research`."),
+                 "No research detour; call `edi-research`.");
+    }
+    void researchToolReadsOnlyTheCatalogue() {
+        // Every provider is offered the same research tool, and its bundled pages and citations need no network.
+        const auto names = edi_app::assistant_native_tool_names();
+        QVERIFY(names.contains(QStringLiteral("research")) && edi_app::assistant_native_tool(QStringLiteral("research")));
+        int network = 0;
+        const edi::research::Get get = [&](const std::string&, const edi::research::Limits&) {
+            ++network;
+            return edi::research::Response{};
+        };
+        const auto run = [&](const QJsonObject& request) {
+            const auto text = QJsonDocument(request).toJson(QJsonDocument::Compact).toStdString();
+            return QJsonDocument::fromJson(QByteArray::fromStdString(edi::research::run(text, get))).object();
+        };
+        const auto found = run({{"operation", "search"}, {"query", "Caglioti peak width"}});
+        QCOMPARE(found.value("status").toString(), QStringLiteral("ok"));
+        const auto results = found.value("results").toArray();
+        QVERIFY(!results.isEmpty() && results.size() <= 5);
+        QVERIFY(std::any_of(results.begin(), results.end(), [](const QJsonValue& hit) {
+            return hit.toObject().value("id").toString() == QStringLiteral("physics/profiles/cw");
+        }));
+        const auto page = run({{"operation", "fetch"}, {"source", "https://easydiffraction.org/physics/profiles/cw/"}, {"section", "Caglioti"}});
+        QVERIFY2(page.value("status").toString() == QStringLiteral("ok") &&
+                     page.value("text").toString().contains(QStringLiteral("H^2=U\\tan^2\\theta")),
+                 qPrintable(QJsonDocument(page).toJson()));
+        QCOMPARE(page.value("revision").toString(), QString::fromLatin1(edi::build_commit()));
+        const auto paper = run({{"operation", "fetch"}, {"source", "doi:10.1107/S0021889898009856"}});
+        QCOMPARE(paper.value("status").toString(), QStringLiteral("metadata_only"));
+        QVERIFY(paper.value("citation").toString().contains(QStringLiteral("McCusker")));
+        for (const char* refused : {"https://example.com/", "https://192.168.1.1/physics/",
+                                    "http://easydiffraction.org/physics/profiles/cw/"})
+            QCOMPARE(run({{"operation", "fetch"}, {"source", refused}}).value("status").toString(), QStringLiteral("source_denied"));
+        QCOMPARE(network, 0);
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, edi_app::assistant_native_arguments(
+            QStringLiteral("research"), QJsonObject{{"operation", "search"}, {"source", "x"}}));
+        edi_app::assistant_native_arguments(QStringLiteral("research"),
+                                            QJsonObject{{"operation", "fetch"}, {"source", "toby-2006"}, {"part", 2}});
     }
     void shownStepFallback_data() {
         QTest::addColumn<QString>("fault");

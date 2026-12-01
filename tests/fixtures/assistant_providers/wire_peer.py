@@ -564,7 +564,7 @@ def claude(argv, identity, skills, tools, request):
                 'type': 'system',
                 'subtype': 'init',
                 'session_id': session,
-                'tools': ['Skill', *qualified_tools],
+                'tools': [*option(argv, '--tools').split(','), *qualified_tools],
                 'mcp_servers': [{'name': 'edi', 'status': 'connected'}],
                 'plugins': [{'name': 'edi', 'path': option(argv, '--plugin-dir')}],
                 'skills': [f'edi:{skill}' for skill in skills],

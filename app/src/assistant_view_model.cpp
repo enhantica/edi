@@ -122,6 +122,9 @@
 #include "assistant_outgoing.hpp"
 #include "build_version.hpp"
 #include "assistant_native_tools.hpp"
+#include "research_transport.hpp"
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
 #include "background_input.hpp"
 #include "assistant_native_create.hpp"
 #include "category_list_model.hpp"
@@ -10645,6 +10648,32 @@ struct AssistantViewModel::State {
         }
     }
 
+    // research (ADR-0118 §2): bundled pages and citations answer at once; a catalogued web page is read on a worker
+    // thread, and the reply is dropped if the call no longer owns the turn when it arrives.
+    void native_research(const QJsonValue& rpc,const QString& id,const QString& purpose,const Object& original,const Object& args) {
+        const auto callReceipt=native_receipt;
+        const QPointer<AssistantViewModel> receiver(&owner);
+        const auto publication=file_projection();
+        if(!native_prepare(rpc, id, "research", purpose, original))return;
+        if(!receiver || !publication.input_current() || !native_call || native_call->receipt!=callReceipt)return;
+        const auto originalCall=*native_call;
+        auto request=args;request.remove("purpose");
+        const auto text=QJsonDocument(request).toJson(QJsonDocument::Compact).toStdString();
+        auto* watcher=new QFutureWatcher<std::pair<bool,std::string>>(&owner);
+        QObject::connect(watcher,&QFutureWatcherBase::finished,&owner,[this,watcher,receiver,publication,callReceipt,originalCall] {
+            watcher->deleteLater();
+            if(!receiver || receiver->state_.get()!=this || !publication.input_current() || !native_call ||
+               native_call->record!=originalCall.record || native_call->receipt!=callReceipt || native_call->rpc!=originalCall.rpc)return;
+            const auto [ok,reply]=watcher->result();
+            if(!ok){native_finish(false,{{"status","refused"},{"code","invalid_arguments"},{"message",QString::fromStdString(reply)}});return;}
+            native_finish(true,QJsonDocument::fromJson(QByteArray::fromStdString(reply)).object());
+        });
+        watcher->setFuture(QtConcurrent::run([text]() -> std::pair<bool,std::string> {
+            try { return {true,edi::research::run(text,research_get)}; }
+            catch(const std::invalid_argument& error) { return {false,error.what()}; }
+            catch(...) { return {false,"The research tool could not answer"}; }
+        }));
+    }
     void native_acquire_inputs(const QJsonValue& rpc,const QString& id,const QString& purpose,const Object& original,const Object& args) {
         const auto callReceipt=native_receipt;
         const QPointer<AssistantViewModel> receiver(&owner);
@@ -11029,7 +11058,7 @@ struct AssistantViewModel::State {
         // One genuine owner-bound invocation before any busy/visible/preparation
         // refusal. Reuse this identity through native preflight and actual start.
         const auto fit_attempt = name == "run_fit" && project ? project->fit()->beginAttempt() : 0;
-        const bool readonly = name == "inspect_project" || name == "list_parameters" || name == "diagnostics" || name=="inspect_data" || name=="acquire_inputs" || name=="read_selected_file";
+        const bool readonly = name == "inspect_project" || name == "list_parameters" || name == "diagnostics" || name=="inspect_data" || name=="acquire_inputs" || name=="read_selected_file" || name=="research";
         const bool prior_objective=!genuine_objective_row.isEmpty() && genuine_objective_generation==generation &&
             genuine_objective_account==usage_epoch && genuine_objective_project==project;
         if(!readonly && native_receipt && native_receipt->objective.trimmed().isEmpty() && !prior_objective) {
@@ -11067,6 +11096,7 @@ struct AssistantViewModel::State {
         if(name=="create_project"){native_start_normal_project(rpc,id,purpose,original,args);return;}
         if(individual_app_action(name)){native_start_individual(rpc,id,purpose,original,args,name);return;}
         if(name=="acquire_inputs"){native_acquire_inputs(rpc,id,purpose,original,args);return;}
+        if(name=="research"){native_research(rpc,id,purpose,original,args);return;}
         if(name=="read_selected_file"){native_read_selected_file(rpc,id,purpose,original,args);return;}
         if (name == "create_cwl_project") {
             if (show_actions) { native_start_visible_creation(rpc, id, purpose, original, args); return; }
