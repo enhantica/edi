@@ -337,7 +337,8 @@ Popup {
             "background.append": "background.list",
             "excludedRegions.append": "excludedRegions.list",
             "structures.create": "structures.list",
-            "experiments.create": "experiments.list"
+            "experiments.create": "experiments.list",
+            "linkedStructure.append": "linkedStructure.list"
         })
     function rowCount(button) {
         const list = panel.locate(panel.buttonLists[button] ?? "");
@@ -800,6 +801,42 @@ Popup {
                     button.click();
                 return;
             }
+        case "shown":
+            {
+                // "chart.kVectorPopup": the card's own button pressed, which opens it.
+                const button = panel.locate(panel.current.target) as T.AbstractButton;
+                if (button !== null && button.enabled && !panel.holds(check))
+                    button.click();
+                return;
+            }
+        case "current":
+            {
+                // "chart.kVectors=0": the list's row made current, as a click on it makes it.
+                const equals = argument.indexOf("=");
+                const list = panel.locate(argument.slice(0, equals));
+                if (list !== null && list.currentIndex !== undefined)
+                    list.currentIndex = Number(argument.slice(equals + 1));
+                return;
+            }
+        case "rows-at-most":
+            {
+                // "constraints.append=0": the card's remove button pressed while its list holds more rows.
+                const equals = argument.indexOf("=");
+                const count = panel.rowCount(argument.slice(0, equals));
+                const button = panel.locate(panel.current.target) as T.AbstractButton;
+                if (button !== null && button.enabled && count > Number(argument.slice(equals + 1)))
+                    button.click();
+                return;
+            }
+        case "checked":
+            {
+                // "report.embedLibraries=true": the check box clicked when it is not as the step asks.
+                const equals = argument.indexOf("=");
+                const box = panel.locate(argument.slice(0, equals)) as T.AbstractButton;
+                if (box !== null && box.enabled && box.checked !== (argument.slice(equals + 1) === "true"))
+                    box.click();
+                return;
+            }
         case "free-menu":
             {
                 const header = panel.locate("parameters.freeHeader");
@@ -1175,6 +1212,31 @@ Popup {
             {
                 const equals = argument.indexOf("=");
                 return panel.rowCount(argument.slice(0, equals)) >= Number(argument.slice(equals + 1));
+            }
+        case "shown":
+            {
+                // A dialog, popup or control on screen.
+                const item = panel.locate(argument);
+                return item !== null && item.visible && ItemLocator.shown(item);
+            }
+        case "current":
+            {
+                const equals = argument.indexOf("=");
+                const list = panel.locate(argument.slice(0, equals));
+                return list !== null && list.currentIndex === Number(argument.slice(equals + 1));
+            }
+        case "rows-at-most":
+            {
+                // A list seen, holding at most that many rows: a list not found never counts as emptied.
+                const equals = argument.indexOf("=");
+                const count = panel.rowCount(argument.slice(0, equals));
+                return count >= 0 && count <= Number(argument.slice(equals + 1));
+            }
+        case "checked":
+            {
+                const equals = argument.indexOf("=");
+                const box = panel.locate(argument.slice(0, equals)) as T.AbstractButton;
+                return box !== null && box.checked === (argument.slice(equals + 1) === "true");
             }
         case "free-menu":
             {
@@ -1594,6 +1656,14 @@ Popup {
                 const counts = panel.shownCounts(panel.parameterFilter());
                 return state === "free" ? qsTr("Free all %1 parameters shown first: %2 of them are free.").arg(counts.fittable).arg(counts.fittableFree) : qsTr("Fix all parameters shown first: %1 of them are free.").arg(counts.free);
             }
+        case "shown":
+            return qsTr("Press the button this step names first.");
+        case "current":
+            return qsTr("Click the row this step names first.");
+        case "rows-at-most":
+            return qsTr("Remove the row this step names first.");
+        case "checked":
+            return argument.endsWith("=true") ? qsTr("Tick the box this step names first.") : qsTr("Clear the box this step names first.");
         case "tick":
             return qsTr("Tick Free for this parameter first.");
         case "untick":
