@@ -143,10 +143,15 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Run the prepared joint fit
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 9.50 (it was 141.54 before
-      this fit). Then close the results with **OK** in the dialog.
+    text: 'The fit results open. Find **Success** in **Overall status** and the reduced χ², about 9.50 (it was 141.54 before
+      this fit). Below, the table gives the R values of all datasets together and of each bank pair: **Rwp** stays between
+      about 4.7 % and 8.3 % for every bank, so no bank fits much worse than the others.'
     page: analysis
-    target: fit.results.list
+    target: fit.results.agreement
+  - title: Run the prepared joint fit
+    text: Close the results with **OK** at the bottom of the dialog.
+    page: analysis
+    target: fit.results.ok
     check: results-closed
 - id: step-07
   action: Compare the two sets of saved coefficients.
