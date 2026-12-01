@@ -172,10 +172,14 @@ steps:
   callouts:
   - title: Inspect the magnetic contribution
     text: 'Under the pattern are two rows of reflection ticks: the nuclear reflections of **cosio** and, beside the magnet
-      icon, its magnetic ones. A peak with only a magnetic tick under it is purely magnetic, such as the first peak, at 2θ
-      about 10.8°.'
+      icon, its magnetic ones.'
     page: analysis
     target: chart.view.bragg
+  - title: Inspect the magnetic contribution
+    text: 'A peak with only a magnetic tick under it is purely magnetic. The first peak, at 2θ about 10.8°, is one: compare
+      it with the two tick rows below the pattern.'
+    page: analysis
+    target: chart.view.main
   - title: Inspect the magnetic contribution
     text: Open the **Experiment** page.
     page: analysis
