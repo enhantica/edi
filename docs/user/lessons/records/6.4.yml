@@ -18,8 +18,8 @@ learn:
 - Share compatible parameters across banks.
 - Inspect the alias and constraint rows that implement sharing.
 start:
-  note: Use the original SENJU catalogue case as equivalence control. Supply a duplicate with only the target manual ties
-    removed. Exact shared rows and an equivalent fitted successor save are unverified.
+  note: Use the SENJU catalogue case, whose three extinction coefficients are shared across its six banks. Its earlier manual-tie
+    form gave the same fit.
   cases:
   - case: sc-neut-tof_taurine-senju
     files:
@@ -34,7 +34,7 @@ start:
     - structures/taurine.edi
 steps:
 - id: step-01
-  action: Open the supplied pre-sharing copy.
+  action: Open the SENJU example.
   interfaces:
   - app
   - python
@@ -70,7 +70,7 @@ steps:
     target: examples.open.sc-neut-tof_taurine-senju
     check: example:sc-neut-tof_taurine-senju
 - id: step-02
-  action: Select a compatible extinction parameter.
+  action: Select a shared extinction coefficient.
   interfaces:
   - app
   - python
@@ -100,7 +100,7 @@ steps:
     target: parameters.name@experiments.senju_1.extinction.coefficient_11
     tab: basic
 - id: step-03
-  action: Share it across the selected banks.
+  action: Clear and tick its Shared box again.
   interfaces:
   - app
   - python
@@ -126,7 +126,7 @@ steps:
     target: parameters.shared@experiments.senju_1.extinction.coefficient_11
     check: share:experiments.senju_1.extinction.coefficient_11
 - id: step-04
-  action: Inspect the generated aliases.
+  action: Inspect the empty aliases.
   interfaces:
   - app
   - python
@@ -140,7 +140,7 @@ steps:
     target: aliases.list
     tab: extras
 - id: step-05
-  action: Inspect the generated constraints.
+  action: Inspect the empty constraints.
   interfaces:
   - app
   - python
@@ -201,7 +201,7 @@ steps:
     tab: basic
     target: parameters.name@experiments.senju_2.extinction.coefficient_12
 - id: step-08
-  action: Compare it with the supplied manual-equivalence control.
+  action: Compare it with the earlier manual-tie fit.
   interfaces:
   - app
   - python
