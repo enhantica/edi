@@ -2050,13 +2050,19 @@ private slots:
         };
         const auto connectOn = [&] { auto* button = connect(popup); return button && button->isEnabled(); };
         const auto message = [&] { return namedItem(popup, "assistant.connection.hostMessage")->isVisible(); };
+        // The Enterprise hint shows whenever the invalid-host message does not, never with it.
+        auto* hint = namedItem(popup, "assistant.connection.hostHint");
+        QVERIFY(hint);
+        QCOMPARE(hint->property("text").toString(),
+                 QString("For GitHub Enterprise Cloud, enter your host, such as name.ghe.com. Leave empty for github.com."));
+        const auto hintOnly = [&] { return hint->isVisible() && !message(); };
         const auto seen = [&] {
             auto* button = connect(popup);
             return QStringLiteral("button %1 enabled %2, host '%3' shown %4, message %5, state %6, error %7")
                 .arg(button ? "found" : "missing").arg(button && button->isEnabled()).arg(host->property("text").toString())
                 .arg(host->isVisible()).arg(message()).arg(assistant->state(), assistant->lastError());
         };
-        QTRY_VERIFY2(connectOn(), "Connect is on for github.com, the empty field");
+        QTRY_VERIFY2(connectOn() && hintOnly(), "Connect is on for github.com, the empty field, under the hint");
         // The account table closes as the dialog opens; typing starts once it has gone.
         QTRY_VERIFY2(!namedItem(window->contentItem(), "assistant.addAccount") ||
                          !namedItem(window->contentItem(), "assistant.addAccount")->isVisible(), "The account table closes");
@@ -2080,20 +2086,20 @@ private slots:
             }
         };
         typeKeys("ess.ghe");
-        QTRY_VERIFY2(!connectOn() && message(), "A partial host turns Connect off and says what to enter");
+        QTRY_VERIFY2(!connectOn() && message() && !hint->isVisible(), "A partial host turns Connect off and says what to enter");
         typeKeys(".com");
-        QTRY_VERIFY2(connectOn() && !message(), qPrintable("A typed .ghe.com host turns Connect on: " + seen()));
+        QTRY_VERIFY2(connectOn() && hintOnly(), qPrintable("A typed .ghe.com host turns Connect on: " + seen()));
         focusHost();
         QTest::keySequence(window, QKeySequence::SelectAll);
         focusHost();
         QTest::keyClick(window, Qt::Key_Backspace);
         QCOMPARE(host->property("text").toString(), QString());
-        QTRY_VERIFY2(connectOn() && !message(), "An emptied field turns Connect on again, for github.com");
+        QTRY_VERIFY2(connectOn() && hintOnly(), "An emptied field turns Connect on again, for github.com");
         QGuiApplication::clipboard()->setText("ess.ghe.com");
         focusHost();
         QTest::keySequence(window, QKeySequence::Paste);
         QCOMPARE(host->property("text").toString(), QString("ess.ghe.com"));
-        QTRY_VERIFY2(connectOn() && !message(), "A pasted .ghe.com host turns Connect on");
+        QTRY_VERIFY2(connectOn() && hintOnly(), "A pasted .ghe.com host turns Connect on");
     }
 #endif
     void fallbackReturnsToShownInsideABatchedTool() {

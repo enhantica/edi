@@ -314,6 +314,16 @@ AppDialog {
                 onTextEdited: dialog.applyHost()
                 Accessible.name: qsTr("Host")
             }
+            // Under the host, what it takes; an invalid host replaces that with what to enter instead.
+            EaElements.Label {
+                objectName: "assistant.connection.hostHint"
+                width: parent.width
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                visible: dialog.hostShown && dialog.typedHost !== null
+                color: EaStyle.Colors.themeForegroundMinor
+                text: qsTr("For GitHub Enterprise Cloud, enter your host, such as name.ghe.com. Leave empty for github.com.")
+            }
             EaElements.Label {
                 objectName: "assistant.connection.hostMessage"
                 width: parent.width
