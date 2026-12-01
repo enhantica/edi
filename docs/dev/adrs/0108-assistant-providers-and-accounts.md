@@ -668,7 +668,8 @@ reports its own, and the app offers Add account only for installed ones.
 ### 11. Installer components
 
 "Also install the AI assistant" becomes three checkboxes, ChatGPT, Claude and GitHub Copilot, each its own optional
-component with its size, depending on the app. ChatGPT keeps `org.easydiffraction.app.assistant`, so no `Replaces`
+component with its size, depending on the app. Since 2026-12-02 (edi-feedback 164) they read "AI assistant: ChatGPT",
+"AI assistant: Claude" and "AI assistant: GitHub Copilot", and voice input reads "Voice input for AI assistants". ChatGPT keeps `org.easydiffraction.app.assistant`, so no `Replaces`
 step is needed; the new ones are its siblings `org.easydiffraction.app.claude` and `org.easydiffraction.app.copilot`.
 ChatGPT is ticked and the two new ones are not. The Maintenance Tool page lists all three and adds or removes each
 without touching the others. On macOS every runtime stays outside the signed `.app`. Offline installers bundle every

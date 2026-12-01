@@ -334,7 +334,7 @@ description), each with its size on the right, as the
 update summary lists them; then the licence and, on Windows and Linux, the desktop shortcut boxes.
 Every page and list orders the components EasyDiffraction, Maintenance Tool, AI assistant (their
 sorting priorities 200, 150, 100). The optional voice input component (ADR-0107) follows as the last row,
-"Voice input for AI assistant", on the same page and in the same Change components page, unticked, with sorting
+"Voice input for AI assistants", on the same page and in the same Change components page, unticked, with sorting
 priority 70. Every row is built the same way: a box named after its component (`<Row>Box`, `<Row>CheckBox`, its size
 label), whose name and tooltip are the component's own `DisplayName` and `Description` from `package.py`;
 `Installer.qs` lists the rows in their order (`componentRows`), and `assistantscript.qs` lists the optional ones with

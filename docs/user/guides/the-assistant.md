@@ -22,7 +22,8 @@ This is an implementation candidate, not a verified live-subscription release. T
 ## ChatGPT, Claude or GitHub Copilot
 
 The desktop assistant works with any of three providers. The installer offers each provider this release includes
-as its own checkbox (ChatGPT is ticked by default); add or remove one later with the Maintenance Tool and restart the
+as its own checkbox, **AI assistant: ChatGPT**, **AI assistant: Claude** and **AI assistant: GitHub Copilot**
+(ChatGPT is ticked by default); add or remove one later with the Maintenance Tool and restart the
 app. A testing release offers only ChatGPT in its online installer and Maintenance Tool; Claude and GitHub Copilot
 come with its offline installer, attached to the release, or with the stable release. Each provider runs its own
 program, bundled with the app, and signs you in its own way. Edi never sees your password or tokens and offers no
