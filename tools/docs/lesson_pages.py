@@ -7,6 +7,7 @@
     python tools/docs/lesson_pages.py --words           # each lesson's App page words
     python tools/docs/lesson_pages.py --plan ID OUT.js  # a lesson's App plan
     python tools/docs/lesson_pages.py --notebooks OUT   # OUT/<id>.py, percent-format notebooks
+    python tools/docs/lesson_pages.py --builtin         # write app/tutorials/lessons/<id>.json
 
 The records are `docs/user/lessons/records/<id>.yml`, the order `docs/user/lessons/sections.yml`
 (edi ADR-0119). The three pages of a lesson have the same headings and step anchors; a step an
@@ -26,6 +27,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 LESSONS = ROOT / 'docs/user/lessons'
+# A lesson whose record gives in-app callouts runs as a built-in tutorial from these steps
+# (ADR-0082).
+BUILTIN = ROOT / 'app/tutorials/lessons'
 INTERFACES = {'app': 'App', 'python': 'Python', 'cli': 'Command line'}
 REQUIRED = (
     'id',
@@ -185,6 +189,27 @@ def notebook(record: dict) -> str:
     return '\n'.join(out)
 
 
+def builtin_steps(record: dict) -> str:
+    """A lesson's built-in tutorial steps: its callouts in order, as the tour's file holds them."""
+    steps = [callout for step in record['steps'] for callout in step.get('callouts', [])]
+    return (
+        json.dumps({'pages': [{'page': 'project', 'steps': steps}]}, indent=2, ensure_ascii=False)
+        + '\n'
+    )
+
+
+def check_builtins(records: dict[str, dict]) -> list[str]:
+    """Every lesson with callouts has its steps file, written from its record, never by hand."""
+    problems = []
+    for lesson, record in records.items():
+        if not any(step.get('callouts') for step in record['steps']):
+            continue
+        path = BUILTIN / f'{lesson}.json'
+        if not path.is_file() or path.read_text(encoding='utf-8') != builtin_steps(record):
+            problems.append(f'{path.relative_to(ROOT)} differs from its record; run --builtin')
+    return problems
+
+
 def words(text: str) -> int:
     """The words a learner reads: the page without anchors, link targets and Markdown marks."""
     text = re.sub(r'<a id="[^"]*"></a>', '', text)
@@ -230,6 +255,13 @@ def write_notebooks(records: dict[str, dict], folder: Path) -> None:
             path.write_text(notebook(record), encoding='utf-8')
 
 
+def write_builtins(records: dict[str, dict]) -> None:
+    for lesson, record in records.items():
+        if any(step.get('callouts') for step in record['steps']):
+            BUILTIN.mkdir(parents=True, exist_ok=True)
+            (BUILTIN / f'{lesson}.json').write_text(builtin_steps(record), encoding='utf-8')
+
+
 def write_pages(records: dict[str, dict], folder: Path) -> None:
     for record in records.values():
         for interface in record['interfaces']:
@@ -245,13 +277,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--words', action='store_true')
     parser.add_argument('--plan', nargs=2, metavar=('ID', 'OUT'))
     parser.add_argument('--notebooks', type=Path)
+    parser.add_argument('--builtin', action='store_true')
     args = parser.parse_args(argv)
     try:
         sections, records = load()
     except (OSError, KeyError, yaml.YAMLError, RecordError) as error:
         print(f'lesson_pages: {error}', file=sys.stderr)
         return 1
-    problems = check(sections, records)
+    if args.builtin:
+        write_builtins(records)
+    problems = check(sections, records) + check_builtins(records)
     for problem in problems:
         print(f'lesson_pages: {problem}', file=sys.stderr)
     if problems:

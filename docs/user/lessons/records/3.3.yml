@@ -58,6 +58,25 @@ steps:
     structure = project.structures[''lbco'']
 
     experiment = project.experiments[''hrpt'']'
+  callouts:
+  - title: Open the supplied fit start
+    text: Open the **Analysis** page.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Open the supplied fit start
+    text: The example comes with parameters already free; this lesson frees them itself, stage by stage. Click the **Free**
+      column header of the **Parameters** table.
+    page: analysis
+    target: parameters.freeHeader
+    check: free-menu
+    tab: basic
+  - title: Open the supplied fit start
+    text: Choose **Fixed · all**.
+    page: analysis
+    target: parameters.freeHeader.fixed
+    check: free-choice:fixed:All categories
+    tab: basic
 - id: step-02
   action: Free the scale.
   interfaces:
@@ -73,6 +92,19 @@ steps:
   - parameters.freeHeader.free
   - parameters.clearFilters
   python: experiment.linked_structures['lbco'].scale.free = True
+  callouts:
+  - title: Free the scale
+    text: Choose **Linked structures** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Linked structures
+    tab: basic
+  - title: Free the scale
+    text: Tick **Free** for **lbco Scale**.
+    page: analysis
+    target: parameters.free@experiment.linked_structures.lbco.scale
+    check: tick:experiment.linked_structures.lbco.scale
+    tab: basic
 - id: step-03
   action: Free the zero shift.
   interfaces:
@@ -88,6 +120,19 @@ steps:
   - parameters.freeHeader.free
   - parameters.clearFilters
   python: experiment.instrument.calib_twotheta_offset.free = True
+  callouts:
+  - title: Free the zero shift
+    text: Choose **Instrument** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Instrument
+    tab: basic
+  - title: Free the zero shift
+    text: Tick **Free** for **2θ offset**.
+    page: analysis
+    target: parameters.free@experiment.instrument.calib_twotheta_offset
+    check: tick:experiment.instrument.calib_twotheta_offset
+    tab: basic
 - id: step-04
   action: Free the cell length.
   interfaces:
@@ -103,6 +148,19 @@ steps:
   - parameters.freeHeader.free
   - parameters.clearFilters
   python: structure.cell.length_a.free = True
+  callouts:
+  - title: Free the cell length
+    text: Choose **Cell** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Cell
+    tab: basic
+  - title: Free the cell length
+    text: Tick **Free** for **a**.
+    page: analysis
+    target: parameters.free@structure.cell.length_a
+    check: tick:structure.cell.length_a
+    tab: basic
 - id: step-05
   action: Fit the first stage.
   interfaces:
@@ -117,6 +175,17 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  callouts:
+  - title: Fit the first stage
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Fit the first stage
+    text: Read the fit results, then press **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
 - id: step-06
   action: Free the background intensities.
   interfaces:
@@ -132,6 +201,25 @@ steps:
   - parameters.freeHeader.free
   - parameters.clearFilters
   python: "for point in experiment.background:\n    point.intensity.free = True"
+  callouts:
+  - title: Free the background intensities
+    text: Choose **Background** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Background
+    tab: basic
+  - title: Free the background intensities
+    text: Click the **Free** column header of the **Parameters** table.
+    page: analysis
+    target: parameters.freeHeader
+    check: free-menu
+    tab: basic
+  - title: Free the background intensities
+    text: Choose **Free · all**.
+    page: analysis
+    target: parameters.freeHeader.free
+    check: free-choice:free:Background
+    tab: basic
 - id: step-07
   action: Fit the background stage.
   interfaces:
@@ -143,6 +231,17 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  callouts:
+  - title: Fit the background stage
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Fit the background stage
+    text: Read the fit results, then press **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
 - id: step-08
   action: Free the listed peak-width terms.
   interfaces:
@@ -159,6 +258,31 @@ steps:
   - parameters.clearFilters
   python: "for parameter in (\n    experiment.peak.broad_gauss_u,\n    experiment.peak.broad_gauss_v,\n    experiment.peak.broad_gauss_w,\n\
     ):\n    parameter.free = True"
+  callouts:
+  - title: Free the listed peak-width terms
+    text: Choose **Peak profile** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Peak profile
+    tab: basic
+  - title: Free the listed peak-width terms
+    text: Tick **Free** for **U**.
+    page: analysis
+    target: parameters.free@experiment.peak.broad_gauss_u
+    check: tick:experiment.peak.broad_gauss_u
+    tab: basic
+  - title: Free the listed peak-width terms
+    text: Tick **Free** for **V**.
+    page: analysis
+    target: parameters.free@experiment.peak.broad_gauss_v
+    check: tick:experiment.peak.broad_gauss_v
+    tab: basic
+  - title: Free the listed peak-width terms
+    text: Tick **Free** for **W**.
+    page: analysis
+    target: parameters.free@experiment.peak.broad_gauss_w
+    check: tick:experiment.peak.broad_gauss_w
+    tab: basic
 - id: step-09
   action: Fit the peak-width stage.
   interfaces:
@@ -170,6 +294,17 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  callouts:
+  - title: Fit the peak-width stage
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Fit the peak-width stage
+    text: Read the fit results, then press **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
 - id: step-10
   action: Free the isotropic displacements.
   interfaces:
@@ -185,6 +320,25 @@ steps:
   - parameters.freeHeader.free
   - parameters.clearFilters
   python: "for site in structure.atom_sites:\n    site.adp_iso.free = True"
+  callouts:
+  - title: Free the isotropic displacements
+    text: Choose **Atomic displacement** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Atomic displacement
+    tab: basic
+  - title: Free the isotropic displacements
+    text: Click the **Free** column header of the **Parameters** table.
+    page: analysis
+    target: parameters.freeHeader
+    check: free-menu
+    tab: basic
+  - title: Free the isotropic displacements
+    text: Choose **Free · all**.
+    page: analysis
+    target: parameters.freeHeader.free
+    check: free-choice:free:Atomic displacement
+    tab: basic
 - id: step-11
   action: Fit the displacement stage.
   interfaces:
@@ -196,6 +350,17 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  callouts:
+  - title: Fit the displacement stage
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Fit the displacement stage
+    text: Read the fit results, then press **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
 - id: step-12
   action: Inspect the residual.
   interfaces:
@@ -207,6 +372,12 @@ steps:
   - appBar.tab.experiment
   - mainArea.tab.pattern
   python: project.display.pattern('hrpt')
+  callouts:
+  - title: Inspect the residual
+    text: 'The lower panel of the **Pattern** view shows the residual, measured minus calculated: flat and close to zero after
+      a good fit.'
+    page: analysis
+    target: mainArea.tab.pattern
 - id: step-13
   action: Save the pre-tie project.
   interfaces:

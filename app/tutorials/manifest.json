@@ -18,6 +18,22 @@
       ]
     },
     {
+      "id": "lesson-3.3",
+      "title": "3.3 Your first fit",
+      "description": "Free parameters in stages, run a fit and read the residual.",
+      "project": "temporary",
+      "start": "example:pd-neut-cwl_lbco-hrpt",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/3.3.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "pd-neut-cwl_lbco-hrpt",
       "title": "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
       "description": "Cubic perovskite · La and Ba sharing one site · Profile, background, displacements",
@@ -4351,7 +4367,7 @@
         },
         {
           "title": "Estimate the background",
-          "text": "Enter **21** as **Anchor points** in **Background estimation**. An estimate of 21 points under the peaks gives the fit a good starting background.",
+          "text": "Enter **21** as **Anchor points** in **Background estimation**.",
           "page": "experiment",
           "target": "background_estimate.n_points",
           "check": "field:background_estimate.n_points=21",
@@ -5624,7 +5640,7 @@
         },
         {
           "title": "Estimate the background",
-          "text": "Enter **14** as **Anchor points** in **Background estimation**. An estimate of 14 points under the peaks gives the fit a good starting background.",
+          "text": "Enter **14** as **Anchor points** in **Background estimation**.",
           "page": "experiment",
           "target": "background_estimate.n_points",
           "check": "field:background_estimate.n_points=14",
@@ -13070,7 +13086,7 @@
         },
         {
           "title": "Background from the fitted model",
-          "text": "Choose **Subtract** as **Calculated peaks** in **Background estimation**. With the peaks fitted, an estimate with the calculated peaks subtracted follows the low-angle background better.",
+          "text": "Choose **Subtract** as **Calculated peaks** in **Background estimation**.",
           "page": "experiment",
           "target": "background_estimate.use_model",
           "check": "token:background_estimate.use_model=subtract",
