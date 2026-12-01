@@ -55,13 +55,13 @@ steps:
     target: home.start
     check: page:project
   - title: Open the supplied fitted project
-    text: In **Examples** on the Project page, type `pd-neut-cwl_lbco-hrpt` in the search.
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.
     page: project
     target: examples.search
     check: examples-search:pd-neut-cwl_lbco-hrpt
   - title: Open the supplied fitted project
-    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the example with its structure and measured data already
-      set up.'
+    text: 'Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Fitting** to open it: the example with its structure
+      and measured data already set up.'
     page: project
     target: examples.open.pd-neut-cwl_lbco-hrpt
     check: example:pd-neut-cwl_lbco-hrpt
@@ -75,11 +75,6 @@ steps:
     page: analysis
     target: statusBar.fit.button
     check: fit-done
-  - title: Open the supplied fitted project
-    text: Read the fit results, then press **OK**.
-    page: analysis
-    target: fit.results.ok
-    check: results-closed
 - id: step-02
   action: Inspect reduced χ².
   interfaces:
@@ -89,6 +84,17 @@ steps:
   python: 'project.display.fit.results()
 
     print(f''Reduced χ²: {result.reduced_chi_square:.2f}'')'
+  callouts:
+  - title: Inspect reduced χ²
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. A value
+      close to 1 means the model fits the data within its uncertainties.
+    page: analysis
+    target: fit.results.list
+  - title: Inspect reduced χ²
+    text: Close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
 - id: step-03
   action: Inspect Rwp.
   interfaces:
@@ -98,9 +104,8 @@ steps:
   python: 'print(f''Rwp: {result.rwp:.2%}'')'
   callouts:
   - title: Inspect Rwp
-    text: The line above the chart repeats the fit's **reduced χ²** and **Rwp**. A reduced χ² close to 1 means the model fits
-      the data within its uncertainties; Rwp, the weighted profile R factor in %, is lower the closer the calculated pattern
-      follows the measured one.
+    text: The line above the chart repeats the fit's **Rwp**, 7.23 %, and **reduced χ²**, 1.30. Rwp, the weighted profile
+      R factor, is lower the closer the calculated pattern follows the measured one.
     page: analysis
     target: mainArea.blocks
 - id: step-04
@@ -120,7 +125,8 @@ steps:
     check: pick:parameters.category=Atomic displacement
     tab: basic
   - title: Inspect one standard uncertainty
-    text: The **s.u.** column gives the standard uncertainty of each fitted value. Read it for La B iso.
+    text: The **s.u.** column gives the standard uncertainty of each fitted value. La B iso is 0.515 Å² with an s.u. of 0.028
+      Å².
     page: analysis
     target: parameters.su@structure.atom_sites.La.adp_iso
     tab: basic
@@ -168,7 +174,8 @@ steps:
     check: checked:report.embedLibraries=true
     tab: tools
   - title: Save the report for offline use
-    text: Press **Save report** to write the HTML file into the project's reports folder.
+    text: Press **Save report**. The HTML file goes into the project's `reports` folder, and the box beside **HTML** shows
+      its name instead of *not saved yet*.
     page: report
     target: report.save
     tab: tools
@@ -200,7 +207,8 @@ steps:
     project.display.pattern(''hrpt'')'
   callouts:
   - title: Find the fitted pattern in the report
-    text: The report shows the measured and calculated patterns with the residual below.
+    text: Under **Experiments**, the report shows the measured and calculated patterns with the residual below. The line above
+      the chart reads Rwp 7.23 % and reduced χ² 1.30, as in the app.
     page: report
     target: report.pattern.0
 - id: step-10
@@ -214,8 +222,8 @@ steps:
     project.display.fit.results()'
   callouts:
   - title: Find the agreement statistics
-    text: Under **Analysis**, the **Fit result** table lists the fit's agreement statistics. The line above the pattern repeats
-      Rwp and the reduced χ².
+    text: 'Scroll up to **Analysis** in the preview: its **Fit result** table lists the agreement statistics, with the same
+      reduced χ², 1.30, and Rwp, 7.23 %.'
     page: report
     target: report.preview
 results:
