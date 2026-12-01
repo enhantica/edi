@@ -29,9 +29,11 @@ background and the scale belong to the loaded data, in the order regions, backgr
 
 1. **One list of essential values per experiment type, in the core.** `edi::essential_values` (`core/include/edi/
    data_load.hpp`) lists, for an experiment, the values its type needs that a measured-data file cannot supply, each
-   with whether it is known. A value is known when the user, a file or a project set it: positive, finite and not the
-   start value a new experiment is built with (`kStartWavelength` 1 Å, `kStartDtofLinear` 7000 µs/Å, the constants
-   `simulation_experiment` writes). The table, over every type crysta computes (`supported_experiment_types`):
+   with whether it is known. A value is known when somebody set it: a new experiment marks the wavelength and the
+   d-to-TOF conversion `simulation_experiment` writes as placeholders (`Parameter::placeholder`, kept by copies), and
+   every write clears the mark, whatever the value, so a wavelength of exactly 1 Å typed by the user, read from a
+   FullProf header or held by a loaded project is known, while the untouched start value is not. The table, over
+   every type crysta computes (`supported_experiment_types`):
 
    | type | essential value | why the file cannot supply it |
    |---|---|---|
@@ -49,50 +51,61 @@ background and the scale belong to the loaded data, in the order regions, backgr
    data file for a new experiment) runs its reads in its background job as before (ADR-0110), then stops: the project
    publishes `dataLoadQuestion` and waits with its reads (`ProjectViewModel::finishDataLoad`). The popup
    (`DataLoadOptionsDialog`, built from the app's dialog, check box and text field components as the datasets choice
-   dialog is) shows the essential values the experiments still lack, prefilled with their current values and checked
-   as the Main tab checks a typed value (`essentialValueRefusal`: the range, and a wavelength the calculation cannot
-   hold, ADR-0010), then three check boxes, each with one line saying what it does:
-   - **Automatic excluded regions**: the regions the detector proposes, listed as start and end fields with Remove;
-     off and saying so when it found none.
+   dialog is) shows the essential values the experiments still lack, each naming the files it is for in a batch,
+   prefilled with the experiment's current value (selected, so typing replaces it) and checked against every lacking
+   experiment as the Main tab checks a typed value (`essentialValueRefusal` through `check_load_options`: the range,
+   and a wavelength the calculation cannot hold, ADR-0010), then three check boxes, each with one line saying what it
+   does:
+   - **Automatic excluded regions**: the regions the detector proposes, per file, listed as start and end fields with
+     Remove; with none found the line says so and the step adds nothing.
    - **Automatic background**: `_background_estimate.mode auto` and one estimate (ADR-0040), from the data outside
      the excluded regions.
-   - **Automatic scale**: the common phase-scale factor (ADR-0094).
-   Every box is a plain check box, checked on every load (the owner, 2026-11-30, relay record `c0a313266`): the three
-   belong to the loaded data, so a checked step computes its result for the new data in place of whatever the
-   experiment held for earlier data (its excluded regions, its background points or terms, its phase scales), and an
-   unchecked step leaves the experiment as it is. The one-line explanations say so; there is no replace or keep wording.
+   - **Automatic scale**: the common phase-scale factor (ADR-0094), without the starting background point the
+     standalone factor adds.
+   Every box is a plain check box, checked on every load (the owner, 2026-11-30, relay records `ed358cdf1` and
+   `c0a313266`): the three belong to the loaded data, so a checked step computes its result for the new data in
+   place of whatever the experiment held for earlier data, and an unchecked step writes nothing. **Unchecked
+   background on an experiment that already estimates its background:** its points or terms stay and are recorded
+   as the estimate's for the new data and settings (`retain_background_estimate`, as fitted points are recorded
+   after a fit), so the next calculation neither refuses nor estimates again; the next change of data or settings
+   estimates as before. An answer to an essential value reaches only the experiments that lack it, so a batch mixing
+   a header-bearing reflection file with an uncalibrated one keeps the header's wavelength.
    OK applies the load with the choices (`applyDataLoad`); Cancel, Escape or closing the popup drops the load's reads
-   and changes nothing (`cancelDataLoad`), settling the load as not loaded. A load that asks nothing — every essential
-   value known — applies the defaults silently when the Settings switch **Loading measured data: Apply the defaults**
-   (Preferences, Projects; `Preferences.askDataLoadOptions`, on by default) is off; a missing essential value is asked
-   whatever the switch says. A route that applies in the same call (the assistant's admitted input, a scan project's
-   synchronous paths) applies the defaults.
+   and changes nothing (`cancelDataLoad`), settling the load as not loaded and removing a copied scan's folder. A
+   load that asks nothing — every essential value known — applies the defaults silently when the Settings switch
+   **Loading measured data: Apply the defaults** (Preferences, Projects; `Preferences.askDataLoadOptions`, on by
+   default) is off; a missing essential value is asked whatever the switch says. A route that applies in the same
+   call — the assistant's admitted input, a non-local file — applies the defaults without asking: the assistant asks
+   essential values beforehand through its own question cards (ADR-0058), and its admitted file is one the user
+   already confirmed.
 
-3. **One undo step, in one order.** `edi::apply_load_options` applies the choices to the loaded experiment in this
-   order: the essential values, the excluded regions, the background, the scale, so each step uses the one before
-   (the background is estimated without the excluded points, the scale after the background). It runs inside the
-   load's own edit — `Edit::loaded` wraps `Edit::load_data` as `Edit::rescaled` did, `applyLoadOptions` runs on the
-   replacement project before `replace_project`, and `Edit::added_with_options` wraps `add_experiments` — so Undo restores
-   the experiment, or removes the new ones, as before the load. The scale step is ADR-0094's `apply_common_scale`,
-   the background step ADR-0040's mode and refresh; neither has a second path here. An essential value the Main tab
-   would refuse refuses the whole load, with nothing written; an estimate the engine refuses leaves the background as
-   it was and says so in Messages.
+3. **One transaction, one order, off the GUI thread.** Every route (Load data from a file, from the web, Replace
+   measured data, several files as separate experiments or a scan, a data file for a new experiment, a series of
+   joint fits) runs the same path: its first phase builds a `LoadPlan`, the project as the load leaves it on a
+   detached copy with the loaded experiments installed (`produced`), and hands it to a second background job that
+   applies `edi::apply_load_options` to each produced experiment in this order: the essential values, the excluded
+   regions, the background, the scale, so each step uses the one before (the background is estimated without the
+   excluded points, the scale after the background). Only then does the GUI thread publish, as one edit on the live
+   project, the prepared experiments: `Edit::load_data` into the target, `add_experiments` for new ones,
+   `replace_project` for a scan or a series. Nothing is installed until the publication, so a refused option (an
+   essential value the Main tab would refuse, a region that ends before it starts, an estimate the engine refuses
+   only says so) leaves the project and its history untouched; a project that moved between the plan and the
+   publication (`revision`) refuses too, and the user loads again. The scale step is ADR-0094's `apply_common_scale`
+   without its starting point, the background step ADR-0040's mode and refresh on a copy, so no other experiment's
+   due estimate rides along; neither has a second path here. The detector's defaults, the preview the popup asks
+   about and the background and scale calculations all run in the two jobs, never on the GUI thread (ADR-0110).
 
-4. **The direct-beam detector.** `edi::detect_direct_beam` finds, for a constant-wavelength powder pattern only, the
-   direct beam's edge at the lowest angles: the beam's crest among the first points (a scan may start just before the
-   beam's centre, so the highest of the points within a degree of the start), standing far above the pattern's level
-   (its 10th percentile, the baseline ADR-0094 uses), then the tail falling point by point, on a three-point running
-   median, until three points bring no new minimum; the region runs from the pattern's start to that minimum. It
-   refuses rather than guesses: a pattern starting above 5° 2θ, a crest less than five noise widths or twice the
-   baseline above it, a descent of fewer than three points, a rise of more than three noise widths inside it, or a
-   minimum that does not reach the level (the baseline plus three noise widths) and half the crest, give no region.
-   Co₂SiO₄ on D20 (the `pd-neut-cwl_cosio-d20_2k` project) is the reference case, replayed on its data: the crest is
-   4283 counts at 0.20°, the tail reaches 236 at 3.30° (the baseline is 325, the noise 8.8), and the region 0 to 3.30°
-   is proposed; FullProf's reference project excluded 0 to 6°, which also covers the sample's background rise after
-   the tail. The algorithm belongs beside
-   crysta's background estimate (`crysta::background_estimate.hpp`) as a crysta unit edi's core wraps; it runs in
-   edi's core until that unit lands. Never for time-of-flight or single-crystal data. Other excluded regions
-   (sample-environment peaks, detector gaps) are not detected; the detector's result type takes them later.
+4. **The direct-beam detector.** crysta's `detect_direct_beam_regions` (crysta ADR-0139), reached through the adapter
+   (`edi::direct_beam_regions`); the core decides when it applies (a constant-wavelength powder with measured data,
+   never time-of-flight or single-crystal data). The pattern must begin inside the beam (its first point far above
+   its level and near the crest), its tail falls to a trough, and a broad shoulder rising right after the trough and
+   levelling off belongs to the beam's halo, as the hand-excluded references cover it; a rise that falls back is a
+   sample peak and ends the region at the trough, and a tail still falling when a fifth of the pattern is used up
+   gives nothing. Co₂SiO₄ on D20 (the `pd-neut-cwl_cosio-d20_2k` project), replayed on its data: the first point 4086
+   counts at 0.10°, the crest 4283 at 0.20°, the trough 236 at 3.30°, the shoulder's top 621 at 5.30°, levelling off
+   by 5.60° (level 325, counting noise 18), so the region 0 to 5.60° is proposed; FullProf's reference project
+   excluded 0 to 6°. Other excluded regions (sample-environment peaks, detector gaps) are not detected; the
+   detector's result type takes them later.
 
 5. **Python and the CLI.** The essential values and the detector are callable from Python
    (`experiment.excluded_regions.auto_detect()`, mirroring `background.auto_estimate`); the project file needs no new
@@ -109,13 +122,14 @@ background and the scale belong to the loaded data, in the order regions, backgr
   and undoable with the load.
 - ADR-0094 §1's unconditional scale on load becomes the default of a checked box; the behaviour with the box checked
   is unchanged. ADR-0040's rejected alternative "estimate on load" is answered: the estimate is a visible choice.
-- A load now waits for the user between its reads and its apply; callers that need the data (the documentation
-  capture, tests) see the question through `dataLoadQuestion` and answer it as a user would (`wait_for_load` returns
-  when the popup asks).
-- A background chosen in the popup is estimated on the GUI thread when the load applies (the job estimates only an
-  experiment already in auto mode, ADR-0110 §5); moving that estimate into the job is a follow-up.
-- An experiment whose wavelength is exactly the 1 Å start value is asked again at every data load, including one a
-  user set to 1 Å by hand; typing the value once more answers it.
+- A load now waits for the user between its reads and its apply. `wait_for_load` keeps its contract (the data is
+  in); a walkthrough that shows the popup uses `wait_for_load_question` and answers it in its next step
+  (`choose:OK`), and the demo's reflection loads answer it with the defaults (`applyDataLoadDefaults`) so their
+  images keep showing loaded data.
+- A load reads the files in one job and prepares the options in a second; between them the popup, with the target's
+  removal still watched; a drop or Cancel at any point removes a copied scan's folder.
+- A placeholder is not saved: a project saved with an untouched 1 Å wavelength reloads it as a value somebody
+  supplied, and the next data load does not ask.
 
 ## Alternatives considered
 

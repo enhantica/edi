@@ -3,7 +3,7 @@
   "source": {
     "pins": {
       "commit": "4a8d67b75154d468977f81712d1fff6e99a8496a",
-      "reason": "Existing published pin source: Tutorials in fewer clear steps, consistent numbers and GUI fixes (#55). See PROVENANCE.md for the original conditions; no fit rerun.",
+      "reason": "Fit rerun of 2026-12-01 with the automatic background (_background_estimate.mode auto): n_free, reduced_chi_square, iterations and the Co j2 coefficient are edi's own pins of that run; the earlier document named by commit and record_sha256 is the hand-background record. See PROVENANCE.md.",
       "kind": "committed-document",
       "record_sha256": "97d0683df8dcc90abba1fc204f2238f2a03597bd87bb91684347aa1bb63a2c30"
     },
