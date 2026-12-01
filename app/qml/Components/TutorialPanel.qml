@@ -818,6 +818,14 @@ Popup {
                     list.currentIndex = Number(argument.slice(equals + 1));
                 return;
             }
+        case "reflection-excluded":
+            {
+                // "1 1 1": a single crystal's reflection left out by its indices, as its Fit cell's click leaves it out.
+                const [h, k, l] = argument.split(" ").map(Number);
+                if (experiment !== null && !experiment.reflectionExcluded(h, k, l))
+                    experiment.toggleExcludedReflection(h, k, l);
+                return;
+            }
         case "rows-at-most":
             {
                 // "constraints.append=0": the card's remove button pressed while its list holds more rows.
@@ -1224,6 +1232,11 @@ Popup {
                 const equals = argument.indexOf("=");
                 const list = panel.locate(argument.slice(0, equals));
                 return list !== null && list.currentIndex === Number(argument.slice(equals + 1));
+            }
+        case "reflection-excluded":
+            {
+                const [h, k, l] = argument.split(" ").map(Number);
+                return experiment !== null && experiment.reflectionExcluded(h, k, l);
             }
         case "rows-at-most":
             {
