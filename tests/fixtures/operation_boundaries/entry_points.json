@@ -619,6 +619,111 @@
           "domain": "model-publication",
           "proof": "tests/system/py/test_joint_series_edi.py",
           "overloads": 1
+        },
+        "kMarkAt": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "kSnapshot": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "kSnapshotCurrent": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "lastMagneticAdded": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "lastMagneticNote": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticDataChoices": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticGroupMoments": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticMarkCandidates": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticParentOf": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticPeaks": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticPresets": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "magneticSites": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "structureAt": {
+          "domain": "read-only query",
+          "proof": null,
+          "overloads": 1
+        },
+        "addMagneticCandidates": {
+          "domain": "model-publication",
+          "proof": null,
+          "overloads": 1
+        },
+        "clearKMarks": {
+          "domain": "model-publication",
+          "proof": null,
+          "overloads": 1
+        },
+        "removeKMark": {
+          "domain": "model-publication",
+          "proof": null,
+          "overloads": 1
+        },
+        "toggleKMarkAt": {
+          "domain": "model-publication",
+          "proof": null,
+          "overloads": 1
+        },
+        "setKSearchActive": {
+          "domain": "model-publication",
+          "proof": null,
+          "overloads": 1
+        },
+        "showKRoles": {
+          "domain": "model-publication",
+          "proof": null,
+          "overloads": 1
+        },
+        "findMagneticGroups": {
+          "domain": "query-generation",
+          "proof": null,
+          "overloads": 1
+        },
+        "findPropagationVectors": {
+          "domain": "query-generation",
+          "proof": null,
+          "overloads": 1
         }
       },
       "property_writers": {
