@@ -4,30 +4,57 @@
       "page": "project",
       "steps": [
         {
-          "title": "Open the supplied measured project",
+          "title": "Open the example and fit it",
           "text": "Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
-          "title": "Open the supplied measured project",
+          "title": "Open the example and fit it",
           "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_hs-hrpt**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_hs-hrpt"
         },
         {
-          "title": "Open the supplied measured project",
+          "title": "Open the example and fit it",
           "text": "Click **ZnCu₃(OD)₆Cl₂ [R-3m] · HRPT @ PSI** to open it: the example with its structure and measured data already set up.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_hs-hrpt",
           "check": "example:pd-neut-cwl_hs-hrpt"
         },
         {
+          "title": "Open the example and fit it",
+          "text": "Open the **Analysis** page.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Open the example and fit it",
+          "text": "Press **Fit** in the status bar. Both background estimates below then work on the same fitted pattern, so their difference comes from the estimate alone.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Open the example and fit it",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 7.91.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Open the example and fit it",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
           "title": "Set the anchor point count",
           "text": "Open the **Experiment** page.",
-          "page": "project",
+          "page": "analysis",
           "target": "appBar.tab.experiment",
           "check": "page:experiment"
         },
@@ -71,30 +98,23 @@
         },
         {
           "title": "Run the first background estimate",
-          "text": "The **Background** table now holds five points estimated from the data. The first, at 3.95°, has intensity 662.673; scroll down to the last, at 164.9°, with 538.173. Note both.",
+          "text": "The first estimated point, at 3.95°, has intensity 662.673. Note it.",
           "page": "experiment",
-          "target": "background.list",
-          "tab": "basic"
+          "tab": "basic",
+          "target": "background.intensity.0"
         },
         {
-          "title": "Open the supplied fitted comparison",
-          "text": "The app holds one project at a time, so this lesson fits the open project instead of opening a second, fitted copy. Press **Fit** in the status bar.",
+          "title": "Run the first background estimate",
+          "text": "The last point, at 164.9°, has intensity 538.173. Note it too.",
           "page": "experiment",
-          "target": "statusBar.fit.button",
-          "check": "fit-done"
+          "tab": "basic",
+          "target": "background.intensity.4"
         },
         {
-          "title": "Open the supplied fitted comparison",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 7.91. The fitted pattern is the model the next estimate subtracts.",
+          "title": "Use the same fitted pattern",
+          "text": "The project was fitted at the start, so the second estimate subtracts the same fitted peaks the first one ignored.",
           "page": "experiment",
-          "target": "fit.results.list"
-        },
-        {
-          "title": "Open the supplied fitted comparison",
-          "text": "Close the results with **OK** in the dialog.",
-          "page": "experiment",
-          "target": "fit.results.ok",
-          "check": "results-closed"
+          "target": "chart.view.main"
         },
         {
           "title": "Set the same anchor point count",
@@ -135,10 +155,17 @@
         },
         {
           "title": "Compare the first and last points",
-          "text": "The first point, at 3.95°, now has intensity 652.75 (it was 662.673), and the last, at 164.9°, 520.175 (it was 538.173). With the fitted peaks subtracted first, the estimate sits lower.",
+          "text": "The first point, at 3.95°, now reads 652.75, below the 662.673 you noted: subtracting the fitted peaks first lowers the estimate.",
           "page": "experiment",
-          "target": "background.list",
-          "tab": "basic"
+          "tab": "basic",
+          "target": "background.intensity.0"
+        },
+        {
+          "title": "Compare the first and last points",
+          "text": "Scroll to the last point, at 164.9°: it also sits below the 538.173 you noted, for the same reason. The points between moved too, because the estimate places them afresh.",
+          "page": "experiment",
+          "tab": "basic",
+          "target": "background.intensity.4"
         }
       ]
     }
