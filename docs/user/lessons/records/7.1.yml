@@ -39,26 +39,73 @@ steps:
   - fill:examples.search=pd-neut-cwl_lbco-hrpt
   - reveal:examples.open.pd-neut-cwl_lbco-hrpt
   - examples.open.pd-neut-cwl_lbco-hrpt
+  callouts:
+  - title: Open the supplied LBCO project
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open the supplied LBCO project
+    text: In **Examples** on the Project page, type **pd-neut-cwl_lbco-hrpt** in the search.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_lbco-hrpt
+  - title: Open the supplied LBCO project
+    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the example with its structures and measured data already
+      set up.'
+    page: project
+    target: examples.open.pd-neut-cwl_lbco-hrpt
+    check: example:pd-neut-cwl_lbco-hrpt
 - id: step-02
   action: Open the assistant.
   interfaces:
   - app
   note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Open the assistant
+    text: 'Click the robot button at the top right: the AI assistant opens in place of the sidebar. Until an account is connected
+      it shows **No assistant connected**.'
+    page: project
+    target: assistant.toggle
+    check: shown:assistant.signedOut
 - id: step-03
   action: Select a provider.
   interfaces:
   - app
   note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Select a provider
+    text: 'Click **Connect**: the account table opens.'
+    page: project
+    target: assistant.connection
+    check: shown:assistant.addAccount
+  - title: Select a provider
+    text: '**Add account** lets you choose ChatGPT, Claude or GitHub Copilot. Signing in needs an online account, so the tutorial
+      does not do it for you.'
+    page: project
+    target: assistant.addAccount
 - id: step-04
   action: Select or connect the account.
   interfaces:
   - app
   note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Select or connect the account
+    text: With **Connect**, pick a saved account in the account table, or add one and sign in in your system browser when
+      the provider asks for it.
+    page: project
+    target: assistant.connection
 - id: step-05
   action: Check the connection state.
   interfaces:
   - app
   note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Check the connection state
+    text: This line reads **No assistant connected** until the sign-in succeeds. Once connected, the **Connect** button names
+      the provider and the message box appears.
+    page: project
+    target: assistant.signInPrompt
 results:
 - Check the visible provider connection state. A live account and its resulting state were unverified. No fitted result applies.
 data:
