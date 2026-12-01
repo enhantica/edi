@@ -39,7 +39,7 @@
         },
         {
           "title": "Inspect d spacing",
-          "text": "The x-axis box above the chart reads **x: TOF**, its starting choice. Choose **x: d-spacing** in it.",
+          "text": "Choose **x: d-spacing** in the x-axis box above the chart. It starts at **x: TOF**.",
           "page": "experiment",
           "target": "chart.toolbar.xaxis",
           "check": "pick:chart.toolbar.xaxis=x: d"
