@@ -591,6 +591,16 @@ Fetched fetch(const Catalogue& catalogue, std::string_view target, const Get& ge
             }
         }
     }
+    // A local path or a non-HTTPS scheme is an address too, and only catalogued HTTPS addresses are read.
+    const bool path = target.starts_with("/") || target.starts_with("~") || target.starts_with("./") ||
+                      target.starts_with("../") || target.find('\\') != std::string_view::npos ||
+                      (target.size() > 1 && target[1] == ':') || lower(target).starts_with("file:");
+    if (!source && path) {
+        out.status = Status::source_denied;
+        out.url = std::string(target);
+        out.reason = "Only catalogued HTTPS addresses are read; a local file is not";
+        return out;
+    }
     if (!source && target.find("://") != std::string_view::npos) {
         if (const auto why = denial(catalogue, target); !why.empty() && !by_url(catalogue, target)) {
             out.status = Status::source_denied;

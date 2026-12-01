@@ -1523,7 +1523,8 @@ private slots:
         QCOMPARE(paper.value("status").toString(), QStringLiteral("metadata_only"));
         QVERIFY(paper.value("citation").toString().contains(QStringLiteral("McCusker")));
         for (const char* refused : {"https://example.com/", "https://192.168.1.1/physics/",
-                                    "http://easydiffraction.org/physics/profiles/cw/"})
+                                    "http://easydiffraction.org/physics/profiles/cw/", "/etc/passwd", "file:///etc/passwd",
+                                    "~/project/notes.md"})
             QCOMPARE(run({{"operation", "fetch"}, {"source", refused}}).value("status").toString(), QStringLiteral("source_denied"));
         QCOMPARE(network, 0);
         QVERIFY_THROWS_EXCEPTION(std::runtime_error, edi_app::assistant_native_arguments(
