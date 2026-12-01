@@ -111,12 +111,6 @@ steps:
     experiment.instrument.setup_wavelength = 0.793
 
     experiment.linked_structures.create(structure_id=''tb2ti2o7'', scale=3.653)'
-  callouts:
-  - title: Load the HEiDi reflections
-    text: 'The example has the HEiDi reflections loaded: each row is one reflection with its measured F² and s.u.'
-    page: experiment
-    target: singleCrystal.reflections
-    tab: extras
 - id: step-04
   action: Inspect h, k and l.
   interfaces:
@@ -128,8 +122,8 @@ steps:
     \ reflections.intensity_meas[row])"
   callouts:
   - title: Inspect h, k and l
-    text: The **h**, **k** and **l** columns give each reflection's Miller indices. The first rows are 1 1 1, 2 2 0 and 3
-      1 1.
+    text: 'The example has the HEiDi reflections loaded: each row is one reflection with its measured F² and s.u. The **h**,
+      **k** and **l** columns give its Miller indices; the first rows are 1 1 1, 2 2 0 and 3 1 1.'
     page: experiment
     target: singleCrystal.reflections
     tab: extras
