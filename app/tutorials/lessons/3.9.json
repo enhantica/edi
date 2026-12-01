@@ -12,7 +12,7 @@
         },
         {
           "title": "Open the supplied standard project",
-          "text": "In **Examples** on the Project page, type **pd-neut-tof_ceo2-pearl** in the search.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-tof_ceo2-pearl**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-tof_ceo2-pearl"
@@ -102,37 +102,66 @@
         },
         {
           "title": "Run the prepared calibration fit",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.88.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Run the prepared calibration fit",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
         },
         {
           "title": "Inspect the fitted coefficients",
-          "text": "**TOF offset** now holds its fitted value, with the uncertainty in brackets.",
-          "page": "experiment",
-          "target": "instrument.calib_d_to_tof_offset",
-          "tab": "basic"
+          "text": "**TOF offset** now reads about 3.05 µs, with an s.u. of 0.22 µs. It started at 0.",
+          "page": "analysis",
+          "tab": "basic",
+          "target": "parameters.value@experiment.instrument.calib_d_to_tof_offset"
         },
         {
           "title": "Inspect the fitted coefficients",
-          "text": "**TOF linear** now holds its fitted value.",
-          "page": "experiment",
-          "target": "instrument.calib_d_to_tof_linear",
-          "tab": "basic"
+          "text": "**TOF linear** now reads about 4677.88 µs/Å, with an s.u. of 0.56 µs/Å. It started at 4680.",
+          "page": "analysis",
+          "tab": "basic",
+          "target": "parameters.value@experiment.instrument.calib_d_to_tof_linear"
         },
         {
           "title": "Inspect the fitted coefficients",
-          "text": "**TOF quadratic** now holds its fitted value.",
-          "page": "experiment",
-          "target": "instrument.calib_d_to_tof_quadratic",
-          "tab": "basic"
+          "text": "**TOF quadratic** now reads about 1.76 µs/Å², with an s.u. of 0.16 µs/Å². It started at 1.7621.",
+          "page": "analysis",
+          "tab": "basic",
+          "target": "parameters.value@experiment.instrument.calib_d_to_tof_quadratic"
         },
         {
           "title": "Save the calibrated project",
-          "text": "To keep the calibrated project, click **Save project as** and choose a folder. The lesson works on a temporary copy, so this is up to you.",
+          "text": "Open the **Project** page.",
+          "page": "analysis",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Save the calibrated project",
+          "text": "Click **Save project as ▾**.",
           "page": "project",
-          "target": "project.saveAs"
+          "tab": "basic",
+          "target": "project.saveAs",
+          "check": "menu:project.saveAs.folder"
+        },
+        {
+          "title": "Save the calibrated project",
+          "text": "Choose **As project folder…** and, in the file dialog, save the calibrated project in a new folder named `ceo2_calibrated`.",
+          "page": "project",
+          "tab": "basic",
+          "target": "project.saveAs.folder",
+          "check": "menu-closed:project.saveAs.folder;saved-as:ceo2_calibrated"
+        },
+        {
+          "title": "Save the calibrated project",
+          "text": "**Location** now ends in `ceo2_calibrated`: the calibrated project is saved there and stays on disk after the tutorial ends.",
+          "page": "project",
+          "target": "project.location"
         }
       ]
     }
