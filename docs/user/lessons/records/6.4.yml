@@ -167,12 +167,6 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
-  callouts:
-  - title: Compare the coefficient across banks
-    text: The fitted **x11** of **senju_1**. The constraints give banks 2 to 6 the same value.
-    page: analysis
-    target: parameters.value@experiments.senju_1.extinction.coefficient_11
-    tab: basic
 - id: step-08
   action: Compare it with the supplied manual-equivalence control.
   interfaces:
@@ -182,7 +176,8 @@ steps:
   note: Target-build capability unverified where the action depends on this feature.
   callouts:
   - title: Compare it with the manual control
-    text: This example is the manual control. The pre-sharing copy, fitted with **x11** shared, should give this same value.
+    text: 'The fitted **x11** of **senju_1**; the constraints give banks 2 to 6 the same value. This example is the manual
+      control: the pre-sharing copy, fitted with **x11** shared, should give this same value.'
     page: analysis
     target: parameters.value@experiments.senju_1.extinction.coefficient_11
     tab: basic
