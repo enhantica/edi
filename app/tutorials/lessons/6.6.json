@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Open the supplied WISH scan template",
-          "text": "Click **Start** to begin on the Project page.",
+          "text": "Click **Start** to begin on the Project page. This lesson builds on lessons 6.3, 6.4 and 6.5.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -19,7 +19,7 @@
         },
         {
           "title": "Open the supplied WISH scan template",
-          "text": "Click **Na₂Ca₃Al₂F₁₄ [I2₁3]** to open it: a synthetic series of 100 points, each measured on five WISH banks.",
+          "text": "Click **Na₂Ca₃Al₂F₁₄ [I2₁3]** to open it: a synthetic series of 100 points, each measured on five WISH banks. The lesson fits only the first points of the series and then stops it.",
           "page": "project",
           "target": "examples.open.pd-neut-tof_ncaf-wish-5bank_synthetic-100p",
           "check": "example:pd-neut-tof_ncaf-wish-5bank_synthetic-100p"
@@ -66,7 +66,7 @@
         },
         {
           "title": "Run the series of joint fits",
-          "text": "Press **Fit** in the status bar: the series starts with the first point. The whole series of 100 points takes many minutes, so this lesson stops it after its first points.",
+          "text": "Press **Fit** in the status bar: the series starts with the first point. One point takes about 4 to 5 s, so all 100 take several minutes, longer on a slower computer. This lesson stops the series after its first points.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-running"
@@ -114,11 +114,14 @@
           "title": "Inspect one value at several points",
           "text": "The selector above the chart names the parameter shown, here **ncaf.atom_site.Ca1.fract_x**, the x of Ca1. The chart follows it from point to point. The selector lists every parameter the series fits.",
           "page": "analysis",
-          "target": "evolution.parameters"
+          "target": "evolution.view",
+          "reads": [
+            "evolution.parameters"
+          ]
         },
         {
           "title": "Check whether it was declared shared",
-          "text": "In this project **Mode** reads **Sequential: each from the previous**, so nothing is shared across points: each point is fitted on its own, starting from the one before. Within one point, the five banks share the structure through their joint fit. Sharing across points uses the **Shared** column of the **Parameters** table, shown only in the **Joint** mode.",
+          "text": "In this project **Mode** reads **Sequential: each from the previous**, so nothing is shared across points: each point is fitted on its own, starting from the one before. Within one point, the five banks share the structure through their joint fit. Sharing across points uses the **Shared** column of the **Parameters** table, shown only in the **Joint** mode. Next: lesson 7.1, Connect the built-in assistant.",
           "page": "analysis",
           "target": "fittingMode.type",
           "tab": "extras"

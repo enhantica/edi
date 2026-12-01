@@ -17,7 +17,7 @@ interfaces:
 interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
   views in CLI.
 learn:
-- Run a multi-bank fit at each scan point.
+- Run a multi-bank fit at each point of a scan, here for its first points only.
 - Distinguish within-point bank ties from across-point sharing.
 start:
   note: 'Use the WISH catalogue case `pd-neut-tof_ncaf-wish-5bank_synthetic-100p`: a synthetic series of 100 points, five
@@ -73,7 +73,7 @@ steps:
   - cli
   callouts:
   - title: Open the supplied WISH scan template
-    text: Click **Start** to begin on the Project page.
+    text: Click **Start** to begin on the Project page. This lesson builds on lessons 6.3, 6.4 and 6.5.
     page: home
     target: home.start
     check: page:project
@@ -83,7 +83,8 @@ steps:
     target: examples.search
     check: examples-search:pd-neut-tof_ncaf-wish-5bank_synthetic-100p
   - title: Open the supplied WISH scan template
-    text: 'Click **Na₂Ca₃Al₂F₁₄ [I2₁3]** to open it: a synthetic series of 100 points, each measured on five WISH banks.'
+    text: 'Click **Na₂Ca₃Al₂F₁₄ [I2₁3]** to open it: a synthetic series of 100 points, each measured on five WISH banks. The
+      lesson fits only the first points of the series and then stops it.'
     page: project
     target: examples.open.pd-neut-tof_ncaf-wish-5bank_synthetic-100p
     check: example:pd-neut-tof_ncaf-wish-5bank_synthetic-100p
@@ -177,11 +178,12 @@ steps:
     tab: basic
 - id: step-05
   action: Run the series of joint fits.
-  explain: 'The whole series of 100 points takes many minutes, so the lesson fits a shorter run. Python and the command line
-    copy the first six points, `p000` to `p005`, into a folder `first6` inside the project and fit those; the files in `data/`
-    stay as they are. The fit writes `results.csv` and `results_experiments.csv` into the project''s `analysis/` folder. To
-    repeat the lesson from the start, use a fresh download. On the command line, Ctrl+C also stops a series cleanly: the points
-    done stay saved, and the same command resumes the series.'
+  explain: 'One point, five banks, takes about 4 to 5 s in the App on the computer used for its captures, so the whole series
+    of 100 points takes several minutes, longer on a slower computer. The lesson fits a shorter run. Python and the command
+    line copy the first six points, `p000` to `p005`, into a folder `first6` inside the project and fit those; the files in
+    `data/` stay as they are. The fit writes `results.csv` and `results_experiments.csv` into the project''s `analysis/` folder.
+    To repeat the lesson from the start, use a fresh download. On the command line, Ctrl+C also stops a series cleanly: the
+    points done stay saved, and the same command resumes the series.'
   python: "# Copy the first six points into their own folder and fit those\nfirst = Path(project.location, 'first6')\nfirst.mkdir(exist_ok=True)\n\
     for file in Path(project.location, 'data').glob('p00[0-5]_*'):\n    shutil.copy(file, first)\nproject.analysis.sequential_fit.data_dir\
     \ = 'first6'\nseries = project.analysis.fit()\n# The results are in the project's analysis/ folder\nprint(sorted(p.name\
@@ -203,8 +205,8 @@ steps:
   - cli
   callouts:
   - title: Run the series of joint fits
-    text: 'Press **Fit** in the status bar: the series starts with the first point. The whole series of 100 points takes many
-      minutes, so this lesson stops it after its first points.'
+    text: 'Press **Fit** in the status bar: the series starts with the first point. One point takes about 4 to 5 s, so all
+      100 take several minutes, longer on a slower computer. This lesson stops the series after its first points.'
     page: analysis
     target: statusBar.fit.button
     check: fit-running
@@ -273,7 +275,9 @@ steps:
     text: The selector above the chart names the parameter shown, here **ncaf.atom_site.Ca1.fract_x**, the x of Ca1. The chart
       follows it from point to point. The selector lists every parameter the series fits.
     page: analysis
-    target: evolution.parameters
+    target: evolution.view
+    reads:
+    - evolution.parameters
 - id: step-08
   action: Check whether it was declared shared across points.
   explain: Each point still starts from the fitted values of the one before; that carries values forward but does not share
@@ -302,7 +306,7 @@ steps:
     text: 'In this project **Mode** reads **Sequential: each from the previous**, so nothing is shared across points: each
       point is fitted on its own, starting from the one before. Within one point, the five banks share the structure through
       their joint fit. Sharing across points uses the **Shared** column of the **Parameters** table, shown only in the **Joint**
-      mode.'
+      mode. Next: lesson 7.1, Connect the built-in assistant.'
     page: analysis
     target: fittingMode.type
     tab: extras
