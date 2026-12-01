@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Create a new empty project",
-          "text": "Click **Start** to begin on the Project page.",
+          "text": "Before this: lesson 3.1. This lesson starts from a new, empty project and loads its structure and data from the web. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -174,14 +174,14 @@
         },
         {
           "title": "Set the 10° point to 160",
-          "text": "The data came with one background point, at 10° in 2θ, with intensity 158. Its **Position** is already 10.",
+          "text": "The data came with one background point, at 10° in 2θ, with an intensity of 158 counts. Its **Position** is already 10.",
           "page": "experiment",
           "target": "background.position.0",
           "tab": "basic"
         },
         {
           "title": "Set the 10° point to 160",
-          "text": "Enter `160` as the **Intensity** of background point 1.",
+          "text": "Enter `160` as the **Intensity** of background point 1, in counts.",
           "page": "experiment",
           "target": "background.intensity.0",
           "tab": "basic",
@@ -245,7 +245,7 @@
         },
         {
           "title": "Enter the 165° background row",
-          "text": "Enter `165` as the **Position** of background point 5, in degrees 2θ. Its intensity is 160, as before.",
+          "text": "Enter `165` as the **Position** of background point 5, in degrees 2θ. Its intensity is 160 counts, as before.",
           "page": "experiment",
           "target": "background.position.4",
           "check": "field:background.position.4=165",
@@ -253,7 +253,7 @@
         },
         {
           "title": "Enter the 165° background row",
-          "text": "The **Background** table now holds five points, at 10°, 30°, 50°, 110° and 165°, each with intensity 160.",
+          "text": "The **Background** table now holds five points, at 10°, 30°, 50°, 110° and 165°, each with an intensity of 160 counts.",
           "page": "experiment",
           "tab": "basic",
           "target": "background.list"
@@ -268,10 +268,10 @@
         },
         {
           "title": "Enter the low-angle exclusion",
-          "text": "The new region starts at 0°. Enter `5` as its **End**, in degrees 2θ. The data start at 10°, so this region holds no measured points: it practises entering a region.",
+          "text": "The new region starts at 0°. Enter `12` as its **End**, in degrees 2θ. The data start at 10°, so this region leaves out the measured points from 10° to 12°.",
           "page": "experiment",
           "target": "excludedRegion.end.0",
-          "check": "field:excludedRegion.end.0=5",
+          "check": "field:excludedRegion.end.0=12",
           "tab": "basic"
         },
         {
@@ -284,7 +284,7 @@
         },
         {
           "title": "Enter the high-angle exclusion",
-          "text": "The new region copies 5° to 5°. Enter `180` as its **End** first, so the region never runs backwards. Until its start is set it covers 5° to 180°, almost the whole pattern, so the calculated curve and the residual disappear for a moment.",
+          "text": "The new region copies 12° to 12°. Enter `180` as its **End** first, so the region never runs backwards. Until its start is set it covers 12° to 180°, almost the whole pattern, so the calculated curve and the residual disappear for a moment.",
           "page": "experiment",
           "target": "excludedRegion.end.1",
           "check": "field:excludedRegion.end.1=180",
@@ -292,7 +292,7 @@
         },
         {
           "title": "Enter the high-angle exclusion",
-          "text": "Enter `165` as the **Start** of excluded region 2. The region now covers 165° to 180° and the calculated curve comes back. The data end at 164.85°, so this region also holds no points.",
+          "text": "Enter `165` as its **Start**. The region now covers 165° to 180° and the calculated curve comes back. The data end at 164.85°, so this region holds no measured points.",
           "page": "experiment",
           "target": "excludedRegion.start.1",
           "check": "field:excludedRegion.start.1=165",
@@ -306,7 +306,7 @@
         },
         {
           "title": "Inspect the excluded points",
-          "text": "The **Excluded regions** table holds 0° to 5° and 165° to 180°. The measured pattern runs from 10° to 164.85° in 2θ, so no measured point falls inside either region and the fit still uses every point. A region from 10° to 12° would hold 41 points, and the fit would leave them out.",
+          "text": "The **Excluded regions** table holds 0° to 12° and 165° to 180°. The first leaves out the 41 measured points from 10° to 12°, the grey band at the left edge of the chart: the fit does not use them. The second lies above the last measured point, at 164.85°, and holds none. Next: lesson 3.3, **3.3. Your first fit**, in **Home → Tutorials**.",
           "page": "experiment",
           "tab": "basic",
           "target": "excludedRegions.list"

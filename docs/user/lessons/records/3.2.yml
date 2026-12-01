@@ -56,7 +56,8 @@ steps:
     ls lbco_hrpt'
   callouts:
   - title: Create a new empty project
-    text: Click **Start** to begin on the Project page.
+    text: 'Before this: lesson 3.1. This lesson starts from a new, empty project and loads its structure and data from the
+      web. Click **Start** to begin on the Project page.'
     page: home
     target: home.start
     check: page:project
@@ -404,18 +405,19 @@ steps:
     EOF'
   callouts:
   - title: Set the 10° point to 160
-    text: The data came with one background point, at 10° in 2θ, with intensity 158. Its **Position** is already 10.
+    text: The data came with one background point, at 10° in 2θ, with an intensity of 158 counts. Its **Position** is already
+      10.
     page: experiment
     target: background.position.0
     tab: basic
   - title: Set the 10° point to 160
-    text: Enter `160` as the **Intensity** of background point 1.
+    text: Enter `160` as the **Intensity** of background point 1, in counts.
     page: experiment
     target: background.intensity.0
     tab: basic
     check: field:background.intensity.0=160
-  explain: In the app the loaded data come with one background point at 10°, with intensity 158, and you change its intensity.
-    In Python and on the command line the experiment has no background point, so you create this one.
+  explain: In the app the loaded data come with one background point at 10°, with an intensity of 158 counts, and you change
+    its intensity. In Python and on the command line the experiment has no background point, so you create this one.
 - id: step-09
   action: Add a background point at 30° with 160 counts.
   interfaces:
@@ -500,23 +502,23 @@ steps:
     check: rows:background.append=5
     tab: basic
   - title: Enter the 165° background row
-    text: Enter `165` as the **Position** of background point 5, in degrees 2θ. Its intensity is 160, as before.
+    text: Enter `165` as the **Position** of background point 5, in degrees 2θ. Its intensity is 160 counts, as before.
     page: experiment
     target: background.position.4
     check: field:background.position.4=165
     tab: basic
   - title: Enter the 165° background row
-    text: The **Background** table now holds five points, at 10°, 30°, 50°, 110° and 165°, each with intensity 160.
+    text: The **Background** table now holds five points, at 10°, 30°, 50°, 110° and 165°, each with an intensity of 160 counts.
     page: experiment
     tab: basic
     target: background.list
 - id: step-13
-  action: Exclude the region from 0° to 5° in 2θ.
+  action: Exclude the region from 0° to 12° in 2θ.
   interfaces:
   - app
   - python
   - cli
-  python: experiment.excluded_regions.create(start=0, end=5)
+  python: experiment.excluded_regions.create(start=0, end=12)
   cli: '# Excluded regions are a loop too: id, start, end in 2θ
 
     cat >> lbco_hrpt/experiments/hrpt.edi <<''EOF''
@@ -530,7 +532,7 @@ steps:
 
     _excluded_region.end
 
-    1 0 5
+    1 0 12
 
     EOF'
   callouts:
@@ -541,14 +543,15 @@ steps:
     check: rows:excludedRegions.append=1
     tab: basic
   - title: Enter the low-angle exclusion
-    text: 'The new region starts at 0°. Enter `5` as its **End**, in degrees 2θ. The data start at 10°, so this region holds
-      no measured points: it practises entering a region.'
+    text: The new region starts at 0°. Enter `12` as its **End**, in degrees 2θ. The data start at 10°, so this region leaves
+      out the measured points from 10° to 12°.
     page: experiment
     target: excludedRegion.end.0
-    check: field:excludedRegion.end.0=5
+    check: field:excludedRegion.end.0=12
     tab: basic
-  explain: 'The data start at 10°, so this region holds no measured point: it practises entering a region. A region inside
-    the data, for example 10° to 12°, would leave its 41 points out of the fit.'
+  explain: The data start at 10°, so this region leaves out the 41 measured points from 10° to 12°. Here they are left out
+    to show what an exclusion does. In your own data, exclude a range the model cannot describe, such as a peak from the sample
+    holder.
 - id: step-14
   action: Exclude the region from 165° to 180° in 2θ.
   interfaces:
@@ -567,21 +570,21 @@ steps:
     check: rows:excludedRegions.append=2
     tab: basic
   - title: Enter the high-angle exclusion
-    text: The new region copies 5° to 5°. Enter `180` as its **End** first, so the region never runs backwards. Until its
-      start is set it covers 5° to 180°, almost the whole pattern, so the calculated curve and the residual disappear for
+    text: The new region copies 12° to 12°. Enter `180` as its **End** first, so the region never runs backwards. Until its
+      start is set it covers 12° to 180°, almost the whole pattern, so the calculated curve and the residual disappear for
       a moment.
     page: experiment
     target: excludedRegion.end.1
     check: field:excludedRegion.end.1=180
     tab: basic
   - title: Enter the high-angle exclusion
-    text: Enter `165` as the **Start** of excluded region 2. The region now covers 165° to 180° and the calculated curve comes
-      back. The data end at 164.85°, so this region also holds no points.
+    text: Enter `165` as its **Start**. The region now covers 165° to 180° and the calculated curve comes back. The data end
+      at 164.85°, so this region holds no measured points.
     page: experiment
     target: excludedRegion.start.1
     check: field:excludedRegion.start.1=165
     tab: basic
-  explain: The data end at 164.85°, so this region also holds no measured point, and the fit keeps all 3098 points.
+  explain: The data end at 164.85°, so this region holds no measured point. The supplied HRPT example sets the same region.
 - id: step-15
   action: Calculate the pattern and inspect the measured range and the background.
   interfaces:
@@ -628,32 +631,31 @@ steps:
   - python
   - cli
   python: "excluded = [\n    x for x in two_theta if any(start <= x <= end for start, end in experiment.excluded_regions)\n\
-    ]\nprint(f'{len(excluded)} of {len(two_theta)} points fall in an excluded region')\n# A region inside the data would leave\
-    \ points out\ninside = [x for x in two_theta if 10 <= x <= 12]\nprint(f'A region from 10° to 12° would hold {len(inside)}\
-    \ points')"
-  cli: '# Count the measured points inside 0–5° or 165–180°
+    ]\nprint(f'{len(excluded)} of {len(two_theta)} points fall in an excluded region, from {min(excluded)}° to {max(excluded)}°')\n\
+    print(f'A fit uses the other {len(two_theta) - len(excluded)} points')"
+  cli: '# Count the measured points inside 0–12° or 165–180°
 
-    excluded=$(awk ''($1 >= 0 && $1 <= 5) || ($1 >= 165 && $1 <= 180)'' hrpt.xye | wc -l)
+    awk ''($1 >= 0 && $1 <= 12) || ($1 >= 165 && $1 <= 180)'' hrpt.xye > excluded.txt
 
-    echo "$excluded of $(wc -l < hrpt.xye) points fall in an excluded region"
+    echo "$(wc -l < excluded.txt) of $(wc -l < hrpt.xye) points fall in an excluded region, from $(head -1 excluded.txt |
+    cut -d'' '' -f1)° to $(tail -1 excluded.txt | cut -d'' '' -f1)°"
 
-    # A region inside the data would leave points out
-
-    echo "A region from 10° to 12° would hold $(awk ''$1 >= 10 && $1 <= 12'' hrpt.xye | wc -l) points"'
+    echo "A fit uses the other $(( $(wc -l < hrpt.xye) - $(wc -l < excluded.txt) )) points"'
   callouts:
   - title: Inspect the excluded points
-    text: The **Excluded regions** table holds 0° to 5° and 165° to 180°. The measured pattern runs from 10° to 164.85° in
-      2θ, so no measured point falls inside either region and the fit still uses every point. A region from 10° to 12° would
-      hold 41 points, and the fit would leave them out.
+    text: 'The **Excluded regions** table holds 0° to 12° and 165° to 180°. The first leaves out the 41 measured points from
+      10° to 12°, the grey band at the left edge of the chart: the fit does not use them. The second lies above the last measured
+      point, at 164.85°, and holds none. Next: lesson 3.3, **3.3. Your first fit**, in **Home → Tutorials**.'
     page: experiment
     tab: basic
     target: excludedRegions.list
-  explain: No measured point falls in either region, so the fit uses all 3098 points. The same count for a region from 10°
-    to 12° gives 41 points, which a fit would leave out.
+  explain: 41 of the 3098 points, from 10° to 12°, fall in the first region and none in the second, so a fit uses the other
+    3057 points.
 results:
 - The background of `hrpt` has five points, at 10°, 30°, 50°, 110° and 165° in 2θ, each at 160 counts. The calculated intensity
   at 20° is 160, the background alone.
-- The excluded regions are 0° to 5° and 165° to 180°. They hold 0 of the 3098 measured points, so a fit uses every point.
+- The excluded regions are 0° to 12° and 165° to 180°. The first holds the 41 measured points from 10° to 12°, so a fit uses
+  3057 of the 3098 points. The second lies above the last point, at 164.85°, and holds none.
 data:
 - Catalogue input `pd-neut-cwl_lbco-hrpt-lbco` → `structures/pd-neut-cwl_lbco-hrpt-lbco.edi`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue input `pd-neut-cwl_lbco-hrpt-hrpt-data` → `data/pd-neut-cwl_lbco-hrpt-hrpt.xye`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
