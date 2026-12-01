@@ -46,6 +46,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QDateTime>
+#include <QTimeZone>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QStyleHints>
@@ -134,6 +135,9 @@ EM_JS(void, edi_store_intro_animation, (int on), {
         if (on) localStorage.removeItem("edi.introAnimation");
         else localStorage.setItem("edi.introAnimation", "off");
     } catch (e) {}
+});
+EM_JS(int, edi_copenhagen_calendar_day, (), {
+    return globalThis.homeSeasons ? globalThis.homeSeasons.browserDay() : 0;
 });
 #endif
 
@@ -244,6 +248,17 @@ bool ApplicationInfo::homeIntroAllowed() const {
     if (given == QStringLiteral("0")) return false;
     return edi_app::fresh_settings_dir().isEmpty() &&
            !QCoreApplication::arguments().contains(QStringLiteral("--test-observer"));
+}
+
+int ApplicationInfo::copenhagenCalendarDay() const {
+#ifdef Q_OS_WASM
+    return edi_copenhagen_calendar_day();
+#else
+    const QTimeZone copenhagen("Europe/Copenhagen");
+    if (!copenhagen.isValid()) return 0;
+    const QDate date = QDateTime::currentDateTimeUtc().toTimeZone(copenhagen).date();
+    return date.month() * 100 + date.day();
+#endif
 }
 
 bool ApplicationInfo::mergedTitleBar() const {
