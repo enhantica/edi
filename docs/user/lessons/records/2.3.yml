@@ -70,7 +70,8 @@ steps:
     mv downloads/*/pd-neut-cwl_cosio-d20 cosio'
   callouts:
   - title: Open the supplied Co₂SiO₄ project
-    text: Click **Start** to begin on the Project page.
+    text: This lesson follows **2.1. Build a structure by hand** and **2.2. Load from CIF and check it against the hand-built
+      model**. Click **Start** to begin on the Project page.
     page: home
     target: home.start
     check: page:project
@@ -189,8 +190,9 @@ steps:
   explain: 'In the LBCO example of lessons 1.2 and 2.1, La and Ba have two rows on one position: Wyckoff a at 0, 0, 0. Each
     has occupancy 0.5, and together they fill the site. Co₂SiO₄ has no shared site.'
 - id: step-06
-  action: Return to the Co₂SiO₄ fit start.
+  action: Return to the Co₂SiO₄ fit start and check what the fit may change.
   interfaces:
+  - app
   - python
   - cli
   python: '# project is still Co₂SiO₄, with O1 as in step 2.
@@ -201,8 +203,28 @@ steps:
     rm -r try
 
     grep ''^O1 '' cosio/structures/cosio.edi'
-  explain: Co₂SiO₄ stayed open and unchanged while you read the LBCO control, so the fit starts from it directly. In the app
-    there is nothing to do.
+  explain: Co₂SiO₄ stayed open and unchanged while you read the LBCO control, so the fit starts from it. The fit may change
+    the x, z and occupancy of O1, never its y, which the symmetry holds. The Co and Si occupancies stay fixed at 1, so the
+    scale has a reference and the oxygen occupancies can be fitted.
+  callouts:
+  - title: Check what the fit may change
+    text: Open the **Analysis** page. Before the fit, check what it may change.
+    page: structure
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Check what the fit may change
+    text: 'The list shows each parameter once, with **Free** ticked when the fit may change it. The **x**, **z** and **Occ**
+      of O1 are free. O1 has no **y** row: the mirror plane holds y at 0.25, so the fit cannot change it.'
+    page: analysis
+    target: parameters.free@structure.atom_sites.O1.occupancy
+    tab: basic
+  - title: Check what the fit may change
+    text: '**Occ** of Co1, Co2 and Si is not free: it stays at 1. If every occupancy were free, the occupancies and the scale
+      could change together and the fit could not tell them apart. Full cation sites give the scale a reference, so the fit
+      can test the oxygen sites for vacancies.'
+    page: analysis
+    target: parameters.free@structure.atom_sites.Co1.occupancy
+    tab: basic
 - id: step-07
   action: Run the prepared fit.
   interfaces:
@@ -214,11 +236,6 @@ steps:
     project.display.fit.results()'
   cli: python -m edi fit cosio
   callouts:
-  - title: Run the prepared fit
-    text: Open the **Analysis** page. The example comes with its parameters already free, the oxygen occupancies among them.
-    page: structure
-    target: appBar.tab.analysis
-    check: page:analysis
   - title: Run the prepared fit
     text: Press **Fit** in the status bar.
     page: analysis
@@ -260,7 +277,8 @@ steps:
     check: page:structure
   - title: Compare the oxygen occupancies
     text: 'The **Occ** of O1, O2 and O3 now reads 0.916, 0.959 and 0.954, each a little below the starting 1. The **y** of
-      O1 and O2 still reads 0.25: the symmetry holds it during the fit.'
+      O1 and O2 still reads 0.25: the symmetry holds it during the fit. Next: lesson **2.4. Displacement parameters** in **Home
+      → Tutorials**.'
     page: structure
     target: atomSite.occupancy.3
     tab: basic
@@ -271,7 +289,8 @@ results:
   O1 and O2 stays at 0.25.
 - 'The saved oxygen rows: `O1 O 0.09106(30) 0.25 0.77149(65) c 4 0.916(14) 0.461(79) Biso`, `O2 O 0.44815(26) 0.25 0.21688(68)
   c 4 0.959(14) 0.663(81) Biso`, `O3 O 0.16357(23) 0.03154(33) 0.28012(49) d 8 0.954(12) 0.846(62) Biso`.'
-- A rerun on another computer can differ by 1 in the last digit shown. Counts, Wyckoff letters and fixed values match exactly.
+- Accept reduced χ² within ±0.01 and each occupancy within ±0.001 of the values above; Wyckoff letters, multiplicities and
+  the fixed y of O1 and O2 match exactly.
 data:
 - Catalogue project `pd-neut-cwl_cosio-d20` → `projects/pd-neut-cwl_cosio-d20.zip`, 14 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`, 1.6 kB. [Published collection
