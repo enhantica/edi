@@ -35,6 +35,15 @@ start:
 steps:
 - id: step-01
   action: Open the supplied WISH project.
+  python: 'path = edi.download_data(''pd-neut-tof_ncaf-wish'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    # One structure, five experiments: one per pair of detector banks
+
+    print(project.structures.names)
+
+    print(project.experiments.names)'
   cli: 'python -m edi download-data pd-neut-tof_ncaf-wish -d downloads
 
     mv downloads/*/pd-neut-tof_ncaf-wish wish
@@ -76,8 +85,14 @@ steps:
     target: examples.open.pd-neut-tof_ncaf-wish
     check: example:pd-neut-tof_ncaf-wish
 - id: step-02
-  action: Select one bank.
-  cli: '# each bank pair is its own experiment file; banks 1 and 10 sit at this angle
+  action: Select one pair of banks.
+  explain: 'Each experiment holds one pair of banks at the same angle: **wish_1_10** holds banks 1 and 10, at 2θ 27.081°.'
+  python: 'instrument = project.experiments[''wish_1_10''].instrument
+
+    # Banks 1 and 10 sit at this angle
+
+    print(''wish_1_10 at 2θ'', instrument.setup_twotheta_bank.value, ''°'')'
+  cli: '# each pair of banks is its own experiment file; banks 1 and 10 sit at 2θ 27.081°
 
     grep ''^data_\|^_instrument.name\|_instrument.setup_twotheta_bank'' wish/experiments/wish_1_10.edi'
   interfaces:
@@ -85,12 +100,12 @@ steps:
   - python
   - cli
   callouts:
-  - title: Select one bank
+  - title: Select one pair of banks
     text: Open the **Analysis** page.
     page: project
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Select one bank
+  - title: Select one pair of banks
     text: 'Choose **wish_1_10** as the datablock filter above the **Parameters** table: banks 1 and 10. The filter changes
       only the table; the chart keeps its own selector.'
     page: analysis
@@ -99,7 +114,12 @@ steps:
     tab: basic
 - id: step-03
   action: Inspect its calibration coefficients.
-  cli: '# the time-of-flight calibration of wish_1_10: TOF linear in μs/Å, with offset and quadratic
+  python: "# The time-of-flight calibration of wish_1_10: TOF linear about 4985 µs/Å,\n# with the offset in µs and the quadratic\
+    \ term\nfor name in ('calib_d_to_tof_offset', 'calib_d_to_tof_linear', 'calib_d_to_tof_quadratic'):\n    print(name, getattr(instrument,\
+    \ name))"
+  cli: '# the time-of-flight calibration of wish_1_10: TOF linear about 4985 µs/Å,
+
+    # with the offset in µs and the quadratic term
 
     grep ''^_instrument.calib'' wish/experiments/wish_1_10.edi'
   interfaces:
@@ -120,14 +140,21 @@ steps:
     target: parameters.value@experiments.wish_1_10.instrument.calib_d_to_tof_linear
     tab: basic
 - id: step-04
-  action: Select another bank.
-  cli: grep '^data_\|_instrument.setup_twotheta_bank' wish/experiments/wish_2_9.edi
+  action: Select another pair of banks.
+  python: 'instrument = project.experiments[''wish_2_9''].instrument
+
+    # Banks 2 and 9 sit at a larger angle
+
+    print(''wish_2_9 at 2θ'', instrument.setup_twotheta_bank.value, ''°'')'
+  cli: '# banks 2 and 9 sit at a larger angle, 2θ 58.33°
+
+    grep ''^data_\|_instrument.setup_twotheta_bank'' wish/experiments/wish_2_9.edi'
   interfaces:
   - app
   - python
   - cli
   callouts:
-  - title: Select another bank
+  - title: Select another pair of banks
     text: Choose **wish_2_9** as the datablock filter above the **Parameters** table.
     page: analysis
     target: parameters.datablock
@@ -135,7 +162,9 @@ steps:
     tab: basic
 - id: step-05
   action: Inspect its coefficients.
-  cli: '# TOF linear of wish_2_9 is about twice that of wish_1_10
+  python: "# TOF linear of wish_2_9 is about 10390 µs/Å, about twice that of wish_1_10\nfor name in ('calib_d_to_tof_offset',\
+    \ 'calib_d_to_tof_linear', 'calib_d_to_tof_quadratic'):\n    print(name, getattr(instrument, name))"
+  cli: '# TOF linear of wish_2_9 is about 10390 µs/Å, about twice that of wish_1_10
 
     grep ''^_instrument.calib'' wish/experiments/wish_2_9.edi'
   interfaces:
@@ -151,13 +180,25 @@ steps:
     tab: basic
 - id: step-06
   action: Run the prepared joint fit.
-  cli: 'python -m edi fit wish
+  explain: Rwp of all the banks together is about 7.69 %. Each pair of banks has its own Rwp, between about 4.65 % and 8.28
+    %.
+  python: "# Keep each pair's TOF linear before the fit, to compare at the next step\nbefore = {e.name: e.instrument.calib_d_to_tof_linear.value\
+    \ for e in project.experiments}\nresult = project.analysis.fit()\nproject.display.fit.results()\n# Rwp of each pair of\
+    \ banks, then of all the banks together\nfor bank in result.banks:\n    print(bank.name, bank.n_points, 'points, Rwp',\
+    \ round(bank.rwp * 100, 2), '%')\nprint('all banks: Rwp', round(result.rwp * 100, 2), '%')"
+  cli: '# keep a copy of the start, to compare at the next step
 
-    # columns: experiment, points, Rwp, χ², ...: one row per bank pair
+    cp -r wish wish-start
+
+    python -m edi fit wish
+
+    # one row per pair of banks: experiment, points, Rwp as a fraction, χ², Rp, Rexp, ...
+
+    # Rwp is between 0.0465 (4.65 %) and 0.0828 (8.28 %)
 
     sed -n ''/^_fit_result_bank.experiment_id/,/^$/p'' wish/analysis/analysis.edi | grep ''^wish_''
 
-    # Rwp of all the banks together
+    # Rwp of all the banks together: about 0.0769 (7.69 %)
 
     grep ''^_fit_result.prof_wr_factor'' wish/analysis/analysis.edi'
   interfaces:
@@ -183,9 +224,15 @@ steps:
     check: results-closed
 - id: step-07
   action: Compare the two sets of saved coefficients.
-  cli: '# each bank pair keeps its own fitted TOF linear
+  explain: 'Each pair keeps its own TOF linear: the fit moves each one a little from its value before the fit.'
+  python: "# TOF linear in µs/Å before and after the fit: each pair keeps its own value\nfor name in ('wish_2_9', 'wish_1_10'):\n\
+    \    linear = project.experiments[name].instrument.calib_d_to_tof_linear\n    print(name, 'before', before[name], 'after',\
+    \ linear)"
+  cli: '# TOF linear in µs/Å before the fit (wish-start) and after it (wish): each pair keeps its own value
 
-    grep -H ''_instrument.calib_d_to_tof_linear'' wish/experiments/wish_2_9.edi wish/experiments/wish_1_10.edi'
+    grep -H ''_instrument.calib_d_to_tof_linear'' wish-start/experiments/wish_2_9.edi wish/experiments/wish_2_9.edi
+
+    grep -H ''_instrument.calib_d_to_tof_linear'' wish-start/experiments/wish_1_10.edi wish/experiments/wish_1_10.edi'
   interfaces:
   - app
   - python
@@ -208,10 +255,11 @@ steps:
     target: parameters.value@experiments.wish_1_10.instrument.calib_d_to_tof_linear
     tab: basic
 results:
-- Check separate saved linear TOF coefficients in the two bank pairs.
-- '`_instrument.calib_d_to_tof_linear 4985.29(89)` from saved `wish-fast/experiments/wish_1_10.edi:57`.'
-- '`_instrument.calib_d_to_tof_linear 10389.80(83)` from saved `wish-fast/experiments/wish_2_9.edi:43`.'
-- '`_fit_result.prof_wr_factor 0.076941` from saved `wish-fast/analysis/analysis.edi:231`.'
+- Check the separate fitted TOF linear of the two pairs of banks, in µs/Å, and the Rwp of all the banks together.
+- '`_instrument.calib_d_to_tof_linear 4985.29(89)` from saved `wish/experiments/wish_1_10.edi`.'
+- '`_instrument.calib_d_to_tof_linear 10389.80(83)` from saved `wish/experiments/wish_2_9.edi`.'
+- '`_fit_result.prof_wr_factor 0.0769537` from saved `wish/analysis/analysis.edi`: Rwp about 7.69 %. Python prints the same
+  7.69 % straight after the fit.'
 data:
 - Catalogue project `pd-neut-tof_ncaf-wish` → `projects/pd-neut-tof_ncaf-wish.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '6.4'

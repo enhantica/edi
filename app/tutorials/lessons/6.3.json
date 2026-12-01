@@ -25,14 +25,14 @@
           "check": "example:pd-neut-tof_ncaf-wish"
         },
         {
-          "title": "Select one bank",
+          "title": "Select one pair of banks",
           "text": "Open the **Analysis** page.",
           "page": "project",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
         {
-          "title": "Select one bank",
+          "title": "Select one pair of banks",
           "text": "Choose **wish_1_10** as the datablock filter above the **Parameters** table: banks 1 and 10. The filter changes only the table; the chart keeps its own selector.",
           "page": "analysis",
           "target": "parameters.datablock",
@@ -55,7 +55,7 @@
           "tab": "basic"
         },
         {
-          "title": "Select another bank",
+          "title": "Select another pair of banks",
           "text": "Choose **wish_2_9** as the datablock filter above the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.datablock",
