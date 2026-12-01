@@ -3810,7 +3810,7 @@ struct AssistantViewModel::State {
                 edi::KeyTraits<edi::BraggPdExperiment>::canonical(name));
             if(structure)selected_structure_id=member;else selected_experiment_id=member;
             const auto page=structure?QStringLiteral("structure"):QStringLiteral("experiment");
-            for(const auto& tier:{QStringLiteral("Basic"),QStringLiteral("Extras")})for(int row=0;row<count;++row) {
+            for(const auto& tier:{QStringLiteral("Basic"),QStringLiteral("Extras"),QStringLiteral("Info")})for(int row=0;row<count;++row) {
                 if(!owned())throw std::runtime_error("The original interface category owner changed");
                 const auto index=categories->index(row,0);
                 const auto category=categories->data(index,CategoryListModel::CategoryIdRole);
@@ -3821,7 +3821,7 @@ struct AssistantViewModel::State {
                     extras.metaType().id()!=QMetaType::Bool || admitted.metaType().id()!=QMetaType::Bool)
                     throw std::runtime_error("The original interface category roles are unavailable");
                 const auto category_id=category.toString();const auto category_tier=original_tier.toString(); // Borrow implicit-shared model text.
-                if(category_id.isEmpty() || (category_tier!=QStringLiteral("Basic") && category_tier!=QStringLiteral("Extras")))
+                if(category_id.isEmpty() || (category_tier!=QStringLiteral("Basic") && category_tier!=QStringLiteral("Extras") && category_tier!=QStringLiteral("Info")))
                     throw std::runtime_error("The original interface category roles are invalid");
                 if(category_tier!=tier && !(tier==QStringLiteral("Extras") && extras.toBool()))continue;
                 quint64 wire=sizeof("{\"page\":,\"member_id\":,\"category_id\":,\"tier\":,\"admitted\":false}")-1;

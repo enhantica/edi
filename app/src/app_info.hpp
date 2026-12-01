@@ -655,6 +655,8 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE bool sidebarEdgeCached(QObject* group, bool last) const;
     // Whether a sidebar group sits on its page's Main tab (under the loader named sideBar.content.basic).
     Q_INVOKABLE bool sidebarInMainTab(QObject* group) const;
+    // Whether an item sits on its page's Info tab (under the loader named sideBar.content.info).
+    Q_INVOKABLE bool sidebarInInfoTab(QObject* item) const;
     int sidebarRevision() const { return sidebar_revision_; }
     Q_INVOKABLE QJSValue sidebarShownGroups(const QJSValue& group) const;
     Q_INVOKABLE void statusItemActionChanged(QObject* control, QObject* accessible, bool live) const;

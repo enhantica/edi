@@ -1,5 +1,9 @@
 # ADR-0017 — The edi app's GUI design: layout, naming, colours and icons
 
+**Amended 2026-12-01 ([ADR-0118](0118-the-info-tab.md)):** a sixth sidebar tab, Info, between Extra and Text, holds
+the read-only output groups, which Main and Extra no longer show; the tab order is Main, Extra, Info, Text, Tools,
+Settings.
+
 **Amended 2026-11-28:** the sidebar's tabs are given by role (the owner, 2026-11-28, "sidebar tabs by role"): Main and
 Extra hold only groups that edit `.edi` categories, a new Tools tab holds the groups that act on the project without
 being one, and Settings only the page's own settings (§2). It replaces the earlier placement of the k-vector search

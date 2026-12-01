@@ -26,6 +26,7 @@ WorkflowPage {
     }
     // Whether the shown experiment holds measured data: what only works on it is hidden or disabled without.
     readonly property bool measured: experiment !== null && !experiment.calculationOnly
+    readonly property bool singleCrystal: experiment !== null && experiment.sampleForm === ExperimentViewModel.SingleCrystal
 
     // Each category's content, by `.edi` category id.
     readonly property var contents: ({
@@ -113,6 +114,26 @@ WorkflowPage {
                     measured: page.measured
                     // Background estimation is a tool, on Tools (owner, 2026-11-28, sidebar tabs by role).
                     admitted: categoryId !== "background_estimate" && (categoryId !== "linked_structure" || page.phaseRatiosOffered)
+                    // A single crystal's reflections stay here with their include and exclude control (edi ADR-0118).
+                    alsoShown: categoryId === "refln" && page.singleCrystal
+                }
+            }
+        }
+    }
+    // Info (edi ADR-0118): what the experiment's data and calculation give and the user only reads: the measured data
+    // and, for a powder, the reflections.
+    infoItem: Component {
+        EaComponents.SideBarColumn {
+            Repeater {
+                model: CategoryListMirror {
+                    source: page.experiment ? page.experiment.categories : null
+                }
+                delegate: CategoryGroup {
+                    textSource: page.experiment ? page.experiment.text : null
+                    shownTier: "Info"
+                    contents: page.contents
+                    measured: page.measured
+                    admitted: !(categoryId === "refln" && page.singleCrystal)
                 }
             }
         }

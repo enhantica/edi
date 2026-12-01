@@ -4,6 +4,7 @@ import QtQuick.Controls
 
 import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Elements as EaElements
+import EasyApplication.Gui.Style as EaStyle
 
 import edi.app
 
@@ -66,9 +67,29 @@ EaElements.ParamTextField {
         id: toolTipHover
     }
 
+    // On Info a read-only value is plain text: full contrast, selectable and copyable, with no input frame (edi
+    // ADR-0118; the owner, 2026-11-30). Read after the field is placed (its group's tab is parented last), and again
+    // if it moves.
+    property bool infoValue: false
+    function placeInfo() {
+        infoValue = !editable && ApplicationInfo.sidebarInInfoTab(field);
+    }
+    onParentChanged: Qt.callLater(placeInfo)
+    onEditableChanged: Qt.callLater(placeInfo)
+    background.visible: !infoValue
+    Binding {
+        target: field
+        property: "color"
+        value: EaStyle.Colors.themeForeground
+        when: field.infoValue && !field.warned
+    }
+
     onFieldValueChanged: refusal = ""
     // Its title as every field's: left, inset as a combo box's, ending in "…" (edi ADR-0017 §5).
-    Component.onCompleted: FieldTitles.align(field)
+    Component.onCompleted: {
+        FieldTitles.align(field);
+        Qt.callLater(placeInfo);
+    }
     onAccepted: commit()
     onEditingFinished: commit()
 

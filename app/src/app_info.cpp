@@ -8390,10 +8390,18 @@ void ApplicationInfo::sidebarColumnChanged(QObject* parent) const {
     ++sidebar_revision_;
     emit const_cast<ApplicationInfo*>(this)->sidebarRevisionChanged();
 }
-bool ApplicationInfo::sidebarInMainTab(QObject* group) const {
-    for (auto* item = qobject_cast<QQuickItem*>(group); item != nullptr; item = item->parentItem())
-        if (item->objectName() == QLatin1String("sideBar.content.basic")) return true;
+namespace {
+bool under_named(QObject* object, QLatin1String name) {
+    for (auto* item = qobject_cast<QQuickItem*>(object); item != nullptr; item = item->parentItem())
+        if (item->objectName() == name) return true;
     return false;
+}
+}  // namespace
+bool ApplicationInfo::sidebarInMainTab(QObject* group) const {
+    return under_named(group, QLatin1String("sideBar.content.basic"));
+}
+bool ApplicationInfo::sidebarInInfoTab(QObject* item) const {
+    return under_named(item, QLatin1String("sideBar.content.info"));
 }
 bool ApplicationInfo::sidebarEdgeCached(QObject* group, bool last) const {
     auto* self = const_cast<ApplicationInfo*>(this);

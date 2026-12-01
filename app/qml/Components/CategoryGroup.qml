@@ -26,6 +26,9 @@ SideBarGroup {
     property bool measured: true
     // Specialized controls can own a category instead of this generated group.
     property bool admitted: true
+    // Shown on this tab whatever the category's own tab: a single crystal's reflections, whose include and exclude
+    // control keeps them on Extra though the category is output (edi ADR-0118).
+    property bool alsoShown: false
 
     readonly property string categoryId: model.categoryId
     // The key its open or closed state is kept by, across the blocks the page shows.
@@ -34,7 +37,7 @@ SideBarGroup {
 
     // A Basic category with an Extras part has a group in each tab; `contents` is the tab's own.
     readonly property bool extrasPart: shownTier === "Extras" && model.tier !== "Extras" && model.extrasPart
-    readonly property bool shown: admitted && (model.tier === shownTier || extrasPart) && (measured || !(extrasPart ? model.extrasNeedsData : model.needsData))
+    readonly property bool shown: admitted && (model.tier === shownTier || extrasPart || alsoShown) && (measured || !(extrasPart ? model.extrasNeedsData : model.needsData))
     // Among the groups its tab lists (SideBarGroups).
     readonly property bool listed: shown
 

@@ -47,6 +47,10 @@ EaComponents.ContentPage {
     // The page and its Main sidebar tab are both current: what that tab's groups show is on screen.
     readonly property bool basicShown: current && basicLoader.SwipeView.isCurrentItem
     property Component extrasItem: null
+    // Info (edi ADR-0118): the read-only output groups, what the program writes and the user only reads, between
+    // Extra and Text.
+    property Component infoItem: null
+    property bool infoEnabled: extrasEnabled
     property Component textItem: null
     // Tools (owner, 2026-11-28, sidebar tabs by role): groups that act on the project but edit no `.edi` category, such
     // as the k-vector search or the magnetic symmetry analysis. Main and Extra hold only category groups, Settings only
@@ -57,7 +61,7 @@ EaComponents.ContentPage {
     property Component settingsItem: null
     property bool extrasEnabled: false
     property bool textEnabled: false
-    // Every page shows all five tabs (the owner, 2026-11-10; Tools 2026-11-28). A tab whose content waits for the page's first block
+    // Every page shows all six tabs (the owner, 2026-11-10; Tools 2026-11-28; Info 2026-11-30). A tab whose content waits for the page's first block
     // says so; a tab the page has no groups for yet asks for ideas, with a link to the feedback form (TabNote below).
     property alias continueText: sideBar.continueButton.text
     property bool continueVisible: true
@@ -261,7 +265,7 @@ EaComponents.ContentPage {
         target: textTabButton.TabBar.tabBar
         function onCurrentIndexChanged() {
             if (page.current)
-                RunLog.note(`${page.pageName} sidebar tab: ${["basic", "extras", "text", "settings"][textTabButton.TabBar.tabBar.currentIndex] ?? textTabButton.TabBar.tabBar.currentIndex}`);
+                RunLog.note(`${page.pageName} sidebar tab: ${["basic", "extras", "info", "text", "tools", "settings"][textTabButton.TabBar.tabBar.currentIndex] ?? textTabButton.TabBar.tabBar.currentIndex}`);
         }
     }
     Connections {
@@ -357,6 +361,10 @@ EaComponents.ContentPage {
                 text: qsTr("Extra")
             },
             EaElements.TabButton {
+                objectName: "sideBar.tab.info"
+                text: qsTr("Info")
+            },
+            EaElements.TabButton {
                 id: textTabButton
                 objectName: "sideBar.tab.text"
                 text: qsTr("Text")
@@ -384,6 +392,13 @@ EaComponents.ContentPage {
                 id: extrasLoader
                 opacity: SwipeView.isCurrentItem ? 1 : 0
                 sourceComponent: page.extrasItem === null ? inviteNote : page.extrasEnabled ? page.extrasItem : waitingNote
+            },
+            Loader {
+                id: infoLoader
+                // Found by ValueField: a read-only value on Info shows as plain, selectable text (edi ADR-0118).
+                objectName: "sideBar.content.info"
+                opacity: SwipeView.isCurrentItem ? 1 : 0
+                sourceComponent: page.infoItem === null ? inviteNote : page.infoEnabled ? page.infoItem : waitingNote
             },
             // Text is loaded only while its tab is shown, a block's text can be the whole data loop, or while it
             // holds an edit not yet applied, until the user discards it.

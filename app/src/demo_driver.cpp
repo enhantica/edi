@@ -143,6 +143,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     const QString experiment = QStringLiteral("appBar.tab.experiment");
     const QString basic = QStringLiteral("sideBar.tab.basic");
     const QString extras = QStringLiteral("sideBar.tab.extras");
+    // The read-only output groups (edi ADR-0118): measured data, a powder's reflections, the symmetry operators, the
+    // atoms in the cell, the fit's start values and results.
+    const QString info = QStringLiteral("sideBar.tab.info");
     const QString text = QStringLiteral("sideBar.tab.text");
     // The states of the owner's v0.9.9 originals, in their order, on the Co2SiO4/D20 example the
     // originals show ...
@@ -216,14 +219,14 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"t2-10-system-light-report", {"platform:light"}});
     // ... the Project Text tab, and every loop table the task made visible (note 6), expanded ...
     steps_.push_back({"t2-11-project-text", {"appBar.tab.project", text}});
-    // Measured data is on Extras (edi ADR-0017 §3).
-    steps_.push_back({"t2-12-measured-data", {experiment, extras, "group.data"}});
+    // Measured data is on Info (edi ADR-0118).
+    steps_.push_back({"t2-12-measured-data", {experiment, info, "group.data"}});
     // Measured data, open, fills the tab: it is folded again (a click on its title) to reach Reflections.
-    steps_.push_back({"t2-13-reflections", {extras, "group.data", "group.refln"}});
+    steps_.push_back({"t2-13-reflections", {info, "group.data", "group.refln"}});
     steps_.push_back({"t2-14-joint-fit", {analysis, extras, "group.joint_fit"}});
     steps_.push_back({"t2-15-scan-extraction", open_cli_project("pd-neut-cwl_cosio-d20_scan-324f")
                                                    + QStringList{analysis, extras, "group.sequential_fit_extract"}});
-    steps_.push_back({"t2-16-fit-start", {"group.fit_parameter"}});
+    steps_.push_back({"t2-16-fit-start", {info, "group.fit_parameter"}});
     // The four constant-wavelength fields, which no bundled project declares: the D20 experiment
     // loaded again with both shifts declared, as a user edits it.
     steps_.push_back({"t2-17-instrument-cw-four",
@@ -275,7 +278,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     // wide (§2), and Measured data's one increment where the steps are equal (§6; t2-12 shows the range) ...
     steps_.push_back({"t4-01-experiment-type", open_example("pd-neut-cwl_lbco-hrpt")
                                                    + QStringList{experiment, basic, "expand:group.experiments"}});
-    steps_.push_back({"t4-02-measured-data-uniform", {extras, "group.data"}});
+    steps_.push_back({"t4-02-measured-data-uniform", {info, "group.data"}});
     // ... and the messages (ideas 24-26; §14): the example that always has three, counted in the status bar
     // before they are viewed, listed in the dialog, and counted again after it closes; then a refused
     // calculation's error in the list, below a loader warning and over its neutral chart placeholder. No
@@ -368,14 +371,14 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                           + QStringList{"wait-fit", structure, extras, "expand:group.parent_space_group"}});
     steps_.push_back({"magnetic-09-atoms-in-cell",
                       start + open_example("pd-neut-cwl_cosio-d20_2k")
-                          + QStringList{"wait-fit", structure, extras, "expand:group.expanded_atom_site"}});
+                          + QStringList{"wait-fit", structure, info, "expand:group.expanded_atom_site"}});
     // The Analysis page's Extra fit groups of a fitted example: the fit result's flags as titled fields, the start
     // values as a read-only table, and a generated calculated table without hover tint. Run only when asked
     // (`--demo-only fitgroups-`).
     if (only.startsWith(QLatin1String("fitgroups-"))) {
         const QStringList fitted = start + open_cli_project("pd-neut-tof_ncaf-wish")
                                    + QStringList{analysis, basic, "statusBar.fit.button", "wait-fit", "choose:OK",
-                                                 analysis, extras};
+                                                 analysis, info};
         steps_.push_back({"fitgroups-1-result", fitted + QStringList{"expand:group.fit_result"}});
         steps_.push_back({"fitgroups-2-start-values", {"expand:group.fit_parameter"}});
         // A generated calculated table under the pointer: its rows take no hover tint.
@@ -968,9 +971,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         const QString structureTab = QStringLiteral("appBar.tab.structure");
         // The tables get their rows while their groups are folded and off screen; only then are the groups opened.
         steps_.push_back({"collapsed-0-elsewhere", {"resize:1480x800", "open-project:" + root + "pd-neut-cwl_cosio-d20_2k/project",
-                                                    structureTab, extras, "appBar.tab.experiment", "appBar.tab.analysis",
+                                                    structureTab, info, "appBar.tab.experiment", "appBar.tab.analysis",
                                                     "appBar.tab.project"}});
-        steps_.push_back({"collapsed-1-symop", {structureTab, extras, "expand:group.space_group_symop",
+        steps_.push_back({"collapsed-1-symop", {structureTab, info, "expand:group.space_group_symop",
                                                 "assert-table:generated.space_group_symop.list"}});
         steps_.push_back({"collapsed-2-atoms", {"expand:group.expanded_atom_site", "reveal:group.expanded_atom_site",
                                                 "assert-table:generated.expanded_atom_site.list"}});
@@ -2428,7 +2431,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"tables-4-report-light", {"theme:light"}});
         steps_.push_back({"tables-5-report-again", {"theme:light"}});
         // The Experiment page's measured data and background tables.
-        steps_.push_back({"tables-6-data-light", {"appBar.tab.experiment", extras, "expand:group.data"}});
+        steps_.push_back({"tables-6-data-light", {"appBar.tab.experiment", info, "expand:group.data"}});
         steps_.push_back({"tables-7-data-dark", {"theme:dark"}});
         steps_.push_back({"tables-8-background-dark", {"expand:group.background"}});
         steps_.push_back({"tables-9-background-light", {"theme:light"}});
@@ -2445,7 +2448,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             const QString sample = id.section(QLatin1Char('_'), 1, 1).section(QLatin1Char('-'), 0, 0);
             steps_.push_back({name(sample + "-data-light"), QStringList{"resize:1280x960", "theme:light"} + start +
                                                                  open_example(id) +
-                                                                 QStringList{experiment, extras, "expand:group.data"}});
+                                                                 QStringList{experiment, info, "expand:group.data"}});
             steps_.push_back({name(sample + "-data-dark"), {"theme:dark"}});
             steps_.push_back({name(sample + "-background-dark"), {basic, "expand:group.background"}});
             steps_.push_back({name(sample + "-background-light"), {"theme:light"}});
@@ -2466,16 +2469,16 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         shot("structures", start + open_example("pd-neut-tof_ferrite-austenite-beer") +
                                QStringList{structure, basic, "expand:group.structures"});
         shot("linked-structures", {experiment, basic, "expand:group.linked_structure"});
-        shot("measured-data-two-structures", {extras, "expand:group.data"});
+        shot("measured-data-two-structures", {info, "expand:group.data"});
         shot("recent-projects", {"appBar.tab.project", basic, "expand:group.recentProjects"});
         shot("atom-sites", start + open_example("pd-neut-cwl_y2o3-spodi") + QStringList{structure, basic, "expand:group.atom_site"});
         shot("atomic-displacements", {"expand:group.atom_site_aniso"});
-        shot("measured-data", {experiment, extras, "expand:group.data"});
+        shot("measured-data", {experiment, info, "expand:group.data"});
         shot("measured-data-wide-window", {"resize:1920x1080"});
         shot("measured-data-small-window", {"resize:1100x760"});
         shot("background-points", {"resize:1280x960", basic, "expand:group.background"});
         shot("parameters", {analysis, basic, "expand:group.parameters"});
-        shot("measured-data-lbco", start + open_example("pd-neut-cwl_lbco-hrpt") + QStringList{experiment, extras, "expand:group.data"});
+        shot("measured-data-lbco", start + open_example("pd-neut-cwl_lbco-hrpt") + QStringList{experiment, info, "expand:group.data"});
         shot("background-points-lbco", {basic, "expand:group.background"});
         shot("excluded-regions", {"expand:group.excluded_region"});
         shot("experiments", start + open_example("pd-neut-tof_ncaf-wish") + QStringList{experiment, basic, "expand:group.experiments"});
@@ -2491,7 +2494,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         shot("preferred-orientation", open_cli_project("pd-neut-cwl_lbco-hrpt_start-2") +
                                           QStringList{experiment, extras, "expand:group.preferred_orientation"});
         shot("reflections", start + open_example("pd-neut-cwl_lbco-hrpt") +
-                                QStringList{experiment, extras, "expand:group.refln"});
+                                QStringList{experiment, info, "expand:group.refln"});
         shot("fit-results", start + open_example("pd-neut-cwl_lbco-hrpt") +
                                 QStringList{analysis, basic, "statusBar.fit.button", "wait-fit"});
         steps_.push_back({"tableshots-fit-results-closed", {"choose:OK"}});
@@ -2508,7 +2511,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                               + QStringList{analysis, basic, "chart.toolbar.structureCurves"}});
         steps_.push_back({"curves-2-analysis-zoomed", {"drag:chart.pointer:0.74,0.05,0.80,0.95"}});
         steps_.push_back({"curves-3-analysis-dark", {"theme:dark"}});
-        steps_.push_back({"curves-4-data-table", {"theme:light", experiment, extras, "group.data"}});
+        steps_.push_back({"curves-4-data-table", {"theme:light", experiment, info, "group.data"}});
         steps_.push_back({"curves-5-analysis-off", {analysis, "chart.toolbar.structureCurves"}});
     }
     // The one pattern chart on the Structure, Experiment and Analysis pages: a zoom made on one page shows on the others.

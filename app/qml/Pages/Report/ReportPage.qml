@@ -54,13 +54,18 @@ WorkflowPage {
                 report: page.report
                 shown: page.current
             }
-            // The rest of `reports/report.edi` (the saved reports), each category in a group made from the
-            // dictionary; the report's settings are the groups above.
+        }
+    }
+    // Info (edi ADR-0118): the rest of `reports/report.edi`, the saved reports, each category in a group made from the
+    // dictionary; the report's settings are Main's Contents.
+    infoEnabled: project !== null
+    infoItem: Component {
+        EaComponents.SideBarColumn {
             Repeater {
                 model: page.project ? page.project.reportCategories : null
                 delegate: CategoryGroup {
                     textSource: page.project ? page.project.reportText : null
-                    visible: shown && categoryId !== "report"
+                    shownTier: "Info"
                 }
             }
         }

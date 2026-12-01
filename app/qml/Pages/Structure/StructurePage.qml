@@ -91,6 +91,22 @@ WorkflowPage {
             }
         }
     }
+    // Info (edi ADR-0118): what the structure gives and the user only reads: the symmetry operators and the atoms in
+    // the cell, then the magnetic operators, centring vectors, moments in the cell and the group's symbols.
+    infoItem: Component {
+        EaComponents.SideBarColumn {
+            Repeater {
+                model: CategoryListMirror {
+                    source: page.structure ? page.structure.categories : null
+                }
+                delegate: CategoryGroup {
+                    textSource: page.structure ? page.structure.text : null
+                    shownTier: "Info"
+                    contents: page.contents
+                }
+            }
+        }
+    }
     // Tools (owner, 2026-11-28, sidebar tabs by role; edi ADR-0017 §2): the magnetic symmetry analysis.
     toolsItem: Component {
         EaComponents.SideBarColumn {

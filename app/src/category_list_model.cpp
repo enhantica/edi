@@ -49,10 +49,12 @@ CategoryPresentation category_presentation(const QString& id) {
         {QStringLiteral("sequential_fit"), {T::Extras, false, true}},
         {QStringLiteral("sequential_fit_extract"), {T::Extras, false, true}},
         {QStringLiteral("fit_parameter"), {T::Extras, false, true}},
-        // The Report page has one tab: its saved reports are listed there.
-        {QStringLiteral("report_file"), {T::Basic}},
     };
-    const Place place = places.value(id, {T::Extras});
+    // What the program writes and the user only reads goes on Info (edi ADR-0118): the categories the dictionary marks
+    // output, the ones the Text tab shows under Everything but not under Editable, and the magnetic group's derived
+    // symbols. A single crystal's reflections keep their include and exclude control on Extra (ExperimentPage).
+    const bool info = edi::category_is_output(id.toStdString()) || id == QStringLiteral("space_group_magn_symbols");
+    const Place place = info ? Place{T::Info} : places.value(id, {T::Extras});
     const std::string key = id.toStdString();
     const QString icon = QString::fromStdString(edi::category_icon(key));
     // Extra's peak group holds only the cutoff, so it is not read as a second profile group.
@@ -333,7 +335,10 @@ QVariant CategoryListModel::data(const QModelIndex& index, int role) const {
     const CategoryPresentation presentation = category_presentation(row.id);
     switch (role) {
         case CategoryIdRole: return row.id;
-        case TierRole: return presentation.tier == Basic ? QStringLiteral("Basic") : QStringLiteral("Extras");
+        case TierRole:
+            return presentation.tier == Basic    ? QStringLiteral("Basic")
+                   : presentation.tier == Extras ? QStringLiteral("Extras")
+                                                 : QStringLiteral("Info");
         case TitleRole:
         case Qt::DisplayRole: return presentation.title;
         case IconRole: return presentation.icon;
