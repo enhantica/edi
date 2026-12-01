@@ -32,6 +32,10 @@ const char* identity_category(const std::string& tag);
 void require_representable_id(const std::string& value, const std::string& category,
                               const std::string& where);
 
+// The alias a constraint sets and the aliases its right-hand side references, read by crysta's own
+// grammar; std::invalid_argument when the text is no constraint (the loader keeps such a rule for repair).
+std::vector<std::string> constraint_names(const std::string& expression);
+
 // Crysta's physical domains, so edi's readers admit exactly what the engine's calculation
 // admits — the refusal text, or empty when admissible.
 std::string cell_domain_message(double a, double b, double c, double alpha_deg, double beta_deg,

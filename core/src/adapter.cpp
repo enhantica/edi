@@ -49,6 +49,7 @@
 #include "assistant_project_io.hpp"  // edi-only logic: core/src-private, never installed
 #include "fullprof_project_io.hpp"
 #include "import_symmetry.hpp"
+#include "crysta/expression.hpp"
 #include "identity_bridge.hpp"  // The loader's reach into crysta's identity rules
 #include "crysta/derived_values.hpp"
 #include "crysta/magnetic.hpp"
@@ -5810,6 +5811,13 @@ const char* identity_category(const std::string& tag) {
 void require_representable_id(const std::string& value, const std::string& category,
                               const std::string& where) {
     crysta::require_representable_id(value, category, where);
+}
+
+std::vector<std::string> constraint_names(const std::string& expression) {
+    const crysta::ConstraintStatement statement = crysta::parse_constraint(expression);
+    std::vector<std::string> out{statement.lhs};
+    out.insert(out.end(), statement.rhs.references().begin(), statement.rhs.references().end());
+    return out;
 }
 
 // The engine's own physical domains (crysta/cell_metric.hpp), for the loader.
