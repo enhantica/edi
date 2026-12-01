@@ -24,8 +24,12 @@ Item {
     required property Wordmark wordmark
     property bool running: false
     readonly property var seasonalEffects: ({
-        "snowy-cuff-long": { motion: Seasonal.decemberIntro, overlay: decemberHat, holdForHandoff: true }
-    })
+            "snowy-cuff-long": {
+                motion: Seasonal.decemberIntro,
+                overlay: decemberHat,
+                holdForHandoff: true
+            }
+        })
     property var seasonalEffect: null
 
     // Each phase's progress, 0 to 1; the items below are bound to them.
@@ -59,9 +63,7 @@ Item {
     readonly property var seasonal: seasonalEffect ? seasonalEffect.motion : null
     readonly property real seasonalElapsed: seasonal ? roll * seasonal.duration : 0
     readonly property real seasonalDistance: seasonal ? seasonal.rollDistance(markEnd.x, markSize) : 0
-    readonly property var seasonalWheel: seasonal && markSize > 0
-                                         ? seasonal.wheelPose(seasonalElapsed, markSize, seasonalDistance, wordmark.nameX - markSize)
-                                         : null
+    readonly property var seasonalWheel: seasonal && markSize > 0 ? seasonal.wheelPose(seasonalElapsed, markSize, seasonalDistance, wordmark.nameX - markSize) : null
 
     readonly property real pixelSize: wordmark ? wordmark.namePixelSize : 40
     readonly property real lineBaseline: height / 2
@@ -82,8 +84,10 @@ Item {
     property point markEnd
     property real markSize: wordmark ? (seasonal ? wordmark.markDiameter : wordmark.markItem.width) : 100
 
-    onWidthChanged: if (running && roll > 0) Qt.callLater(place)
-    onHeightChanged: if (running && roll > 0) Qt.callLater(place)
+    onWidthChanged: if (running && roll > 0)
+        Qt.callLater(place)
+    onHeightChanged: if (running && roll > 0)
+        Qt.callLater(place)
 
     function place() {
         easyEnd = wordmark.prefixItem.mapToItem(intro, 0, 0);
@@ -203,8 +207,7 @@ Item {
     Item {
         id: rollingMark
 
-        readonly property real trail: intro.seasonal ? 0
-                                                    : Math.min(12, intro.frameTurn * 180 / Math.PI * intro.speed) * (intro.speed > 0.05 ? 1 : 0)
+        readonly property real trail: intro.seasonal ? 0 : Math.min(12, intro.frameTurn * 180 / Math.PI * intro.speed) * (intro.speed > 0.05 ? 1 : 0)
 
         width: intro.markSize
         height: width
@@ -242,8 +245,7 @@ Item {
 
         active: intro.seasonalEffect !== null && intro.running
         visible: rollingMark.visible && !(intro.skipping && intro.roll === 1 && intro.wordmark.idleDecoration)
-        opacity: intro.seasonalEffect && intro.seasonalEffect.holdForHandoff && intro.wordmark.idleDecoration
-                 ? 1 : 1 - intro.reveal
+        opacity: intro.seasonalEffect && intro.seasonalEffect.holdForHandoff && intro.wordmark.idleDecoration ? 1 : 1 - intro.reveal
         x: rollingMark.x
         y: intro.markEnd.y + (intro.seasonalWheel ? intro.seasonalWheel.top : 0)
 

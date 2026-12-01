@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+// The seasons Home decorates itself for (ADR-0117).
 var homeSeasons = (() => {
     // Annual ranges use inclusive month/day values such as 1201 for December 1.
     const seasons = [

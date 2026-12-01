@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 
@@ -20,9 +22,13 @@ Item {
     property bool introRunning: false
     readonly property bool onHome: visible && EaGlobals.Vars.appBarCurrentIndex === 0
     readonly property bool watchSeason: ApplicationInfo.homeIntroAllowed && onHome
-    readonly property var ambienceComponents: ({ "high-flakes": highFlakes })
+    readonly property var ambienceComponents: ({
+            "high-flakes": highFlakes
+        })
     readonly property Component ambienceComponent: ambienceComponents[ambience] || null
-    readonly property var idleDecorations: ({ "cuff-flex": cuffFlex })
+    readonly property var idleDecorations: ({
+            "cuff-flex": cuffFlex
+        })
     readonly property Component idleDecoration: idleDecorations[idleEffect] || null
     property string ambience: ""
     property string idleEffect: ""

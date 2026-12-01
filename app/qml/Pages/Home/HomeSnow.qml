@@ -71,8 +71,7 @@ Item {
 
             x: snow.width * (modelData.lane + 0.009 * Math.sin(progress * Math.PI * 2 + modelData.angle))
             y: -4 + (snow.height + 8) * progress * 0.43
-            opacity: modelData.strength * snow.contentClearance(x, y)
-                     * snow.fade(0, 0.13, progress) * (1 - snow.fade(0.55, 1, progress))
+            opacity: modelData.strength * snow.contentClearance(x, y) * snow.fade(0, 0.13, progress) * (1 - snow.fade(0.55, 1, progress))
             visible: opacity > 0.01
             transformOrigin: Item.TopLeft
             scale: radius
@@ -83,7 +82,9 @@ Item {
                 fillColor: "transparent"
                 strokeWidth: 0.72 / flake.radius
                 capStyle: ShapePath.RoundCap
-                PathSvg { path: "M-1 0 H1 M-.5 -.866 L.5 .866 M-.5 .866 L.5 -.866" }
+                PathSvg {
+                    path: "M-1 0 H1 M-.5 -.866 L.5 .866 M-.5 .866 L.5 -.866"
+                }
             }
         }
     }
