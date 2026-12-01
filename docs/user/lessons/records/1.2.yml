@@ -57,7 +57,7 @@ steps:
     mv downloads/*/pd-neut-cwl_lbco_simulation sim'
   callouts:
   - title: Open the supplied calculation example
-    text: Click **Start** to begin on the Project page.
+    text: This lesson follows **1.1. Open, save and find your way**. Click **Start** to begin on the Project page.
     page: home
     target: home.start
     check: page:project
@@ -165,10 +165,12 @@ steps:
     \ for cell in cells))\nEOF"
   callouts:
   - title: Identify a reflection on the curve
-    text: 'Each tick marks a reflection of lbco. Point at the tick under the tallest peak, near 2θ = 39°: a box shows its
-      Miller indices, (1 1 1).'
+    text: 'The strip under the chart has one tick per reflection of lbco. Point at the tick under the tallest peak, near 2θ
+      = 39°: a box shows its Miller indices, (1 1 1).'
     page: experiment
     target: chart.view.bragg
+    reads:
+    - chart.view.main
   explain: 'The reflection under the tallest peak is (1 1 1) at 2θ = 38.96°. It is not the one with the largest F², (2 0 0)
     at 45.29°: a peak''s height also depends on how many symmetry-equivalent reflections fall on it and on its angle.'
 - id: step-05
@@ -205,7 +207,8 @@ steps:
     tab: basic
     check: menu-closed:project.saveAs.zip
   - title: Export the project as a ZIP
-    text: In the file dialog that opens, save the file as `lbco_simulation.zip`.
+    text: In the file dialog that opens, save the file as `lbco_simulation.zip`. If a `lbco_simulation.zip` from an earlier
+      run is there, choose another folder or replace the old file.
     page: project
     target: project.saveAs
     tab: basic
@@ -258,7 +261,8 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Reopen the ZIP
-    text: 'The reopened project shows the same calculated curve: the tallest peak, (1 1 1) near 2θ = 39°, reaches about 4.1×10³.'
+    text: 'The reopened project shows the same calculated curve: the tallest peak, (1 1 1) near 2θ = 39°, reaches about 4.1×10³.
+      Next: lesson **1.3. The project file** in **Home → Tutorials**.'
     page: experiment
     target: chart.view.main
   explain: 'edi reads the project from the ZIP and calculates it again. The tallest point is the same as in step 3: 2θ = 38.95°,
@@ -267,7 +271,7 @@ results:
 - The calculated pattern has 3001 points, from 2θ = 10° to 160°. Its tallest point is at 2θ = 38.95°, intensity 4134.25, under
   the reflection (1 1 1) at 38.96°.
 - The project reopened from `lbco_simulation.zip` gives the same tallest point.
-- 'Compare to the digits shown: a rerun on another computer can differ by 1 in the last one. Counts match exactly.'
+- Accept 2θ within ±0.01° and intensities within ±0.01 of the values above; the point counts match exactly.
 data:
 - Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`, 1.6 kB. [Published collection
   index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
