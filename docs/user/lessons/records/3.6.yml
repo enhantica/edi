@@ -15,7 +15,7 @@ interfaces:
 interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
   views in CLI.
 learn:
-- Read which powder profile an experiment uses.
+- Choose a powder profile from the shape of the peaks.
 - Distinguish width from asymmetry.
 - Fit Bérar–Baldinozzi terms.
 start:
@@ -68,7 +68,8 @@ steps:
     python -m edi fit hs'
   callouts:
   - title: Open the supplied profile start
-    text: Click **Start** to begin on the Project page.
+    text: 'Before this: lesson 3.3. This lesson opens the Herbertsmithite example, so it needs nothing saved from lesson 3.3.
+      Click **Start** to begin on the Project page.'
     page: home
     target: home.start
     check: page:project
@@ -145,7 +146,7 @@ steps:
     check: page:experiment
   - title: Inspect the powder profile type
     text: '**Profile** is **Pseudo-Voigt + Bérar-Baldinozzi asymmetry**: a pseudo-Voigt peak with a correction for asymmetry
-      at low angles.'
+      at low angles. The box lists six shapes for constant-wavelength data; step 4 shows how to choose among them.'
     page: experiment
     target: peak.type
     tab: basic
@@ -214,9 +215,19 @@ steps:
       not width. The tutorial cannot zoom the chart for you; zoom in on them with the mouse wheel to see the tail.'
     page: experiment
     target: chart.view.main
+  - title: Choose the profile from the peaks
+    text: 'This tail decides the profile. Symmetric peaks need a symmetric shape, **Pseudo-Voigt** or **Thompson-Cox-Hastings
+      pseudo-Voigt (TCH)**. A one-sided tail at low angles needs a shape with asymmetry: **Pseudo-Voigt + Bérar-Baldinozzi
+      asymmetry** fits it with four free terms, and the FCJ choice computes it from the instrument geometry. The lesson keeps
+      the Bérar–Baldinozzi profile and fits its four terms.'
+    page: experiment
+    tab: basic
+    target: peak.type
   explain: 'Look at the low-angle side of the peak near 40° in 2θ, from 38.5° to 39.5°: the measured points lie above the
     calculated curve, by 38 counts on average. In a notebook, the chart loads its plotting library from the web, so it needs
-    a network connection and a notebook that shows HTML output, such as JupyterLab.'
+    a network connection and a notebook that shows HTML output, such as JupyterLab. This tail decides the profile: a symmetric
+    shape such as pseudo-Voigt for symmetric peaks, a shape with asymmetry for a one-sided low-angle tail. The Bérar–Baldinozzi
+    profile fits the asymmetry with four free terms; the Finger–Cox–Jephcoat profile computes it from the instrument geometry.'
 - id: step-05
   action: Free the four asymmetry terms.
   interfaces:
@@ -282,12 +293,16 @@ steps:
     check: results-closed
   - title: Fit the asymmetry stage
     text: 'The **Parameters** table shows the fitted Bérar–Baldinozzi terms, all moved from 0: A₀ −0.159, B₀ −0.0424, A₁ 0.009
-      and B₁ 0.0382.'
+      and B₁ 0.0382. A₀ and B₀ are divided by tan θ, so they act mostly at low angle; A₁ and B₁ by tan 2θ. A₀ and A₁ scale
+      one odd shape of the peak, B₀ and B₁ a second, higher-order one (Bérar & Baldinozzi, J. Appl. Cryst. 26, 128, 1993).
+      A₁ has an s.u. of 0.062, larger than its value: the data do not fix it.'
     page: analysis
     target: parameters.list
     tab: basic
   explain: The fit now uses 32 free parameters, the 28 of the baseline and the 4 asymmetry terms. Reduced χ² falls from 2.27
-    to 2.15 and Rwp from 5.45 % to 5.30 %.
+    to 2.15 and Rwp from 5.45 % to 5.30 %. In the asymmetry factor 1 + (A₀ F_a + B₀ F_b) / tan θ + (A₁ F_a + B₁ F_b) / tan
+    2θ, F_a and F_b are two odd functions of the distance from the peak centre (Bérar & Baldinozzi, J. Appl. Cryst. 26, 128,
+    1993). FullProf's four asymmetry terms follow a different convention, so its values cannot be copied here.
 - id: step-07
   action: Inspect the affected peak flank.
   interfaces:
@@ -307,8 +322,9 @@ steps:
     grep -o ''"title":"Rwp[^"]*"'' hs-report-before.html hs-report-after.html | sort -u'
   callouts:
   - title: Inspect the affected peak flank
-    text: Look at the peaks near 38° and 40° again, zoomed in with the mouse wheel. The calculated peaks now follow the low-angle
-      tails, and the line above the chart reads reduced χ² 2.15, down from 2.27.
+    text: 'Look at the peaks near 38° and 40° again, zoomed in with the mouse wheel. The calculated peaks now follow the low-angle
+      tails, and the line above the chart reads reduced χ² 2.15, down from 2.27. Next: lesson 3.7, **3.7. Automatic background
+      estimate**, in **Home → Tutorials**.'
     page: analysis
     target: chart.view.main
   explain: 'The calculated peak now follows the low-angle side: the mean residual from 38.5° to 39.5° falls from 38 to 29

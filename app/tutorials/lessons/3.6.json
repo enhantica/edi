@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Open the supplied profile start",
-          "text": "Click **Start** to begin on the Project page.",
+          "text": "Before this: lesson 3.3. This lesson opens the Herbertsmithite example, so it needs nothing saved from lesson 3.3. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -92,7 +92,7 @@
         },
         {
           "title": "Inspect the powder profile type",
-          "text": "**Profile** is **Pseudo-Voigt + Bérar-Baldinozzi asymmetry**: a pseudo-Voigt peak with a correction for asymmetry at low angles.",
+          "text": "**Profile** is **Pseudo-Voigt + Bérar-Baldinozzi asymmetry**: a pseudo-Voigt peak with a correction for asymmetry at low angles. The box lists six shapes for constant-wavelength data; step 4 shows how to choose among them.",
           "page": "experiment",
           "target": "peak.type",
           "tab": "basic"
@@ -130,6 +130,13 @@
           "text": "Look at the peaks near 38° and 40° in 2θ. Their low-angle side has a tail the calculated peaks miss: that is asymmetry, not width. The tutorial cannot zoom the chart for you; zoom in on them with the mouse wheel to see the tail.",
           "page": "experiment",
           "target": "chart.view.main"
+        },
+        {
+          "title": "Choose the profile from the peaks",
+          "text": "This tail decides the profile. Symmetric peaks need a symmetric shape, **Pseudo-Voigt** or **Thompson-Cox-Hastings pseudo-Voigt (TCH)**. A one-sided tail at low angles needs a shape with asymmetry: **Pseudo-Voigt + Bérar-Baldinozzi asymmetry** fits it with four free terms, and the FCJ choice computes it from the instrument geometry. The lesson keeps the Bérar–Baldinozzi profile and fits its four terms.",
+          "page": "experiment",
+          "tab": "basic",
+          "target": "peak.type"
         },
         {
           "title": "Free the asymmetry parameters",
@@ -184,14 +191,14 @@
         },
         {
           "title": "Fit the asymmetry stage",
-          "text": "The **Parameters** table shows the fitted Bérar–Baldinozzi terms, all moved from 0: A₀ −0.159, B₀ −0.0424, A₁ 0.009 and B₁ 0.0382.",
+          "text": "The **Parameters** table shows the fitted Bérar–Baldinozzi terms, all moved from 0: A₀ −0.159, B₀ −0.0424, A₁ 0.009 and B₁ 0.0382. A₀ and B₀ are divided by tan θ, so they act mostly at low angle; A₁ and B₁ by tan 2θ. A₀ and A₁ scale one odd shape of the peak, B₀ and B₁ a second, higher-order one (Bérar & Baldinozzi, J. Appl. Cryst. 26, 128, 1993). A₁ has an s.u. of 0.062, larger than its value: the data do not fix it.",
           "page": "analysis",
           "target": "parameters.list",
           "tab": "basic"
         },
         {
           "title": "Inspect the affected peak flank",
-          "text": "Look at the peaks near 38° and 40° again, zoomed in with the mouse wheel. The calculated peaks now follow the low-angle tails, and the line above the chart reads reduced χ² 2.15, down from 2.27.",
+          "text": "Look at the peaks near 38° and 40° again, zoomed in with the mouse wheel. The calculated peaks now follow the low-angle tails, and the line above the chart reads reduced χ² 2.15, down from 2.27. Next: lesson 3.7, **3.7. Automatic background estimate**, in **Home → Tutorials**.",
           "page": "analysis",
           "target": "chart.view.main"
         }
