@@ -6,7 +6,8 @@ purpose: []
 minutes: 10
 prerequisites:
 - '1.1'
-before: Open a supplied project (1.1).
+before: 'Open a supplied project (1.1). Use the desktop App: the built-in assistant is not in the web App. Signing in needs
+  an online account with ChatGPT, Claude or GitHub Copilot.'
 interfaces:
 - app
 interfaces_note: App desktop only. Python, CLI and web App are unsupported.
@@ -42,7 +43,8 @@ steps:
   - examples.open.pd-neut-cwl_lbco-hrpt
   callouts:
   - title: Open the supplied LBCO project
-    text: Click **Start** to begin on the Project page.
+    text: Click **Start** to begin on the Project page. This lesson builds on lesson 1.1 and needs the desktop App. Signing
+      in needs an account with ChatGPT, Claude or GitHub Copilot; without one, the cards show each step without connecting.
     page: home
     target: home.start
     check: page:project
@@ -105,8 +107,8 @@ steps:
   note: Desktop App. Python, CLI and web App unsupported.
   callouts:
   - title: Check the connection state
-    text: Without a sign-in, as in this tutorial, the pane reads **No assistant connected**. After a sign-in, a message box
-      with **+** and **Send** appears at the bottom of the pane in its place.
+    text: 'Without a sign-in, as in this tutorial, the pane reads **No assistant connected**. After a sign-in, a message box
+      with **+** and **Send** appears at the bottom of the pane in its place. Next: lesson 7.2, Fit a project by asking.'
     page: project
     target: assistant.signInPrompt
 results:
