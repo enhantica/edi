@@ -52,6 +52,28 @@ steps:
   python: 'path = edi.download_data(''sc-neut-tof_taurine-senju'', destination=''data'')
 
     project = edi.Project.load(path)'
+  callouts:
+  - title: Open the supplied SENJU project
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open the supplied SENJU project
+    text: In **Examples** on the Project page, type **sc-neut-tof_taurine-senju** in the search.
+    page: project
+    target: examples.search
+    check: examples-search:sc-neut-tof_taurine-senju
+  - title: Open the supplied SENJU project
+    text: 'Click **Taurine [P2₁/c] · SENJU @ J-PARC** to open it: the taurine structure with the reflections of six detector
+      banks.'
+    page: project
+    target: examples.open.sc-neut-tof_taurine-senju
+    check: example:sc-neut-tof_taurine-senju
+  - title: Open the supplied SENJU project
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
 - id: step-02
   action: Select SENJU bank 1.
   interfaces:
@@ -59,6 +81,13 @@ steps:
   - python
   - cli
   python: experiment = project.experiments['senju_1']
+  callouts:
+  - title: Select SENJU bank 1
+    text: 'Bank 1, **senju_1**, is already the current experiment: its row is marked in the **Experiments** table. To look
+      at another bank, click its row.'
+    page: experiment
+    target: experiments.name.0
+    tab: basic
 - id: step-03
   action: Inspect its wavelength column.
   interfaces:
@@ -67,6 +96,13 @@ steps:
   - cli
   python: "reflections = experiment.refln\nprint('h k l  wavelength (Å)')\nfor row in range(10):\n    hkl = reflections.index_h[row],\
     \ reflections.index_k[row], reflections.index_l[row]\n    print(*hkl, f'{reflections.wavelength[row]:.4f}')"
+  callouts:
+  - title: Inspect its wavelength column
+    text: In time of flight each reflection is measured at its own wavelength. The **Reflections** table gives it in the **λ**
+      column, after the intensities.
+    page: experiment
+    target: singleCrystal.reflections
+    tab: extras
 - id: step-04
   action: Inspect the wavelength band.
   interfaces:
@@ -76,6 +112,12 @@ steps:
   python: 'wavelength = reflections.wavelength
 
     print(f''{len(wavelength)} reflections from {wavelength.min():.3f} to {wavelength.max():.3f} Å'')'
+  callouts:
+  - title: Inspect the wavelength band
+    text: '**Wavelength band** gives the range of wavelengths the bank measures, from the shortest to the longest.'
+    page: experiment
+    target: instrument.wavelengthBand
+    tab: basic
 - id: step-05
   action: Inspect the Larson anisotropic extinction model.
   interfaces:
@@ -87,6 +129,13 @@ steps:
     print(extinction.type)
 
     print(extinction.coefficient_11, extinction.coefficient_22, extinction.coefficient_33)'
+  callouts:
+  - title: Inspect the Larson extinction model
+    text: The extinction **Type** is **Anisotropic Larson (empirical)**. Its coefficients **x11** to **x23** let extinction
+      differ with direction in the crystal; this example fits **x11**, **x22** and **x33**.
+    page: experiment
+    target: extinction.type
+    tab: basic
 - id: step-06
   action: Run the prepared fit if supported by the release.
   interfaces:
@@ -96,6 +145,22 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  callouts:
+  - title: Run the prepared fit
+    text: Open the **Analysis** page.
+    page: experiment
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Run the prepared fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Run the prepared fit
+    text: Read the fit results, then press **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
 - id: step-07
   action: Inspect the saved bank result.
   interfaces:
@@ -107,6 +172,25 @@ steps:
     saved = edi.Project.load(''taurine_senju'')
 
     saved.experiments[''senju_1''].extinction.coefficient_11'
+  callouts:
+  - title: Inspect the saved bank result
+    text: Choose **senju_1** as the datablock filter above the **Parameters** table.
+    page: analysis
+    target: parameters.datablock
+    check: pick:parameters.datablock=senju_1
+    tab: basic
+  - title: Inspect the saved bank result
+    text: Choose **Extinction** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Extinction
+    tab: basic
+  - title: Inspect the saved bank result
+    text: Read the fitted **x11** of bank 1. To keep it, finish the tutorial with ✓ and save the project with **Save project
+      as** on the Project page.
+    page: analysis
+    target: parameters.value@experiments.senju_1.extinction.coefficient_11
+    tab: basic
 results:
 - Inspect the bank 1 extinction model and its fitted coefficients after the prepared fit.
 - '`_extinction.type larson-anisotropic` in `experiments/senju_1.edi`.'
