@@ -433,15 +433,16 @@ def write_metadata(
             # (InstallerChrome.qss), the logo heading each page's content (Installer.qs).
             'WizardStyle': 'Modern',
             'WizardDefaultWidth': '640',
-            # The tallest page is the install page with an installation already in the folder: the
-            # two-line warning and all six component rows (EasyDiffraction, the Maintenance Tool,
-            # the three assistants and voice input). At 14 px text: the logo 44 and its 32 px step,
-            # the warning's two lines and 24, "Install to", 8, the folder 39, 8, the space line, 24,
-            # six check box rows with 8 between, 24, the licence and shortcut rows. Qt's margins and
-            # its buttons add about 100. Four rows measured 526 on Windows (Segoe UI, 19 px rows),
-            # 505 on Linux (DejaVu Sans, 17 px) and 537 on macOS (24 px rows, no shortcut row,
-            # larger margins); each of the two rows added since takes its height and a gap. A few
-            # pixels spare on each, so the warning never pushes the space line over the folder.
+            # The tallest page is the install page with an installation already in the folder:
+            # the two-line warning and all six component rows (EasyDiffraction, the Maintenance
+            # Tool, the three assistants and voice input). At 14 px text: the logo 44 and its
+            # 32 px step, the warning's two lines and 24, "Install to", 8, the folder 39, 8, the
+            # space line, 24, six check box rows with 8 between, 24, the licence and shortcut
+            # rows. Qt's margins and its buttons add about 100. Four rows measured 526 on
+            # Windows (Segoe UI, 19 px rows), 505 on Linux (DejaVu Sans, 17 px) and 537 on macOS
+            # (24 px rows, no shortcut row, larger margins); each of the two rows added since
+            # takes its height and a gap. A few pixels spare on each, so the warning never
+            # pushes the space line over the folder.
             'WizardDefaultHeight': {'macos': '604', 'windows': '584'}.get(SYSTEM, '560'),
             # One centred column, no step list (the owner's three-page design, edi ADR-0071).
             'WizardShowPageList': 'false',

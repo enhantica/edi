@@ -50,13 +50,21 @@ def generated(tmp_path_factory):
     inputs['data/assistant/skills/index.json'] = index
     inputs['data/assistant/skills/fixture/SKILL.md'] = skill
     inputs['data/assistant/skills/extra-fixture/SKILL.md'] = extra
-    # The shared instructions, the model defaults and the research catalogue with one bundled page (edi ADR-0118).
+    # The shared instructions, the model defaults and the research catalogue with one bundled page
+    # (edi ADR-0118).
     inputs['data/assistant/instructions.md'] = PAYLOAD + b'instructions'
     inputs['data/assistant/model-defaults.json'] = PAYLOAD + b'model defaults'
     catalog = json.dumps(
         {
             'padding': PAYLOAD.decode(),
-            'bundled': [{'group': 'fixture', 'root': 'docs/fixture', 'url': 'https://example.org/{page}/', 'summary': ''}],
+            'bundled': [
+                {
+                    'group': 'fixture',
+                    'root': 'docs/fixture',
+                    'url': 'https://example.org/{page}/',
+                    'summary': '',
+                }
+            ],
         },
         ensure_ascii=False,
     ).encode()
@@ -106,7 +114,8 @@ def generated(tmp_path_factory):
     ]
     cases = '\n'.join(f'case {i}: value = {value}; break;' for i, value in enumerate(expressions))
     (source / 'main.cpp').write_text(
-        '#include "assistant_skill_resources.hpp"\n#include "research_data.hpp"\n#include <iostream>\n#include <cstdlib>\n'
+        '#include "assistant_skill_resources.hpp"\n#include "research_data.hpp"\n'
+        '#include <iostream>\n#include <cstdlib>\n'
         '#ifdef _WIN32\n#include <fcntl.h>\n#include <io.h>\n#endif\n'
         'namespace edi::detail {\nextern const char* const kElementStylesTsv;\n'
         'extern const char* const kReportJs;\nextern const char* const kPaletteTsv[];\n'
