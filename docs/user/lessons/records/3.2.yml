@@ -43,12 +43,13 @@ steps:
     target: home.start
     check: page:project
   - title: Create a new empty project
-    text: Create a new project with **Create a new project**.
+    text: Click **Create a new project**.
     page: project
     target: project.create
     check: creating
   - title: Create a new empty project
-    text: Give the project a name, for example **lbco_hrpt**.
+    text: Enter `lbco_hrpt` as the project's **Short name**. This names the project; the LBCO structure loaded next is called
+      `lbco`.
     page: project
     target: createProject.name
     check: text:createProject.name=lbco_hrpt
@@ -99,13 +100,23 @@ steps:
     tab: basic
     check: web-dialog:structure
   - title: Load the LBCO structure from the web
-    text: With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_lbco-hrpt-lbco** as the **ID** and press
-      **Search**. It is the LBCO structure of the HRPT example.
+    text: Choose **EasyDiffraction Database** as the **Source**.
+    page: structure
+    target: onlineLoad.source
+    check: pick:onlineLoad.source=EasyDiffraction Database
+  - title: Load the LBCO structure from the web
+    text: Enter `pd-neut-cwl_lbco-hrpt-lbco` in the **ID** field.
+    page: structure
+    target: onlineLoad.field.id
+    check: field:onlineLoad.field.id=pd-neut-cwl_lbco-hrpt-lbco
+  - title: Load the LBCO structure from the web
+    text: Press **Search**.
     page: structure
     target: onlineLoad.search
     check: web-search:structure:pd-neut-cwl_lbco-hrpt-lbco
   - title: Load the LBCO structure from the web
-    text: Click the row of **pd-neut-cwl_lbco-hrpt-lbco** to load it as **lbco**.
+    text: Click the row named **La₀.₅Ba₀.₅CoO₃ [Pm-3m]**, space group **P m -3 m**, to load the LBCO structure of the HRPT
+      example. It is added as `lbco`.
     page: structure
     target: onlineLoad.row.0
     check: web-row:structure:pd-neut-cwl_lbco-hrpt-lbco=lbco
@@ -139,7 +150,7 @@ steps:
     tab: basic
     check: rows:experiments.create=1
   - title: Create the experiment hrpt
-    text: Enter **hrpt** as the name of the new experiment.
+    text: Enter `hrpt` as the name of the new experiment.
     page: experiment
     target: experiments.name.0
     tab: basic
@@ -171,7 +182,7 @@ steps:
     experiment = project.experiments[''hrpt'']'
   callouts:
   - title: Load the measured HRPT data
-    text: Click **Load data… ▾** in the **Data file** cell of hrpt.
+    text: Click **Load data… ▾** in the **Data file** cell of `hrpt`.
     page: experiment
     target: experiments.loadData.0
     tab: basic
@@ -183,13 +194,17 @@ steps:
     tab: basic
     check: web-dialog:data
   - title: Load the measured HRPT data
-    text: With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_lbco-hrpt-hrpt-data** as the **ID** and
-      press **Search**.
+    text: Enter `pd-neut-cwl_lbco-hrpt-hrpt-data` in the **ID** field. The **Source** is already **EasyDiffraction Database**.
+    page: experiment
+    target: onlineLoad.field.id
+    check: field:onlineLoad.field.id=pd-neut-cwl_lbco-hrpt-hrpt-data
+  - title: Load the measured HRPT data
+    text: Press **Search**.
     page: experiment
     target: onlineLoad.search
     check: web-search:data:pd-neut-cwl_lbco-hrpt-hrpt-data
   - title: Load the measured HRPT data
-    text: Click the row of **pd-neut-cwl_lbco-hrpt-hrpt-data** to load it into hrpt.
+    text: Click the row named **La₀.₅Ba₀.₅CoO₃ [Pm-3m]** with instrument **HRPT** to load its data into `hrpt`.
     page: experiment
     target: onlineLoad.row.0
     check: web-row:data:pd-neut-cwl_lbco-hrpt-hrpt-data=hrpt
@@ -209,7 +224,7 @@ steps:
   python: experiment.instrument.setup_wavelength = 1.494
   callouts:
   - title: Set the wavelength to 1.494 Å
-    text: Enter **1.494** as **Wavelength**, the wavelength of HRPT for this measurement.
+    text: 'Enter `1.494` as **Wavelength**, in Å: the wavelength of HRPT for this measurement.'
     page: experiment
     target: instrument.setup_wavelength
     tab: basic
@@ -231,7 +246,8 @@ steps:
   python: experiment.linked_structures.create(structure_id='lbco', scale=9)
   callouts:
   - title: Link lbco at scale 9
-    text: A new experiment links every structure of the project, so lbco is linked already. Enter **9** as its scale.
+    text: A new experiment links every structure of the project, so `lbco` is linked already, at a scale of 2.8281. Enter
+      `9` as its **Scale**.
     page: experiment
     target: linkedStructure.scale.0
     tab: basic
@@ -260,12 +276,12 @@ steps:
   python: experiment.background.create(position=10, intensity=160)
   callouts:
   - title: Set the 10° point to 160
-    text: The data came with one background point, at 10°. Its **Position** is already 10.
+    text: The data came with one background point, at 10° in 2θ, with intensity 158. Its **Position** is already 10.
     page: experiment
     target: background.position.0
     tab: basic
   - title: Set the 10° point to 160
-    text: Enter `160` as the intensity of background point 1.
+    text: Enter `160` as the **Intensity** of background point 1.
     page: experiment
     target: background.intensity.0
     tab: basic
@@ -286,8 +302,8 @@ steps:
     check: rows:background.append=2
     tab: basic
   - title: Enter the 30° background row
-    text: Enter `30` as the position of background point 2. A new point takes the intensity of the one before, so it is already
-      160.
+    text: Enter `30` as the **Position** of background point 2, in degrees 2θ. A new point takes the intensity of the one
+      before, so it is already 160.
     page: experiment
     target: background.position.1
     check: field:background.position.1=30
@@ -308,8 +324,7 @@ steps:
     check: rows:background.append=3
     tab: basic
   - title: Enter the 50° background row
-    text: Enter `50` as the position of background point 3. A new point takes the intensity of the one before, so it is already
-      160.
+    text: Enter `50` as the **Position** of background point 3, in degrees 2θ. Its intensity is 160, as before.
     page: experiment
     target: background.position.2
     check: field:background.position.2=50
@@ -330,8 +345,7 @@ steps:
     check: rows:background.append=4
     tab: basic
   - title: Enter the 110° background row
-    text: Enter `110` as the position of background point 4. A new point takes the intensity of the one before, so it is already
-      160.
+    text: Enter `110` as the **Position** of background point 4, in degrees 2θ. Its intensity is 160, as before.
     page: experiment
     target: background.position.3
     check: field:background.position.3=110
@@ -352,8 +366,7 @@ steps:
     check: rows:background.append=5
     tab: basic
   - title: Enter the 165° background row
-    text: Enter `165` as the position of background point 5. A new point takes the intensity of the one before, so it is already
-      160.
+    text: Enter `165` as the **Position** of background point 5, in degrees 2θ. Its intensity is 160, as before.
     page: experiment
     target: background.position.4
     check: field:background.position.4=165
@@ -374,7 +387,7 @@ steps:
     check: rows:excludedRegions.append=1
     tab: basic
   - title: Enter the low-angle exclusion
-    text: The new region starts at 0°. Enter `5` as its end.
+    text: The new region starts at 0°. Enter `5` as its **End**, in degrees 2θ.
     page: experiment
     target: excludedRegion.end.0
     check: field:excludedRegion.end.0=5
@@ -395,13 +408,13 @@ steps:
     check: rows:excludedRegions.append=2
     tab: basic
   - title: Enter the high-angle exclusion
-    text: Enter `165` as the start of excluded region 2.
+    text: Enter `165` as the **Start** of excluded region 2, in degrees 2θ.
     page: experiment
     target: excludedRegion.start.1
     check: field:excludedRegion.start.1=165
     tab: basic
   - title: Enter the high-angle exclusion
-    text: Enter `180` as the end of excluded region 2.
+    text: Enter `180` as the **End** of excluded region 2.
     page: experiment
     target: excludedRegion.end.1
     check: field:excludedRegion.end.1=180
@@ -419,8 +432,8 @@ steps:
     project.display.pattern(''hrpt'')'
   callouts:
   - title: Inspect the measured range
-    text: The **Pattern** view shows the measured points and, under them, the background line through the five points you
-      entered.
+    text: 'The **Pattern** view shows the measured points and, under them, the background: a flat line at intensity 160 through
+      the five points you entered, from 10° to 165°.'
     page: experiment
     target: chart.view.main
 - id: step-16
