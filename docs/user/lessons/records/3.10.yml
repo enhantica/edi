@@ -57,7 +57,9 @@ steps:
     project = edi.Project.load(path)
 
     experiment = project.experiments[''lab'']'
-  cli: 'python -m edi download-data pd-xray-cwl_pbso4-lab -d downloads
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-xray-cwl_pbso4-lab -d downloads
 
     mv downloads/*/pd-xray-cwl_pbso4-lab lab'
   callouts:
@@ -152,11 +154,12 @@ steps:
   cli: grep '^_instrument.setup_wavelength_2_to_1_ratio' lab/experiments/lab.edi
   callouts:
   - title: Inspect their intensity ratio
-    text: '**Intensity ratio 2/1** is 0.5: Kα₂ is half as strong as Kα₁.'
+    text: '**Intensity ratio 2/1** is 0.5: the calculation gives each Kα₂ line half the intensity of its Kα₁ line.'
     page: experiment
     target: instrument.setup_wavelength_2_to_1_ratio
     tab: basic
-  explain: The ratio 0.5 makes each Kα₂ peak half as strong as its Kα₁ partner. It changes nothing else.
+  explain: The ratio 0.5 gives each Kα₂ line half the intensity of its Kα₁ line in the calculation. The two lines overlap,
+    so the calculated pattern is their sum, and its peak heights do not show this ratio directly.
 - id: step-05
   action: Inspect the polarization settings.
   interfaces:
@@ -222,17 +225,12 @@ steps:
   - app
   - python
   - cli
-  python: 'project.display.fit.results()
-
-    residual = np.asarray(experiment.data.intensity_meas) - np.asarray(experiment.data.intensity_calc)
-
-    print(f''residual from {np.nanmin(residual):.0f} to {np.nanmax(residual):.0f}'')
-
-    project.display.pattern(''lab'')
-
-    # Zoom in on the doublet near 101°
-
-    project.display.pattern(''lab'', x_min=100.4, x_max=101.4)'
+  python: "project.display.fit.results()\nresidual = np.asarray(experiment.data.intensity_meas) - np.asarray(experiment.data.intensity_calc)\n\
+    print(f'residual from {np.nanmin(residual):.0f} to {np.nanmax(residual):.0f}')\n# Near 101°: the Kα1 peak at 100.7° and\
+    \ its Kα2 partner about 0.35° higher\nprint('2θ measured calculated background')\ndata = experiment.data\nfor x, m, c,\
+    \ b in zip(data.two_theta, data.intensity_meas, data.intensity_calc, data.intensity_bkg):\n    if 100.6 <= x <= 101.2:\n\
+    \        print(x, f'{m:.0f} {c:.0f} {b:.0f}')\nproject.display.pattern('lab')\n# Zoom in on the doublet near 101°\nproject.display.pattern('lab',\
+    \ x_min=100.4, x_max=101.4)"
   cli: 'grep -E ''_fit_result.(success|reduced_chi_square) '' lab/analysis/analysis.edi
 
     # The residual, measured minus calculated, over the fitted points
@@ -248,7 +246,7 @@ steps:
 
     # lab-report.html shows the whole pattern with the residual below it
 
-    python -m edi report lab --output lab-report.html'
+    python -m edi report lab --offline --output lab-report.html'
   callouts:
   - title: Read the result
     text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.98.
@@ -267,9 +265,10 @@ steps:
     page: experiment
     target: chart.view.main
   explain: 'After the fit the residual runs from about −970 to +1,010 counts and reduced χ² is 2.98. The Kα doublet is resolved
-    only at high angle: the Kα₁ peak at 100.7° has a lower Kα₂ partner about 0.35° higher, near 101.05°, on a background of
-    about 135 counts. In Python the charts are HTML: open the notebook in JupyterLab or another front end that shows HTML
-    output.'
+    only at high angle. In the rows from 100.6° to 101.2°, the calculated intensity has a maximum of 453 counts near 100.74°,
+    from Kα₁, and a second, lower maximum of 322 counts near 101.07°, from Kα₂. The background there is about 135 counts.
+    Each calculated value is the sum of both lines and the background, so the two maxima do not give the 0.5 ratio. In Python
+    the charts are HTML: open the notebook in JupyterLab or another front end that shows HTML output.'
 results:
 - The fit ends with **Success**, reduced χ² 2.98 and Rwp 8.40 %. The residual on the fitted points runs from about −970 to
   +1,010 counts, against about −17,700 to +13,300 before the fit.
@@ -278,8 +277,9 @@ results:
 - '`_instrument.setup_polarization_coefficient 0.5` from saved `pd-xray-cwl_pbso4-lab/experiments/lab.edi:29`.'
 - '`_instrument.setup_wavelength_2 1.5444` from saved `pd-xray-cwl_pbso4-lab/experiments/lab.edi:31`.'
 - '`_instrument.setup_wavelength_2_to_1_ratio 0.5` from saved `pd-xray-cwl_pbso4-lab/experiments/lab.edi:32`.'
+- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
 data:
-- Catalogue project `pd-xray-cwl_pbso4-lab` → `projects/pd-xray-cwl_pbso4-lab.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-xray-cwl_pbso4-lab` → `projects/pd-xray-cwl_pbso4-lab.zip`, 43 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Dev fixture `pd-xray-cwl_lif_single`. Published project entry unverified. [`docs/user/cli/projects.yml`](docs/user/cli/projects.yml)
   · [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '3.11'

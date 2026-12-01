@@ -68,7 +68,7 @@
         },
         {
           "title": "Inspect their intensity ratio",
-          "text": "**Intensity ratio 2/1** is 0.5: Kα₂ is half as strong as Kα₁.",
+          "text": "**Intensity ratio 2/1** is 0.5: the calculation gives each Kα₂ line half the intensity of its Kα₁ line.",
           "page": "experiment",
           "target": "instrument.setup_wavelength_2_to_1_ratio",
           "tab": "basic"
