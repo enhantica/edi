@@ -3928,21 +3928,21 @@ void DemoDriver::next_action() {
             return;
         }
         // `popup-time:<editor>`: after `mark` and a click, waits frame by frame for the parameter popup's value editor to
-        // show with the focus, at most a second; F2 its time from the mark (at most 100 ms), F3 its row's vertical
-        // centres (the editor's and the docs link's equal +- 1 px).
+        // show with the focus, at most a second; F2 its time from the mark (at most 100 ms), F3 its inputs' row's vertical
+        // centres (the editor's and the s.u. field's equal +- 1 px; the docs link is on the line above, ADR-0061).
         if (action.startsWith(QLatin1String("popup-time:"))) {
             const QString name = action.mid(11);
-            const QString docsName = QString(name).replace(QLatin1String(".popup.value"), QLatin1String(".popup.docs"));
+            const QString suName = QString(name).replace(QLatin1String(".popup.value"), QLatin1String(".popup.su"));
             auto link = std::make_shared<QMetaObject::Connection>();
             auto done = std::make_shared<bool>(false);
-            *link = connect(&window_, &QQuickWindow::frameSwapped, this, [this, name, docsName, link, done] {
+            *link = connect(&window_, &QQuickWindow::frameSwapped, this, [this, name, suName, link, done] {
                 if (*done) return;
                 QQuickItem* editor = nullptr;
-                QQuickItem* docs = nullptr;
+                QQuickItem* su = nullptr;
                 std::function<void(QQuickItem*)> look = [&](QQuickItem* item) {
                     for (QQuickItem* child : item->childItems()) {
                         if (child->objectName() == name) editor = child;
-                        else if (child->objectName() == docsName) docs = child;
+                        else if (child->objectName() == suName) su = child;
                         look(child);
                     }
                 };
@@ -3962,14 +3962,15 @@ void DemoDriver::next_action() {
                     const QString frame = steps_[current_].image;
                     line << frame << "\tF2:checked\t" << name << '\t' << (shown ? QStringLiteral("open in %1 ms%2").arg(elapsed).arg(editor->hasActiveFocus() ? ", value focused" : ", value not focused") : QStringLiteral("not open")) << '\n';
                     if (!shown || elapsed > 100) line << frame << "\tF2:slow\t" << name << '\t' << (shown ? QStringLiteral("%1 ms, at most 100").arg(elapsed) : QStringLiteral("no popup in a second")) << '\n';
-                    // The popup's row as wide before as after a fit: its grid, the editor's loader's parent.
-                    if (shown && editor->parentItem() != nullptr && editor->parentItem()->parentItem() != nullptr)
-                        line << frame << "\tF3:width\t" << name << '\t' << editor->parentItem()->parentItem()->width() << '\n';
-                    if (shown && docs != nullptr) {
+                    // The popup's row of inputs as wide before as after a fit: the row holding the editor's titled column.
+                    QQuickItem* inputs = editor->parentItem() != nullptr && editor->parentItem()->parentItem() != nullptr ? editor->parentItem()->parentItem()->parentItem() : nullptr;
+                    if (shown && inputs != nullptr)
+                        line << frame << "\tF3:width\t" << name << '\t' << inputs->width() << '\n';
+                    if (shown && su != nullptr) {
                         const double a = editor->mapToScene(QPointF(0, editor->height() / 2)).y();
-                        const double b = docs->mapToScene(QPointF(0, docs->height() / 2)).y();
+                        const double b = su->mapToScene(QPointF(0, su->height() / 2)).y();
                         line << frame << "\tF3:checked\t" << name << "\tcentres " << a << ' ' << b << '\n';
-                        if (std::abs(a - b) > 1.0) line << frame << "\tF3:centres\t" << name << "\teditor centre " << a << ", link " << b << '\n';
+                        if (std::abs(a - b) > 1.0) line << frame << "\tF3:centres\t" << name << "\teditor centre " << a << ", s.u. " << b << '\n';
                     }
                 }
                 next_action();

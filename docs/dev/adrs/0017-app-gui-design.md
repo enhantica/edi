@@ -277,6 +277,8 @@ disabled** rather than left out, so the layout is final:
 
 ### 5. Parameter fields: rows, widths, profile-unused fields, labels
 
+- **A field's popup** (opened by a click, as a table cell's) is laid out as the sidebar's groups: a top line naming
+  the parameter and its reference, then titled inputs, as [ADR-0061](0061-linked-parameter-reference.md) states.
 - **Peak profile has no subheadings for now**. Under the profile selector its fields run **one row per
   family** (the owner's review of 2026-09-29), every row five fields wide so the columns line up and a
   shorter row leaves its last cells empty (`ExperimentViewModel.peakBackToBack` / `peakGaussian` /

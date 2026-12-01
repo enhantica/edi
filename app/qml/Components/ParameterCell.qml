@@ -247,6 +247,16 @@ EaComponents.ListViewParameter {
     clickOpensMenu: item !== null
     // The menu's link names the parameter in full (its path), every table alike.
     fullName: item ? item.fullName : ""
+    // Its top line's short name in colour with its icons, as the parameter table's, and Shared as the table shows it,
+    // in a joint fit only (ADR-0061).
+    nameSegments: item ? ParameterNames.segments(item) : []
+    sharedShown: measured && Session.project !== null && Session.project.analysis !== null && Session.project.analysis.fittingMode === "joint"
+    sharedChecked: item ? item.shared : false
+    shareReason: item ? item.shareReason : ""
+    onSharedToggled: checked => {
+        if (item)
+            item.shared = checked;
+    }
     minimumText: item ? ApplicationInfo.parameterBound(item.minimum) : ""
     maximumText: item ? ApplicationInfo.parameterBound(item.maximum) : ""
     editorComponent: Component {
