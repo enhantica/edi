@@ -411,9 +411,9 @@ def app_plan(record: dict) -> str:
 
 
 def write_notebooks(records: dict[str, dict], folder: Path) -> None:
-    """Sections 1 to 5 have Python versions; a record with no Python code yet has no notebook."""
+    """Every lesson with Python code has a notebook; a record with none yet has no notebook."""
     for record in records.values():
-        if record['section'] <= 5 and any(step.get('python') for step in record['steps']):
+        if any(step.get('python') for step in record['steps']):
             path = folder / f'lesson-{record["id"]}.py'
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(notebook(record), encoding='utf-8')

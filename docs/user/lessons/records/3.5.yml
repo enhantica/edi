@@ -366,7 +366,7 @@ steps:
     text: 'The **Correlations** view now has no row or column for Ba B iso, so no La/Ba cell: Ba follows La and is no longer
       free.'
     page: analysis
-    target: correlations
+    target: correlations.grid
 - id: step-08
   action: Compare the La uncertainty before and after.
   interfaces:

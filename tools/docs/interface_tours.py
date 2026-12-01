@@ -43,6 +43,13 @@ CHARTS = {
     'mainArea.tab.measCalc': 'measCalc.chart',
     'mainArea.tab.correlations': 'correlations',
 }
+# The plot area each of those charts draws in, without its toolbar: what the card points at.
+PLOTS = {
+    'structure.view': 'structure.view.plot',
+    'chart.view.main': 'chart.view.main',
+    'measCalc.chart': 'measCalc.points',
+    'correlations': 'correlations.grid',
+}
 TAB_NAMES = {
     'sideBar.tab.basic': ('basic', 'Main'),
     'sideBar.tab.extras': ('extras', 'Extra'),
@@ -133,7 +140,7 @@ def getting_around(layout: dict, words: Words) -> list[dict]:
         if page == 'analysis':
             steps += fit_steps(words)
             steps += [
-                card(words, page, CHARTS[tab], mainTab=tab)
+                card(words, page, PLOTS[CHARTS[tab]], f'{page}|{CHARTS[tab]}', mainTab=tab)
                 for tab in entry['mainTabs']
                 if tab in CHARTS
             ]
@@ -198,8 +205,8 @@ def sidebar(layout: dict, words: Words) -> list[dict]:
 
 
 def preferences(words: Words) -> list[dict]:
-    steps = [card(words, 'home', 'appBar.tab.home', check='page:home')]
-    steps += [
+    # The tour starts at the preferences, as its title says; the help links follow on Home.
+    steps = [
         card(words, 'home', target)
         for target in ('appBar.button.preferences', 'appBar.button.toolTips', 'assistant.toggle')
     ]

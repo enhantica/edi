@@ -176,7 +176,7 @@
           "title": "Structure chart",
           "text": "The fitted structure: the cell and its atoms as the fit left them. Drag to turn it.",
           "page": "analysis",
-          "target": "structure.view",
+          "target": "structure.view.plot",
           "mainTab": "mainArea.tab.structure"
         },
         {
@@ -190,14 +190,14 @@
           "title": "Meas vs calc chart",
           "text": "The same plot after the fit: compare it with the spread you saw on the Experiment page. The points now lie close to the diagonal, as measured and calculated intensities agree.",
           "page": "analysis",
-          "target": "measCalc.chart",
+          "target": "measCalc.points",
           "mainTab": "mainArea.tab.measCalc"
         },
         {
           "title": "Correlations chart",
           "text": "How strongly the fitted parameters depend on each other. Each cell pairs two parameters: blue is a positive correlation, red a negative one, and the stronger the colour the stronger the link, as the −0.91 cell shows.",
           "page": "analysis",
-          "target": "correlations",
+          "target": "correlations.grid",
           "mainTab": "mainArea.tab.correlations"
         },
         {

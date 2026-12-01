@@ -222,7 +222,7 @@
           "title": "Check that the pair is gone",
           "text": "The **Correlations** view now has no row or column for Ba B iso, so no La/Ba cell: Ba follows La and is no longer free.",
           "page": "analysis",
-          "target": "correlations"
+          "target": "correlations.grid"
         },
         {
           "title": "Compare the La uncertainty",

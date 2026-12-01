@@ -4,13 +4,6 @@
       "page": "home",
       "steps": [
         {
-          "title": "Home",
-          "text": "Home: the start page, with the tutorials, the documentation and how to get in touch.",
-          "page": "home",
-          "target": "appBar.tab.home",
-          "check": "page:home"
-        },
-        {
           "title": "Preferences",
           "text": "The cog opens **Preferences**: the choices for the whole app, such as tooltips, colours and the logging level.",
           "page": "home",
