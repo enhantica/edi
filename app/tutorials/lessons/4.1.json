@@ -32,14 +32,14 @@
           "check": "page:experiment"
         },
         {
-          "title": "Select the single-crystal type",
+          "title": "Check the single-crystal type",
           "text": "The example is already a single-crystal experiment: **Sample form** reads **Single crystal**, with **Constant wavelength**, **Neutron** and **Bragg** in the boxes next to it.",
           "page": "experiment",
           "target": "experimentType.sampleForm",
           "tab": "basic"
         },
         {
-          "title": "Load the HEiDi reflections",
+          "title": "Inspect the HEiDi reflections",
           "text": "The example has the HEiDi reflections loaded: each row is one reflection with its measured F² and s.u.",
           "page": "experiment",
           "target": "singleCrystal.reflections",
@@ -83,9 +83,9 @@
         },
         {
           "title": "Add the index exclusion",
-          "text": "Scroll the **Reflections** table to **4 0 0**, the fifth row, and click the icon in its **Fit** column to leave it out too.",
+          "text": "In the **Reflections** table, click the icon in the **Fit** column of **4 0 0**, the fifth row, to leave it out too. Scroll the table down if the row is hidden.",
           "page": "experiment",
-          "target": "singleCrystal.reflections",
+          "target": "singleCrystal.reflections.fitUse.4",
           "check": "reflection-excluded:4 0 0",
           "tab": "extras"
         },
@@ -122,14 +122,14 @@
         },
         {
           "title": "Check the excluded reflections",
-          "text": "The reflections left out show an eraser in the **Fit** column of the **Reflections** table: 1 1 1, 4 0 0 and those with d between 0.85 and 0.90 Å.",
+          "text": "**Excluded reflections** now lists the two reflections you left out by index: 1 1 1 and 4 0 0. In the **Reflections** table each of them shows an eraser in the **Fit** column.",
           "page": "experiment",
-          "target": "singleCrystal.reflections",
+          "target": "group.excluded_reflection",
           "tab": "extras"
         },
         {
           "title": "Check the excluded reflections",
-          "text": "The summary now reads used 210, excluded 10, out of 220 measured: 1 1 1, 4 0 0 and the reflections with d from 0.85 to 0.90 Å.",
+          "text": "The summary now reads used 210, excluded 10, out of 220 measured: 1 1 1, 4 0 0 and the 8 reflections with d from 0.85 to 0.90 Å.",
           "page": "experiment",
           "target": "reflns.admissionSummary",
           "tab": "extras"
