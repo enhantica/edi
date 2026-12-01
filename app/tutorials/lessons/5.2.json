@@ -130,7 +130,7 @@
         },
         {
           "title": "Calculate the nuclear pattern",
-          "text": "The app calculates the pattern as soon as the structure and the data are in. The calculated curve has only the nuclear peaks; measured peaks it does not reach are magnetic.",
+          "text": "The app calculates the pattern as soon as the structure and the data are in. The calculated curve has only the nuclear peaks; measured peaks it does not reach are candidate magnetic peaks.",
           "page": "experiment",
           "target": "chart.view.main"
         },

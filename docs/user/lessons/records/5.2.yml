@@ -68,7 +68,9 @@ steps:
     structure = project.structures[''cosio'']
 
     experiment = project.experiments[''d20'']'
-  cli: '# The Co2SiO4 crystal structure with no magnetic model, and the D20 pattern measured at 2.3 K
+  cli: '# In a new empty folder, as in lesson 1.1.
+
+    # The Co2SiO4 crystal structure with no magnetic model, and the D20 pattern measured at 2.3 K
 
     python -m edi download-data pd-neut-cwl_cosio-d20-cosio -d downloads
 
@@ -196,9 +198,11 @@ steps:
   - app
   - python
   - cli
-  python: "project.calculate()\nproject.display.pattern('d20')\n# 2θ, measured and calculated intensity at the first measured\
-    \ peak, near 10.7°\ndata = experiment.data\nfor row in range(len(data.two_theta)):\n    if 10.5 <= data.two_theta[row]\
-    \ <= 10.9:\n        print(f'{data.two_theta[row]:.4f}', f'{data.intensity_meas[row]:.1f}', f'{data.intensity_calc[row]:.1f}')"
+  python: "project.calculate()\n# The results show in a notebook front end that renders HTML, such as JupyterLab or VS Code.\n\
+    # Its charts load their libraries from the web, so they need an internet connection.\nproject.display.pattern('d20')\n\
+    # 2θ, measured and calculated intensity at the first measured peak, near 10.7°\ndata = experiment.data\nfor row in range(len(data.two_theta)):\n\
+    \    if 10.5 <= data.two_theta[row] <= 10.9:\n        print(f'{data.two_theta[row]:.4f}', f'{data.intensity_meas[row]:.1f}',\
+    \ f'{data.intensity_calc[row]:.1f}')"
   cli: "python -m edi calc cosio --report human\n# Open cosio-report.html: the calculated curve has only the nuclear peaks\n\
     python -m edi report cosio --output cosio-report.html\n# 2θ, measured and calculated intensity at the first measured peak,\
     \ near 10.7°: the calculation stays at the background\nawk '/^_data_calc.intensity_calc/ {c = 1; next} !c && NF == 3 &&\
@@ -206,12 +210,13 @@ steps:
   callouts:
   - title: Calculate the nuclear pattern
     text: The app calculates the pattern as soon as the structure and the data are in. The calculated curve has only the nuclear
-      peaks; measured peaks it does not reach are magnetic.
+      peaks; measured peaks it does not reach are candidate magnetic peaks.
     page: experiment
     target: chart.view.main
   explain: 'The chart shows the measured pattern, the calculated pattern and their difference below them. The calculated curve
     has only nuclear peaks. The first measured peak, at 2θ about 10.7°, has no calculated peak under it: about 1640 counts
-    measured against about 460 calculated. A peak like this is magnetic.'
+    measured against about 460 calculated. A missing calculated peak alone does not make it magnetic. Here the pattern is
+    measured at 2.3 K, and lesson 5.1 fits it with a known magnetic model, so this peak is a candidate magnetic peak.'
 - id: step-03
   action: Mark the unexplained peaks.
   interfaces:
@@ -235,7 +240,7 @@ steps:
     page: experiment
     target: kSearch.list
     tab: tools
-  explain: Python and the command line have no peak marking or k search.
+  explain: Python and the command line have no peak marking or k search. Do this step in the [App version of this lesson](../app/5.2.md#step-03).
 - id: step-04
   action: Run Find k.
   interfaces:
@@ -247,7 +252,7 @@ steps:
     target: kSearch.findK
     check: shown:chart.kVectors
     tab: tools
-  explain: Python and the command line have no peak marking or k search.
+  explain: Python and the command line have no peak marking or k search. Do this step in the [App version of this lesson](../app/5.2.md#step-04).
 - id: step-05
   action: Inspect the ranked vectors.
   interfaces:
@@ -261,7 +266,7 @@ steps:
     check: current:chart.kVectors=0
   explain: Γ, k = (0,0,0), indexes 6 of the 7 marked peaks with the same cell as the crystal. The vectors that index all 7
     need a cell 22 to 24 times longer, so Γ is the candidate to try first. Python and the command line have no peak marking
-    or k search.
+    or k search. Do this step in the [App version of this lesson](../app/5.2.md#step-05).
 - id: step-06
   action: Take k = (0,0,0) as the candidate vector.
   interfaces:
@@ -332,6 +337,8 @@ results:
 - 'In the App: 7 marked peaks, the first at 2θ about 10.70° and d about 10.32 Å; Γ, k = (0,0,0), indexes 6 of them with the
   crystal cell.'
 - With k = 0,0,0, reflection 1 0 0 (d = 10.3 Å) falls at 2θ 10.71°, under the unexplained peak.
+- Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within
+  1 in the last digit shown.
 data:
 - Catalogue project `pd-neut-cwl_cosio-d20_2k` → `projects/pd-neut-cwl_cosio-d20_2k.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue project `pd-neut-cwl_cosio-d20` → `projects/pd-neut-cwl_cosio-d20.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
