@@ -130,6 +130,22 @@
       ]
     },
     {
+      "id": "lesson-2.5",
+      "title": "2.5 Your own ties and equations",
+      "description": "Give a parameter an alias. Set a user constraint. Check complementary occupancies.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/2.5.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "lesson-3.3",
       "title": "3.3 Your first fit",
       "description": "Free parameters in stages. Run a fit. Read the residual.",

@@ -56,6 +56,45 @@ steps:
     project.analysis.constraints.remove(''3'')
 
     project.analysis.aliases.remove(''occ_Ni1'')'
+  callouts:
+  - title: Open the supplied copy
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open the supplied copy
+    text: In **Examples** on the Project page, type **pd-neut-cwl_lmo-echidna** in the search.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_lmo-echidna
+  - title: Open the supplied copy
+    text: 'Click **LiNiO₂ [R-3m] · ECHIDNA @ ANSTO** to open it: LiNiO₂ with its ECHIDNA pattern, ready to fit.'
+    page: project
+    target: examples.open.pd-neut-cwl_lmo-echidna
+    check: example:pd-neut-cwl_lmo-echidna
+  - title: Open the supplied copy
+    text: Open the **Analysis** page.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Open the supplied copy
+    text: Open the **Extra** tab of the sidebar. It holds the aliases and the constraints.
+    page: analysis
+    target: sideBar.tab.extras
+    check: open:sideBar.tab.extras
+  - title: Open the supplied copy
+    text: This lesson adds constraint 3 itself. In **Constraints**, click the remove button of constraint **3**, the one reading
+      occ_Ni1 = 1 - occ_Li1.
+    page: analysis
+    target: constraint.remove.2
+    tab: extras
+    check: rows-at-most:constraints.append=4
+  - title: Open the supplied copy
+    text: In **Aliases**, click the remove button of **occ_Ni1**. The lesson adds it again.
+    page: analysis
+    target: alias.remove.6
+    tab: extras
+    check: rows-at-most:aliases.append=7
 - id: step-02
   action: Inspect the mixing-site rows.
   interfaces:
@@ -64,6 +103,18 @@ steps:
   - cli
   python: "for site_id in ('Ni1', 'Li1', 'Li2', 'Ni2'):\n    site = structure.atom_sites[site_id]\n    print(site.id, site.wyckoff_letter,\
     \ site.fract_z.value, site.occupancy)"
+  callouts:
+  - title: Inspect the mixing-site rows
+    text: Open the **Structure** page.
+    page: analysis
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Inspect the mixing-site rows
+    text: In **Atom sites**, Ni1 and Li1 share Wyckoff position b at z = 0.5, and Li2 and Ni2 share position a. Each pair
+      is one site that Li and Ni mix on.
+    page: structure
+    target: group.atom_site
+    tab: basic
 - id: step-03
   action: Find the existing occ_Li1 alias.
   interfaces:
@@ -74,6 +125,17 @@ steps:
   python: 'alias = project.analysis.aliases[''occ_Li1'']
 
     print(alias.id, ''->'', alias.parameter_unique_name)'
+  callouts:
+  - title: Find the existing occ_Li1 alias
+    text: Open the **Analysis** page.
+    page: structure
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Find the existing occ_Li1 alias
+    text: In **Aliases**, **occ_Li1** names the occupancy of Li1. Constraints use this short name.
+    page: analysis
+    target: alias.parameter.4
+    tab: extras
 - id: step-04
   action: Add the occ_Ni1 alias.
   interfaces:
@@ -82,6 +144,25 @@ steps:
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: project.analysis.aliases.create(id='occ_Ni1', param=structure.atom_sites['Ni1'].occupancy)
+  callouts:
+  - title: Add the occ_Ni1 alias
+    text: Click **Append new alias** under **Aliases**.
+    page: analysis
+    target: aliases.append
+    tab: extras
+    check: rows:aliases.append=8
+  - title: Add the occ_Ni1 alias
+    text: Enter **occ_Ni1** as the id of the new alias.
+    page: analysis
+    target: alias.id.7
+    tab: extras
+    check: field:alias.id.7=occ_Ni1
+  - title: Add the occ_Ni1 alias
+    text: Choose **lmo.atom_site.Ni1.occupancy** as its parameter.
+    page: analysis
+    target: alias.parameter.7
+    tab: extras
+    check: pick:alias.parameter.7=lmo.atom_site.Ni1.occupancy
 - id: step-05
   action: Enter the equation occ_Ni1 = 1 - occ_Li1.
   interfaces:
@@ -92,6 +173,25 @@ steps:
   python: 'project.analysis.constraints.create(id=''3'', expression=''occ_Ni1 = 1 - occ_Li1'')
 
     project.display.constraints()'
+  callouts:
+  - title: Enter the equation for occ_Ni1
+    text: Click **Append new constraint** under **Constraints**.
+    page: analysis
+    target: constraints.append
+    tab: extras
+    check: rows:constraints.append=5
+  - title: Enter the equation for occ_Ni1
+    text: Enter **3** as the id of the new constraint.
+    page: analysis
+    target: constraint.id.4
+    tab: extras
+    check: field:constraint.id.4=3
+  - title: Enter the equation for occ_Ni1
+    text: 'Enter **occ_Ni1 = 1 - occ_Li1** as its expression: Ni fills what Li leaves of the site.'
+    page: analysis
+    target: constraint.expression.4
+    tab: extras
+    check: field:constraint.expression.4=occ_Ni1 = 1 - occ_Li1
 - id: step-06
   action: Run the prepared fit.
   interfaces:
@@ -101,6 +201,18 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  callouts:
+  - title: Run the prepared fit
+    text: Press **Fit** in the status bar. The example comes with its parameters already free, the occupancy of Li1 among
+      them.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Run the prepared fit
+    text: Read the fit results, then press **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
 - id: step-07
   action: Check the sum of the paired occupancies.
   interfaces:
@@ -112,6 +224,17 @@ steps:
     li1 = structure.atom_sites[''Li1''].occupancy.value
 
     print(f''Ni1 {ni1:.4f} + Li1 {li1:.4f} = {ni1 + li1:.4f}'')'
+  callouts:
+  - title: Check the paired occupancies
+    text: Open the **Structure** page.
+    page: analysis
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Check the paired occupancies
+    text: The **Occ** of Ni1 and the **Occ** of Li1 below it add up to 1, as constraint 3 asks.
+    page: structure
+    target: atomSite.occupancy.1
+    tab: basic
 results:
 - Read the Ni1 and Li1 occupancies from the saved fit. The displayed 0.0149 and 0.9851 add to 1.0000.
 - '`Ni1 Ni 0 0 0.5 b 3 0.0149(19) 1.47(12) Biso` from saved `pd-neut-cwl_lmo-echidna/structures/lmo.edi:26`.'
