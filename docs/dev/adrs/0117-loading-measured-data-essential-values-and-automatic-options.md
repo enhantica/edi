@@ -117,9 +117,9 @@ background and the scale belong to the loaded data, in the order regions, backgr
    sample peak and ends the region at the trough, and a tail still falling when a fifth of the pattern is used up
    gives nothing; every end is confirmed by the points after it (crysta ADR-0139's property). Co₂SiO₄ on D20 (the
    `pd-neut-cwl_cosio-d20_2k` project), replayed on its data: the first point 4086 counts at 0.10°, the crest 4283 at
-   0.20°, the trough 236 at 3.30°, the shoulder up to 617 at 5.20° confirmed by the 14 points after it (level 325,
-   counting noise 18), so the region 0 to 5.20° is proposed; FullProf's reference project
-   excluded 0 to 6°. Other excluded regions (sample-environment peaks, detector gaps) are not detected; the
+   0.20°, the trough 236 at 3.30°, the shoulder's climb (counted by its height, not its steps) to its last maximum at
+   5.30°, confirmed by the 20 points after 5.40° (level 325, counting noise 18), so the region 0 to 5.40° is proposed,
+   inside the independent 5.30° to 6.10°; FullProf's reference project excluded 0 to 6°. Other excluded regions (sample-environment peaks, detector gaps) are not detected; the
    detector's result type takes them later.
 
 5. **Python and the CLI.** The essential values and the detector are callable from Python
