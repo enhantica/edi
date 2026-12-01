@@ -114,6 +114,11 @@ def check(sections: list[dict], records: dict[str, dict]) -> list[str]:
     return problems
 
 
+def step_text(step: dict) -> str:
+    """A step's action, then its one-sentence explanation where it has one."""
+    return f'{step["action"]} {step["explain"]}' if step.get('explain') else step['action']
+
+
 def page(record: dict, interface: str, records: dict[str, dict]) -> str:
     """One interface's page of a lesson: the headings and step anchors every interface shares."""
     lines = [f'# {record["id"]} {record["title"]}', '']
@@ -142,7 +147,7 @@ def page(record: dict, interface: str, records: dict[str, dict]) -> str:
         lines += [f'- Case `{case["case"]}`: ' + ', '.join(f'`{f}`' for f in case['files'])]
     lines += ['', '## Steps', '']
     for number, step in enumerate(record['steps'], start=1):
-        text = step['action']
+        text = step_text(step)
         if interface not in step.get('interfaces', record['interfaces']):
             text += f' *Not available in the {INTERFACES[interface]} version.*'
         lines.append(f'{number}. <a id="{step["id"]}"></a>{text}')
@@ -178,7 +183,7 @@ def notebook(record: dict) -> str:
     out += markdown(head)
     out += ['# %%', 'import easydiffraction as edi', '']
     for number, step in enumerate(record['steps'], start=1):
-        text = f'<a id="{step["id"]}"></a>{number}. {step["action"]}'
+        text = f'<a id="{step["id"]}"></a>{number}. {step_text(step)}'
         if 'python' not in step.get('interfaces', record['interfaces']):
             text += ' *Not available in the Python version.*'
         out += markdown([text])
@@ -225,7 +230,7 @@ def app_plan(record: dict) -> str:
         {
             'id': step['id'],
             'page': step.get('page', 'project'),
-            'description': step['action'],
+            'description': step_text(step),
             'actions': step['app'],
             'highlights': [],
             'sidebar': '',

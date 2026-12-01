@@ -259,7 +259,9 @@ steps:
     target: fit.results.ok
     check: results-closed
 - id: step-08
-  action: Free the listed peak-width terms.
+  action: Free the peak widths U, V, W and Y.
+  explain: Y is the Lorentzian size broadening; keep it fixed when the pattern shows no Lorentzian tails or the fit becomes
+    unstable.
   interfaces:
   - app
   - python
@@ -271,33 +273,43 @@ steps:
   - fill:parameters.nameFilter=broad_gauss_
   - parameters.freeHeader
   - parameters.freeHeader.free
+  - fill:parameters.nameFilter=broad_lorentz_y
+  - parameters.freeHeader
+  - parameters.freeHeader.free
   - parameters.clearFilters
   python: "for parameter in (\n    experiment.peak.broad_gauss_u,\n    experiment.peak.broad_gauss_v,\n    experiment.peak.broad_gauss_w,\n\
-    ):\n    parameter.free = True"
+    \    experiment.peak.broad_lorentz_y,\n):\n    parameter.free = True"
   callouts:
-  - title: Free the listed peak-width terms
+  - title: Free the peak widths U, V, W and Y
     text: Choose **Peak profile** as the category filter above the **Parameters** table.
     page: analysis
     target: parameters.category
     check: pick:parameters.category=Peak profile
     tab: basic
-  - title: Free the listed peak-width terms
+  - title: Free the peak widths U, V, W and Y
     text: Tick **Free** for **U**.
     page: analysis
     target: parameters.free@experiment.peak.broad_gauss_u
     check: tick:experiment.peak.broad_gauss_u
     tab: basic
-  - title: Free the listed peak-width terms
+  - title: Free the peak widths U, V, W and Y
     text: Tick **Free** for **V**.
     page: analysis
     target: parameters.free@experiment.peak.broad_gauss_v
     check: tick:experiment.peak.broad_gauss_v
     tab: basic
-  - title: Free the listed peak-width terms
+  - title: Free the peak widths U, V, W and Y
     text: Tick **Free** for **W**.
     page: analysis
     target: parameters.free@experiment.peak.broad_gauss_w
     check: tick:experiment.peak.broad_gauss_w
+    tab: basic
+  - title: Free the peak widths U, V, W and Y
+    text: Tick **Free** for **Y**. Y is the Lorentzian size broadening; keep it fixed when the pattern shows no Lorentzian
+      tails or the fit becomes unstable.
+    page: analysis
+    target: parameters.free@experiment.peak.broad_lorentz_y
+    check: tick:experiment.peak.broad_lorentz_y
     tab: basic
 - id: step-09
   action: Fit the peak-width stage.
@@ -393,7 +405,7 @@ steps:
     text: 'The lower panel of the **Pattern** view shows the residual, measured minus calculated: flat and close to zero after
       a good fit.'
     page: analysis
-    target: mainArea.tab.pattern
+    target: chart.view.residual
 - id: step-13
   action: Save the pre-tie project.
   interfaces:

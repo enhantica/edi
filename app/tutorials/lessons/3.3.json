@@ -148,7 +148,7 @@
           "check": "results-closed"
         },
         {
-          "title": "Free the listed peak-width terms",
+          "title": "Free the peak widths U, V, W and Y",
           "text": "Choose **Peak profile** as the category filter above the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.category",
@@ -156,7 +156,7 @@
           "tab": "basic"
         },
         {
-          "title": "Free the listed peak-width terms",
+          "title": "Free the peak widths U, V, W and Y",
           "text": "Tick **Free** for **U**.",
           "page": "analysis",
           "target": "parameters.free@experiment.peak.broad_gauss_u",
@@ -164,7 +164,7 @@
           "tab": "basic"
         },
         {
-          "title": "Free the listed peak-width terms",
+          "title": "Free the peak widths U, V, W and Y",
           "text": "Tick **Free** for **V**.",
           "page": "analysis",
           "target": "parameters.free@experiment.peak.broad_gauss_v",
@@ -172,11 +172,19 @@
           "tab": "basic"
         },
         {
-          "title": "Free the listed peak-width terms",
+          "title": "Free the peak widths U, V, W and Y",
           "text": "Tick **Free** for **W**.",
           "page": "analysis",
           "target": "parameters.free@experiment.peak.broad_gauss_w",
           "check": "tick:experiment.peak.broad_gauss_w",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the peak widths U, V, W and Y",
+          "text": "Tick **Free** for **Y**. Y is the Lorentzian size broadening; keep it fixed when the pattern shows no Lorentzian tails or the fit becomes unstable.",
+          "page": "analysis",
+          "target": "parameters.free@experiment.peak.broad_lorentz_y",
+          "check": "tick:experiment.peak.broad_lorentz_y",
           "tab": "basic"
         },
         {
@@ -235,7 +243,7 @@
           "title": "Inspect the residual",
           "text": "The lower panel of the **Pattern** view shows the residual, measured minus calculated: flat and close to zero after a good fit.",
           "page": "analysis",
-          "target": "mainArea.tab.pattern"
+          "target": "chart.view.residual"
         }
       ]
     }
