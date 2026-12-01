@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-11-30T21:35:25Z
+# measured_utc = 2026-12-01T01:39:16Z
 #
-# Recorded from: magnetic_isotropy/bank_aliases.py: full serial cohort and isolated followup
+# Recorded from: C18-T5 seq 9: isolated magnetic isotropy filter and lineage cases
 # Collected tests: 272560; with a reported duration: 91063
 # Module-scoped fixture costs recorded: 227
 #
@@ -190966,9 +190966,9 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input.py::test_microphone_refusals_explain_the_problem_without_editing[permission-denied]
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input.py::test_missing_model_opens_installation_note_and_preserves_send
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input.py::test_pressing_microphone_twice_inserts_editable_speech_at_the_cursor
-3.445	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_gamma_toggle_preserves_subgroups]
-0.950	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_p1_fifth_has_two_parameter_line]
-3.510	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_refusal_preserves_subgroup_choice]
+3.538	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_gamma_toggle_preserves_subgroups]
+1.780	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_p1_fifth_has_two_parameter_line]
+2.100	tests/system/app/test_c18_t5_magnetic_isotropy.py::test_real_isotropy_dialog[isotropy_refusal_preserves_subgroup_choice]
 2.830	tests/system/app/test_claude_account_journey.py::test_claude_discloses_inherited_credential_before_input
 0.170	tests/system/app/test_claude_account_journey.py::test_claude_interactive_login_stays_owned_until_callback_or_cancel[cancel]
 0.210	tests/system/app/test_claude_account_journey.py::test_claude_interactive_login_stays_owned_until_callback_or_cancel[delayed-callback]
@@ -272675,7 +272675,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 6.489	tests/integration/py/test_tutorial_strategy.py
 # module-cost: 2.933	tests/integration/py/test_weight_fraction_app.py
 # module-cost: 4.815	tests/system/app/test_assistant_cif_attachment.py
-# module-cost: 3.235	tests/system/app/test_c18_t5_magnetic_isotropy.py
+# module-cost: 0.472	tests/system/app/test_c18_t5_magnetic_isotropy.py
 # module-cost: 136.195	tests/system/app/test_disabled_phase_projection.py
 # module-cost: 0.951	tests/system/app/test_likes_feedback.py
 # module-cost: 1.390	tests/system/app/test_magnetic_operator_workflow.py
