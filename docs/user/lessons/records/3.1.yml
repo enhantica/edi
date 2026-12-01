@@ -208,15 +208,21 @@ steps:
   python: project.display.pattern('hrpt_measured')
   callouts:
   - title: Inspect the measured pattern
-    text: 'The project now has two experiments: `hrpt`, the simulation it came with, and `hrpt_measured`, which holds the
-      measured data. This box above the chart names the one plotted: `hrpt_measured`.'
+    text: 'This box names the experiment the chart plots: `hrpt_measured`, with the measured data. The project still holds
+      `hrpt`, the simulation the example came with.'
     page: experiment
     target: mainArea.blocks
   - title: Inspect the measured pattern
-    text: The main view shows the measured HRPT pattern and the pattern calculated from lbco. With scale 9 the tallest peaks
-      of both, at about 39° and 45° in 2θ, reach about 5×10³.
+    text: The main view shows the measured HRPT pattern and the pattern calculated from lbco. Their peaks line up; the tallest
+      are at about 39° and 45° in 2θ.
     page: experiment
     target: chart.view.main
+  - title: Inspect the measured pattern
+    text: '**Scale** 9 sets the height of the calculated pattern: its tallest peaks now reach about 5×10³ in the chart, as
+      the measured ones do.'
+    page: experiment
+    tab: basic
+    target: linkedStructure.scale.0
 results:
 - The released Python load of the verified catalogue file gave 3098 measured rows from 10.0° to 164.85°. Check the saved wavelength
   and verify the type before loading. The project retains the unmeasured comparison experiment.
