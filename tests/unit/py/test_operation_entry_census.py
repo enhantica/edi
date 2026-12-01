@@ -27,6 +27,13 @@ def test_public_entries_cannot_appear_outside_the_ownership_inventory(name):
         assert re.search(
             r'Q_PROPERTY\(QStringList scanColumns READ scanColumns NOTIFY ', source
         ), 'The scan column headings are a read-only QML property'
+        for callback, disposition in group['backend_callbacks'].items():
+            assert re.search(rf'^\s*void {callback}\([^;\n]*\);', source, re.MULTILINE), (
+                'A backend callback remains a native-only lifecycle entry: ' + callback
+            )
+            assert disposition['domain'] and (ROOT / disposition['proof']).is_file(), (
+                'Each native callback names its lifecycle owner and behavioral proof'
+            )
         private = source.split('private:', 1)[1]
         for helper in ('declareDataFolder', 'wavelengthRefusal'):
             assert re.search(rf'\b{helper}\s*\(', private), (

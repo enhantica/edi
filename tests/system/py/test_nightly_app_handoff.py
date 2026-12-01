@@ -59,7 +59,10 @@ def test_failed_observer_does_not_starve_the_nightly_system_shards(job, platform
     assert not eligible(save, {**context, 'cancelled()': True}), (
         'A cancelled app job must not publish its nightly system-test inputs'
     )
-    system = workflow['jobs']['system']
+    system = workflow['jobs']['system' if platform == 'Linux' else 'system-macos']
+    assert set(system['needs']) == {'changes', job}, (
+        'Each system job waits on its own app producer'
+    )
     restore = next(
         step
         for step in system['steps']
@@ -77,6 +80,7 @@ def test_failed_observer_does_not_starve_the_nightly_system_shards(job, platform
         {
             **context,
             'needs.changes.result': 'success',
+            'inputs.release': False,
             'needs.app.result': 'failure',
             'needs.app-macos.result': 'failure',
             'github.event.pull_request.head.repo.fork': False,
@@ -139,7 +143,7 @@ def test_optional_tutorial_observer_has_a_separate_handoff_from_the_required_app
     )
     restored = [
         step['with']
-        for step in workflow['jobs']['system']['steps']
+        for step in workflow['jobs']['system' if job == 'app' else 'system-macos']['steps']
         if step.get('uses', '').startswith('actions/cache/restore@')
         and set(step['with']['path'].split()) >= observer_paths
     ]

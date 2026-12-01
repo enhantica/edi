@@ -25,6 +25,11 @@ std::optional<ReleaseKey> release_version_key(const QString& value);
 /// it on Linux. When the item is not usable and the kept one is, put the kept one back and drop its mark. Returns
 /// whether it did; anything else, a Windows tool, or an update holding the tool lock, changes nothing.
 bool restore_kept_maintenance_tool(const QString& executable);
+/// Whether this is a managed installation: an installed, numbered release with its maintenance tool, as
+/// DesktopUpdates::managed decides, read without touching the tool's files.
+bool desktop_installation_managed();
+/// Whether the installation follows the testing channel (its update-channel.txt).
+bool desktop_testing_channel();
 /// Remove what a finished update left behind (ADR-0109). macOS and Linux, only while the item is usable and the tool
 /// lock is free: `<item>.old` and its mark unless the tool named in the mark still runs, and the staging folder
 /// `maintenance-update` unless the tool named in its claim still runs. Nothing on Windows, which keeps its staged tool

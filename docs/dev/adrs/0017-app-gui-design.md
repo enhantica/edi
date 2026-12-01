@@ -1,5 +1,11 @@
 # ADR-0017 — The edi app's GUI design: layout, naming, colours and icons
 
+**Amended 2026-11-28:** the sidebar's tabs are given by role (the owner, 2026-11-28, "sidebar tabs by role"): Main and
+Extra hold only groups that edit `.edi` categories, a new Tools tab holds the groups that act on the project without
+being one, and Settings only the page's own settings (§2). It replaces the earlier placement of the k-vector search
+and Background estimation on Experiment → Extra, the magnetic symmetry analysis button inside Structure → Space
+group, Appearance and Polyhedra on Structure → Extra, Export on Report → Main, and Save data on Project → Extra.
+
 **Amended 2026-11-13:** As of 2026-11-13 (ADR-0023 §3), browser delivery uses only the multithreaded kit. The former single-thread-browser performance-control state is no longer a shipped variant. Existing browser geometry behavior remains unchanged.
 
 - **Status:** Proposed (the owner's ideas of 2026-09-29, confirmed one by one in the loop)
@@ -123,8 +129,23 @@ The decisions it rests on, unchanged here:
   fixed once it has. A change makes the experiment again with the new type, keeping its name, its linked
   structure and, within one beam mode, its range. Dimensionality (1D) and polarization (None, shown for a
   neutron probe only) are placeholders, disabled until implemented (§4).
-- **The sidebar tabs** read **Main · Extra · Text** (owner, 2026-10-05). Code keys them by a stable id
-  (`sideBar.tab.basic`, `sideBar.tab.extras`, `sideBar.tab.text`), never by the label.
+- **The sidebar tabs** read **Main · Extra · Text · Tools · Settings** (owner, 2026-10-05; Tools added 2026-11-28).
+  Code keys them by a stable id (`sideBar.tab.basic`, `sideBar.tab.extras`, `sideBar.tab.text`, `sideBar.tab.tools`,
+  `sideBar.tab.settings`), never by the label. Each has one role (the owner, 2026-11-28):
+  - **Main** and **Extra** hold only groups that edit the page's `.edi` categories, Main the common ones and Extra the
+    rare and advanced ones.
+  - **Text** is the text of the same categories.
+  - **Tools** holds groups that act on the project but are not one of its categories: Experiment's Background
+    estimation and k-vector search, Structure's Magnetic symmetry analysis (a button that opens the symmetry popup
+    for the current Crystal structure), and Report's Export.
+  - **Settings** holds only the page's own settings: on Structure, the view's Appearance and Polyhedra; on Project,
+    Save data, kept in the app's settings for the project rather than in its `.edi` text.
+  - A button that acts on one category stays beside that category's data, in its group (Estimate in Linked
+    structures).
+
+  Earlier placements this replaces: the k-vector search and Background estimation on Experiment → Extra, the
+  magnetic symmetry analysis button inside Structure → Space group, Appearance and Polyhedra on Structure → Extra,
+  Export on Report → Main, and Save data on Project → Extra.
 
 ### 3. Sidebar groups: titles, which one opens, borders
 
@@ -180,7 +201,8 @@ The decisions it rests on, unchanged here:
   (the owner, 2026-09-29) and **Linked structures last** (the owner, 2026-10-04, when Excluded regions moved to
   Basic), giving block selector · Experiments · Experiment type · Background · Instrument · Peak profile ·
   Excluded regions · Linked structures.
-- **Every page shows all four sidebar tabs**, Main, Extra, Text and Settings (the owner, 2026-11-10). A tab whose
+- **Every page shows all five sidebar tabs**, Main, Extra, Text, Tools and Settings (the owner, 2026-11-10; Tools
+  2026-11-28). A tab whose
   content waits for the page's first block says "Nothing to show yet: start in the Main tab"; a tab the page has no
   groups for yet (Structure and Project → Settings, Report → Extra and Settings) asks what it could hold, with a link
   that opens the feedback form as an idea. A group that only reports a Preferences value (Performance) shows the value
@@ -528,20 +550,15 @@ one selected row, and the row's number in the first column, bold in the accent c
   default, or embedded; a project's own is the Report page's Embed box).
 - **Updates and Experimental**: shown disabled (§4).
 - **Performance** (the owner, 2026-11-04): how the app runs on this machine, never saved in a project.
-  - **Threads per calculation** (the owner, 2026-10-10, then named Engine threads under Develop): "Auto", the
-    engine's own thread policy, or a count from 1 to twice the cores the platform reports (at least 16, at most 64;
-    a browser can report fewer cores than the machine has), for a single calculation, a single fit and the
-    Experiment page. It replaces `OMP_NUM_THREADS` and never changes a result. Saved under `develop/engineThreads`
-    (0 is Auto), the key it had under Develop, and applied when the window is complete and on every change; the
-    diagnostics show the preference and the resulting engine workers. How the engine applies it: ADR-0020 §10.
-  - **Parallel fits in a scan**: how many files of a sequential or independent scan are fitted at once, default 1.
-    The box lists 1 to 5 and also takes a typed whole number, taken at 1 and at the cores the platform reports when
-    past them (`RowNumberBox`, the dialog's box with typing). Each file of a group starts from where the previous
-    group ended, so the count can change a scan's results; 1 fits the files one after another. Saved under
-    `develop/scanWorkers` and handed to the engine with `edi::set_scan_workers`.
-  - While parallel fits is above 1 each scan fit runs on one thread, and the threads box says so after its value
-    ("Auto · 1 per scan fit").
-  - Where the app runs single-threaded (a browser without WebAssembly threads), both show 1, disabled, with a tooltip
+  - **Cores for fitting** (it replaced Threads per calculation and Parallel fits in a scan): "Auto", every core the
+    platform reports, or a count from 1 to twice the cores (at least 16, at most 64; a browser can report fewer cores
+    than the machine has). Every calculation runs on that many threads, and each fit spends them by its mode: a
+    single or Joint fit and a Sequential scan inside each calculation, an Independent scan as that many files at
+    once, each on one thread, a Parametric fit as that many patterns at once (edi ADR-0116 decision 11). Saved under
+    `develop/engineThreads` (0 is Auto), the key the thread count had; on the first start after the change a saved
+    Parallel fits count larger than a saved thread count is taken instead (Auto stays Auto, the larger), and
+    `develop/coresMigrated` records it. Handed to the engine with `edi::set_cores_for_fitting`.
+  - Where the app runs single-threaded (a browser without WebAssembly threads), it shows 1, disabled, with a tooltip
     saying why, and a scan fits one file at a time.
   - The pages' Settings tabs show the count that applies there, read-only, linking here (ADR-0031 §2).
 - **Persistence**: tool tips, auto collapse and the sidebar's side persist in the app's settings file (the
@@ -629,10 +646,10 @@ Saving is active:
   dismissed message leaves the list and stays away until it is raised again: a refusal is raised again by the
   next recalculation that is refused (after a model change); a load warning by the next open.
 - **The status bar's first item, always present** (owner, 2026-10-05; it was the last before): the `exclamation-triangle` icon, the key *Messages*, and
-  the number of messages **not viewed yet** (`WarningListModel.unviewedCount`; idea 24, *"the number of
-  not-viewed warning messages"*), in the status bar's own style: in the theme's red while it is above 0, and
-  0 in the normal value colour once the dialog has been opened, although the list keeps its messages until
-  they are dismissed. A message raised later counts again. Each message carries its own viewed state and
+  the number of messages the dialog lists, so the two always agree (owner record of 2026-11-29; it was the number
+  not viewed yet, idea 24), in the status bar's own style: in the theme's red while any of them is not viewed yet
+  (`WarningListModel.unviewedCount`), and in the normal value colour once the dialog has been opened; the list keeps
+  its messages until they are dismissed. A message raised later counts again. Each message carries its own viewed state and
   the count is derived from them, so a removed message (a dismissal, a refusal that no longer holds) takes
   away exactly its own share: a viewed one leaves the count as it is, a not-viewed one lowers it by one. Named *Messages*, not *Warnings*, since it holds
   errors too.

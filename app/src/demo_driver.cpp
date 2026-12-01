@@ -24,6 +24,7 @@
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QMouseEvent>
+#include <QWheelEvent>
 #include <QPointer>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -58,11 +59,14 @@
 #include "edi/palette.hpp"
 #include "app_info.hpp"
 #include "edi/io.hpp"
+#include "edi/threading.hpp"
 #include "fit_view_model.hpp"
+#include "option_list_model.hpp"
 #include "parameter_item.hpp"
 #include "parameter_table_model.hpp"
 #include "pattern_chart_controller.hpp"
 #include "project_view_model.hpp"
+#include "load_wait.hpp"
 #include "scan_session.hpp"
 #include "scan_view_model.hpp"
 #include "session.hpp"
@@ -546,11 +550,18 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
     steps_.push_back({"sccheck-11d-extinction-type-1", {"extinction.type", "choose:Isotropic Becker-Coppens type I (analytical)"}});
     steps_.push_back({"sccheck-11e-extinction-larson", {"extinction.type", "choose:Isotropic Larson (empirical)"}});
     steps_.push_back({"sccheck-11f-extinction-larson-anisotropic", {"extinction.type", "choose:Anisotropic Larson (empirical)"}});
+    // A powder fit's results dialog (CoSiO D20 2k): its Metric/Value and Dataset tables, every header aligned as its
+    // cells, the per-structure R columns included, and the status bar after the fit (the owner, 2026-11-29).
+    steps_.push_back({"resultscheck-1-powder-fitted", QStringList{"resize:1930x1100"} + start
+                                                          + open_example("pd-neut-cwl_cosio-d20_2k")
+                                                          + QStringList{analysis, basic, "statusBar.fit.button", "wait-fit",
+                                                                        "check-aligned"}});
+    steps_.push_back({"resultscheck-2-powder-status", {"choose:OK"}});
     // Taurine on time of flight: the example's chart, its reflections with their wavelengths, and its fit.
     steps_.push_back({"sccheck-12a-taurine-experiment", QStringList{"resize:1280x768"} + start
                                                             + open_example("sc-neut-tof_taurine-senju") + QStringList{experiment, basic}});
     steps_.push_back({"sccheck-12b-taurine-reflections", {extras, "expand:group.refln"}});
-    steps_.push_back({"sccheck-12c-taurine-fitted", {analysis, basic, "statusBar.fit.button", "wait-fit"}});
+    steps_.push_back({"sccheck-12c-taurine-fitted", {analysis, basic, "statusBar.fit.button", "wait-fit", "check-aligned"}});
     // The fit's cutoff (FullProf's Rmub 3), and the observed threshold above the reflection table switched to F.
     steps_.push_back({"sccheck-12d-taurine-fitted-reflections", {"choose:OK", extras, "expand:group.refine_ls"}});
     steps_.push_back({"sccheck-12e-taurine-observed-on-f",
@@ -1019,18 +1030,18 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"included-1-stacked-byrun-q-off", {"resize:1480x800", open, analysis, basic, "mainArea.tab.stacked",
                                                              "scanView.stacked.toolbar.xaxis", "choose:x: Q"}});
         steps_.push_back({"included-2-stacked-byrun-q-on", {"scanView.stacked.toolbar.includedRange"}});
-        steps_.push_back({"included-3-stacked-bybank-q", {"scanView.stacked.toolbar.rows", "choose:Bank"}});
+        steps_.push_back({"included-3-stacked-bybank-q", {"scanView.stacked.toolbar.rows", "choose:Experiment"}});
         steps_.push_back({"included-5-stacked-byrun-d", {"scanView.stacked.toolbar.rows", "choose:File",
                                                           "scanView.stacked.toolbar.xaxis", "choose:x: d-spacing"}});
         steps_.push_back({"included-6-map-byrun-q", {"mainArea.tab.map", "scanView.map.toolbar.xaxis", "choose:x: Q"}});
-        steps_.push_back({"included-7-map-bybank-q", {"scanView.map.toolbar.rows", "choose:Bank"}});
+        steps_.push_back({"included-7-map-bybank-q", {"scanView.map.toolbar.rows", "choose:Experiment"}});
     }
     if (only.startsWith(QLatin1String("review-"))) {
         const QString experimentTab = QStringLiteral("appBar.tab.experiment");
         // Before the fit: the Map on Q by bank (the owner's empty map, 2026-11-16), then back to d.
         steps_.push_back({"review-00a-prefit-map-bybank-q",
                           {"resize:1480x800", "open-project:" + qEnvironmentVariable("EDI_DEMO_SCAN_PROJECT"),
-                           experimentTab, basic, "mainArea.tab.map", "scanView.map.toolbar.rows", "choose:Bank",
+                           experimentTab, basic, "mainArea.tab.map", "scanView.map.toolbar.rows", "choose:Experiment",
                            "scanView.map.toolbar.xaxis", "choose:x: Q"}});
         steps_.push_back({"review-00-fitted",
                           {"scanView.map.toolbar.xaxis", "choose:x: d-spacing", "scanView.map.toolbar.rows", "choose:File",
@@ -1038,13 +1049,13 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"review-01-experiment-pattern", {experimentTab, basic, "mainArea.tab.pattern"}});
         steps_.push_back({"review-02-experiment-meascalc", {"mainArea.tab.measCalc"}});
         steps_.push_back({"review-03-experiment-stacked-byrun", {"mainArea.tab.stacked"}});
-        steps_.push_back({"review-04-experiment-stacked-bybank", {"scanView.stacked.toolbar.rows", "choose:Bank"}});
+        steps_.push_back({"review-04-experiment-stacked-bybank", {"scanView.stacked.toolbar.rows", "choose:Experiment"}});
         steps_.push_back({"review-05-experiment-map-bybank", {"mainArea.tab.map"}});
         steps_.push_back({"review-05m-experiment-map-more", {"scanView.map.toolbar.more"}});
         steps_.push_back({"review-05n-experiment-map-more-closed", {"scanView.map.toolbar.more"}});
         steps_.push_back({"review-06-experiment-map-byrun", {"scanView.map.toolbar.rows", "choose:File"}});
         steps_.push_back({"review-06b-experiment-map-byrun-q", {"scanView.map.toolbar.xaxis", "choose:x: Q"}});
-        steps_.push_back({"review-06c-experiment-map-bybank-q", {"scanView.map.toolbar.rows", "choose:Bank"}});
+        steps_.push_back({"review-06c-experiment-map-bybank-q", {"scanView.map.toolbar.rows", "choose:Experiment"}});
         steps_.push_back({"review-06d-experiment-stacked-bybank-q", {"mainArea.tab.stacked"}});
         steps_.push_back({"review-06e-back-to-d", {"scanView.stacked.toolbar.xaxis", "choose:x: d-spacing",
                                                    "scanView.stacked.toolbar.rows", "choose:File"}});
@@ -1052,7 +1063,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"review-08-analysis-meascalc", {"mainArea.tab.measCalc"}});
         steps_.push_back({"review-09-analysis-structure", {"mainArea.tab.structure"}});
         steps_.push_back({"review-10-analysis-evolution-shared", {"mainArea.tab.evolution"}});
-        steps_.push_back({"review-11-analysis-evolution-perbank", {"evolution.toolbar.scope", "choose:Per bank"}});
+        steps_.push_back({"review-11-analysis-evolution-perbank", {"evolution.toolbar.scope", "choose:Per experiment"}});
         steps_.push_back({"review-11a-perbank-picker", {"evolution.parameters.box"}});
         steps_.push_back({"review-11b-bank-filter", {"key:Escape", "evolution.toolbar.bank"}});
         steps_.push_back({"review-11c-bank-selector", {"key:Escape", "mainArea.series.bank.box"}});
@@ -1233,9 +1244,11 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         if (inventory.isEmpty()) {
             const QList<std::pair<QString, QStringList>> builtin{
                 {QStringLiteral("structure/basic"), {"structures", "space_group", "cell", "atom_site", "atom_site_aniso"}},
-                {QStringLiteral("structure/extras"), {"scattering_length", "geom", "space_group_symop", "expanded_atom_site", "appearance", "polyhedra"}},
+                {QStringLiteral("structure/extras"), {"scattering_length", "geom", "space_group_symop", "expanded_atom_site"}},
+                {QStringLiteral("structure/settings"), {"appearance", "polyhedra"}},
                 {QStringLiteral("experiment/basic"), {"experiments", "background", "instrument", "peak", "excluded_region", "linked_structure"}},
-                {QStringLiteral("experiment/extras"), {"background_estimate", "peak", "absorption", "preferred_orientation", "scattering_source", "data", "refln"}},
+                {QStringLiteral("experiment/extras"), {"peak", "absorption", "preferred_orientation", "scattering_source", "data", "refln"}},
+                {QStringLiteral("experiment/tools"), {"background_estimate"}},
                 {QStringLiteral("analysis/extras"), {"minimizer", "fitting_mode", "alias", "constraint", "fit_parameter", "fit_result", "fit_result_bank", "fit_result_phase"}}};
             for (const auto& [where, groups] : builtin)
                 for (const QString& group : groups) inventory.append({where.section(QLatin1Char('/'), 0, 0), where.section(QLatin1Char('/'), 1), "group." + group});
@@ -1265,7 +1278,8 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             {QStringLiteral("structure/basic"), {"structures", "space_group", "cell", "atom_site", "atom_site_aniso"}},
             {QStringLiteral("structure/extras"), {"scattering_length", "geom", "space_group_symop", "expanded_atom_site"}},
             {QStringLiteral("experiment/basic"), {"experiments", "background", "instrument", "peak", "excluded_region", "linked_structure"}},
-            {QStringLiteral("experiment/extras"), {"background_estimate", "absorption", "data", "refln"}},
+            {QStringLiteral("experiment/extras"), {"absorption", "data", "refln"}},
+            {QStringLiteral("experiment/tools"), {"background_estimate"}},
             {QStringLiteral("analysis/basic"), {"parameters"}},
             {QStringLiteral("analysis/extras"), {"alias", "constraint", "fit_parameter", "fit_result_bank", "fit_result_phase"}}};
         int n = 0;
@@ -1354,6 +1368,43 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         // The sidebar at the bottom too.
         for (const QString& size : {QStringLiteral("900x1000"), QStringLiteral("700x900")})
             steps_.push_back({"e58-evolution-" + size, {"resize:" + size, "wait-settled", "wait-settled", "evolution-row"}});
+    }
+    // A Joint fit of the scan with nothing shared, from Reset, at Cores 12, 8, 1 and 12 again: every fit writes the same
+    // results, byte for byte (owner report of 2026-11-30: the results differed by core count). Then saved and opened
+    // twice: a save writes a value without an s.u. at six significant digits, so the first reopen may start from rounded
+    // values, and the second must give the first's results exactly. Run only when asked (`--demo-only jointcores-`).
+    if (only.startsWith(QLatin1String("jointcores-"))) {
+        const QStringList fit = {"mark-fit-start", "statusBar.fit.button", "wait-fit", "choose:OK"};
+        steps_.push_back({"jointcores-1-twelve",
+                          QStringList{"resize:1480x900", "theme:light", "preference:engineThreads=12"} + start +
+                              open_cli_project("pd-neut-cwl_cosio-d20_scan-213f") +
+                              QStringList{analysis, extras, "expand:group.fitting_mode", "reveal:fittingMode.type", "fittingMode.type",
+                                          "choose:Joint: all patterns as one fit", basic, "wait-settled"} +
+                              fit + QStringList{"note-results-hash:cores 12@213"}});
+        steps_.push_back({"jointcores-2-eight", QStringList{"statusBar.fit.reset", "preference:engineThreads=8", "wait-settled"} + fit +
+                                                    QStringList{"note-results-hash:cores 8@213"}});
+        steps_.push_back({"jointcores-3-one", QStringList{"statusBar.fit.reset", "preference:engineThreads=1", "wait-settled"} + fit +
+                                                  QStringList{"note-results-hash:cores 1@213"}});
+        steps_.push_back({"jointcores-4-twelve-again", QStringList{"statusBar.fit.reset", "preference:engineThreads=12", "wait-settled"} +
+                                                           fit + QStringList{"note-results-hash:cores 12 again@213", "check-results-hashes-equal"}});
+        steps_.push_back({"jointcores-5-reopened", QStringList{"save-as:jointcores-a", "open-project:jointcores-a", analysis, "wait-settled",
+                                                               "statusBar.fit.reset", "wait-settled"} +
+                                                       fit + QStringList{"note-results-hash:reopened@213"}});
+        steps_.push_back({"jointcores-6-reopened-again", QStringList{"save-as:jointcores-b", "open-project:jointcores-b", analysis,
+                                                                     "wait-settled", "statusBar.fit.reset", "wait-settled"} +
+                                                             fit + QStringList{"note-results-hash:reopened again@213", "check-results-hashes-equal"}});
+    }
+    // `unitsscroll-`: the parameter table of the 213-file scan scrolled fast and then frame by frame, every unit, value
+    // and s.u. cell held to its column in every frame, with captures at its end and back at its top (owner report of
+    // 2026-11-29: units flickering while scrolling).
+    if (only.startsWith(QLatin1String("unitsscroll-"))) {
+        steps_.push_back({"unitsscroll-1-top", {"preference:loggingLevel=Info", "resize:1480x900", "theme:light",
+                                                "open-cli-project:pd-neut-cwl_cosio-d20_scan-213f", "appBar.tab.analysis", "wait-settled",
+                                                "scroll-column-x:parameters.list:parameters.units.",
+                                                "scroll-column-x:parameters.list:parameters.value.",
+                                                "scroll-column-x:parameters.list:parameters.su."}});
+        steps_.push_back({"unitsscroll-2-end", {"scroll-frames:parameters.list"}});
+        steps_.push_back({"unitsscroll-3-back", {"scroll-frames:parameters.list"}});
     }
     // `e58-scroll`: the parameter table scrolled fast in every width mode, its Free boxes held to their column in every
     // frame (the owner, 2026-11-23).
@@ -2028,6 +2079,301 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                               + QStringList{analysis, basic, "statusBar.fit.button", "wait-fit", "choose:OK",
                                             "mainArea.tab.evolution"}});
     }
+    // The Cores for fitting menu open at the owner's window size, then in a small window: it lies inside the window
+    // (the owner, 2026-11-29). Run only when asked (`--demo-only cores-`).
+    if (only.startsWith(QLatin1String("cores-"))) {
+        steps_.push_back({"cores-1-closed", QStringList{"resize:1930x1100", "theme:light", "preference:engineThreads=0"} + start
+                                                + QStringList{"appBar.button.preferences", "preferences.tab.performance",
+                                                              "wait-settled", "check-cores-list"}});
+        steps_.push_back({"cores-2-menu", {"preferences.engineThreads", "wait-settled",
+                                           "check-popup-fits:preferences.engineThreads"}});
+        // A long menu in a small window: the scan's 213-file block selector, which uses the same control.
+        steps_.push_back({"cores-3-small-long", QStringList{"key:Escape", "key:Escape", "resize:900x520"}
+                                                    + open_cli_project("pd-neut-cwl_cosio-d20_scan-213f")
+                                                    + QStringList{"appBar.tab.analysis", "wait-settled", "mainArea.blocks.box",
+                                                                  "wait-settled", "check-popup-fits:mainArea.blocks.box"}});
+    }
+    // The Parameters table of a Joint fit at the owner's window size, in Auto then Full: the Shared column as narrow as
+    // Free with no empty band before it, and every column shown that fits (the owner, 2026-11-28). Run only when asked
+    // (`--demo-only sharedwidth-`).
+    if (only.startsWith(QLatin1String("sharedwidth-"))) {
+        steps_.push_back({"sharedwidth-1-auto",
+                          QStringList{"resize:1930x1100", "theme:light", "preference:loggingLevel=Info",
+                                      "preference:sideBarWidthMode=auto"} + start + open_example("sc-neut-tof_taurine-senju")
+                              + QStringList{analysis, basic, "wait-settled", "note-columns:parameters.list", "check-shared-band"}});
+        steps_.push_back({"sharedwidth-2-full", {"preference:sideBarWidthMode=full", "wait-settled", "note-columns:parameters.list",
+                                                 "check-shared-band"}});
+    }
+    // A Sequential fit of the 213-file scan in the app at 8 parallel fits on a fresh copy; the results dialog gives its
+    // time. Run only when asked (`--demo-only parallelfits-`).
+    if (only.startsWith(QLatin1String("parallelfits-"))) {
+        const QStringList sequential = {analysis, extras, "expand:group.fitting_mode", "reveal:fittingMode.type", "fittingMode.type",
+                                        "choose:Sequential: each from the previous", "check-parallel-fits:shown"};
+        steps_.push_back({"parallelfits-1-eight",
+                          QStringList{"resize:1480x900", "theme:light", "preference:engineThreads=8"} + start + open_cli_project("pd-neut-cwl_cosio-d20_scan-213f") +
+                              sequential +
+                              QStringList{"sequentialFit.parallelFits", "choose:8", "statusBar.fit.button", "wait-fit"}});
+    }
+    // Parallel fits saved and opened again at Auto · 1 and at 8, each shown as saved; the chain checks the run's log for
+    // any dictionary warning. Run only when asked (`--demo-only parallelfitsround-`).
+    if (only.startsWith(QLatin1String("parallelfitsround-"))) {
+        const QStringList sequential = {analysis, extras, "expand:group.fitting_mode", "reveal:fittingMode.type", "fittingMode.type",
+                                        "choose:Sequential: each from the previous", "check-parallel-fits:shown"};
+        steps_.push_back({"parallelfitsround-1-auto",
+                          QStringList{"resize:1480x900", "theme:light", "preference:engineThreads=8"} + start + open_cli_project("pd-neut-cwl_cosio-d20_scan-213f") +
+                              sequential +
+                              QStringList{"sequentialFit.parallelFits", "choose:Auto · 1", "save-as:parallel-auto", "open-project:parallel-auto",
+                                          analysis, extras, "check-parallel-fits-token:1"}});
+        steps_.push_back({"parallelfitsround-2-eight",
+                          {"expand:group.fitting_mode", "reveal:sequentialFit.parallelFits", "sequentialFit.parallelFits", "choose:8",
+                           "save-as:parallel-eight", "open-project:parallel-eight", analysis, extras, "check-parallel-fits-token:8"}});
+    }
+    // The Parallel fits list follows Preferences > Cores for fitting as it changes, without reopening (owner report of
+    // 2026-11-29: All · 12 still ended the list at 8): powers of two below the budget, then the budget. Run only when
+    // asked (`--demo-only parallelfitscores-`).
+    // Every row's Free box shows and takes a click, with the Shared column hidden (one experiment) and shown (a Joint
+    // fit) (owner report of 2026-11-30: no row showed one). Run only when asked (`--demo-only freeboxes-`).
+    if (only.startsWith(QLatin1String("freeboxes-"))) {
+        steps_.push_back({"freeboxes-1-shared-hidden",
+                          QStringList{"resize:1480x900", "theme:light"} + start + open_cli_project("pd-neut-cwl_cosio-d20_2k") +
+                              QStringList{analysis, "wait-settled", "check-free-boxes", "click-free-box"}});
+        steps_.push_back({"freeboxes-2-shared-shown",
+                          open_cli_project("pd-neut-tof_ferrite-austenite-beer_joint") +
+                              QStringList{analysis, "wait-settled", "check-free-boxes", "click-free-box"}});
+    }
+    if (only.startsWith(QLatin1String("parallelfitscores-"))) {
+        steps_.push_back({"parallelfitscores-1-twelve",
+                          QStringList{"resize:1480x900", "theme:light", "preference:engineThreads=12"} + start +
+                              open_cli_project("pd-neut-cwl_cosio-d20_scan-213f") +
+                              QStringList{analysis, extras, "expand:group.fitting_mode", "reveal:fittingMode.type", "fittingMode.type",
+                                          "choose:Sequential: each from the previous", "check-parallel-fits-list:1,2,4,8,12",
+                                          "sequentialFit.parallelFits"}});
+        steps_.push_back({"parallelfitscores-2-six",
+                          {"key:Escape", "preference:engineThreads=6", "wait-settled", "check-parallel-fits-list:1,2,4,6",
+                           "sequentialFit.parallelFits"}});
+        // A saved 12 above the budget (owner report of 2026-11-30): at 8 cores the list ends at 8 and the field shows 8,
+        // as a saved Cores count above the machine shows its cores; back at 12 cores the saved 12 shows again.
+        steps_.push_back({"parallelfitscores-3-saved-twelve",
+                          {"key:Escape", "preference:engineThreads=12", "wait-settled", "sequentialFit.parallelFits", "choose:12",
+                           "check-parallel-fits-token:12"}});
+        steps_.push_back({"parallelfitscores-4-eight",
+                          {"preference:engineThreads=8", "wait-settled", "check-parallel-fits-list:1,2,4,8",
+                           "check-parallel-fits-token:8", "sequentialFit.parallelFits"}});
+        steps_.push_back({"parallelfitscores-5-twelve-again",
+                          {"key:Escape", "preference:engineThreads=12", "wait-settled", "check-parallel-fits-list:1,2,4,8,12",
+                           "check-parallel-fits-token:12"}});
+    }
+    // A saved Parallel fits count survives a smaller Cores budget (review of 2026-11-30): 12 chosen, Cores lowered to
+    // 8, saved and opened again, Cores raised to 12: still 12; saved at Cores 1, the file still declares 12. Run only
+    // when asked (`--demo-only parallelfitssave-`).
+    if (only.startsWith(QLatin1String("parallelfitssave-"))) {
+        const QStringList sequential = {analysis, extras, "expand:group.fitting_mode", "reveal:fittingMode.type", "fittingMode.type",
+                                        "choose:Sequential: each from the previous", "check-parallel-fits:shown"};
+        steps_.push_back({"parallelfitssave-1-twelve-at-eight",
+                          QStringList{"resize:1480x900", "theme:light", "preference:engineThreads=12"} + start +
+                              open_cli_project("pd-neut-cwl_cosio-d20_scan-213f") + sequential +
+                              QStringList{"reveal:sequentialFit.parallelFits", "sequentialFit.parallelFits", "choose:12",
+                                          "preference:engineThreads=8", "wait-settled", "save-as:parallel-saved-at-eight",
+                                          "check-project-file:analysis/analysis.edi:_sequential_fit.parallel_fits 12",
+                                          "open-project:parallel-saved-at-eight", analysis, extras, "check-parallel-fits-token:8"}});
+        steps_.push_back({"parallelfitssave-2-twelve-again",
+                          {"preference:engineThreads=12", "wait-settled", "check-parallel-fits-token:12"}});
+        steps_.push_back({"parallelfitssave-3-saved-at-one",
+                          {"preference:engineThreads=1", "wait-settled", "save-as:parallel-saved-at-one",
+                           "check-project-file:analysis/analysis.edi:_sequential_fit.parallel_fits 12"}});
+    }
+    if (only.startsWith(QLatin1String("fitrecord-"))) {
+        steps_.push_back({"fitrecord-1-fitted",
+                          QStringList{"resize:1480x900", "theme:light"} + start + open_example("pd-neut-cwl_lbco-hrpt") +
+                              QStringList{analysis, basic, "statusBar.fit.button", "wait-fit", "choose:OK",
+                                          "check-project-file:analysis/results.csv:fit"}});
+        steps_.push_back({"fitrecord-2-saved",
+                          {"save-as:fit-record-saved", "check-project-file:analysis/results.csv:fit",
+                           "check-project-file:analysis/results_experiments.csv:hrpt"}});
+    }
+    // Two fits in a row, Joint then Sequential, each ending in its one results dialog: the app adopts the results its own
+    // fit published, so nothing it shows is refused as changed (owner report of 2026-11-29). Run only when asked
+    // (`--demo-only twofits-`).
+    if (only.startsWith(QLatin1String("twofits-"))) {
+        steps_.push_back({"twofits-1-joint-first",
+                          QStringList{"resize:1480x900", "theme:light", "preference:engineThreads=8"} + start +
+                              open_cli_project("pd-neut-cwl_cosio-d20_parametric") +
+                              QStringList{analysis, basic, "statusBar.fit.button", "wait-fit", "check-no-refusal"}});
+        steps_.push_back({"twofits-2-joint-second",
+                          {"choose:OK", "statusBar.fit.button", "wait-fit", "check-no-refusal"}});
+        steps_.push_back({"twofits-3-sequential-second",
+                          {"choose:OK", extras, "expand:group.fitting_mode", "reveal:fittingMode.type", "fittingMode.type",
+                           "choose:Sequential: each from the previous", basic, "statusBar.fit.button", "wait-fit",
+                           "choose:OK", "statusBar.fit.button", "wait-fit", "check-no-refusal"}});
+    }
+    // The owner's case (record of 2026-11-29): S/L and D/L shared and free in a Joint fit of the scan; the data cannot tell
+    // them apart, so their s.u. is undefined, marked in the table, and Messages holds the one Joint note, its count
+    // equal to its rows. Run only when asked (`--demo-only undefinedsu-`).
+    if (only.startsWith(QLatin1String("undefinedsu-"))) {
+        steps_.push_back({"undefinedsu-1-fitted",
+                          QStringList{"resize:1480x900", "theme:light", "preference:engineThreads=8"} + start +
+                              open_cli_project("pd-neut-cwl_cosio-d20_parametric") +
+                              QStringList{analysis, basic, "parameters.nameFilter", "type:asym_fcj", "parameters.free.0",
+                                          "parameters.free.1", "parameters.shared.0", "parameters.shared.1",
+                                          "statusBar.fit.button", "wait-fit"}});
+        steps_.push_back({"undefinedsu-2-table", {"choose:OK"}});
+        steps_.push_back({"undefinedsu-3-messages", {"statusBar.warnings"}});
+        // The constraints table's remove button, the small square one the Messages rows take too.
+        steps_.push_back({"undefinedsu-4-constraints", {"choose:OK", extras, "expand:group.constraint"}});
+    }
+    // A Joint fit of the 213-file scan shown as it runs: its first round's points appear as they finish and the shown
+    // pattern follows the latest, then every point moves at each Joint iteration. Run only when asked (`--demo-only
+    // jointround-`).
+    if (only.startsWith(QLatin1String("jointround-"))) {
+        steps_.push_back({"jointround-1-first-round-evolution",
+                          QStringList{"resize:1480x900", "theme:light", "preference:engineThreads=8"} + start +
+                              open_cli_project("pd-neut-cwl_cosio-d20_parametric") +
+                              QStringList{"wait-settled", analysis, "statusBar.fit.button", "wait-joint-round:20",
+                                          "mainArea.tab.evolution", "wait-joint-round:60", "capture-now"}});
+        steps_.push_back({"jointround-2-first-round-stacked", {"mainArea.tab.stacked", "wait-joint-round:100", "capture-now"}});
+        steps_.push_back({"jointround-3-first-round-map", {"mainArea.tab.map", "wait-joint-round:140", "capture-now"}});
+        steps_.push_back({"jointround-4-first-round-pattern", {"mainArea.tab.pattern", "wait-joint-round:180", "capture-now"}});
+        steps_.push_back({"jointround-5-iteration", {"mainArea.tab.evolution", "wait-joint-iteration", "capture-now"}});
+        steps_.push_back({"jointround-6-done", {"wait-fit"}});
+    }
+    // The parametric fit's Shared column on the 213-file scan: the fitting mode selector open, Joint chosen, U, V
+    // and W shared, the whole table, then saved and opened again. Run only when asked (`--demo-only parametric-`).
+    if (only.startsWith(QLatin1String("parametric-"))) {
+        steps_.push_back({"parametric-1-selector",
+                          QStringList{"resize:1480x900", "theme:light"} + start
+                              + open_cli_project("pd-neut-cwl_cosio-d20_scan-213f")
+                              + QStringList{analysis, extras, "expand:group.fitting_mode", "reveal:fittingMode.type",
+                                            "fittingMode.type"}});
+        // Each scan mode chosen sticks; the Shared column shows in Joint only.
+        steps_.push_back({"parametric-2-modes",
+                          {"choose:Independent: each from the same start", basic, "check-mode:independent", extras,
+                           "check-parallel-fits:hidden", "fittingMode.type", "choose:Sequential: each from the previous",
+                           basic, "check-mode:sequential", extras, "check-parallel-fits:shown"}});
+        steps_.push_back({"parametric-2-chosen", {"fittingMode.type", "choose:Joint: all patterns as one fit", extras,
+                                                  "check-parallel-fits:hidden", basic, "check-mode:joint"}});
+        steps_.push_back({"parametric-3-uvw-shared", {"parameters.nameFilter", "type:broad_gauss", "parameters.shared.0",
+                                                      "parameters.shared.1", "parameters.shared.2"}});
+        steps_.push_back({"parametric-4-table", {"parameters.nameFilter", "key:Ctrl+A", "key:Backspace"}});
+        steps_.push_back({"parametric-5-reopened", {"save-as:parametric", "open-project:parametric", analysis, basic,
+                                                    "parameters.nameFilter", "type:broad_gauss"}});
+        steps_.push_back({"parametric-6-free-menu", {"parameters.nameFilter", "key:Ctrl+A", "key:Backspace",
+                                                     "parameters.freeHeader"}});
+        steps_.push_back({"parametric-7-shared-menu", {"key:Escape", "parameters.sharedHeader"}});
+    }
+    // A Joint scan fit's views after it ends: the selected pattern with its calculated curve, Meas vs calc, Evolution
+    // and the results window with one outcome, on the three-file scan with U, V and W shared. Run only when asked
+    // (`--demo-only parametricfit-`).
+    if (only.startsWith(QLatin1String("parametricfit-"))) {
+        steps_.push_back({"parametricfit-1-ready",
+                          QStringList{"resize:1480x900", "theme:light"} + start
+                              + open_cli_project("pd-neut-cwl_cosio-d20_scan-3f")
+                              + QStringList{analysis, extras, "expand:group.fitting_mode", "reveal:fittingMode.type",
+                                            "fittingMode.type", "choose:Joint: all patterns as one fit", basic,
+                                            "parameters.nameFilter", "type:broad_gauss", "parameters.shared.0",
+                                            "parameters.shared.1", "parameters.shared.2", "parameters.nameFilter",
+                                            "key:Ctrl+A", "key:Backspace"}});
+        steps_.push_back({"parametricfit-2-pattern", {"statusBar.fit.button", "wait-fit", "choose:OK",
+                                                      "mainArea.tab.pattern"}});
+        steps_.push_back({"parametricfit-3-meas-calc", {"mainArea.tab.measCalc"}});
+        steps_.push_back({"parametricfit-4-evolution", {"mainArea.tab.evolution"}});
+        steps_.push_back({"parametricfit-5-results", {"statusBar.fit.outcome"}});
+    }
+    // A running fit's every Analysis chart tab at two iterations after the first, then its status bar and results
+    // window: the 213-pattern Joint scan example with U, V and W shared (`parametriclive-`) and the taurine in Joint
+    // mode with x11, x22 and x33 shared (`jointlive-`, EDI_DEMO_JOINT_PROJECT). Run only when asked.
+    if (only.startsWith(QLatin1String("parametriclive-")) || only.startsWith(QLatin1String("jointlive-"))) {
+        const QStringList tabs{"structure", "pattern", "measCalc", "correlations", "stacked", "map", "evolution"};
+        const auto every_tab = [this, &tabs](const QString& prefix, int iteration, QStringList first) {
+            first << QStringLiteral("wait-iteration:%1").arg(iteration);
+            for (const QString& tab : tabs) {
+                first << "if-enabled:mainArea.tab." + tab << "capture-now";
+                steps_.push_back({QStringLiteral("%1-it%2-%3").arg(prefix).arg(iteration).arg(tab), first});
+                first.clear();
+            }
+        };
+        const bool parametric = only.startsWith(QLatin1String("parametriclive-"));
+        const QString prefix = parametric ? QStringLiteral("parametriclive") : QStringLiteral("jointlive");
+        const QStringList opened = parametric
+            ? QStringList{"resize:1920x1080", "theme:light"} + start + open_cli_project("pd-neut-cwl_cosio-d20_parametric") +
+                  QStringList{"wait-settled", analysis}
+            : QStringList{"resize:1920x1080", "theme:light"} + start +
+                  QStringList{"open-project:" + qEnvironmentVariable("EDI_DEMO_JOINT_PROJECT"), "wait-settled", analysis};
+        every_tab(prefix, 2, opened + QStringList{"statusBar.fit.button"});
+        every_tab(prefix, 3, {});
+        steps_.push_back({prefix + "-ended-status", {"wait-fit", "key:Escape", "mainArea.tab.pattern"}});
+        steps_.push_back({prefix + "-ended-results", {"statusBar.fit.outcome"}});
+    }
+    // The sidebar's Auto and Full widths with the Shared column: the joint taurine and the
+    // parametric CoSiO example, every column of the Parameters table shown, Change included. Run only when asked
+    // (`--demo-only sidebarshared-`).
+    if (only.startsWith(QLatin1String("sidebarshared-"))) {
+        steps_.push_back({"sidebarshared-1-joint-auto",
+                          QStringList{"resize:1920x1080", "theme:light"} + start
+                              + QStringList{"open-project:" + qEnvironmentVariable("EDI_DEMO_JOINT_PROJECT"), analysis,
+                                            basic, "sideBar.width", "sideBar.width.auto"}});
+        steps_.push_back({"sidebarshared-2-joint-full", {"sideBar.width", "sideBar.width.full"}});
+        steps_.push_back({"sidebarshared-3-parametric-full",
+                          open_cli_project("pd-neut-cwl_cosio-d20_parametric") + QStringList{"wait-settled", analysis, basic}});
+        steps_.push_back({"sidebarshared-4-parametric-auto", {"sideBar.width", "sideBar.width.auto"}});
+    }
+    // The Evolution additions on a series of joint fits, EDI_DEMO_WISH_PROJECT (a bank parameter tied the same for all
+    // banks): the fit, the Shared section listing the tied parameter, and every bank's curves. Run only when asked
+    // (`--demo-only evolutionshared-`).
+    if (only.startsWith(QLatin1String("evolutionshared-"))) {
+        steps_.push_back({"evolutionshared-2-fitted",
+                          QStringList{"resize:1480x900", "theme:light"} + start
+                              + QStringList{"open-project:" + qEnvironmentVariable("EDI_DEMO_WISH_PROJECT"), analysis,
+                                            basic, "statusBar.fit.button", "wait-fit", "choose:OK",
+                                            "mainArea.tab.evolution"}});
+        steps_.push_back({"evolutionshared-3-shared-list", {"evolution.parameters"}});
+        steps_.push_back({"evolutionshared-5-per-bank", {"key:Escape", "evolution.toolbar.scope", "choose:Per experiment"}});
+    }
+    // Shared in the bundled taurine joint fit: a structure parameter cannot be shared (one value for all experiments
+    // already); then, in EDI_DEMO_TIED_PROJECT (the example as it was, its copies tied by constraints), Shared is
+    // disabled on every copy and names the constraint. Run only when asked (`--demo-only jointtied-`).
+    if (only.startsWith(QLatin1String("jointtied-"))) {
+        steps_.push_back({"jointtied-1-structure",
+                          QStringList{"resize:1480x900", "theme:light"} + start
+                              + open_cli_project("sc-neut-tof_taurine-senju")
+                              + QStringList{analysis, basic, "parameters.nameFilter", "type:adp_11"}});
+        steps_.push_back({"jointtied-2-tied-before", {"open-project:" + qEnvironmentVariable("EDI_DEMO_TIED_PROJECT"), analysis,
+                                                      basic, "parameters.nameFilter", "type:coefficient_11"}});
+    }
+    // Shared in a joint fit: the project EDI_DEMO_JOINT_PROJECT names (the taurine example with its extinction shared
+    // instead of tied by constraints), its coefficients, one Free flag per shared group, the Shared menu, then saved and
+    // opened again. Run only when asked (`--demo-only jointshared-`).
+    if (only.startsWith(QLatin1String("jointshared-"))) {
+        steps_.push_back({"jointshared-1-opened",
+                          QStringList{"resize:1480x900", "theme:light"} + start
+                              + QStringList{"open-project:" + qEnvironmentVariable("EDI_DEMO_JOINT_PROJECT"), analysis,
+                                            basic, "parameters.nameFilter", "type:coefficient"}});
+        steps_.push_back({"jointshared-2-free-group", {"parameters.free.7"}});
+        steps_.push_back({"jointshared-3-unshared", {"parameters.free.7", "parameters.shared.2"}});
+        steps_.push_back({"jointshared-4-menu", {"parameters.sharedHeader"}});
+        steps_.push_back({"jointshared-5-reopened", {"key:Escape", "parameters.shared.2", "save-as:jointshared",
+                                                     "open-project:jointshared", analysis, basic,
+                                                     "parameters.nameFilter", "type:coefficient"}});
+    }
+    // The Shared column and the parameter colours: the joint taurine's shared extinction on the
+    // Analysis page in both themes and both palettes, and a constrained project's Experiment page. Run only when asked
+    // (`--demo-only sharedcolour-`).
+    if (only.startsWith(QLatin1String("sharedcolour-"))) {
+        const auto palette = [](const QString& name) {
+            return QStringList{"appBar.button.preferences", "preferences.tab.appearance", "preferences.colours",
+                               "choose:" + name, "choose:OK"};
+        };
+        steps_.push_back({"sharedcolour-1-main-light",
+                          QStringList{"resize:1480x900", "theme:light"} + start
+                              + QStringList{"open-project:" + qEnvironmentVariable("EDI_DEMO_JOINT_PROJECT"), analysis,
+                                            basic, "parameters.nameFilter", "type:coefficient"}});
+        steps_.push_back({"sharedcolour-2-main-dark", {"theme:dark"}});
+        steps_.push_back({"sharedcolour-3-safe-dark", palette(QStringLiteral("Colour-blind safe"))});
+        steps_.push_back({"sharedcolour-4-safe-light", {"theme:light"}});
+        steps_.push_back({"sharedcolour-5-constrained-experiment",
+                          palette(QStringLiteral("Main")) + QStringList{"open-project:" + qEnvironmentVariable("EDI_DEMO_TIED_PROJECT"),
+                                                                 "appBar.tab.experiment", "experiments.name.1",
+                                                                 "reveal:group.extinction", "expand:group.extinction"}});
+    }
     // The Evolution tab of a scan before and after its fit, with the parameter list open. Run only when asked
     // (`--demo-only evolution-`).
     if (only.startsWith(QLatin1String("evolution-"))) {
@@ -2607,6 +2953,15 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                                                     "preferences.tab.advanced", "preferences.diagnostics"}});
             steps_.push_back({"about-" + theme + "-6-closed", {"key:Escape", "key:Escape"}});
         }
+    }
+    // One fit timed in the app: a prepared copy of the 213-pattern scan in Independent mode
+    // (EDI_DEMO_INDEPENDENT_PROJECT) or of the Joint scan example with U, V and W shared (EDI_DEMO_PARAMETRIC_PROJECT),
+    // under the Cores for fitting preference in effect. Run one at a time (`--demo-only fittime-independent`).
+    if (only.startsWith(QLatin1String("fittime-"))) {
+        steps_.push_back({"fittime-independent", {"open-project:" + qEnvironmentVariable("EDI_DEMO_INDEPENDENT_PROJECT"),
+                                                  "wait-settled", analysis, "timed-fit:213"}});
+        steps_.push_back({"fittime-parametric", {"open-project:" + qEnvironmentVariable("EDI_DEMO_PARAMETRIC_PROJECT"),
+                                                 "wait-settled", analysis, "timed-fit:213"}});
     }
     if (only.startsWith(QLatin1String("perf-"))) {
         // EDI_DEMO_PERF_PROJECT names a prepared copy to open in place, so two builds time the same input.
@@ -3231,6 +3586,23 @@ void DemoDriver::trace_issued(const Step&) {}
 bool DemoDriver::trace_complete(int) { return false; }
 #endif
 
+void DemoDriver::wait_joint_then(const std::function<void()>& next, int round, int left) {
+    const ProjectViewModel* project = open_project(window_);
+    const FitViewModel* fit = project != nullptr ? project->fit() : nullptr;
+    const bool reached = fit != nullptr && fit->running() &&
+                         (round >= 0 ? fit->roundDone() >= round && fit->iterations().isEmpty() : !fit->iterations().isEmpty());
+    if (reached) {
+        next();
+        return;
+    }
+    if (left <= 0 || (fit != nullptr && !fit->running() && left < 1180)) {
+        fail(QStringLiteral("step %1: the Joint fit never reached %2 while it ran")
+                 .arg(steps_[current_].image, round >= 0 ? QStringLiteral("%1 points of its first round").arg(round) : QStringLiteral("its first iteration")));
+        return;
+    }
+    QTimer::singleShot(50, this, [this, next, round, left] { wait_joint_then(next, round, left - 1); });
+}
+
 namespace {
 QString item_path(const QQuickItem* item);
 bool awaiting_owner(const QQuickItem* item);
@@ -3261,7 +3633,7 @@ bool in_shown_tab(QQuickItem* item) {
 // The assistant panel open and at rest: inside the window, and nothing it draws past its own edge.
 void DemoDriver::check_assistant_panel() {
     QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-    if (!summary.open(QIODevice::Append | QIODevice::Text)) return;
+    if (!summary.open(QIODevice::Append)) return;
     QTextStream line(&summary);
     QQuickItem* panel = nullptr;
     for (QQuickItem* item : visual_items(window_.contentItem()))
@@ -3286,7 +3658,7 @@ void DemoDriver::check_assistant_panel() {
 
 void DemoDriver::check_pane_borders() {
     QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-    if (!summary.open(QIODevice::Append | QIODevice::Text)) return;
+    if (!summary.open(QIODevice::Append)) return;
     QTextStream line(&summary);
     const QImage image = window_.grabWindow();
     const double scale = window_.devicePixelRatio();
@@ -3379,7 +3751,7 @@ void DemoDriver::check_pane_borders() {
 
 void DemoDriver::check_report_figure(QQuickItem* figure, const QImage& drawn) {
     QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-    if (!summary.open(QIODevice::Append | QIODevice::Text) || drawn.isNull() || figure->width() < 1) return;
+    if (!summary.open(QIODevice::Append) || drawn.isNull() || figure->width() < 1) return;
     QTextStream line(&summary);
     const QString name = figure->objectName(), frame = steps_[current_].image;
     // The border is the figure's sibling of its own size.
@@ -3575,7 +3947,7 @@ void DemoDriver::next_action() {
                 *done = true;
                 disconnect(*link);
                 QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-                if (summary.open(QIODevice::Append | QIODevice::Text)) {
+                if (summary.open(QIODevice::Append)) {
                     QTextStream line(&summary);
                     const QString frame = steps_[current_].image;
                     line << frame << "\tF2:checked\t" << name << '\t' << (shown ? QStringLiteral("open in %1 ms%2").arg(elapsed).arg(editor->hasActiveFocus() ? ", value focused" : ", value not focused") : QStringLiteral("not open")) << '\n';
@@ -3627,7 +3999,7 @@ void DemoDriver::next_action() {
             *run = [this, groups, steps, run, opened, offered, tab] {
                 if (steps->isEmpty()) {
                     // The groups the step really opened, so a step that shows another tab's is seen.
-                    if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append | QIODevice::Text)) {
+                    if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append)) {
                         QTextStream line(&summary);
                         line << steps_[current_].image << "\tT7:checked\t" << tab << "\tgroups opened: " << opened->join(QLatin1Char(' ')) << '\n';
                         if (opened->isEmpty() && offered > 0)
@@ -3643,7 +4015,7 @@ void DemoDriver::next_action() {
                     if (groups[i]) groups[i]->setProperty("collapsed", !(i == index || (!alone && i == index - 1)));
                 QTimer::singleShot(1500, this, [this, groups, index, alone, run, opened] {
                     QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-                    if (summary.open(QIODevice::Append | QIODevice::Text) && groups[index]) {
+                    if (summary.open(QIODevice::Append) && groups[index]) {
                         QTextStream line(&summary);
                         // The group really opened: a state that shows the page as it was is not a state.
                         if (groups[index]->property("collapsed").toBool() || groups[index]->height() < groups[index]->property("restingHeight").toDouble() - 1)
@@ -3663,7 +4035,7 @@ void DemoDriver::next_action() {
         }
         // `room-check`: the T7 room check of every open sidebar table as it is shown now.
         if (action == QLatin1String("room-check")) {
-            if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append | QIODevice::Text)) {
+            if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append)) {
                 QTextStream line(&summary);
                 check_table_room(line, steps_[current_].image, action);
             }
@@ -3760,7 +4132,7 @@ void DemoDriver::next_action() {
                     const double topRight = top->mapToScene(QPointF(top->width(), 0)).x();
                     edges->append({left, right});
                     QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-                    if (summary.open(QIODevice::Append | QIODevice::Text)) {
+                    if (summary.open(QIODevice::Append)) {
                         QTextStream line(&summary);
                         const QString where = QStringLiteral("selection %1 row %2..%3, selector row %4..%5").arg(*index).arg(qRound(left)).arg(qRound(right)).arg(qRound(topLeft)).arg(qRound(topRight));
                         line << steps_[current_].image << "\tW8:checked\tevolution\t" << where << '\n';
@@ -3865,7 +4237,7 @@ void DemoDriver::next_action() {
                 disconnect(*link);
                 disconnect(*swapped);
                 QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-                if (summary.open(QIODevice::Append | QIODevice::Text)) {
+                if (summary.open(QIODevice::Append)) {
                     QTextStream line(&summary);
                     const QString frame = steps_[current_].image;
                     line << frame << "\tT6:checked\t" << action << '\t' << first->size() << " tables, every frame for 1.2 s\n";
@@ -3927,7 +4299,7 @@ void DemoDriver::next_action() {
                 disconnect(*swapped);
                 qWarning("unfold-heights: done, %lld tables", static_cast<long long>(first->size()));
                 QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-                if (summary.open(QIODevice::Append | QIODevice::Text)) {
+                if (summary.open(QIODevice::Append)) {
                     QTextStream line(&summary);
                     line << steps_[current_].image << "\tT7:checked\t" << action << '\t' << first->size() << " tables\n";
                     for (const QString& what : *moved) line << steps_[current_].image << "\tT7:grew\t" << action << '\t' << what << '\n';
@@ -4020,7 +4392,7 @@ void DemoDriver::next_action() {
                              samples->where.isEmpty() ? "" : ": ", qPrintable(samples->where));
                     if (samples->cells == 0 || samples->off > 0) {
                         QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-                        if (summary.open(QIODevice::Append | QIODevice::Text))
+                        if (summary.open(QIODevice::Append))
                             QTextStream(&summary) << steps_[current_].image << "\tT6:scroll-column-x\t" << action << '\t'
                                                   << (samples->cells == 0 ? QStringLiteral("no cell sampled")
                                                                           : QStringLiteral("%1 of %2 frames drew a cell off its column, worst %3 px (%4)")
@@ -4205,6 +4577,10 @@ void DemoDriver::next_action() {
             wait_fit_then([this] { settle_then([this] { next_action(); }); });
             return;
         }
+        if (action.startsWith(QLatin1String("wait-joint-round:")) || action == QLatin1String("wait-joint-iteration")) {
+            wait_joint_then([this] { next_action(); }, action == QLatin1String("wait-joint-iteration") ? -1 : action.mid(17).toInt());
+            return;
+        }
         // A running scan keeps the worker busy, so its step is captured unsettled (capture-now).
         if (action.startsWith(QLatin1String("wait-files:"))) {
             wait_fit_then([this] { next_action(); }, 0, action.mid(11).toInt());
@@ -4237,9 +4613,19 @@ void DemoDriver::next_action() {
             wait_scan_then([this] { next_action(); }, action.mid(10));
             return;
         }
+        // A running fit's iteration, for a capture made while it runs (capture-now).
+        if (action.startsWith(QLatin1String("wait-iteration:"))) {
+            wait_iteration_then([this] { next_action(); }, action.mid(15).toInt());
+            return;
+        }
         // The assistant answers at its own pace; the step waits until it has stopped working.
         if (action == QLatin1String("wait-assistant")) {
             wait_assistant_then([this] { settle_then([this] { next_action(); }); });
+            return;
+        }
+        // A control that background work makes (a search's results): the step waits until it is shown.
+        if (action.startsWith(QLatin1String("wait-control:"))) {
+            wait_control_then(action.mid(13), [this] { settle_then([this] { next_action(); }); });
             return;
         }
         // A From web search or load runs on the network; the dialog says when it is done.
@@ -4344,6 +4730,10 @@ void DemoDriver::next_action() {
 
 bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
     const TutorialStep current = panel->property("current").value<TutorialStep>();
+    // The introduction is the same text in every tutorial and points at nothing: none of a step's checks apply.
+    if (current.kind == QLatin1String("introduction")) return true;
+    // Steps are numbered as the documentation numbers them, the introduction not counted.
+    const int number = step + 1 - panel->property("firstStep").toInt();
     QQmlEngine* engine = qmlEngine(window_.contentItem());
     auto* session = engine != nullptr ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
     ProjectViewModel* project = session != nullptr ? session->project() : nullptr;
@@ -4364,17 +4754,17 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
                     problems << QStringLiteral("a menu (%1) is still open").arg(popup->objectName().isEmpty() ? QString::fromLatin1(popup->metaObject()->className()) : popup->objectName());
             }
         }
-        // A Free tick asks for a click that changes the box, and names the row as the table does.
-        if (const auto tick = QRegularExpression(QStringLiteral("^(un)?tick:(.+)$")).match(current.check); tick.hasMatch() && project != nullptr) {
+        // A Free or Shared tick asks for a click that changes the box, and names the row as the table does.
+        if (const auto tick = QRegularExpression(QStringLiteral("^(un)?(tick|share):(.+)$")).match(current.check); tick.hasMatch() && project != nullptr) {
             if (panel->property("heldAtStart").toBool())
-                problems << QStringLiteral("its Free box is already as the step asks");
+                problems << QStringLiteral("its %1 box is already as the step asks").arg(tick.captured(2) == u"tick" ? QStringLiteral("Free") : QStringLiteral("Shared"));
             ParameterTableModel* table = project->parameters();
             const int parameter_role = table->roleNames().key("parameter"), path_role = table->roleNames().key("path");
             static const QRegularExpression bracket(QStringLiteral("\\[([^\\]]*)\\]"));
             for (int row = 0; row < table->rowCount(); ++row) {
                 QString dotted = table->data(table->index(row, 0), path_role).toString();
                 dotted.replace(bracket, QStringLiteral(".\\1"));
-                if (dotted != tick.captured(2)) continue;
+                if (dotted != tick.captured(3)) continue;
                 const QObject* item = table->data(table->index(row, 0), parameter_role).value<QObject*>();
                 const QString label = item->property("rowLabel").toString(), name = item->property("shortName").toString();
                 const QString shown = label.isEmpty() ? name : label + u' ' + name;
@@ -4383,7 +4773,7 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
             }
         }
         for (const QString& problem : problems) {
-            const QString text = QStringLiteral("step %1 (%2): %3").arg(step + 1).arg(current.title, problem);
+            const QString text = QStringLiteral("step %1 (%2): %3").arg(number).arg(current.title, problem);
             if (!qEnvironmentVariableIsSet("EDI_DEMO_REPORT_ONLY")) {
                 fail(text);
                 return false;
@@ -4431,7 +4821,7 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
         fit_seen_running_ = false;
         if (const QString keep = qEnvironmentVariable("EDI_DEMO_KEEP_FIT_PROJECTS"); !keep.isEmpty()) {
             const QString id = panel->property("tutorial").value<Tutorial>().id;
-            try { edi::save_project(project->project(), (keep + QStringLiteral("/%1-step-%2").arg(id).arg(step + 1)).toStdString()); }
+            try { edi::save_project(project->project(), (keep + QStringLiteral("/%1-step-%2").arg(id).arg(number)).toStdString()); }
             catch (const std::exception& error) { std::fprintf(stderr, "keep project: %s\n", error.what()); }
         }
         if (!current.expectFree.isEmpty()) {
@@ -4524,20 +4914,26 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
         return;
     }
     const int now = panel->property("step").toInt();
-    const auto count = static_cast<int>(panel->property("steps").toList().size());
+    // The introduction, step 0 of every tutorial, is not counted: the steps keep the numbers the documentation gives.
+    const int first = panel->property("firstStep").toInt();
+    const bool introduction = panel->property("current").value<TutorialStep>().kind == QLatin1String("introduction");
+    const auto count = static_cast<int>(panel->property("steps").toList().size()) - first;
     const QVariant chosen = panel->property("tutorial");
     QString id = chosen.value<Tutorial>().id;
     if (id.isEmpty()) id = chosen.toMap().value(QStringLiteral("id")).toString();
     if (step >= 0 && now < step) {
         // Next alone must only go forward; a tutorial that steps back loops.
-        fail(QStringLiteral("tutorial %1 went back from step %2 to %3 with only Next").arg(id).arg(step + 1).arg(now + 1));
+        fail(QStringLiteral("tutorial %1 went back from step %2 to %3 with only Next").arg(id).arg(step + 1 - first).arg(now + 1 - first));
         return;
     }
     if (now != step) {
         step = now;
         waited_ms = 0;
         clicked_ms = -1;
-        std::fprintf(stderr, "edi_app --demo: tutorial %s at step %d of %d\n", qPrintable(id), now + 1, count);
+        if (introduction)
+            std::fprintf(stderr, "edi_app --demo: tutorial %s at its introduction\n", qPrintable(id));
+        else
+            std::fprintf(stderr, "edi_app --demo: tutorial %s at step %d of %d\n", qPrintable(id), now + 1 - first, count);
         if (qEnvironmentVariableIsSet("EDI_DEMO_TRACE_LABELS")) {
             std::function<void(QQuickItem*)> walk = [&](QQuickItem* parent) {
                 for (QQuickItem* child : parent->childItems()) {
@@ -4568,9 +4964,10 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
         QDir folder(shots);
         folder.mkpath(id);
         folder.cd(id);
-        grab().save(folder.filePath(QStringLiteral("%1.png").arg(now + 1, 3, 10, QLatin1Char('0'))));
-        if (QFile list(folder.filePath(QStringLiteral("steps.txt"))); list.open(QIODevice::Append | QIODevice::Text))
-            list.write(QStringLiteral("%1\t%2\t%3\n").arg(now + 1, 3, 10, QLatin1Char('0')).arg(shown.title, shown.text).toUtf8());
+        // The introduction is 000, so every step keeps its documented number.
+        grab().save(folder.filePath(QStringLiteral("%1.png").arg(now + 1 - first, 3, 10, QLatin1Char('0'))));
+        if (QFile list(folder.filePath(QStringLiteral("steps.txt"))); list.open(QIODevice::Append))
+            list.write(QStringLiteral("%1\t%2\t%3\n").arg(now + 1 - first, 3, 10, QLatin1Char('0')).arg(shown.title, shown.text).toUtf8());
         shot_step_ = now;
     }
     if (panel->property("atEnd").toBool()) {
@@ -4580,7 +4977,7 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
         for (const QString& entry : done) {
             const QString check = entry.section(u'\t', 1);
             if (const QString file = qEnvironmentVariable("EDI_DEMO_NOOPS"); !file.isEmpty())
-                if (QFile out(file); out.open(QIODevice::Append | QIODevice::Text)) out.write((id + u'\t' + check + u'\n').toUtf8());
+                if (QFile out(file); out.open(QIODevice::Append)) out.write((id + u'\t' + check + u'\n').toUtf8());
             const QString text = QStringLiteral("tutorial %1 step %2 (%3) was already done when it came").arg(id, entry.section(u'\t', 0, 0), check);
             if (!qEnvironmentVariableIsSet("EDI_DEMO_REPORT_ONLY")) {
                 fail(text);
@@ -4589,14 +4986,16 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             std::fprintf(stderr, "edi_app --demo: MISMATCH %s\n", qPrintable(text));
         }
         qInfo().noquote() << QStringLiteral("edi_app --demo: tutorial %1: reached step %2 of %3 by Next alone")
-                                 .arg(id).arg(now + 1).arg(count);
+                                 .arg(id).arg(now + 1 - first).arg(count);
         next();
         return;
     }
     if (!tutorial_fit_check(panel, now)) return;
-    QQuickItem* button = find(QStringLiteral("statusBar.tutorial.next"), false);
+    // The introduction is passed by its own Start, as a user passes it (told by its kind, never its text); the status
+    // bar's strip shows only from the first step.
+    QQuickItem* button = find(introduction ? QStringLiteral("tutorial.start") : QStringLiteral("statusBar.tutorial.next"), false);
     const bool clickable = button != nullptr && button->isVisible() && button->isEnabled() &&
-                           button->property("clickable").toBool() && on_screen(button);
+                           (introduction || button->property("clickable").toBool()) && on_screen(button);
     // One press per step, again only if the step has not moved a while after it.
     if (clickable && (clicked_ms < 0 || waited_ms - clicked_ms > 3000)) {
         click_item(button);
@@ -4605,9 +5004,10 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     if (waited_ms > kStuckMs) {
         // The window as it stands, beside the run's captures, to show where the tutorial stopped.
         grab().save(output_dir_.filePath(steps_[current_].image + QStringLiteral("-stuck.png")));
-        fail(QStringLiteral("step %1: tutorial %2 stays at step %3 of %4: Next %5")
-                 .arg(steps_[current_].image, id).arg(now + 1).arg(count)
-                 .arg(clickable ? QStringLiteral("does not advance it") : QStringLiteral("is off")));
+        fail(QStringLiteral("step %1: tutorial %2 stays at step %3 of %4: %5 %6")
+                 .arg(steps_[current_].image, id).arg(now + 1 - first).arg(count)
+                 .arg(introduction ? QStringLiteral("Start") : QStringLiteral("Next"),
+                      clickable ? QStringLiteral("does not advance it") : QStringLiteral("is off")));
         return;
     }
     QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] {
@@ -4633,11 +5033,40 @@ void DemoDriver::wait_fit_then(const std::function<void()>& next, int waited_ms,
     });
 }
 
+void DemoDriver::wait_iteration_then(const std::function<void()>& next, int iteration, int waited_ms) {
+    QQmlEngine* engine = qmlEngine(window_.contentItem());
+    auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+    const FitViewModel* fit = session != nullptr && session->project() != nullptr ? session->project()->fit() : nullptr;
+    if (fit == nullptr || !fit->running() || fit->iterations().toInt() >= iteration) {
+        next();
+        return;
+    }
+    if (waited_ms > kFitWaitMs) {
+        fail(QStringLiteral("step %1: the fit did not reach iteration %2 within %3 ms")
+                 .arg(steps_[current_].image)
+                 .arg(iteration)
+                 .arg(kFitWaitMs));
+        return;
+    }
+    QTimer::singleShot(kSettleIntervalMs, this, [this, next, iteration, waited_ms] {
+        wait_iteration_then(next, iteration, waited_ms + kSettleIntervalMs);
+    });
+}
+
 bool DemoDriver::perform(const QString& action) {
     if (documentation_) {
         if (auto handled = documentationAction(action)) return *handled;
     }
     // `uncover:` reveals a control only when none of it can be seen, so a page where it shows is captured as it is.
+    // A control clicked only when it is there and enabled (a chart tab a running fit has not enabled yet): otherwise
+    // the step goes on without it.
+    if (action.startsWith(QLatin1String("if-enabled:"))) {
+        QQuickItem* item = find(action.mid(11), false);
+        if (item == nullptr || !item->isEnabled() || !item->isVisible()) {
+            return true;
+        }
+        return perform(action.mid(11));
+    }
     if (action.startsWith(QLatin1String("uncover:"))) {
         QQuickItem* item = find(action.mid(8), false);
         if (item != nullptr && on_screen(item)) {
@@ -4762,7 +5191,7 @@ bool DemoDriver::perform(const QString& action) {
             return true;
         }
         QFile file(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-        if (file.open(QIODevice::Append | QIODevice::Text)) {
+        if (file.open(QIODevice::Append)) {
             QTextStream out(&file);
             out << steps_[current_].image << "\tC2:checked\tchart\tevery series with its legend entry off\n";
             int drawn = 0;
@@ -4825,7 +5254,7 @@ bool DemoDriver::perform(const QString& action) {
         qWarning("check-report-figures-saved: %lld figures saved (%lld evolution of %lld): %s", static_cast<long long>(saved.size()),
                  static_cast<long long>(savedEvolution), static_cast<long long>(evolution), qPrintable(saved.join(QLatin1Char(' '))));
         QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-        if (savedEvolution < evolution && summary.open(QIODevice::Append | QIODevice::Text))
+        if (savedEvolution < evolution && summary.open(QIODevice::Append))
             QTextStream(&summary) << steps_[current_].image << "\treport-figures-missing\t" << savedEvolution << " of " << evolution << " evolution charts\n";
         return true;
     }
@@ -4845,7 +5274,7 @@ bool DemoDriver::perform(const QString& action) {
         // Widths are whole pixels: any difference is a move (the owner's case 59: 0 px).
         if (sidebar_widths_.contains(key) && std::abs(sidebar_widths_.value(key) - width) > 0.5) {
             QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-            if (summary.open(QIODevice::Append | QIODevice::Text))
+            if (summary.open(QIODevice::Append))
                 QTextStream(&summary) << steps_[current_].image << (key.startsWith(QLatin1String("full")) ? "\tW2:sidebar-moved\t" : "\tW1:sidebar-moved\t") << key << '\t' << sidebar_widths_.value(key) << " -> " << width << '\n';
         }
         return true;
@@ -5075,6 +5504,37 @@ bool DemoDriver::perform(const QString& action) {
         QCoreApplication::sendEvent(&window_, &release);
         return true;
     }
+    if (action.startsWith(QLatin1String("wheel:")) || action.startsWith(QLatin1String("double-click:"))) {
+        // wheel:<name>:<x>,<y>,<steps> turns the wheel over the item, at fractions of its size, by whole notches
+        // (positive away from the user); double-click:<name>:<x>,<y> double-clicks the left button there.
+        const bool wheel = action.startsWith(QLatin1String("wheel:"));
+        const QStringList parts = action.mid(wheel ? 6 : 13).split(QLatin1Char(':'));
+        QQuickItem* item = find(parts.value(0), true);
+        const QStringList at = parts.value(1, wheel ? QStringLiteral("0.5,0.5,1") : QStringLiteral("0.5,0.5"))
+                                   .split(QLatin1Char(','));
+        if (item == nullptr || at.size() != (wheel ? 3 : 2)) {
+            fail(QStringLiteral("step %1: cannot %2").arg(steps_[current_].image, action));
+            return false;
+        }
+        const QPointF to = item->mapToScene(QPointF(at[0].toDouble() * item->width(), at[1].toDouble() * item->height()));
+        if (wheel) {
+            QWheelEvent turn(to, window_.mapToGlobal(to), QPoint(), QPoint(0, 120 * at[2].toInt()), Qt::NoButton,
+                             Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(&window_, &turn);
+            return true;
+        }
+        const auto send = [this, &to](QEvent::Type type, Qt::MouseButtons buttons) {
+            QMouseEvent event(type, to, window_.mapToGlobal(to), Qt::LeftButton, buttons, Qt::NoModifier);
+            QCoreApplication::sendEvent(&window_, &event);
+        };
+        // The order a real mouse gives: the second press comes before the double-click event.
+        send(QEvent::MouseButtonPress, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, Qt::NoButton);
+        send(QEvent::MouseButtonPress, Qt::LeftButton);
+        send(QEvent::MouseButtonDblClick, Qt::LeftButton);
+        send(QEvent::MouseButtonRelease, Qt::NoButton);
+        return true;
+    }
     if (action.startsWith(QLatin1String("hover:"))) {
         // hover:<name>:<x>,<y> moves the pointer over the item, at fractions of its size, with no button down.
         const QStringList parts = action.mid(6).split(QLatin1Char(':'));
@@ -5139,7 +5599,7 @@ bool DemoDriver::perform(const QString& action) {
             QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
             qWarning("time-keys: '%s' took %lld ms", qPrintable(QString(character)), static_cast<long long>(clock.elapsed()));
             // R3: at most 16 ms a key.
-            if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append | QIODevice::Text)) {
+            if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append)) {
                 QTextStream line(&summary);
                 line << steps_[current_].image << "\tR3:checked\tkey\t'" << character << "' " << clock.elapsed() << " ms\n";
                 if (clock.elapsed() > 16) line << steps_[current_].image << "\tR3:slow\tkey\t'" << character << "' " << clock.elapsed() << " ms, at most 16\n";
@@ -5181,7 +5641,7 @@ bool DemoDriver::perform(const QString& action) {
             }
             if (!qEnvironmentVariable("EDI_SWEEP_SUMMARY").isEmpty()) {
                 QFile file(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-                if (file.open(QIODevice::Append | QIODevice::Text))
+                if (file.open(QIODevice::Append))
                     QTextStream(&file) << steps_[current_].image << "\tmessages\tstatusBar.warnings\t" << count << '\n';
             }
         }
@@ -5215,7 +5675,7 @@ bool DemoDriver::perform(const QString& action) {
                 if (on) shown << QString::number(column);
             }
         QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-        if (!summary.open(QIODevice::Append | QIODevice::Text) || sizes == nullptr) return true;
+        if (!summary.open(QIODevice::Append) || sizes == nullptr) return true;
         QTextStream line(&summary);
         const QString frame = steps_[current_].image;
         const bool below = sizes->property("sideBarBelow").toBool();
@@ -5257,6 +5717,291 @@ bool DemoDriver::perform(const QString& action) {
     }
     // `check-popup:<editor>`: the parameter popup a click just opened shows its value editor, with the keyboard focus
     // (the owner, 2026-11-23: every field row and table cell opens the same popup).
+    // `check-mode:<token>`: the project's fitting mode is the one chosen, and the Shared column is shown exactly in
+    // Joint, so a choice the editor refused (the selector snapping back) fails the walk.
+    if (action.startsWith(QLatin1String("check-mode:"))) {
+        const QString wanted = action.mid(11);
+        const ProjectViewModel* project = open_project(window_);
+        const QString mode = project != nullptr && project->analysis() != nullptr ? project->analysis()->fittingMode() : QString();
+        const QQuickItem* header = find(QStringLiteral("parameters.sharedHeader"), false);
+        const bool shared = header != nullptr && header->isVisible();
+        if (mode != wanted || shared != (wanted == QLatin1String("joint"))) {
+            fail(QStringLiteral("step %1: fitting mode '%2' with the Shared column %3, after choosing '%4'")
+                     .arg(steps_[current_].image, mode, shared ? QStringLiteral("shown") : QStringLiteral("hidden"), wanted));
+            return true;
+        }
+        return true;
+    }
+    // `check-no-refusal`: no "The change was not made" dialog is open (owner report of 2026-11-29: a second fit's own
+    // results refused as a change made outside).
+    if (action == QLatin1String("check-no-refusal")) {
+        const QQuickItem* dialog = find(QStringLiteral("change.error"), false);
+        if (dialog != nullptr && dialog->isVisible()) {
+            fail(QStringLiteral("step %1: the refusal dialog is open").arg(steps_[current_].image));
+        }
+        return true;
+    }
+    // `check-parallel-fits:shown|hidden`: on the Extra tab, the Parallel fits selector shows, labelled and level with
+    // Mode, exactly in Sequential.
+    if (action.startsWith(QLatin1String("check-parallel-fits:"))) {
+        const bool wanted = action.mid(20) == QLatin1String("shown");
+        const QQuickItem* field = find(QStringLiteral("sequentialFit.parallelFits"), false);
+        const QQuickItem* mode = find(QStringLiteral("fittingMode.type"), false);
+        const bool shown = field != nullptr && field->isVisible();
+        if (shown != wanted) {
+            fail(QStringLiteral("step %1: the Parallel fits selector is %2").arg(steps_[current_].image, shown ? QStringLiteral("shown") : QStringLiteral("hidden")));
+            return true;
+        }
+        if (shown && (field->property("label").toString().isEmpty() || mode == nullptr ||
+                      std::abs(field->mapToScene(QPointF()).y() - mode->mapToScene(QPointF()).y()) > 0.5)) {
+            fail(QStringLiteral("step %1: the Parallel fits selector (label '%2', top %3) is not labelled and level with Mode (top %4)")
+                     .arg(steps_[current_].image, field->property("label").toString())
+                     .arg(field->mapToScene(QPointF()).y(), 0, 'f', 1)
+                     .arg(mode != nullptr ? mode->mapToScene(QPointF()).y() : -1.0, 0, 'f', 1));
+            return true;
+        }
+        return true;
+    }
+    // `note-results-hash:<label>@<rows>`: the sha256 of the open project's analysis/results.csv, logged under the label and
+    // kept for `check-results-hashes-equal`, which fails unless every hash noted since the last check is the same.
+    if (action.startsWith(QLatin1String("note-results-hash:")) || action == QLatin1String("check-results-hashes-equal")) {
+        static QList<QPair<QString, QString>> noted;
+        if (action == QLatin1String("check-results-hashes-equal")) {
+            QStringList all;
+            for (const auto& [label, hash] : noted) all.append(label + QStringLiteral(" ") + hash);
+            const bool same = !noted.isEmpty() && std::all_of(noted.begin(), noted.end(), [&](const auto& entry) { return entry.second == noted.first().second; });
+            qWarning("results-hashes: %s: %s", same ? "same" : "DIFFER", qPrintable(all.join(QStringLiteral("; "))));
+            noted.clear();  // each check compares the fits noted since the one before
+            if (!same) fail(QStringLiteral("step %1: the results differ: %2").arg(steps_[current_].image, all.join(QStringLiteral("; "))));
+            return true;
+        }
+        // The fit must have published a whole new set: readable, written since the fit was asked for (`mark-fit-start`),
+        // and one row per dataset, each as wide as the header.
+        const ProjectViewModel* project = open_project(window_);
+        const QString path = project != nullptr ? QDir(project->path()).filePath(QStringLiteral("analysis/results.csv")) : QString();
+        QFile results(path);
+        if (!results.open(QIODevice::ReadOnly)) {
+            fail(QStringLiteral("step %1: no readable results.csv after the fit").arg(steps_[current_].image));
+            return true;
+        }
+        const QByteArray bytes = results.readAll();
+        const QList<QByteArray> lines = bytes.trimmed().split('\n');
+        const qsizetype width = lines.isEmpty() ? 0 : lines.first().count(',');
+        const bool whole = lines.size() > 1 && std::all_of(lines.begin(), lines.end(), [width](const QByteArray& line) { return line.count(',') == width; });
+        const QString label = action.mid(18).section(QLatin1Char('@'), 0, 0);
+        const qsizetype datasets = action.mid(18).section(QLatin1Char('@'), 1).toInt();
+        if (!whole || datasets <= 0 || lines.size() - 1 != datasets || !fit_started_.isValid() ||
+            QFileInfo(path).lastModified() < fit_started_) {
+            fail(QStringLiteral("step %1: results.csv is not a whole new set (%2 rows for %3 datasets, written %4, fit asked %5)")
+                     .arg(steps_[current_].image).arg(lines.size() - 1).arg(datasets)
+                     .arg(QFileInfo(path).lastModified().toString(Qt::ISODateWithMs), fit_started_.toString(Qt::ISODateWithMs)));
+            return true;
+        }
+        const QString hash = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex().left(16));
+        noted.append({label, hash});
+        qWarning("results-hash: %s: %s (%lld rows; the fit's cores %d)", qPrintable(label), qPrintable(hash),
+                 static_cast<long long>(lines.size() - 1), fit_cores_);
+        return true;
+    }
+    // `mark-fit-start`: the time a fit is asked for and the cores it will run on, for `note-results-hash`.
+    if (action == QLatin1String("mark-fit-start")) {
+        fit_started_ = QDateTime::currentDateTime().addMSecs(-1000);  // file times may round down to a second
+        fit_cores_ = edi::cores_for_fitting();
+        return true;
+    }
+    // `check-project-file:<file>:<text>`: the open project's file (relative to its folder) holds the text.
+    if (action.startsWith(QLatin1String("check-project-file:"))) {
+        const QString file = action.section(QLatin1Char(':'), 1, 1);
+        const QString text = action.section(QLatin1Char(':'), 2);
+        const ProjectViewModel* project = open_project(window_);
+        QFile read(project != nullptr ? QDir(project->path()).filePath(file) : QString());
+        if (!read.open(QIODevice::ReadOnly | QIODevice::Text) || !QString::fromUtf8(read.readAll()).contains(text)) {
+            fail(QStringLiteral("step %1: %2 does not hold '%3'").arg(steps_[current_].image, file, text));
+        }
+        return true;
+    }
+    // `check-parallel-fits-list:<a,b,...>`: the Parallel fits list offers exactly these counts, in order.
+    if (action.startsWith(QLatin1String("check-parallel-fits-list:"))) {
+        const QStringList wanted = action.mid(25).split(QLatin1Char(','));
+        const QQuickItem* field = find(QStringLiteral("sequentialFit.parallelFits"), false);
+        const auto* options = field != nullptr ? qobject_cast<const OptionListModel*>(field->property("options").value<QObject*>()) : nullptr;
+        QStringList tokens;
+        for (int row = 0; options != nullptr && row < options->count(); ++row) tokens.append(options->tokenAt(row));
+        if (tokens != wanted) {
+            fail(QStringLiteral("step %1: Parallel fits offers %2, not %3").arg(steps_[current_].image, tokens.join(QLatin1Char(',')), wanted.join(QLatin1Char(','))));
+        }
+        return true;
+    }
+    // `check-parallel-fits-token:<n>`: the Parallel fits selector holds the count <n>, as saved.
+    if (action.startsWith(QLatin1String("check-parallel-fits-token:"))) {
+        const QString wanted = action.mid(26);
+        const QQuickItem* field = find(QStringLiteral("sequentialFit.parallelFits"), false);
+        const QString token = field != nullptr ? field->property("token").toString() : QString();
+        if (token != wanted) {
+            fail(QStringLiteral("step %1: Parallel fits holds '%2', not '%3'").arg(steps_[current_].image, token, wanted));
+        }
+        return true;
+    }
+    // `check-free-boxes`: every row the Analysis table draws has its Free box on screen, under the Free title and in a
+    // cell as wide as the box, with or without the Shared column (owner report of 2026-11-30: no row showed one).
+    if (action == QLatin1String("check-free-boxes")) {
+        const QQuickItem* header = find(QStringLiteral("parameters.freeHeader"), false);
+        const QQuickItem* list = find(QStringLiteral("parameters.list"), false);
+        if (header == nullptr || list == nullptr || !header->isVisible()) {
+            fail(QStringLiteral("step %1: the parameter table or its Free title is missing").arg(steps_[current_].image));
+            return true;
+        }
+        const QRectF table = list->mapRectToScene(QRectF(0, 0, list->width(), list->height()));
+        const qreal title_right = header->mapToScene(QPointF(header->width(), 0)).x();
+        int boxes = 0;
+        for (int index = 0; index < 1000; ++index) {
+            const QQuickItem* box = find(QStringLiteral("parameters.free.%1").arg(index), false);
+            if (box == nullptr || !box->isVisible()) continue;
+            const QRectF rect = box->mapRectToScene(QRectF(0, 0, box->width(), box->height()));
+            if (!table.intersects(rect)) continue;  // a row scrolled out of view
+            ++boxes;
+            const QQuickItem* cell = box->parentItem();
+            QString wrong;
+            if (box->width() < 1 || box->height() < 1) wrong = QStringLiteral("has no size");
+            else if (cell == nullptr || cell->width() + 0.5 < box->width()) wrong = QStringLiteral("sits in a cell narrower than itself");
+            else if (rect.left() < table.left() || rect.right() > table.right() + 0.5) wrong = QStringLiteral("is outside the table");
+            else if (std::abs(rect.right() - title_right) > 2) wrong = QStringLiteral("is not under the Free title");
+            if (const QQuickItem* shared = find(QStringLiteral("parameters.shared.%1").arg(index), false);
+                wrong.isEmpty() && shared != nullptr && shared->isVisible() &&
+                shared->mapRectToScene(QRectF(0, 0, shared->width(), shared->height())).right() > rect.left() + 0.5)
+                wrong = QStringLiteral("overlaps the Shared box");
+            if (!wrong.isEmpty()) {
+                fail(QStringLiteral("step %1: row %2's Free box %3").arg(steps_[current_].image).arg(index).arg(wrong));
+                return true;
+            }
+        }
+        if (boxes == 0) fail(QStringLiteral("step %1: no row shows a Free box").arg(steps_[current_].image));
+        return true;
+    }
+    // `click-free-box`: a click on the first enabled Free box flips it, and a second click flips it back.
+    if (action == QLatin1String("click-free-box")) {
+        for (int index = 0; index < 1000; ++index) {
+            QQuickItem* box = find(QStringLiteral("parameters.free.%1").arg(index), false);
+            if (box == nullptr || !box->isVisible() || !box->isEnabled() || !on_screen(box)) continue;
+            for (int click = 0; click < 2; ++click) {
+                const bool before = box->property("checked").toBool();
+                click_item(box);
+                if (box->property("checked").toBool() == before) {
+                    fail(QStringLiteral("step %1: a click on row %2's Free box did not change it").arg(steps_[current_].image).arg(index));
+                    return true;
+                }
+            }
+            return true;
+        }
+        fail(QStringLiteral("step %1: no enabled Free box to click").arg(steps_[current_].image));
+        return true;
+    }
+    // `check-aligned`: in the fit results dialog each header is aligned and padded as the cells of its column, and both tables are one width, in the
+    // Metric/Value table and in the per-dataset factor table (the owner, 2026-11-28).
+    if (action == QLatin1String("check-aligned")) {
+        QList<QPair<QString, QString>> pairs = {{QStringLiteral("fit.results.header.metric"), QStringLiteral("fit.results.metric.0")},
+                                                {QStringLiteral("fit.results.header.value"), QStringLiteral("fit.results.value.0")}};
+        for (int column = 0; find(QStringLiteral("fit.results.agreement.header.%1").arg(column), false) != nullptr; ++column)
+            pairs.append({QStringLiteral("fit.results.agreement.header.%1").arg(column),
+                          QStringLiteral("fit.results.agreement.value.0.%1").arg(column)});
+        if (pairs.size() < 3) {
+            fail(QStringLiteral("step %1: the fit results dialog shows no factor header").arg(steps_[current_].image));
+            return true;
+        }
+        for (const auto& [header_name, cell_name] : pairs) {
+            const QQuickItem* header = find(header_name, false);
+            const QQuickItem* cell = find(cell_name, false);
+            if (header == nullptr || cell == nullptr) {
+                fail(QStringLiteral("step %1: no '%2' or no '%3'").arg(steps_[current_].image, header_name, cell_name));
+                return true;
+            }
+            if (header->property("horizontalAlignment") != cell->property("horizontalAlignment") ||
+                header->property("rightPadding") != cell->property("rightPadding")) {
+                fail(QStringLiteral("step %1: '%2' is aligned unlike its cells").arg(steps_[current_].image, header_name));
+                return true;
+            }
+        }
+        // Both tables one width, whatever a value's length (the owner, 2026-11-29).
+        const QQuickItem* list = find(QStringLiteral("fit.results.list"), false);
+        const QQuickItem* agreement = find(QStringLiteral("fit.results.agreement"), false);
+        if (list != nullptr && agreement != nullptr && std::abs(list->width() - agreement->width()) > 0.5) {
+            fail(QStringLiteral("step %1: the Metric table is %2 px wide and the Dataset table %3 px")
+                     .arg(steps_[current_].image)
+                     .arg(list->width(), 0, 'f', 1)
+                     .arg(agreement->width(), 0, 'f', 1));
+            return true;
+        }
+        return true;
+    }
+    // `check-shared-band`: the Parameters table's columns and their gaps fill its row with no empty column before
+    // Shared, and every fitted column (Change included) is shown (the owner, 2026-11-28).
+    if (action == QLatin1String("check-shared-band")) {
+        const QQuickItem* list = find(QStringLiteral("parameters.list"), false);
+        if (list == nullptr) {
+            fail(QStringLiteral("step %1: no parameters table").arg(steps_[current_].image));
+            return true;
+        }
+        const QVariantList columns = list->property("columns").toList();
+        const QStringList kinds = list->property("columnKinds").toStringList();
+        QStringList widths;
+        for (const QVariant& width : columns) widths << width.toString();
+        qWarning("check-shared-band: table %.1f, inner %.1f, columns %s, kinds %s, spare %.1f, dropped %s", list->width(),
+                 list->property("innerWidth").toDouble(), qPrintable(widths.join(QLatin1Char(','))), qPrintable(kinds.join(QLatin1Char(','))),
+                 list->property("spareWidth").toDouble(), qPrintable(list->property("droppedColumns").toStringList().join(QLatin1Char(','))));
+        if (list->property("spareWidth").toDouble() > 0.5 || !list->property("droppedColumns").toList().isEmpty())
+            fail(QStringLiteral("step %1: the Parameters table has an empty band of %2 px or drops columns %3")
+                     .arg(steps_[current_].image)
+                     .arg(list->property("spareWidth").toDouble(), 0, 'f', 1)
+                     .arg(list->property("droppedColumns").toStringList().join(QLatin1Char(','))));
+        return true;
+    }
+    // `check-cores-list`: the Cores for fitting menu's entries for a 12- and a 24-core machine, Auto resolving to 8, and a
+    // saved count outside the list (the owner, 2026-11-29: Auto with its count, the powers of two below the cores, All).
+    if (action == QLatin1String("check-cores-list")) {
+        QQmlEngine* engine = qmlEngine(window_.contentItem());
+        QObject* info = engine != nullptr ? engine->singletonInstance<QObject*>("edi.app", "ApplicationInfo") : nullptr;
+        const auto labels = [info](int cores, int automatic, int saved) {
+            QStringList out;
+            QMetaObject::invokeMethod(info, "engineThreadsLabels", Q_RETURN_ARG(QStringList, out), Q_ARG(int, cores),
+                                      Q_ARG(int, automatic), Q_ARG(int, saved));
+            return out.join(QLatin1Char('|'));
+        };
+        const QList<QPair<QString, QString>> cases = {
+            {labels(12, 8, 0), QStringLiteral("Auto · 8|1|2|4|8|All · 12")},
+            {labels(24, 8, 0), QStringLiteral("Auto · 8|1|2|4|8|16|All · 24")},
+            {labels(12, 8, 6), QStringLiteral("Auto · 8|1|2|4|6|8|All · 12")},
+            {labels(12, 8, 12), QStringLiteral("Auto · 8|1|2|4|8|All · 12")}};
+        for (const auto& [got, wanted] : cases) {
+            if (info == nullptr || got != wanted) {
+                fail(QStringLiteral("step %1: the Cores menu lists '%2', not '%3'").arg(steps_[current_].image, got, wanted));
+                return true;
+            }
+        }
+        return true;
+    }
+    // `check-popup-fits:<combo>`: the open list of a drop-down lies inside the window (the owner, 2026-11-29: a long
+    // list scrolls instead of running off screen).
+    if (action.startsWith(QLatin1String("check-popup-fits:"))) {
+        const QString name = action.mid(17);
+        const QQuickItem* combo = find(name, false);
+        QObject* popup = combo != nullptr ? combo->property("popup").value<QObject*>() : nullptr;
+        const QQuickItem* list = popup != nullptr ? popup->property("contentItem").value<QQuickItem*>() : nullptr;
+        if (list == nullptr || !popup->property("visible").toBool()) {
+            fail(QStringLiteral("step %1: '%2' has no open list").arg(steps_[current_].image, name));
+            return true;
+        }
+        const QRectF shown = list->mapRectToScene(QRectF(0, 0, list->width(), list->height()));
+        const double height = window_.contentItem()->height();
+        qWarning("check-popup-fits %s: list %.1f..%.1f of a %.1f px window, %d rows", qPrintable(name), shown.top(), shown.bottom(),
+                 height, list->property("count").toInt());
+        if (shown.top() < -0.5 || shown.bottom() > height + 0.5)
+            fail(QStringLiteral("step %1: the list of '%2' runs from %3 to %4 px in a %5 px window")
+                     .arg(steps_[current_].image, name)
+                     .arg(shown.top(), 0, 'f', 0)
+                     .arg(shown.bottom(), 0, 'f', 0)
+                     .arg(height, 0, 'f', 0));
+        return true;
+    }
     if (action.startsWith(QLatin1String("check-popup:"))) {
         const QString name = action.mid(12);
         // A popup's items are drawn in the window's overlay, a child of the content item.
@@ -5276,7 +6021,7 @@ bool DemoDriver::perform(const QString& action) {
         qWarning("check-popup %s: %s", qPrintable(name), editor == nullptr ? "no popup" : ok ? "open, focused" : "open, not focused");
         if (!ok) {
             QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-            if (summary.open(QIODevice::Append | QIODevice::Text))
+            if (summary.open(QIODevice::Append))
                 QTextStream(&summary) << steps_[current_].image << "\tF2:popup\t" << name << '\t' << (editor == nullptr ? "no popup" : "not focused") << '\n';
         }
         // F3: the popup's inputs (the editor, s.u., Min, Max) one gap apart, and none wider than its text's room.
@@ -5292,7 +6037,7 @@ bool DemoDriver::perform(const QString& action) {
             }
             std::sort(inputs.begin(), inputs.end(), [](QQuickItem* l, QQuickItem* r) { return l->x() < r->x(); });
             QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-            if (summary.open(QIODevice::Append | QIODevice::Text)) {
+            if (summary.open(QIODevice::Append)) {
                 QTextStream line(&summary);
                 QStringList gaps;
                 for (qsizetype i = 1; i < inputs.size(); ++i) gaps << QString::number(inputs[i]->x() - inputs[i - 1]->x() - inputs[i - 1]->width(), 'f', 1);
@@ -5321,7 +6066,7 @@ bool DemoDriver::perform(const QString& action) {
         qWarning("%s %s", qPrintable(action), qPrintable(widths));
         if (action.startsWith(QLatin1String("note-columns:"))) {
             column_widths_[name] = widths;
-        } else if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append | QIODevice::Text)) {
+        } else if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append)) {
             QTextStream line(&summary);
             line << steps_[current_].image << "\tT6:checked\t" << name << '\t' << widths << '\n';
             if (column_widths_.value(name) != widths)
@@ -5344,7 +6089,7 @@ bool DemoDriver::perform(const QString& action) {
                     if (room > 0 && drawn > room + 0.5) {
                         ++cropped;
                         QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-                        if (summary.open(QIODevice::Append | QIODevice::Text))
+                        if (summary.open(QIODevice::Append))
                             QTextStream(&summary) << steps_[current_].image << "\tF1:field-cropped\t" << child->objectName() << '\t'
                                                   << QStringLiteral("'%1' %2 px in %3 px").arg(child->property("text").toString()).arg(drawn, 0, 'f', 1).arg(room, 0, 'f', 1) << '\n';
                     }
@@ -5410,12 +6155,12 @@ bool DemoDriver::perform(const QString& action) {
                 }
             ++grids;
             if (widths.size() > 1 || !off.isEmpty())
-                if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append | QIODevice::Text))
+                if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append))
                     QTextStream(&summary) << steps_[current_].image << "\tF1:grid\t" << it.key()->objectName() << '\t' << widths.size() << " field widths, off the grid: "
                                           << off.join(QLatin1String(", ")) << '\n';
         }
         qWarning("check-fields: %d fields, %d cropped, %d groups' grids", fields, cropped, grids);
-        if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append | QIODevice::Text))
+        if (QFile summary(qEnvironmentVariable("EDI_SWEEP_SUMMARY")); summary.open(QIODevice::Append))
             QTextStream(&summary) << steps_[current_].image << "\tF1:checked\tfields\t" << fields << " fields, " << cropped << " cropped\n";
         return true;
     }
@@ -5466,7 +6211,9 @@ bool DemoDriver::perform(const QString& action) {
         QQmlEngine* engine = qmlEngine(window_.contentItem());
         auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
         if (!path.isEmpty() && session != nullptr && session->project() != nullptr) {
-            session->project()->loadDataInto(session->project()->currentExperiment(), QUrl::fromLocalFile(path));
+            // Read off the GUI thread (edi ADR-0110): the capture after this step shows the loaded data.
+            wait_for_load(*session->project(),
+                          session->project()->loadDataInto(session->project()->currentExperiment(), QUrl::fromLocalFile(path)));
         }
         return true;
     }
@@ -5512,14 +6259,14 @@ bool DemoDriver::perform(const QString& action) {
         }
         return true;
     }
-    if (const auto tick = QRegularExpression(QStringLiteral("^(un)?tick:(.+)$")).match(action); tick.hasMatch()) {
-        // One parameter's Free box set in its own row, as the built-in tutorial's step does.
+    if (const auto tick = QRegularExpression(QStringLiteral("^(un)?(tick|share):(.+)$")).match(action); tick.hasMatch()) {
+        // One parameter's Free or Shared box set in its own row, as the built-in tutorial's step does.
         QQmlEngine* engine = qmlEngine(window_.contentItem());
         auto* session = engine != nullptr ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
         ProjectViewModel* project = session != nullptr ? session->project() : nullptr;
         ParameterItem* found = nullptr;
         // The plan names a row as the table's path does (`linked_structures[hs]`); compared with dots on both sides.
-        QString wanted = tick.captured(2);
+        QString wanted = tick.captured(3);
         wanted.replace(QRegularExpression(QStringLiteral("\\[([^\\]]*)\\]")), QStringLiteral(".\\1"));
         if (project != nullptr) {
             ParameterTableModel* table = project->parameters();
@@ -5532,8 +6279,17 @@ bool DemoDriver::perform(const QString& action) {
                     found = qobject_cast<ParameterItem*>(table->data(table->index(row, 0), parameter_role).value<QObject*>());
             }
         }
-        if (found == nullptr || !project->setParametersFree({found}, tick.captured(1).isEmpty())) {
-            fail(QStringLiteral("step %1: cannot set the Free box of '%2'").arg(steps_[current_].image, tick.captured(2)));
+        const bool on = tick.captured(1).isEmpty();
+        if (found != nullptr && tick.captured(2) == u"share") {
+            found->setShared(on);
+            if (found->isShared() != on) {
+                fail(QStringLiteral("step %1: cannot set the Shared box of '%2'").arg(steps_[current_].image, tick.captured(3)));
+                return false;
+            }
+            return true;
+        }
+        if (found == nullptr || !project->setParametersFree({found}, on)) {
+            fail(QStringLiteral("step %1: cannot set the Free box of '%2'").arg(steps_[current_].image, tick.captured(3)));
             return false;
         }
         return true;
@@ -5689,7 +6445,19 @@ void DemoDriver::park_pointer() {
     // action: a capture then never shows the hover state of whatever lies under the host's own cursor. Without
     // it the images differed by host: a headless Linux display keeps its cursor at the window's centre, which
     // highlighted the Messages row drawn there, and a macOS runner's cursor did not (edi PR 97).
-    const QPointF corner(1, 1);
+    // A modal dialog takes every move outside it, so the controls a step used inside it would keep their hover; the
+    // pointer then rests just inside the topmost open popup's corner instead, where nothing reacts either.
+    QPointF corner(1, 1);
+    for (QQuickItem* layer : window_.contentItem()->childItems()) {
+        if (QString::fromLatin1(layer->metaObject()->className()) != QLatin1String("QQuickOverlay")) continue;
+        const QList<QQuickItem*> popups = layer->childItems();
+        for (auto it = popups.crbegin(); it != popups.crend(); ++it) {
+            if ((*it)->isVisible() && (*it)->inherits("QQuickPopupItem")) {
+                corner = (*it)->mapToScene(QPointF(2, 2));
+                break;
+            }
+        }
+    }
     QMouseEvent move(QEvent::MouseMove, corner, window_.mapToGlobal(corner), Qt::NoButton, Qt::NoButton,
                      Qt::NoModifier);
     QCoreApplication::sendEvent(&window_, &move);
@@ -5795,7 +6563,7 @@ bool delay_from_environment() {
 
 void DemoDriver::record_time(const QString& label, qint64 ms) {
     QFile file(output_dir_.filePath(QStringLiteral("timings.tsv")));
-    if (file.open(QIODevice::Append | QIODevice::Text)) {
+    if (file.open(QIODevice::Append)) {
         file.write(QStringLiteral("%1\t%2\t%3\n").arg(steps_[current_].image, label).arg(ms).toUtf8());
     }
 }
@@ -5814,8 +6582,9 @@ QString DemoDriver::scan_work(int files) const {
     if (scan == nullptr) {
         return QStringLiteral("no scan is open");
     }
-    if (project->analysis() == nullptr || project->analysis()->fittingMode() != QLatin1String("sequential")) {
-        return QStringLiteral("the scan does not run in its declared sequential mode");
+    const QString mode = project->analysis() != nullptr ? project->analysis()->fittingMode() : QString();
+    if (mode != QLatin1String("sequential") && mode != QLatin1String("independent") && mode != QLatin1String("joint")) {
+        return QStringLiteral("the scan does not run in a scan mode");
     }
     if (static_cast<int>(scan->datasets().files.size()) != files ||
         static_cast<int>(scan->index().rows.size()) != files) {
@@ -5896,6 +6665,10 @@ void DemoDriver::timed_fit_then(const std::function<void()>& next, int files, in
         *refusal = reason.isEmpty() ? QStringLiteral("the fit was refused") : reason;
         finish();
     }));
+    connections->push_back(connect(fit, &FitViewModel::resultsUnreadable, this, [refusal, finish](const QString& reason) {
+        *refusal = QStringLiteral("the fit ran but its results could not be read: ") + reason;
+        finish();
+    }));
     if (stop_after >= 0) {
         connections->push_back(connect(fit, &FitViewModel::scanFittedChanged, this, [fit, stop_after] {
             if (fit->running() && fit->scanFitted() >= stop_after) {
@@ -5957,7 +6730,7 @@ bool DemoDriver::timed_reset() {
 
 void DemoDriver::record_samples(const QString& label, std::vector<double> samples) {
     QFile all(output_dir_.filePath(QStringLiteral("frames.tsv")));
-    if (all.open(QIODevice::Append | QIODevice::Text)) {
+    if (all.open(QIODevice::Append)) {
         for (const double ms : samples) {
             all.write(QStringLiteral("%1\t%2\t%3\n").arg(steps_[current_].image, label).arg(ms, 0, 'f', 3).toUtf8());
         }
@@ -5969,7 +6742,7 @@ void DemoDriver::record_samples(const QString& label, std::vector<double> sample
         return samples.empty() ? -1.0 : samples[static_cast<std::size_t>(share * static_cast<double>(samples.size() - 1))];
     };
     QFile file(output_dir_.filePath(QStringLiteral("timings.tsv")));
-    if (file.open(QIODevice::Append | QIODevice::Text)) {
+    if (file.open(QIODevice::Append)) {
         file.write(QStringLiteral("%1\t%2 median\t%3\n%1\t%2 p95\t%4\n%1\t%2 max\t%5\n%1\t%2 missing\t%6\n")
                        .arg(steps_[current_].image, label)
                        .arg(at(0.5), 0, 'f', 3)
@@ -6255,7 +7028,7 @@ void DemoDriver::check_layout(const QString& frame) {
     // nothing never reads as one that found nothing.
     if (qEnvironmentVariableIsEmpty("EDI_SWEEP_SUMMARY")) return;
     QFile file(qEnvironmentVariable("EDI_SWEEP_SUMMARY"));
-    if (!file.open(QIODevice::Append | QIODevice::Text)) {
+    if (!file.open(QIODevice::Append)) {
         fail(QStringLiteral("layout check at %1: cannot write %2").arg(frame, file.fileName()));
         return;
     }
@@ -7432,6 +8205,20 @@ void DemoDriver::wait_assistant_then(const std::function<void()>& next, int wait
         wait_assistant_then(next, waited_ms + 500, idle_polls);
     });
 #endif
+}
+
+void DemoDriver::wait_control_then(const QString& name, const std::function<void()>& next, int waited_ms) {
+    QQuickItem* item = find(name, false);
+    if (item != nullptr && item->isVisible()) {
+        next();
+        return;
+    }
+    if (waited_ms > kFitWaitMs) {
+        fail(QStringLiteral("step %1: control '%2' did not appear").arg(steps_[current_].image, name));
+        return;
+    }
+    QTimer::singleShot(kSettleIntervalMs, this,
+                       [this, name, next, waited_ms] { wait_control_then(name, next, waited_ms + kSettleIntervalMs); });
 }
 
 void DemoDriver::wait_online_then(const std::function<void()>& next, int waited_ms) {

@@ -23,17 +23,34 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   CMAKE_BUILD_PARALLEL_LEVEL: 4
 
 jobs:
+  # The crysta commit this run builds and tests: pixi.toml's pin, read once and passed on (edi ADR-0083).
+  pin:
+    if: github.event_name != 'release' || !github.event.release.prerelease
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.pin.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: pin
+        run: bash tools/ci/crysta-source.sh
+
   # The crysta SDK, built once per crysta commit (edi ADR-0083).
   # A stable release builds the web app again at its tag, so it shows the release's version (edi ADR-0017 §1).
   crysta-sdk:
     if: github.event_name != 'release' || !github.event.release.prerelease
+    needs: pin
     uses: ./.github/workflows/crysta-sdk.yml
     secrets: inherit
+    with:
+      crysta-sha: ${{ needs.pin.outputs.sha }}
+      # The docs and the web app build on Linux, after that SDK alone.
+      linux-only: true
 
   # The publishers below run only from main or, for a stable release, its v* tag: the refs the public-site
   # environment admits. A dispatch from any other branch builds and checks but publishes nothing.
@@ -53,7 +70,7 @@ jobs:
           gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "$PAGES_REF" "${args[@]}"
 
   docs:
-    needs: crysta-sdk
+    needs: [pin, crysta-sdk]
     name: build documentation
     permissions:
       contents: read
@@ -85,7 +102,7 @@ jobs:
       - name: crysta's source, whose lines no later step prints or stores
         uses: ./.github/actions/crysta-source
         with:
-          sha: ${{ needs.crysta-sdk.outputs.sha }}
+          sha: ${{ needs.pin.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
           private-key: ${{ secrets.CRYSTA_READ_KEY }}
       - name: Check independent publication
@@ -120,7 +137,7 @@ jobs:
 
           retention-days: 1  # the publish job takes it in this run
   wasm:
-    needs: crysta-sdk
+    needs: [pin, crysta-sdk]
     name: build WebAssembly
     if: github.event.pull_request.head.repo.fork == false && github.repository == 'enhantica/edi' && (github.event_name != 'release' || !github.event.release.prerelease) && (github.event_name != 'workflow_dispatch' || inputs.component != 'docs')
     environment: crysta-sdk
@@ -154,7 +171,7 @@ jobs:
       - name: crysta's source, whose lines no later step prints or stores
         uses: ./.github/actions/crysta-source
         with:
-          sha: ${{ needs.crysta-sdk.outputs.sha }}
+          sha: ${{ needs.pin.outputs.sha }}
           app-id: ${{ vars.ENHANTICA_APP_ID }}
           private-key: ${{ secrets.CRYSTA_READ_KEY }}
       - name: Fetch the pinned crysta source

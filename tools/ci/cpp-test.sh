@@ -36,6 +36,11 @@ if [ "${case_files:-0}" -lt 1 ]; then
     exit 1
 fi
 
+# Snapshot after building so this check covers outputs from both test binaries.
+source_snapshot="$(mktemp "$TREE/cpp-test-source.XXXXXX")"
+trap 'rm -f "$source_snapshot"' EXIT
+python -m tools.testing.source_guard snapshot "$source_snapshot"
+
 # Fault control for tools/ci/cpp-test-faults.sh only (never set in CI): no-summary drops the unit
 # binary's doctest summary from its log.
 FAULT="${CPP_TEST_FAULT:-}"
@@ -77,4 +82,5 @@ if [ -x "$TREE/core/edi_integration_tests$suffix" ]; then
         echo "cpp-test: C++ integration cases green"
     fi
 fi
+python -m tools.testing.source_guard check "$source_snapshot" || failed=1
 exit "$failed"

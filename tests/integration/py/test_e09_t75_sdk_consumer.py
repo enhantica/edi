@@ -20,7 +20,7 @@ import pytest
 import yaml
 
 from tests.fixtures.e09_t75_commands import assert_no_swallowed_refusal, checked_program
-from tests.fixtures.e09_t75_workflow import local_action_steps
+from tests.fixtures.e09_t75_workflow import active, local_action_steps
 from tests.fixtures.native_process import (
     environment_bash,
     fixture_program,
@@ -381,12 +381,33 @@ def test_d2_pin_is_platform_complete_and_osx64_is_retired():
         'The root environments must retain both supported native host platforms'
     )
     producer = yaml.safe_load((ROOT / '.github/workflows/crysta-sdk.yml').read_text())
-    declared = {
-        leg['platform'] for leg in producer['jobs']['build']['strategy']['matrix']['include']
-    }
-    assert declared == {'linux-64', 'osx-arm64', 'win-64'}, (
-        'The single source pin must produce every supported Unix and Windows SDK'
-    )
+    from tests.fixtures.e09_t75_workflow import resolve_runner_matrix  # noqa: PLC0415
+
+    call = producer.get('on', producer.get(True))['workflow_call']
+    full_default = call['inputs']['linux-only']['default']
+    assert full_default is False, 'Shared SDK callers default to the full platform set'
+    build = producer['jobs']['build']
+    for linux_only, only, hits, expected in (
+        (True, '', {}, {'linux-64'}),
+        (False, 'osx-arm64', {}, {'osx-arm64'}),
+        (False, 'win-64', {}, {'win-64'}),
+        (False, '', {}, {'linux-64', 'osx-arm64', 'win-64'}),
+        (False, '', {'steps.osx-arm64.outputs.cache-hit': 'true'}, {'linux-64', 'win-64'}),
+        (True, '', {'steps.linux-64.outputs.cache-hit': 'true'}, set()),
+    ):
+        matrix = resolve_runner_matrix(
+            build,
+            None,
+            resolver=producer['jobs']['resolve'],
+            bindings={'inputs.linux-only': linux_only, 'inputs.only': only, **hits},
+        )
+        assert {leg['platform'] for leg in matrix['strategy']['matrix']['include']} == expected, (
+            'The single source pin produces exactly the SDKs required by each route'
+        )
+        rows = matrix['strategy']['matrix']['include']
+        assert active(
+            build, 'push', bindings={'needs.resolve.outputs.build': json.dumps(rows)}
+        ) == bool(expected), 'The SDK build job runs only when a platform needs building'
     for target in doc.get('target', {}).values():
         assert not {'CRYSTA_SDK_TAG', 'CRYSTA_SDK_SHA256'} & set(
             target.get('activation', {}).get('env', {})
@@ -399,28 +420,46 @@ def test_d3_update_token_and_trigger_are_distinct_from_the_readonly_app():
         'The SDK producer must retain a read-only repository token'
     )
     trigger = doc.get('on', doc.get(True))
-    assert {'workflow_call', 'workflow_dispatch'} <= set(trigger), (
-        'The SDK producer must support ordinary consumers and explicit diagnostic dispatch'
-    )
+    assert set(trigger) == {'workflow_call'}, 'Only a caller selects the SDK source commit'
+    diagnostic = yaml.safe_load((ROOT / '.github/workflows/crysta-diagnostic.yml').read_text())
+    dispatch = diagnostic.get('on', diagnostic.get(True))
+    assert set(dispatch) == {'workflow_dispatch'}, 'Diagnostics use their dedicated dispatch route'
+    assert any(
+        job.get('uses') == './.github/workflows/crysta-sdk.yml'
+        and job.get('with', {}).get('diagnostic') is True
+        for job in diagnostic['jobs'].values()
+    ), 'Diagnostic SDK builds use the common producer with diagnostic cache isolation'
     source_calls = [
         (name, step)
         for name, job in doc['jobs'].items()
         for step in job.get('steps', [])
         if step.get('uses') == './.github/actions/crysta-source'
     ]
-    assert len(source_calls) == 1 and source_calls[0][0] == 'build', (
-        'Only the SDK builder delegates the resolved source read to the local composite'
-    )
-    assert source_calls[0][1]['with']['sha'] == '${{ needs.resolve.outputs.sha }}', (
-        'The SDK source action can only receive the committed resolved pin'
-    )
+    assert [(name, step['with']['sha']) for name, step in source_calls] == [
+        ('resolve', '${{ steps.pin.outputs.sha }}'),
+        ('build', '${{ needs.resolve.outputs.sha }}'),
+    ], 'Cache hits and fresh builds both use the same immutable source resolution'
+    for outcomes in (
+        {},
+        *({(sdk, 'cache-hit'): 'true'} for sdk in ('linux-64', 'osx-arm64', 'win-64')),
+    ):
+        assert active(
+            source_calls[0][1],
+            'push',
+            outputs={
+                (sdk, 'cache-hit'): outcomes.get((sdk, 'cache-hit'), '')
+                for sdk in ('linux-64', 'osx-arm64', 'win-64')
+            },
+        ) == bool(outcomes), 'Cache resolution reads source only when a platform has a hit'
     tokens = [
         step
         for job in doc['jobs'].values()
         for step in local_action_steps(job.get('steps', []), ROOT)
         if step.get('uses', '').startswith('actions/create-github-app-token@')
     ]
-    assert len(tokens) == 1, 'Only the SDK producer mints one source-read token'
+    assert len(tokens) == 2 and tokens[0]['with'] == tokens[1]['with'], (
+        'Both source paths use the same repository-scoped read token'
+    )
     token = tokens[0]['with']
     assert token['repositories'] == 'crysta', 'The SDK token may read only the engine repository'
     assert token['owner'] == 'enhantica', (

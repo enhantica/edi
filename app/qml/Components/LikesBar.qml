@@ -76,15 +76,8 @@ Rectangle {
     // carries anything more.
     function send(answer) {
         const report = RunLog.reportInfo();
-        // The same app lines as Help and feedback's (FeedbackDialog.appDetails).
-        const app = {
-            "version": report.version,
-            "commit": report.commit,
-            "crysta": report.crysta,
-            "qt": report.qt,
-            "os": report.os,
-            "graphics": report.graphics
-        };
+        // The same app lines as Help and feedback's, all of them (Payload.appLines).
+        const app = Payload.appLines(report, Qt.platform.os, true);
         const payload = Payload.likesPayload(answer, "", RunLog.homePath, RunLog.userName, app);
         const transport = bar.transport ?? (Qt.platform.os === "wasm" ? Payload.httpTransport : (url, body, completed) => ApplicationInfo.postFeedback(url, Payload.wireText(body, false), completed));
         Payload.submit(bar.endpoint, payload, transport, (status, detail) => {

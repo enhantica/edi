@@ -487,12 +487,30 @@ def git_declare(sha: str) -> dict:
         if done.returncode:
             raise RefusedError(f'{" ".join(command[:2])} at {sha} failed: {done.stderr.strip()}')
     try:
-        rows = yaml.safe_load(done.stdout)['jobs']['system']['strategy']['matrix']['include']
-        counts: dict = {}
-        for row in rows:
-            counts[row['platform']] = counts.get(row['platform'], 0) + 1
-    except (KeyError, TypeError, ValueError, yaml.YAMLError) as e:
+        return system_matrix(yaml.safe_load(done.stdout))
+    except (KeyError, TypeError, ValueError, AttributeError, yaml.YAMLError) as e:
         raise RefusedError(f'the workflow at {sha} declares no system matrix: {e}') from e
+
+
+def system_matrix(workflow: dict) -> dict:
+    """Each platform's part count over every system shard job.
+
+    The shards were one `system` job with both platforms in its matrix, and are now a job per
+    platform (`system` for Linux, `system-macos`); either layout is read the same way.
+    """
+    counts: dict = {}
+    seen = set()
+    for job in workflow['jobs'].values():
+        if not str(job.get('name', '')).startswith('system · ${{ matrix.platform }}'):
+            continue
+        for row in job['strategy']['matrix']['include']:
+            key = (row['platform'], row['part'])
+            if key in seen:
+                raise ValueError(f'{key[0]} part {key[1]} is declared twice')
+            seen.add(key)
+            counts[row['platform']] = counts.get(row['platform'], 0) + 1
+    if not counts:
+        raise ValueError('no system shard job')
     return counts
 
 

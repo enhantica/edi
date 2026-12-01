@@ -8,14 +8,18 @@ import pytest
 import yaml
 
 from tests.fixtures.e09_t75_workflow import (
+    CI_ROUTES,
     STORE_ACTION,
     active,
     artifact_options,
+    ci_jobs,
+    ci_route,
     require_reporting_step,
 )
 from tests.fixtures.native_process import environment_bash
 from tests.integration.py.test_e09_t75_native_workflow import (
     APP_JOBS,
+    SYSTEM_JOBS,
     public_build_boundary,
     public_profile,
 )
@@ -24,11 +28,11 @@ ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_platform_cores_wait_only_for_their_own_native_build():
-    jobs = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
+    jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
     if public_profile(jobs):
         for sdk in ('linux-64', 'osx-arm64'):
             public_build_boundary(jobs, 'core', sdk)
-        cores = [jobs['core'], jobs['system']]
+        cores = [jobs['core'], *(jobs[name] for name in SYSTEM_JOBS.values())]
         for sdk in ('linux-64', 'osx-arm64'):
             public_build_boundary(jobs, 'system', sdk)
     else:
@@ -49,60 +53,39 @@ def test_platform_cores_wait_only_for_their_own_native_build():
 
 
 def test_full_ci_consumers_run_on_every_event_and_only_skip_core_only_repairs():
-    jobs = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
+    jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
     public = public_profile(jobs)
-    for event in ['pull_request', 'push', 'schedule', 'workflow_dispatch']:
-        for key in ['lint', 'audit', 'notebooks', 'cli-python', 'docs', 'app', 'app-wasm']:
-            assert active(
-                jobs[key],
-                event,
-                states={
-                    'changes': 'success',
-                    'core': 'success',
-                    'native': 'success',
-                    'crysta-sdk': 'success',
-                },
-            ) == (not public or key != 'app-wasm' or event != 'pull_request'), (
-                'PRs retain fast consumers; full events also require WebAssembly'
-            )
-            assert not active(
-                jobs[key],
-                event,
-                states={
-                    'changes': 'success',
-                    'core': 'success',
-                    'native': 'success',
-                    'crysta-sdk': 'success',
-                },
-                core_only=True,
-            ), 'explicitly requested core-only repair skips downstream consumers'
-        keys = ['changes', 'crysta-sdk' if public else 'pin-currency', 'native', 'core']
-        if public:
-            keys.append('system')
-        if not public:
-            keys.extend(['native-macos', 'core-macos'])
-        for key in keys:
-            assert active(
-                jobs[key],
-                event,
-                states={
-                    'changes': 'success',
-                    'core': 'success',
-                    'native': 'success',
-                    'crysta-sdk': 'success',
-                },
-                core_only=True,
-            ) == (key != 'system' or event in {'schedule', 'workflow_dispatch'}), (
-                'core-only repairs retain core and pin currency, with system on nightly or manual'
-            )
+    for event, base in CI_ROUTES:
+        for release in (False, True) if event == 'workflow_dispatch' else (False,):
+            route = ci_route(jobs, event, base)
+            route['bindings']['inputs.release'] = release
+            states = {'changes': 'success'}
+            for key in ['lint', 'audit', 'notebooks', 'cli-python', 'docs', 'app', 'app-wasm']:
+                assert active(jobs[key], event, **route, states=states) == (
+                    not public or key != 'app-wasm' or event != 'pull_request'
+                ), 'Round consumers report on every event and unchanged PRs skip WebAssembly'
+                assert not active(
+                    jobs[key],
+                    event,
+                    **route,
+                    states=states,
+                    core_only=True,
+                ), 'Explicitly requested core-only repair skips downstream consumers'
+            keys = ['changes', 'crysta-sdk' if public else 'pin-currency', 'native', 'core']
+            keys.extend(SYSTEM_JOBS.values() if public else ['native-macos', 'core-macos'])
+            for key in keys:
+                assert active(jobs[key], event, **route, states=states, core_only=True) == (
+                    key not in SYSTEM_JOBS.values() or event == 'schedule' or release
+                ), 'Core-only keeps the core jobs and includes system on nightly or release'
 
 
 def test_pages_visibility_and_webapp_default_retention_follow_the_public_profile():
-    jobs = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
+    jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
     if public_profile(jobs):
         pages = yaml.safe_load((ROOT / '.github/workflows/pages.yml').read_text())['jobs']
         # Publish either component while preserving its deployed counterpart.
         assert set(pages) == {
+            'pin',
             'crysta-sdk',
             'docs',
             'wasm',
@@ -114,6 +97,9 @@ def test_pages_visibility_and_webapp_default_retention_follow_the_public_profile
             job.get('steps') or job.get('uses') == './.github/workflows/crysta-sdk.yml'
             for job in pages.values()
         ), 'Every Pages route must do real work'
+        assert pages['crysta-sdk']['needs'] == 'pin' and (
+            pages['crysta-sdk']['with']['crysta-sha'] == '${{ needs.pin.outputs.sha }}'
+        ), 'Pages passes its selected source commit to the common SDK producer'
         for event in ('push', 'workflow_dispatch'):
             for component in ('docs', 'wasm', 'all'):
                 for kind in ('docs', 'wasm'):
@@ -239,43 +225,50 @@ def assert_core_failure_reporting(core):
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
 @pytest.mark.parametrize('upstream', ['success', 'failure', 'skipped'])
 def test_later_jobs_report_after_core_and_native_results(event, upstream):
-    jobs = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
-    desktop = set(APP_JOBS.values())
-    for name in (
-        'audit',
-        'notebooks',
-        'cli-python',
-        'docs',
-        'app-wasm',
-        'system',
-        *APP_JOBS.values(),
-    ):
-        states = {'changes': 'success', 'core': upstream, 'app': upstream, 'crysta-sdk': 'success'}
-        if name == 'notebooks':
-            states['native'] = upstream
-        if name in desktop:
-            states = dict.fromkeys(('changes', 'native', 'crysta-sdk'), 'success')
-        expected = not (
-            (name == 'system' and event in {'pull_request', 'push'})
-            or (name == 'app-wasm' and event == 'pull_request')
-        )
-        assert active(jobs[name], event, states=states) == expected, (
-            'desktop apps run without a core result and later jobs retain their reporting scope'
-        )
-        assert not jobs[name].get('continue-on-error'), (
-            'later reporting must retain each job failure in the overall run conclusion'
-        )
+    jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
+    bases = ('dev', 'main') if event == 'pull_request' else ('',)
+    for base in bases:
+        desktop = set(APP_JOBS.values())
+        for release in (False, True) if event == 'workflow_dispatch' else (False,):
+            route = ci_route(jobs, event, base)
+            route['bindings']['inputs.release'] = release
+            states = {
+                'changes': 'success',
+                'core': upstream,
+                'native': upstream,
+                'app': upstream,
+                'app-macos': 'success',
+            }
+            for name in (
+                'audit',
+                'notebooks',
+                'cli-python',
+                'docs',
+                'app-wasm',
+                *SYSTEM_JOBS.values(),
+                *APP_JOBS.values(),
+            ):
+                expected = not (
+                    (name in SYSTEM_JOBS.values() and event != 'schedule' and not release)
+                    or (base == 'dev' and name in desktop - {'app'})
+                    or (name == 'app-wasm' and event == 'pull_request')
+                )
+                assert active(jobs[name], event, states=states, **route) == expected, (
+                    'Desktop jobs and later checks keep reporting after unrelated failures'
+                )
+                assert not jobs[name].get('continue-on-error'), (
+                    'Later reporting retains each job failure in the overall conclusion'
+                )
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
 @pytest.mark.parametrize('block', ['changes-failed', 'changes-skipped', 'cancelled', 'core-only'])
 def test_reporting_keeps_source_cancellation_and_repair_boundaries(event, block):
-    jobs = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
+    jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
     states = {
         'changes': 'success',
         'core': 'failure',
         'native': 'failure',
-        'crysta-sdk': 'success',
     }
     if block.startswith('changes-'):
         states['changes'] = 'failure' if block == 'changes-failed' else 'skipped'
@@ -332,7 +325,7 @@ def test_newer_heads_still_cancel_superseded_runs():
     'escape', ['cancel', 'permission', 'optional-job', 'optional-step', 'fail-fast']
 )
 def test_red_core_reporting_refuses_success_conversion_and_run_cancel_escapes(escape):
-    jobs = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
+    jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
     for name in ('core', 'system') if public_profile(jobs) else ('core',):
         core = jobs[name]
         assert_core_failure_reporting(core)
@@ -353,7 +346,7 @@ def test_red_core_reporting_refuses_success_conversion_and_run_cancel_escapes(es
 
 @pytest.mark.parametrize('failed_task', ['cpp-test', 'core-tests', 'system-tests-part'])
 def test_split_test_step_propagates_each_real_command_failure(tmp_path, failed_task):
-    jobs = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
+    jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
     job = jobs['system' if failed_task == 'system-tests-part' else 'core']
     assert_core_failure_reporting(job)
     command = next(
@@ -419,7 +412,7 @@ def test_condition_observer_distinguishes_implicit_success_and_reporting(state):
 @pytest.mark.parametrize('changed', [False, True])
 def test_browser_source_changes_are_qualified_on_trusted_pull_requests(changed):
     job = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']['app-wasm']
-    states = {'changes': 'success', 'native': 'success', 'crysta-sdk': 'success'}
+    states = {'changes': 'success'}
     assert active(job, 'pull_request', states=states, wasm_build=changed) == changed, (
         'Browser source changes are qualified on trusted pull requests.'
     )

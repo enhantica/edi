@@ -303,8 +303,8 @@ function fixWindowHeight() {
 }
 
 function Controller() {
-    // No component tree: macOS accessibility clients crash the Framework's Qt on it (edi #150); the one choice it
-    // offered, the AI assistant, is a checkbox (assistantscript.qs).
+    // No component tree: macOS accessibility clients crash the Framework's Qt on it (edi #150); the choice it
+    // offered, the assistants, is a row of checkboxes (assistantscript.qs).
     installer.setDefaultPageVisible(QInstaller.ComponentSelection, false);
     // No page titles from the start: Qt decides whether a page has a header as it opens, before its callback runs.
     [QInstaller.Introduction, QInstaller.TargetDirectory, QInstaller.ReadyForInstallation,
@@ -791,15 +791,18 @@ var assistantComponent = "org.easydiffraction.app.assistant";
 var voiceComponent = "org.easydiffraction.app.voice";
 var appComponent = "org.easydiffraction.app";
 // The maintenance tool is a hidden (virtual) component, installed and updated with the rest. The pages show it as a
-// row of its own, ticked and fixed as EasyDiffraction, between it and the AI assistant (owner, 2026-11-26).
+// row of its own, ticked and fixed as EasyDiffraction, between it and the assistants (owner, 2026-11-26).
 var maintenanceComponent = "org.easydiffraction.app.maintenancetool";
 // Every component row of the pages (AssistantForm.ui), in their order. Each row is the same: a box named by its
 // component, its description as the box's tooltip and its size on the right (choiceSizes). EasyDiffraction and the
-// tool are ticked and fixed; the others are choices, the AI assistant and voice input last, each also in
-// assistantscript.qs. A component the installer does not carry has no row (edi ADR-0071).
+// tool are ticked and fixed; the others are choices: ChatGPT, Claude and GitHub Copilot (edi ADR-0108), then voice
+// input for them (edi ADR-0107), each also in assistantscript.qs. A component the installer does not carry has no row
+// (edi ADR-0071).
 var componentRows = [{name: appComponent, row: "App", fixed: true},
                      {name: maintenanceComponent, row: "Maintenance", fixed: true},
                      {name: assistantComponent, row: "Assistant"},
+                     {name: "org.easydiffraction.app.claude", row: "Claude"},
+                     {name: "org.easydiffraction.app.copilot", row: "Copilot"},
                      {name: voiceComponent, row: "Voice"}];
 var assistantChoices = componentRows.filter(function (row) { return !row.fixed; });
 
@@ -1173,11 +1176,14 @@ function choiceSizes(page) {
 function describeChoices(page) {
     componentRows.forEach(function (row) {
         var box = gui.findChild(page, row.row + "CheckBox");
-        var component = installer.componentByName(row.name);
-        if (!box || !component)
+        if (!box)
             return;
-        box.text = displayName(component);
-        box.toolTip = component.value("Description");
+        var component = installer.componentByName(row.name);
+        if (component) {
+            box.text = displayName(component);
+            box.toolTip = component.value("Description");
+        }
+        // Screen readers get the same text as the tooltip, the form's own included.
         box.accessibleDescription = box.toolTip;
     });
 }

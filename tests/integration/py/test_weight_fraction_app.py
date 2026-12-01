@@ -40,10 +40,6 @@ def check_cell(cell, derived):
         assert property_value(cell, binding) == f'known ? row.weightFraction.{role} : 0', (
             'The derived cell reads its own weight-fraction value and uncertainty roles'
         )
-    assert property_value(cell, 'shownValue') == (
-        'known ? Session.valueText("linked_structure.weight_fraction", fractionValue, '
-        'fractionError) : ""'
-    ), 'The table shows the common value-only presentation for the live fraction'
     assert (
         property_value(cell, 'fullValue') == 'known ? NumberText.plainFull(fractionValue) : ""'
     ), 'The popup receives the complete fraction independently of the fitted table text'
@@ -87,7 +83,7 @@ def check_cell(cell, derived):
     ), 'The real popup leaves Free disabled and its derived fraction value read-only'
 
 
-def check_empty_cell_text(cell, derived):
+def fraction_binding(cell, derived):
     bindings = ''.join(
         f'const {name}=({property_value(cell, name)});'
         for name in (
@@ -99,18 +95,50 @@ def check_empty_cell_text(cell, derived):
             'uncertainty',
         )
     )
-    observed = javascript(
-        'const unexpected=()=>{throw Error("Missing fraction was formatted")};'
-        'const Session={valueText:unexpected,suText:unexpected};'
-        'const NumberText={plainFull:unexpected}; const editable=false;'
-        'const result=[undefined,{}].map(weightFraction=>{const row={weightFraction};'
+    return (
+        'weightFraction => { const row = {weightFraction};'
         + bindings
         + 'return [shownValue,fullValue,uncertainty,('
         + property_value(derived, 'clickOpensMenu')
-        + ')];});console.log(JSON.stringify(result));'
+        + '),('
+        + property_value(cell, 'ToolTip.text')
+        + ')]; }'
     )
-    assert observed == [['', '', '', False]] * 2, (
-        'Unavailable and disabled empty fractions have no value, s.u., or active popup'
+
+
+def run_fraction_bindings(cells, derived):
+    functions = ',\n'.join(fraction_binding(cell, derived) for cell in cells)
+    prelude = """
+const uid = "linked_structure.weight_fraction";
+const format = text => (name, value, error) => {
+    if (name !== uid || value !== 0.375 || error !== 0.012)
+        throw Error("Wrong fraction operands");
+    return text;
+};
+const Session = {valueText: format("0.375"), suText: format("0.012"), tooltip: name => name};
+const NumberText = {plainFull: value => String(value)};
+const qsTr = text => text;
+const editable = false;
+const cases = [{value: 0.375, uncertainty: 0.012}, {extracted: true}, {}, undefined];
+"""
+    return javascript(
+        prelude + f'console.log(JSON.stringify([{functions}].map(run => cases.map(run))));'
+    )
+
+
+def check_fraction_text(observed):
+    known, extracted, missing, disabled = observed
+    assert known == ['0.375', '0.375', '0.012', True, 'linked_structure.weight_fraction'], (
+        'A known fraction shows the formatted value and opens its separate read-only details'
+    )
+    assert extracted[:4] == ['—', '', '', False], (
+        'An extraction fraction shows a dash without a numeric value, uncertainty or popup'
+    )
+    assert all(word in extracted[4].lower() for word in ('intensit', 'extract')), (
+        'The extraction tooltip explains why the table cannot determine a weight fraction'
+    )
+    assert missing == disabled == ['', '', '', False, 'linked_structure.weight_fraction'], (
+        'Other unavailable fractions stay empty and offer no value popup'
     )
 
 
@@ -122,11 +150,27 @@ def test_linked_structure_table_displays_weight_fraction_without_an_editor(fract
     cell = fraction_cell(text)
     derived = source('app/qml/Components/DerivedCell.qml')
     check_cell(cell, derived)
-    check_empty_cell_text(cell, derived)
-    broken = cell.replace(': ""', ': "missing"')
-    assert broken != cell, 'The empty-value escape reaches the actual unknown-fraction binding'
-    with pytest.raises(AssertionError):
-        check_empty_cell_text(broken, derived)
+    shown = property_value(cell, 'shownValue')
+    assert shown in cell, 'The presentation escapes reach the actual fraction binding'
+    replacements = (
+        'known ? Session.valueText(uid, fractionValue, fractionError) : ""',
+        'known ? Session.valueText(uid, fractionValue, fractionError) : "—"',
+        (
+            'known ? Session.suText(uid, fractionValue, fractionError) : '
+            '(row.weightFraction?.extracted ? "—" : "")'
+        ),
+        '"—"',
+    )
+    broken = [cell.replace(shown, replacement, 1) for replacement in replacements]
+    reason = property_value(cell, 'ToolTip.text')
+    assert reason in cell, 'The explanation escape reaches the displayed tooltip binding'
+    broken.append(cell.replace(reason, 'Session.tooltip(uid)', 1))
+    observed, *escaped = run_fraction_bindings([cell, *broken], derived)
+    check_fraction_text(observed)
+    assert len(escaped) == len(broken), 'Every deliberately broken binding is executed'
+    for result in escaped:
+        with pytest.raises(AssertionError):
+            check_fraction_text(result)
     value = subprocess.check_output(
         [str(fraction_bridge), 'linked_structure.weight_fraction', '1', '0'], text=True
     )
@@ -134,7 +178,6 @@ def test_linked_structure_table_displays_weight_fraction_without_an_editor(fract
     for old, new in (
         ('row.weightFraction.value', '0'),
         ('row.weightFraction.uncertainty', '0'),
-        ('Session.valueText(', 'Session.suText('),
         ('NumberText.plainFull(fractionValue)', 'shownValue'),
     ):
         assert old in cell, 'The app escape must reach its real bound role or read-only flag'

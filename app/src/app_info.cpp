@@ -5,7 +5,7 @@
 #include "assistant_panel_presentation.hpp"
 #if EDI_APP_ASSISTANT
 #include "assistant_view_model.hpp"
-#include "codex_agent.hpp"
+#include "assistant_providers.hpp"
 #endif
 #include "web_files.hpp"
 
@@ -219,13 +219,13 @@ QString read_resource(const QString& path) {
 
 
 namespace {
+// The assistant works with any provider's runtime installed, not only ChatGPT's (ADR-0108).
 bool assistant_device_available() {
 #if EDI_APP_ASSISTANT
-    try {
-        return !edi_app::CodexAgent::executable().isEmpty();
-    } catch (const std::runtime_error&) {
-        return false;
-    }
+    using edi_app::AssistantProviderId;
+    for (const auto id : {AssistantProviderId::ChatGpt, AssistantProviderId::Claude, AssistantProviderId::Copilot})
+        if (edi_app::assistant_provider_available(id)) return true;
+    return false;
 #else
     return false;
 #endif
@@ -286,6 +286,16 @@ QString ApplicationInfo::assistantUnavailableReason() const {
     return assistantBuilt()
         ? tr("The AI assistant component is not installed or is unavailable.")
         : tr("AI assistance is only available in the desktop version.");
+}
+QStringList ApplicationInfo::assistantPublicProviders() const {
+    // ChatGPT is always public; another provider only when the policy says "<key>_distribution": "public". The names
+    // are listed here because the web build carries no provider code.
+    QFile file(QStringLiteral(":/edi/distribution.json"));
+    const auto policy = file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object() : QJsonObject{};
+    QStringList names{QStringLiteral("ChatGPT")};
+    if (policy.value(QStringLiteral("claude_distribution")).toString() == QLatin1String("public")) names.append(QStringLiteral("Claude"));
+    if (policy.value(QStringLiteral("copilot_distribution")).toString() == QLatin1String("public")) names.append(QStringLiteral("GitHub Copilot"));
+    return names;
 }
 
 void ApplicationInfo::useDemoIdentity() { g_demo_identity = true; }
@@ -349,8 +359,15 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
             made.expectSites.append(site.toString());
         made.expectChi2 = object.value(QStringLiteral("expectChi2")).toDouble(-1);
         made.expectChi2Tolerance = object.value(QStringLiteral("expectChi2Tolerance")).toDouble(0.01);
+        made.kind = text(object, "kind");
         return made;
     };
+    // One introduction for every tutorial, in one file, so no tutorial repeats it and a new one has it. Its last
+    // sentence offers the AI assistant, so only a build that has the assistant shows it.
+    const QJsonObject intro = read(QStringLiteral("introduction.json")).object();
+    TutorialStep introduction = step(intro, {});
+    if (assistantBuilt() && !text(intro, "assistant").isEmpty())
+        introduction.text += QLatin1Char(' ') + text(intro, "assistant");
     // A step without its own tab is on the tab the last sidebar-tab step on its page opened, so it sets up the same
     // context on Next, Back or a jump.
     const auto placeOnTabs = [](QList<TutorialStep>& steps) {
@@ -405,6 +422,7 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
             }
         }
         placeOnTabs(tutorial.steps);
+        if (introduction.kind == QLatin1String("introduction")) tutorial.steps.prepend(introduction);
         tutorials.append(tutorial);
     }
     return tutorials;
@@ -966,9 +984,9 @@ QString ApplicationInfo::diagnostics() const {
     // The engine's own report: which backend its parallel fill runs on, with how many threads, and SIMD.
     const edi::EngineThreading engine = edi::engine_threading();
     add(QStringLiteral("Engine backend"), QString::fromLatin1(engine.backend));
-    const int threads = edi::engine_threads_setting();
-    add(QStringLiteral("Threads per calculation (preference)"), threads > 0 ? QString::number(threads) : QStringLiteral("Auto"));
-    add(QStringLiteral("Parallel fits in a scan (preference)"), QString::number(edi::scan_workers_setting()));
+    add(QStringLiteral("Cores for fitting (in effect)"), QString::number(edi::cores_for_fitting()));
+    add(QStringLiteral("Threads per calculation (engine)"), QString::number(edi::engine_threads_setting()));
+    add(QStringLiteral("Parallel fits in a scan (engine)"), QString::number(edi::scan_workers_setting()));
     add(QStringLiteral("Engine workers"), QString::number(engine.workers));
     add(QStringLiteral("WebAssembly SIMD"), engine.wasm_simd ? QStringLiteral("on") : QStringLiteral("off"));
 #ifdef Q_OS_WASM
@@ -1892,8 +1910,9 @@ QJSValue panelUsagePlanWord(const PanelUsageFrame& engine, const QJSValue& word)
     else {
         duration = panelUsageRead(engine, window, "windowDurationMins");
         if (!panelUsageReady(engine)) return {};
-        label = panelUsageText(engine, duration.strictlyEquals(QJSValue(10080)) ?
-            QT_TRANSLATE_NOOP("AssistantPanel", "Weekly") : QT_TRANSLATE_NOOP("AssistantPanel", "Other allowance"));
+        label = panelUsageText(engine, duration.strictlyEquals(QJSValue(10080)) ? QT_TRANSLATE_NOOP("AssistantPanel", "Weekly")
+            : duration.strictlyEquals(QJSValue(43200)) ? QT_TRANSLATE_NOOP("AssistantPanel", "Plan")
+            : QT_TRANSLATE_NOOP("AssistantPanel", "Other allowance"));
     }
     auto name = panelUsageRead(engine, bucket, "limitName");
     if (!panelUsageReady(engine)) return {};
@@ -2245,11 +2264,13 @@ QJSValue ApplicationInfo::assistantAllowanceWindow(QObject* panel, const QJSValu
 QJSValue ApplicationInfo::assistantUsageAllowances(QObject* panel) const {
     const auto engine = panelUsageEngine(this);
     if (!panelUsageReady(engine)) return {};
-    const auto descriptors = panelUsageLiteral(engine, 2);
-    const int minutes[] = {300, 10080};
-    const char* keys[] = {"session", "weekly"};
-    const char* titles[] = {QT_TRANSLATE_NOOP("AssistantPanel", "Session limit"), QT_TRANSLATE_NOOP("AssistantPanel", "Weekly")};
-    for (int index = 0; index < 2; ++index) {
+    // Copilot's plan quota is the monthly (30-day) allowance.
+    const auto descriptors = panelUsageLiteral(engine, 3);
+    const int minutes[] = {300, 10080, 43200};
+    const char* keys[] = {"session", "weekly", "plan"};
+    const char* titles[] = {QT_TRANSLATE_NOOP("AssistantPanel", "Session limit"), QT_TRANSLATE_NOOP("AssistantPanel", "Weekly"),
+                            QT_TRANSLATE_NOOP("AssistantPanel", "Plan")};
+    for (int index = 0; index < 3; ++index) {
         const auto title = panelUsageText(engine, titles[index]);
         const auto row = panelUsageLiteral(engine);
         panelUsageWrite(engine, row.value, "title", title);
@@ -2257,7 +2278,7 @@ QJSValue ApplicationInfo::assistantUsageAllowances(QObject* panel) const {
         panelUsageWrite(engine, row.value, "key", QJSValue(QString::fromLatin1(keys[index])));
         const auto value = panelUsageComplete(engine, row);
         if (!panelUsageReady(engine)) return {};
-        panelUsageWrite(engine, descriptors.value, index == 0 ? "0" : "1", value);
+        panelUsageWrite(engine, descriptors.value, QString::number(index).toLatin1().constData(), value);
     }
     const auto values = panelUsageComplete(engine, descriptors);
     const auto callback = panelUsageCallback(engine, 1, panel);
@@ -2876,15 +2897,8 @@ void ApplicationInfo::connectionShowFailure() const {
     const auto f = panelUsageEngine(this);
     if (!panelUsageTruth(panelUsageContextRead(f, "connectionAttempt")) || !panelUsageReady(f)) return;
     if (assistantContextField(f, "assistant", "state").strictlyEquals(QJSValue(QStringLiteral("connecting")))) return;
+    // The attempt has ended. Its failure, if any, shows once, in the panel's notice: no dialog repeats it.
     panelUsageContextWrite(f, "connectionAttempt", QJSValue(false));
-    if (panelUsageTruth(assistantContextField(f, "assistant", "connected")) || !panelUsageReady(f)) return;
-    const auto error = assistantContextField(f, "assistant", "lastError");
-    if (!assistantRelation(f, panelUsageRead(f, error, "length"), QJSValue(0), 1)) return;
-    const auto failure = panelUsageContextRead(f, "connectionFailure");
-    const auto message = assistantContextField(f, "assistant", "lastError");
-    assistantMemberWrite(f, failure, "message", message);
-    const auto actual = panelUsageContextRead(f, "connectionFailure");
-    panelUsageMemberCall(f, actual, "open");
 }
 void ApplicationInfo::connectionRefreshContext() const {
     const auto f = panelUsageEngine(this);
@@ -2948,9 +2962,6 @@ void ApplicationInfo::connectionAccepted() const {
     if (!connectionOwnerCurrent(f, get)) return;
     values.append(offered);
     const auto current = [&] { return panelUsageTruth(connectionCurrent(f, get)); };
-    if (!current()) return;
-    const auto failure = panelUsageContextRead(f, "connectionFailure");
-    panelUsageMemberCall(f, failure, "close");
     if (!current()) return;
     panelUsageContextWrite(f, "connectionAttempt", QJSValue(!panelUsageTruth(connected)));
     const auto result = panelUsageMemberCall(f, original, "acceptConnectionOffer", {offered});
@@ -3031,8 +3042,10 @@ void ApplicationInfo::connectionUpdateAcceptButton() const {
         auto connected = assistantContextField(f, "assistant", "connected");
         if (!panelUsageReady(f)) return;
         if (auto* qml = qobject_cast<QQmlEngine*>(f.data())) qml->markCurrentFunctionAsTranslationBinding();
-        const auto text = QJSValue(QCoreApplication::translate("AssistantConnectionDialog", panelUsageTruth(connected)
-            ? "Share project information" : "Connect ChatGPT"));
+        // The provider is already the dialog's choice, so the button needs no name.
+        const auto text = QJSValue(panelUsageTruth(connected)
+            ? QCoreApplication::translate("AssistantConnectionDialog", "Share project information")
+            : QCoreApplication::translate("AssistantConnectionDialog", "Connect"));
         assistantMemberWrite(f, accept, "text", text);
         connected = assistantContextField(f, "assistant", "connected");
         assistantMemberWrite(f, accept, "fontIcon", QJSValue(panelUsageTruth(connected) ? QStringLiteral("check") : QStringLiteral("comment-dots")));
@@ -3058,8 +3071,6 @@ void ApplicationInfo::connectionResetOffer(bool refresh, bool retired) const {
     if (retired) {
         const auto current = panelUsageContextRead(f, "dialog");
         assistantMemberWrite(f, current, "connectionAttempt", QJSValue(false));
-        const auto failure = panelUsageContextRead(f, "connectionFailure");
-        panelUsageMemberCall(f, failure, "close");
     }
 }
 
@@ -5049,7 +5060,6 @@ void ApplicationInfo::applyPreferences() const {
     // The app folds its sidebar groups itself, leaving pinned ones open (SideBarGroup).
     assistantMemberWrite(f, globals, "autoCollapseSideBarGroups", QJSValue(false));
     projectInvoke(f, "ApplicationInfo", "setEngineThreads", {assistantContextField(f, "preferences", "engineThreads")});
-    projectInvoke(f, "ApplicationInfo", "setScanWorkers", {assistantContextField(f, "preferences", "scanWorkersApplied")});
     globals = assistantContextField(f, "EaGlobals", "Vars");
     assistantMemberWrite(f, globals, "checkUpdateOnAppStart", QJSValue(false));
     const auto sizes = assistantContextField(f, "EaStyle", "Sizes");
@@ -5955,7 +5965,6 @@ void ApplicationInfo::assistantChooseEffort(const QJSValue& token) const {
     assistantMemberWrite(f, choiceOwner(f, original), "selectedEffort", token);
     if (!choiceStillCurrent(f, original)) return;
     panelUsageGlobalCall(f, "reconcile", {panelUsageContextRead(f, "effortSelection"), original});
-    if (choiceStillCurrent(f, original)) panelUsageGlobalCall(f, "close", {});
 }
 void ApplicationInfo::assistantChoicesOpened() const {
     const auto f = panelUsageEngine(this);
@@ -6267,8 +6276,15 @@ void ApplicationInfo::panelConnectionActivated() const {
         if (!consentOwner(f, component, original) || !consentFieldEquals(f, original, "state", QJSValue(QStringLiteral("connecting")))
             || !panelUsageTruth(panelUsageRead(f, original, "canCancel"))) return;
         panelUsageMemberCall(f, original, "cancel");
-    } else if (panelUsageTruth(assistantContextField(f, "connectionButton", "accountView"))) projectInvoke(f, "accountDialog", "open");
-    else {
+    } else if (panelUsageTruth(assistantContextField(f, "connectionButton", "accountView")) ||
+               panelUsageTruth(assistantContextField(f, "connectionButton", "chooseAccount")))
+        // Connected, or with accounts to choose from: the account table, where a click connects an account.
+        projectInvoke(f, "accountDialog", "open");
+    else panelConnect();
+}
+void ApplicationInfo::panelConnect() const {
+    const auto f = panelUsageEngine(this);
+    {
         const auto owner = assistantContextField(f, "panel", "assistant");
         if (panelUsageTruth(panelUsageMemberCall(f, owner, "resumeConnection"))) return;
         const auto component = panelUsageContextRead(f, "panel"); const auto original = assistantContextField(f, "panel", "assistant");
@@ -8601,6 +8617,21 @@ QJSValue ApplicationInfo::statusProgressText() const {
     const auto f = panelUsageEngine(this);
     if (panelUsageTruth(assistantContextField(f, "fitArea", "scanning"))) return panelUsageRead(f, assistantContextField(f, "bar", "fit"), "scanText");
     const auto fitting = panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(QT_TRANSLATE_NOOP("StatusBar", "fitting")))}); QJSValue iterations(QStringLiteral(""));
+    // A Joint fit of a scan before its first iteration is fitting each pattern at the shared start (ADR-0116).
+    if (const auto fit = assistantContextField(f, "bar", "fit"); panelUsageTruth(fit) &&
+        panelUsageTruth(panelUsageRead(f, fit, "parametric")) &&
+        panelUsageRead(f, fit, "iterations").strictlyEquals(QJSValue(QStringLiteral("")))) {
+        // What runs: the first round fits each pattern's own parameters, the shared values held, before the Joint
+        // iterations; the bar says it short and its tooltip in full.
+        const auto format = panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(QT_TRANSLATE_NOOP("StatusBar", "Own parameters · %1/%2")))});
+        const auto first = panelUsageMemberCall(f, format, "arg", {panelUsageRead(f, fit, "roundDone")});
+        return panelUsageMemberCall(f, first, "arg", {panelUsageRead(f, fit, "scanTotal")});
+    }
+    if (const auto fit = assistantContextField(f, "bar", "fit"); panelUsageTruth(fit) &&
+        panelUsageTruth(panelUsageRead(f, fit, "parametric"))) {
+        const auto format = panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(QT_TRANSLATE_NOOP("StatusBar", "Joint iteration %1")))});
+        return panelUsageMemberCall(f, format, "arg", {panelUsageRead(f, fit, "iterations")});
+    }
     if (panelUsageTruth(assistantContextField(f, "bar", "fit"))
         && !panelUsageRead(f, assistantContextField(f, "bar", "fit"), "iterations").strictlyEquals(QJSValue(QStringLiteral("")))) {
         const auto format = panelUsageGlobalCall(f, "qsTr", {QJSValue(QString::fromUtf8(QT_TRANSLATE_NOOP("StatusBar", "it %1")))});
@@ -8752,10 +8783,11 @@ QJSValue ApplicationInfo::preferenceEngineThreads() const {
     const auto f = panelUsageEngine(this);
     if (!panelUsageTruth(assistantContextField(f, "ApplicationInfo", "engineThreadsSelectable")))
         return assistantGeometryArray(f, {preferenceText(f, QT_TRANSLATE_NOOP("AppPreferencesDialog", "1 (single-thread build)"))});
-    const auto counts = assistantGeometryArray(f, {preferenceText(f, QT_TRANSLATE_NOOP("AppPreferencesDialog", "Auto"))});
-    for (int count = 1; panelUsageReady(f) && assistantRelation(f, QJSValue(double(count)), assistantContextField(f, "ApplicationInfo", "engineThreadsMaximum"), 3); ++count)
-        panelUsageMemberCall(f, counts, "push", {panelUsageGlobalCall(f, "String", {QJSValue(double(count))})});
-    return counts;
+    // As the Preferences menu lists them (AppPreferencesDialog.qml).
+    const int saved = std::min(panelUsageContextRead(f, "Preferences").property(QStringLiteral("engineThreads")).toInt(), engineThreadsMaximum());
+    QList<QJSValue> labels;
+    for (const QString& label : engineThreadsLabels(engineThreadsMaximum(), engineThreadsAuto(), saved)) labels.append(QJSValue(label));
+    return assistantGeometryArray(f, labels);
 }
 void ApplicationInfo::preferenceActivated(const QJSValue& index, int setting) const {
     const auto f = panelUsageEngine(this);
@@ -8766,8 +8798,13 @@ void ApplicationInfo::preferenceActivated(const QJSValue& index, int setting) co
         assistantMemberWrite(f, colors, "theme", selected); return;
     }
     if (setting == 9) {
-        if (panelUsageTruth(assistantContextField(f, "ApplicationInfo", "engineThreadsSelectable")))
-            projectWrite(f, "Preferences", "engineThreads", index);
+        if (panelUsageTruth(assistantContextField(f, "ApplicationInfo", "engineThreadsSelectable"))) {
+            // The entry's count, as the menu writes it.
+            const int saved = std::min(panelUsageContextRead(f, "Preferences").property(QStringLiteral("engineThreads")).toInt(), engineThreadsMaximum());
+            const QList<int> values = engineThreadsChoices(engineThreadsMaximum(), saved);
+            const int at = index.toInt();
+            if (at >= 0 && at < values.size()) projectWrite(f, "Preferences", "engineThreads", QJSValue(values[at]));
+        }
         return;
     }
     const auto preferences = panelUsageContextRead(f, "Preferences");
@@ -9710,7 +9747,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
     const auto is = [&](const char* text) { return key.strictlyEquals(QJSValue(QString::fromLatin1(text))); };
     if (operation == FitIcon) {
         if (is("success")) return QJSValue(QStringLiteral("check-circle"));
-        if (is("maxIterations") || is("noStep") || is("notConverged")) return QJSValue(QStringLiteral("exclamation-circle"));
+        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged")) return QJSValue(QStringLiteral("exclamation-circle"));
         if (is("stopped")) return QJSValue(QStringLiteral("stop-circle"));
         if (is("superseded") || is("skipped")) return QJSValue(QStringLiteral("minus-circle"));
         if (is("failed") || is("refused")) return QJSValue(QStringLiteral("times-circle"));
@@ -9718,7 +9755,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
     }
     if (operation == FitColor) {
         if (is("success")) return chartStyle(f, "green");
-        if (is("maxIterations") || is("noStep") || is("notConverged")) return chartStyle(f, "orange");
+        if (is("maxIterations") || is("noStep") || is("bestState") || is("notConverged")) return chartStyle(f, "orange");
         if (is("failed") || is("refused")) return chartStyle(f, "red");
         return !neutral.isUndefined() ? neutral : chartStyle(f, "themeForegroundMinor");
     }
@@ -9727,6 +9764,7 @@ QJSValue ApplicationInfo::fitOutcomePresentation(FitOutcomeOperation operation, 
         {"success", QT_TRANSLATE_NOOP("FitOutcomes", "Success"), QT_TRANSLATE_NOOP("FitOutcomes", "The fit converged")},
         {"maxIterations", QT_TRANSLATE_NOOP("FitOutcomes", "Max iterations"), QT_TRANSLATE_NOOP("FitOutcomes", "The iteration limit was reached; the result is kept")},
         {"noStep", QT_TRANSLATE_NOOP("FitOutcomes", "No step"), QT_TRANSLATE_NOOP("FitOutcomes", "No further improving step was found; the result is kept")},
+        {"bestState", QT_TRANSLATE_NOOP("FitOutcomes", "Best state kept"), QT_TRANSLATE_NOOP("FitOutcomes", "Further Le Bail cycles only made the fit worse; the best state it reached is kept")},
         {"notConverged", QT_TRANSLATE_NOOP("FitOutcomes", "Not converged"), QT_TRANSLATE_NOOP("FitOutcomes", "The fit did not converge; why was not recorded with the result, which is kept")},
         {"stopped", QT_TRANSLATE_NOOP("FitOutcomes", "Stopped"), QT_TRANSLATE_NOOP("FitOutcomes", "Stop fitting was pressed; the result is kept")},
         {"superseded", QT_TRANSLATE_NOOP("FitOutcomes", "Superseded"), QT_TRANSLATE_NOOP("FitOutcomes", "An input changed during the fit; nothing was written")},
@@ -11902,7 +11940,9 @@ void ApplicationInfo::windowWebDownloaded(const QJSValue& name, const QJSValue& 
     projectInvoke(f, "webNotice", "show", {text});
 }
 void ApplicationInfo::windowFailure(int kind, const QJSValue& message) const {
-    const auto f = panelUsageEngine(this); const char* popup = kind == 0 ? "webFilesError" : kind == 3 ? "fitError" : "refusal";
+    const auto f = panelUsageEngine(this); const char* popup = kind == 0 ? "webFilesError" : kind == 3 || kind == 4 ? "fitError" : "refusal";
+    // A fit refused before it ran, or one that ran and whose results could not be read back: the title names which.
+    if (kind == 3 || kind == 4) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 3 ? QT_TRANSLATE_NOOP("Main", "The fit did not run") : QT_TRANSLATE_NOOP("Main", "The fit ran, but its results could not be read"))); }
     if (kind == 1 || kind == 2) { const auto target = panelUsageContextRead(f, popup); assistantMemberWrite(f, target, "title", mainText(f, kind == 1 ? QT_TRANSLATE_NOOP("Main", "The project was not opened") : QT_TRANSLATE_NOOP("Main", "The change was not made"))); }
     projectWrite(f, popup, "message", message); projectInvoke(f, popup, "open");
 }
@@ -13027,9 +13067,33 @@ bool ApplicationInfo::engineThreadsSelectable() const {
     return std::string_view(edi::engine_threading().backend) != "serial";
 }
 
-int ApplicationInfo::engineThreadsMaximum() const { return std::clamp(2 * QThread::idealThreadCount(), 16, 64); }
+int ApplicationInfo::engineThreadsMaximum() const { return edi::machine_cores(); }
 
-void ApplicationInfo::setEngineThreads(int count) const { edi::set_engine_threads(count); }
+int ApplicationInfo::engineThreadsAuto() const { return edi::auto_cores(); }
+
+QList<int> ApplicationInfo::engineThreadsChoices(int cores, int saved) const {
+    cores = std::max(1, cores);
+    QList<int> counts{0};
+    for (int count = 1; count < cores; count *= 2) counts.append(count);
+    counts.append(cores);
+    if (saved > 0 && saved <= cores && !counts.contains(saved)) {
+        counts.append(saved);
+        std::sort(counts.begin() + 1, counts.end());
+    }
+    return counts;
+}
+
+QStringList ApplicationInfo::engineThreadsLabels(int cores, int autoCount, int saved) const {
+    QStringList labels;
+    for (const int count : engineThreadsChoices(cores, saved)) {
+        labels.append(count == 0                       ? tr("Auto · %1").arg(autoCount)
+                      : count == std::max(1, cores) ? tr("All · %1").arg(count)
+                                                    : QString::number(count));
+    }
+    return labels;
+}
+
+void ApplicationInfo::setEngineThreads(int count) const { edi::set_cores_for_fitting(count); }
 
 int ApplicationInfo::scanWorkersMaximum() const { return std::max(1, QThread::idealThreadCount()); }
 

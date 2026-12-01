@@ -21,7 +21,7 @@ import edi
 import pytest
 import yaml
 
-from tests.fixtures.e05_t1 import declarations
+from tests.fixtures.e05_t1 import declarations, generate_joint_scan
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.project_save.agreement import rounded_model_reference
 from tests.fixtures.project_save.reference import (
@@ -108,6 +108,25 @@ def test_cli_fixture_inventory():
         != 'simulation'
         and declarations.has_measured_data(ROOT / 'docs/user/cli' / row['id'] / 'project')
     }
+    # A Joint scan reports one CSV result per input pattern, unlike the ordinary
+    # fits below which exercise the project's single persisted fit category.
+    scans = {
+        name
+        for name in expected
+        if '_sequential_fit.data_dir '
+        in (ROOT / 'docs/user/cli' / name / 'project/analysis/analysis.edi').read_text()
+    }
+    witness = json.loads(generate_joint_scan.OUTPUT.read_text())
+    assert scans == {witness['id']}, (
+        'Every measured Joint scan in the CLI registry has its own point-record witness'
+    )
+    assert witness == generate_joint_scan.declaration(ROOT / witness['project']), (
+        'The Joint scan fixture authenticates every declared input byte and its measured points'
+    )
+    assert len(witness['points']) == len(set(witness['points'])) == 213, (
+        'The registered CoSiO scan must retain all 213 independent pattern identities'
+    )
+    expected -= scans
     assert len(CASES) == len(expected) and {row['id'] for row in CASES} == expected, (
         ' gate 1 every registered measured single and joint project has exactly one CLI fixture; '
         f'missing={sorted(expected - {row["id"] for row in CASES})}'

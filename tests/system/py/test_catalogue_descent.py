@@ -1,6 +1,7 @@
 """The LaM7O3 start must not finish before its useful linear polish."""
 
 import json
+import shutil
 from pathlib import Path
 
 import edi
@@ -10,8 +11,8 @@ ROOT = Path(__file__).resolve().parents[3]
 PROJECT = ROOT / 'docs/user/cli/pd-xray-cwl_lam7o3-p021/project'
 
 
-def fitted():
-    project = edi.Project.load(PROJECT)
+def fitted(tmp_path):
+    project = edi.Project.load(shutil.copytree(PROJECT, tmp_path / PROJECT.name))
     project.analysis.descent = None
     assert project.analysis.descent == 'auto', (
         'Clearing the selector must exercise the declared Auto default'
@@ -22,8 +23,8 @@ def fitted():
     return project, fields
 
 
-def test_default_descent_reaches_the_frozen_fast_descent_regression_witness():
-    project, fields = fitted()
+def test_default_descent_reaches_the_frozen_fast_descent_regression_witness(tmp_path):
+    project, fields = fitted(tmp_path)
     assert fields['status'] == 'done', 'The default descent must complete from the committed start'
     # Recorded before the solver change; this is a regression witness, not a physical oracle.
     assert float(fields['rwp']) == pytest.approx(0.0164, rel=0.02), (
@@ -35,8 +36,8 @@ def test_default_descent_reaches_the_frozen_fast_descent_regression_witness():
     )
 
 
-def test_a_converged_result_cannot_gain_materially_on_an_immediate_default_refit():
-    project, first = fitted()
+def test_a_converged_result_cannot_gain_materially_on_an_immediate_default_refit(tmp_path):
+    project, first = fitted(tmp_path)
     outcome = project.analysis.fit()
     record = edi.machine_report(project, outcome, edi.VerbosityEnum.FULL)
     second = dict(line.split('=', 1) for line in record.splitlines() if '=' in line)
@@ -45,7 +46,7 @@ def test_a_converged_result_cannot_gain_materially_on_an_immediate_default_refit
     ), 'A convergence verdict must survive a fresh descent from its own polished state'
 
 
-def test_default_variant_is_also_bound_to_the_independent_fullprof_reference():
+def test_default_variant_is_also_bound_to_the_independent_fullprof_reference(tmp_path):
     reference = ROOT / 'knowledge/fitting/fullprof/pd-xray-cwl_lam7o3-p021/reference.json'
     assert reference.is_file(), 'The default descent needs a same-start FullProf reference'
     expected = json.loads(reference.read_text())
@@ -56,7 +57,7 @@ def test_default_variant_is_also_bound_to_the_independent_fullprof_reference():
     assert expected['parameters'], (
         'The independent reference must include fitted oxygen coordinates'
     )
-    _project, fields = fitted()
+    _project, fields = fitted(tmp_path)
     assert float(fields['rwp']) == pytest.approx(expected['r_wp'], rel=0.05), (
         'The default descent must fit within the FullProf agreement-factor tolerance'
     )

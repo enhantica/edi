@@ -99,6 +99,9 @@ PatternSource pattern_on_axis(PatternSource on_d, PatternAxis axis);
 // the columns are reversed again, so x still ascends. Without a current d column the pattern stays on its own axis.
 PatternSource capture_pattern(const Project& project, std::size_t experiment_index,
                               PatternAxis axis = PatternAxis::Native);
+// Whether the d projection of an experiment's pattern reverses its samples (its d falls as its native axis rises): the
+// order capture_pattern takes, so a caller placing native samples on d puts each where the projection does.
+bool d_projection_reversed(const Project& project, std::size_t experiment_index);
 
 // Owner thread. A single crystal's reflections as a pattern on the Q or sinθ/λ axis (the owner, 2026-11-16): each
 // reflection one point at its sinθ/λ converted by d_on_axis (d = 1/(2 sinθ/λ)), the points sorted by x; `meas` and
@@ -123,7 +126,8 @@ std::vector<double> single_crystal_nuclear_share(const Project& project, std::si
 // is no such name). capture_pattern groups this way, and so does a scan's fitted file. With the
 // rows' |M⊥|² (edi ADR-0078) a magnetic structure gets two phases, as two structures would: its
 // nuclear reflections (F² above zero) and its magnetic ones (|M⊥|² above zero), the magnetic phase
-// marked `magnetic` and placed after every structure so its row and colour are its own.
+// marked `magnetic` and placed after every structure so its row and colour are its own. A row whose F² and |M⊥|² are
+// both not a number (a Le Bail or Pawley structure, which calculates neither part) is one tick of its structure.
 std::vector<PatternSource::Phase> group_reflections(std::span<const std::string> structure_id,
                                                     std::span<const double> position,
                                                     std::span<const std::int32_t> index_h,
