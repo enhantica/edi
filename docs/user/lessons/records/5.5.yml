@@ -59,7 +59,9 @@ steps:
     group = structure.space_group_magn
 
     print(''Magnetic group:'', group[''name_bns''], group[''number_bns''])'
-  cli: 'python -m edi download-data pd-neut-cwl_nio-d20_synthetic -d downloads && mv downloads/*/pd-neut-cwl_nio-d20_synthetic
+  cli: '# In a new empty folder, as in lesson 1.1.
+
+    python -m edi download-data pd-neut-cwl_nio-d20_synthetic -d downloads && mv downloads/*/pd-neut-cwl_nio-d20_synthetic
     nio
 
     grep _metadata.title nio/project.edi
@@ -227,6 +229,10 @@ steps:
   - cli
   python: 'project.analysis.fit()
 
+    # The results show in a notebook front end that renders HTML, such as JupyterLab or VS Code.
+
+    # Its charts load their libraries from the web, so they need an internet connection.
+
     project.display.fit.results()'
   cli: 'python -m edi fit nio
 
@@ -356,8 +362,8 @@ steps:
   cli: "grep -E '_space_group_magn.(number|name)_BNS|_parent_space_group.(name_H-M_alt|child_transform_Pp_abc)|_cell.length'\
     \ nio_type_iv/structures/nio.edi\nawk '/^_space_group_symop_magn_centering.xyz/ {on = 1; next} on && NF == 2 {n++; if\
     \ ($2 ~ /,-1$/) anti++}\n  END {print n, \"centring vectors,\", anti, \"with time reversal\"}' nio_type_iv/structures/nio.edi\n\
-    # The saved Ni moment: Mx, My, Mz in μB and the symmetry form; Mx equals My\ngrep -A 1 _atom_site_moment.spherical_azimuthal\
-    \ nio_type_iv/structures/nio.edi | cut -d ' ' -f 1-5\n"
+    # The saved Ni moment: Mx, My, Mz in μB and the symmetry form; Mx equals My\nawk '/^_atom_site_moment.spherical_azimuthal/\
+    \ {print \"site Mx My Mz symmetry\"; getline; print $1, $2, $3, $4, $5; exit}' nio_type_iv/structures/nio.edi\n"
   callouts:
   - title: Verify the group and cell
     text: Open the **Structure** page.
@@ -388,6 +394,8 @@ results:
   value is within one standard uncertainty of it.'
 - After the reopen, the magnetic group C_c2/c (BNS 15.90), the parent group Fm-3m, the transform 2a,2b,2c;0,0,0, the 32 centring
   vectors, the 8.35 Å cell and the tie Mx = My are unchanged.
+- Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within
+  1 in the last digit shown.
 data:
 - Catalogue project `pd-neut-cwl_nio-d20_synthetic` → `projects/pd-neut-cwl_nio-d20_synthetic.zip`. [Published collection
   index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
