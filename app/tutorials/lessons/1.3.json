@@ -12,7 +12,7 @@
         },
         {
           "title": "Open the supplied project",
-          "text": "In **Examples** on the Project page, type **pd-neut-cwl_lbco_simulation** in the search.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco_simulation**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_lbco_simulation"
@@ -33,10 +33,16 @@
         },
         {
           "title": "Locate project.edi",
-          "text": "This is **project.edi**, the project's own file: its name, title, description and authors, and how uncertainties are written. The structure and the experiment are saved in block files of their own, listed under **Structures** and **Experiments** in the main view.",
+          "text": "The Project page's Text tab shows **project.edi**, the project's own file: its name, title, description and authors, and how uncertainties are written.",
           "page": "project",
           "target": "text.view",
           "tab": "text"
+        },
+        {
+          "title": "Locate project.edi",
+          "text": "The structure and the experiment are saved in block files of their own. **Structures** lists **lbco · lbco.edi**: the structure lbco and its file. **Experiments** lists **hrpt · hrpt.edi** the same way.",
+          "page": "project",
+          "target": "project.structures"
         },
         {
           "title": "Inspect the structure block",
@@ -47,14 +53,7 @@
         },
         {
           "title": "Inspect the structure block",
-          "text": "Open the **Text** tab of the sidebar.",
-          "page": "structure",
-          "target": "sideBar.tab.text",
-          "check": "open:sideBar.tab.text"
-        },
-        {
-          "title": "Inspect the structure block",
-          "text": "This is the structure block, **lbco.edi**: the space group, the cell and the atom sites of lbco.",
+          "text": "The Structure page's Text tab shows the structure block. Its first line, `data_lbco`, names the block, and the file is named after it: **lbco.edi**. Below come the space group, the cell and the atom sites.",
           "page": "structure",
           "target": "text.view",
           "tab": "text"
@@ -68,14 +67,7 @@
         },
         {
           "title": "Inspect the experiment block",
-          "text": "Open the **Text** tab of the sidebar.",
-          "page": "experiment",
-          "target": "sideBar.tab.text",
-          "check": "open:sideBar.tab.text"
-        },
-        {
-          "title": "Inspect the experiment block",
-          "text": "This is the experiment block, **hrpt.edi**: the instrument, the peak profile, the background and the linked structure.",
+          "text": "The Experiment page's Text tab shows the experiment block. Its first line, `data_hrpt`, names the block and the file, **hrpt.edi**. Below come the instrument, the peak profile, the background and the linked structure.",
           "page": "experiment",
           "target": "text.view",
           "tab": "text"
@@ -89,21 +81,21 @@
         },
         {
           "title": "Show Editable",
-          "text": "**Show** above the text reads **Editable**: the text holds only what you can edit. If it reads **Everything**, choose **Editable**.",
+          "text": "Note what **Show** above the text reads now, so you can set it back at the end. It reads **Editable** in a new installation: the text holds only what you can edit. If it reads **Everything**, choose **Editable**.",
           "page": "project",
           "target": "text.show",
           "tab": "text"
         },
         {
           "title": "Change only the project title",
-          "text": "In the text, change the value of **_metadata.title** to `\"LBCO on HRPT, my copy\"`, with the quotes. Leave every other line as it is.",
+          "text": "In the text, change the value of `_metadata.title` to `\"LBCO on HRPT, my copy\"`, with the quotes. Leave every other line as it is.",
           "page": "project",
           "target": "text.view",
           "tab": "text"
         },
         {
           "title": "Apply the change",
-          "text": "Click the check mark above the text to apply the change to the project.",
+          "text": "Click the check mark above the text; it turns active once the text differs. It applies the change to the open project; the file on disk changes only when you save.",
           "page": "project",
           "target": "text.apply",
           "tab": "text",
@@ -118,7 +110,7 @@
         },
         {
           "title": "Show Everything",
-          "text": "Choose **Everything** in the **Show** box.",
+          "text": "Choose **Everything** in **Show**.",
           "page": "project",
           "target": "text.show",
           "tab": "text",
@@ -133,14 +125,22 @@
         },
         {
           "title": "Undo the applied title change",
-          "text": "Click **Undo** in the top left corner. It takes back the applied title change.",
+          "text": "Click **Undo** in the top left corner. It takes back the applied title change, a project edit. **Show** is an app preference, so Undo leaves it on **Everything**.",
           "page": "project",
           "target": "appBar.button.undo",
           "check": "field:project.title=La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI"
         },
         {
+          "title": "Set Show back",
+          "text": "Set **Show** back to the value you noted at the start, **Editable** in a new installation.",
+          "page": "project",
+          "target": "text.show",
+          "tab": "text",
+          "check": "pick:text.show=Editable"
+        },
+        {
           "title": "Check the restored title",
-          "text": "**Undo** has already restored the title: it reads **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** again. The Python and command-line routes restore it by copying the backed-up project.edi.",
+          "text": "The **Title** reads **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** again, and **Show** reads the value you noted at the start.",
           "page": "project",
           "target": "project.title"
         }
