@@ -58,7 +58,9 @@ steps:
     # The results table shows in a notebook front end that renders HTML, such as JupyterLab or VS Code.
 
     project.display.fit.results()'
-  cli: 'python -m edi download-data pd-neut-cwl_hs-hrpt -d downloads
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-cwl_hs-hrpt -d downloads
 
     mv downloads/*/pd-neut-cwl_hs-hrpt hs
 
@@ -247,7 +249,7 @@ steps:
     print(estimate.model_reason)'
   cli: '# Remove the fitted peaks from the data before estimating
 
-    sed -i ''s/^_background_estimate.use_model ignore$/_background_estimate.use_model subtract/'' hs_subtract/experiments/hrpt.edi
+    perl -pi -e ''s/^_background_estimate\.use_model ignore$/_background_estimate.use_model subtract/'' hs_subtract/experiments/hrpt.edi
 
     grep ''^_background_estimate.use_model'' hs_subtract/experiments/hrpt.edi'
   callouts:
@@ -318,8 +320,8 @@ results:
 - '**Subtract**: first point 3.95° at 652.75, last point 164.9° at 520.103 in the App and Python. The command line saves 520.175
   for the last point in `hs_subtract/experiments/hrpt.edi`, because it reads the rounded fitted values back from the saved
   project.'
-- In the Python notebook, the interactive report below shows the project after the **Subtract** estimate.
+- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
 data:
-- Catalogue project `pd-neut-cwl_hs-hrpt` → `projects/pd-neut-cwl_hs-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_hs-hrpt` → `projects/pd-neut-cwl_hs-hrpt.zip`, 20 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
 next: '3.8'
