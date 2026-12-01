@@ -53,7 +53,9 @@ steps:
     structure = project.structures[''cosio'']
 
     experiment = project.experiments[''d20'']'
-  cli: 'python -m edi download-data pd-neut-cwl_cosio-d20_2k -d downloads && mv downloads/*/pd-neut-cwl_cosio-d20_2k cosio
+  cli: '# In a new empty folder, as in lesson 1.1.
+
+    python -m edi download-data pd-neut-cwl_cosio-d20_2k -d downloads && mv downloads/*/pd-neut-cwl_cosio-d20_2k cosio
 
     grep _metadata.title cosio/project.edi
 
@@ -62,7 +64,7 @@ steps:
     '
   callouts:
   - title: Open the low-temperature project
-    text: Click **Start** to begin on the Project page.
+    text: This lesson follows lessons 2.2 and 3.3. Click **Start** to begin on the Project page.
     page: home
     target: home.start
     check: page:project
@@ -151,6 +153,10 @@ steps:
   - cli
   python: 'project.analysis.fit()
 
+    # The results show in a notebook front end that renders HTML, such as JupyterLab or VS Code.
+
+    # Its charts load their libraries from the web, so they need an internet connection.
+
     project.display.fit.results()'
   cli: 'python -m edi fit cosio
 
@@ -167,7 +173,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Run the prepared magnetic fit
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.25 (it was 36.81 before
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.25 (it was 36.82 before
       this fit). Then close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.list
@@ -213,9 +219,9 @@ steps:
     \    hkl = reflections.index_h[row], reflections.index_k[row], reflections.index_l[row]\n    print(\n        *hkl,\n \
     \       f'{reflections.two_theta[row]:7.2f}',\n        f'{reflections.f_squared_calc[row]:10.1f}',\n        f'{reflections.f_m_perp_squared_calc[row]:10.1f}',\n\
     \    )\nproject.display.pattern('d20', x_min=10, x_max=40)"
-  cli: '# Open cosio-report.html: in the pattern chart, the lower (teal) tick row marks the magnetic reflections.
+  cli: '# Open cosio-report.html: in the pattern chart, the lower (teal) tick row, cosio (magnetic), marks the magnetic reflections.
 
-    # In its Reflections table, 1 0 0 at 2θ about 10.79° has F² calc 0.000: no nuclear intensity there.
+    # In its Reflections table, 1 0 0 at 2θ about 10.79° has F² calc 0.000 and |F_M⊥|² calc about 7.3.
 
     python -m edi report cosio --output cosio-report.html
 
@@ -237,23 +243,32 @@ steps:
     target: appBar.tab.experiment
     check: page:experiment
   - title: Inspect the magnetic contribution
-    text: 'The **Reflections** table gives each reflection its nuclear **F² calc** and its magnetic **|F_M⊥|² calc**. A reflection
-      with F² calc near zero and a large magnetic value is purely magnetic: the first row, 1 0 0 at 2θ about 10.8°, has F²
-      calc 0.000 and |F_M⊥|² calc about 7.3.'
+    text: 'The **Reflections** table gives each reflection two calculated intensities. **F² calc** is the nuclear one, the
+      squared structure factor of the atoms. **|F_M⊥|² calc** is the magnetic one: neutrons see only the part of the magnetic
+      moments perpendicular to the scattering vector, M⊥.'
     page: experiment
     target: reflections.list
     tab: info
-  explain: 'The chart has two tick rows under the pattern, both labelled cosio: the upper, orange row marks the nuclear reflections
-    and the lower, teal row the magnetic ones. The first peak, 1 0 0 at 2θ 10.79°, has a teal tick and no orange tick, and
-    its nuclear F² calc is 0: the peak is purely magnetic. Its magnetic F² is about 7.3. The command line report lists the
-    nuclear F² calc and draws the ticks, but has no magnetic F² column, so on the command line check the ticks and the nuclear
-    F² of 0.'
+  - title: Inspect the magnetic contribution
+    text: 'A reflection with **F² calc** near zero and a large **|F_M⊥|² calc** is purely magnetic: the first row, 1 0 0 at
+      2θ about 10.8°, has F² calc 0.000 and |F_M⊥|² calc about 7.3. Next: lesson 5.2, Find k, looks for the propagation vector
+      when no magnetic model is known.'
+    page: experiment
+    target: reflections.list
+    tab: info
+  explain: 'The chart has two tick rows under the pattern. The upper, orange row, labelled cosio, marks the nuclear reflections.
+    The lower, teal row marks the magnetic ones: it is labelled cosio (magnetic) in Python and in the command line report,
+    and has a magnet icon in the App. The first peak, 1 0 0 at 2θ 10.79°, has a teal tick and no orange tick. Its nuclear
+    F² calc is 0 and its magnetic |F_M⊥|² calc about 7.3, so the peak is purely magnetic. The Reflections table of the command
+    line report has the same two columns.'
 results:
 - The magnetic group is BNS 62.441 (Pnma.1), with k = 0,0,0.
 - 'After the fit: Co2 My 2.588(40) μB, along b, and reduced χ² 6.25.'
 - 'The peak at 2θ 10.79°, 1 0 0, is purely magnetic: nuclear F² 0, magnetic F² about 7.3.'
 - On the command line, `cosio/structures/cosio.edi` holds the group (`_space_group_magn.number_BNS 62.441`), k and the moment
   rows; `cosio/analysis/analysis.edi` holds `_fit_result.reduced_chi_square`.
+- Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within
+  1 in the last digit shown.
 data:
 - Catalogue project `pd-neut-cwl_cosio-d20_2k` → `projects/pd-neut-cwl_cosio-d20_2k.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '5.2'

@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Open the low-temperature project",
-          "text": "Click **Start** to begin on the Project page.",
+          "text": "This lesson follows lessons 2.2 and 3.3. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -68,7 +68,7 @@
         },
         {
           "title": "Run the prepared magnetic fit",
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.25 (it was 36.81 before this fit). Then close the results with **OK** in the dialog.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.25 (it was 36.82 before this fit). Then close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed"
@@ -109,7 +109,14 @@
         },
         {
           "title": "Inspect the magnetic contribution",
-          "text": "The **Reflections** table gives each reflection its nuclear **F² calc** and its magnetic **|F_M⊥|² calc**. A reflection with F² calc near zero and a large magnetic value is purely magnetic: the first row, 1 0 0 at 2θ about 10.8°, has F² calc 0.000 and |F_M⊥|² calc about 7.3.",
+          "text": "The **Reflections** table gives each reflection two calculated intensities. **F² calc** is the nuclear one, the squared structure factor of the atoms. **|F_M⊥|² calc** is the magnetic one: neutrons see only the part of the magnetic moments perpendicular to the scattering vector, M⊥.",
+          "page": "experiment",
+          "target": "reflections.list",
+          "tab": "info"
+        },
+        {
+          "title": "Inspect the magnetic contribution",
+          "text": "A reflection with **F² calc** near zero and a large **|F_M⊥|² calc** is purely magnetic: the first row, 1 0 0 at 2θ about 10.8°, has F² calc 0.000 and |F_M⊥|² calc about 7.3. Next: lesson 5.2, Find k, looks for the propagation vector when no magnetic model is known.",
           "page": "experiment",
           "target": "reflections.list",
           "tab": "info"
