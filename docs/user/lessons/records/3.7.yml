@@ -56,7 +56,7 @@ steps:
     target: home.start
     check: page:project
   - title: Open the supplied measured project
-    text: In **Examples** on the Project page, type **pd-neut-cwl_hs-hrpt** in the search.
+    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_hs-hrpt**.
     page: project
     target: examples.search
     check: examples-search:pd-neut-cwl_hs-hrpt
@@ -119,14 +119,19 @@ steps:
     for point in experiment.background:\n    print(point.position, f'{point.intensity.value:.3f}')"
   callouts:
   - title: Run the first background estimate
+    text: Open the **Main** tab of the sidebar.
+    page: experiment
+    target: sideBar.tab.basic
+    check: open:sideBar.tab.basic
+  - title: Run the first background estimate
     text: Press **Estimate** in the **Background** group.
     page: experiment
     target: background.estimate
     check: background-estimated:points=5,model=ignore
     tab: basic
   - title: Run the first background estimate
-    text: The **Background** table now holds five points estimated from the data. Note the intensities of the first and the
-      last point.
+    text: The **Background** table now holds five points estimated from the data. The first, at 3.95°, has intensity 662.673;
+      scroll down to the last, at 164.9°, with 538.173. Note both.
     page: experiment
     target: background.list
     tab: basic
@@ -147,14 +152,19 @@ steps:
     fitted.display.fit.results()'
   callouts:
   - title: Open the supplied fitted comparison
-    text: The app holds one project at a time, so this lesson fits the open project instead of a second copy. Press **Fit**
-      in the status bar.
-    page: analysis
+    text: The app holds one project at a time, so this lesson fits the open project instead of opening a second, fitted copy.
+      Press **Fit** in the status bar.
+    page: experiment
     target: statusBar.fit.button
     check: fit-done
   - title: Open the supplied fitted comparison
-    text: Read the fit results, then press **OK**. The fitted pattern is the model the next estimate subtracts.
-    page: analysis
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 7.91. The fitted
+      pattern is the model the next estimate subtracts.
+    page: experiment
+    target: fit.results.list
+  - title: Open the supplied fitted comparison
+    text: Close the results with **OK** in the dialog.
+    page: experiment
     target: fit.results.ok
     check: results-closed
 - id: step-06
@@ -168,6 +178,11 @@ steps:
 
     fitted_estimate.n_points = 5'
   callouts:
+  - title: Set the same anchor point count
+    text: Open the **Tools** tab of the sidebar.
+    page: experiment
+    target: sideBar.tab.tools
+    check: open:sideBar.tab.tools
   - title: Set the same anchor point count
     text: '**Anchor points** in **Background estimation** still reads `5` from the first estimate, so the second one uses
       the same count.'
@@ -202,6 +217,11 @@ steps:
     \ f'{point.intensity.value:.3f}')"
   callouts:
   - title: Run the second estimate
+    text: Open the **Main** tab of the sidebar.
+    page: experiment
+    target: sideBar.tab.basic
+    check: open:sideBar.tab.basic
+  - title: Run the second estimate
     text: Press **Estimate** in the **Background** group.
     page: experiment
     target: background.estimate
@@ -218,7 +238,8 @@ steps:
     \    f'{last.position} {last.intensity.value:.3f}')"
   callouts:
   - title: Compare the first and last points
-    text: Compare the first and the last point with the ones you noted from the first estimate.
+    text: The first point, at 3.95°, now has intensity 652.75 (it was 662.673), and the last, at 164.9°, 520.175 (it was 538.173).
+      With the fitted peaks subtracted first, the estimate sits lower.
     page: experiment
     target: background.list
     tab: basic
