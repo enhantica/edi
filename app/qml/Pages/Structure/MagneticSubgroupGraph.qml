@@ -93,48 +93,67 @@ Flickable {
     readonly property real capHeight: -nameMetrics.tightBoundingRect("P").y
     readonly property int capTop: Math.round(cardMargin + nameMetrics.ascent + nameMetrics.tightBoundingRect("P").y)
     // Each glyph measured at a reference size, then at the whole pixel size whose ink is the P's height.
+    // Each glyph is measured in the font of an item drawing it, never in a font built from the family alone, which
+    // can resolve another face of it (tools/checks/display_glyphs.py): these hidden labels draw the two glyphs, once at
+    // the reference size and once at the card size, and every measure and every card copies their fonts.
     readonly property int iconReference: EaStyle.Sizes.fontPixelSize * 4
+    EaElements.Label {
+        id: pinReferenceGlyph
+        visible: false
+        font.family: EaStyle.Fonts.iconsFamily
+        font.pixelSize: graph.iconReference
+        text: "thumbtack"
+    }
+    EaElements.Label {
+        id: eyeReferenceGlyph
+        visible: false
+        font.family: EaStyle.Fonts.iconsFamily
+        font.pixelSize: graph.iconReference
+        text: "eye"
+    }
     TextMetrics {
         id: pinReference
-        font: Qt.font({
-            family: EaStyle.Fonts.iconsFamily,
-            pixelSize: graph.iconReference
-        })
-        text: "thumbtack"
+        font: pinReferenceGlyph.font
+        text: pinReferenceGlyph.text
     }
     TextMetrics {
         id: eyeReference
-        font: Qt.font({
-            family: EaStyle.Fonts.iconsFamily,
-            pixelSize: graph.iconReference
-        })
+        font: eyeReferenceGlyph.font
+        text: eyeReferenceGlyph.text
+    }
+    EaElements.Label {
+        id: pinGlyph
+        visible: false
+        font.family: EaStyle.Fonts.iconsFamily
+        font.pixelSize: Math.max(1, Math.round(graph.iconReference * graph.capHeight / Math.max(1, pinReference.tightBoundingRect.height)))
+        text: "thumbtack"
+    }
+    EaElements.Label {
+        id: eyeGlyph
+        visible: false
+        font.family: EaStyle.Fonts.iconsFamily
+        font.pixelSize: Math.max(1, Math.round(graph.iconReference * graph.capHeight / Math.max(1, eyeReference.tightBoundingRect.height)))
         text: "eye"
     }
-    readonly property font pinFont: Qt.font({
-        family: EaStyle.Fonts.iconsFamily,
-        pixelSize: Math.max(1, Math.round(iconReference * capHeight / Math.max(1, pinReference.tightBoundingRect.height)))
-    })
-    readonly property font eyeFont: Qt.font({
-        family: EaStyle.Fonts.iconsFamily,
-        pixelSize: Math.max(1, Math.round(iconReference * capHeight / Math.max(1, eyeReference.tightBoundingRect.height)))
-    })
+    readonly property font pinFont: pinGlyph.font
+    readonly property font eyeFont: eyeGlyph.font
     TextMetrics {
         id: pinInk
-        font: graph.pinFont
-        text: "thumbtack"
+        font: pinGlyph.font
+        text: pinGlyph.text
     }
     TextMetrics {
         id: eyeInk
-        font: graph.eyeFont
-        text: "eye"
+        font: eyeGlyph.font
+        text: eyeGlyph.text
     }
     FontMetrics {
         id: pinLine
-        font: graph.pinFont
+        font: pinGlyph.font
     }
     FontMetrics {
         id: eyeLine
-        font: graph.eyeFont
+        font: eyeGlyph.font
     }
 
     // A card's details (its BNS, type, transforms, domains and each magnetic site's allowed moment components) in the

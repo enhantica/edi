@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-01T06:26:30Z
+# measured_utc = 2026-12-01T06:48:20Z
 #
-# Recorded from: scoped serial measurement (4492 retained dev measurements and 2 remeasured Pawley cases)
+# Recorded from: union of the task and dev runtime banks
 # Collected tests: 272854; with a reported duration: 90660
 # Module-scoped fixture costs recorded: 227
 #
@@ -188665,7 +188665,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_scan_app_contract
 0.040	tests/integration/py/test_scan_extended_contract.py::test_scan_examples_have_exact_source_file_inventory_and_checksums[162]
 0.080	tests/integration/py/test_scan_extended_contract.py::test_scan_examples_have_exact_source_file_inventory_and_checksums[324]
 0.160	tests/integration/py/test_scan_extended_contract.py::test_scan_explorer_header_has_declared_columns_in_order
-0.660	tests/integration/py/test_scan_extended_contract.py::test_scan_stop_continue_and_follow_have_model_state
+0.630	tests/integration/py/test_scan_extended_contract.py::test_scan_stop_continue_and_follow_have_model_state
 0.710	tests/integration/py/test_scan_extended_contract.py::test_scan_worker_routes_both_modes_to_existing_driver
 0.180	tests/integration/py/test_scan_extended_contract.py::test_selector_moves_to_main_tab_bar_once
 0.010	tests/integration/py/test_scan_extended_contract.py::test_user_page_and_scale_adr_document_approved_limits
