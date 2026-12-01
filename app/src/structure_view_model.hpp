@@ -412,7 +412,7 @@ class StructureViewModel : public QObject {
     Q_PROPERTY(QString propagationNotDerived READ propagationNotDerived NOTIFY propagationNotDerivedChanged)
     Q_PROPERTY(QStringList magneticSettings READ magneticSettings NOTIFY magneticSettingsChanged)
     // Whether the structure's setting is one of the list; a file's other setting (another origin, type IV) is shown as
-    // written, marked operators only.
+    // written.
     Q_PROPERTY(bool magneticSettingTabulated READ magneticSettingTabulated NOTIFY magneticSettingTabulatedChanged)
     // The types a site may take for the probes of the experiments linking the structure (edi::atom_types).
     Q_PROPERTY(QStringList atomTypes READ atomTypes NOTIFY atomTypesChanged)

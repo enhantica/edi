@@ -2178,9 +2178,20 @@ std::string held_magnetic_setting(const Structure& s) {
     }
 }
 
+namespace {
+bool right_handed(const std::string& pp_abc) {
+    const auto parsed = crysta::parse_setting_transform(pp_abc);
+    if (!parsed) return false;
+    const auto& m = parsed->basis;
+    const double det = m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
+    return det > 0;
+}
+}  // namespace
+
 std::vector<std::string> magnetic_setting_transforms(const Structure& s) {
     // The tabulated settings of the magnetic group's own space group (time reversal ignored), each as its transform
     // from the BNS standard; built here from crysta's setting table, which names settings but gives no transforms.
+    // Only right-handed transforms are offered: a left-handed one (such as b,a,c) mirrors the structure.
     const std::vector<int> numbers = family_numbers(s.magnetic);
     if (numbers.empty()) {
         return {};
@@ -2197,7 +2208,8 @@ std::vector<std::string> magnetic_setting_transforms(const Structure& s) {
             const std::string transform = transform_to_standard(crysta::space_group_from_file(
                 setting.name_h_m,
                 setting.coord_system_code.empty() ? std::nullopt : std::optional<std::string>(setting.coord_system_code)));
-            if (!transform.empty() && std::find(transforms.begin(), transforms.end(), transform) == transforms.end()) {
+            if (!transform.empty() && right_handed(transform) &&
+                std::find(transforms.begin(), transforms.end(), transform) == transforms.end()) {
                 transforms.push_back(transform);
             }
         } catch (const std::invalid_argument&) {
