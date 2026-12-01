@@ -73,6 +73,17 @@ steps:
   - app
   - python
   - cli
+  python: 'refln = project.experiments[''hrpt''].refln
+
+    strongest = refln.f_squared_calc.argmax()
+
+    h, k, l = refln.index_h[strongest], refln.index_k[strongest], refln.index_l[strongest]
+
+    two_theta = refln.two_theta[strongest]
+
+    print(f''Reflection ({h} {k} {l}) at 2θ = {two_theta:.2f}°'')
+
+    project.display.pattern(''hrpt'', x_min=two_theta - 2, x_max=two_theta + 2)'
 - id: step-05
   action: Export the project as a ZIP.
   interfaces:

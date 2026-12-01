@@ -44,42 +44,71 @@ steps:
   - fill:examples.search=pd-neut-tof_si-sepd
   - reveal:examples.open.pd-neut-tof_si-sepd
   - examples.open.pd-neut-tof_si-sepd
+  python: 'path = edi.download_data(''pd-neut-tof_si-sepd'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    experiment = project.experiments[''sepd'']'
 - id: step-02
   action: Inspect the time-of-flight coordinate.
   interfaces:
   - app
   - python
   - cli
+  python: 'tof = experiment.data.time_of_flight
+
+    print(f''{len(tof)} points from {tof[0]:.0f} to {tof[-1]:.0f} µs'')
+
+    project.display.pattern(''sepd'')'
 - id: step-03
   action: Inspect d spacing.
   interfaces:
   - app
   - python
   - cli
+  python: 'd = experiment.data.d_spacing
+
+    print(f''d from {d[0]:.4f} to {d[-1]:.4f} Å'')'
 - id: step-04
   action: Identify the d-to-TOF coefficients.
   interfaces:
   - app
   - python
   - cli
+  python: 'instrument = experiment.instrument
+
+    print(instrument.calib_d_to_tof_offset)
+
+    print(instrument.calib_d_to_tof_linear)
+
+    print(instrument.calib_d_to_tof_quadratic)
+
+    print(instrument.calib_d_to_tof_reciprocal)'
 - id: step-05
   action: Identify the peak profile.
   interfaces:
   - app
   - python
   - cli
+  python: experiment.peak.show_supported()
 - id: step-06
   action: Run the prepared fit.
   interfaces:
   - app
   - python
   - cli
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
 - id: step-07
   action: Inspect a fitted calibration coefficient.
   interfaces:
   - app
   - python
   - cli
+  python: 'print(instrument.calib_d_to_tof_offset)
+
+    print(instrument.calib_d_to_tof_linear)'
 results:
 - Check the fitted TOF offset and the held linear coefficient.
 - '`_instrument.calib_d_to_tof_offset -8.416(82)` from saved `pd-neut-tof_si-sepd/experiments/sepd.edi:34`.'

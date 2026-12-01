@@ -46,18 +46,45 @@ steps:
   - fill:examples.search=pd-neut-cwl_lbco-hrpt
   - reveal:examples.open.pd-neut-cwl_lbco-hrpt
   - examples.open.pd-neut-cwl_lbco-hrpt
+  python: 'path = edi.download_data(''pd-neut-cwl_lbco-hrpt'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    structure = project.structures[''lbco'']
+
+    la = structure.atom_sites[''La''].adp_iso
+
+    ba = structure.atom_sites[''Ba''].adp_iso
+
+    # The case already ties Ba to La: remove the tie and fit both freely.
+
+    project.analysis.constraints.clear()
+
+    project.analysis.aliases.clear()
+
+    ba.free = True
+
+    result = project.analysis.fit()'
 - id: step-02
   action: Find the La/Ba correlation.
   interfaces:
   - app
   - python
   - cli
+  python: "project.display.fit.correlations()\npair = {'lbco.atom_site.La.adp_iso', 'lbco.atom_site.Ba.adp_iso'}\nfor item\
+    \ in result.correlations:\n    if {item.parameter_unique_name_i, item.parameter_unique_name_j} == pair:\n        print(f'La/Ba\
+    \ correlation: {item.correlation:.2f}')"
 - id: step-03
   action: Read the two standard uncertainties.
   interfaces:
   - app
   - python
   - cli
+  python: 'print(f''La: {la.value:.2f} ± {la.uncertainty:.2f} Å²'')
+
+    print(f''Ba: {ba.value:.2f} ± {ba.uncertainty:.2f} Å²'')
+
+    la_su_before = la.uncertainty'
 - id: step-04
   action: Fix the Ba displacement.
   interfaces:
@@ -65,6 +92,7 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: ba.free = False
 - id: step-05
   action: Apply the biso_Ba = biso_La equation using 2.5.
   interfaces:
@@ -72,24 +100,37 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: 'project.analysis.aliases.create(id=''biso_La'', param=la)
+
+    project.analysis.aliases.create(id=''biso_Ba'', param=ba)
+
+    project.analysis.constraints.create(id=''biso_Ba'', expression=''biso_Ba = biso_La'')
+
+    project.display.constraints()'
 - id: step-06
   action: Refit.
   interfaces:
   - app
   - python
   - cli
+  python: 'result = project.analysis.fit()
+
+    project.display.fit.results()'
 - id: step-07
   action: Check that the pair is absent from the free correlation table.
   interfaces:
   - app
   - python
   - cli
+  python: "project.display.fit.correlations()\nprint('La/Ba pair present:', any(\n    {item.parameter_unique_name_i, item.parameter_unique_name_j}\
+    \ == pair\n    for item in result.correlations\n))"
 - id: step-08
   action: Compare the La uncertainty before and after.
   interfaces:
   - app
   - python
   - cli
+  python: 'print(f''La s.u.: {la_su_before:.2f} Å² before the tie, {la.uncertainty:.3f} Å² after'')'
 results:
 - Compare the La uncertainty and the free parameter count. The saved pre-tie correlation rounds to −1.00. The fit's La and
   Ba free pair disappears after the tie.

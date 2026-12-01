@@ -51,42 +51,63 @@ steps:
   - fill:examples.search=pd-neut-cwl_y2o3-spodi
   - reveal:examples.open.pd-neut-cwl_y2o3-spodi
   - examples.open.pd-neut-cwl_y2o3-spodi
+  python: 'path = edi.download_data(''pd-neut-cwl_y2o3-spodi'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    structure = project.structures[''y2o3'']
+
+    project.display.structure(''y2o3'')'
 - id: step-02
   action: Identify a site's ADP type.
   interfaces:
   - app
   - python
   - cli
+  python: structure.atom_sites['Y2'].adp_type
 - id: step-03
   action: Inspect its tensor.
   interfaces:
   - app
   - python
   - cli
+  python: "tensor = structure.atom_site_aniso['Y2']\nfor name in ('adp_11', 'adp_22', 'adp_33', 'adp_12', 'adp_13', 'adp_23'):\n\
+    \    print(getattr(tensor, name))"
 - id: step-04
   action: Locate a linked or fixed tensor component.
   interfaces:
   - app
   - python
   - cli
+  python: "for name in ('adp_22', 'adp_13'):\n    component = getattr(tensor, name)\n    print(name, 'free:', component.free,\n\
+    \          'held by symmetry:', component.symmetry_constrained)"
 - id: step-05
   action: Inspect the ADP type on the LBCO control.
   interfaces:
   - app
   - python
   - cli
+  python: 'control_path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''data'')
+
+    control = edi.Project.load(control_path)
+
+    control.structures[''lbco''].atom_sites[''La''].adp_type'
 - id: step-06
   action: Run the prepared Y₂O₃ fit.
   interfaces:
   - app
   - python
   - cli
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
 - id: step-07
   action: Check a fitted tensor entry.
   interfaces:
   - app
   - python
   - cli
+  python: print(tensor.adp_11, tensor.adp_22, tensor.adp_12)
 results:
 - Check the fitted Y2 tensor row. Read the equal tied diagonal terms from the full-precision entries.
 - '`Y2 0.00070(14) 0.000696252 0.000696252 -0.00009(18) -0.0000915838 -0.0000915838` from saved `pd-neut-cwl_y2o3-spodi/structures/y2o3.edi:38`.'

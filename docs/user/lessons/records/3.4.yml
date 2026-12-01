@@ -43,24 +43,36 @@ steps:
   - fill:examples.search=pd-neut-cwl_lbco-hrpt
   - reveal:examples.open.pd-neut-cwl_lbco-hrpt
   - examples.open.pd-neut-cwl_lbco-hrpt
+  python: 'path = edi.download_data(''pd-neut-cwl_lbco-hrpt'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    result = project.analysis.fit()'
 - id: step-02
   action: Inspect reduced χ².
   interfaces:
   - app
   - python
   - cli
+  python: 'project.display.fit.results()
+
+    print(f''Reduced χ²: {result.reduced_chi_square:.2f}'')'
 - id: step-03
   action: Inspect Rwp.
   interfaces:
   - app
   - python
   - cli
+  python: 'print(f''Rwp: {result.rwp:.2%}'')'
 - id: step-04
   action: Inspect one standard uncertainty.
   interfaces:
   - app
   - python
   - cli
+  python: 'biso_la = project.structures[''lbco''].atom_sites[''La''].adp_iso
+
+    print(f''B iso of La: {biso_la.value:.3f} ± {biso_la.uncertainty:.3f} Å²'')'
 - id: step-05
   action: Open the Report page or equivalent output.
   interfaces:
@@ -68,36 +80,53 @@ steps:
   - python
   - cli
   note: App Report page. Python and CLI generate the report directly.
+  python: 'report = project.report
+
+    print(f''HTML: {report.html}, PDF: {report.pdf}, CIF: {report.cif}'')'
 - id: step-06
   action: Select HTML output.
   interfaces:
   - app
   - python
   - cli
+  python: report.html = True
 - id: step-07
   action: Save the report with chart libraries embedded.
   interfaces:
   - app
   - python
   - cli
+  python: report.save_html('lbco_hrpt-report.html', offline=True)
 - id: step-08
   action: Open the HTML file.
   interfaces:
   - app
   - python
   - cli
+  python: 'from pathlib import Path
+
+
+    report_html = Path(''lbco_hrpt-report.html'').read_text(encoding=''utf-8'')
+
+    print(f''{len(report_html):,} characters'')'
 - id: step-09
   action: Find the fitted pattern in the report.
   interfaces:
   - app
   - python
   - cli
+  python: '# The notebook draws the same pattern chart as the report.
+
+    project.display.pattern(''hrpt'')'
 - id: step-10
   action: Find the agreement statistics in the report.
   interfaces:
   - app
   - python
   - cli
+  python: '# And the same fit result table.
+
+    project.display.fit.results()'
 results:
 - The HTML should reproduce the fitted pattern and the values from the pre-tie project. Those values are read from the saved
   project below.

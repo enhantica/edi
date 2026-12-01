@@ -44,6 +44,9 @@ steps:
   - fill:examples.search=pd-neut-cwl_lbco-hrpt
   - reveal:examples.open.pd-neut-cwl_lbco-hrpt
   - examples.open.pd-neut-cwl_lbco-hrpt
+  python: 'path = edi.download_data(''pd-neut-cwl_lbco-hrpt'', destination=''data'')
+
+    project = edi.Project.load(path)'
 - id: step-02
   action: Find its structure.
   interfaces:
@@ -51,6 +54,9 @@ steps:
   - python
   - cli
   note: Python and CLI inspect the corresponding project file or result.
+  python: 'project.structures.show_names()
+
+    project.display.structure(''lbco'')'
 - id: step-03
   action: Find its experiment.
   interfaces:
@@ -58,6 +64,9 @@ steps:
   - python
   - cli
   note: Python and CLI inspect the corresponding project file or result.
+  python: 'project.experiments.show_names()
+
+    project.display.pattern(''hrpt'')'
 - id: step-04
   action: Find its Analysis view.
   interfaces:
@@ -65,6 +74,7 @@ steps:
   - python
   - cli
   note: Python and CLI inspect the corresponding project file or result.
+  python: project.display.parameters.free()
 - id: step-05
   action: Find its Report view.
   interfaces:
@@ -72,11 +82,11 @@ steps:
   - python
   - cli
   note: Python and CLI inspect the corresponding project file or result.
+  python: project.report
 - id: step-06
   action: Change one display preference.
   interfaces:
   - app
-  - python
   - cli
   note: App control only. Python and CLI have no equivalent GUI step.
 - id: step-07
@@ -85,18 +95,17 @@ steps:
   - app
   - python
   - cli
+  python: project.save_as('lbco_hrpt_copy')
 - id: step-08
   action: Restore the original preference.
   interfaces:
   - app
-  - python
   - cli
   note: App control only. Python and CLI have no equivalent GUI step.
 - id: step-09
   action: Restore the project that was open before the tour.
   interfaces:
   - app
-  - python
   - cli
   note: App control only. Python and CLI have no equivalent GUI step.
 results:

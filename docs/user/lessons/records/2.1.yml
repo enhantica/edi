@@ -45,6 +45,15 @@ steps:
   - fill:examples.search=pd-neut-cwl_lbco_simulation
   - reveal:examples.open.pd-neut-cwl_lbco_simulation
   - examples.open.pd-neut-cwl_lbco_simulation
+  python: 'path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    experiment = project.experiments[''hrpt'']
+
+    # The original structure file is the entry sheet for the next steps.
+
+    print((project.location / ''structures'' / ''lbco.edi'').read_text())'
 - id: step-02
   action: Remove the HRPT structure link.
   interfaces:
@@ -52,6 +61,7 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: experiment.linked_structures.remove('lbco')
 - id: step-03
   action: Remove the source lbco structure.
   interfaces:
@@ -59,6 +69,7 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: project.structures.remove('lbco')
 - id: step-04
   action: Add an empty crystal structure named lbco.
   interfaces:
@@ -66,6 +77,9 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: 'project.structures.create(name=''lbco'')
+
+    structure = project.structures[''lbco'']'
 - id: step-05
   action: Set the space group from the entry sheet.
   interfaces:
@@ -73,6 +87,7 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: structure.space_group.name_h_m = 'P m -3 m'
 - id: step-06
   action: Set the independent cell length from the entry sheet.
   interfaces:
@@ -80,6 +95,7 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: structure.cell.length_a = 3.88
 - id: step-07
   action: Add the La row from the entry sheet.
   interfaces:
@@ -87,6 +103,8 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: "structure.atom_sites.create(\n    id='La',\n    type_symbol='La',\n    fract_x=0,\n    fract_y=0,\n    fract_z=0,\n\
+    \    wyckoff_letter='a',\n    occupancy=0.5,\n    adp_iso=0.5,\n)"
 - id: step-08
   action: Add the Ba row from the entry sheet.
   interfaces:
@@ -94,6 +112,8 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: "structure.atom_sites.create(\n    id='Ba',\n    type_symbol='Ba',\n    fract_x=0,\n    fract_y=0,\n    fract_z=0,\n\
+    \    wyckoff_letter='a',\n    occupancy=0.5,\n    adp_iso=0.5,\n)"
 - id: step-09
   action: Add the Co row from the entry sheet.
   interfaces:
@@ -101,6 +121,8 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: "structure.atom_sites.create(\n    id='Co',\n    type_symbol='Co',\n    fract_x=0.5,\n    fract_y=0.5,\n    fract_z=0.5,\n\
+    \    wyckoff_letter='b',\n    occupancy=1,\n    adp_iso=0.5,\n)"
 - id: step-10
   action: Add the O row from the entry sheet.
   interfaces:
@@ -108,6 +130,8 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: "structure.atom_sites.create(\n    id='O',\n    type_symbol='O',\n    fract_x=0,\n    fract_y=0.5,\n    fract_z=0.5,\n\
+    \    wyckoff_letter='c',\n    occupancy=1,\n    adp_iso=0.5,\n)\nproject.display.structure('lbco')"
 - id: step-11
   action: Link lbco to hrpt at the source scale.
   interfaces:
@@ -115,12 +139,16 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: experiment.linked_structures.create(structure_id='lbco', scale=10)
 - id: step-12
   action: Calculate the pattern.
   interfaces:
   - app
   - python
   - cli
+  python: 'project.calculate()
+
+    project.display.pattern(''hrpt'')'
 results:
 - The source structure gives a 3.88 Å cubic cell and La and Ba occupancies of 0.5 each (structures/lbco.edi lines 5–28). The
   full calculation is the supplied comparison. The recreated hand-built calculation matches the full case point by point,

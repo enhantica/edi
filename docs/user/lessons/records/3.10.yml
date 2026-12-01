@@ -50,42 +50,65 @@ steps:
   - fill:examples.search=pd-xray-cwl_pbso4-lab
   - reveal:examples.open.pd-xray-cwl_pbso4-lab
   - examples.open.pd-xray-cwl_pbso4-lab
+  python: 'path = edi.download_data(''pd-xray-cwl_pbso4-lab'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    experiment = project.experiments[''lab'']'
 - id: step-02
   action: Inspect the probe and source.
   interfaces:
   - app
   - python
   - cli
+  python: 'print(experiment.experiment_type.radiation_probe)
+
+    print(experiment.experiment_type.beam_mode)
+
+    print(experiment.xray_form_factor, experiment.xray_dispersion)'
 - id: step-03
   action: Inspect the two wavelengths.
   interfaces:
   - app
   - python
   - cli
+  python: 'instrument = experiment.instrument
+
+    print(instrument.setup_wavelength)
+
+    print(instrument.setup_wavelength_2)'
 - id: step-04
   action: Inspect their intensity ratio.
   interfaces:
   - app
   - python
   - cli
+  python: print(instrument.setup_wavelength_2_to_1_ratio)
 - id: step-05
   action: Inspect the polarization settings.
   interfaces:
   - app
   - python
   - cli
+  python: 'print(instrument.setup_polarization_coefficient)
+
+    print(instrument.setup_monochromator_twotheta)'
 - id: step-06
   action: Fit the prepared project.
   interfaces:
   - app
   - python
   - cli
+  python: result = project.analysis.fit()
 - id: step-07
   action: Read the result.
   interfaces:
   - app
   - python
   - cli
+  python: 'project.display.fit.results()
+
+    project.display.pattern(''lab'')'
 results:
 - Check the saved wavelengths in Å, intensity ratio and polarization coefficient.
 - '`_instrument.setup_wavelength 1.54056` from saved `pd-xray-cwl_pbso4-lab/experiments/lab.edi:27`.'

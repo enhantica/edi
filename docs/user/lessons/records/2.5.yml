@@ -45,12 +45,25 @@ steps:
   - fill:examples.search=pd-neut-cwl_lmo-echidna
   - reveal:examples.open.pd-neut-cwl_lmo-echidna
   - examples.open.pd-neut-cwl_lmo-echidna
+  python: 'path = edi.download_data(''pd-neut-cwl_lmo-echidna'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    structure = project.structures[''lmo'']
+
+    # The lesson''s copy has no constraint 3 and no occ_Ni1 alias.
+
+    project.analysis.constraints.remove(''3'')
+
+    project.analysis.aliases.remove(''occ_Ni1'')'
 - id: step-02
   action: Inspect the mixing-site rows.
   interfaces:
   - app
   - python
   - cli
+  python: "for site_id in ('Ni1', 'Li1', 'Li2', 'Ni2'):\n    site = structure.atom_sites[site_id]\n    print(site.id, site.wyckoff_letter,\
+    \ site.fract_z.value, site.occupancy)"
 - id: step-03
   action: Find the existing occ_Li1 alias.
   interfaces:
@@ -58,6 +71,9 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: 'alias = project.analysis.aliases[''occ_Li1'']
+
+    print(alias.id, ''->'', alias.parameter_unique_name)'
 - id: step-04
   action: Add the occ_Ni1 alias.
   interfaces:
@@ -65,6 +81,7 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: project.analysis.aliases.create(id='occ_Ni1', param=structure.atom_sites['Ni1'].occupancy)
 - id: step-05
   action: Enter the equation occ_Ni1 = 1 - occ_Li1.
   interfaces:
@@ -72,18 +89,29 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: 'project.analysis.constraints.create(id=''3'', expression=''occ_Ni1 = 1 - occ_Li1'')
+
+    project.display.constraints()'
 - id: step-06
   action: Run the prepared fit.
   interfaces:
   - app
   - python
   - cli
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
 - id: step-07
   action: Check the sum of the paired occupancies.
   interfaces:
   - app
   - python
   - cli
+  python: 'ni1 = structure.atom_sites[''Ni1''].occupancy.value
+
+    li1 = structure.atom_sites[''Li1''].occupancy.value
+
+    print(f''Ni1 {ni1:.4f} + Li1 {li1:.4f} = {ni1 + li1:.4f}'')'
 results:
 - Read the Ni1 and Li1 occupancies from the saved fit. The displayed 0.0149 and 0.9851 add to 1.0000.
 - '`Ni1 Ni 0 0 0.5 b 3 0.0149(19) 1.47(12) Biso` from saved `pd-neut-cwl_lmo-echidna/structures/lmo.edi:26`.'

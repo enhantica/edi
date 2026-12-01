@@ -52,6 +52,9 @@ steps:
   - fill:examples.search=pd-neut-cwl_lbco_simulation
   - reveal:examples.open.pd-neut-cwl_lbco_simulation
   - examples.open.pd-neut-cwl_lbco_simulation
+  python: 'path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''data'')
+
+    project = edi.Project.load(path)'
 - id: step-02
   action: Create a separate powder experiment.
   interfaces:
@@ -59,6 +62,9 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: '# The type is given when the experiment is created with its data, so collect it first.
+
+    settings = {''name'': ''hrpt_measured'', ''sample_form'': ''powder''}'
 - id: step-03
   action: Choose constant wavelength.
   interfaces:
@@ -66,6 +72,7 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: settings['beam_mode'] = 'constant wavelength'
 - id: step-04
   action: Choose neutron radiation.
   interfaces:
@@ -73,6 +80,7 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: settings['radiation_probe'] = 'neutron'
 - id: step-05
   action: Choose Bragg scattering.
   interfaces:
@@ -80,6 +88,7 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: settings['scattering_type'] = 'bragg'
 - id: step-06
   action: Load the supplied HRPT data.
   interfaces:
@@ -87,6 +96,11 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: 'data_path = edi.download_data(''pd-neut-cwl_lbco-hrpt-hrpt-data'', destination=''data'')
+
+    project.experiments.add_from_data_path(data_path=data_path, **settings)
+
+    experiment = project.experiments[''hrpt_measured'']'
 - id: step-07
   action: Set the wavelength from the case.
   interfaces:
@@ -95,6 +109,7 @@ steps:
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file. CLI uses the exact case file edit or
     a supplied stage snapshot.
+  python: experiment.instrument.setup_wavelength = 1.494
 - id: step-08
   action: Link the LBCO structure.
   interfaces:
@@ -102,12 +117,14 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: experiment.linked_structures.create(structure_id='lbco', scale=9)
 - id: step-09
   action: Inspect the measured pattern.
   interfaces:
   - app
   - python
   - cli
+  python: project.display.pattern('hrpt_measured')
 results:
 - The released Python load of the verified catalogue file gave 3098 measured rows from 10.0° to 164.85°. Check the saved wavelength
   and verify the type before loading. The project retains the unmeasured comparison experiment.

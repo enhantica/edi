@@ -40,6 +40,15 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: 'path = edi.download_data(''pd-neut-cwl_lbco-hrpt'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    structure = project.structures[''lbco'']
+
+    experiment = project.experiments[''hrpt'']
+
+    structure.calc_method = ''le_bail'''
 - id: step-02
   action: Inspect the structure calculation method.
   interfaces:
@@ -47,6 +56,7 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: print(structure.calc_method)
 - id: step-03
   action: Run the prepared Le Bail fit.
   interfaces:
@@ -54,6 +64,9 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
 - id: step-04
   action: Inspect the extracted intensity table.
   interfaces:
@@ -61,6 +74,8 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: "rows = experiment.extracted_intensities\nprint(len(rows), 'extracted intensities')\nfor row in rows[:10]:\n   \
+    \ print(row.index_h, row.index_k, row.index_l, f'{row.f_squared:.3f}')"
 - id: step-05
   action: Open the supplied Pawley example.
   interfaces:
@@ -68,6 +83,15 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: 'path = edi.download_data(''pd-xray-cwl_pbso4-lab'', destination=''data'')
+
+    pawley = edi.Project.load(path)
+
+    pbso4 = pawley.structures[''pbso4'']
+
+    lab = pawley.experiments[''lab'']
+
+    pbso4.calc_method = ''pawley'''
 - id: step-06
   action: Inspect its structure calculation method.
   interfaces:
@@ -75,6 +99,7 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: print(pbso4.calc_method)
 - id: step-07
   action: Run the prepared Pawley fit.
   interfaces:
@@ -82,6 +107,9 @@ steps:
   - python
   - cli
   note: Target-build capability unverified where the action depends on this feature.
+  python: 'pawley.analysis.fit()
+
+    pawley.display.fit.results()'
 - id: step-08
   action: Export the extracted intensities.
   interfaces:
@@ -89,6 +117,10 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file. Exact action unverified.
+  python: "with open('pbso4_pawley_intensities.txt', 'w') as file:\n    file.write('h k l F2 su\\n')\n    for row in lab.extracted_intensities:\n\
+    \        hkl = f'{row.index_h} {row.index_k} {row.index_l}'\n        # An intensity held at zero has no s.u.\n       \
+    \ su = '' if row.f_squared_su is None else f'{row.f_squared_su:.2f}'\n        file.write(f'{hkl} {row.f_squared:.2f} {su}\\\
+    n')\nprint(open('pbso4_pawley_intensities.txt').read()[:400])"
 results:
 - Le Bail and Pawley fitted values are unverified. The released CLI reproduced the ordinary LBCO fit and wrote no extracted-intensity
   loop for the Le Bail file. It refused the Pawley file with “missing _atom_site loop”. Verify both on the target build. Compare

@@ -44,6 +44,11 @@ steps:
   - fill:examples.search=pd-neut-cwl_hs-hrpt
   - reveal:examples.open.pd-neut-cwl_hs-hrpt
   - examples.open.pd-neut-cwl_hs-hrpt
+  python: 'path = edi.download_data(''pd-neut-cwl_hs-hrpt'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    experiment = project.experiments[''hrpt'']'
 - id: step-02
   action: Set the anchor point count from the comparison recipe.
   interfaces:
@@ -51,6 +56,9 @@ steps:
   - python
   - cli
   note: CLI has no background-estimation command. Use prepared inputs.
+  python: 'estimate = experiment.background_estimate
+
+    estimate.n_points = 5'
 - id: step-03
   action: Select ignore for calculated peaks.
   interfaces:
@@ -58,6 +66,7 @@ steps:
   - python
   - cli
   note: CLI has no background-estimation command. Use prepared inputs.
+  python: estimate.use_model = 'ignore'
 - id: step-04
   action: Run the first background estimate.
   interfaces:
@@ -65,12 +74,23 @@ steps:
   - python
   - cli
   note: CLI has no background-estimation command. Use prepared inputs.
+  python: "# In auto mode each calculation re-estimates the points from these settings.\nestimate.mode = 'auto'\nproject.calculate()\n\
+    for point in experiment.background:\n    print(point.position, f'{point.intensity.value:.3f}')"
 - id: step-05
   action: Open the supplied fitted comparison.
   interfaces:
   - app
   - python
   - cli
+  python: '# The fitted copy is the same start after its prepared fit.
+
+    fitted = edi.Project.load(path)
+
+    fitted_experiment = fitted.experiments[''hrpt'']
+
+    fitted.analysis.fit()
+
+    fitted.display.fit.results()'
 - id: step-06
   action: Set the same anchor point count.
   interfaces:
@@ -78,6 +98,9 @@ steps:
   - python
   - cli
   note: CLI has no background-estimation command. Use prepared inputs.
+  python: 'fitted_estimate = fitted_experiment.background_estimate
+
+    fitted_estimate.n_points = 5'
 - id: step-07
   action: Select subtract for calculated peaks.
   interfaces:
@@ -85,6 +108,9 @@ steps:
   - python
   - cli
   note: CLI has no background-estimation command. Use prepared inputs.
+  python: 'fitted_estimate.use_model = ''subtract''
+
+    print(fitted_estimate.model_reason)'
 - id: step-08
   action: Run the second estimate.
   interfaces:
@@ -92,12 +118,17 @@ steps:
   - python
   - cli
   note: CLI has no background-estimation command. Use prepared inputs.
+  python: "fitted_estimate.mode = 'auto'\nfitted.calculate()\nfor point in fitted_experiment.background:\n    print(point.position,\
+    \ f'{point.intensity.value:.3f}')"
 - id: step-09
   action: Compare the first and last estimated points.
   interfaces:
   - app
   - python
   - cli
+  python: "for name, points in (('ignore', experiment.background),\n                     ('subtract', fitted_experiment.background)):\n\
+    \    first, last = points[0], points[-1]\n    print(f'{name}: {first.position} {first.intensity.value:.3f}, '\n      \
+    \    f'{last.position} {last.intensity.value:.3f}')"
 results:
 - Use five anchors in each estimate. Compare the endpoints from the start using ignore and from the fitted copy using subtract.
   Read position in degrees and intensity in counts.

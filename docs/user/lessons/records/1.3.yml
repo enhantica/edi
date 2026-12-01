@@ -44,6 +44,9 @@ steps:
   - fill:examples.search=pd-neut-cwl_lbco_simulation
   - reveal:examples.open.pd-neut-cwl_lbco_simulation
   - examples.open.pd-neut-cwl_lbco_simulation
+  python: 'path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''data'')
+
+    project = edi.Project.load(path)'
 - id: step-02
   action: Locate project.edi.
   interfaces:
@@ -51,6 +54,11 @@ steps:
   - python
   - cli
   note: Python and CLI inspect the corresponding project file or result.
+  python: 'project_file = project.location / ''project.edi''
+
+    print(project_file)
+
+    print(project_file.read_text())'
 - id: step-03
   action: Inspect the structure block.
   interfaces:
@@ -58,6 +66,7 @@ steps:
   - python
   - cli
   note: Python and CLI inspect the corresponding project file or result.
+  python: print((project.location / 'structures' / 'lbco.edi').read_text())
 - id: step-04
   action: Inspect the experiment block.
   interfaces:
@@ -65,11 +74,11 @@ steps:
   - python
   - cli
   note: Python and CLI inspect the corresponding project file or result.
+  python: print((project.location / 'experiments' / 'hrpt.edi').read_text())
 - id: step-05
   action: Show Editable.
   interfaces:
   - app
-  - python
   - cli
   note: App control only. Python and CLI have no equivalent GUI step.
 - id: step-06
@@ -79,11 +88,18 @@ steps:
   - python
   - cli
   note: Python and CLI back up and edit project.edi before checking the project.
+  python: 'import shutil
+
+
+    shutil.copy(project_file, ''project.edi.bak'')
+
+    project.metadata.title = ''LBCO on HRPT, my copy''
+
+    project.save()'
 - id: step-07
   action: Apply the change.
   interfaces:
   - app
-  - python
   - cli
   note: App control only. Python and CLI have no equivalent GUI step.
 - id: step-08
@@ -92,18 +108,19 @@ steps:
   - app
   - python
   - cli
+  python: 'project = edi.Project.load(project.location)
+
+    print(project.metadata.title)'
 - id: step-09
   action: Show Everything.
   interfaces:
   - app
-  - python
   - cli
   note: App control only. Python and CLI have no equivalent GUI step.
 - id: step-10
   action: Undo the applied title change.
   interfaces:
   - app
-  - python
   - cli
   note: App control only. Python and CLI have no equivalent GUI step.
 - id: step-11
@@ -113,12 +130,16 @@ steps:
   - python
   - cli
   note: Python or CLI route. This action is separate from the App steps.
+  python: 'shutil.copy(''project.edi.bak'', project_file)
+
+    project = edi.Project.load(project.location)'
 - id: step-12
   action: Check the restored title.
   interfaces:
   - app
   - python
   - cli
+  python: print(project.metadata.title)
 results:
 - Check the original title returns in project.edi. Check that measured or calculated output is only in Everything when present.
 - The calculation machine record gives `n_points=3001` and `checksum=306349.4362`. These are calculation regression checks.

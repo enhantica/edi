@@ -43,12 +43,20 @@ steps:
   - fill:examples.search=pd-neut-tof_ceo2-pearl
   - reveal:examples.open.pd-neut-tof_ceo2-pearl
   - examples.open.pd-neut-tof_ceo2-pearl
+  python: 'path = edi.download_data(''pd-neut-tof_ceo2-pearl'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    structure = project.structures[''ceo2'']
+
+    experiment = project.experiments[''pearl'']'
 - id: step-02
   action: Read the fixed cell value.
   interfaces:
   - app
   - python
   - cli
+  python: print(structure.cell.length_a)
 - id: step-03
   action: Select the instrument calibration parameters from the case.
   interfaces:
@@ -56,24 +64,42 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: 'instrument = experiment.instrument
+
+    instrument.calib_d_to_tof_offset.free = True
+
+    instrument.calib_d_to_tof_linear.free = True
+
+    instrument.calib_d_to_tof_quadratic.free = True
+
+    project.display.parameters.free()'
 - id: step-04
   action: Run the prepared calibration fit.
   interfaces:
   - app
   - python
   - cli
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
 - id: step-05
   action: Inspect the fitted coefficients.
   interfaces:
   - app
   - python
   - cli
+  python: 'print(instrument.calib_d_to_tof_offset)
+
+    print(instrument.calib_d_to_tof_linear)
+
+    print(instrument.calib_d_to_tof_quadratic)'
 - id: step-06
   action: Save the calibrated project.
   interfaces:
   - app
   - python
   - cli
+  python: project.save_as('ceo2-pearl-calibrated')
 results:
 - Check the held standard cell length in Å and the saved calibration fields.
 - '`_cell.length_a 5.4105` from saved `pd-neut-tof_ceo2-pearl/structures/ceo2.edi:7`.'

@@ -44,42 +44,54 @@ steps:
   - fill:examples.search=pd-neut-cwl_hs-hrpt
   - reveal:examples.open.pd-neut-cwl_hs-hrpt
   - examples.open.pd-neut-cwl_hs-hrpt
+  python: "path = edi.download_data('pd-neut-cwl_hs-hrpt', destination='data')\nproject = edi.Project.load(path)\nexperiment\
+    \ = project.experiments['hrpt']\nasymmetry = (\n    experiment.peak.asym_beba_a0,\n    experiment.peak.asym_beba_b0,\n\
+    \    experiment.peak.asym_beba_a1,\n    experiment.peak.asym_beba_b1,\n)\n# Start from the fit before the asymmetry stage:\
+    \ everything else fitted, asymmetry fixed at 0.\nfor parameter in asymmetry:\n    parameter.free = False\nproject.analysis.fit()\n\
+    project.display.fit.results()"
 - id: step-02
   action: Inspect the powder profile type.
   interfaces:
   - app
   - python
   - cli
+  python: experiment.peak.show_supported()
 - id: step-03
   action: Inspect the peak widths.
   interfaces:
   - app
   - python
   - cli
+  python: "for parameter in (\n    experiment.peak.broad_gauss_u,\n    experiment.peak.broad_gauss_v,\n    experiment.peak.broad_gauss_w,\n\
+    \    experiment.peak.mixing_eta_0,\n):\n    print(parameter)"
 - id: step-04
   action: Inspect low-angle peak asymmetry.
   interfaces:
   - app
   - python
   - cli
+  python: project.display.pattern('hrpt', x_min=15, x_max=42)
 - id: step-05
   action: Free the admitted asymmetry parameters listed by the case.
   interfaces:
   - app
   - python
   - cli
+  python: "for parameter in asymmetry:\n    parameter.free = True"
 - id: step-06
   action: Fit the asymmetry stage.
   interfaces:
   - app
   - python
   - cli
+  python: "project.analysis.fit()\nproject.display.fit.results()\nfor parameter in asymmetry:\n    print(parameter)"
 - id: step-07
   action: Inspect the affected peak flank.
   interfaces:
   - app
   - python
   - cli
+  python: project.display.pattern('hrpt', x_min=15, x_max=42)
 results:
 - Inspect the saved fit's Bérar–Baldinozzi terms and Rwp. A dedicated pre-asymmetry snapshot is unverified.
 - '`_peak.asym_beba_a0 -0.158(27)` from saved `pd-neut-cwl_hs-hrpt/experiments/hrpt.edi:37`.'

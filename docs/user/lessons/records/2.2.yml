@@ -45,18 +45,29 @@ steps:
   - fill:examples.search=pd-neut-cwl_lbco_simulation
   - reveal:examples.open.pd-neut-cwl_lbco_simulation
   - examples.open.pd-neut-cwl_lbco_simulation
+  python: 'path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''data'')
+
+    control = edi.Project.load(path)'
 - id: step-02
   action: Calculate the control pattern.
   interfaces:
   - app
   - python
   - cli
+  python: 'control.calculate()
+
+    control.display.pattern(''hrpt'')'
 - id: step-03
   action: Open the second complete copy.
   interfaces:
   - app
   - python
   - cli
+  python: 'path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''copy'')
+
+    project = edi.Project.load(path)
+
+    experiment = project.experiments[''hrpt'']'
 - id: step-04
   action: Remove its HRPT structure link.
   interfaces:
@@ -64,6 +75,7 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: experiment.linked_structures.remove('lbco')
 - id: step-05
   action: Remove its source lbco structure.
   interfaces:
@@ -71,6 +83,7 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: project.structures.remove('lbco')
 - id: step-06
   action: Import lbco.cif.
   interfaces:
@@ -78,6 +91,11 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: 'cif = edi.download_data(''tutorial-lbco'', destination=''data'')
+
+    project.structures.add_from_cif_path(cif)
+
+    project.display.structure(''lbco'')'
 - id: step-07
   action: Link the imported structure to HRPT at the source scale.
   interfaces:
@@ -85,18 +103,26 @@ steps:
   - python
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+  python: experiment.linked_structures.create(structure_id='lbco', scale=10)
 - id: step-08
   action: Calculate the imported model’s pattern.
   interfaces:
   - app
   - python
   - cli
+  python: 'project.calculate()
+
+    project.display.pattern(''hrpt'')'
 - id: step-09
   action: Compare the two curves on the same grid.
   interfaces:
   - app
   - python
   - cli
+  python: "import numpy as np\n\ncontrol_data = control.experiments['hrpt'].data\nimported_data = experiment.data\nprint('same\
+    \ grid:', np.array_equal(control_data.two_theta, imported_data.two_theta))\nprint('points:', len(imported_data.two_theta))\n\
+    difference = np.abs(\n    np.asarray(control_data.intensity_calc) - np.asarray(imported_data.intensity_calc)\n)\nprint('largest\
+    \ difference:', difference.max())"
 results:
 - Both saved calculations gave an identical 3001-point grid and maximum absolute pointwise intensity difference 0.0. See the
   comparison command in the result provenance.

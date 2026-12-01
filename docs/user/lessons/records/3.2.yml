@@ -45,6 +45,17 @@ steps:
   - fill:examples.search=pd-neut-cwl_lbco-hrpt
   - reveal:examples.open.pd-neut-cwl_lbco-hrpt
   - examples.open.pd-neut-cwl_lbco-hrpt
+  python: 'path = edi.download_data(''pd-neut-cwl_lbco-hrpt'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    experiment = project.experiments[''hrpt'']
+
+    # The case already has a background and exclusions: clear them to enter your own.
+
+    experiment.background = []
+
+    experiment.excluded_regions = []'
 - id: step-02
   action: Choose the line-segment background.
   interfaces:
@@ -52,6 +63,7 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: experiment.background.type = 'line-segment'
 - id: step-03
   action: Enter the 10° background row.
   interfaces:
@@ -59,6 +71,7 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: experiment.background.create(position=10, intensity=160)
 - id: step-04
   action: Enter the 30° background row.
   interfaces:
@@ -66,6 +79,7 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: experiment.background.create(position=30, intensity=160)
 - id: step-05
   action: Enter the 50° background row.
   interfaces:
@@ -73,6 +87,7 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: experiment.background.create(position=50, intensity=160)
 - id: step-06
   action: Enter the 110° background row.
   interfaces:
@@ -80,6 +95,7 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: experiment.background.create(position=110, intensity=160)
 - id: step-07
   action: Enter the 165° background row.
   interfaces:
@@ -87,6 +103,7 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: experiment.background.create(position=165, intensity=160)
 - id: step-08
   action: Enter the low-angle exclusion.
   interfaces:
@@ -94,6 +111,7 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: experiment.excluded_regions.create(start=0, end=5)
 - id: step-09
   action: Enter the high-angle exclusion.
   interfaces:
@@ -101,18 +119,26 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  python: experiment.excluded_regions.create(start=165, end=180)
 - id: step-10
   action: Inspect the measured range.
   interfaces:
   - app
   - python
   - cli
+  python: 'two_theta = experiment.data.two_theta
+
+    print(f''{len(two_theta)} points from {min(two_theta)}° to {max(two_theta)}°'')
+
+    project.display.pattern(''hrpt'')'
 - id: step-11
   action: Inspect the excluded points.
   interfaces:
   - app
   - python
   - cli
+  python: "excluded = [\n    x for x in two_theta if any(start <= x <= end for start, end in experiment.excluded_regions)\n\
+    ]\nprint(f'{len(excluded)} of {len(two_theta)} points fall in an excluded region')"
 results:
 - Check the input rows at 10, 30, 50, 110 and 165 degrees, at 160 counts each before fitting. Inspect excluded intervals 0–5°
   and 165–180°. These inputs come from the lesson's source notebook. The later saved fit reports the number of observations
