@@ -12,7 +12,7 @@
         },
         {
           "title": "Open the low-temperature project",
-          "text": "In **Examples** on the Project page, type **pd-neut-cwl_cosio-d20_2k** in the search.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_cosio-d20_2k**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_cosio-d20_2k"
@@ -68,9 +68,9 @@
         },
         {
           "title": "Run the prepared magnetic fit",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 6.25 (it was 36.81 before this fit). Then close the results with **OK** in the dialog.",
           "page": "analysis",
-          "target": "fit.results.ok",
+          "target": "fit.results.list",
           "check": "results-closed"
         },
         {
@@ -83,14 +83,14 @@
         },
         {
           "title": "Inspect a fitted moment component",
-          "text": "Read the fitted **Value** and its **s.u.** for **Co2 My**, the moment of Co2 along b.",
+          "text": "**Co2 My**, the moment of Co2 along b, is about 2.59 μB with an s.u. of about 0.04 μB; it started at 2.0 μB.",
           "page": "analysis",
           "target": "parameters.value@structure.atom_site_moment.Co2.crystalaxis_y",
           "tab": "basic"
         },
         {
           "title": "Inspect the magnetic contribution",
-          "text": "Under the pattern are two rows of reflection ticks: the nuclear reflections of **cosio** and, beside the magnet icon, its magnetic ones. A peak with only a magnetic tick under it is purely magnetic.",
+          "text": "Under the pattern are two rows of reflection ticks: the nuclear reflections of **cosio** and, beside the magnet icon, its magnetic ones. A peak with only a magnetic tick under it is purely magnetic, such as the first peak, at 2θ about 10.8°.",
           "page": "analysis",
           "target": "chart.view.bragg"
         },
@@ -103,7 +103,7 @@
         },
         {
           "title": "Inspect the magnetic contribution",
-          "text": "The **Reflections** table gives each reflection its nuclear **F² calc** and its magnetic **|F_M⊥|² calc**. A reflection with F² calc near zero and a large magnetic value is purely magnetic.",
+          "text": "The **Reflections** table gives each reflection its nuclear **F² calc** and its magnetic **|F_M⊥|² calc**. A reflection with F² calc near zero and a large magnetic value is purely magnetic: the first row, 1 0 0 at 2θ about 10.8°, has F² calc 0.000 and |F_M⊥|² calc about 7.3.",
           "page": "experiment",
           "target": "reflections.list",
           "tab": "info"
