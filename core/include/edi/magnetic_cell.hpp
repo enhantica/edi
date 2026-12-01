@@ -71,8 +71,8 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
                                                 const std::vector<std::string>& sites,
                                                 bool with_zero_moment_groups);
 
-/// One symmetry mode of a Magnetic structure (crysta's magnetic_modes, ADR-0078 and crysta ADR-0139),
-/// its amplitude derived from the current moments.
+/// One symmetry mode of a Magnetic structure (ADR-0078), its amplitude derived from the current
+/// moments.
 struct SymmetryModeRow {
     std::string name;       ///< ISODISTORT's mode name
     std::string irrep;      ///< the irrep's label as crysta spells it (ASCII, `mGM1+`)
@@ -92,8 +92,8 @@ struct SymmetryModeRow {
 std::vector<SymmetryModeRow> symmetry_modes(const Structure& structure);
 
 /// The moments one set of amplitudes gives through the structure's own mode basis, one per moment row by its
-/// site id, in crystal axes (μB): what an amplitude edit writes, since the moments own the value (crysta
-/// ADR-0140; the owner, 2026-11-30). `amplitudes_as` holds one value per row of symmetry_modes, in its order.
+/// site id, in crystal axes (μB): what an amplitude edit writes, since the moments own the value (the owner,
+/// 2026-11-30). `amplitudes_as` holds one value per row of symmetry_modes, in its order.
 struct SymmetryModeMoment {
     std::string site_id;
     std::array<double, 3> moment{};

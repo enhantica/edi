@@ -1,7 +1,7 @@
 # The ISODISTORT reference: crysta's magnetic irreps, order-parameter directions and symmetry modes
-# compared with the ISODISTORT web service once a night (crysta ADR-0139). Its own workflow because
-# it alone needs a write permission (the day's request counter is a git reference) and live traffic
-# under a daily budget; crysta's checks stay in crysta.yml (ADR-0112).
+# compared with the ISODISTORT web service once a night. Its own workflow because it alone needs a
+# write permission (the day's request counter is a git reference) and live traffic under a daily
+# budget; crysta's checks stay in crysta.yml (ADR-0112).
 name: ISODISTORT reference
 
 on:
