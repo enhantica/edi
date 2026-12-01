@@ -1,0 +1,83 @@
+id: '6.3'
+section: 6
+title: Several detector banks
+level: Advanced
+minutes: 20
+prerequisites:
+- '3.8'
+- '3.9'
+- '6.2'
+before: Read TOF calibration and joint fitting (3.8–3.9, 6.2).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Fit multiple banks with one structure.
+- Keep calibration and scale per bank.
+start:
+  note: Use the five-bank WISH catalogue start with all experiment blocks.
+  cases:
+  - case: pd-neut-tof_ncaf-wish
+    files:
+    - analysis/analysis.edi
+    - experiments/wish_1_10.edi
+    - experiments/wish_2_9.edi
+    - experiments/wish_3_8.edi
+    - experiments/wish_4_7.edi
+    - experiments/wish_5_6.edi
+    - project.edi
+    - structures/ncaf.edi
+steps:
+- id: step-01
+  action: Open the supplied WISH project.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Select one bank.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-03
+  action: Inspect its calibration coefficients.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-04
+  action: Select another bank.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-05
+  action: Inspect its coefficients.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-06
+  action: Run the prepared joint fit.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-07
+  action: Compare the two sets of saved coefficients.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- Check separate saved linear TOF coefficients in the two bank pairs.
+- '`_instrument.calib_d_to_tof_linear 4985.29(89)` from saved `wish-fast/experiments/wish_1_10.edi:57`.'
+- '`_instrument.calib_d_to_tof_linear 10389.80(83)` from saved `wish-fast/experiments/wish_2_9.edi:43`.'
+- '`_fit_result.prof_wr_factor 0.076941` from saved `wish-fast/analysis/analysis.edi:231`.'
+data:
+- Catalogue project `pd-neut-tof_ncaf-wish` → `projects/pd-neut-tof_ncaf-wish.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '6.4'

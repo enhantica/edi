@@ -1,0 +1,94 @@
+id: '5.3'
+section: 5
+title: Choose a magnetic group
+level: Advanced
+minutes: 20
+prerequisites:
+- '5.1'
+- '5.2'
+before: Read a k vector and know what its search ranks (5.1–5.2).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App routes are marked where the controls exist. The target-build capability and published data are open where
+  called out. Python and CLI can use prepared projects for ordinary save and fit actions.
+learn:
+- Read group–subgroup relationships and irrep labels when supplied.
+- Inspect admitted magnetic sites.
+- Build a candidate.
+start:
+  note: Supply a fresh nuclear-only D20 start with the required k stated in its lesson data. Candidate selection evidence
+    and the exact irrep route are unverified.
+  cases:
+  - case: pd-neut-cwl_cosio-d20_2k
+    files:
+    - analysis/analysis.edi
+    - experiments/d20.edi
+    - project.edi
+    - structures/cosio.edi
+  - case: pd-neut-cwl_cosio-d20
+    files:
+    - analysis/analysis.edi
+    - experiments/d20.edi
+    - project.edi
+    - structures/cosio.edi
+steps:
+- id: step-01
+  action: Open the supplied nuclear project.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-02
+  action: Open magnetic symmetry analysis.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
+- id: step-03
+  action: Enter the supplied k.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
+- id: step-04
+  action: Inspect the group–subgroup graph.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
+- id: step-05
+  action: Inspect the irrep label if the build exposes it.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command. Exact action unverified.
+- id: step-06
+  action: Inspect admitted sites.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
+- id: step-07
+  action: Add the chosen candidate.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
+results:
+- Candidate identities, the irrep crosswalk and the generated structure comparison are unverified. Use the known fit as a
+  comparison control only.
+- '`_space_group_magn.number_BNS 62.441` from saved `pd-neut-cwl_cosio-d20_2k/structures/cosio.edi:3`.'
+data:
+- Catalogue project `pd-neut-cwl_cosio-d20_2k` → `projects/pd-neut-cwl_cosio-d20_2k.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_cosio-d20` → `projects/pd-neut-cwl_cosio-d20.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+next: '5.4'

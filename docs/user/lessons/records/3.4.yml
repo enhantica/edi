@@ -1,0 +1,98 @@
+id: '3.4'
+section: 3
+title: Fit quality and the report
+level: Beginner
+minutes: 15
+prerequisites:
+- '3.3'
+before: Run a fit and read a residual (3.3).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Read reduced χ², R factors and standard uncertainties.
+- Export and open a self-contained HTML report.
+start:
+  note: Supply the saved pre-tie project from the prepared 3.3 fit as a fresh lesson asset.
+  cases:
+  - case: pd-neut-cwl_lbco-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the supplied fitted project.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Inspect reduced χ².
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-03
+  action: Inspect Rwp.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-04
+  action: Inspect one standard uncertainty.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-05
+  action: Open the Report page or equivalent output.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App Report page. Python and CLI generate the report directly.
+- id: step-06
+  action: Select HTML output.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-07
+  action: Save the report with chart libraries embedded.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-08
+  action: Open the HTML file.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-09
+  action: Find the fitted pattern in the report.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-10
+  action: Find the agreement statistics in the report.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- The HTML should reproduce the fitted pattern and the values from the pre-tie project. Those values are read from the saved
+  project below.
+- '`_fit_result.reduced_chi_square 1.70066` from saved `lbco-pre-tie/analysis/analysis.edi:40`.'
+- '`_fit_result.prof_wr_factor 0.0827713` from saved `lbco-pre-tie/analysis/analysis.edi:50`.'
+- '`La La 0 0 0 a 1 0.5 1(27) Biso` from saved `lbco-pre-tie/structures/lbco.edi:25`.'
+data:
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+next: '3.5'

@@ -1,0 +1,94 @@
+id: '2.3'
+section: 2
+title: Atom positions and occupancies
+level: Intermediate
+minutes: 15
+prerequisites:
+- '2.1'
+- '2.2'
+before: Build or read a structure (2.1–2.2). A fit-ready start is supplied.
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Read fractional coordinates and Wyckoff positions.
+- Recognise symmetry-fixed coordinates and mixed-site occupancies.
+- Fit only supported site quantities.
+start:
+  note: Use the D20 start for positions and oxygen occupancies. Give a separate LBCO crystal block for the shared La/Ba site.
+  cases:
+  - case: pd-neut-cwl_cosio-d20
+    files:
+    - analysis/analysis.edi
+    - experiments/d20.edi
+    - project.edi
+    - structures/cosio.edi
+  - case: pd-neut-cwl_lbco_simulation
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the supplied Co₂SiO₄ project.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Locate an independent oxygen coordinate.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-03
+  action: Locate a coordinate held by symmetry.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-04
+  action: Inspect the oxygen occupancies.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-05
+  action: Inspect the shared La/Ba site in the supplied control.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-06
+  action: Reopen the Co₂SiO₄ fit start.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-07
+  action: Run the prepared fit.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-08
+  action: Compare the fitted oxygen occupancies.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- Check the fitted oxygen site rows. The O1 and O2 y coordinates stay at 0.25.
+- '`O1 O 0.09106(30) 0.25 0.77149(65) c 4 0.916(14) 0.461(79) Biso` from saved `pd-neut-cwl_cosio-d20/structures/cosio.edi:28`.'
+- '`O2 O 0.44815(26) 0.25 0.21688(68) c 4 0.959(14) 0.663(81) Biso` from saved `pd-neut-cwl_cosio-d20/structures/cosio.edi:29`.'
+- '`O3 O 0.16357(23) 0.03154(33) 0.28012(49) d 8 0.954(12) 0.846(62) Biso` from saved `pd-neut-cwl_cosio-d20/structures/cosio.edi:30`.'
+data:
+- Catalogue project `pd-neut-cwl_cosio-d20` → `projects/pd-neut-cwl_cosio-d20.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `pd-neut-cwl_lbco_simulation-lbco` → `structures/pd-neut-cwl_lbco_simulation-lbco.edi`. [Published collection
+  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '2.4'

@@ -1,0 +1,70 @@
+id: '1.2'
+section: 1
+title: Your first calculated pattern
+level: Beginner
+minutes: 15
+prerequisites:
+- '1.1'
+before: Open a project (1.1).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Read a calculated powder pattern without measured data.
+- Export and reopen a project ZIP.
+start:
+  note: Ready calculation example with LBCO already linked to HRPT.
+  cases:
+  - case: pd-neut-cwl_lbco_simulation
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the supplied calculation example.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Calculate the pattern.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-03
+  action: Inspect the calculated curve.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-04
+  action: Identify a reflection on the curve.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-05
+  action: Export the project as a ZIP.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-06
+  action: Reopen the ZIP.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- The calculated project is the starting case for this lesson.
+- The calculation machine record gives `n_points=3001` and `checksum=306349.4362`. These are calculation regression checks.
+  [`docs/user/cli/pd-neut-cwl_lbco_simulation/expected.json`](docs/user/cli/pd-neut-cwl_lbco_simulation/expected.json).
+data:
+- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '1.3'

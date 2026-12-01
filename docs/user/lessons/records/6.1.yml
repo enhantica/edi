@@ -1,0 +1,87 @@
+id: '6.1'
+section: 6
+title: Two phases in one pattern
+level: Intermediate
+minutes: 20
+prerequisites:
+- '2.1'
+- '3.3'
+before: Link a structure (2.1) and run a powder fit (3.3).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Manage a second structure.
+- Link two phases and read phase fractions with a shared profile.
+start:
+  note: Use the SPODI YAlO₃ and Al₂O₃ case. Supply a copy with the second structure unlinked when practising the link.
+  cases:
+  - case: pd-neut-cwl_yalo3-al2o3-spodi
+    files:
+    - analysis/analysis.edi
+    - experiments/spodi.edi
+    - project.edi
+    - structures/Al2O3.edi
+    - structures/YAlO3.edi
+steps:
+- id: step-01
+  action: Open the supplied two-phase start.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Identify the two structures.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-03
+  action: Link the second structure.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-04
+  action: Inspect the two linked scales.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-05
+  action: Inspect the common peak profile.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-06
+  action: Run the prepared fit.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-07
+  action: Inspect the phase fractions.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-08
+  action: Inspect each phase's curve.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- Check the saved structure link rows, which give scale followed by weight fraction.
+- '`YAlO3 27.919(77) 0.992236069758524(0.000471060414824089717)` from saved `pd-neut-cwl_yalo3-al2o3-spodi/experiments/spodi.edi:72`.'
+- '`Al2O3 0.187(12) 0.00776393024147603(0.000471060414824089717)` from saved `pd-neut-cwl_yalo3-al2o3-spodi/experiments/spodi.edi:73`.'
+data:
+- Catalogue project `pd-neut-cwl_yalo3-al2o3-spodi` → `projects/pd-neut-cwl_yalo3-al2o3-spodi.zip`. [Published collection
+  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+next: '6.2'

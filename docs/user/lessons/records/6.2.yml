@@ -1,0 +1,81 @@
+id: '6.2'
+section: 6
+title: Joint fit of neutron and X-ray data
+level: Intermediate
+minutes: 20
+prerequisites:
+- '3.3'
+- '3.10'
+before: Fit powder data and know probe settings (3.3, 3.10).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Link one structure to two experiments.
+- Set joint-fit weights.
+- Read separate residuals.
+start:
+  note: Use the PbSO₄ D1A and laboratory catalogue start. Keep the same measurement files when comparing weights.
+  cases:
+  - case: pd-neut-xray-cwl_pbso4-d1a-lab
+    files:
+    - analysis/analysis.edi
+    - experiments/d1a.edi
+    - experiments/lab.edi
+    - project.edi
+    - structures/pbso4.edi
+steps:
+- id: step-01
+  action: Open the supplied two-probe project.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Inspect the common structure link.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-03
+  action: Choose joint fitting.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-04
+  action: Inspect the two experiment weights.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-05
+  action: Run the prepared fit.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-06
+  action: Read the neutron result.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-07
+  action: Read the X-ray result.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- Check the saved fit rows for D1A and laboratory data. The third field in each row is experiment Rwp.
+- '`d1a 2910 0.044972 15456.3 0.0383088 0.0193418 0.0913985 0.0839929` from saved `pd-neut-xray-cwl_pbso4-d1a-lab/analysis/analysis.edi:104`.'
+- '`lab 5799 0.0871064 18442.7 0.0665281 0.0486291 0.101343 0.119866` from saved `pd-neut-xray-cwl_pbso4-d1a-lab/analysis/analysis.edi:105`.'
+data:
+- Catalogue project `pd-neut-xray-cwl_pbso4-d1a-lab` → `projects/pd-neut-xray-cwl_pbso4-d1a-lab.zip`. [Published collection
+  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '6.3'

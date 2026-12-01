@@ -1,0 +1,101 @@
+id: '4.1'
+section: 4
+title: Load reflections and set the experiment
+level: Intermediate
+minutes: 15
+prerequisites:
+- '2.2'
+- '3.1'
+before: Read a crystal structure and a measured experiment (2.2, 3.1).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Load Miller indices and measured intensities.
+- Read crystal symmetry and reflection admission settings.
+- Exclude by index and d range.
+start:
+  note: Use the HEiDi catalogue reflections and a prepared copy. Use the exclusions fixture as reference for exact edits.
+  cases:
+  - case: sc-neut-cwl_tb2ti2o7-heidi
+    files:
+    - analysis/analysis.edi
+    - experiments/heidi.edi
+    - project.edi
+    - structures/tb2ti2o7.edi
+  - case: sc-neut-cwl_tb2ti2o7-heidi_exclusions
+    files:
+    - analysis/analysis.edi
+    - experiments/heidi.edi
+    - project.edi
+    - structures/tb2ti2o7.edi
+steps:
+- id: step-01
+  action: Open the supplied HEiDi structure and experiment start.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Select the single-crystal experiment type.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+- id: step-03
+  action: Load the HEiDi reflections.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+- id: step-04
+  action: Inspect h, k and l.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-05
+  action: Inspect the symmetry used for reflection admission.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-06
+  action: Add the index exclusion shown by the fixture.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-07
+  action: Add the range exclusion shown by the fixture.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-08
+  action: Check the excluded reflections.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- The fixture excludes (1,1,1), (4,0,0) and the d interval 0.85–0.9 Å. The saved reflection counts verify the exclusion effect.
+  Read the exact rows in the linked fixture.
+- '`_reflns.number_measured 220` from saved `tbex/experiments/heidi.edi:39`.'
+- '`_reflns.number_total 210` from saved `tbex/experiments/heidi.edi:40`.'
+- '`_reflns.number_excluded 10` from saved `tbex/experiments/heidi.edi:41`.'
+data:
+- Catalogue project `sc-neut-cwl_tb2ti2o7-heidi` → `projects/sc-neut-cwl_tb2ti2o7-heidi.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Dev fixture `sc-neut-cwl_tb2ti2o7-heidi_exclusions`. Published project entry unverified. [`docs/user/cli/projects.yml`](docs/user/cli/projects.yml)
+  · [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `sc-neut-cwl_tb2ti2o7-heidi-heidi-data` → `data/sc-neut-cwl_tb2ti2o7-heidi-heidi.hkl`. [Published collection
+  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+next: '4.2'

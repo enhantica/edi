@@ -1,0 +1,54 @@
+id: '7.1'
+section: 7
+title: Connect the built-in assistant
+level: Beginner
+minutes: 10
+prerequisites:
+- '1.1'
+before: Open a supplied project (1.1).
+interfaces:
+- app
+interfaces_note: App desktop only. Python, CLI and web App are unsupported.
+learn:
+- Select an assistant provider and account.
+- Check desktop assistant readiness.
+start:
+  note: Use a fresh catalogue LBCO copy. A learner account is an access requirement for the live route.
+  cases:
+  - case: pd-neut-cwl_lbco-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the supplied LBCO project.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+- id: step-02
+  action: Open the assistant.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+- id: step-03
+  action: Select a provider.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+- id: step-04
+  action: Select or connect the account.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+- id: step-05
+  action: Check the connection state.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+results:
+- Check the visible provider connection state. A live account and its resulting state were unverified. No fitted result applies.
+data:
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '7.2'

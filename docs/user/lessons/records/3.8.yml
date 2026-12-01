@@ -1,0 +1,77 @@
+id: '3.8'
+section: 3
+title: Time-of-flight data
+level: Intermediate
+minutes: 20
+prerequisites:
+- '3.3'
+- '3.6'
+before: Read a constant-wavelength fit and a powder profile (3.3, 3.6).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Read time of flight and d spacing.
+- Recognise a TOF instrument and the Jorgensen–Von Dreele profile.
+start:
+  note: Use the Si SEPD catalogue start and its experiment block.
+  cases:
+  - case: pd-neut-tof_si-sepd
+    files:
+    - analysis/analysis.edi
+    - experiments/sepd.edi
+    - project.edi
+    - structures/si.edi
+steps:
+- id: step-01
+  action: Open the supplied Si project.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Inspect the time-of-flight coordinate.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-03
+  action: Inspect d spacing.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-04
+  action: Identify the d-to-TOF coefficients.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-05
+  action: Identify the peak profile.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-06
+  action: Run the prepared fit.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-07
+  action: Inspect a fitted calibration coefficient.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- Check the fitted TOF offset and the held linear coefficient.
+- '`_instrument.calib_d_to_tof_offset -8.416(82)` from saved `pd-neut-tof_si-sepd/experiments/sepd.edi:34`.'
+- '`_instrument.calib_d_to_tof_linear 7476.91` from saved `pd-neut-tof_si-sepd/experiments/sepd.edi:35`.'
+data:
+- Catalogue project `pd-neut-tof_si-sepd` → `projects/pd-neut-tof_si-sepd.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '3.9'

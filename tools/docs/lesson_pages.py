@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-3-Clause
+"""Check the lesson records and write each lesson's App, Python and CLI pages from its record.
+
+    python tools/docs/lesson_pages.py --check           # check the records and sections
+    python tools/docs/lesson_pages.py OUTPUT            # write OUTPUT/<interface>/<id>.md
+    python tools/docs/lesson_pages.py --words           # each lesson's App page words
+    python tools/docs/lesson_pages.py --plan ID OUT.js  # a lesson's App plan
+
+The records are `docs/user/lessons/records/<id>.yml`, the order `docs/user/lessons/sections.yml`
+(edi ADR-0119). The three pages of a lesson have the same headings and step anchors; a step an
+interface does not support is marked on that interface's page. The App plan holds the steps whose
+record gives App actions, in order, as the fast replay runs them (ADR-0060).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+LESSONS = ROOT / 'docs/user/lessons'
+INTERFACES = {'app': 'App', 'python': 'Python', 'cli': 'Command line'}
+REQUIRED = (
+    'id',
+    'section',
+    'title',
+    'level',
+    'minutes',
+    'prerequisites',
+    'interfaces',
+    'learn',
+    'start',
+    'steps',
+)
+
+
+class RecordError(ValueError):
+    """A record or the sections file that breaks the format."""
+
+
+def load(lessons: Path = LESSONS) -> tuple[list[dict], dict[str, dict]]:
+    sections = yaml.safe_load((lessons / 'sections.yml').read_text(encoding='utf-8'))['sections']
+    records = {}
+    for path in sorted((lessons / 'records').glob('*.yml')):
+        record = yaml.safe_load(path.read_text(encoding='utf-8'))
+        if not isinstance(record, dict) or str(record.get('id')) != path.stem:
+            raise RecordError(f'{path.name}: its id is not its file name')
+        records[path.stem] = record
+    return sections, records
+
+
+def check_steps(where: str, record: dict) -> list[str]:
+    """The steps' ids, actions and interfaces."""
+    problems = []
+    for number, step in enumerate(record['steps'], start=1):
+        if step.get('id') != f'step-{number:02d}':
+            problems.append(f'{where}: step {number} has id {step.get("id")!r}')
+        if not step.get('action'):
+            problems.append(f'{where}: {step.get("id")} has no action')
+        if set(step.get('interfaces', [])) - set(record['interfaces']):
+            problems.append(f'{where}: {step.get("id")} names an interface the lesson lacks')
+    return problems
+
+
+def check_record(lesson: str, record: dict, sections: list[dict], records: dict) -> list[str]:
+    """One record against the format, its section and the lessons it names."""
+    where = f'{lesson}.yml'
+    missing = [key for key in REQUIRED if key not in record]
+    if missing:
+        return [f'{where}: no {", ".join(missing)}']
+    problems = []
+    section = next((s for s in sections if lesson in [str(i) for i in s['lessons']]), None)
+    if section is None:
+        problems.append(f'{where}: no section lists it')
+    elif section['id'] != record['section']:
+        problems.append(f'{where}: section {record["section"]}, listed in {section["id"]}')
+    named = [*record['prerequisites'], *([record['next']] if record.get('next') else [])]
+    problems.extend(
+        f'{where}: names lesson {other}, which has no record'
+        for other in named
+        if str(other) not in records
+    )
+    unknown = set(record['interfaces']) - set(INTERFACES)
+    if unknown:
+        problems.append(f'{where}: unknown interfaces {sorted(unknown)}')
+    problems.extend(check_steps(where, record))
+    if not record['start'].get('cases') and not record['start'].get('note'):
+        problems.append(f'{where}: no starting state')
+    return problems
+
+
+def check(sections: list[dict], records: dict[str, dict]) -> list[str]:
+    """Every way the records break the format, empty when they keep it."""
+    problems = []
+    listed = [str(lesson) for section in sections for lesson in section['lessons']]
+    if len(listed) != len(set(listed)):
+        problems.append('sections.yml lists a lesson twice')
+    problems.extend(
+        f'sections.yml lists {i}, which has no record' for i in listed if i not in records
+    )
+    for lesson, record in records.items():
+        problems.extend(check_record(lesson, record, sections, records))
+    return problems
+
+
+def page(record: dict, interface: str, records: dict[str, dict]) -> str:
+    """One interface's page of a lesson: the headings and step anchors every interface shares."""
+    lines = [f'# {record["id"]} {record["title"]}', '']
+    others = ' · '.join(
+        f'[{INTERFACES[name]}](../{name}/{record["id"]}.md)'
+        for name in record['interfaces']
+        if name != interface
+    )
+    lines += [
+        f'**Level** {record["level"]} · **About** {record["minutes"]} minutes · **Interfaces** '
+        + ', '.join(INTERFACES[name] for name in record['interfaces'])
+        + (f' · Also as: {others}' if others else ''),
+        '',
+    ]
+    if record['prerequisites']:
+        before = ', '.join(
+            f'[{p} {records[str(p)]["title"]}](../{interface}/{p}.md)'
+            for p in record['prerequisites']
+        )
+        lines += [f'**Before this** {before}', '']
+    lines += ['## What you will learn', ''] + [f'- {item}' for item in record['learn']] + ['']
+    lines += ['## Starting state', '']
+    if record['start'].get('note'):
+        lines += [record['start']['note'], '']
+    for case in record['start'].get('cases', []):
+        lines += [f'- Case `{case["case"]}`: ' + ', '.join(f'`{f}`' for f in case['files'])]
+    lines += ['', '## Steps', '']
+    for number, step in enumerate(record['steps'], start=1):
+        text = step['action']
+        if interface not in step.get('interfaces', record['interfaces']):
+            text += f' *Not available in the {INTERFACES[interface]} version.*'
+        lines.append(f'{number}. <a id="{step["id"]}"></a>{text}')
+    lines += ['']
+    if record.get('results'):
+        lines += ['## Result', ''] + [f'- {item}' for item in record['results']] + ['']
+    if record.get('next'):
+        nxt = records[str(record['next'])]
+        lines += [
+            '## Next',
+            '',
+            f'[{nxt["id"]} {nxt["title"]}](../{interface}/{nxt["id"]}.md)',
+            '',
+        ]
+    return '\n'.join(lines)
+
+
+def words(text: str) -> int:
+    """The words a learner reads: the page without anchors, link targets and Markdown marks."""
+    text = re.sub(r'<a id="[^"]*"></a>', '', text)
+    text = re.sub(r'\]\([^)]*\)', ']', text)
+    return len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'\u2019.,_/-]*", text))
+
+
+def app_plan(record: dict) -> str:
+    """The schema 2 plan of a lesson's replayable App steps (ADR-0060), one shot per step."""
+    cases = record['start'].get('cases', [])
+    example = cases[0]['case'] if cases else ''
+    shots = [
+        {
+            'id': step['id'],
+            'page': step.get('page', 'project'),
+            'description': step['action'],
+            'actions': step['app'],
+            'highlights': [],
+            'sidebar': '',
+            'capture': False,
+        }
+        for step in record['steps']
+        if step.get('app')
+    ]
+    return (
+        f'// The App plan of lesson {record["id"]}, written from its record (lesson_pages.py).\n'
+        f'({{schema: 2, workflow: "reference", example: {json.dumps(example)}, '
+        f'build: function (capture) {{ return {json.dumps(shots, indent=1)}; }}}})\n'
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    parser.add_argument('output', nargs='?', type=Path)
+    parser.add_argument('--check', action='store_true')
+    parser.add_argument('--words', action='store_true')
+    parser.add_argument('--plan', nargs=2, metavar=('ID', 'OUT'))
+    args = parser.parse_args(argv)
+    try:
+        sections, records = load()
+    except (OSError, KeyError, yaml.YAMLError, RecordError) as error:
+        print(f'lesson_pages: {error}', file=sys.stderr)
+        return 1
+    problems = check(sections, records)
+    for problem in problems:
+        print(f'lesson_pages: {problem}', file=sys.stderr)
+    if problems:
+        return 1
+    if args.words:
+        for section in sections:
+            for lesson in section['lessons']:
+                print(f'{lesson}\t{words(page(records[str(lesson)], "app", records))}')
+    if args.plan:
+        lesson, out = args.plan
+        Path(out).write_text(app_plan(records[lesson]), encoding='utf-8')
+    if args.output:
+        for record in records.values():
+            for interface in record['interfaces']:
+                path = args.output / interface / f'{record["id"]}.md'
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(page(record, interface, records), encoding='utf-8')
+    if args.check and not (args.words or args.plan or args.output):
+        print(f'lesson_pages: {len(records)} records in {len(sections)} sections')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -1,0 +1,96 @@
+id: '2.2'
+section: 2
+title: Load from CIF and check it against the hand-built model
+level: Beginner
+minutes: 10
+prerequisites:
+- '1.2'
+- '2.1'
+before: Read a calculated curve (1.2) and understand the hand-built LBCO model (2.1).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Import a CIF structure.
+- Compare patterns under identical settings.
+start:
+  note: Supply two independent complete copies of the hand-built calculation and app/tutorials/files/lbco.cif. In the second
+    copy remove the link and original structure in memory.
+  cases:
+  - case: pd-neut-cwl_lbco_simulation
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the supplied hand-built control.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Calculate the control pattern.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-03
+  action: Open the second complete copy.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-04
+  action: Remove its HRPT structure link.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+- id: step-05
+  action: Remove its source lbco structure.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+- id: step-06
+  action: Import lbco.cif.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+- id: step-07
+  action: Link the imported structure to HRPT at the source scale.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+- id: step-08
+  action: Calculate the imported model’s pattern.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-09
+  action: Compare the two curves on the same grid.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- Both saved calculations gave an identical 3001-point grid and maximum absolute pointwise intensity difference 0.0. See the
+  comparison command in the result provenance.
+- The calculation machine record gives `n_points=3001` and `checksum=306349.4362`. These are calculation regression checks.
+  [`docs/user/cli/pd-neut-cwl_lbco_simulation/expected.json`](docs/user/cli/pd-neut-cwl_lbco_simulation/expected.json).
+data:
+- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `tutorial-lbco` → `structures/tutorial-lbco.cif`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '2.3'

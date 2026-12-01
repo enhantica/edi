@@ -1,0 +1,82 @@
+id: '2.5'
+section: 2
+title: Your own ties and equations
+level: Intermediate
+minutes: 15
+prerequisites:
+- '2.3'
+before: Read occupancies (2.3).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Give a parameter an alias.
+- Set a user constraint.
+- Check complementary occupancies.
+start:
+  note: Supply the LiNiO₂ fit-ready case and a copy missing constraint 3 and the occ_Ni1 alias only. Keep occ_Li1 because
+    the other occupancy equations use it. Use the original analysis file as the equation sheet.
+  cases:
+  - case: pd-neut-cwl_lmo-echidna
+    files:
+    - analysis/analysis.edi
+    - experiments/echidna.edi
+    - project.edi
+    - structures/lmo.edi
+steps:
+- id: step-01
+  action: Open the supplied copy.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Inspect the mixing-site rows.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-03
+  action: Find the existing occ_Li1 alias.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-04
+  action: Add the occ_Ni1 alias.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-05
+  action: Enter the equation occ_Ni1 = 1 - occ_Li1.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-06
+  action: Run the prepared fit.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-07
+  action: Check the sum of the paired occupancies.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- Read the Ni1 and Li1 occupancies from the saved fit. The displayed 0.0149 and 0.9851 add to 1.0000.
+- '`Ni1 Ni 0 0 0.5 b 3 0.0149(19) 1.47(12) Biso` from saved `pd-neut-cwl_lmo-echidna/structures/lmo.edi:26`.'
+- '`Li1 Li 0 0 0.5 b 3 0.9851(19) 1.47(12) Biso` from saved `pd-neut-cwl_lmo-echidna/structures/lmo.edi:27`.'
+data:
+- Catalogue project `pd-neut-cwl_lmo-echidna` → `projects/pd-neut-cwl_lmo-echidna.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+next: '3.1'

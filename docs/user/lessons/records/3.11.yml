@@ -1,0 +1,102 @@
+id: '3.11'
+section: 3
+title: Le Bail and Pawley fitting
+level: Advanced
+minutes: 20
+prerequisites:
+- '3.3'
+- '3.6'
+before: Read powder profiles and fitted parameters (3.3, 3.6).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App routes are marked where the controls exist. The target-build capability and published data are open where
+  called out. Python and CLI can use prepared projects for ordinary save and fit actions.
+learn:
+- Switch to extracted intensities.
+- Compare the two extraction methods.
+start:
+  note: Use the LBCO Le Bail and laboratory PbSO₄ Pawley fixtures as separate working copies. A single case demonstrating
+    both and a published lesson asset are unverified.
+  cases:
+  - case: pd-neut-cwl_lbco-hrpt_le-bail
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+  - case: pd-xray-cwl_pbso4-lab_pawley
+    files:
+    - analysis/analysis.edi
+    - experiments/lab.edi
+    - project.edi
+    - structures/pbso4.edi
+steps:
+- id: step-01
+  action: Open the supplied Le Bail example.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-02
+  action: Inspect the structure calculation method.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-03
+  action: Run the prepared Le Bail fit.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-04
+  action: Inspect the extracted intensity table.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-05
+  action: Open the supplied Pawley example.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-06
+  action: Inspect its structure calculation method.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-07
+  action: Run the prepared Pawley fit.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-08
+  action: Export the extracted intensities.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App and Python route. CLI uses a supplied snapshot or a prepared block file. Exact action unverified.
+results:
+- Le Bail and Pawley fitted values are unverified. The released CLI reproduced the ordinary LBCO fit and wrote no extracted-intensity
+  loop for the Le Bail file. It refused the Pawley file with “missing _atom_site loop”. Verify both on the target build. Compare
+  extracted intensities by hkl.
+data:
+- Dev fixture `pd-neut-cwl_lbco-hrpt_le-bail`. Published project entry unverified. [`docs/user/cli/projects.yml`](docs/user/cli/projects.yml)
+  · [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Dev fixture `pd-xray-cwl_pbso4-lab_pawley`. Published project entry unverified. [`docs/user/cli/projects.yml`](docs/user/cli/projects.yml)
+  · [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+next: '4.1'

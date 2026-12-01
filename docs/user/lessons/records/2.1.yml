@@ -1,0 +1,120 @@
+id: '2.1'
+section: 2
+title: Build a structure by hand
+level: Beginner
+minutes: 20
+prerequisites:
+- '1.1'
+- '1.2'
+before: Open a project and recognise a calculated curve (1.1–1.2).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Enter a space group, a unit cell and atom sites.
+- Link a structure to a calculation experiment.
+start:
+  note: Open an independent complete calculation copy. Remove the existing link and source structure in memory before building
+    the model. Use the original structure file as the entry sheet. The released loader refused a saved project with no structure.
+  cases:
+  - case: pd-neut-cwl_lbco_simulation
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the supplied calculation project.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Remove the HRPT structure link.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+- id: step-03
+  action: Remove the source lbco structure.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+- id: step-04
+  action: Add an empty crystal structure named lbco.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+- id: step-05
+  action: Set the space group from the entry sheet.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+- id: step-06
+  action: Set the independent cell length from the entry sheet.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+- id: step-07
+  action: Add the La row from the entry sheet.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+- id: step-08
+  action: Add the Ba row from the entry sheet.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+- id: step-09
+  action: Add the Co row from the entry sheet.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+- id: step-10
+  action: Add the O row from the entry sheet.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+- id: step-11
+  action: Link lbco to hrpt at the source scale.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
+- id: step-12
+  action: Calculate the pattern.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- The source structure gives a 3.88 Å cubic cell and La and Ba occupancies of 0.5 each (structures/lbco.edi lines 5–28). The
+  full calculation is the supplied comparison. The recreated hand-built calculation matches the full case point by point,
+  with maximum absolute intensity difference 0.0 across 3001 grid points.
+- The calculation machine record gives `n_points=3001` and `checksum=306349.4362`. These are calculation regression checks.
+  [`docs/user/cli/pd-neut-cwl_lbco_simulation/expected.json`](docs/user/cli/pd-neut-cwl_lbco_simulation/expected.json).
+data:
+- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '2.2'

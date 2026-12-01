@@ -1,0 +1,73 @@
+id: '3.9'
+section: 3
+title: Calibrate with a standard
+level: Intermediate
+minutes: 20
+prerequisites:
+- '3.8'
+before: Recognise the TOF axis and coefficients (3.8).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Use a known cell as a calibration standard.
+- Fit instrument coefficients against it.
+start:
+  note: Use the CeO₂ PEARL case with its fixed cell and calibration free set.
+  cases:
+  - case: pd-neut-tof_ceo2-pearl
+    files:
+    - analysis/analysis.edi
+    - experiments/pearl.edi
+    - project.edi
+    - structures/ceo2.edi
+steps:
+- id: step-01
+  action: Open the supplied standard project.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Read the fixed cell value.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-03
+  action: Select the instrument calibration parameters from the case.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-04
+  action: Run the prepared calibration fit.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-05
+  action: Inspect the fitted coefficients.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-06
+  action: Save the calibrated project.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- Check the held standard cell length in Å and the saved calibration fields.
+- '`_cell.length_a 5.4105` from saved `pd-neut-tof_ceo2-pearl/structures/ceo2.edi:7`.'
+- '`_instrument.calib_d_to_tof_offset 3.05(22)` from saved `pd-neut-tof_ceo2-pearl/experiments/pearl.edi:27`.'
+- '`_instrument.calib_d_to_tof_linear 4677.88(56)` from saved `pd-neut-tof_ceo2-pearl/experiments/pearl.edi:28`.'
+- '`_instrument.calib_d_to_tof_quadratic 1.76(16)` from saved `pd-neut-tof_ceo2-pearl/experiments/pearl.edi:29`.'
+data:
+- Catalogue project `pd-neut-tof_ceo2-pearl` → `projects/pd-neut-tof_ceo2-pearl.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '3.10'

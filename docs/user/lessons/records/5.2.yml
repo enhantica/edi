@@ -1,0 +1,85 @@
+id: '5.2'
+section: 5
+title: Find k
+level: Advanced
+minutes: 20
+prerequisites:
+- '5.1'
+- '3.3'
+before: Read magnetic k and a powder residual (5.1, 3.3).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App routes are marked where the controls exist. The target-build capability and published data are open where
+  called out. Python and CLI can use prepared projects for ordinary save and fit actions.
+learn:
+- Mark unexplained peaks against a nuclear model.
+- Read the ranked propagation vectors.
+start:
+  note: Author a D20 low-temperature measured start linked to a nuclear-only Co₂SiO₄ model. Verify the cell and calibrations
+    before selecting marks. A saved search setup is unverified.
+  cases:
+  - case: pd-neut-cwl_cosio-d20_2k
+    files:
+    - analysis/analysis.edi
+    - experiments/d20.edi
+    - project.edi
+    - structures/cosio.edi
+  - case: pd-neut-cwl_cosio-d20
+    files:
+    - analysis/analysis.edi
+    - experiments/d20.edi
+    - project.edi
+    - structures/cosio.edi
+steps:
+- id: step-01
+  action: Open the supplied nuclear-only project.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-02
+  action: Calculate the nuclear pattern.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-03
+  action: Mark the unexplained peaks at the supplied coordinates.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
+- id: step-04
+  action: Run Find k.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
+- id: step-05
+  action: Inspect the ranked vectors.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
+- id: step-06
+  action: Select a candidate vector for analysis.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
+results:
+- Peak-mark coordinates, ranked k and repeatability are unverified. The known fitted D20 model supplies a control group only.
+- '`_space_group_magn.number_BNS 62.441` from saved `pd-neut-cwl_cosio-d20_2k/structures/cosio.edi:3`.'
+data:
+- Catalogue project `pd-neut-cwl_cosio-d20_2k` → `projects/pd-neut-cwl_cosio-d20_2k.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_cosio-d20` → `projects/pd-neut-cwl_cosio-d20.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+next: '5.3'

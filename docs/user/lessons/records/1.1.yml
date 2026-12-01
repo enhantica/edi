@@ -1,0 +1,96 @@
+id: '1.1'
+section: 1
+title: Interface tour
+level: Beginner
+minutes: 15
+prerequisites: []
+before: None.
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Open and save a project.
+- Find the project, structure, experiment, analysis and report views.
+- Change an application preference.
+start:
+  note: Use the measured LBCO start declared by the existing tour manifest. Start on a disposable copy. Keep the already-open
+    user work set aside if present.
+  cases:
+  - case: pd-neut-cwl_lbco-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the supplied project.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Find its structure.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Python and CLI inspect the corresponding project file or result.
+- id: step-03
+  action: Find its experiment.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Python and CLI inspect the corresponding project file or result.
+- id: step-04
+  action: Find its Analysis view.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Python and CLI inspect the corresponding project file or result.
+- id: step-05
+  action: Find its Report view.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Python and CLI inspect the corresponding project file or result.
+- id: step-06
+  action: Change one display preference.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App control only. Python and CLI have no equivalent GUI step.
+- id: step-07
+  action: Save a working copy.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-08
+  action: Restore the original preference.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App control only. Python and CLI have no equivalent GUI step.
+- id: step-09
+  action: Restore the project that was open before the tour.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App control only. Python and CLI have no equivalent GUI step.
+results:
+- Check the working copy retains the same measured HRPT data. The ordinary fitted case retained the wavelength below. That
+  fit is a control for the later lessons.
+- '`_instrument.setup_wavelength 1.494` from saved `pd-neut-cwl_lbco-hrpt/experiments/hrpt.edi:24`.'
+data:
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '1.2'

@@ -1,0 +1,100 @@
+id: '6.4'
+section: 6
+title: Shared parameters
+level: Advanced
+minutes: 20
+prerequisites:
+- '2.5'
+- '4.3'
+- '6.2'
+before: Use an equation (2.5), understand TOF reflections (4.3) and know joint fitting (6.2).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App routes are marked where the controls exist. The target-build capability and published data are open where
+  called out. Python and CLI can use prepared projects for ordinary save and fit actions.
+learn:
+- Share compatible parameters across banks.
+- Inspect the alias and constraint rows that implement sharing.
+start:
+  note: Use the original SENJU catalogue case as equivalence control. Supply a duplicate with only the target manual ties
+    removed. Exact shared rows and an equivalent fitted successor save are unverified.
+  cases:
+  - case: sc-neut-tof_taurine-senju
+    files:
+    - analysis/analysis.edi
+    - experiments/senju_1.edi
+    - experiments/senju_2.edi
+    - experiments/senju_3.edi
+    - experiments/senju_4.edi
+    - experiments/senju_5.edi
+    - experiments/senju_6.edi
+    - project.edi
+    - structures/taurine.edi
+steps:
+- id: step-01
+  action: Open the supplied pre-sharing copy.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-02
+  action: Select a compatible extinction parameter.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-03
+  action: Share it across the selected banks.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command. Exact action unverified.
+- id: step-04
+  action: Inspect the generated aliases.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-05
+  action: Inspect the generated constraints.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-06
+  action: Run the joint fit.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-07
+  action: Compare the shared coefficient across banks.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-08
+  action: Compare it with the supplied manual-equivalence control.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+results:
+- The original independent-bank fitted control gives different values. Values for the shared choice and its matching hand-written
+  ties are unverified.
+- '`_extinction.coefficient_11 0.007(16)` from saved `sc-neut-tof_taurine-senju/experiments/senju_1.edi:14`.'
+- '`_extinction.coefficient_11 0.056(61)` from saved `sc-neut-tof_taurine-senju/experiments/senju_2.edi:14`.'
+data:
+- Catalogue project `sc-neut-tof_taurine-senju` → `projects/sc-neut-tof_taurine-senju.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+next: '6.5'

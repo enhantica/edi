@@ -1,0 +1,84 @@
+id: '4.3'
+section: 4
+title: Time-of-flight single crystal
+level: Intermediate
+minutes: 20
+prerequisites:
+- '4.1'
+- '4.2'
+before: Read single-crystal reflections and extinction (4.1–4.2).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Read wavelength on individual reflections.
+- Inspect the wavelength-dependent correction in use.
+start:
+  note: Use the SENJU catalogue case with all bank files. Focus on the first named bank for inspection.
+  cases:
+  - case: sc-neut-tof_taurine-senju
+    files:
+    - analysis/analysis.edi
+    - experiments/senju_1.edi
+    - experiments/senju_2.edi
+    - experiments/senju_3.edi
+    - experiments/senju_4.edi
+    - experiments/senju_5.edi
+    - experiments/senju_6.edi
+    - project.edi
+    - structures/taurine.edi
+steps:
+- id: step-01
+  action: Open the supplied SENJU project.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Select SENJU bank 1.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-03
+  action: Inspect its wavelength column.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-04
+  action: Inspect the wavelength band.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-05
+  action: Inspect the Larson anisotropic extinction model.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-06
+  action: Run the prepared fit if supported by the release.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-07
+  action: Inspect the saved bank result.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- Inspect the saved bank 1 extinction coefficient. Check the staged SENJU workflow before adopting fit-quality pins for this
+  lesson.
+- '`_extinction.type larson-anisotropic` from saved `sc-neut-tof_taurine-senju/experiments/senju_1.edi:13`.'
+- '`_extinction.coefficient_11 0.007(16)` from saved `sc-neut-tof_taurine-senju/experiments/senju_1.edi:14`.'
+- '`_fit_result.reduced_chi_square 138.729` from saved `sc-neut-tof_taurine-senju/analysis/analysis.edi:178`.'
+data:
+- Catalogue project `sc-neut-tof_taurine-senju` → `projects/sc-neut-tof_taurine-senju.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '5.1'

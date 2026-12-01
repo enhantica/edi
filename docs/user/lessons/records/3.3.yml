@@ -1,0 +1,123 @@
+id: '3.3'
+section: 3
+title: Your first fit
+level: Beginner
+minutes: 20
+prerequisites:
+- '3.1'
+- '3.2'
+before: Read a powder pattern and recognise background points and exclusions (3.1–3.2).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Free parameters in stages.
+- Run a fit.
+- Read the residual.
+start:
+  note: Provide case values with no user tie and no free marks. Supply the case free-set sequence. Use a separate staged pre-tie
+    save for the result.
+  cases:
+  - case: pd-neut-cwl_lbco-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the supplied fit start.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Free the scale.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-03
+  action: Free the zero shift.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-04
+  action: Free the cell length.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-05
+  action: Fit the first stage.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-06
+  action: Free the background intensities.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-07
+  action: Fit the background stage.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-08
+  action: Free the listed peak-width terms.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-09
+  action: Fit the peak-width stage.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-10
+  action: Free the isotropic displacements.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-11
+  action: Fit the displacement stage.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-12
+  action: Inspect the residual.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-13
+  action: Save the pre-tie project.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- Read the final fit of the staged pre-tie project. Intermediate stage checks are unverified.
+- '`_fit_result.reduced_chi_square 1.70066` from saved `lbco-pre-tie/analysis/analysis.edi:40`.'
+- '`_fit_result.n_free_parameters 16` from saved `lbco-pre-tie/analysis/analysis.edi:45`.'
+- '`_fit_result.prof_wr_factor 0.0827713` from saved `lbco-pre-tie/analysis/analysis.edi:50`.'
+data:
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+next: '3.4'

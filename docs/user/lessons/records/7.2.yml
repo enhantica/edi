@@ -1,0 +1,82 @@
+id: '7.2'
+section: 7
+title: Fit a project by asking
+level: Intermediate
+minutes: 20
+prerequisites:
+- '7.1'
+- '3.3'
+- '3.4'
+before: Know how to connect an account and check a manual fit (7.1, 3.3–3.4).
+interfaces:
+- app
+interfaces_note: App desktop only. Python, CLI and web App are unsupported.
+learn:
+- Attach data and ask for a fit.
+- Answer questions.
+- Check the actions and undo.
+start:
+  note: Supply the LBCO structure and HRPT data. Start in a clean session with both attachments available. Provider access
+    is required.
+  cases:
+  - case: pd-neut-cwl_lbco-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the assistant.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+- id: step-02
+  action: Attach the supplied structure.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+- id: step-03
+  action: Attach the supplied data.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+- id: step-04
+  action: Send the fit request.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+- id: step-05
+  action: Answer the question card.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+- id: step-06
+  action: Inspect the fit result.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+- id: step-07
+  action: Save the result.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+- id: step-08
+  action: Undo the last eligible action.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+- id: step-09
+  action: Check the restored state.
+  interfaces:
+  - app
+  note: Desktop App. Python, CLI and web App unsupported.
+results:
+- Compare against the manual control with the same measurements. The provider fit and undo restoration are unverified.
+- '`_fit_result.reduced_chi_square 1.29685` from saved `lbco-post-tie/analysis/analysis.edi:45`.'
+- '`_fit_result.prof_wr_factor 0.0722914` from saved `lbco-post-tie/analysis/analysis.edi:55`.'
+data:
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `tutorial-lbco` → `structures/tutorial-lbco.cif`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `pd-neut-cwl_lbco-hrpt-hrpt-data` → `data/pd-neut-cwl_lbco-hrpt-hrpt.xye`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '7.3'

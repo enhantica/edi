@@ -1,0 +1,79 @@
+id: '3.6'
+section: 3
+title: Peak profile and asymmetry
+level: Intermediate
+minutes: 20
+prerequisites:
+- '3.3'
+before: Run a staged powder fit (3.3).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Choose a powder profile.
+- Distinguish width from asymmetry.
+- Fit Bérar–Baldinozzi terms.
+start:
+  note: Provide the Herbertsmithite case and a copy before the asymmetry stage. The intermediate start is unverified.
+  cases:
+  - case: pd-neut-cwl_hs-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/hs.edi
+steps:
+- id: step-01
+  action: Open the supplied profile start.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Inspect the powder profile type.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-03
+  action: Inspect the peak widths.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-04
+  action: Inspect low-angle peak asymmetry.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-05
+  action: Free the admitted asymmetry parameters listed by the case.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-06
+  action: Fit the asymmetry stage.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-07
+  action: Inspect the affected peak flank.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- Inspect the saved fit's Bérar–Baldinozzi terms and Rwp. A dedicated pre-asymmetry snapshot is unverified.
+- '`_peak.asym_beba_a0 -0.158(27)` from saved `pd-neut-cwl_hs-hrpt/experiments/hrpt.edi:37`.'
+- '`_peak.asym_beba_b0 -0.0421(44)` from saved `pd-neut-cwl_hs-hrpt/experiments/hrpt.edi:38`.'
+- '`_fit_result.prof_wr_factor 0.0530075` from saved `pd-neut-cwl_hs-hrpt/analysis/analysis.edi:60`.'
+data:
+- Catalogue project `pd-neut-cwl_hs-hrpt` → `projects/pd-neut-cwl_hs-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+next: '3.7'

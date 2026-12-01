@@ -1,0 +1,112 @@
+id: '3.2'
+section: 3
+title: Background and excluded regions
+level: Beginner
+minutes: 15
+prerequisites:
+- '3.1'
+before: Recognise the HRPT measured pattern (3.1).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Place manual background points.
+- Exclude selected 2θ intervals.
+- Recognise which observations are omitted.
+start:
+  note: Provide a fresh case copy with measured data linked and the manual background and exclusion edits left to the learner.
+    A loadable authored start is unverified.
+  cases:
+  - case: pd-neut-cwl_lbco-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the supplied measured project.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Choose the line-segment background.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-03
+  action: Enter the 10° background row.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-04
+  action: Enter the 30° background row.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-05
+  action: Enter the 50° background row.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-06
+  action: Enter the 110° background row.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-07
+  action: Enter the 165° background row.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-08
+  action: Enter the low-angle exclusion.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-09
+  action: Enter the high-angle exclusion.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-10
+  action: Inspect the measured range.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-11
+  action: Inspect the excluded points.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- Check the input rows at 10, 30, 50, 110 and 165 degrees, at 160 counts each before fitting. Inspect excluded intervals 0–5°
+  and 165–180°. These inputs come from the lesson's source notebook. The later saved fit reports the number of observations
+  used.
+- '`_fit_result.n_data_points 3098` from saved `lbco-pre-tie/analysis/analysis.edi:43`.'
+data:
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+next: '3.3'

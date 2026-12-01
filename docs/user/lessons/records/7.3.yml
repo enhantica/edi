@@ -1,0 +1,85 @@
+id: '7.3'
+section: 7
+title: Use your own assistant
+level: Intermediate
+minutes: 15
+prerequisites:
+- '1.1'
+- '3.4'
+before: Read a manual fit result and reopen a project (1.1, 3.4).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: Python or CLI for authoring. App for reopening and checking the output. Provider-specific actions are unverified.
+learn:
+- Give an outside assistant the published instructions and case data.
+- Verify the resulting project independently.
+start:
+  note: Supply a clean directory with the LBCO structure and HRPT data. Use a fresh project output path.
+  cases:
+  - case: pd-neut-cwl_lbco-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Give the assistant the published interface instructions.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Python or CLI route. This action is separate from the App steps.
+- id: step-02
+  action: Provide the structure file.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Python or CLI route. This action is separate from the App steps.
+- id: step-03
+  action: Provide the data file.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Python or CLI route. This action is separate from the App steps.
+- id: step-04
+  action: Ask for a notebook or saved project.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Python or CLI route. This action is separate from the App steps.
+- id: step-05
+  action: Run the produced analysis.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Python or CLI route. This action is separate from the App steps.
+- id: step-06
+  action: Open the resulting project.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-07
+  action: Inspect its fitted result.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- Compare the produced project to the manual control after checking the chosen model and free set. A live outside assistant
+  result is unverified.
+- '`_fit_result.reduced_chi_square 1.29685` from saved `lbco-post-tie/analysis/analysis.edi:45`.'
+- '`_fit_result.n_free_parameters 15` from saved `lbco-post-tie/analysis/analysis.edi:50`.'
+- '`_fit_result.prof_wr_factor 0.0722914` from saved `lbco-post-tie/analysis/analysis.edi:55`.'
+data:
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `tutorial-lbco` → `structures/tutorial-lbco.cif`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `pd-neut-cwl_lbco-hrpt-hrpt-data` → `data/pd-neut-cwl_lbco-hrpt-hrpt.xye`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: ''

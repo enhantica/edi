@@ -1,0 +1,87 @@
+id: '3.10'
+section: 3
+title: X-ray data
+level: Intermediate
+minutes: 20
+prerequisites:
+- '3.1'
+- '3.6'
+before: Read a powder profile and a data source (3.1, 3.6).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Read an X-ray source and its Kα doublet.
+- Trace polarization settings and their provenance.
+start:
+  note: Use the laboratory PbSO₄ catalogue case. Supply the LiF polarization fixture as a separate comparison when needed.
+  cases:
+  - case: pd-xray-cwl_pbso4-lab
+    files:
+    - analysis/analysis.edi
+    - experiments/lab.edi
+    - project.edi
+    - structures/pbso4.edi
+  - case: pd-xray-cwl_lif_single
+    files:
+    - analysis/analysis.edi
+    - experiments/cu_ka.edi
+    - project.edi
+    - structures/lif.edi
+steps:
+- id: step-01
+  action: Open the supplied laboratory project.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Inspect the probe and source.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-03
+  action: Inspect the two wavelengths.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-04
+  action: Inspect their intensity ratio.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-05
+  action: Inspect the polarization settings.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-06
+  action: Fit the prepared project.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-07
+  action: Read the result.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- Check the saved wavelengths in Å, intensity ratio and polarization coefficient.
+- '`_instrument.setup_wavelength 1.54056` from saved `pd-xray-cwl_pbso4-lab/experiments/lab.edi:27`.'
+- '`_instrument.setup_polarization_coefficient 0.5` from saved `pd-xray-cwl_pbso4-lab/experiments/lab.edi:29`.'
+- '`_instrument.setup_wavelength_2 1.5444` from saved `pd-xray-cwl_pbso4-lab/experiments/lab.edi:31`.'
+- '`_instrument.setup_wavelength_2_to_1_ratio 0.5` from saved `pd-xray-cwl_pbso4-lab/experiments/lab.edi:32`.'
+data:
+- Catalogue project `pd-xray-cwl_pbso4-lab` → `projects/pd-xray-cwl_pbso4-lab.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Dev fixture `pd-xray-cwl_lif_single`. Published project entry unverified. [`docs/user/cli/projects.yml`](docs/user/cli/projects.yml)
+  · [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '3.11'

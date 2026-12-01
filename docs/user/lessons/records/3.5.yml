@@ -1,0 +1,92 @@
+id: '3.5'
+section: 3
+title: Correlations and ties
+level: Intermediate
+minutes: 15
+prerequisites:
+- '2.5'
+- '3.4'
+before: Create an equation (2.5) and read fit quality (3.4).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Read anticorrelation and uncertainty.
+- Use a previously learned equation to remove a weakly determined degree of freedom.
+- Compare two fits.
+start:
+  note: Supply a saved unconstrained fit with the La/Ba displacement pair and correlations as its own input. The catalogue
+    fit start already contains the final tie.
+  cases:
+  - case: pd-neut-cwl_lbco-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the supplied pre-tie project.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Find the La/Ba correlation.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-03
+  action: Read the two standard uncertainties.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-04
+  action: Fix the Ba displacement.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-05
+  action: Apply the biso_Ba = biso_La equation using 2.5.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI uses the exact case file edit or a supplied stage snapshot.
+- id: step-06
+  action: Refit.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-07
+  action: Check that the pair is absent from the free correlation table.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-08
+  action: Compare the La uncertainty before and after.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- Compare the La uncertainty and the free parameter count. The saved pre-tie correlation rounds to −1.00. The fit's La and
+  Ba free pair disappears after the tie.
+- '`16 deterministic lbco.atom_site.La.adp_iso lbco.atom_site.Ba.adp_iso -1.00` from saved `lbco-pre-tie/analysis/analysis.edi:100`.'
+- '`La La 0 0 0 a 1 0.5 1(27) Biso` from saved `lbco-pre-tie/structures/lbco.edi:25`.'
+- '`La La 0 0 0 a 1 0.5 0.515(28) Biso` from saved `lbco-post-tie/structures/lbco.edi:25`.'
+- '`_fit_result.reduced_chi_square 1.29685` from saved `lbco-post-tie/analysis/analysis.edi:45`.'
+- '`_fit_result.n_free_parameters 15` from saved `lbco-post-tie/analysis/analysis.edi:50`.'
+data:
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+next: '3.6'

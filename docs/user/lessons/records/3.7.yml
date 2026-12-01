@@ -1,0 +1,99 @@
+id: '3.7'
+section: 3
+title: Automatic background estimate
+level: Intermediate
+minutes: 10
+prerequisites:
+- '3.2'
+- '3.6'
+before: Read a manual background and a powder profile (3.2, 3.6).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Estimate a background from observations.
+- Repeat the estimate with a calculated model.
+start:
+  note: Provide the Herbertsmithite start on its measured grid and a separate fitted comparison.
+  cases:
+  - case: pd-neut-cwl_hs-hrpt
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/hs.edi
+steps:
+- id: step-01
+  action: Open the supplied measured project.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Set the anchor point count from the comparison recipe.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI has no background-estimation command. Use prepared inputs.
+- id: step-03
+  action: Select ignore for calculated peaks.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI has no background-estimation command. Use prepared inputs.
+- id: step-04
+  action: Run the first background estimate.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI has no background-estimation command. Use prepared inputs.
+- id: step-05
+  action: Open the supplied fitted comparison.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-06
+  action: Set the same anchor point count.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI has no background-estimation command. Use prepared inputs.
+- id: step-07
+  action: Select subtract for calculated peaks.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI has no background-estimation command. Use prepared inputs.
+- id: step-08
+  action: Run the second estimate.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: CLI has no background-estimation command. Use prepared inputs.
+- id: step-09
+  action: Compare the first and last estimated points.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- Use five anchors in each estimate. Compare the endpoints from the start using ignore and from the fitted copy using subtract.
+  Read position in degrees and intensity in counts.
+- '`1 3.95 662.673` from saved `hs-ignore/experiments/hrpt.edi:16`.'
+- '`5 164.9 538.173` from saved `hs-ignore/experiments/hrpt.edi:20`.'
+- '`1 3.95 652.75` from saved `hs-subtract/experiments/hrpt.edi:16`.'
+- '`5 164.9 520.175` from saved `hs-subtract/experiments/hrpt.edi:20`.'
+data:
+- Catalogue project `pd-neut-cwl_hs-hrpt` → `projects/pd-neut-cwl_hs-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+next: '3.8'

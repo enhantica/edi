@@ -1,0 +1,86 @@
+id: '2.4'
+section: 2
+title: Displacement parameters
+level: Intermediate
+minutes: 15
+prerequisites:
+- '2.3'
+before: Read atom sites and symmetry restrictions (2.3).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Read isotropic and anisotropic ADPs.
+- Recognise B and U conventions.
+- Identify a tensor component tied by symmetry.
+start:
+  note: Use the prepared Y₂O₃ project with its displacement types and free set. Supply the LBCO isotropic structure as the
+    comparison.
+  cases:
+  - case: pd-neut-cwl_y2o3-spodi
+    files:
+    - analysis/analysis.edi
+    - experiments/spodi.edi
+    - project.edi
+    - structures/y2o3.edi
+  - case: pd-neut-cwl_lbco_simulation
+    files:
+    - analysis/analysis.edi
+    - experiments/hrpt.edi
+    - project.edi
+    - structures/lbco.edi
+steps:
+- id: step-01
+  action: Open the Y₂O₃ project.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Identify a site's ADP type.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-03
+  action: Inspect its tensor.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-04
+  action: Locate a linked or fixed tensor component.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-05
+  action: Inspect the ADP type on the LBCO control.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-06
+  action: Run the prepared Y₂O₃ fit.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-07
+  action: Check a fitted tensor entry.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- Check the fitted Y2 tensor row. Read the equal tied diagonal terms from the full-precision entries.
+- '`Y2 0.00070(14) 0.000696252 0.000696252 -0.00009(18) -0.0000915838 -0.0000915838` from saved `pd-neut-cwl_y2o3-spodi/structures/y2o3.edi:38`.'
+data:
+- Catalogue project `pd-neut-cwl_y2o3-spodi` → `projects/pd-neut-cwl_y2o3-spodi.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `pd-neut-cwl_lbco_simulation-lbco` → `structures/pd-neut-cwl_lbco_simulation-lbco.edi`. [Published collection
+  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '2.5'

@@ -1,0 +1,108 @@
+id: '5.4'
+section: 5
+title: Compare candidates
+level: Advanced
+minutes: 20
+prerequisites:
+- '5.3'
+- '3.4'
+before: Choose a magnetic group (5.3) and read fit statistics (3.4).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App routes are marked where the controls exist. The target-build capability and published data are open where
+  called out. Python and CLI can use prepared projects for ordinary save and fit actions.
+learn:
+- Fit candidate magnetic groups under matched conditions.
+- Compare residuals and moment plausibility.
+start:
+  note: Supply two independent saved candidate starts using identical D20 data and comparable fit choices. Exact candidate
+    starts are unverified.
+  cases:
+  - case: pd-neut-cwl_cosio-d20_2k
+    files:
+    - analysis/analysis.edi
+    - experiments/d20.edi
+    - project.edi
+    - structures/cosio.edi
+  - case: pd-neut-cwl_cosio-d20
+    files:
+    - analysis/analysis.edi
+    - experiments/d20.edi
+    - project.edi
+    - structures/cosio.edi
+steps:
+- id: step-01
+  action: Open candidate A.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-02
+  action: Fit candidate A.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-03
+  action: Save candidate A.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-04
+  action: Open candidate B.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-05
+  action: Fit candidate B.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-06
+  action: Save candidate B.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-07
+  action: Compare the same residual region.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-08
+  action: Compare moment components.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+- id: step-09
+  action: Record the choice.
+  interfaces:
+  - app
+  - python
+  - cli
+  note: Target-build capability unverified where the action depends on this feature.
+results:
+- Candidate A and B result values are unverified. Record each setting, the approved free set, fit statistics and moment components.
+  The known fit supplies a control.
+- '`_fit_result.reduced_chi_square 6.25129` from saved `pd-neut-cwl_cosio-d20_2k/analysis/analysis.edi:79`.'
+- '`_fit_result.prof_wr_factor 0.0468958` from saved `pd-neut-cwl_cosio-d20_2k/analysis/analysis.edi:89`.'
+data:
+- Catalogue project `pd-neut-cwl_cosio-d20_2k` → `projects/pd-neut-cwl_cosio-d20_2k.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_cosio-d20` → `projects/pd-neut-cwl_cosio-d20.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+next: '5.5'

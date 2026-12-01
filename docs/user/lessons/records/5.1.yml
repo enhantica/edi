@@ -1,0 +1,79 @@
+id: '5.1'
+section: 5
+title: Fit a known structure
+level: Intermediate
+minutes: 25
+prerequisites:
+- '2.2'
+- '3.3'
+before: Read a structure and run a powder fit (2.2, 3.3).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Read a magnetic group and k vector.
+- Fit magnetic moments in a known model.
+start:
+  note: Use the known D20 low-temperature magnetic case, with its prepared moment free set.
+  cases:
+  - case: pd-neut-cwl_cosio-d20_2k
+    files:
+    - analysis/analysis.edi
+    - experiments/d20.edi
+    - project.edi
+    - structures/cosio.edi
+steps:
+- id: step-01
+  action: Open the supplied low-temperature project.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-02
+  action: Inspect the magnetic group.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-03
+  action: Read the propagation vector.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-04
+  action: Inspect the Co moment rows.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-05
+  action: Run the prepared magnetic fit.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-06
+  action: Inspect a fitted moment component.
+  interfaces:
+  - app
+  - python
+  - cli
+- id: step-07
+  action: Inspect the magnetic contribution to the pattern.
+  interfaces:
+  - app
+  - python
+  - cli
+results:
+- Check the saved magnetic group and Co2 moment components in μB. The case is the known k = (0,0,0) fit.
+- '`_space_group_magn.number_BNS 62.441` from saved `pd-neut-cwl_cosio-d20_2k/structures/cosio.edi:3`.'
+- '`1 0,0,0` from saved `pd-neut-cwl_cosio-d20_2k/structures/cosio.edi:17`.'
+- '`Co2 0 2.588(40) 0 0,My,0 2.587579898531271(0.0398765433213445764) 90(0) 90(0)` from saved `pd-neut-cwl_cosio-d20_2k/structures/cosio.edi:56`.'
+- '`_fit_result.reduced_chi_square 6.25129` from saved `pd-neut-cwl_cosio-d20_2k/analysis/analysis.edi:79`.'
+data:
+- Catalogue project `pd-neut-cwl_cosio-d20_2k` → `projects/pd-neut-cwl_cosio-d20_2k.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '5.2'
