@@ -1585,6 +1585,16 @@ crysta::MagneticGroupName group_name(const crysta::MagneticSpaceGroupEntry& entr
 }
 }  // namespace
 
+TableMagneticSymbols table_magnetic_symbols(const std::string& number_bns) {
+    if (number_bns.empty()) return {};
+    try {
+        const crysta::MagneticSpaceGroupEntry& entry = crysta::magnetic_space_group(number_bns);
+        return {entry.number_og, entry.name_og, entry.transform_bns_to_og, point_group_uni(entry)};
+    } catch (const std::invalid_argument&) {
+        return {};  // a number the table does not have gives nothing
+    }
+}
+
 static void set_magnetic_space_group_checked(Structure& s, const std::string& number_bns) {
     const crysta::MagneticSpaceGroupEntry& entry = crysta::magnetic_space_group(number_bns);
     const auto numbered = [](const std::vector<std::string>& triplets) {

@@ -6,8 +6,10 @@ import EasyApplication.Gui.Elements as EaElements
 
 import edi.app
 
-// A Magnetic structure's derived symbols on Extra (edi ADR-0078): the UNI symbol, the OG number and name and the
-// point group (UNI symbol, Litvin number), read only and saved as the dictionary's `_space_group_magn` items.
+// A Magnetic structure's derived symbols on Info (edi ADR-0078, ADR-0118): the UNI symbol, the OG number and name, the
+// OG setting and the point group (UNI symbol, Litvin number), read only and saved as the dictionary's
+// `_space_group_magn` items. A symbol the file does not state shows crysta's table value greyed, as derived; never
+// blank where the table has one (the owner, 2026-11-30).
 Grid {
     id: group
 
@@ -25,6 +27,7 @@ Grid {
         uid: "space_group_magn.name_uni"
         editable: false
         fieldValue: group.magnetic.name_uni ?? ""
+        placeholderText: group.magnetic.table_name_uni ?? ""
     }
     ValueField {
         objectName: "magneticSymbols.numberOg"
@@ -32,6 +35,7 @@ Grid {
         uid: "space_group_magn.number_og"
         editable: false
         fieldValue: group.magnetic.number_og ?? ""
+        placeholderText: group.magnetic.table_number_og ?? ""
     }
     ValueField {
         objectName: "magneticSymbols.nameOg"
@@ -39,6 +43,7 @@ Grid {
         uid: "space_group_magn.name_og"
         editable: false
         fieldValue: group.magnetic.name_og ?? ""
+        placeholderText: group.magnetic.table_name_og ?? ""
     }
     ValueField {
         objectName: "magneticSymbols.pointGroupUni"
@@ -46,6 +51,7 @@ Grid {
         uid: "space_group_magn.point_group_name_uni"
         editable: false
         fieldValue: group.magnetic.point_group_name_uni ?? ""
+        placeholderText: group.magnetic.table_point_group_name_uni ?? ""
     }
     ValueField {
         objectName: "magneticSymbols.ogSetting"
@@ -53,6 +59,7 @@ Grid {
         label: qsTr("OG setting")
         editable: false
         fieldValue: group.magnetic.og_setting ?? ""
+        placeholderText: group.magnetic.table_og_setting ?? ""
     }
     ValueField {
         objectName: "magneticSymbols.pointGroupLitvin"

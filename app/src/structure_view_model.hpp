@@ -39,10 +39,18 @@ struct MagneticGroupView {
     Q_PROPERTY(QString setting MEMBER setting CONSTANT)
     // The transform to the OG standard, derived and read only (the transforms loop's OG row).
     Q_PROPERTY(QString og_setting MEMBER og_setting CONSTANT)
+    // What crysta's table gives for the symbols the file leaves out, shown greyed as derived and never written over
+    // what a file states (edi::table_magnetic_symbols; the owner, 2026-11-30).
+    Q_PROPERTY(QString table_name_uni MEMBER table_name_uni CONSTANT)
+    Q_PROPERTY(QString table_number_og MEMBER table_number_og CONSTANT)
+    Q_PROPERTY(QString table_name_og MEMBER table_name_og CONSTANT)
+    Q_PROPERTY(QString table_og_setting MEMBER table_og_setting CONSTANT)
+    Q_PROPERTY(QString table_point_group_name_uni MEMBER table_point_group_name_uni CONSTANT)
 
    public:
     QString number_bns, name_bns, name_uni, number_og, name_og, point_group_name_uni, point_group_number_litvin, setting,
         og_setting;
+    QString table_name_uni, table_number_og, table_name_og, table_og_setting, table_point_group_name_uni;
 };
 
 // The parent space group of a magnetic structure, and whether it differs from the structure's own group.

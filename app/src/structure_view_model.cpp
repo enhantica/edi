@@ -1018,16 +1018,17 @@ void StructureViewModel::setName(const QString& name) {
 
 MagneticGroupView StructureViewModel::magneticGroup() const {
     const crysta::MagneticGroupName& group = structure_.magnetic->group;
-    // A file may give the BNS number without the UNI symbol; the field then shows the symbol of the table group the
-    // selector shows, as a choice from the table would set it. The file keeps what it gave.
-    std::string name_uni = group.name_uni;
-    if (name_uni.empty() && !group.number_bns.empty()) {
+    // What the file states, and beside it what crysta's table gives for the group the selector shows: a symbol the file
+    // leaves out shows the table's, greyed as derived. The file keeps what it gave.
+    std::string table_name_uni;
+    if (!group.number_bns.empty()) {
         try {
-            name_uni = crysta::magnetic_space_group(group.number_bns).name_uni;
+            table_name_uni = crysta::magnetic_space_group(group.number_bns).name_uni;
         } catch (const std::invalid_argument&) {
-            name_uni.clear();  // A number the table does not have shows no symbol.
+            table_name_uni.clear();  // A number the table does not have shows no symbol.
         }
     }
+    const edi::TableMagneticSymbols table = edi::table_magnetic_symbols(group.number_bns);
     std::string setting, og_setting;
     for (const auto& row : structure_.magnetic->transforms) {
         if (row.second.source == "BNS") setting = row.second.pp_abc;
@@ -1035,11 +1036,20 @@ MagneticGroupView StructureViewModel::magneticGroup() const {
     }
     // A file that gives no transform: the held setting's own (`a,b,c;0,0,0` for the BNS standard), never blank.
     if (setting.empty()) setting = edi::held_magnetic_setting(structure_);
-    return MagneticGroupView{QString::fromStdString(group.number_bns), QString::fromStdString(group.name_bns),
-                             QString::fromStdString(name_uni), QString::fromStdString(group.number_og),
-                             QString::fromStdString(group.name_og), QString::fromStdString(group.point_group_name_uni),
-                             QString::fromStdString(group.point_group_number_litvin), QString::fromStdString(setting),
-                             QString::fromStdString(og_setting)};
+    return MagneticGroupView{QString::fromStdString(group.number_bns),
+                             QString::fromStdString(group.name_bns),
+                             QString::fromStdString(group.name_uni),
+                             QString::fromStdString(group.number_og),
+                             QString::fromStdString(group.name_og),
+                             QString::fromStdString(group.point_group_name_uni),
+                             QString::fromStdString(group.point_group_number_litvin),
+                             QString::fromStdString(setting),
+                             QString::fromStdString(og_setting),
+                             QString::fromStdString(table_name_uni),
+                             QString::fromStdString(table.number_og),
+                             QString::fromStdString(table.name_og),
+                             QString::fromStdString(table.og_setting),
+                             QString::fromStdString(table.point_group_name_uni)};
 }
 
 QStringList StructureViewModel::magneticGroupNumbersBns() {
