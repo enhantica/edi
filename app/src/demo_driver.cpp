@@ -849,7 +849,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
                                          : QStringList{};
             steps_.push_back({name + "1-pinned", open + QStringList{"theme:" + theme, structure, basic, "expand:group.cell",
                                                                     "group.cell.pin", "expand:group.atom_site"}});
-            steps_.push_back({name + "2-appearance", {extras, "expand:group.appearance"}});
+            steps_.push_back({name + "2-appearance", {settings, "expand:group.appearance"}});
             steps_.push_back({name + "3-empty-settings", {settings}});
             steps_.push_back({name + "4-performance", {"appBar.tab.experiment", settings, "expand:group.performance"}});
             steps_.push_back({name + "5-report-extra", {"appBar.tab.report", extras}});
