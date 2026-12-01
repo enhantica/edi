@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import QtQuick.Controls
 
 import EasyApplication.Gui.Elements as EaElements
+
+import edi.app
 
 // The base's Dialog, centred on whole pixels (edi ADR-0017 §14). The base centres with a half, so a dialog of
 // odd height sat on a half pixel and each platform drew its edges and its table's lines differently (edi PR
@@ -13,6 +16,9 @@ EaElements.Dialog {
     // of their own, where Enter has nothing else to do.
     property bool enterAccepts: false
 
+    // During a tutorial a press outside, such as the status bar's Next, keeps every dialog open: the tutorial's next
+    // step may be inside it. Escape still closes it.
+    closePolicy: AppState.tutorialRunning ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     x: parent ? Math.round((parent.width - width) / 2) : 0
     y: parent ? Math.round((parent.height - height) / 2) : 0
 
