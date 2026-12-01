@@ -11542,6 +11542,11 @@ void retain_background_estimate(ExperimentBase& experiment) {
     experiment.background_estimate_points = points_digest(experiment);
 }
 
+void invalidate_background_estimate(ExperimentBase& experiment) {
+    if (!declares_auto(experiment)) return;
+    experiment.background_estimate_inputs = kStaleEstimate;
+}
+
 void require_background_edit(const ExperimentBase& experiment) {
     if (background_estimate_mode(experiment) == "auto") {
         throw std::invalid_argument(

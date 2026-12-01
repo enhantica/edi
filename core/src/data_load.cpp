@@ -176,13 +176,17 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
             outcome.regions.emplace_back(start, end);
         }
     }
-    // 2. The background: the mode in the project, then the estimate every calculation runs first (ADR-0040 §5), on
-    // a copy so no other experiment's due estimate rides along; only this experiment's background comes back.
+    // 2. The background: the mode in the project, then the estimate every calculation runs first (ADR-0040 §5), for
+    // the data now held whatever the record says, on a copy where no other experiment is due, so nothing else is
+    // estimated or refused; only this experiment's background comes back.
     if (options.background) {
         const std::string before = background_estimate_mode(experiment);
         if (before != "auto") set_background_estimate_mode(experiment, "auto");
+        invalidate_background_estimate(experiment);
         try {
             Project probe(project);
+            for (std::size_t i = 0; i < probe.experiments.size(); ++i)
+                if (i != index) retain_background_estimate(*probe.experiments[i]);
             std::vector<std::pair<std::string, std::string>> reasons;
             refresh_background_estimates(probe, &reasons);
             restore_background(experiment, capture_background(*probe.experiments[index]));

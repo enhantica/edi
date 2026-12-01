@@ -135,6 +135,9 @@ void record_fitted_background(ExperimentBase& experiment);
 /// next calculation neither refuses nor estimates again; the next change of data or settings estimates as before.
 /// Nothing outside auto mode.
 void retain_background_estimate(ExperimentBase& experiment);
+/// A load whose background step is on, on an experiment that estimates its background (edi ADR-0117): whatever its
+/// record says, the next refresh estimates for the data it now holds. Nothing outside auto mode.
+void invalidate_background_estimate(ExperimentBase& experiment);
 
 /// After a background type change replaced the rows: an auto-mode experiment compares later edits with the new rows
 /// and estimates at the next calculation (ADR-0040). Nothing for a manual one.

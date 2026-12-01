@@ -248,7 +248,7 @@ AppDialog {
             wrapMode: Text.Wrap
             leftPadding: EaStyle.Sizes.fontPixelSize * 2
             color: EaStyle.Colors.themeForegroundDisabled
-            text: !dialog.detector ? qsTr("Detected for constant-wavelength powder data only; nothing to add here") : regions.count === 0 ? qsTr("No direct-beam region found at the lowest angles; nothing to add") : qsTr("The direct beam at the lowest angles, where the pattern begins far above its level and falls to it; edit or remove the suggestion")
+            text: !dialog.detector ? qsTr("Detected for constant-wavelength powder data only; checked, the new data starts without excluded regions") : regions.count === 0 ? qsTr("No direct-beam region found at the lowest angles; checked, the new data starts without excluded regions") : qsTr("The direct beam at the lowest angles, where the pattern begins far above its level and falls to it; edit or remove the suggestion")
         }
         Repeater {
             model: regions
