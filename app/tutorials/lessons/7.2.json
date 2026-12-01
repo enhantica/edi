@@ -12,7 +12,7 @@
         },
         {
           "title": "Open the assistant",
-          "text": "In **Examples** on the Project page, type **pd-neut-cwl_lbco-hrpt** in the search.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_lbco-hrpt"
@@ -26,44 +26,44 @@
         },
         {
           "title": "Open the assistant",
-          "text": "Click the robot button at the top right: the AI assistant opens in place of the sidebar. Connect an account first, as in lesson 7.1.",
+          "text": "Click the robot button at the top right: the AI assistant opens in place of the sidebar. The next five steps need a connected account, as in lesson 7.1; without one, the cards only show where each happens.",
           "page": "project",
           "target": "assistant.toggle",
           "check": "shown:assistant.signedOut"
         },
         {
           "title": "Attach the supplied structure",
-          "text": "Once connected, this space holds the conversation and a message box. Its **+** button attaches files: attach the supplied structure, **tutorial-lbco.cif**. It needs a connected account, so the tutorial only shows where it happens.",
+          "text": "Once connected, this space holds the conversation and a message box. Its **+** button attaches files: attach the supplied structure, **tutorial-lbco.cif**.",
           "page": "project",
           "target": "assistant.signInPrompt"
         },
         {
           "title": "Attach the supplied data",
-          "text": "With **+** again, attach the supplied data, **pd-neut-cwl_lbco-hrpt-hrpt.xye**. It needs a connected account, so the tutorial only shows where it happens.",
+          "text": "With **+** again, attach the supplied data, **pd-neut-cwl_lbco-hrpt-hrpt.xye**.",
           "page": "project",
           "target": "assistant.signInPrompt"
         },
         {
           "title": "Send the fit request",
-          "text": "Type a request such as `Fit this structure to this data` and press **Send**. It needs a connected account, so the tutorial only shows where it happens.",
+          "text": "Type a request such as `Fit this structure to this data` and press **Send**.",
           "page": "project",
           "target": "assistant.signInPrompt"
         },
         {
           "title": "Answer the question card",
-          "text": "When the assistant needs a choice, a question card with options appears in the conversation. Choose one to answer. It needs a connected account, so the tutorial only shows where it happens.",
+          "text": "When the assistant needs a choice, a question card with options appears in the conversation. Choose one to answer.",
           "page": "project",
           "target": "assistant.signInPrompt"
         },
         {
           "title": "Inspect the fit result",
-          "text": "Read the result the assistant reports, then check it yourself on the **Analysis** page against the manual fit of lessons 3.3 and 3.4. It needs a connected account, so the tutorial only shows where it happens.",
+          "text": "Read the result the assistant reports, then check it yourself on the **Analysis** page against the manual fit of lessons 3.3 and 3.4.",
           "page": "project",
           "target": "assistant.signInPrompt"
         },
         {
           "title": "Save the result",
-          "text": "**Save** writes the project with the assistant’s changes to its folder.",
+          "text": "**Save** writes the project with the assistant's changes to its folder. The folder keeps this state: an **Undo** afterwards changes only the open project, until you save again.",
           "page": "project",
           "target": "appBar.button.save"
         },
@@ -75,7 +75,7 @@
         },
         {
           "title": "Check the restored state",
-          "text": "After **Undo**, the count of free and fixed parameters in the status bar is back to what it was before that change.",
+          "text": "After **Undo**, the count of free and fixed parameters in the status bar is back to what it was before that change. For this example before any change it reads 21 in this fit, 15 free and 6 fixed.",
           "page": "project",
           "target": "statusBar.parameters"
         }
