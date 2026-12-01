@@ -51,6 +51,28 @@ steps:
     structure = project.structures[''cosio'']
 
     experiment = project.experiments[''d20'']'
+  callouts:
+  - title: Open the low-temperature project
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open the low-temperature project
+    text: In **Examples** on the Project page, type **pd-neut-cwl_cosio-d20_2k** in the search.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_cosio-d20_2k
+  - title: Open the low-temperature project
+    text: 'Click **Co₂SiO₄ [Pnma.1] · D20 @ ILL** to open it: the structure with its magnetic model and the pattern measured
+      at 2.3 K.'
+    page: project
+    target: examples.open.pd-neut-cwl_cosio-d20_2k
+    check: example:pd-neut-cwl_cosio-d20_2k
+  - title: Open the low-temperature project
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
 - id: step-02
   action: Inspect the magnetic group.
   interfaces:
@@ -58,6 +80,12 @@ steps:
   - python
   - cli
   python: structure.space_group_magn
+  callouts:
+  - title: Inspect the magnetic group
+    text: '**Name BNS** shows the magnetic space group of the structure, in the Belov–Neronova–Smirnova notation.'
+    page: structure
+    target: magneticSpaceGroup.nameBns
+    tab: basic
 - id: step-03
   action: Read the propagation vector.
   interfaces:
@@ -65,6 +93,12 @@ steps:
   - python
   - cli
   python: structure.parent_propagation_vector['1'].kxkykz
+  callouts:
+  - title: Read the propagation vector
+    text: 'The **Propagation vectors** table gives k. Here it is `0,0,0`: the magnetic cell is the same as the crystal cell.'
+    page: structure
+    target: propagationVector.vector.0
+    tab: basic
 - id: step-04
   action: Inspect the Co moment rows.
   interfaces:
@@ -73,6 +107,13 @@ steps:
   - cli
   python: "for moment in structure.atom_site_moment:\n    components = moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z\n\
     \    print(moment.id, moment.symmform, *components)"
+  callouts:
+  - title: Inspect the Co moment rows
+    text: 'Each row gives one Co site''s moment components along the crystal axes. The **Symmetry** column shows what the
+      magnetic group allows: Co1 may point in any direction, Co2 only along b.'
+    page: structure
+    target: atomSiteMoments.list
+    tab: basic
 - id: step-05
   action: Run the prepared magnetic fit.
   interfaces:
@@ -82,6 +123,22 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  callouts:
+  - title: Run the prepared magnetic fit
+    text: Open the **Analysis** page.
+    page: structure
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Run the prepared magnetic fit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Run the prepared magnetic fit
+    text: Read the fit results, then press **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
 - id: step-06
   action: Inspect a fitted moment component.
   interfaces:
@@ -89,6 +146,18 @@ steps:
   - python
   - cli
   python: structure.atom_site_moment['Co2'].crystalaxis_y
+  callouts:
+  - title: Inspect a fitted moment component
+    text: Choose **Magnetic moments** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Magnetic moments
+    tab: basic
+  - title: Inspect a fitted moment component
+    text: Read the fitted **Value** and its **s.u.** for **Co2 My**, the moment of Co2 along b.
+    page: analysis
+    target: parameters.value@structure.atom_site_moment.Co2.crystalaxis_y
+    tab: basic
 - id: step-07
   action: Inspect the magnetic contribution to the pattern.
   interfaces:
@@ -99,6 +168,23 @@ steps:
     \ k l   2θ (°)   nuclear F²   magnetic F²')\nfor row in strongest:\n    hkl = reflections.index_h[row], reflections.index_k[row],\
     \ reflections.index_l[row]\n    print(\n        *hkl,\n        f'{reflections.two_theta[row]:7.2f}',\n        f'{reflections.f_squared_calc[row]:10.1f}',\n\
     \        f'{reflections.f_m_perp_squared_calc[row]:10.1f}',\n    )\nproject.display.pattern('d20', x_min=10, x_max=40)"
+  callouts:
+  - title: Inspect the magnetic contribution
+    text: 'Under the pattern are two rows of reflection ticks: the nuclear reflections of **cosio** and, beside the magnet
+      icon, its magnetic ones. A peak with only a magnetic tick under it is purely magnetic.'
+    page: analysis
+    target: chart.view.bragg
+  - title: Inspect the magnetic contribution
+    text: Open the **Experiment** page.
+    page: analysis
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Inspect the magnetic contribution
+    text: The **Reflections** table gives each reflection its nuclear **F² calc** and its magnetic **|F_M⊥|² calc**. A reflection
+      with F² calc near zero and a large magnetic value is purely magnetic.
+    page: experiment
+    target: reflections.list
+    tab: info
 results:
 - Check the saved magnetic group and Co2 moment components in μB. The case is the known k = (0,0,0) fit.
 - '`_space_group_magn.number_BNS 62.441` from saved `pd-neut-cwl_cosio-d20_2k/structures/cosio.edi:3`.'

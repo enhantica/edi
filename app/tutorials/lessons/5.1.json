@@ -1,0 +1,114 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the low-temperature project",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the low-temperature project",
+          "text": "In **Examples** on the Project page, type **pd-neut-cwl_cosio-d20_2k** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_cosio-d20_2k"
+        },
+        {
+          "title": "Open the low-temperature project",
+          "text": "Click **Co₂SiO₄ [Pnma.1] · D20 @ ILL** to open it: the structure with its magnetic model and the pattern measured at 2.3 K.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_cosio-d20_2k",
+          "check": "example:pd-neut-cwl_cosio-d20_2k"
+        },
+        {
+          "title": "Open the low-temperature project",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Inspect the magnetic group",
+          "text": "**Name BNS** shows the magnetic space group of the structure, in the Belov–Neronova–Smirnova notation.",
+          "page": "structure",
+          "target": "magneticSpaceGroup.nameBns",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the propagation vector",
+          "text": "The **Propagation vectors** table gives k. Here it is `0,0,0`: the magnetic cell is the same as the crystal cell.",
+          "page": "structure",
+          "target": "propagationVector.vector.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the Co moment rows",
+          "text": "Each row gives one Co site's moment components along the crystal axes. The **Symmetry** column shows what the magnetic group allows: Co1 may point in any direction, Co2 only along b.",
+          "page": "structure",
+          "target": "atomSiteMoments.list",
+          "tab": "basic"
+        },
+        {
+          "title": "Run the prepared magnetic fit",
+          "text": "Open the **Analysis** page.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the prepared magnetic fit",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Run the prepared magnetic fit",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Inspect a fitted moment component",
+          "text": "Choose **Magnetic moments** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Magnetic moments",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect a fitted moment component",
+          "text": "Read the fitted **Value** and its **s.u.** for **Co2 My**, the moment of Co2 along b.",
+          "page": "analysis",
+          "target": "parameters.value@structure.atom_site_moment.Co2.crystalaxis_y",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the magnetic contribution",
+          "text": "Under the pattern are two rows of reflection ticks: the nuclear reflections of **cosio** and, beside the magnet icon, its magnetic ones. A peak with only a magnetic tick under it is purely magnetic.",
+          "page": "analysis",
+          "target": "chart.view.bragg"
+        },
+        {
+          "title": "Inspect the magnetic contribution",
+          "text": "Open the **Experiment** page.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Inspect the magnetic contribution",
+          "text": "The **Reflections** table gives each reflection its nuclear **F² calc** and its magnetic **|F_M⊥|² calc**. A reflection with F² calc near zero and a large magnetic value is purely magnetic.",
+          "page": "experiment",
+          "target": "reflections.list",
+          "tab": "info"
+        }
+      ]
+    }
+  ]
+}
