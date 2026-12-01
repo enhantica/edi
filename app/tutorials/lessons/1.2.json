@@ -52,7 +52,7 @@
         },
         {
           "title": "Identify a reflection on the curve",
-          "text": "The ticks under the curve mark where the reflections of lbco fall. Point at the tick under the tallest peak, near 2θ = 39°: a box shows its position and its Miller indices, (1 1 1).",
+          "text": "Each tick marks a reflection of lbco. Point at the tick under the tallest peak, near 2θ = 39°: a box shows its Miller indices, (1 1 1).",
           "page": "experiment",
           "target": "chart.view.bragg"
         },
