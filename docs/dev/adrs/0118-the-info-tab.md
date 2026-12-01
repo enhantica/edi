@@ -5,7 +5,7 @@
 - **Implementation:** 🟡 In progress
 - **Priority:** High
 
-Amends [ADR-0017](0017-app-gui-design.md) §2 (the sidebar tabs) and §3 (the groups' order and folding).
+Amends [ADR-0017](0017-app-gui-design.md) §2 (the sidebar tabs and the tab titles) and §3 (the groups' order and folding).
 
 ## Context
 
@@ -35,6 +35,12 @@ Everything view shows them. The sidebar did not follow it.
    between crystal ones on Main, Extra or Info.
 7. **Folding.** As every tab, only the first group of a page's Main tab starts unfolded (ADR-0017 §3); every Info
    group starts folded.
+8. **Tab icons.** Every tab shows an icon beside its name, one icon per concept: Main `sliders-h`, Extra
+   `plus-square`, Info `info-circle`, Text `file-alt`, Tools `wrench`, Settings `cog`; in the main view Structure `cube`,
+   Pattern `chart-area`, Meas vs calc `braille`, Correlations `th`, Stacked `grip-lines`, Map `th-large`, Evolution
+   `chart-line`, Project `archive` and Report `clipboard-list`, as the pages' own icons in the app bar. Where a bar has no
+   room for all its tabs with their names, each tab shows its icon alone and its name as the tooltip. Tutorials and
+   assistants name a tab by its label.
 
 ## Consequences
 

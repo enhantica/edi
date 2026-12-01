@@ -314,6 +314,7 @@ EaComponents.ContentPage {
     // The sidebar's width choice at the right end of its tab bar, its right edge where the groups' pins end (the owner,
     // 2026-11-22), and in Manual the sidebar's left edge to drag.
     SideBarWidthButton {
+        id: sideBarWidthButton
         parent: sideBar
         z: 2
         visible: !EaStyle.Sizes.sideBarBelow
@@ -342,6 +343,15 @@ EaComponents.ContentPage {
         }
     }
 
+    // The sidebar's tabs show their icons alone, their names as tooltips, once the six with their names no longer fit
+    // beside the width button (ADR-0118).
+    readonly property bool sideBarIconsOnly: {
+        let needed = 0;
+        for (let index = 0; index < sideBar.tabs.length; ++index)
+            needed += sideBar.tabs[index].fullWidth ?? 0;
+        return needed > sideBar.width - sideBarWidthButton.width - 2 * EaStyle.Sizes.sideBarPadding;
+    }
+
     sideBar: EaComponents.SideBar {
         id: sideBar
         objectName: "workflow." + page.pageName + ".manualSidebar"
@@ -352,29 +362,41 @@ EaComponents.ContentPage {
         // local input shield and actual strip focus guard own covered input.
 
         tabs: [
-            EaElements.TabButton {
+            IconTabButton {
                 objectName: "sideBar.tab.basic"
+                fontIcon: "sliders-h"
+                iconOnly: page.sideBarIconsOnly
                 text: qsTr("Main")
             },
-            EaElements.TabButton {
+            IconTabButton {
                 objectName: "sideBar.tab.extras"
+                fontIcon: "plus-square"
+                iconOnly: page.sideBarIconsOnly
                 text: qsTr("Extra")
             },
-            EaElements.TabButton {
+            IconTabButton {
                 objectName: "sideBar.tab.info"
+                fontIcon: "info-circle"
+                iconOnly: page.sideBarIconsOnly
                 text: qsTr("Info")
             },
-            EaElements.TabButton {
+            IconTabButton {
                 id: textTabButton
                 objectName: "sideBar.tab.text"
+                fontIcon: "file-alt"
+                iconOnly: page.sideBarIconsOnly
                 text: qsTr("Text")
             },
-            EaElements.TabButton {
+            IconTabButton {
                 objectName: "sideBar.tab.tools"
+                fontIcon: "wrench"
+                iconOnly: page.sideBarIconsOnly
                 text: qsTr("Tools")
             },
-            EaElements.TabButton {
+            IconTabButton {
                 objectName: "sideBar.tab.settings"
+                fontIcon: "cog"
+                iconOnly: page.sideBarIconsOnly
                 text: qsTr("Settings")
             }
         ]

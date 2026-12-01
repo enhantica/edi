@@ -122,9 +122,10 @@ The decisions it rests on, unchanged here:
 - **Main-area tab names name the view** (owner, 2026-10-05; until then they were the current block's icon and name,
   ideas 6–8 and 23): **Project** on Project, **Structure** on Structure, **Pattern** on Experiment and Analysis (Analysis
   had *Fitting*), **Summary** on Report; the Analysis tabs read Pattern, Correlations and Evolution (owner, 2026-10-11). The block
-  is named by the selector row above the view (§7). **Every tab is text only** (owner, 2026-10-05), in the main view
-  and the sidebar alike. `Components/IconTabButton.qml` is the base's `TabButton` with its content drawn as one icon
-  line (§10); without an icon it draws the name alone.
+  is named by the selector row above the view (§7). Every tab, in the main view and the sidebar alike, shows an icon
+  beside its name, and its icon alone with the name as tooltip where its bar has no room for every name
+  ([ADR-0118](0118-the-info-tab.md) point 8; from 2026-10-05 until then every tab was text only).
+  `Components/IconTabButton.qml` is the base's `TabButton` with its content drawn as one icon line (§10).
 - **Experiment type** sits in the Experiments explorer, between its table and its buttons (owner, 2026-10-05), and
   has no sidebar group of its own. It shows the selected experiment's type axes as a grid **three wide**, filled
   row by row: sample form, beam mode and probe on the first row; scattering type, dimensionality and

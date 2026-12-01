@@ -209,12 +209,23 @@ EaComponents.MainContent {
         }
     }
 
+    // The tabs show their icons alone, their names as tooltips, once the shown ones with their names no longer fit
+    // (ADR-0118).
+    readonly property bool tabsIconOnly: {
+        let needed = 0;
+        for (let index = 0; index < tabs.length; ++index)
+            needed += tabs[index].visible ? tabs[index].fullWidth ?? 0 : 0;
+        return needed > width;
+    }
+
     // A hidden tab takes no width, so the tab bar keeps no gap for it.
     tabs: [
         IconTabButton {
             id: structureTab
 
             objectName: "mainArea.tab.structure"
+            fontIcon: "cube"
+            iconOnly: view.tabsIconOnly
 
             onClicked: view.keepPick()
             text: qsTr("Structure")
@@ -224,6 +235,8 @@ EaComponents.MainContent {
         },
         IconTabButton {
             objectName: "mainArea.tab.pattern"
+            fontIcon: "chart-area"
+            iconOnly: view.tabsIconOnly
             onClicked: view.keepPick()
             text: qsTr("Pattern")
             visible: view.listed("pattern")
@@ -234,6 +247,8 @@ EaComponents.MainContent {
         // owner, 2026-11-16): enabled once the shown experiment has both.
         IconTabButton {
             objectName: "mainArea.tab.measCalc"
+            fontIcon: "braille"
+            iconOnly: view.tabsIconOnly
             onClicked: view.keepPick()
             text: qsTr("Meas vs calc")
             visible: view.listed("meascalc")
@@ -243,6 +258,8 @@ EaComponents.MainContent {
         // The last fit's parameter correlations for the shown experiment.
         IconTabButton {
             objectName: "mainArea.tab.correlations"
+            fontIcon: "th"
+            iconOnly: view.tabsIconOnly
             onClicked: view.keepPick()
             text: qsTr("Correlations")
             visible: view.listed("correlations")
@@ -252,6 +269,8 @@ EaComponents.MainContent {
         // A scan's or a joint fit's patterns, stacked and as a map (edi ADR-0041): only with several datasets.
         IconTabButton {
             objectName: "mainArea.tab.stacked"
+            fontIcon: "grip-lines"
+            iconOnly: view.tabsIconOnly
             onClicked: view.keepPick()
             text: qsTr("Stacked")
             visible: view.listed("stacked")
@@ -259,6 +278,8 @@ EaComponents.MainContent {
         },
         IconTabButton {
             objectName: "mainArea.tab.map"
+            fontIcon: "th-large"
+            iconOnly: view.tabsIconOnly
             onClicked: view.keepPick()
             text: qsTr("Map")
             visible: view.listed("map")
@@ -267,6 +288,8 @@ EaComponents.MainContent {
         // A fitted parameter across a scan's datasets (edi ADR-0017 §19), in a scan project (edi ADR-0046).
         IconTabButton {
             objectName: "mainArea.tab.evolution"
+            fontIcon: "chart-line"
+            iconOnly: view.tabsIconOnly
             onClicked: view.keepPick()
             text: qsTr("Evolution")
             visible: view.listed("evolution")

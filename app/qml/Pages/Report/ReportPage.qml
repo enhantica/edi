@@ -22,7 +22,8 @@ WorkflowPage {
     mainTabs: [
         IconTabButton {
             objectName: "mainArea.report.tab.report"
-            // The view's name, text only (edi ADR-0017 §2).
+            // The view's icon, as the page's in the app bar, and its name (ADR-0118).
+            fontIcon: "clipboard-list"
             text: qsTr("Report")
         }
     ]

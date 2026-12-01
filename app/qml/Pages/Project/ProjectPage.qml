@@ -40,7 +40,8 @@ WorkflowPage {
     mainTabs: [
         IconTabButton {
             objectName: "mainArea.project.tab.description"
-            // The view's name, text only (edi ADR-0017 §2).
+            // The view's icon, as the page's in the app bar, and its name (ADR-0118).
+            fontIcon: "archive"
             text: qsTr("Project")
         }
     ]
