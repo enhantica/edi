@@ -877,9 +877,13 @@ Popup {
                 // Only on the category the step names: with another one shown, Next would free or fix the wrong rows,
                 // so it stays and says which category to choose.
                 const box = panel.locate("parameters.category") as T.ComboBox;
-                const title = argument.split(":")[1] ?? "";
-                if (box === null || !box.displayText.startsWith(title))
+                const [, title, datablock] = argument.split(":");
+                if (box === null || !box.displayText.startsWith(title ?? ""))
                     return;
+                // The datablocks the step names (all of them when it names none), as its check reads them.
+                const filter = panel.parameterFilter();
+                if (filter !== null && filter.datablockFilter !== panel.datablockKey(filter, datablock ?? ""))
+                    filter.datablockFilter = panel.datablockKey(filter, datablock ?? "");
                 if (menu !== null && header.interactionEnabled) {
                     // As the menu's own item does: the choice made, then the menu closed once it has taken effect.
                     menu.apply(argument.startsWith("free"));
@@ -1706,10 +1710,13 @@ Popup {
         case "free-choice":
         case "group":
             {
-                const [state, title] = argument.split(":");
+                const [state, title, datablock] = argument.split(":");
                 const box = panel.locate("parameters.category") as T.ComboBox;
                 if (box !== null && !box.displayText.startsWith(title))
                     return qsTr("Choose %1 as the category filter of the Parameters table first.").arg(title);
+                const shownFilter = panel.parameterFilter();
+                if (shownFilter !== null && shownFilter.datablockFilter !== panel.datablockKey(shownFilter, datablock ?? ""))
+                    return datablock ? qsTr("Choose %1 as the datablock filter of the Parameters table first.").arg(datablock) : qsTr("Choose all datablocks in the datablock filter of the Parameters table first.");
                 const counts = panel.shownCounts(panel.parameterFilter());
                 return state === "free" ? qsTr("Free all %1 parameters shown first: %2 of them are free.").arg(counts.fittable).arg(counts.fittableFree) : qsTr("Fix all parameters shown first: %1 of them are free.").arg(counts.free);
             }
