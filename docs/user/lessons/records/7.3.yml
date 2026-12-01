@@ -62,8 +62,9 @@ steps:
     target: examples.open.pd-neut-cwl_lbco-hrpt
     check: example:pd-neut-cwl_lbco-hrpt
   - title: Give the published instructions
-    text: This step and the next four happen outside the app, with your own assistant and Python or the command line. First
-      give it the published instructions for edi's Python and command-line interfaces, on the documentation site.
+    text: 'This step and the next four happen outside the app, with your own assistant and Python or the command line. Give
+      it the published instructions: the **Fit with your own AI assistant** page of the Python documentation at `https://easydiffraction.org/`,
+      and the short index for assistants, `https://easydiffraction.org/llms.txt`.'
 - id: step-02
   action: Provide the structure file.
   interfaces:
@@ -73,7 +74,8 @@ steps:
   note: Python or CLI route. This action is separate from the App steps.
   callouts:
   - title: Provide the structure file
-    text: 'Give it the structure file, **tutorial-lbco.cif**: the same structure as this example’s **lbco**.'
+    text: Give it the structure file `tutorial-lbco.cif`, from EasyDiffraction's data collection on GitHub, enhantica/edi-data,
+      folder `structures`. It is the same structure as this example's **lbco**.
     page: project
     target: project.structures
 - id: step-03
@@ -85,8 +87,8 @@ steps:
   note: Python or CLI route. This action is separate from the App steps.
   callouts:
   - title: Provide the data file
-    text: 'Give it the data file, **pd-neut-cwl_lbco-hrpt-hrpt.xye**: the HRPT pattern this example’s **hrpt** experiment
-      holds.'
+    text: Give it the data file `pd-neut-cwl_lbco-hrpt-hrpt.xye`, from the same collection, folder `data`. It is the HRPT
+      pattern this example's **hrpt** experiment holds.
     page: project
     target: project.experiments
 - id: step-04
@@ -129,21 +131,25 @@ steps:
   - cli
   callouts:
   - title: Inspect its fitted result
-    text: Open the **Analysis** page. If your assistant saved a fitted project, its values are already there; press **Fit**
-      only to check that it ends at the same result.
+    text: Open the **Analysis** page. A fitted project from your assistant already shows its fitted values there.
     page: project
     target: appBar.tab.analysis
     check: page:analysis
   - title: Inspect its fitted result
-    text: Press **Fit** in the status bar.
+    text: The example standing in for your project is not fitted yet, so press **Fit** in the status bar. With your own fitted
+      project, press it only to check that it ends at the same result.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
   - title: Inspect its fitted result
     text: 'The fit results open. Find **Success** in **Overall status**, the reduced χ², about 1.30, and Rwp, about 7.2 %:
-      the manual control''s values. Then close the results with **OK** in the dialog.'
+      the manual control''s values.'
     page: analysis
     target: fit.results.list
+  - title: Inspect its fitted result
+    text: Close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.ok
     check: results-closed
   - title: Inspect its fitted result
     text: 'The **Free** column shows which parameters the fit varied; check that they are the ones the manual control frees.
