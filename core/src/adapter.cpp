@@ -9094,7 +9094,7 @@ void publish_fit_state(Project& project, crysta::Project& converted, const std::
         // What a borrowed bank held before: its reflection rows and its calculation record go back with the node,
         // so nothing of the temporary input stays. The give-back is owned before the first borrow.
         struct Borrowed {
-            std::size_t bank;
+            std::size_t bank = 0;
             decltype(BraggPdExperiment::refln) refln;
             decltype(BraggPdExperiment::computed_source) source;
             decltype(BraggPdExperiment::carried_calculation) carried;
@@ -11794,7 +11794,7 @@ std::string magnetic_parent_key(const Structure& structure) {
     }
     for (const auto* rows : {&s.magnetic_operations.get(), &s.magnetic_centerings.get(), &s.propagation_vectors.get()}) {
         key += "|";
-        for (const auto& [id, text] : *rows) key += id + "=" + text + ";";
+        for (const auto& [id, text] : *rows) key.append(id).append("=").append(text).append(";");
     }
     key += "|" + s.magnetic_group->number_bns;
     // The declared neutron scattering lengths the conversion carries and a calculation reads.
@@ -11949,9 +11949,11 @@ std::shared_ptr<const PreparedMagneticCandidates> prepare_magnetic_candidates(
         const crysta::MagneticSubgroupClass& c = graph.classes[nodes[i]];
         std::string bns = c.number_bns;
         std::replace(bns.begin(), bns.end(), '.', '_');
-        std::string name = parent_name + "_" + bns;
+        std::string name = parent_name;
+        name.append("_").append(bns);
         for (int suffix = 2; names.contains(name); ++suffix) {
-            name = parent_name + "_" + bns + "_" + std::to_string(suffix);
+            name = parent_name;
+            name.append("_").append(bns).append("_").append(std::to_string(suffix));
         }
         names.insert(name);
         const std::string text =
@@ -12311,7 +12313,7 @@ std::vector<std::string> magnetic_candidates_without_intensity(const Project& pr
         bool none = true;
         for (const std::size_t e : experiments) {
             none = none && crysta::lacks_magnetic_intensity(engine, k.engine.experiments.at(e),
-                                                            project.experiments[e]->data->axis());
+                                                            project.experiments[e]->data.value().axis());
         }
         if (none) out.push_back(candidate->name.value());
     }
@@ -12440,7 +12442,9 @@ std::vector<MagneticPeak> magnetic_mark_candidates(const Project& project, std::
         };
         for (std::size_t i = 0; i < x.size() && !widen(i); ++i) {
         }
-        for (std::size_t i = x.size(); i-- > 0 && !widen(i);) {
+        for (std::size_t i = x.size(); i > 0;) {
+            --i;
+            if (widen(i)) break;
         }
         if (d_hi > 0.0)
             for (const crysta::Structure* phase : others) {
@@ -12539,6 +12543,7 @@ std::vector<MagneticKRow> magnetic_k_search(const Project& project, std::size_t 
     const KEngine k(project, project.structures[parent]->name.value());  // bound to the phase
     const crysta::Structure& structure = engine_structure(k.engine, project.structures[parent]->name.value());
     std::vector<crysta::UnexplainedPeak> in;
+    in.reserve(peaks.size());
     for (const MagneticPeak& p : peaks) in.push_back({p.x, p.d, p.tolerance, p.significance, p.half_width, p.on_allowed_reflection});
     std::vector<MagneticKRow> out;
     for (const crysta::PropagationVectorRow& r :
