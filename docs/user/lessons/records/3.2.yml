@@ -414,13 +414,16 @@ steps:
     check: rows:excludedRegions.append=2
     tab: basic
   - title: Enter the high-angle exclusion
-    text: The new region copies 5° to 5°. Enter `180` as its **End** first, so the region never runs backwards.
+    text: The new region copies 5° to 5°. Enter `180` as its **End** first, so the region never runs backwards. Until its
+      start is set it covers 5° to 180°, almost the whole pattern, so the calculated curve and the residual disappear for
+      a moment.
     page: experiment
     target: excludedRegion.end.1
     check: field:excludedRegion.end.1=180
     tab: basic
   - title: Enter the high-angle exclusion
-    text: Enter `165` as the **Start** of excluded region 2. The data end at 164.85°, so this region also holds no points.
+    text: Enter `165` as the **Start** of excluded region 2. The region now covers 165° to 180° and the calculated curve comes
+      back. The data end at 164.85°, so this region also holds no points.
     page: experiment
     target: excludedRegion.start.1
     check: field:excludedRegion.start.1=165
@@ -452,10 +455,12 @@ steps:
     ]\nprint(f'{len(excluded)} of {len(two_theta)} points fall in an excluded region')"
   callouts:
   - title: Inspect the excluded points
-    text: The measured pattern runs from 10° to 164.85° in 2θ. A point inside an excluded region is left out of the fit, so
-      here no measured point falls inside either region.
+    text: The **Excluded regions** table holds 0° to 5° and 165° to 180°. The measured pattern runs from 10° to 164.85° in
+      2θ, so no measured point falls inside either region and the fit still uses every point. A point inside a region would
+      be left out of the fit.
     page: experiment
-    target: chart.view.main
+    tab: basic
+    target: excludedRegions.list
 results:
 - Check the background rows at 10, 30, 50, 110 and 165 degrees, at 160 counts each before fitting, and the excluded intervals
   0–5° and 165–180°. These inputs come from the lesson's source notebook. The later saved fit reports the number of observations
