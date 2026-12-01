@@ -3790,7 +3790,9 @@ struct AssistantViewModel::State {
         QString selected_structure_id,selected_experiment_id;
         // Read the same original model/order/tiers as CategoryGroup's Repeater.
         // Core parameter/file order is intentionally different from the sidebar.
-        const auto append_groups=[&](CategoryListModel* rows,const std::string& name,bool structure) {
+        // Each group on the tab the page shows it on (edi ADR-0118): a single crystal's reflections stay on Extra, and
+        // Phase ratios shows only for an experiment of several linked structures in a project of several experiments.
+        const auto append_groups=[&](CategoryListModel* rows,const std::string& name,bool structure,bool single_crystal=false,bool phase_ratios=false) {
             const QPointer<CategoryListModel> categories(rows);
             const int count=rows?rows->rowCount():0;
             const auto owned=[&] {
@@ -3823,7 +3825,10 @@ struct AssistantViewModel::State {
                 const auto category_id=category.toString();const auto category_tier=original_tier.toString(); // Borrow implicit-shared model text.
                 if(category_id.isEmpty() || (category_tier!=QStringLiteral("Basic") && category_tier!=QStringLiteral("Extras") && category_tier!=QStringLiteral("Info")))
                     throw std::runtime_error("The original interface category roles are invalid");
-                if(category_tier!=tier && !(tier==QStringLiteral("Extras") && extras.toBool()))continue;
+                const bool kept_on_extras=!structure && single_crystal && category_id==QStringLiteral("refln");
+                const auto shown_tier=kept_on_extras?QStringLiteral("Extras"):category_tier;
+                if(!structure && !phase_ratios && category_id==QStringLiteral("linked_structure") && tier==QStringLiteral("Extras") && shown_tier!=tier)continue;
+                if(shown_tier!=tier && !(tier==QStringLiteral("Extras") && extras.toBool()))continue;
                 quint64 wire=sizeof("{\"page\":,\"member_id\":,\"category_id\":,\"tier\":,\"admitted\":false}")-1;
                 for(const auto text:{QStringView(page),QStringView(member),QStringView(category_id),QStringView(tier)}) {
                     const auto bytes=skill_json_string_bytes(text);
@@ -3849,7 +3854,10 @@ struct AssistantViewModel::State {
             const auto* member=current_experiment->experiment();
             if(std::none_of(projectModel->experiments.begin(),projectModel->experiments.end(),[&](const auto& held){return held.get()==member;}))
                 throw std::runtime_error("The original experiment interface member changed");
-            append_groups(current_experiment->categories(),member->name.value(),false);
+            const bool single_crystal=member->experiment_type.effective_sample_form()==edi::SampleFormEnum::SINGLE_CRYSTAL;
+            const bool phase_ratios=projectModel->experiments.size()>1 && current_experiment->linkedStructures()!=nullptr &&
+                current_experiment->linkedStructures()->rowCount()>1;
+            append_groups(current_experiment->categories(),member->name.value(),false,single_crystal,phase_ratios);
         }
         if(!current())throw std::runtime_error("The original interface read owner changed");
         QJsonArray calculations;

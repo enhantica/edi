@@ -2440,7 +2440,7 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         // The Experiment page's measured data and background tables.
         steps_.push_back({"tables-6-data-light", {"appBar.tab.experiment", info, "expand:group.data"}});
         steps_.push_back({"tables-7-data-dark", {"theme:dark"}});
-        steps_.push_back({"tables-8-background-dark", {"expand:group.background"}});
+        steps_.push_back({"tables-8-background-dark", {basic, "expand:group.background"}});
         steps_.push_back({"tables-9-background-light", {"theme:light"}});
     }
     // The tables of two constant-wavelength examples, in both themes: measured data and background points on the
@@ -6189,14 +6189,16 @@ bool DemoDriver::perform(const QString& action) {
     if (action.startsWith(QLatin1String("unfold:")) || action.startsWith(QLatin1String("fold:"))) {
         const bool open = action.startsWith(QLatin1String("unfold:"));
         // The shown one: a hidden tab may hold a group of the same name (a category's Extras part).
-        if (QQuickItem* group = find(action.section(QLatin1Char(':'), 1), true); group != nullptr && group->isVisible())
+        if (QQuickItem* group = find(action.section(QLatin1Char(':'), 1), true); group != nullptr && drawn_on_tab(group))
             group->setProperty("collapsed", !open);
         return true;
     }
     if (action.startsWith(QLatin1String("expand:"))) {
+        // Only a group the shown tab draws: one on another tab opened unseen, and the capture showed the wrong tab.
         QQuickItem* group = find(action.mid(7), false);
-        if (group == nullptr || !group->setProperty("collapsed", false)) {
-            fail(QStringLiteral("step %1: cannot expand '%2'").arg(steps_[current_].image, action.mid(7)));
+        if (group == nullptr || !drawn_on_tab(group) || !group->setProperty("collapsed", false)) {
+            fail(QStringLiteral("step %1: cannot expand '%2'%3").arg(steps_[current_].image, action.mid(7),
+                 group != nullptr && !drawn_on_tab(group) ? QStringLiteral(": it is not on the shown tab") : QString()));
             return false;
         }
         return true;
@@ -6400,6 +6402,14 @@ QQuickItem* DemoDriver::locate(const QString& object_name, bool must_be_usable) 
         return off_screen;
     }
     return matches.isEmpty() ? nullptr : matches.first();  // the caller names why it is unusable
+}
+
+bool DemoDriver::drawn_on_tab(QQuickItem* item) const {
+    // A tab not shown draws nothing (opacity 0, WorkflowPage, MainView) but stays visible for what reads it.
+    if (!item->isVisible()) return false;
+    for (QQuickItem* ancestor = item; ancestor != nullptr; ancestor = ancestor->parentItem())
+        if (ancestor->opacity() <= 0.0) return false;
+    return true;
 }
 
 bool DemoDriver::on_screen(QQuickItem* item) const {

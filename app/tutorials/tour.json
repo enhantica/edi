@@ -251,14 +251,9 @@
         },
         {
           "title": "Extra tab",
-          "text": "Extra: background estimation, the peak cutoff, absorption, preferred orientation and the radiation.",
+          "text": "Extra: the peak cutoff, absorption, preferred orientation and the radiation.",
           "target": "sideBar.tab.extras",
           "open": true
-        },
-        {
-          "title": "Background estimate",
-          "text": "How the background is estimated from the measured pattern.",
-          "target": "group.background_estimate"
         },
         {
           "title": "Peak cutoff",
@@ -296,6 +291,17 @@
           "title": "Reflections",
           "text": "The reflections the structure gives in this pattern.",
           "target": "group.refln"
+        },
+        {
+          "title": "Tools tab",
+          "text": "Tools: what acts on the experiment, such as background estimation and the k-vector search.",
+          "target": "sideBar.tab.tools",
+          "open": true
+        },
+        {
+          "title": "Background estimate",
+          "text": "How the background is estimated from the measured pattern.",
+          "target": "group.background_estimate"
         }
       ]
     },

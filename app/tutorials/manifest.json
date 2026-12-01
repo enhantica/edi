@@ -4355,8 +4355,7 @@
           "page": "experiment",
           "target": "background_estimate.n_points",
           "check": "field:background_estimate.n_points=21",
-          "tab": "extras",
-          "why": "An estimate of 21 points under the peaks gives the fit a good starting background."
+          "tab": "tools"
         },
         {
           "title": "Estimate the background",
@@ -5629,8 +5628,7 @@
           "page": "experiment",
           "target": "background_estimate.n_points",
           "check": "field:background_estimate.n_points=14",
-          "tab": "extras",
-          "why": "An estimate of 14 points under the peaks gives the fit a good starting background."
+          "tab": "tools"
         },
         {
           "title": "Estimate the background",
@@ -13076,8 +13074,7 @@
           "page": "experiment",
           "target": "background_estimate.use_model",
           "check": "token:background_estimate.use_model=subtract",
-          "tab": "extras",
-          "why": "With the peaks fitted, an estimate with the calculated peaks subtracted follows the low-angle background better."
+          "tab": "tools"
         },
         {
           "title": "Background from the fitted model",
@@ -13085,8 +13082,7 @@
           "page": "experiment",
           "target": "background_estimate.n_points",
           "check": "field:background_estimate.n_points=20",
-          "tab": "extras",
-          "why": "With the peaks fitted, an estimate with the calculated peaks subtracted follows the low-angle background better."
+          "tab": "tools"
         },
         {
           "title": "Background from the fitted model",

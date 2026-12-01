@@ -241,7 +241,7 @@ def fix(path: str) -> list[str]:
 
 def estimate(args: str) -> list[str]:
     """An `auto_estimate(...)` call as the app's Background estimation settings and Estimate."""
-    actions = ['appBar.tab.experiment', 'sideBar.tab.extras']
+    actions = ['appBar.tab.experiment', 'sideBar.tab.tools']
     actions += ['reveal:group.background_estimate', 'expand:group.background_estimate']
     model = re.search(r"use_model='(\w+)'", args)
     if model:
