@@ -16,11 +16,11 @@ interfaces:
 interfaces_note: App routes are marked where the controls exist. The target-build capability and published data are open where
   called out. Python and CLI can use prepared projects for ordinary save and fit actions.
 learn:
-- Mark unexplained peaks against a nuclear model.
-- Read the ranked propagation vectors.
+- Find the peaks a nuclear model leaves unexplained.
+- Mark them and read the ranked propagation vectors (App only).
+- Check that a propagation vector puts a reflection under an unexplained peak.
 start:
-  note: Author a D20 low-temperature measured start linked to a nuclear-only Co₂SiO₄ model. Verify the cell and calibrations
-    before selecting marks. A saved search setup is unverified.
+  note: Build a project from the Co₂SiO₄ crystal structure, with no magnetic model, and the D20 pattern measured at 2.3 K.
   cases:
   - case: pd-neut-cwl_cosio-d20_2k
     files:
@@ -36,12 +36,11 @@ start:
     - structures/cosio.edi
 steps:
 - id: step-01
-  action: Open the supplied nuclear-only project.
+  action: Build the nuclear-only project.
   interfaces:
   - app
   - python
   - cli
-  note: Target-build capability unverified where the action depends on this feature.
   page: project
   app:
   - platform:light
@@ -190,16 +189,16 @@ steps:
     page: experiment
     target: onlineLoad.row.0
     check: web-row:experiment:pd-neut-cwl_cosio-d20_2k-d20=d20
+  explain: The structure has no magnetic model, so every calculated peak is nuclear.
 - id: step-02
   action: Calculate the nuclear pattern.
   interfaces:
   - app
   - python
   - cli
-  note: Target-build capability unverified where the action depends on this feature.
-  python: 'project.calculate()
-
-    project.display.pattern(''d20'')'
+  python: "project.calculate()\nproject.display.pattern('d20')\n# 2θ, measured and calculated intensity at the first measured\
+    \ peak, near 10.7°\ndata = experiment.data\nfor row in range(len(data.two_theta)):\n    if 10.5 <= data.two_theta[row]\
+    \ <= 10.9:\n        print(f'{data.two_theta[row]:.4f}', f'{data.intensity_meas[row]:.1f}', f'{data.intensity_calc[row]:.1f}')"
   cli: "python -m edi calc cosio --report human\n# Open cosio-report.html: the calculated curve has only the nuclear peaks\n\
     python -m edi report cosio --output cosio-report.html\n# 2θ, measured and calculated intensity at the first measured peak,\
     \ near 10.7°: the calculation stays at the background\nawk '/^_data_calc.intensity_calc/ {c = 1; next} !c && NF == 3 &&\
@@ -210,11 +209,13 @@ steps:
       peaks; measured peaks it does not reach are magnetic.
     page: experiment
     target: chart.view.main
+  explain: 'The chart shows the measured pattern, the calculated pattern and their difference below them. The calculated curve
+    has only nuclear peaks. The first measured peak, at 2θ about 10.7°, has no calculated peak under it: about 1640 counts
+    measured against about 460 calculated. A peak like this is magnetic.'
 - id: step-03
-  action: Mark the unexplained peaks at the supplied coordinates.
+  action: Mark the unexplained peaks.
   interfaces:
   - app
-  note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
   callouts:
   - title: Mark the unexplained peaks
     text: Under **k-vector search**, click **Mark peaks**.
@@ -234,11 +235,11 @@ steps:
     page: experiment
     target: kSearch.list
     tab: tools
+  explain: Python and the command line have no peak marking or k search.
 - id: step-04
   action: Run Find k.
   interfaces:
   - app
-  note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
   callouts:
   - title: Run Find k
     text: Click **Find k**.
@@ -246,11 +247,11 @@ steps:
     target: kSearch.findK
     check: shown:chart.kVectors
     tab: tools
+  explain: Python and the command line have no peak marking or k search.
 - id: step-05
   action: Inspect the ranked vectors.
   interfaces:
   - app
-  note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
   callouts:
   - title: Inspect the ranked vectors
     text: '**Possible propagation vectors** lists the vectors that index the marked peaks, best first, with how many peaks
@@ -258,16 +259,33 @@ steps:
     page: experiment
     target: chart.kVector.0
     check: current:chart.kVectors=0
+  explain: Γ, k = (0,0,0), indexes 6 of the 7 marked peaks with the same cell as the crystal. The vectors that index all 7
+    need a cell 22 to 24 times longer, so Γ is the candidate to try first. Python and the command line have no peak marking
+    or k search.
 - id: step-06
-  action: Select a candidate vector for analysis.
+  action: Take k = (0,0,0) as the candidate vector.
   interfaces:
   - app
   - python
   - cli
-  note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command.
-  python: 'structure.parent_propagation_vector = {''1'': ''0,0,0''}
+  python: 'import math
 
-    structure.parent_propagation_vector'
+
+    structure.parent_propagation_vector = {''1'': ''0,0,0''}
+
+    print(''k ='', structure.parent_propagation_vector[''1''].kxkykz)
+
+    # Where 1 0 0 falls: d = a for an orthorhombic cell, then 2θ from the wavelength and the 2θ offset
+
+    d = structure.cell.length_a.value
+
+    wavelength = experiment.instrument.setup_wavelength.value
+
+    offset = experiment.instrument.calib_twotheta_offset.value
+
+    two_theta = 2 * math.degrees(math.asin(wavelength / (2 * d))) + offset
+
+    print(f''1 0 0: d = {d:.2f} Å, 2θ = {two_theta:.2f}°'')'
   cli: '# Add the propagation vector k = (0,0,0) to the structure
 
     cat >> cosio/structures/cosio.edi <<''END''
@@ -285,9 +303,12 @@ steps:
 
     grep -A 1 _parent_propagation_vector.kxkykz cosio/structures/cosio.edi
 
-    # The project still loads and calculates with k in it
+    # Where 1 0 0 falls: d = a, then 2θ from the wavelength and the 2θ offset
 
-    python -m edi calc cosio --dry --report human
+    a=$(awk ''$1 == "_cell.length_a" {print $2}'' cosio/structures/cosio.edi)
+
+    awk -v d="$a" ''$1 == "_instrument.setup_wavelength" {w = $2} $1 == "_instrument.calib_twotheta_offset" {o = $2} END {s
+    = w / (2 * d); printf "1 0 0: d = %.2f Å, 2θ = %.2f°\n", d, 2 * atan2(s, sqrt(1 - s * s)) * 45 / atan2(1, 1) + o}'' cosio/experiments/d20.edi
 
     '
   callouts:
@@ -302,9 +323,15 @@ steps:
       yet: the next lesson chooses a group and adds it. You can close the dialog with **Cancel**.'
     page: experiment
     target: magnetic.graph
+  explain: 'In Python and on the command line, enter the vector the App search ranks first (step 5). With k = 0,0,0 a magnetic
+    peak sits at an h k l of the crystal cell. 1 0 0, which Pnma forbids for nuclear scattering, has d = a = 10.3 Å and falls
+    at 2θ 10.71° with the 2θ offset: under the unexplained peak. The calculated pattern does not change yet; the next lesson
+    adds the magnetic group. In the App nothing is applied in this step.'
 results:
-- Peak-mark coordinates, ranked k and repeatability are unverified. The known fitted D20 model supplies a control group only.
-- '`_space_group_magn.number_BNS 62.441` from saved `pd-neut-cwl_cosio-d20_2k/structures/cosio.edi:3`.'
+- The nuclear model leaves the first measured peak, at 2θ about 10.7°, unexplained.
+- 'In the App: 7 marked peaks, the first at 2θ about 10.70° and d about 10.32 Å; Γ, k = (0,0,0), indexes 6 of them with the
+  crystal cell.'
+- With k = 0,0,0, reflection 1 0 0 (d = 10.3 Å) falls at 2θ 10.71°, under the unexplained peak.
 data:
 - Catalogue project `pd-neut-cwl_cosio-d20_2k` → `projects/pd-neut-cwl_cosio-d20_2k.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue project `pd-neut-cwl_cosio-d20` → `projects/pd-neut-cwl_cosio-d20.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
