@@ -2,6 +2,8 @@ id: '2.2'
 section: 2
 title: Load from CIF and check it against the hand-built model
 level: Beginner
+purpose:
+- simulation
 minutes: 10
 prerequisites:
 - '1.2'

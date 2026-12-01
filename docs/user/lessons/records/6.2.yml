@@ -2,6 +2,8 @@ id: '6.2'
 section: 6
 title: Joint fit of neutron and X-ray data
 level: Intermediate
+purpose:
+- refinement
 minutes: 20
 prerequisites:
 - '3.3'

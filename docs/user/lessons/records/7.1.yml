@@ -2,6 +2,7 @@ id: '7.1'
 section: 7
 title: Connect the built-in assistant
 level: Beginner
+purpose: []
 minutes: 10
 prerequisites:
 - '1.1'

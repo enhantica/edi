@@ -99,6 +99,7 @@ def check_record(lesson: str, record: dict, sections: list[dict], records: dict)
     if unknown:
         problems.append(f'{where}: unknown interfaces {sorted(unknown)}')
     problems.extend(check_steps(where, record))
+    problems.extend(check_purpose(where, record))
     if not record['start'].get('cases') and not record['start'].get('note'):
         problems.append(f'{where}: no starting state')
     return problems
@@ -235,24 +236,55 @@ def minutes_by_id(path: Path = TIMING) -> dict[str, int]:
     return out
 
 
+def calibrated() -> bool:
+    """Whether the estimated minutes are calibrated against measured runs, so shown to learners."""
+    if str(Path(__file__).parent) not in sys.path:
+        sys.path.insert(0, str(Path(__file__).parent))
+    import lesson_estimates  # noqa: PLC0415 - it imports this module, so imported when asked for
+
+    return lesson_estimates.CALIBRATED
+
+
 def time_tag(minutes: int | None) -> list[str]:
-    """The tag the Tutorials list shows beside Lesson or Tour: "≈ 12 min"."""
-    return [] if minutes is None else [f'time:≈ {minutes} min']
+    """The tag the Tutorials list shows beside Lesson or Tour, "≈ 12 min"; none uncalibrated."""
+    return [] if minutes is None or not calibrated() else [f'time:≈ {minutes} min']
+
+
+TAGS = ROOT / 'app/examples/tags.json'
+# The facet that says what a lesson is for. A lesson takes it from its record's `purpose`, by what
+# it teaches, never from its start cases: opening and saving a fitted example is not fitting.
+PURPOSE = 'purpose'
 
 
 def lesson_tags(record: dict) -> list[str]:
-    """The tag Lesson, then its start cases' descriptive tags, as the case tutorials carry them."""
+    """The tag Lesson, its own purpose, then its start cases' other descriptive tags."""
     catalogue = ROOT / 'app/examples/metadata.json'
     metadata = json.loads(catalogue.read_text(encoding='utf-8'))['examples']
-    facets = json.loads((ROOT / 'app/examples/tags.json').read_text(encoding='utf-8'))['tags']
+    facets = json.loads(TAGS.read_text(encoding='utf-8'))['tags']
     cases = [c['case'] for c in record['start'].get('cases', []) if c['case'] in metadata]
     tags = ['tutorial:Lesson', *time_tag(minutes_by_id().get(record['id']))]
     for facet in facets:
-        for case in cases:
-            for value in metadata[case]['values'].get(facet, []):
-                if value and f'{facet}:{value}' not in tags:
-                    tags.append(f'{facet}:{value}')
+        if facet == PURPOSE:
+            values = record.get(PURPOSE) or []
+        else:
+            values = [v for case in cases for v in metadata[case]['values'].get(facet, [])]
+        for value in values:
+            if value and f'{facet}:{value}' not in tags:
+                tags.append(f'{facet}:{value}')
     return tags
+
+
+def check_purpose(where: str, record: dict) -> list[str]:
+    """A record's `purpose`: a list of the purpose facet's values, empty for neither."""
+    allowed = json.loads(TAGS.read_text(encoding='utf-8'))['tags'][PURPOSE]
+    purpose = record.get(PURPOSE)
+    if not isinstance(purpose, list):
+        return [f'{where}: no purpose list (values {", ".join(allowed)}, or [] for neither)']
+    return [
+        f'{where}: purpose {value!r} is not one of {", ".join(allowed)}'
+        for value in purpose
+        if value not in allowed
+    ]
 
 
 def builtin_entries() -> list[dict]:
@@ -304,24 +336,28 @@ INDEX = LESSONS / 'index.md'
 
 
 def lessons_index(sections: list[dict], records: dict[str, dict]) -> str:
-    """The docs lesson table: every section's lessons with their level and estimated time."""
-    minutes = minutes_by_id()
-    lines = [
-        '# Lessons',
-        '',
-        (
-            'The learning path, section by section. Each lesson also runs in the app, from '
-            '**Home → Tutorials**. The time is an estimate for working through it in the app.'
-        ),
-        '',
-    ]
+    """The docs lesson table: each section's lessons, their level and, calibrated, their time."""
+    # The times show once they are calibrated against measured runs (lesson_estimates.CALIBRATED).
+    minutes = minutes_by_id() if calibrated() else None
+    intro = (
+        'The learning path, section by section. Each lesson also runs in the app, from '
+        '**Home → Tutorials**.'
+    )
+    if minutes is not None:
+        intro += ' The time is an estimate for working through it in the app.'
+    lines = ['# Lessons', '', intro, '']
     for section in sections:
         lines += [f'## {section["id"]}. {section["title"]}', '']
-        lines += ['| Lesson | Level | Time |', '| --- | --- | --- |']
+        if minutes is None:
+            lines += ['| Lesson | Level |', '| --- | --- |']
+        else:
+            lines += ['| Lesson | Level | Time |', '| --- | --- | --- |']
         for lesson in map(str, section['lessons']):
             record = records[lesson]
-            time = f'≈ {minutes[lesson]} min' if lesson in minutes else ''
-            lines.append(f'| {lesson_title(record)} | {record["level"]} | {time} |')
+            row = f'| {lesson_title(record)} | {record["level"]} |'
+            if minutes is not None:
+                row += f' {f"≈ {minutes[lesson]} min" if lesson in minutes else ""} |'
+            lines.append(row)
         lines.append('')
     return '\n'.join(lines)
 

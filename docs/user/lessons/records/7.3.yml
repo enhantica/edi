@@ -2,6 +2,8 @@ id: '7.3'
 section: 7
 title: Use your own assistant
 level: Intermediate
+purpose:
+- refinement
 minutes: 15
 prerequisites:
 - '1.1'

@@ -2,6 +2,8 @@ id: '3.11'
 section: 3
 title: Le Bail and Pawley fitting
 level: Advanced
+purpose:
+- refinement
 minutes: 20
 prerequisites:
 - '3.3'

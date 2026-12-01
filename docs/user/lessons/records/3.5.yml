@@ -2,6 +2,8 @@ id: '3.5'
 section: 3
 title: Correlations and ties
 level: Intermediate
+purpose:
+- refinement
 minutes: 15
 prerequisites:
 - '2.5'

@@ -2,6 +2,8 @@ id: '3.10'
 section: 3
 title: X-ray data
 level: Intermediate
+purpose:
+- refinement
 minutes: 20
 prerequisites:
 - '3.1'

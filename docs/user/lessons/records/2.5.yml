@@ -2,6 +2,8 @@ id: '2.5'
 section: 2
 title: Your own ties and equations
 level: Intermediate
+purpose:
+- refinement
 minutes: 15
 prerequisites:
 - '2.3'

@@ -2,6 +2,8 @@ id: '6.5'
 section: 6
 title: Sequential fits
 level: Advanced
+purpose:
+- refinement
 minutes: 25
 prerequisites:
 - '3.3'

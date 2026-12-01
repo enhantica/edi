@@ -2,6 +2,8 @@ id: '7.2'
 section: 7
 title: Fit a project by asking
 level: Intermediate
+purpose:
+- refinement
 minutes: 20
 prerequisites:
 - '7.1'

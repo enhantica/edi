@@ -44,7 +44,7 @@
         },
         {
           "title": "Find its Report view",
-          "text": "The **Report** tab collects the structure, the experiment and the fit into one report. **Tour: Getting around** in **Home → Tutorials** shows each page in full.",
+          "text": "The **Report** tab collects the structure, the experiment and the fit into one report. The tour **Getting around** in **Home → Tutorials** shows each page in full.",
           "page": "project",
           "target": "appBar.tab.report"
         },
@@ -124,7 +124,7 @@
         },
         {
           "title": "Restore your own project",
-          "text": "End the lesson with **✕** below: it closes the copy and brings back the project you had open, if any. **✓** keeps the copy open instead. Either way the **lbco_hrpt_copy** folder stays on disk where you saved it. Next, **Tour: Getting around** in **Home → Tutorials** shows each page in full."
+          "text": "End the lesson with **✕** below: it closes the copy and brings back the project you had open, if any. **✓** keeps the copy open instead. Either way the **lbco_hrpt_copy** folder stays on disk where you saved it. Next, the tour **Getting around** in **Home → Tutorials** shows each page in full."
         }
       ]
     }

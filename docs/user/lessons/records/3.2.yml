@@ -2,6 +2,8 @@ id: '3.2'
 section: 3
 title: Background and excluded regions
 level: Beginner
+purpose:
+- refinement
 minutes: 15
 prerequisites:
 - '3.1'

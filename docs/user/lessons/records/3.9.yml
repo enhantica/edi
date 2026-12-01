@@ -2,6 +2,8 @@ id: '3.9'
 section: 3
 title: Calibrate with a standard
 level: Intermediate
+purpose:
+- refinement
 minutes: 20
 prerequisites:
 - '3.8'

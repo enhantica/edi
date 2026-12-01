@@ -241,8 +241,15 @@
           "open": true
         },
         {
+          "title": "Save the report",
+          "text": "On the **Tools** tab, **Save report** saves the report as HTML, PDF or CIF; see lesson 3.4.",
+          "page": "report",
+          "target": "report.save",
+          "tab": "tools"
+        },
+        {
           "title": "End of the tour",
-          "text": "Next, **Tour: Sidebar in depth** in **Home → Tutorials** shows the Info, Text, Tools and Settings tabs of every page.",
+          "text": "Next, the tour **Sidebar in depth** in **Home → Tutorials** shows the Info, Text, Tools and Settings tabs of every page.",
           "page": "report"
         }
       ]

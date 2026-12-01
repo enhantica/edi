@@ -10,11 +10,11 @@ records from the running app (each page's main-view tabs left to right, its side
 right, and each tab's groups top to bottom), never from a hand-kept list. The words come
 from app/tutorials/tour-texts.json, keyed `<page>|<objectName>`.
 
-- Tour: Getting around (tour.json): the workflow tabs, the main view and its charts, the status
-  bar, and the sidebar's Main and Extra tabs on every page.
-- Tour: Sidebar in depth (tour-sidebar.json): the Info, Text, Tools and Settings tabs on every
+- Getting around (tour.json): the workflow tabs, the main view and its charts, the status
+  bar, the sidebar's Main and Extra tabs on every page, and the report's Save report button.
+- Sidebar in depth (tour-sidebar.json): the Info, Text, Tools and Settings tabs on every
   page, each group in turn.
-- Tour: Preferences and the assistant (tour-preferences.json): preferences, tooltips, the AI
+- Preferences and the assistant (tour-preferences.json): preferences, tooltips, the AI
   assistant, and help and feedback.
 
 Each ends by naming the next.
@@ -51,6 +51,9 @@ TAB_NAMES = {
     'sideBar.tab.tools': ('tools', 'Tools'),
     'sideBar.tab.settings': ('settings', 'Settings'),
 }
+# A control off the Main and Extra tabs that the first tour still points at, after a page's tabs:
+# the report's Save report button, on its Tools tab.
+CONTROLS = {'report': [('report.save', 'tools')]}
 HOME_BAR = ['appBar.workflow', 'appBar.button.save', 'appBar.button.undo', 'appBar.button.reset']
 HOME_HELP = [
     'home.tutorials',
@@ -150,12 +153,13 @@ def getting_around(layout: dict, words: Words) -> list[dict]:
                 'target': side['tab'],
                 'open': True,
             })
+        steps += [card(words, page, target, tab=tab) for target, tab in CONTROLS.get(page, [])]
         pages.append({'page': page, 'steps': steps})
     pages[-1]['steps'].append(
         ending(
             pages[-1]['page'],
-            'Next, **Tour: Sidebar in depth** in **Home → Tutorials** shows the Info, Text, Tools '
-            'and Settings tabs of every page.',
+            'Next, the tour **Sidebar in depth** in **Home → Tutorials** shows the Info, Text, '
+            'Tools and Settings tabs of every page.',
         )
     )
     return pages
@@ -186,7 +190,7 @@ def sidebar(layout: dict, words: Words) -> list[dict]:
     pages[-1]['steps'].append(
         ending(
             pages[-1]['page'],
-            'Next, **Tour: Preferences and the assistant** in **Home → Tutorials** shows the '
+            'Next, the tour **Preferences and the assistant** in **Home → Tutorials** shows the '
             "app's preferences, the AI assistant and where to get help.",
         )
     )

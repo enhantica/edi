@@ -18,7 +18,8 @@ tools/docs/lesson_timing.py and nothing fitted to our own runs:
 - a fit the learner waits for: the time the lesson's notebook measured for the same fit
   (NOTEBOOKS, `website/run_notebooks.py --lessons`), as lesson_timing counts a measured wait.
 
-The total is multiplied by CALIBRATION, 1.0 until learners' own run logs give a measured ratio.
+The total is multiplied by CALIBRATION, 1.0 until learners' own run logs give a measured ratio;
+until CALIBRATED is True, no time is shown to learners.
 A lesson is in range at 10 to 25 minutes. The introduction card counts once.
 """
 
@@ -40,6 +41,10 @@ import lesson_timing  # noqa: E402 - beside this script
 RANGE_MINUTES = (10.0, 25.0)
 # The ratio of learners' measured times to these estimates; 1.0 until run logs give one.
 CALIBRATION = 1.0
+# Whether CALIBRATION was measured from the owner's runs. Until it is, the estimates stay in
+# timing.tsv but the Tutorials list and the lessons page show no time: an unmeasured number
+# would read as a real one. Set it to True with the measured CALIBRATION.
+CALIBRATED = False
 TABLE = ROOT / 'docs/user/lessons/timing.tsv'
 INTRODUCTION = ROOT / 'app/tutorials/introduction.json'
 TOURS = {

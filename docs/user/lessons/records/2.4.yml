@@ -2,6 +2,8 @@ id: '2.4'
 section: 2
 title: Displacement parameters
 level: Intermediate
+purpose:
+- refinement
 minutes: 15
 prerequisites:
 - '2.3'

@@ -3,7 +3,7 @@
   "tutorials": [
     {
       "id": "interface",
-      "title": "Interface tour",
+      "title": "Getting around",
       "description": "Workflow tabs, sidebar, main area and status bar.",
       "project": "temporary",
       "start": "example:pd-neut-cwl_lbco-hrpt",
@@ -14,13 +14,12 @@
       "stop": "restore-user-project",
       "tour": "tour.json",
       "tags": [
-        "tutorial:Tour",
-        "time:≈ 3 min"
+        "tutorial:Tour"
       ]
     },
     {
       "id": "tour-sidebar",
-      "title": "Tour: Sidebar in depth",
+      "title": "Sidebar in depth",
       "description": "The Info, Text, Tools and Settings tabs of every page.",
       "project": "temporary",
       "start": "example:pd-neut-cwl_lbco-hrpt",
@@ -31,13 +30,12 @@
       "stop": "restore-user-project",
       "tour": "tour-sidebar.json",
       "tags": [
-        "tutorial:Tour",
-        "time:≈ 3 min"
+        "tutorial:Tour"
       ]
     },
     {
       "id": "tour-preferences",
-      "title": "Tour: Preferences and the assistant",
+      "title": "Preferences and the assistant",
       "description": "Preferences, tooltips, the AI assistant, and help and feedback.",
       "project": "temporary",
       "start": "aside",
@@ -48,8 +46,7 @@
       "stop": "restore-user-project",
       "tour": "tour-preferences.json",
       "tags": [
-        "tutorial:Tour",
-        "time:≈ 1 min"
+        "tutorial:Tour"
       ]
     },
     {
@@ -66,8 +63,6 @@
       "tour": "lessons/1.1.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 3 min",
-        "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
@@ -90,7 +85,6 @@
       "tour": "lessons/1.2.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 2 min",
         "purpose:simulation",
         "fittingMode:single",
         "sampleForm:powder",
@@ -114,8 +108,6 @@
       "tour": "lessons/1.3.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 3 min",
-        "purpose:simulation",
         "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
@@ -138,7 +130,7 @@
       "tour": "lessons/2.1.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 5 min"
+        "purpose:simulation"
       ]
     },
     {
@@ -155,7 +147,7 @@
       "tour": "lessons/2.2.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 2 min"
+        "purpose:simulation"
       ]
     },
     {
@@ -172,9 +164,7 @@
       "tour": "lessons/2.3.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 3 min",
         "purpose:refinement",
-        "purpose:simulation",
         "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
@@ -197,9 +187,7 @@
       "tour": "lessons/2.4.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 3 min",
         "purpose:refinement",
-        "purpose:simulation",
         "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
@@ -222,7 +210,6 @@
       "tour": "lessons/2.5.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 3 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -246,8 +233,6 @@
       "tour": "lessons/3.1.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 2 min",
-        "purpose:simulation",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -271,7 +256,7 @@
       "tour": "lessons/3.2.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 5 min"
+        "purpose:refinement"
       ]
     },
     {
@@ -288,7 +273,6 @@
       "tour": "lessons/3.3.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 5 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -301,7 +285,7 @@
     {
       "id": "lesson-3.4",
       "title": "3.4. Fit quality and the report",
-      "description": "Read reduced χ², R factors and standard uncertainties. Export and open a self-contained HTML report.",
+      "description": "Read reduced χ², R factors and standard uncertainties. Save the report as HTML, PDF and CIF. Match the CIF report's fitted values and s.u. with the report.",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -312,7 +296,6 @@
       "tour": "lessons/3.4.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -336,7 +319,6 @@
       "tour": "lessons/3.5.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 4 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -360,7 +342,6 @@
       "tour": "lessons/3.6.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 3 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -384,7 +365,6 @@
       "tour": "lessons/3.7.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 3 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -408,7 +388,6 @@
       "tour": "lessons/3.8.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -432,7 +411,6 @@
       "tour": "lessons/3.9.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 3 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -456,7 +434,6 @@
       "tour": "lessons/3.10.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -480,7 +457,7 @@
       "tour": "lessons/3.11.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 3 min"
+        "purpose:refinement"
       ]
     },
     {
@@ -497,7 +474,6 @@
       "tour": "lessons/4.1.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 3 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:single crystal",
@@ -521,7 +497,6 @@
       "tour": "lessons/4.2.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 4 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:single crystal",
@@ -545,7 +520,6 @@
       "tour": "lessons/4.3.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:joint",
         "sampleForm:single crystal",
@@ -569,7 +543,6 @@
       "tour": "lessons/5.1.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -594,7 +567,6 @@
       "tour": "lessons/5.2.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 3 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -619,7 +591,6 @@
       "tour": "lessons/5.3.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 3 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -644,7 +615,6 @@
       "tour": "lessons/5.4.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 4 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -669,7 +639,6 @@
       "tour": "lessons/5.5.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 4 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -694,7 +663,6 @@
       "tour": "lessons/6.1.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -718,7 +686,6 @@
       "tour": "lessons/6.2.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:joint",
         "sampleForm:powder",
@@ -743,7 +710,6 @@
       "tour": "lessons/6.3.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:joint",
         "sampleForm:powder",
@@ -767,7 +733,6 @@
       "tour": "lessons/6.4.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:joint",
         "sampleForm:single crystal",
@@ -791,7 +756,6 @@
       "tour": "lessons/6.5.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 3 min",
         "purpose:refinement",
         "fittingMode:sequential",
         "sampleForm:powder",
@@ -817,7 +781,7 @@
       "tour": "lessons/6.6.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 3 min"
+        "purpose:refinement"
       ]
     },
     {
@@ -834,8 +798,6 @@
       "tour": "lessons/7.1.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 1 min",
-        "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
@@ -858,7 +820,6 @@
       "tour": "lessons/7.2.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -882,7 +843,6 @@
       "tour": "lessons/7.3.json",
       "tags": [
         "tutorial:Lesson",
-        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",

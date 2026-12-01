@@ -2,6 +2,8 @@ id: '6.4'
 section: 6
 title: Shared parameters
 level: Advanced
+purpose:
+- refinement
 minutes: 20
 prerequisites:
 - '2.5'

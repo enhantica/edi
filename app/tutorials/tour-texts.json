@@ -303,6 +303,10 @@
     "title": "Export",
     "text": "Save the report as HTML, PDF or CIF."
   },
+  "report|report.save": {
+    "title": "Save the report",
+    "text": "On the **Tools** tab, **Save report** saves the report as HTML, PDF or CIF; see lesson 3.4."
+  },
   "report|group.reportContents": {
     "title": "Contents",
     "text": "Choose the parts the report shows."

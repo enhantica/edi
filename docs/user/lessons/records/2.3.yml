@@ -2,6 +2,8 @@ id: '2.3'
 section: 2
 title: Atom positions and occupancies
 level: Intermediate
+purpose:
+- refinement
 minutes: 15
 prerequisites:
 - '2.1'

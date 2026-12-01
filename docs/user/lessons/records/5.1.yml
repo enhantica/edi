@@ -2,6 +2,8 @@ id: '5.1'
 section: 5
 title: Fit a known structure
 level: Intermediate
+purpose:
+- refinement
 minutes: 25
 prerequisites:
 - '2.2'

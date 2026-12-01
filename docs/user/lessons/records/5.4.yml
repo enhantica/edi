@@ -2,6 +2,8 @@ id: '5.4'
 section: 5
 title: Compare candidates
 level: Advanced
+purpose:
+- refinement
 minutes: 20
 prerequisites:
 - '5.3'

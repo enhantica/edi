@@ -2,6 +2,8 @@ id: '1.2'
 section: 1
 title: Your first calculated pattern
 level: Beginner
+purpose:
+- simulation
 minutes: 15
 prerequisites:
 - '1.1'

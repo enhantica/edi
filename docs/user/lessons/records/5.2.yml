@@ -2,6 +2,8 @@ id: '5.2'
 section: 5
 title: Find k
 level: Advanced
+purpose:
+- refinement
 minutes: 20
 prerequisites:
 - '5.1'

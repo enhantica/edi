@@ -2,6 +2,8 @@ id: '4.3'
 section: 4
 title: Time-of-flight single crystal
 level: Intermediate
+purpose:
+- refinement
 minutes: 20
 prerequisites:
 - '4.1'

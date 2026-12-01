@@ -87,6 +87,22 @@
           "tab": "tools"
         },
         {
+          "title": "Tick PDF",
+          "text": "Tick **PDF** under **Export**. The PDF holds the report on A4 pages, its charts as images.",
+          "page": "report",
+          "target": "report.writesPdf",
+          "check": "checked:report.writesPdf=true",
+          "tab": "tools"
+        },
+        {
+          "title": "Tick CIF",
+          "text": "Tick **CIF** under **Export**. The CIF report writes every value under its official CIF name, with its s.u.",
+          "page": "report",
+          "target": "report.writesCif",
+          "check": "checked:report.writesCif=true",
+          "tab": "tools"
+        },
+        {
           "title": "Save the report for offline use",
           "text": "Tick **Embed the chart libraries (works offline)**.",
           "page": "report",
@@ -96,7 +112,7 @@
         },
         {
           "title": "Save the report for offline use",
-          "text": "Press **Save report**. The HTML file goes into the project's `reports` folder, and the box beside **HTML** shows its name instead of *not saved yet*. The tutorial cannot check this save, so Next goes on without it: press the button yourself.",
+          "text": "Press **Save report**. The HTML, PDF and CIF files go into the project's `reports` folder, and the box beside each of **HTML**, **PDF** and **CIF** shows its file name instead of *not saved yet*. The tutorial cannot check this save, so Next goes on without it: press the button yourself.",
           "page": "report",
           "target": "report.save",
           "tab": "tools"
@@ -118,6 +134,19 @@
           "text": "Back at the top of the report, under its title, section **2. Analysis** follows the project summary. Its **Fit result** table, below **Software** and **Minimizer**, lists the same reduced χ², 1.30, and Rwp, 7.23 %.",
           "page": "report",
           "target": "report.preview.title"
+        },
+        {
+          "title": "Open the saved CIF",
+          "text": "Open the file named beside **CIF**, in the project's `reports` folder, in a text editor. `_edi_fit_result.reduced_chi_square` reads 1.29685 and `_edi_fit_result.prof_wr_factor` 0.0722913: the report's reduced χ², 1.30, and Rwp, 7.23 %.",
+          "page": "report",
+          "target": "report.path.cif",
+          "tab": "tools"
+        },
+        {
+          "title": "Match the s.u. with the report",
+          "text": "In the CIF, `_cell.length_a` reads 3.89079(4) and the La row of `_atom_site` gives `B_iso_or_equiv` 0.52(3). The report's **Cell** and **Atom sites** tables show the same a, 3.89079(4) Å, and La B iso, 0.52(3) Å².",
+          "page": "report",
+          "target": "report.preview"
         }
       ]
     }

@@ -2,6 +2,8 @@ id: '4.1'
 section: 4
 title: Load reflections and set the experiment
 level: Intermediate
+purpose:
+- refinement
 minutes: 15
 prerequisites:
 - '2.2'

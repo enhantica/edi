@@ -2,6 +2,8 @@ id: '4.2'
 section: 4
 title: Your first single-crystal fit
 level: Intermediate
+purpose:
+- refinement
 minutes: 20
 prerequisites:
 - '4.1'

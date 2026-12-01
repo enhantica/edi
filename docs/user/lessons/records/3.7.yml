@@ -2,6 +2,8 @@ id: '3.7'
 section: 3
 title: Automatic background estimate
 level: Intermediate
+purpose:
+- refinement
 minutes: 10
 prerequisites:
 - '3.2'

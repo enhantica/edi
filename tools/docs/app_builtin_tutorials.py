@@ -5,7 +5,7 @@
 Each case's docs plan (tools/docs/app_tutorial_plan.py) is the walkthrough its app page shows. This
 turns each plan step into the steps the tutorial panel runs (TutorialPanel.qml): a control to point
 at, the app page's sentence, and a check, one of the panel's step kinds, that the user's action
-satisfies and Next performs. The Interface tour stays as written; the cases follow it, LBCO on HRPT
+satisfies and Next performs. The three tours stay as written; the cases follow them, LBCO on HRPT
 first.
 
     python tools/docs/app_builtin_tutorials.py          # write app/tutorials/manifest.json
@@ -1391,7 +1391,7 @@ def tags(case: str, metadata: dict) -> list[str]:
 def build() -> dict:
     """The manifest: the hand-written built-ins, then every case's tutorial, LBCO first."""
     current = json.loads(MANIFEST.read_text(encoding='utf-8'))
-    # The Interface tour is written by hand and stays.
+    # The three tours are written by tools/docs/interface_tours.py and stay.
     kept = [entry for entry in current['tutorials'] if entry['id'] in BUILT_INS]
     metadata = json.loads(METADATA.read_text(encoding='utf-8'))
     # An app-only example (ADR-0048) has no tutorial yet; the catalogue's cases do.
