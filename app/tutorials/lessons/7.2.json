@@ -26,26 +26,32 @@
         },
         {
           "title": "Open the assistant",
-          "text": "Click the robot button at the top right: the AI assistant opens in place of the sidebar. The next five steps need a connected account, as in lesson 7.1; without one, the cards only show where each happens.",
+          "text": "Click the robot button at the top right: the AI assistant opens in place of the sidebar. The next five steps need a connected account, as in lesson 7.1. Without one, the pane reads **No assistant connected** and these cards only describe what happens.",
           "page": "project",
           "target": "assistant.toggle",
           "check": "shown:assistant.signedOut"
         },
         {
+          "title": "Download the supplied files",
+          "text": "Download the two files from EasyDiffraction's data collection on GitHub, enhantica/edi-data: `structures/tutorial-lbco.cif` and `data/pd-neut-cwl_lbco-hrpt-hrpt.xye`.",
+          "page": "project",
+          "target": "assistant.signInPrompt"
+        },
+        {
           "title": "Attach the supplied structure",
-          "text": "Once connected, this space holds the conversation and a message box. Its **+** button attaches files: attach the supplied structure, **tutorial-lbco.cif**.",
+          "text": "Once connected, this space holds the conversation and a message box. Press its **+** button and attach `tutorial-lbco.cif`.",
           "page": "project",
           "target": "assistant.signInPrompt"
         },
         {
           "title": "Attach the supplied data",
-          "text": "With **+** again, attach the supplied data, **pd-neut-cwl_lbco-hrpt-hrpt.xye**.",
+          "text": "Press **+** again and attach `pd-neut-cwl_lbco-hrpt-hrpt.xye`.",
           "page": "project",
           "target": "assistant.signInPrompt"
         },
         {
           "title": "Send the fit request",
-          "text": "Type a request such as `Fit this structure to this data` and press **Send**.",
+          "text": "Keep this example open: the assistant works on the open project. The two files are the same structure and data as its **lbco** and **hrpt**, so ask it not to add them again. Type `Fit the open project to the attached data. Do not add the files again.` and press **Send**.",
           "page": "project",
           "target": "assistant.signInPrompt"
         },
