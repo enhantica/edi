@@ -1972,13 +1972,18 @@ private slots:
             }
         }
         QVERIFY2(ended, "The local ChatGPT peer must be found and ended");
-        // The notice is waited for with the rest: on a slow runner the card can end before the failure is reported.
+        // edi then reopens the conversation once by itself; the local peer cannot confirm it, so that reopen fails too.
+        // Before, during and after it, the notice still says where the card's text went.
         const auto failureSeen = [&] {
             return QStringLiteral("question '%1', connected %2, state %3, composer '%4', error '%5'")
                 .arg(assistant->pendingQuestion().question_id).arg(assistant->connected())
                 .arg(assistant->state(), composer->property("text").toString(), assistant->lastError());
         };
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() && !assistant->connected() &&
+                                      assistant->lastError().contains("What you typed in the question card is in the message box."),
+                                  qPrintable(failureSeen()), 10000);
+        QCOMPARE(composer->property("text").toString(), QString("typed when the transport failed"));
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().contains("could not read the conversation") &&
                                       assistant->lastError().contains("What you typed in the question card is in the message box."),
                                   qPrintable(failureSeen()), 10000);
         QCOMPARE(composer->property("text").toString(), QString("typed when the transport failed"));

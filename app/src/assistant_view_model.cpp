@@ -14688,6 +14688,9 @@ struct AssistantViewModel::State {
     bool generic_question_sent = false;
     bool generic_question_text_returned = false;  // the last end of a card handed field text to the composer
     bool generic_stop_returned_card_text = false;  // Stop ended a card with field text: the interruption says where it went
+    // A failure handed a card's text to the composer: the automatic reopen after it, and that reopen's own failure,
+    // still say where the text went, until the user sends or connects again.
+    bool generic_card_text_notice = false;
     QString generic_question_draft_thread;
     // Moves the card's field text into its own conversation's composer, once: all of it when the card ends without its
     // answers confirmed, or only what no answer took (a question answered by a choice) when they were. `now` hands it
@@ -14916,7 +14919,10 @@ struct AssistantViewModel::State {
                     ? QObject::tr(" Your messages and project changes are kept; check them before you continue.")
                     : QObject::tr(" Try again.")));
             else error = bounded_error(original_explanation);
-            if (cardTextReturned) error = bounded_error(error + QObject::tr(" What you typed in the question card is in the message box."));
+            if (cardTextReturned || generic_card_text_notice) {
+                error = bounded_error(error + QObject::tr(" What you typed in the question card is in the message box."));
+                generic_card_text_notice = true;
+            }
             if(ownsTerminal && work_failure.stage==WorkFailureStage::Building)work_failure.explanation=error;
             generic_rpc_rows.clear(); generic_rpc_turns.clear();
             generic_turn.clear(); generic_thread.clear(); generic_thread_has_input=false; invalidate_policy();
@@ -15464,6 +15470,7 @@ struct AssistantViewModel::State {
     }
     void generic_initialize() {
         generic_stop_returned_card_text = false;  // a new connection carries no earlier Stop's notice
+        generic_card_text_notice = false;  // nor another account's returned card text
         // Browser settlement may release the existing accepted Send while a
         // same-conversation context waits. No new intent or request is created here.
         QObject::connect(&owner,&AssistantViewModel::sessionsChanged,&owner,&AssistantViewModel::draftAdmissionReadyChanged,Qt::UniqueConnection);
@@ -15635,7 +15642,8 @@ struct AssistantViewModel::State {
             if(generic_present(held,false))generic_held_row.reset();
             if(!projection.input_current())return;
         }
-        generic_blocked = false; error.clear(); generic_login_attempted = false;
+        generic_blocked = false; generic_login_attempted = false;
+        error = generic_card_text_notice ? QObject::tr(" What you typed in the question card is in the message box.").trimmed() : QString();
         const bool resume=resume_identity_current();
         if(resume) {
             if(native_call || native_fit || native_worker_admitted())throw std::runtime_error("The previous native outcome must settle before reconnecting");
@@ -21036,6 +21044,7 @@ QString AssistantViewModel::submitDraft(const QString& text) {
     // While a question card waits, the composer does not send: the card's own field takes a free answer, and a new
     // message would end the card. The text stays in the composer.
     if (questionOpen()) return {};
+    state_->generic_card_text_notice = false;
     return submitDraftImpl(text,nullptr);
 }
 bool AssistantViewModel::questionOpen() const {
@@ -21744,6 +21753,7 @@ QString AssistantViewModel::acceptConnectionOffer(const QString& identity) {
 void AssistantViewModel::signIn() {
     auto publication = state_->file_projection();
     if (!state_->controller) return;
+    state_->generic_card_text_notice = false;
 #ifndef __EMSCRIPTEN__
     // After a failed startup reopen, Connect and Try again reopen that conversation; they never start a new one.
     if(!state_->startup_retry_target.isEmpty() && state_->session_selection_target.isEmpty() && !state_->session_preparation &&
