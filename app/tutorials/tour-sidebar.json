@@ -6,7 +6,7 @@
         {
           "title": "Open Project",
           "text": "Project: what the project is, where it is saved, and the examples and recent projects. Open the Project page with its tab, or press Next.",
-          "page": "project",
+          "page": "home",
           "target": "appBar.tab.project",
           "check": "page:project"
         },
@@ -39,7 +39,7 @@
         {
           "title": "Open Structure",
           "text": "Structure: the crystal structures, with their symmetry, cell and atoms. Open the Structure page with its tab, or press Next.",
-          "page": "structure",
+          "page": "project",
           "target": "appBar.tab.structure",
           "check": "page:structure"
         },
@@ -100,7 +100,7 @@
         {
           "title": "Open Experiment",
           "text": "Experiment: the measurements, with their instrument, peak profile and background. Open the Experiment page with its tab, or press Next.",
-          "page": "experiment",
+          "page": "structure",
           "target": "appBar.tab.experiment",
           "check": "page:experiment"
         },
@@ -154,7 +154,7 @@
         {
           "title": "Open Analysis",
           "text": "Analysis: choose what the fit may change, run the fit and look at the result. Open the Analysis page with its tab, or press Next.",
-          "page": "analysis",
+          "page": "experiment",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
@@ -167,7 +167,7 @@
         },
         {
           "title": "Fit results",
-          "text": "The fit's results: its status, the reduced chi-squared and the R values of each dataset. Close them with OK.",
+          "text": "The fit's results: find the status, Success, and the reduced χ², close to 1 for a good fit. Then close them with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -222,7 +222,7 @@
         {
           "title": "Open Report",
           "text": "Report: a summary of the fitted model. Open the Report page with its tab, or press Next.",
-          "page": "report",
+          "page": "analysis",
           "target": "appBar.tab.report",
           "check": "page:report"
         },

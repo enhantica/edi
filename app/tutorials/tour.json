@@ -10,24 +10,6 @@
           "target": "appBar.workflow"
         },
         {
-          "title": "Save",
-          "text": "Save writes the project to its folder.",
-          "page": "home",
-          "target": "appBar.button.save"
-        },
-        {
-          "title": "Undo and Redo",
-          "text": "Undo takes back the last change, and Redo makes it again.",
-          "page": "home",
-          "target": "appBar.button.undo"
-        },
-        {
-          "title": "Clear",
-          "text": "Clear closes the project and starts again with nothing loaded.",
-          "page": "home",
-          "target": "appBar.button.reset"
-        },
-        {
           "title": "Home",
           "text": "Home: the start page, with the tutorials, the documentation and how to get in touch.",
           "page": "home",
@@ -35,9 +17,10 @@
         },
         {
           "title": "Start",
-          "text": "Start opens the Project page.",
+          "text": "Start opens the Project page, with the example this tour uses already open.",
           "page": "home",
-          "target": "home.start"
+          "target": "home.start",
+          "check": "page:project"
         }
       ]
     },
@@ -45,18 +28,29 @@
       "page": "project",
       "steps": [
         {
-          "title": "Open Project",
-          "text": "Project: what the project is, where it is saved, and the examples and recent projects. Open the Project page with its tab, or press Next.",
-          "page": "project",
-          "target": "appBar.tab.project",
-          "check": "page:project"
-        },
-        {
           "title": "Description",
-          "text": "The main view shows the project's title, description and authors, as the report will show them.",
+          "text": "The tour's example is open: the main view shows its title, description and authors, as the report will show them.",
           "page": "project",
           "target": "mainArea.project.tab.description",
           "open": true
+        },
+        {
+          "title": "Save",
+          "text": "Save writes the project to its folder.",
+          "page": "project",
+          "target": "appBar.button.save"
+        },
+        {
+          "title": "Undo and Redo",
+          "text": "Undo takes back the last change, and Redo makes it again.",
+          "page": "project",
+          "target": "appBar.button.undo"
+        },
+        {
+          "title": "Clear",
+          "text": "Clear closes the project and starts again with nothing loaded. Do not press it now: it would close the tour's example.",
+          "page": "project",
+          "target": "appBar.button.reset"
         },
         {
           "title": "Main tab",
@@ -80,7 +74,7 @@
         {
           "title": "Open Structure",
           "text": "Structure: the crystal structures, with their symmetry, cell and atoms. Open the Structure page with its tab, or press Next.",
-          "page": "structure",
+          "page": "project",
           "target": "appBar.tab.structure",
           "check": "page:structure"
         },
@@ -120,7 +114,7 @@
         {
           "title": "Open Experiment",
           "text": "Experiment: the measurements, with their instrument, peak profile and background. Open the Experiment page with its tab, or press Next.",
-          "page": "experiment",
+          "page": "structure",
           "target": "appBar.tab.experiment",
           "check": "page:experiment"
         },
@@ -160,7 +154,7 @@
         {
           "title": "Open Analysis",
           "text": "Analysis: choose what the fit may change, run the fit and look at the result. Open the Analysis page with its tab, or press Next.",
-          "page": "analysis",
+          "page": "experiment",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
@@ -173,7 +167,7 @@
         },
         {
           "title": "Fit results",
-          "text": "The fit's results: its status, the reduced chi-squared and the R values of each dataset. Close them with OK.",
+          "text": "The fit's results: find the status, Success, and the reduced χ², close to 1 for a good fit. Then close them with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -201,7 +195,7 @@
         },
         {
           "title": "Correlations chart",
-          "text": "How strongly the fitted parameters depend on each other: blue cells are positive correlations, red ones negative, and the stronger the colour the stronger the link.",
+          "text": "How strongly the fitted parameters depend on each other. Each cell pairs two parameters: blue is a positive correlation, red a negative one, and the stronger the colour the stronger the link, as the −0.91 cell shows.",
           "page": "analysis",
           "target": "correlations",
           "mainTab": "mainArea.tab.correlations"
@@ -228,7 +222,7 @@
         {
           "title": "Open Report",
           "text": "Report: a summary of the fitted model. Open the Report page with its tab, or press Next.",
-          "page": "report",
+          "page": "analysis",
           "target": "appBar.tab.report",
           "check": "page:report"
         },

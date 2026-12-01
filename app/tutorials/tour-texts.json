@@ -13,7 +13,7 @@
   },
   "home|appBar.button.reset": {
     "title": "Clear",
-    "text": "Clear closes the project and starts again with nothing loaded."
+    "text": "Clear closes the project and starts again with nothing loaded. Do not press it now: it would close the tour's example."
   },
   "home|assistant.toggle": {
     "title": "AI assistant",
@@ -33,7 +33,7 @@
   },
   "home|home.start": {
     "title": "Start",
-    "text": "Start opens the Project page."
+    "text": "Start opens the Project page, with the example this tour uses already open."
   },
   "project|appBar.tab.project": {
     "title": "Open Project",
@@ -41,7 +41,7 @@
   },
   "project|mainArea.project.tab.description": {
     "title": "Description",
-    "text": "The main view shows the project's title, description and authors, as the report will show them."
+    "text": "The tour's example is open: the main view shows its title, description and authors, as the report will show them."
   },
   "project|sideBar.tab.basic": {
     "title": "Main tab",
@@ -245,7 +245,7 @@
   },
   "analysis|fit.results.ok": {
     "title": "Fit results",
-    "text": "The fit's results: its status, the reduced chi-squared and the R values of each dataset. Close them with OK."
+    "text": "The fit's results: find the status, Success, and the reduced χ², close to 1 for a good fit. Then close them with **OK** in the dialog."
   },
   "analysis|mainArea.tab.correlations": {
     "title": "Correlations",
@@ -381,7 +381,7 @@
   },
   "analysis|correlations": {
     "title": "Correlations chart",
-    "text": "How strongly the fitted parameters depend on each other: blue cells are positive correlations, red ones negative, and the stronger the colour the stronger the link."
+    "text": "How strongly the fitted parameters depend on each other. Each cell pairs two parameters: blue is a positive correlation, red a negative one, and the stronger the colour the stronger the link, as the −0.91 cell shows."
   },
   "tabs|sideBar.tab.info": {
     "title": "Info tab",

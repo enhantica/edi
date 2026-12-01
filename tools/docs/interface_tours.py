@@ -105,8 +105,11 @@ def fit_steps(words: Words) -> list[dict]:
     ]
 
 
-def open_page(words: Words, page: str) -> dict:
-    return card(words, page, f'appBar.tab.{page}', check=f'page:{page}')
+def open_page(words: Words, page: str, coming_from: str) -> dict:
+    # Shown on the page the learner is leaving, so opening the next one is still to do.
+    found = card(words, page, f'appBar.tab.{page}', check=f'page:{page}')
+    found['page'] = coming_from
+    return found
 
 
 def ending(page: str, text: str) -> dict:
@@ -114,14 +117,16 @@ def ending(page: str, text: str) -> dict:
 
 
 def getting_around(layout: dict, words: Words) -> list[dict]:
-    pages = [{'page': 'home', 'steps': [card(words, 'home', t) for t in HOME_BAR]}]
-    pages[0]['steps'] += [
-        card(words, 'home', 'appBar.tab.home'),
-        card(words, 'home', 'home.start'),
-    ]
+    # Home first, then Start, which opens Project with the tour's example; the app bar's
+    # project buttons are shown there, where the learner can see what they act on.
+    home = [card(words, 'home', t) for t in ('appBar.workflow', 'appBar.tab.home')]
+    home.append(card(words, 'home', 'home.start', check='page:project'))
+    pages = [{'page': 'home', 'steps': home}]
+    previous = 'home'
     for entry in layout['pages']:
         page = entry['page']
-        steps = [open_page(words, page)]
+        steps = [] if page == 'project' else [open_page(words, page, previous)]
+        previous = page
         if page == 'analysis':
             steps += fit_steps(words)
             steps += [
@@ -131,6 +136,8 @@ def getting_around(layout: dict, words: Words) -> list[dict]:
             ]
         else:
             steps += [card(words, page, tab, open=True) for tab in entry['mainTabs']]
+        if page == 'project':
+            steps += [card(words, page, t, f'home|{t}') for t in HOME_BAR[1:]]
         for side in entry['sideTabs']:
             name, label = TAB_NAMES[side['tab']]
             if name not in {'basic', 'extras'} or not side['groups']:
@@ -156,9 +163,11 @@ def getting_around(layout: dict, words: Words) -> list[dict]:
 
 def sidebar(layout: dict, words: Words) -> list[dict]:
     pages = []
+    previous = 'home'
     for entry in layout['pages']:
         page = entry['page']
-        steps = [open_page(words, page)]
+        steps = [open_page(words, page, previous)]
+        previous = page
         if page == 'analysis':
             steps += fit_steps(words)
         for side in entry['sideTabs']:
