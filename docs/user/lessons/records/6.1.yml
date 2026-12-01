@@ -29,6 +29,11 @@ start:
 steps:
 - id: step-01
   action: Open the supplied two-phase start.
+  cli: 'python -m edi download-data pd-neut-cwl_yalo3-al2o3-spodi -d downloads
+
+    mv downloads/*/pd-neut-cwl_yalo3-al2o3-spodi yap
+
+    ls yap yap/structures yap/experiments'
   interfaces:
   - app
   - python
@@ -64,6 +69,9 @@ steps:
     check: example:pd-neut-cwl_yalo3-al2o3-spodi
 - id: step-02
   action: Identify the two structures.
+  cli: '# each structure file starts with its name, then its space group
+
+    grep -H ''^data_\|_space_group.name_h_m'' yap/structures/*.edi'
   interfaces:
   - app
   - python
@@ -81,6 +89,11 @@ steps:
     tab: basic
 - id: step-03
   action: Link the second structure.
+  cli: '# the linked structures of the experiment: Al2O3 is in the second row already
+
+    # (in your own project, add a row with the structure name and a starting scale)
+
+    sed -n ''/^_linked_structure.structure_id/,/^$/p'' yap/experiments/spodi.edi'
   interfaces:
   - app
   - python
@@ -100,6 +113,9 @@ steps:
     tab: basic
 - id: step-04
   action: Inspect the two linked scales.
+  cli: '# second column: each phase''s own scale, free because of the brackets
+
+    awk ''/^_linked_structure.scale/ {on=1; next} on && NF==0 {exit} on'' yap/experiments/spodi.edi'
   interfaces:
   - app
   - python
@@ -113,6 +129,9 @@ steps:
     tab: basic
 - id: step-05
   action: Inspect the common peak profile.
+  cli: '# one set of peak widths for the whole experiment, shared by both phases
+
+    grep ''^_peak\.'' yap/experiments/spodi.edi'
   interfaces:
   - app
   - python
@@ -126,6 +145,7 @@ steps:
     tab: basic
 - id: step-06
   action: Run the prepared fit.
+  cli: python -m edi fit yap
   interfaces:
   - app
   - python
@@ -149,6 +169,9 @@ steps:
     check: results-closed
 - id: step-07
   action: Inspect the phase fractions.
+  cli: '# columns: structure, scale, weight fraction (saved by the fit)
+
+    sed -n ''/^_linked_structure.structure_id/,/^$/p'' yap/experiments/spodi.edi'
   interfaces:
   - app
   - python
@@ -167,6 +190,23 @@ steps:
     tab: basic
 - id: step-08
   action: Inspect each phase's curve.
+  cli: '# Bragg ticks: reflections of each phase
+
+    awk ''$2=="YAlO3" || $2=="Al2O3" {n[$2]++} END {for (s in n) print s, n[s], "reflections"}'' yap/experiments/spodi.edi
+
+    # the first Al2O3 reflection, at about 25.7 degrees
+
+    awk ''$2=="Al2O3" {print; exit}'' yap/experiments/spodi.edi
+
+    # 2θ near 25.7: point, d, measured, its su, total calculated, background, status,
+
+    # then [YAlO3 Al2O3], each phase''s own curve: here the Al2O3 one is the larger
+
+    awk ''$1 >= 25.55 && $1 <= 25.85 && $NF ~ /\]$/'' yap/experiments/spodi.edi
+
+    # the chart with each phase''s shaded curve is in the HTML report
+
+    python -m edi report yap'
   interfaces:
   - app
   - python

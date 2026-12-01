@@ -33,6 +33,13 @@ start:
 steps:
 - id: step-01
   action: Open the supplied WISH project.
+  cli: 'python -m edi download-data pd-neut-tof_ncaf-wish -d downloads
+
+    mv downloads/*/pd-neut-tof_ncaf-wish wish
+
+    # one structure, five experiments: one per pair of detector banks
+
+    ls wish/structures wish/experiments'
   interfaces:
   - app
   - python
@@ -68,6 +75,9 @@ steps:
     check: example:pd-neut-tof_ncaf-wish
 - id: step-02
   action: Select one bank.
+  cli: '# each bank pair is its own experiment file; banks 1 and 10 sit at this angle
+
+    grep ''^data_\|^_instrument.name\|_instrument.setup_twotheta_bank'' wish/experiments/wish_1_10.edi'
   interfaces:
   - app
   - python
@@ -87,6 +97,9 @@ steps:
     tab: basic
 - id: step-03
   action: Inspect its calibration coefficients.
+  cli: '# the time-of-flight calibration of wish_1_10: TOF linear in μs/Å, with offset and quadratic
+
+    grep ''^_instrument.calib'' wish/experiments/wish_1_10.edi'
   interfaces:
   - app
   - python
@@ -106,6 +119,7 @@ steps:
     tab: basic
 - id: step-04
   action: Select another bank.
+  cli: grep '^data_\|_instrument.setup_twotheta_bank' wish/experiments/wish_2_9.edi
   interfaces:
   - app
   - python
@@ -119,6 +133,9 @@ steps:
     tab: basic
 - id: step-05
   action: Inspect its coefficients.
+  cli: '# TOF linear of wish_2_9 is about twice that of wish_1_10
+
+    grep ''^_instrument.calib'' wish/experiments/wish_2_9.edi'
   interfaces:
   - app
   - python
@@ -132,6 +149,15 @@ steps:
     tab: basic
 - id: step-06
   action: Run the prepared joint fit.
+  cli: 'python -m edi fit wish
+
+    # columns: experiment, points, Rwp, χ², ...: one row per bank pair
+
+    sed -n ''/^_fit_result_bank.experiment_id/,/^$/p'' wish/analysis/analysis.edi | grep ''^wish_''
+
+    # Rwp of all the banks together
+
+    grep ''^_fit_result.prof_wr_factor'' wish/analysis/analysis.edi'
   interfaces:
   - app
   - python
@@ -155,6 +181,9 @@ steps:
     check: results-closed
 - id: step-07
   action: Compare the two sets of saved coefficients.
+  cli: '# each bank pair keeps its own fitted TOF linear
+
+    grep -H ''_instrument.calib_d_to_tof_linear'' wish/experiments/wish_2_9.edi wish/experiments/wish_1_10.edi'
   interfaces:
   - app
   - python

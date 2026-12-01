@@ -27,6 +27,13 @@ start:
 steps:
 - id: step-01
   action: Give the assistant the published interface instructions.
+  cli: '# the published instructions are web pages: give the assistant
+
+    # https://easydiffraction.org/llms.txt and the Fit with your own AI assistant page.
+
+    # On your machine it also reads edi''s own command-line help
+
+    python -m edi --help'
   interfaces:
   - app
   - python
@@ -67,6 +74,11 @@ steps:
       and the short index for assistants, `https://easydiffraction.org/llms.txt`.'
 - id: step-02
   action: Provide the structure file.
+  cli: '# the structure file tutorial-lbco.cif from the data collection
+
+    python -m edi download-data tutorial-lbco -d inputs
+
+    grep ''^data_\|_cell.length_a\|_space_group'' inputs/tutorial-lbco.cif'
   interfaces:
   - app
   - python
@@ -80,6 +92,13 @@ steps:
     target: project.structures
 - id: step-03
   action: Provide the data file.
+  cli: '# the HRPT data file from the same collection: 2θ, intensity, its s.u.
+
+    python -m edi download-data pd-neut-cwl_lbco-hrpt-hrpt-data -d inputs
+
+    wc -l < inputs/pd-neut-cwl_lbco-hrpt-hrpt.xye
+
+    head -2 inputs/pd-neut-cwl_lbco-hrpt-hrpt.xye'
   interfaces:
   - app
   - python
@@ -93,6 +112,200 @@ steps:
     target: project.experiments
 - id: step-04
   action: Ask for a notebook or saved project.
+  cli: '# the assistant writes a project folder: the four .edi files, modelled on edi''s case files
+
+    mkdir -p lbco_ai/structures lbco_ai/experiments lbco_ai/analysis
+
+    cat > lbco_ai/project.edi <<''END''
+
+    _edi.schema_version 3
+
+
+    _metadata.name lbco_ai
+
+    _metadata.title "LBCO HRPT, built by an assistant"
+
+    END
+
+    # the structure from tutorial-lbco.cif, in edi''s format; a and Biso of La, Co and O free
+
+    cat > lbco_ai/structures/lbco.edi <<''END''
+
+    data_lbco
+
+
+    _edi.schema_version 3
+
+
+    _cell.length_a 3.88()
+
+    _cell.length_b 3.88
+
+    _cell.length_c 3.88
+
+    _cell.angle_alpha 90
+
+    _cell.angle_beta 90
+
+    _cell.angle_gamma 90
+
+
+    _space_group.name_h_m "P m -3 m"
+
+    _space_group.coord_system_code 1
+
+
+    loop_
+
+    _atom_site.id
+
+    _atom_site.type_symbol
+
+    _atom_site.fract_x
+
+    _atom_site.fract_y
+
+    _atom_site.fract_z
+
+    _atom_site.wyckoff_letter
+
+    _atom_site.occupancy
+
+    _atom_site.adp_iso
+
+    _atom_site.adp_type
+
+    La La 0 0 0 a 0.5 0.5() Biso
+
+    Ba Ba 0 0 0 a 0.5 0.5 Biso
+
+    Co Co 0.5 0.5 0.5 b 1 0.5() Biso
+
+    O O 0 0.5 0.5 c 1 0.5() Biso
+
+    END
+
+    cat > lbco_ai/experiments/hrpt.edi <<''END''
+
+    data_hrpt
+
+
+    _edi.schema_version 3
+
+
+    _experiment_type.sample_form powder
+
+    _experiment_type.beam_mode "constant wavelength"
+
+    _experiment_type.radiation_probe neutron
+
+    _experiment_type.scattering_type bragg
+
+    _experiment_type.dimensionality 1d
+
+    _experiment_type.polarisation unpolarised
+
+    _instrument.name HRPT
+
+    _instrument.facility PSI
+
+    _instrument.setup_wavelength 1.494
+
+    _instrument.calib_twotheta_offset 0.3()
+
+
+    _peak.type cwl-tch-pseudo-voigt
+
+    _peak.broad_gauss_u 0.08()
+
+    _peak.broad_gauss_v -0.1()
+
+    _peak.broad_gauss_w 0.1()
+
+    _peak.broad_lorentz_x 0
+
+    _peak.broad_lorentz_y 0.08()
+
+    _peak.cutoff_fwhm 30
+
+
+    loop_
+
+    _linked_structure.structure_id
+
+    _linked_structure.scale
+
+    lbco 9()
+
+
+    _background.type line-segment
+
+
+    loop_
+
+    _background.id
+
+    _background.position
+
+    _background.intensity
+
+    1 10 160.0()
+
+    2 30 160.0()
+
+    3 50 160.0()
+
+    4 110 160.0()
+
+    5 165 160.0()
+
+
+    loop_
+
+    _data.two_theta
+
+    _data.intensity_meas
+
+    _data.intensity_meas_su
+
+    END
+
+    # the measured points go into the experiment as its data loop
+
+    cat inputs/pd-neut-cwl_lbco-hrpt-hrpt.xye >> lbco_ai/experiments/hrpt.edi
+
+    # La and Ba share one site: tie Biso of Ba to that of La
+
+    cat > lbco_ai/analysis/analysis.edi <<''END''
+
+    _edi.schema_version 3
+
+
+    _fitting_mode.type single
+
+
+    loop_
+
+    _alias.id
+
+    _alias.parameter_unique_name
+
+    biso_La lbco.atom_site.La.adp_iso
+
+    biso_Ba lbco.atom_site.Ba.adp_iso
+
+
+    loop_
+
+    _constraint.id
+
+    _constraint.expression
+
+    biso_Ba "biso_Ba = biso_La"
+
+    END
+
+    find lbco_ai -type f | sort'
   interfaces:
   - app
   - python
@@ -103,6 +316,7 @@ steps:
     text: Ask it for a notebook, or for a project saved to a fresh folder.
 - id: step-05
   action: Run the produced analysis.
+  cli: python -m edi fit lbco_ai
   interfaces:
   - app
   - python
@@ -113,6 +327,11 @@ steps:
     text: Run the notebook or script it gave you in Python, so the fitted project is written to its folder.
 - id: step-06
   action: Open the resulting project.
+  cli: '# the folder the assistant saved: the one holding its project.edi
+
+    ls lbco_ai
+
+    cat lbco_ai/project.edi'
   interfaces:
   - app
   - python
@@ -125,6 +344,29 @@ steps:
     target: project.load
 - id: step-07
   action: Inspect its fitted result.
+  cli: '# the fitted result: reduced χ², free parameters and Rwp
+
+    grep ''_fit_result.reduced_chi_square\|_fit_result.n_free_parameters\|^_fit_result.prof_wr_factor'' lbco_ai/analysis/analysis.edi
+
+    # the manual control: the catalogue project, fitted as it comes
+
+    python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
+
+    mv downloads/*/pd-neut-cwl_lbco-hrpt control
+
+    python -m edi fit control --verbosity off
+
+    grep ''_fit_result.reduced_chi_square\|_fit_result.n_free_parameters\|^_fit_result.prof_wr_factor'' control/analysis/analysis.edi
+
+    # the parameters each fit varied: no line printed means the same free set
+
+    free() { sed -n ''/^_fit_parameter.id/,/^$/p'' "$1/analysis/analysis.edi" | awk ''NR > 4 && NF {print $1}'' | sort; }
+
+    diff <(free lbco_ai) <(free control) && echo ''same free parameters''
+
+    # and the same constraint
+
+    grep -h ''"biso_Ba'' lbco_ai/analysis/analysis.edi control/analysis/analysis.edi'
   interfaces:
   - app
   - python

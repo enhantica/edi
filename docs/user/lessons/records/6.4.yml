@@ -35,6 +35,19 @@ start:
 steps:
 - id: step-01
   action: Open the SENJU example.
+  cli: 'python -m edi download-data sc-neut-tof_taurine-senju -d downloads
+
+    mv downloads/*/sc-neut-tof_taurine-senju senju
+
+    # a copy of the start, for the manual-tie comparison at the end
+
+    cp -r senju senju-start
+
+    ls senju/experiments
+
+    # the shared extinction coefficients: one value each for all six banks
+
+    sed -n ''/^_parametric_fit_shared.parameter_unique_name/,/^$/p'' senju/analysis/analysis.edi'
   interfaces:
   - app
   - python
@@ -71,6 +84,9 @@ steps:
     check: example:sc-neut-tof_taurine-senju
 - id: step-02
   action: Select a shared extinction coefficient.
+  cli: '# x11, x22 and x33 of bank 1; every bank has its own set
+
+    grep ''^_extinction\.'' senju/experiments/senju_1.edi'
   interfaces:
   - app
   - python
@@ -101,6 +117,17 @@ steps:
     tab: basic
 - id: step-03
   action: Clear and tick its Shared box again.
+  cli: '# clear Shared for x11: remove its row, so each bank has its own x11 again
+
+    sed -i ''/^senju_1.extinction.coefficient_11$/d'' senju/analysis/analysis.edi
+
+    sed -n ''/^_parametric_fit_shared.parameter_unique_name/,/^$/p'' senju/analysis/analysis.edi
+
+    # tick it again: put the row back, banks 2 to 6 use bank 1''s x11 once more
+
+    sed -i ''/^_parametric_fit_shared.parameter_unique_name$/a senju_1.extinction.coefficient_11'' senju/analysis/analysis.edi
+
+    sed -n ''/^_parametric_fit_shared.parameter_unique_name/,/^$/p'' senju/analysis/analysis.edi'
   interfaces:
   - app
   - python
@@ -127,6 +154,9 @@ steps:
     check: share:experiments.senju_1.extinction.coefficient_11
 - id: step-04
   action: Inspect the empty aliases.
+  cli: '# sharing needs no aliases: the analysis file has none
+
+    grep -c ''^_alias\.'' senju/analysis/analysis.edi || true'
   interfaces:
   - app
   - python
@@ -141,6 +171,9 @@ steps:
     tab: extras
 - id: step-05
   action: Inspect the empty constraints.
+  cli: '# and no constraints either
+
+    grep -c ''^_constraint\.'' senju/analysis/analysis.edi || true'
   interfaces:
   - app
   - python
@@ -154,6 +187,7 @@ steps:
     tab: extras
 - id: step-06
   action: Run the joint fit.
+  cli: python -m edi fit senju
   interfaces:
   - app
   - python
@@ -177,6 +211,9 @@ steps:
     check: results-closed
 - id: step-07
   action: Compare the shared coefficient across banks.
+  cli: '# the fitted x11 of bank 1; bank 2 holds the same shared value
+
+    grep -H ''_extinction.coefficient_11'' senju/experiments/senju_1.edi senju/experiments/senju_2.edi'
   interfaces:
   - app
   - python
@@ -202,6 +239,17 @@ steps:
     target: parameters.name@experiments.senju_2.extinction.coefficient_12
 - id: step-08
   action: Compare it with the earlier manual-tie fit.
+  cli: "# rebuild the manual-tie form from the start copy: no Shared rows, one alias per\n# bank's coefficient and one constraint\
+    \ per bank 2 to 6, such as x11_2 = x11_1\ncp -r senju-start ties\npython - <<'PY'\nfrom pathlib import Path\np = Path('ties/analysis/analysis.edi')\n\
+    text = p.read_text()\nstart = text.index('loop_\\n_parametric_fit_shared')\nend = text.find('\\n\\n', start)\nend = len(text)\
+    \ if end < 0 else end + 1\naliases, constraints = [], []\nfor c in ('11', '22', '33'):\n    for b in range(1, 7):\n  \
+    \      aliases.append(f'x{c}_{b} senju_{b}.extinction.coefficient_{c}')\n        if b > 1:\n            constraints.append(f'x{c}_{b}\
+    \ \"x{c}_{b} = x{c}_1\"')\ntied = ('loop_\\n_alias.id\\n_alias.parameter_unique_name\\n' + '\\n'.join(aliases) + '\\n\\\
+    n'\n        'loop_\\n_constraint.id\\n_constraint.expression\\n' + '\\n'.join(constraints) + '\\n')\np.write_text(text[:start]\
+    \ + tied + text[end:])\nPY\n# banks 2 to 6 take their coefficients from the constraints, so they are fixed\nsed -i 's/^\\\
+    (_extinction.coefficient_\\(11\\|22\\|33\\)\\) 0()$/\\1 0/' ties/experiments/senju_[2-6].edi\npython -m edi fit ties\n\
+    # the same fit: x11 about 0.0584 and reduced χ² 30.27\ngrep -H '_extinction.coefficient_11' ties/experiments/senju_1.edi\
+    \ ties/experiments/senju_2.edi"
   interfaces:
   - app
   - python

@@ -39,6 +39,13 @@ start:
 steps:
 - id: step-01
   action: Open the supplied LATP case.
+  cli: 'python -m edi download-data pd-xray-cwl_latp-bm01_scan -d downloads
+
+    mv downloads/*/pd-xray-cwl_latp-bm01_scan latp
+
+    grep ''_metadata.title'' latp/project.edi
+
+    ls latp/structures latp/experiments'
   interfaces:
   - app
   - python
@@ -74,6 +81,11 @@ steps:
     check: example:pd-xray-cwl_latp-bm01_scan
 - id: step-02
   action: Load the supplied scan folder.
+  cli: '# the scan comes loaded: 73 files in experiments/bm01_scan, read by this pattern
+
+    ls latp/experiments/bm01_scan | wc -l
+
+    grep ''^_sequential_fit\.'' latp/analysis/analysis.edi'
   interfaces:
   - app
   - python
@@ -92,6 +104,9 @@ steps:
     target: mainArea.blocks
 - id: step-03
   action: Select the template dataset.
+  cli: '# the template is latp_312.dat; reverse true fits the files from 312 down to 240
+
+    grep ''_sequential_fit.template_file\|_sequential_fit.reverse'' latp/analysis/analysis.edi'
   interfaces:
   - app
   - python
@@ -105,6 +120,15 @@ steps:
     target: mainArea.blocks
 - id: step-04
   action: Fit the template.
+  cli: '# fit the template alone: set the mode to single
+
+    sed -i ''s/^_fitting_mode.type sequential$/_fitting_mode.type single/'' latp/analysis/analysis.edi
+
+    python -m edi fit latp
+
+    # columns: experiment, points, Rwp, χ², Rp, Rexp, ...: Rexp is tiny, so judge by Rwp
+
+    sed -n ''/^_fit_result_bank.experiment_id/,/^$/p'' latp/analysis/analysis.edi | grep ''^bm01 '''
   interfaces:
   - app
   - python
@@ -135,6 +159,11 @@ steps:
     check: results-closed
 - id: step-05
   action: Select the series fitting mode.
+  cli: '# each file in turn, starting from the template: set the mode back to sequential
+
+    sed -i ''s/^_fitting_mode.type single$/_fitting_mode.type sequential/'' latp/analysis/analysis.edi
+
+    grep ''^_fitting_mode.type'' latp/analysis/analysis.edi'
   interfaces:
   - app
   - python
@@ -149,6 +178,23 @@ steps:
     tab: extras
 - id: step-06
   action: Run the scan.
+  cli: 'python -m edi fit latp
+
+    # Rwp range over the scan, from the results table
+
+    python - <<''PY''
+
+    import csv
+
+    rows = list(csv.DictReader(open(''latp/analysis/results.csv'')))
+
+    rwp = [float(r[''fit_result.r_wp'']) * 100 for r in rows]
+
+    print(f''{len(rows)} files, {sum(r["fit_result.success"] == "True" for r in rows)} succeeded'')
+
+    print(f''Rwp range {min(rwp):.1f} % to {max(rwp):.1f} %'')
+
+    PY'
   interfaces:
   - app
   - python
@@ -172,6 +218,10 @@ steps:
     check: results-closed
 - id: step-07
   action: Select a parameter in Evolution.
+  cli: "# results.csv has one column per fitted parameter: the Evolution chart plots one\nhead -1 latp/analysis/results.csv\
+    \ | tr ',' '\\n' | grep 'cell.length_a$'\n# alpo4_c2221.cell.length_a at the first and last three files\npython - <<'PY'\n\
+    import csv\nrows = list(csv.DictReader(open('latp/analysis/results.csv')))\nfor r in rows[:3] + rows[-3:]:\n    print(r['file_path'],\
+    \ r['alpo4_c2221.cell.length_a'])\nPY"
   interfaces:
   - app
   - python
@@ -190,6 +240,13 @@ steps:
     target: evolution.parameters
 - id: step-08
   action: Check the scan coverage.
+  cli: '# one row per file: 73 rows, every one fitted
+
+    tail -n +2 latp/analysis/results.csv | wc -l
+
+    tail -n +2 latp/analysis/results.csv | cut -d, -f3 | sort | uniq -c
+
+    sed -n ''2p;$p'' latp/analysis/results.csv | cut -d, -f1-3'
   interfaces:
   - app
   - python
@@ -202,6 +259,11 @@ steps:
     target: evolution.view
 - id: step-09
   action: Save the project.
+  cli: '# a project is a folder: save it as a new folder named latp_scan, scan results included
+
+    cp -r latp latp_scan
+
+    ls latp_scan latp_scan/analysis'
   interfaces:
   - app
   - python

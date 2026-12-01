@@ -34,6 +34,17 @@ start:
 steps:
 - id: step-01
   action: Open the supplied WISH scan template.
+  cli: 'python -m edi download-data pd-neut-tof_ncaf-wish-5bank_synthetic-100p -d downloads
+
+    mv downloads/*/pd-neut-tof_ncaf-wish-5bank_synthetic-100p wishscan
+
+    grep ''_metadata.title'' wishscan/project.edi
+
+    ls wishscan/experiments
+
+    # 100 points, five bank files each
+
+    ls wishscan/data | wc -l'
   interfaces:
   - app
   - python
@@ -57,6 +68,11 @@ steps:
     check: example:pd-neut-tof_ncaf-wish-5bank_synthetic-100p
 - id: step-02
   action: Load the supplied point-by-bank data.
+  cli: '# the series reads its files from data/, one file pattern per bank
+
+    sed -n ''/^_sequential_fit.data_dir/,/^$/p'' wishscan/analysis/analysis.edi
+
+    sed -n ''/^_sequential_fit_experiment.experiment_id/,/^$/p'' wishscan/analysis/analysis.edi'
   interfaces:
   - app
   - python
@@ -76,6 +92,17 @@ steps:
     tab: basic
 - id: step-03
   action: Inspect the bank membership for one point.
+  cli: '# point p000: one file for each of its five banks
+
+    ls wishscan/data/p000_*
+
+    # one structure with one cell length a for all five banks...
+
+    grep ''_cell.length_a'' wishscan/structures/ncaf.edi
+
+    # ...while each bank has its own scale
+
+    grep -H -A1 ''^_linked_structure.scale'' wishscan/experiments/*.edi | grep ncaf'
   interfaces:
   - app
   - python
@@ -92,6 +119,13 @@ steps:
     target: mainArea.series.bank
 - id: step-04
   action: Inspect the bank ties within that point.
+  cli: '# within a point the five banks are fitted together, against one structure
+
+    sed -n ''/^_joint_fit.experiment_id/,/^$/p'' wishscan/analysis/analysis.edi
+
+    # each bank keeps its own calibration
+
+    grep -H ''_instrument.calib_d_to_tof_linear'' wishscan/experiments/*.edi'
   interfaces:
   - app
   - python
@@ -110,6 +144,13 @@ steps:
     tab: basic
 - id: step-05
   action: Run the series of joint fits.
+  cli: '# the command line has no Stop: keep only the first six points, p000 to p005,
+
+    # and fit those (the whole series of 100 points takes a few minutes more)
+
+    rm wishscan/data/p00[6-9]_* wishscan/data/p0[1-9][0-9]_*
+
+    python -m edi fit wishscan'
   interfaces:
   - app
   - python
@@ -147,6 +188,13 @@ steps:
     check: results-closed
 - id: step-06
   action: Check the coverage of all points.
+  cli: '# results.csv: one row per point fitted; point, reduced χ², success
+
+    cut -d, -f1-3 wishscan/analysis/results.csv
+
+    # results_experiments.csv: one row per bank of each point
+
+    tail -n +2 wishscan/analysis/results_experiments.csv | cut -d, -f1 | sort | uniq -c'
   interfaces:
   - app
   - python
@@ -159,6 +207,9 @@ steps:
     target: evolution.view
 - id: step-07
   action: Inspect one value at several points.
+  cli: '# the x of Ca1 and its uncertainty, point by point
+
+    cut -d, -f1,5,6 wishscan/analysis/results.csv'
   interfaces:
   - app
   - python
@@ -171,6 +222,13 @@ steps:
     target: evolution.parameters
 - id: step-08
   action: Check whether it was declared shared across points.
+  cli: '# sequential: each point is fitted on its own, starting from the one before
+
+    grep ''^_fitting_mode.type'' wishscan/analysis/analysis.edi
+
+    # nothing is shared across points: no shared-parameter rows
+
+    grep -c ''^_parametric_fit_shared'' wishscan/analysis/analysis.edi || true'
   interfaces:
   - app
   - python

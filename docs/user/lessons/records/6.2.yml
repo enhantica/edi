@@ -30,6 +30,11 @@ start:
 steps:
 - id: step-01
   action: Open the supplied two-probe project.
+  cli: 'python -m edi download-data pd-neut-xray-cwl_pbso4-d1a-lab -d downloads
+
+    mv downloads/*/pd-neut-xray-cwl_pbso4-d1a-lab pbso4
+
+    ls pbso4/structures pbso4/experiments'
   interfaces:
   - app
   - python
@@ -65,6 +70,9 @@ steps:
     check: example:pd-neut-xray-cwl_pbso4-d1a-lab
 - id: step-02
   action: Inspect the common structure link.
+  cli: '# pbso4 is linked in both experiments, with one scale in each
+
+    grep -A2 ''^_linked_structure.scale'' pbso4/experiments/*.edi'
   interfaces:
   - app
   - python
@@ -89,6 +97,9 @@ steps:
     tab: basic
 - id: step-03
   action: Choose joint fitting.
+  cli: '# joint: both experiments are fitted at once, against one structure
+
+    grep ''^_fitting_mode.type'' pbso4/analysis/analysis.edi'
   interfaces:
   - app
   - python
@@ -103,6 +114,9 @@ steps:
     tab: extras
 - id: step-04
   action: Inspect the two experiment weights.
+  cli: '# each experiment''s weight in the joint χ²
+
+    sed -n ''/^_joint_fit.experiment_id/,/^$/p'' pbso4/analysis/analysis.edi'
   interfaces:
   - app
   - python
@@ -116,6 +130,7 @@ steps:
     tab: extras
 - id: step-05
   action: Run the prepared fit.
+  cli: python -m edi fit pbso4
   interfaces:
   - app
   - python
@@ -134,6 +149,13 @@ steps:
     check: results-closed
 - id: step-06
   action: Read the neutron result.
+  cli: '# columns: experiment, points, Rwp, χ², Rp, Rexp, ...: the d1a row is the neutron data alone
+
+    sed -n ''/^_fit_result_bank.experiment_id/,/^$/p'' pbso4/analysis/analysis.edi | grep ''^d1a ''
+
+    # the report has each experiment''s pattern with its R values
+
+    python -m edi report pbso4'
   interfaces:
   - app
   - python
@@ -156,6 +178,9 @@ steps:
     target: report.pattern.0
 - id: step-07
   action: Read the X-ray result.
+  cli: '# the lab row is the X-ray data: its Rwp is higher than the neutron one
+
+    sed -n ''/^_fit_result_bank.experiment_id/,/^$/p'' pbso4/analysis/analysis.edi | grep ''^lab '''
   interfaces:
   - app
   - python
