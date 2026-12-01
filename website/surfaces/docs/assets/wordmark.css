@@ -24,6 +24,9 @@
 }
 .ed-wordmark--seasonal {
   overflow: visible;
+  /* The hat extends above the SVG's original viewBox. */
+  transform: translateY(.2rem) scale(.92);
+  transform-origin: left center;
 }
 
 /* More breathing room above the shared logo/search row. */
