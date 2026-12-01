@@ -54,7 +54,11 @@ steps:
 
     structure = project.structures[''nio'']
 
-    experiment = project.experiments[''d20'']'
+    experiment = project.experiments[''d20'']
+
+    group = structure.space_group_magn
+
+    print(''Magnetic group:'', group[''name_bns''], group[''number_bns''])'
   cli: 'python -m edi download-data pd-neut-cwl_nio-d20_synthetic -d downloads && mv downloads/*/pd-neut-cwl_nio-d20_synthetic
     nio
 
@@ -90,6 +94,7 @@ steps:
     page: structure
     target: magneticSpaceGroup.nameBns
     tab: basic
+  explain: The magnetic group is C_c2/c, BNS number 15.90.
 - id: step-02
   action: Inspect the parent-to-magnetic cell transform.
   interfaces:
@@ -136,6 +141,9 @@ steps:
     page: structure
     target: text.view
     tab: text
+  explain: 'The parent group is Fm-3m, number 225, the cubic group of NiO above its ordering temperature. The transform 2a,2b,2c;0,0,0
+    doubles the parent cell along each axis: the magnetic cell is 8.35 Å, twice the cubic 4.175 Å. k = 1/2,1/2,1/2 means neighbouring
+    Ni planes along the cube diagonal have opposite moments.'
 - id: step-03
   action: Locate the time-reversing translation.
   interfaces:
@@ -162,6 +170,9 @@ steps:
     page: structure
     target: generated.space_group_symop_magn_centering.list
     tab: info
+  explain: A centring vector ending in -1 combines a translation with time reversal, so it reverses the moment of the atom
+    it moves. 16 of the 32 centring vectors do this, for example x+3/4,y+3/4,z,-1. These anti-translations make the group
+    Type IV.
 - id: step-04
   action: Inspect the admitted Wyckoff site.
   interfaces:
@@ -185,6 +196,7 @@ steps:
     page: structure
     target: atomSite.wyckoffLetter.0
     tab: basic
+  explain: Ni sits at (0, 0, 0) on Wyckoff position c. The site fixes all three coordinates, so none of them is fitted.
 - id: step-05
   action: Inspect its tied moment components.
   interfaces:
@@ -205,6 +217,8 @@ steps:
     page: structure
     target: atomSiteMoments.list
     tab: basic
+  explain: The symmetry form My,My,Mz means Mx always equals My, so only My and Mz are fitted. The moment starts at (0.5,
+    0.5, −1.0) μB.
 - id: step-06
   action: Run the prepared fit.
   interfaces:
@@ -249,6 +263,10 @@ steps:
     page: structure
     target: atomSiteMoments.list
     tab: basic
+  explain: 'The fit frees 4 values: the scale, W, and My and Mz of Ni. It converges after 4 iterations at reduced χ² 1.05
+    and Rwp 5.04 %, with My 0.72(12) μB and Mz −1.60(6) μB; Mx follows My. The time at the end of the summary, about 2 s,
+    is the solver alone. On the command line the whole command takes longer, about 45 s here, because it also reads and saves
+    the project.'
 - id: step-07
   action: Save the result.
   interfaces:
@@ -286,6 +304,9 @@ steps:
     page: project
     target: project.location
     tab: basic
+  explain: Saving prints a warning that symmetry sets Mx from 0.721436 to 0.72. The file holds My rounded to its s.u., 0.72(12),
+    and Mx unrounded; on reading, the tie Mx = My sets Mx to the rounded My. On the command line the warning appears after
+    the fit in step 6, which saves the project.
 - id: step-08
   action: Reopen the result.
   interfaces:
@@ -319,18 +340,24 @@ steps:
     page: project
     target: project.location
     tab: basic
+  explain: On the command line, a calculation that writes nothing reads every file of the saved project; it takes about 8
+    s here.
 - id: step-09
-  action: Verify that the group and cell setting survive.
+  action: Verify that the group, the cell setting and the tied moment survive.
   interfaces:
   - app
   - python
   - cli
   python: "for name in ('space_group_magn', 'parent_space_group', 'space_group_symop_magn_centering'):\n    print(name, 'kept'\
     \ if getattr(saved, name) == getattr(structure, name) else 'changed')\nfor length in ('length_a', 'length_b', 'length_c'):\n\
-    \    print(length, getattr(structure.cell, length), getattr(saved.cell, length))"
+    \    print(length, getattr(structure.cell, length), getattr(saved.cell, length))\nmoment = saved.atom_site_moment['Ni']\n\
+    print(moment.symmform, moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z)\nprint('Mx equals My:', moment.crystalaxis_x.value\
+    \ == moment.crystalaxis_y.value)"
   cli: "grep -E '_space_group_magn.(number|name)_BNS|_parent_space_group.(name_H-M_alt|child_transform_Pp_abc)|_cell.length'\
     \ nio_type_iv/structures/nio.edi\nawk '/^_space_group_symop_magn_centering.xyz/ {on = 1; next} on && NF == 2 {n++; if\
-    \ ($2 ~ /,-1$/) anti++}\n  END {print n, \"centring vectors,\", anti, \"with time reversal\"}' nio_type_iv/structures/nio.edi\n"
+    \ ($2 ~ /,-1$/) anti++}\n  END {print n, \"centring vectors,\", anti, \"with time reversal\"}' nio_type_iv/structures/nio.edi\n\
+    # The saved Ni moment: Mx, My, Mz in μB and the symmetry form; Mx equals My\ngrep -A 1 _atom_site_moment.spherical_azimuthal\
+    \ nio_type_iv/structures/nio.edi | cut -d ' ' -f 1-5\n"
   callouts:
   - title: Verify the group and cell
     text: Open the **Structure** page.
@@ -352,13 +379,15 @@ steps:
     page: structure
     target: generated.space_group_symop_magn_centering.list
     tab: info
+  explain: 'The reopened project keeps C_c2/c, BNS 15.90, the transform 2a,2b,2c;0,0,0, the 32 centring vectors and the 8.35
+    Å cell. Its Ni moment still reads My,My,Mz, with Mx equal to My: 0.72 μB.'
 results:
-- 'The prepared fit ends with reduced χ² 1.05 and Rwp 5.04 % after 4 iterations, with 4 free parameters: scale 0.0999(3),
-  W 0.4093(7), Ni moment (0.72(11), 0.72(11), −1.60(6)) μB, size 1.90 μB.'
-- 'The pattern was calculated with scale 0.1, W 0.41 and the moment (0.78, 0.78, −1.56) μB, size 1.91 μB: every fitted value
-  is within one standard uncertainty of it. [`docs/user/cli/pd-neut-cwl_nio-d20_synthetic/expected.json`](docs/user/cli/pd-neut-cwl_nio-d20_synthetic/expected.json).'
+- 'The fit ends with reduced χ² 1.05 and Rwp 5.04 % after 4 iterations, with 4 free parameters: scale 0.0999(3), W 0.4093(7),
+  Ni moment (0.72(12), 0.72(12), −1.60(6)) μB, about 1.9 μB in size.'
+- 'The pattern was calculated with scale 0.1, W 0.41 and the moment (0.78, 0.78, −1.56) μB, 1.91 μB in size: every fitted
+  value is within one standard uncertainty of it.'
 - After the reopen, the magnetic group C_c2/c (BNS 15.90), the parent group Fm-3m, the transform 2a,2b,2c;0,0,0, the 32 centring
-  vectors and the 8.35 Å cell are unchanged.
+  vectors, the 8.35 Å cell and the tie Mx = My are unchanged.
 data:
 - Catalogue project `pd-neut-cwl_nio-d20_synthetic` → `projects/pd-neut-cwl_nio-d20_synthetic.zip`. [Published collection
   index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
