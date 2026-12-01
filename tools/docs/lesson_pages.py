@@ -212,13 +212,34 @@ def builtin_steps(record: dict) -> str:
     )
 
 
+TIMING = ROOT / 'docs/user/lessons/timing.tsv'
+
+
+def minutes_by_id(path: Path = TIMING) -> dict[str, int]:
+    """Each lesson's and tour's estimated minutes (tools/docs/lesson_estimates.py)."""
+    out = {}
+    if not path.is_file():
+        return out
+    for line in path.read_text(encoding='utf-8').splitlines():
+        if line.startswith(('#', 'id\t')):
+            continue
+        parts = line.split('\t')
+        out[parts[0]] = int(parts[9])
+    return out
+
+
+def time_tag(minutes: int | None) -> list[str]:
+    """The tag the Tutorials list shows beside Lesson or Tour: "≈ 12 min"."""
+    return [] if minutes is None else [f'time:≈ {minutes} min']
+
+
 def lesson_tags(record: dict) -> list[str]:
     """The tag Lesson, then its start cases' descriptive tags, as the case tutorials carry them."""
     catalogue = ROOT / 'app/examples/metadata.json'
     metadata = json.loads(catalogue.read_text(encoding='utf-8'))['examples']
     facets = json.loads((ROOT / 'app/examples/tags.json').read_text(encoding='utf-8'))['tags']
     cases = [c['case'] for c in record['start'].get('cases', []) if c['case'] in metadata]
-    tags = ['tutorial:Lesson']
+    tags = ['tutorial:Lesson', *time_tag(minutes_by_id().get(record['id']))]
     for facet in facets:
         for case in cases:
             for value in metadata[case]['values'].get(facet, []):
@@ -270,6 +291,32 @@ def check_reasons(records: dict[str, dict]) -> list[str]:
                     if kind not in known:
                         problems.append(f'{lesson} {step["id"]}: check {kind} has no Next reason')
     return problems
+
+
+INDEX = LESSONS / 'index.md'
+
+
+def lessons_index(sections: list[dict], records: dict[str, dict]) -> str:
+    """The docs lesson table: every section's lessons with their level and estimated time."""
+    minutes = minutes_by_id()
+    lines = [
+        '# Lessons',
+        '',
+        (
+            'The learning path, section by section. Each lesson also runs in the app, from '
+            '**Home → Tutorials**. The time is an estimate for working through it in the app.'
+        ),
+        '',
+    ]
+    for section in sections:
+        lines += [f'## {section["id"]}. {section["title"]}', '']
+        lines += ['| Lesson | Level | Time |', '| --- | --- | --- |']
+        for lesson in map(str, section['lessons']):
+            record = records[lesson]
+            time = f'≈ {minutes[lesson]} min' if lesson in minutes else ''
+            lines.append(f'| {lesson_title(record)} | {record["level"]} | {time} |')
+        lines.append('')
+    return '\n'.join(lines)
 
 
 def check_builtins(records: dict[str, dict]) -> list[str]:
@@ -360,7 +407,12 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if args.builtin:
         write_builtins(records)
+        INDEX.write_text(lessons_index(sections, records), encoding='utf-8')
     problems = check(sections, records) + check_builtins(records) + check_reasons(records)
+    if not INDEX.is_file() or INDEX.read_text(encoding='utf-8') != lessons_index(
+        sections, records
+    ):
+        problems.append(f'{INDEX.relative_to(ROOT)} differs from the records; run --builtin')
     for problem in problems:
         print(f'lesson_pages: {problem}', file=sys.stderr)
     if problems:

@@ -1,26 +1,32 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Estimate every lesson's learner time and write the table (edi ADR-0119).
+"""Estimate every lesson's and tour's learner time from its cards and write the table (ADR-0119).
 
-    python tools/docs/lesson_estimates.py REPLAYS NOTEBOOKS [--out docs/user/lessons/timing.tsv]
+    python tools/docs/lesson_estimates.py NOTEBOOKS [--out docs/user/lessons/timing.tsv]
 
-REPLAYS is what `tools/docs/replay_plans.py REPLAYS` wrote (`lesson-<id>/replay.json`), NOTEBOOKS
-the executed lesson notebooks (`website/run_notebooks.py --lessons`, `lesson-<id>.ipynb`). The
-model and its published constants are tools/docs/lesson_timing.py's. Each App step counts as
-follows:
+A lesson runs in the app as its cards, one after another (its record's callouts; a tour's steps),
+which the walk by Next alone takes to the end. Each card counts, with the published constants of
+tools/docs/lesson_timing.py and nothing fitted to our own runs:
 
-- a step the replay ran: its receipts, as lesson_timing reads them;
-- a step with no App actions yet: one click with no recorded target (lesson_timing's planning
-  value), plus the computation its notebook cell measured when that took over a second (a fit, a
-  search), which the learner sits through in the app too.
+- reading its title and text, at Brysbaert's 238 words a minute;
+- a card the learner acts on (it has a check): one keystroke-level click, a mental preparation,
+  the pointing of D/W = 8 (lesson_timing's planning value) and a press and release, plus a
+  keystroke per character of a typed value (Card, Moran and Newell 1980);
+- a card that shows a result (a card without a check whose text names numbers): one mental
+  preparation per number it asks the learner to find and compare, the keystroke-level model's
+  M for a decision (Card, Moran and Newell 1980), on top of reading the card;
+- a fit the learner waits for: the time the lesson's notebook measured for the same fit
+  (NOTEBOOKS, `website/run_notebooks.py --lessons`), as lesson_timing counts a measured wait.
 
-Reading is the lesson's App page. A lesson is in range at 10 to 25 minutes.
+The total is multiplied by CALIBRATION, 1.0 until learners' own run logs give a measured ratio.
+A lesson is in range at 10 to 25 minutes. The introduction card counts once.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -32,8 +38,29 @@ import lesson_pages  # noqa: E402 - beside this script
 import lesson_timing  # noqa: E402 - beside this script
 
 RANGE_MINUTES = (10.0, 25.0)
-WAIT_FLOOR_SECONDS = 1.0
+# The ratio of learners' measured times to these estimates; 1.0 until run logs give one.
+CALIBRATION = 1.0
 TABLE = ROOT / 'docs/user/lessons/timing.tsv'
+INTRODUCTION = ROOT / 'app/tutorials/introduction.json'
+TOURS = {
+    'interface': ROOT / 'app/tutorials/tour.json',
+    'tour-sidebar': ROOT / 'app/tutorials/tour-sidebar.json',
+    'tour-preferences': ROOT / 'app/tutorials/tour-preferences.json',
+}
+TYPED = ('field:', 'text:', 'value:', 'param:', 'cell-a:', 'name-filter:')
+# A number the card asks the learner to find: 3.95, 662.673, a negative one or a power of ten.
+NUMBER = re.compile(
+    r'(?<![\w.])[\u2212-]?\d+(?:[.,]\d+)?(?:\u00d710[\u207b\u2070\u00b9\u00b2\u00b3\u2074-\u2079]+)?'
+)
+CLICK_SECONDS = (
+    lesson_timing.MENTAL_SECONDS
+    + lesson_timing.pointing_seconds(lesson_timing.UNMEASURED_DISTANCE_OVER_WIDTH, 1.0)
+    + 2 * lesson_timing.BUTTON_SECONDS
+)
+
+
+def reading_seconds(text: str) -> float:
+    return lesson_pages.words(text) * 60.0 / lesson_timing.READING_WORDS_PER_MINUTE
 
 
 def cell_seconds(notebook: Path) -> list[float]:
@@ -45,93 +72,121 @@ def cell_seconds(notebook: Path) -> list[float]:
             continue
         stamps = cell.get('metadata', {}).get('execution', {})
         start, end = stamps.get('iopub.execute_input'), stamps.get('shell.execute_reply')
-        if start is None or end is None:
+        if start and end:
+            times.append(
+                (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds()
+            )
+        else:
             times.append(0.0)
-            continue
-        seconds = datetime.fromisoformat(end) - datetime.fromisoformat(start)
-        times.append(seconds.total_seconds())
     return times[1:]
 
 
-def lesson_steps(record: dict, replays: Path, notebooks: Path) -> tuple[list[dict], int]:
-    """The lesson's App steps for lesson_timing, and how many of them the replay ran."""
-    receipt = replays / f'lesson-{record["id"]}' / 'replay.json'
-    replayed = {}
-    if receipt.is_file():
-        replayed = {s['id']: s for s in lesson_timing.load_steps([receipt], skip_setup=False)}
-    notebook = notebooks / f'lesson-{record["id"]}.ipynb'
-    waits = {}
-    if notebook.is_file():
-        coded = [step['id'] for step in record['steps'] if step.get('python')]
-        waits = dict(zip(coded, cell_seconds(notebook), strict=False))
-    steps = []
-    for step in record['steps']:
-        if 'app' not in step.get('interfaces', record['interfaces']):
-            continue
-        if step['id'] in replayed:
-            steps.append(replayed[step['id']])
-            continue
-        events = [{'action': 'choose:planned'}]
-        if waits.get(step['id'], 0.0) > WAIT_FLOOR_SECONDS:
-            events.append({'action': 'wait-computation', 'elapsed_ms': waits[step['id']] * 1000})
-        steps.append({'id': step['id'], 'events': events})
-    return steps, sum(1 for step in steps if step['id'] in replayed)
+def card_seconds(card: dict, wait: float) -> dict[str, float]:
+    """One card's seconds by part: reading, acting, reading a result, waiting."""
+    parts = {
+        'reading': reading_seconds(f'{card.get("title", "")} {card.get("text", "")}'),
+        'action': 0.0,
+        'result': 0.0,
+        'wait': 0.0,
+    }
+    check = card.get('check') or ''
+    # A result card: one without a check, or the fit results closed with OK after reading them.
+    if not check or check == 'results-closed':
+        found = set(NUMBER.findall(card.get('text', '')))
+        parts['result'] = lesson_timing.MENTAL_SECONDS * len(found)
+    if not check:
+        return parts
+    parts['action'] = CLICK_SECONDS
+    for part in (p.strip() for p in check.split(';')):
+        if part.startswith(TYPED) and '=' in part:
+            parts['action'] += lesson_timing.KEY_SECONDS * len(part.split('=', 1)[1])
+        elif part.startswith('examples-search:'):
+            parts['action'] += lesson_timing.KEY_SECONDS * len(part.split(':', 1)[1])
+    if 'fit-done' in check:
+        parts['wait'] = wait
+    return parts
 
 
-def table(replays: Path, notebooks: Path) -> str:
+def estimate(cards: list[tuple[str, dict]], waits: dict[str, float]) -> dict[str, float]:
+    intro = json.loads(INTRODUCTION.read_text(encoding='utf-8'))
+    total = {'reading': reading_seconds(intro['text']), 'action': 0.0, 'result': 0.0, 'wait': 0.0}
+    for step, card in cards:
+        for key, value in card_seconds(card, waits.get(step, 0.0)).items():
+            total[key] += value
+    return {key: value / 60.0 for key, value in total.items()}
+
+
+def rows(notebooks: Path) -> list[dict]:
     sections, records = lesson_pages.load()
-    heads = [
-        'lesson',
-        'title',
-        'app steps',
-        'replayed',
-        'reading min',
-        'action min',
-        'wait min',
-        'estimate min',
-        'record min',
-        'in 10-25',
-    ]
-    rows = [
-        '# Estimated learner minutes per lesson (tools/docs/lesson_estimates.py, the model of',
-        '# tools/docs/lesson_timing.py). Reading counts the App page as it stands; a step without',
-        '# App actions yet counts one planned click. Neither counts looking at a result.',
-        '\t'.join(heads),
-    ]
+    out = []
+    for tour, path in TOURS.items():
+        pages = json.loads(path.read_text(encoding='utf-8'))['pages']
+        cards = [('', step) for page in pages for step in page['steps']]
+        out.append({'id': tour, 'title': tour, 'cards': len(cards), **estimate(cards, {})})
     for section in sections:
         for lesson in map(str, section['lessons']):
             record = records[lesson]
-            steps, replayed = lesson_steps(record, replays, notebooks)
-            words = lesson_pages.words(lesson_pages.page(record, 'app', records))
-            result = lesson_timing.estimate(steps, words, 0.0)
-            waits = sum(row['waits'] for row in result['steps']) / 60.0
-            minutes = result['minutes']
-            low, high = RANGE_MINUTES
-            fits = 'yes' if low <= minutes <= high else ('below' if minutes < low else 'above')
-            rows.append(
-                '\t'.join([
-                    lesson,
-                    record['title'],
-                    str(len(steps)),
-                    str(replayed),
-                    f'{result["reading_minutes"]:.1f}',
-                    f'{result["action_minutes"] - waits:.1f}',
-                    f'{waits:.1f}',
-                    f'{minutes:.1f}',
-                    str(record['minutes']),
-                    fits,
-                ])
-            )
-    return '\n'.join(rows) + '\n'
+            cards = [(s['id'], c) for s in record['steps'] for c in s.get('callouts', [])]
+            waits: dict[str, float] = {}
+            notebook = notebooks / f'lesson-{lesson}.ipynb'
+            if notebook.is_file():
+                coded = [s['id'] for s in record['steps'] if s.get('python')]
+                waits = dict(zip(coded, cell_seconds(notebook), strict=False))
+            title = lesson_pages.lesson_title(record)
+            out.append({
+                'id': lesson,
+                'title': title,
+                'cards': len(cards),
+                **estimate(cards, waits),
+            })
+    return out
+
+
+def table(notebooks: Path) -> str:
+    heads = [
+        'id',
+        'title',
+        'cards',
+        'reading min',
+        'action min',
+        'result min',
+        'wait min',
+        'model min',
+        'calibration',
+        'estimate min',
+        'in 10-25',
+    ]
+    lines = [
+        '# Estimated learner minutes per lesson and tour, from its cards in the app',
+        '# (tools/docs/lesson_estimates.py; constants and sources: tools/docs/lesson_timing.py).',
+        '\t'.join(heads),
+    ]
+    low, high = RANGE_MINUTES
+    for row in rows(notebooks):
+        model = row['reading'] + row['action'] + row['result'] + row['wait']
+        minutes = model * CALIBRATION
+        fits = 'yes' if low <= minutes <= high else ('below' if minutes < low else 'above')
+        lines.append(
+            '\t'.join([
+                row['id'],
+                row['title'],
+                str(row['cards']),
+                *(f'{row[k]:.1f}' for k in ('reading', 'action', 'result', 'wait')),
+                f'{model:.1f}',
+                f'{CALIBRATION:g}',
+                f'{minutes:.0f}',
+                fits,
+            ])
+        )
+    return '\n'.join(lines) + '\n'
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    parser.add_argument('replays', type=Path)
     parser.add_argument('notebooks', type=Path)
     parser.add_argument('--out', type=Path, default=TABLE)
     args = parser.parse_args(argv)
-    args.out.write_text(table(args.replays, args.notebooks), encoding='utf-8')
+    args.out.write_text(table(args.notebooks), encoding='utf-8')
     print(f'lesson_estimates: wrote {args.out}')
     return 0
 

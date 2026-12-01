@@ -1090,6 +1090,13 @@ def build() -> dict:
     examples = [case for case in metadata['examples'] if case not in app_only]
     cases = sorted(examples, key=lambda case: case != GETTING_STARTED)
     tutorials = sorted(kept, key=lambda entry: BUILT_INS.index(entry['id']))
+    # Each tour's estimated time beside its Tour tag (docs/user/lessons/timing.tsv).
+    minutes = lesson_pages.minutes_by_id()
+    for entry in tutorials:
+        kept_tags = [t for t in entry.get('tags', []) if not t.startswith('time:')]
+        entry['tags'] = (
+            kept_tags[:1] + lesson_pages.time_tag(minutes.get(entry['id'])) + kept_tags[1:]
+        )
     tutorials += lesson_pages.builtin_entries()
     for case in cases:
         entry = metadata['examples'][case]

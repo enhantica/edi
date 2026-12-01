@@ -14,7 +14,8 @@
       "stop": "restore-user-project",
       "tour": "tour.json",
       "tags": [
-        "tutorial:Tour"
+        "tutorial:Tour",
+        "time:≈ 3 min"
       ]
     },
     {
@@ -30,7 +31,8 @@
       "stop": "restore-user-project",
       "tour": "tour-sidebar.json",
       "tags": [
-        "tutorial:Tour"
+        "tutorial:Tour",
+        "time:≈ 3 min"
       ]
     },
     {
@@ -46,7 +48,8 @@
       "stop": "restore-user-project",
       "tour": "tour-preferences.json",
       "tags": [
-        "tutorial:Tour"
+        "tutorial:Tour",
+        "time:≈ 1 min"
       ]
     },
     {
@@ -63,6 +66,7 @@
       "tour": "lessons/1.1.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 3 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -86,6 +90,7 @@
       "tour": "lessons/1.2.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 2 min",
         "purpose:simulation",
         "fittingMode:single",
         "sampleForm:powder",
@@ -109,6 +114,7 @@
       "tour": "lessons/1.3.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 3 min",
         "purpose:simulation",
         "fittingMode:single",
         "sampleForm:powder",
@@ -131,7 +137,8 @@
       "stop": "restore-user-project",
       "tour": "lessons/2.1.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "time:≈ 5 min"
       ]
     },
     {
@@ -147,7 +154,8 @@
       "stop": "restore-user-project",
       "tour": "lessons/2.2.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "time:≈ 2 min"
       ]
     },
     {
@@ -164,6 +172,7 @@
       "tour": "lessons/2.3.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 3 min",
         "purpose:refinement",
         "purpose:simulation",
         "fittingMode:single",
@@ -188,6 +197,7 @@
       "tour": "lessons/2.4.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 3 min",
         "purpose:refinement",
         "purpose:simulation",
         "fittingMode:single",
@@ -212,6 +222,7 @@
       "tour": "lessons/2.5.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 3 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -235,6 +246,7 @@
       "tour": "lessons/3.1.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 2 min",
         "purpose:simulation",
         "purpose:refinement",
         "fittingMode:single",
@@ -258,7 +270,8 @@
       "stop": "restore-user-project",
       "tour": "lessons/3.2.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "time:≈ 5 min"
       ]
     },
     {
@@ -275,6 +288,7 @@
       "tour": "lessons/3.3.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 5 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -298,6 +312,7 @@
       "tour": "lessons/3.4.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -321,6 +336,7 @@
       "tour": "lessons/3.5.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 4 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -344,6 +360,7 @@
       "tour": "lessons/3.6.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 3 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -367,6 +384,7 @@
       "tour": "lessons/3.7.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 3 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -390,6 +408,7 @@
       "tour": "lessons/3.8.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -413,6 +432,7 @@
       "tour": "lessons/3.9.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 3 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -436,6 +456,7 @@
       "tour": "lessons/3.10.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -458,7 +479,8 @@
       "stop": "restore-user-project",
       "tour": "lessons/3.11.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "time:≈ 3 min"
       ]
     },
     {
@@ -475,6 +497,7 @@
       "tour": "lessons/4.1.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 3 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:single crystal",
@@ -498,6 +521,7 @@
       "tour": "lessons/4.2.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 4 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:single crystal",
@@ -521,6 +545,7 @@
       "tour": "lessons/4.3.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:joint",
         "sampleForm:single crystal",
@@ -544,6 +569,7 @@
       "tour": "lessons/5.1.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -568,6 +594,7 @@
       "tour": "lessons/5.2.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 3 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -592,6 +619,7 @@
       "tour": "lessons/5.3.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 3 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -616,6 +644,7 @@
       "tour": "lessons/5.4.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 4 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -640,6 +669,7 @@
       "tour": "lessons/6.1.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -663,6 +693,7 @@
       "tour": "lessons/6.2.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:joint",
         "sampleForm:powder",
@@ -687,6 +718,7 @@
       "tour": "lessons/6.3.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:joint",
         "sampleForm:powder",
@@ -710,6 +742,7 @@
       "tour": "lessons/6.4.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:joint",
         "sampleForm:single crystal",
@@ -733,6 +766,7 @@
       "tour": "lessons/6.5.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 3 min",
         "purpose:refinement",
         "fittingMode:sequential",
         "sampleForm:powder",
@@ -757,7 +791,8 @@
       "stop": "restore-user-project",
       "tour": "lessons/6.6.json",
       "tags": [
-        "tutorial:Lesson"
+        "tutorial:Lesson",
+        "time:≈ 3 min"
       ]
     },
     {
@@ -774,6 +809,7 @@
       "tour": "lessons/7.1.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 1 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -797,6 +833,7 @@
       "tour": "lessons/7.2.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
@@ -820,6 +857,7 @@
       "tour": "lessons/7.3.json",
       "tags": [
         "tutorial:Lesson",
+        "time:≈ 2 min",
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
