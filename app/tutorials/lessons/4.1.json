@@ -1,0 +1,138 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the HEiDi start",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the HEiDi start",
+          "text": "In **Examples** on the Project page, type **sc-neut-cwl_tb2ti2o7-heidi** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:sc-neut-cwl_tb2ti2o7-heidi"
+        },
+        {
+          "title": "Open the HEiDi start",
+          "text": "Click **Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)** (the **Fitting** one) to open the structure with its experiment.",
+          "page": "project",
+          "target": "examples.open.sc-neut-cwl_tb2ti2o7-heidi",
+          "check": "example:sc-neut-cwl_tb2ti2o7-heidi"
+        },
+        {
+          "title": "Open the HEiDi start",
+          "text": "Open the **Experiment** page.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Select the single-crystal type",
+          "text": "The example is already a single-crystal experiment: **Sample form** reads **Single crystal**, with **Constant wavelength**, **Neutron** and **Bragg** in the boxes next to it.",
+          "page": "experiment",
+          "target": "experimentType.sampleForm",
+          "tab": "basic"
+        },
+        {
+          "title": "Load the HEiDi reflections",
+          "text": "The example has the HEiDi reflections loaded: each row is one reflection with its measured F² and s.u.",
+          "page": "experiment",
+          "target": "singleCrystal.reflections",
+          "tab": "extras"
+        },
+        {
+          "title": "Inspect h, k and l",
+          "text": "The **h**, **k** and **l** columns give each reflection's Miller indices. The first rows are 1 1 1, 2 2 0 and 3 1 1.",
+          "page": "experiment",
+          "target": "singleCrystal.reflections",
+          "tab": "extras"
+        },
+        {
+          "title": "Inspect the admission symmetry",
+          "text": "**Merge** says whether symmetry-equivalent reflections are merged; here they are not. Equivalents follow the structure's space group, Fd-3m.",
+          "page": "experiment",
+          "target": "reflns.merge",
+          "tab": "extras"
+        },
+        {
+          "title": "Inspect the admission symmetry",
+          "text": "**Absences** says what happens to reflections the space group forbids; here they are included.",
+          "page": "experiment",
+          "target": "reflns.absences",
+          "tab": "extras"
+        },
+        {
+          "title": "Inspect the admission symmetry",
+          "text": "The summary counts the reflections measured, used and left out.",
+          "page": "experiment",
+          "target": "reflns.admissionSummary",
+          "tab": "extras"
+        },
+        {
+          "title": "Add the index exclusion",
+          "text": "In the **Reflections** table, click the icon in the **Fit** column of **1 1 1** to leave it out of the fit.",
+          "page": "experiment",
+          "target": "singleCrystal.reflections.fitUse.0",
+          "tab": "extras"
+        },
+        {
+          "title": "Add the index exclusion",
+          "text": "Click the icon in the **Fit** column of **4 0 0** to leave it out too.",
+          "page": "experiment",
+          "target": "singleCrystal.reflections.fitUse.4",
+          "tab": "extras"
+        },
+        {
+          "title": "Add the range exclusion",
+          "text": "Under **Excluded regions**, click **Append new region**.",
+          "page": "experiment",
+          "target": "excludedRegions.append",
+          "check": "rows:excludedRegions.append=1",
+          "tab": "basic"
+        },
+        {
+          "title": "Add the range exclusion",
+          "text": "Enter `0.85` as the **Start** of region 1.",
+          "page": "experiment",
+          "target": "excludedRegion.start.0",
+          "check": "field:excludedRegion.start.0=0.85",
+          "tab": "basic"
+        },
+        {
+          "title": "Add the range exclusion",
+          "text": "Enter `0.9` as the **End** of region 1.",
+          "page": "experiment",
+          "target": "excludedRegion.end.0",
+          "check": "field:excludedRegion.end.0=0.9",
+          "tab": "basic"
+        },
+        {
+          "title": "Add the range exclusion",
+          "text": "The axis of region 1 is already **d**, so the range is in d-spacing, in Å.",
+          "page": "experiment",
+          "target": "excludedRegion.axis.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Check the excluded reflections",
+          "text": "The reflections left out show an eraser in the **Fit** column of the **Reflections** table: 1 1 1, 4 0 0 and those with d between 0.85 and 0.90 Å.",
+          "page": "experiment",
+          "target": "singleCrystal.reflections",
+          "tab": "extras"
+        },
+        {
+          "title": "Check the excluded reflections",
+          "text": "The summary counts them as excluded.",
+          "page": "experiment",
+          "target": "reflns.admissionSummary",
+          "tab": "extras"
+        }
+      ]
+    }
+  ]
+}

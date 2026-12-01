@@ -322,6 +322,22 @@
       ]
     },
     {
+      "id": "lesson-4.1",
+      "title": "4.1 Load reflections and set the experiment",
+      "description": "Load Miller indices and measured intensities. Read crystal symmetry and reflection admission settings. Exclude by index and d range.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/4.1.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "pd-neut-cwl_lbco-hrpt",
       "title": "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
       "description": "Cubic perovskite · La and Ba sharing one site · Profile, background, displacements",
