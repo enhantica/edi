@@ -5,11 +5,11 @@
   },
   "home|appBar.button.save": {
     "title": "Save",
-    "text": "Save writes the project to its folder."
+    "text": "Save writes the project back to its **Location**: a folder or, for this example, a .zip file. It stays grey until the project has a change to save."
   },
   "home|appBar.button.undo": {
     "title": "Undo and Redo",
-    "text": "Undo takes back the last change, and Redo makes it again."
+    "text": "Undo takes back the last change, and Redo makes it again. Both are grey now, as nothing has changed yet: Undo turns active after your first change, Redo after an Undo."
   },
   "home|appBar.button.reset": {
     "title": "Clear",
@@ -17,7 +17,7 @@
   },
   "home|assistant.toggle": {
     "title": "AI assistant",
-    "text": "The AI assistant answers questions and can work in the app for you. It needs an account with an AI service."
+    "text": "The robot opens the AI assistant panel. It answers questions and can work in the app for you. It needs an account with an AI service."
   },
   "home|appBar.button.toolTips": {
     "title": "Tooltips",
@@ -25,7 +25,7 @@
   },
   "home|appBar.button.preferences": {
     "title": "Preferences",
-    "text": "Preferences hold the choices for the whole app, such as tooltips, colours and the logging level."
+    "text": "The cog opens **Preferences**: the choices for the whole app, such as tooltips, colours and the logging level."
   },
   "home|appBar.tab.home": {
     "title": "Home",
@@ -41,7 +41,7 @@
   },
   "project|mainArea.project.tab.description": {
     "title": "Description",
-    "text": "The tour's example is open: the main view shows its title, description and authors, as the report will show them."
+    "text": "The main view shows the example's title, description and authors, as the report shows them."
   },
   "project|sideBar.tab.basic": {
     "title": "Main tab",
@@ -321,7 +321,7 @@
   },
   "project|group.metadata": {
     "title": "Project details",
-    "text": "What the app records about the project: when it was created and saved, and with which version."
+    "text": "when the project was created and last modified."
   },
   "project|group.save_data": {
     "title": "Saving data",
@@ -341,7 +341,7 @@
   },
   "experiment|mainArea.tab.measCalc": {
     "title": "Meas vs calc",
-    "text": "Meas vs calc plots each measured intensity against the calculated one: a good fit lies on the diagonal."
+    "text": "Meas vs calc plots each measured intensity against the calculated one. Before the fit the points spread away from the diagonal; look at this plot again on the Analysis page after the fit."
   },
   "experiment|group.k_search": {
     "title": "k-vector search",
@@ -377,7 +377,7 @@
   },
   "analysis|measCalc.chart": {
     "title": "Meas vs calc chart",
-    "text": "Each measured intensity against the calculated one: after a good fit the points lie along the diagonal."
+    "text": "The same plot after the fit: compare it with the spread you saw on the Experiment page. The points now lie close to the diagonal, as measured and calculated intensities agree."
   },
   "analysis|correlations": {
     "title": "Correlations chart",
@@ -397,7 +397,7 @@
   },
   "tabs|sideBar.tab.text": {
     "title": "Text tab",
-    "text": "Text: this page's part of the project as it is saved, ready to edit as text. Apply it with the check mark."
+    "text": "Text: this page's part of the project as text. Edit it and apply it with the check mark."
   },
   "home|home.tutorials": {
     "title": "Tutorials",

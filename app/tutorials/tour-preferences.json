@@ -12,7 +12,7 @@
         },
         {
           "title": "Preferences",
-          "text": "Preferences hold the choices for the whole app, such as tooltips, colours and the logging level.",
+          "text": "The cog opens **Preferences**: the choices for the whole app, such as tooltips, colours and the logging level.",
           "page": "home",
           "target": "appBar.button.preferences"
         },
@@ -24,7 +24,7 @@
         },
         {
           "title": "AI assistant",
-          "text": "The AI assistant answers questions and can work in the app for you. It needs an account with an AI service.",
+          "text": "The robot opens the AI assistant panel. It answers questions and can work in the app for you. It needs an account with an AI service.",
           "page": "home",
           "target": "assistant.toggle"
         },
@@ -73,7 +73,8 @@
         {
           "title": "End of the tour",
           "text": "That was the last tour. The lessons in **Home → Tutorials** start the learning path with **1.1. Open, save and find your way**.",
-          "page": "home"
+          "page": "home",
+          "target": "home.tutorials"
         }
       ]
     }

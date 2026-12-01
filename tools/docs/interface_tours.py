@@ -201,10 +201,13 @@ def preferences(words: Words) -> list[dict]:
     ]
     steps += [card(words, 'home', target) for target in HOME_HELP]
     steps.append(
-        ending(
-            'home',
-            'That was the last tour. The lessons in **Home → Tutorials** start the learning path '
-            'with **1.1. Open, save and find your way**.',
+        dict(
+            ending(
+                'home',
+                'That was the last tour. The lessons in **Home → Tutorials** start the learning '
+                'path with **1.1. Open, save and find your way**.',
+            ),
+            target='home.tutorials',
         )
     )
     return [{'page': 'home', 'steps': steps}]
