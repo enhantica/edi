@@ -341,6 +341,61 @@ EaComponents.ListView {
         infoValues = ApplicationInfo.sidebarInInfoTab(table);
     }
     onParentChanged: Qt.callLater(placeInfo)
+    // Its values as text: a cell's whole value (a number shown shorter, in full), and a row's cells tab-separated, the
+    // row number left out.
+    function cellText(cell): string {
+        return String(cell.full ?? cell.fullText ?? cell.text ?? "");
+    }
+    function rowCells(row): var {
+        const cells = [];
+        for (const scope of row.children)
+            for (const item of scope.children)
+                if (item instanceof Row)
+                    for (const cell of item.children)
+                        if (cell.visible && cell.width > 0 && !cell.marksCurrentRow)
+                            cells.push(cell);
+        return cells;
+    }
+    function rowText(row): string {
+        return rowCells(row).map(cell => cellText(cell)).join("\t");
+    }
+    function openCopyMenu(row, point): void {
+        const cell = rowCells(row).find(c => {
+            const at = c.mapFromItem(row, point.x, point.y);
+            return at.x >= 0 && at.x < c.width;
+        });
+        const menu = copyMenuComponent.createObject(row, {
+            value: cell ? cellText(cell) : "",
+            whole: rowText(row)
+        });
+        menu.popup();
+    }
+    Component {
+        id: copyMenuComponent
+        EaElements.Menu {
+            id: copyMenu
+            property string value: ""
+            property string whole: ""
+            onClosed: destroy()
+            EaElements.MenuItem {
+                objectName: "table.copyValue"
+                text: qsTr("Copy value")
+                enabled: copyMenu.value !== ""
+                onTriggered: ApplicationInfo.copyText(copyMenu.value)
+            }
+            EaElements.MenuItem {
+                objectName: "table.copyRow"
+                text: qsTr("Copy row")
+                onTriggered: ApplicationInfo.copyText(copyMenu.whole)
+            }
+        }
+    }
+    // Ctrl+C on an Info table copies its current row.
+    Shortcut {
+        sequences: [StandardKey.Copy]
+        enabled: table.infoValues && table.activeFocus && table.currentItem !== null
+        onActivated: ApplicationInfo.copyText(table.rowText(table.currentItem))
+    }
     property bool equalColumns: false
     property var spreadColumns: []
     // The column margin is separate from the cell's own measured insets (ADR-0029).

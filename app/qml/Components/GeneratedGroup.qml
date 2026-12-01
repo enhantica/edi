@@ -24,6 +24,11 @@ Column {
     // Why the last edit was refused.
     property string refusal: ""
 
+    // A calculated choice or flag as the words it means: the option's label, or Yes and No.
+    function readoutText(column: int, token: string): string {
+        const options = categoryData.options[column] ?? null;
+        return options ? options.labelOf(token) : token === "true" ? qsTr("Yes") : token === "false" ? qsTr("No") : token;
+    }
     function apply(row: int, name: string, value: string) {
         ApplicationInfo.applyGeneratedCategory(row, name, value);
     }
@@ -60,7 +65,7 @@ Column {
                 readonly property bool editable: !categoryData.output && !categoryData.setByProgram.includes(modelData) && group.source !== null && group.source.file !== ""
 
                 width: (EaStyle.Sizes.sideBarContentWidth - (fields.columns - 1) * AppSizes.inputSpacing) / fields.columns
-                sourceComponent: kind === "choice" ? choiceField : kind === "flag" ? flagField : valueField
+                sourceComponent: kind === "readout" ? readoutField : kind === "choice" ? choiceField : kind === "flag" ? flagField : valueField
 
                 Component {
                     id: choiceField
@@ -82,6 +87,15 @@ Column {
                         editable: field.editable
                         ToolTip.text: field.editable ? "" : categoryData.output ? qsTr("Calculated by the program, so shown, not edited") : categoryData.setByProgram.includes(field.modelData) ? qsTr("Set by the program, so shown, not edited") : qsTr("This block is written to no project file, so shown, not edited")
                         onToggled: group.apply(0, field.modelData, checked ? "true" : "false")
+                    }
+                }
+                Component {
+                    id: readoutField
+                    ValueField {
+                        objectName: `generated.${group.categoryId}.${field.modelData}`
+                        label: categoryData.labels[field.index] ?? field.modelData
+                        fieldValue: group.readoutText(field.index, field.value)
+                        editable: false
                     }
                 }
                 Component {
@@ -115,7 +129,7 @@ Column {
                 // a real value a number, a choice a fixed text, a flag (true, false) a short one; a parameter's name and
                 // any other value (a symmetry operation, a site's label, an ID) is a name: its own text's width, left,
                 // never cut while there is room. Its texts sit in one list per row, so it is measured from its rows.
-                readonly property var dataKinds: categoryData.cells.map(cell => cell.kind === "number" && !/(^|_)(id|label)$/.test(cell.name) ? "number" : cell.kind === "choice" ? "text" : cell.kind === "flag" ? "short" : "name")
+                readonly property var dataKinds: categoryData.cells.map(cell => cell.kind === "number" && !/(^|_)(id|label)$/.test(cell.name) ? "number" : cell.kind === "choice" || cell.kind === "readout" ? "text" : cell.kind === "flag" ? "short" : "name")
                 columnKinds: ["index"].concat(dataKinds)
 
                 header: EaComponents.ListViewHeader {
@@ -160,6 +174,17 @@ Column {
                         model: categoryData.cells
                         delegate: DelegateChooser {
                             role: "kind"
+                            // A calculated choice or flag, as text (edi ADR-0118).
+                            DelegateChoice {
+                                roleValue: "readout"
+                                TextCell {
+                                    required property var modelData
+                                    objectName: `generated.${group.categoryId}.${modelData.name}.${row.index}`
+                                    horizontalAlignment: Text.AlignHCenter
+                                    value: group.readoutText(modelData.column, row.values[modelData.column] ?? "")
+                                    readOnly: true
+                                }
+                            }
                             DelegateChoice {
                                 roleValue: "choice"
                                 ComboCell {

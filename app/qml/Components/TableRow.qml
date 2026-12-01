@@ -36,16 +36,24 @@ EaComponents.ListViewDelegate {
     }
 
     // A press on any cell, a label's too, makes the row current in a table that marks the row last clicked, from an
-    // area over the cells that takes no press for itself (as the k-vector dialog's rows).
+    // area over the cells that takes no left press for itself (as the k-vector dialog's rows). On the Info tab a right
+    // click offers the cell's value or the row as text to copy (edi ADR-0118 point 4).
     MouseArea {
+        readonly property DataTable table: row.ListView.view as DataTable
         parent: row
         anchors.fill: parent
         z: 100
-        enabled: (row.ListView.view as DataTable)?.clickMarksRow ?? false
-        acceptedButtons: Qt.LeftButton
+        enabled: table !== null && (table.clickMarksRow || table.infoValues)
+        acceptedButtons: table !== null && table.infoValues ? Qt.LeftButton | Qt.RightButton : Qt.LeftButton
         hoverEnabled: false
         onPressed: mouse => {
-            row.ListView.view.currentIndex = row.index;
+            if (mouse.button === Qt.RightButton) {
+                table.currentIndex = row.index;
+                table.openCopyMenu(row, mapToItem(row, mouse.x, mouse.y));
+                return;
+            }
+            if (table.clickMarksRow)
+                table.currentIndex = row.index;
             mouse.accepted = false;
         }
     }
