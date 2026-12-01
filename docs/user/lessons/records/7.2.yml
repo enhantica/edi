@@ -43,46 +43,114 @@ steps:
   - fill:examples.search=pd-neut-cwl_lbco-hrpt
   - reveal:examples.open.pd-neut-cwl_lbco-hrpt
   - examples.open.pd-neut-cwl_lbco-hrpt
+  callouts:
+  - title: Open the assistant
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open the assistant
+    text: In **Examples** on the Project page, type **pd-neut-cwl_lbco-hrpt** in the search.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_lbco-hrpt
+  - title: Open the assistant
+    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the example with its structures and measured data already
+      set up.'
+    page: project
+    target: examples.open.pd-neut-cwl_lbco-hrpt
+    check: example:pd-neut-cwl_lbco-hrpt
+  - title: Open the assistant
+    text: 'Click the robot button at the top right: the AI assistant opens in place of the sidebar. Connect an account first,
+      as in lesson 7.1.'
+    page: project
+    target: assistant.toggle
+    check: shown:assistant.signedOut
 - id: step-02
   action: Attach the supplied structure.
   interfaces:
   - app
   note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Attach the supplied structure
+    text: 'Once connected, this space holds the conversation and a message box. Its **+** button attaches files: attach the
+      supplied structure, **tutorial-lbco.cif**. It needs a connected account, so the tutorial only shows where it happens.'
+    page: project
+    target: assistant.signInPrompt
 - id: step-03
   action: Attach the supplied data.
   interfaces:
   - app
   note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Attach the supplied data
+    text: With **+** again, attach the supplied data, **pd-neut-cwl_lbco-hrpt-hrpt.xye**. It needs a connected account, so
+      the tutorial only shows where it happens.
+    page: project
+    target: assistant.signInPrompt
 - id: step-04
   action: Send the fit request.
   interfaces:
   - app
   note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Send the fit request
+    text: Type a request such as `Fit this structure to this data` and press **Send**. It needs a connected account, so the
+      tutorial only shows where it happens.
+    page: project
+    target: assistant.signInPrompt
 - id: step-05
   action: Answer the question card.
   interfaces:
   - app
   note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Answer the question card
+    text: When the assistant needs a choice, a question card with options appears in the conversation. Choose one to answer.
+      It needs a connected account, so the tutorial only shows where it happens.
+    page: project
+    target: assistant.signInPrompt
 - id: step-06
   action: Inspect the fit result.
   interfaces:
   - app
   note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Inspect the fit result
+    text: Read the result the assistant reports, then check it yourself on the **Analysis** page against the manual fit of
+      lessons 3.3 and 3.4. It needs a connected account, so the tutorial only shows where it happens.
+    page: project
+    target: assistant.signInPrompt
 - id: step-07
   action: Save the result.
   interfaces:
   - app
   note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Save the result
+    text: '**Save** writes the project with the assistant’s changes to its folder.'
+    page: project
+    target: appBar.button.save
 - id: step-08
   action: Undo the last eligible action.
   interfaces:
   - app
   note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Undo the last eligible action
+    text: '**Undo** takes back the assistant’s last change to the project, as it does your own.'
+    page: project
+    target: appBar.button.undo
 - id: step-09
   action: Check the restored state.
   interfaces:
   - app
   note: Desktop App. Python, CLI and web App unsupported.
+  callouts:
+  - title: Check the restored state
+    text: After **Undo**, the count of free and fixed parameters in the status bar is back to what it was before that change.
+    page: project
+    target: statusBar.parameters
 results:
 - Compare against the manual control with the same measurements. The provider fit and undo restoration are unverified.
 - '`_fit_result.reduced_chi_square 1.29685` from saved `lbco-post-tie/analysis/analysis.edi:45`.'

@@ -530,6 +530,22 @@
       ]
     },
     {
+      "id": "lesson-7.2",
+      "title": "7.2 Fit a project by asking",
+      "description": "Attach data and ask for a fit. Answer questions. Check the actions and undo.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/7.2.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "pd-neut-cwl_lbco-hrpt",
       "title": "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
       "description": "Cubic perovskite · La and Ba sharing one site · Profile, background, displacements",
