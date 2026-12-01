@@ -50,29 +50,30 @@ steps:
 
     structure.calc_method = ''le_bail'''
   callouts:
-  - title: Open the supplied Le Bail example
+  - title: Open the LBCO example
     text: Click **Start** to begin on the Project page.
     page: home
     target: home.start
     check: page:project
-  - title: Open the supplied Le Bail example
+  - title: Open the LBCO example
     text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.
     page: project
     target: examples.search
     check: examples-search:pd-neut-cwl_lbco-hrpt
-  - title: Open the supplied Le Bail example
+  - title: Open the LBCO example
     text: 'Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Fitting** to open it: the example with its structure
       and measured data already set up.'
     page: project
     target: examples.open.pd-neut-cwl_lbco-hrpt
     check: example:pd-neut-cwl_lbco-hrpt
-  - title: Open the supplied Le Bail example
+  - title: Open the LBCO example
     text: Open the **Structure** page.
     page: project
     target: appBar.tab.structure
     check: page:structure
-  - title: Open the supplied Le Bail example
-    text: Choose **Le Bail** in the **Calculation** column of the **Structures** table.
+  - title: Switch lbco to Le Bail
+    text: 'The example opens with **Calculation** set to **Rietveld**: peak intensities computed from the atoms. Choose **Le
+      Bail** in the **Calculation** column of the **Structures** table.'
     page: structure
     target: structures.calcMethod.0
     check: pick:structures.calcMethod.0=Le Bail
@@ -102,17 +103,17 @@ steps:
 
     project.display.fit.results()'
   callouts:
-  - title: Run the prepared Le Bail fit
+  - title: Run the Le Bail fit
     text: Press **Fit** in the status bar.
     page: structure
     target: statusBar.fit.button
     check: fit-done
-  - title: Run the prepared Le Bail fit
+  - title: Run the Le Bail fit
     text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.41. **Extracted
       intensities** reads 30: Le Bail takes them from the data, not from the atoms.'
     page: structure
     target: fit.results.list
-  - title: Run the prepared Le Bail fit
+  - title: Run the Le Bail fit
     text: Close the results with **OK** in the dialog.
     page: structure
     target: fit.results.ok
@@ -161,29 +162,29 @@ steps:
 
     pbso4.calc_method = ''pawley'''
   callouts:
-  - title: Open the supplied Pawley example
+  - title: Open the PbSO₄ example
     text: Open the **Project** page. The app holds one project at a time, so opening the Pawley example replaces the Le Bail
       one; note the F² values above before you go on.
     page: experiment
     target: appBar.tab.project
     check: page:project
-  - title: Open the supplied Pawley example
+  - title: Open the PbSO₄ example
     text: In **Examples** on the Project page, replace any text in the search with **pd-xray-cwl_pbso4-lab**.
     page: project
     target: examples.search
     check: examples-search:pd-xray-cwl_pbso4-lab
-  - title: Open the supplied Pawley example
+  - title: Open the PbSO₄ example
     text: Click **PbSO₄ [Pnma] · Laboratory X-ray** to open it.
     page: project
     target: examples.open.pd-xray-cwl_pbso4-lab
     check: example:pd-xray-cwl_pbso4-lab
-  - title: Open the supplied Pawley example
+  - title: Open the PbSO₄ example
     text: Open the **Structure** page.
     page: project
     target: appBar.tab.structure
     check: page:structure
-  - title: Open the supplied Pawley example
-    text: Choose **Pawley** in the **Calculation** column of the **Structures** table.
+  - title: Switch pbso4 to Pawley
+    text: This example also opens in **Rietveld**. Choose **Pawley** in the **Calculation** column of the **Structures** table.
     page: structure
     target: structures.calcMethod.0
     check: pick:structures.calcMethod.0=Pawley
@@ -213,16 +214,17 @@ steps:
 
     pawley.display.fit.results()'
   callouts:
-  - title: Run the prepared Pawley fit
+  - title: Run the Pawley fit
     text: Press **Fit** in the status bar.
     page: structure
     target: statusBar.fit.button
     check: fit-done
-  - title: Run the prepared Pawley fit
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.20.
+  - title: Run the Pawley fit
+    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.20. **Extracted
+      intensities** reads 397 (Pawley, fitted): each one is a free parameter of this fit.'
     page: structure
     target: fit.results.list
-  - title: Run the prepared Pawley fit
+  - title: Run the Pawley fit
     text: Close the results with **OK** in the dialog.
     page: structure
     target: fit.results.ok
