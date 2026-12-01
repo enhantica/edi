@@ -1607,6 +1607,12 @@ Popup {
         if (/(^|;)\s*(page|open):/.test(panel.current.check))
             panel.heldAtStart = panel.holds(panel.current.check) && !panel.doneAhead;
         const name = panel.current.target;
+        // The main view's tab the control is on, opened first (a chart on Correlations, Meas vs calc...).
+        if (panel.current.mainTab) {
+            const mainTab = ItemLocator.find(window, panel.current.mainTab) as T.AbstractButton;
+            if (mainTab && !mainTab.checked)
+                mainTab.click();
+        }
         let item = panel.locate(name);
         if (!item && (panel.revealExampleRow(window, name) || panel.revealListRow(window, name)))
             item = panel.locate(name);

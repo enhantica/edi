@@ -88,6 +88,9 @@ struct TutorialStep {
     // "introduction" for the step every tutorial opens with (app/tutorials/introduction.json), empty for the others.
     // The panel and the replay tell it by this, never by its text.
     Q_PROPERTY(QString kind MEMBER kind CONSTANT)
+    // The main view's tab the step's control is on ("mainArea.tab.correlations"): opened first, as `tab` opens a
+    // sidebar tab, so a step can point at a chart rather than at its tab.
+    Q_PROPERTY(QString mainTab MEMBER mainTab CONSTANT)
 
    public:
     QString text;
@@ -108,6 +111,7 @@ struct TutorialStep {
     double expectChi2 = -1;
     double expectChi2Tolerance = 0.01;
     QString kind{};
+    QString mainTab{};
 };
 
 // A built-in tutorial, as app/tutorials/manifest.json gives it (ADR-0064).

@@ -1,0 +1,81 @@
+{
+  "pages": [
+    {
+      "page": "home",
+      "steps": [
+        {
+          "title": "Home",
+          "text": "Home: the start page, with the tutorials, the documentation and how to get in touch.",
+          "page": "home",
+          "target": "appBar.tab.home",
+          "check": "page:home"
+        },
+        {
+          "title": "Preferences",
+          "text": "Preferences hold the choices for the whole app, such as tooltips, colours and the logging level.",
+          "page": "home",
+          "target": "appBar.button.preferences"
+        },
+        {
+          "title": "Tooltips",
+          "text": "This switch turns help tooltips on or off; right-click it for their level and delay.",
+          "page": "home",
+          "target": "appBar.button.toolTips"
+        },
+        {
+          "title": "AI assistant",
+          "text": "The AI assistant answers questions and can work in the app for you. It needs an account with an AI service.",
+          "page": "home",
+          "target": "assistant.toggle"
+        },
+        {
+          "title": "Tutorials",
+          "text": "The lessons of the learning path and the tours, each run here in the app.",
+          "page": "home",
+          "target": "home.tutorials"
+        },
+        {
+          "title": "Documentation",
+          "text": "The user guide and reference on the web.",
+          "page": "home",
+          "target": "home.documentation"
+        },
+        {
+          "title": "What's new",
+          "text": "What changed in this version.",
+          "page": "home",
+          "target": "home.changes"
+        },
+        {
+          "title": "How to cite",
+          "text": "How to cite EasyDiffraction in a publication.",
+          "page": "home",
+          "target": "home.cite"
+        },
+        {
+          "title": "Help and feedback",
+          "text": "Ask for help, report a problem or suggest an improvement.",
+          "page": "home",
+          "target": "home.feedback"
+        },
+        {
+          "title": "User survey",
+          "text": "A short survey on how you use the app.",
+          "page": "home",
+          "target": "home.survey"
+        },
+        {
+          "title": "About",
+          "text": "The version, the licence and the components.",
+          "page": "home",
+          "target": "home.about"
+        },
+        {
+          "title": "End of the tour",
+          "text": "That was the last tour. The lessons in **Home → Tutorials** start the learning path with **1.1. Open, save and find your way**.",
+          "page": "home"
+        }
+      ]
+    }
+  ]
+}

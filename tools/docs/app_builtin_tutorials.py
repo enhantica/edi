@@ -39,9 +39,9 @@ METADATA = ROOT / 'app/examples/metadata.json'
 TUTORIALS = ROOT / 'docs/user/tutorials'
 CLI = ROOT / 'docs/user/cli'
 GETTING_STARTED = 'pd-neut-cwl_lbco-hrpt'
-# Kept as it is: the Interface tour, written by hand. The learning path's lessons follow it, from
-# their records (tools/docs/lesson_pages.py).
-BUILT_INS = ('interface',)
+# Kept as they are: the three tours, written from the app's layout (tools/docs/interface_tours.py).
+# The learning path's lessons follow them, from their records (tools/docs/lesson_pages.py).
+BUILT_INS = ('interface', 'tour-sidebar', 'tour-preferences')
 # The LBCO simulation teaches building a simulation by hand (owner record 70c8d4339): these steps
 # stand in for opening its example.
 BY_HAND_SIMULATION = ROOT / 'app/tutorials/lbco-simulation-by-hand.json'

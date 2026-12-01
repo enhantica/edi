@@ -382,6 +382,7 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
         made.expectChi2 = object.value(QStringLiteral("expectChi2")).toDouble(-1);
         made.expectChi2Tolerance = object.value(QStringLiteral("expectChi2Tolerance")).toDouble(0.01);
         made.kind = text(object, "kind");
+        made.mainTab = text(object, "mainTab");
         return made;
     };
     // One introduction for every tutorial, in one file, so no tutorial repeats it and a new one has it. Its last

@@ -1,0 +1,430 @@
+{
+  "home|appBar.workflow": {
+    "title": "Workflow tabs",
+    "text": "The tabs at the top lead through the work, left to right, from the project to the report. This tour uses the LBCO example, so every page is filled in."
+  },
+  "home|appBar.button.save": {
+    "title": "Save",
+    "text": "Save writes the project to its folder."
+  },
+  "home|appBar.button.undo": {
+    "title": "Undo and Redo",
+    "text": "Undo takes back the last change, and Redo makes it again."
+  },
+  "home|appBar.button.reset": {
+    "title": "Clear",
+    "text": "Clear closes the project and starts again with nothing loaded."
+  },
+  "home|assistant.toggle": {
+    "title": "AI assistant",
+    "text": "The AI assistant answers questions and can work in the app for you. It needs an account with an AI service."
+  },
+  "home|appBar.button.toolTips": {
+    "title": "Tooltips",
+    "text": "This switch turns help tooltips on or off; right-click it for their level and delay."
+  },
+  "home|appBar.button.preferences": {
+    "title": "Preferences",
+    "text": "Preferences hold the choices for the whole app, such as tooltips, colours and the logging level."
+  },
+  "home|appBar.tab.home": {
+    "title": "Home",
+    "text": "Home: the start page, with the tutorials, the documentation and how to get in touch."
+  },
+  "home|home.start": {
+    "title": "Start",
+    "text": "Start opens the Project page."
+  },
+  "project|appBar.tab.project": {
+    "title": "Open Project",
+    "text": "Project: what the project is, where it is saved, and the examples and recent projects. Open the Project page with its tab, or press Next."
+  },
+  "project|mainArea.project.tab.description": {
+    "title": "Description",
+    "text": "The main view shows the project's title, description and authors, as the report will show them."
+  },
+  "project|sideBar.tab.basic": {
+    "title": "Main tab",
+    "text": "Main holds the controls used most often on each page."
+  },
+  "project|group.getStarted": {
+    "title": "Get started",
+    "text": "Create a new project, or open one from a folder or a .zip file."
+  },
+  "project|group.examples": {
+    "title": "Examples",
+    "text": "Open a built-in example. It stays unsaved until you save it."
+  },
+  "project|group.recentProjects": {
+    "title": "Recent projects",
+    "text": "The projects you opened lately, newest first."
+  },
+  "project|sideBar.tab.extras": {
+    "title": "Extra tab",
+    "text": "Extra: the format of numbers with a standard uncertainty."
+  },
+  "project|group.su_format": {
+    "title": "Uncertainties",
+    "text": "How numbers with a standard uncertainty are written in the project and its report."
+  },
+  "project|sideBar.tab.text": {
+    "title": "Text tab",
+    "text": "Text: This page's part of the project as it is saved, ready to edit as text."
+  },
+  "project|text.apply": {
+    "title": "Apply the text",
+    "text": "After editing the text, click the check mark to apply it to the project. The box beside it chooses what the tab shows: Editable, the parts you can edit, or Everything, with the measured data and results read-only."
+  },
+  "structure|appBar.tab.structure": {
+    "title": "Open Structure",
+    "text": "Structure: the crystal structures, with their symmetry, cell and atoms. Open the Structure page with its tab, or press Next."
+  },
+  "structure|mainArea.tab.structure": {
+    "title": "Structure view",
+    "text": "The structure view draws the cell and its atoms. Drag to turn it."
+  },
+  "structure|sideBar.tab.basic": {
+    "title": "Main tab",
+    "text": "Main: what defines the structure."
+  },
+  "structure|group.structures": {
+    "title": "Structures",
+    "text": "The structures in the project. Add, copy or remove one here."
+  },
+  "structure|group.space_group": {
+    "title": "Space group",
+    "text": "The space group, by its symbol or its number."
+  },
+  "structure|group.cell": {
+    "title": "Cell",
+    "text": "The cell lengths and angles. Values the symmetry fixes are shown, not typed."
+  },
+  "structure|group.atom_site": {
+    "title": "Atom sites",
+    "text": "The atom sites: element, position, occupancy and displacement."
+  },
+  "structure|group.atom_site_aniso": {
+    "title": "Atomic displacements",
+    "text": "Each site’s displacement: isotropic (B iso) for most sites, or the six anisotropic components for a site given an anisotropic type."
+  },
+  "structure|sideBar.tab.extras": {
+    "title": "Extra tab",
+    "text": "Extra: scattering lengths and the bond settings."
+  },
+  "structure|group.scattering_length": {
+    "title": "Scattering lengths",
+    "text": "The scattering lengths of the elements, for the neutron patterns."
+  },
+  "structure|group.geom": {
+    "title": "Bond settings",
+    "text": "The distances within which two atoms are drawn and listed as bonded."
+  },
+  "structure|sideBar.tab.info": {
+    "title": "Info tab",
+    "text": "Info: what the structure gives, to read: the symmetry operators, the atoms in the cell and the bonds."
+  },
+  "structure|group.space_group_symop": {
+    "title": "Symmetry operators",
+    "text": "The symmetry operators of the space group."
+  },
+  "structure|group.expanded_atom_site": {
+    "title": "Cell atoms",
+    "text": "Every atom in the cell, as the symmetry places them."
+  },
+  "structure|group.appearance": {
+    "title": "Appearance",
+    "text": "How the structure view draws atoms, bonds and the cell."
+  },
+  "experiment|appBar.tab.experiment": {
+    "title": "Open Experiment",
+    "text": "Experiment: the measurements, with their instrument, peak profile and background. Open the Experiment page with its tab, or press Next."
+  },
+  "experiment|mainArea.tab.pattern": {
+    "title": "Pattern",
+    "text": "Pattern shows the measured pattern and the one the model calculates."
+  },
+  "experiment|sideBar.tab.basic": {
+    "title": "Main tab",
+    "text": "Main: what defines the experiment."
+  },
+  "experiment|group.experiments": {
+    "title": "Experiments",
+    "text": "The experiments in the project. Add one from a measured data file."
+  },
+  "experiment|group.background": {
+    "title": "Background",
+    "text": "The background under the peaks."
+  },
+  "experiment|group.instrument": {
+    "title": "Instrument",
+    "text": "The instrument, such as the wavelength and the zero shift."
+  },
+  "experiment|group.peak": {
+    "title": "Peak profile",
+    "text": "The peak profile: how the shape and width of the peaks change across the pattern."
+  },
+  "experiment|group.excluded_region": {
+    "title": "Excluded regions",
+    "text": "Parts of the pattern left out of the fit."
+  },
+  "experiment|group.linked_structure": {
+    "title": "Linked structures",
+    "text": "The structures that contribute to this pattern, each with its scale."
+  },
+  "experiment|sideBar.tab.extras": {
+    "title": "Extra tab",
+    "text": "Extra: the peak cutoff, absorption, preferred orientation and the radiation."
+  },
+  "experiment|group.absorption": {
+    "title": "Absorption",
+    "text": "Absorption by the sample."
+  },
+  "experiment|group.preferred_orientation": {
+    "title": "Preferred orientation",
+    "text": "Preferred orientation of the crystallites."
+  },
+  "experiment|group.scattering_source": {
+    "title": "Scattering source",
+    "text": "The radiation’s own settings: for neutrons, the table of scattering lengths the calculation uses."
+  },
+  "experiment|sideBar.tab.info": {
+    "title": "Info tab",
+    "text": "Info: what the data and the calculation give, to read: the measured data and the reflections."
+  },
+  "experiment|group.data": {
+    "title": "Measured data",
+    "text": "The measured points: position, intensity and uncertainty."
+  },
+  "experiment|group.refln": {
+    "title": "Reflections",
+    "text": "The reflections the structure gives in this pattern."
+  },
+  "experiment|sideBar.tab.tools": {
+    "title": "Tools tab",
+    "text": "Tools: what acts on the experiment, such as background estimation and the k-vector search."
+  },
+  "experiment|group.background_estimate": {
+    "title": "Background estimate",
+    "text": "How the background is estimated from the measured pattern."
+  },
+  "analysis|appBar.tab.analysis": {
+    "title": "Open Analysis",
+    "text": "Analysis: choose what the fit may change, run the fit and look at the result. Open the Analysis page with its tab, or press Next."
+  },
+  "analysis|sideBar.tab.basic": {
+    "title": "Main tab",
+    "text": "Main: the parameters."
+  },
+  "analysis|group.parameters": {
+    "title": "Parameters",
+    "text": "Every parameter, with its value and uncertainty. Tick free for the ones the fit may change."
+  },
+  "analysis|parameters.datablock": {
+    "title": "Datablock filter",
+    "text": "Show the parameters of all blocks, or only of one structure or experiment."
+  },
+  "analysis|parameters.category": {
+    "title": "Category filter",
+    "text": "Show the parameters of one category, such as the cell or the atom sites."
+  },
+  "analysis|parameters.variability": {
+    "title": "Free filter",
+    "text": "Show all parameters, only the free ones, only the fixed ones, or those that cannot be fitted."
+  },
+  "analysis|parameters.nameFilter": {
+    "title": "Name filter",
+    "text": "Type part of a name to list only the parameters whose names contain it."
+  },
+  "analysis|parameters.clearFilters": {
+    "title": "Clear filters",
+    "text": "Clear all filters, to list every parameter again."
+  },
+  "analysis|statusBar.fit.button": {
+    "title": "Fit",
+    "text": "Start the fit: click Fit, or press Next. The status bar follows it while it runs."
+  },
+  "analysis|fit.results.ok": {
+    "title": "Fit results",
+    "text": "The fit's results: its status, the reduced chi-squared and the R values of each dataset. Close them with OK."
+  },
+  "analysis|mainArea.tab.correlations": {
+    "title": "Correlations",
+    "text": "Correlations, filled by the fit: how strongly the fitted parameters depend on each other."
+  },
+  "analysis|mainArea.tab.stacked": {
+    "title": "Stacked and Map",
+    "text": "Stacked and Map draw the fits of several patterns together, one above another and as a colour map. They become available with a scan or a joint fit of several experiments."
+  },
+  "analysis|sideBar.tab.extras": {
+    "title": "Extra tab",
+    "text": "Extra: the minimizer, the fitting mode, aliases and constraints."
+  },
+  "analysis|group.minimizer": {
+    "title": "Minimizer",
+    "text": "The minimizer that runs the fit, and its settings."
+  },
+  "analysis|group.fitting_mode": {
+    "title": "Fitting mode",
+    "text": "Fit one experiment, several together, or a scan."
+  },
+  "analysis|group.alias": {
+    "title": "Aliases",
+    "text": "Short names for parameters, for constraints to use."
+  },
+  "analysis|group.constraint": {
+    "title": "Constraints",
+    "text": "Constraints that tie a parameter to others."
+  },
+  "analysis|sideBar.tab.settings": {
+    "title": "Settings tab",
+    "text": "Settings: which parameters the table lists, and how often a scan redraws the pattern."
+  },
+  "analysis|group.shownParameters": {
+    "title": "Shown parameters",
+    "text": "Which parameters the table lists."
+  },
+  "analysis|group.patternUpdates": {
+    "title": "Pattern updates",
+    "text": "How often a scan redraws the pattern."
+  },
+  "report|appBar.tab.report": {
+    "title": "Open Report",
+    "text": "Report: a summary of the fitted model. Open the Report page with its tab, or press Next."
+  },
+  "report|mainArea.report.tab.report": {
+    "title": "Report",
+    "text": "The report as it will be saved."
+  },
+  "report|sideBar.tab.basic": {
+    "title": "Main tab",
+    "text": "Main: what goes into the report, and how it is saved."
+  },
+  "report|group.reportExport": {
+    "title": "Export",
+    "text": "Save the report as HTML, PDF or CIF."
+  },
+  "report|group.reportContents": {
+    "title": "Contents",
+    "text": "Choose the parts the report shows."
+  },
+  "report|sideBar.tab.text": {
+    "title": "Text tab",
+    "text": "Text: the report's saved settings, as text."
+  },
+  "experiment|group.peak#extras": {
+    "title": "Peak cutoff",
+    "text": "The peak cutoff: how far from its centre each peak is calculated, in peak widths."
+  },
+  "structure|group.geom_bond": {
+    "title": "Bonds",
+    "text": "The bond lengths between neighbouring atoms."
+  },
+  "project|group.metadata": {
+    "title": "Project details",
+    "text": "What the app records about the project: when it was created and saved, and with which version."
+  },
+  "project|group.save_data": {
+    "title": "Saving data",
+    "text": "Whether a saved project keeps the measured data in its own folder."
+  },
+  "structure|group.magnetic_analysis": {
+    "title": "Magnetic symmetry analysis",
+    "text": "The magnetic groups a propagation vector allows for this structure, to add as magnetic structures."
+  },
+  "structure|group.polyhedra": {
+    "title": "Polyhedra",
+    "text": "Which atoms the structure view draws as coordination polyhedra."
+  },
+  "structure|mainArea.tab.pattern": {
+    "title": "Pattern",
+    "text": "The pattern the structure gives in the current experiment."
+  },
+  "experiment|mainArea.tab.measCalc": {
+    "title": "Meas vs calc",
+    "text": "Meas vs calc plots each measured intensity against the calculated one: a good fit lies on the diagonal."
+  },
+  "experiment|group.k_search": {
+    "title": "k-vector search",
+    "text": "Mark the peaks the structure does not explain and find the propagation vectors that index them."
+  },
+  "experiment|group.performance": {
+    "title": "Performance",
+    "text": "How the calculation uses the computer: the number of threads."
+  },
+  "analysis|group.fit_parameter": {
+    "title": "Fitted parameters",
+    "text": "Every parameter the last fit changed, with its start, its fitted value and its uncertainty."
+  },
+  "analysis|group.fit_result": {
+    "title": "Fit result",
+    "text": "The last fit's status, iterations, reduced χ² and time."
+  },
+  "analysis|group.fit_result_bank": {
+    "title": "Per dataset",
+    "text": "The R values of each dataset in the last fit."
+  },
+  "analysis|group.fit_result_phase": {
+    "title": "Per phase",
+    "text": "The R values of each phase in the last fit."
+  },
+  "analysis|structure.view": {
+    "title": "Structure chart",
+    "text": "The fitted structure: the cell and its atoms as the fit left them. Drag to turn it."
+  },
+  "analysis|chart.view.main": {
+    "title": "Pattern chart",
+    "text": "The measured and calculated patterns, with the background, the Bragg ticks of each phase and the residual below."
+  },
+  "analysis|measCalc.chart": {
+    "title": "Meas vs calc chart",
+    "text": "Each measured intensity against the calculated one: after a good fit the points lie along the diagonal."
+  },
+  "analysis|correlations": {
+    "title": "Correlations chart",
+    "text": "How strongly the fitted parameters depend on each other: blue cells are positive correlations, red ones negative, and the stronger the colour the stronger the link."
+  },
+  "tabs|sideBar.tab.info": {
+    "title": "Info tab",
+    "text": "Info: read-only results this page gives."
+  },
+  "tabs|sideBar.tab.tools": {
+    "title": "Tools tab",
+    "text": "Tools: what acts on this page's data."
+  },
+  "tabs|sideBar.tab.settings": {
+    "title": "Settings tab",
+    "text": "Settings: how this page is shown and calculated."
+  },
+  "tabs|sideBar.tab.text": {
+    "title": "Text tab",
+    "text": "Text: this page's part of the project as it is saved, ready to edit as text. Apply it with the check mark."
+  },
+  "home|home.tutorials": {
+    "title": "Tutorials",
+    "text": "The lessons of the learning path and the tours, each run here in the app."
+  },
+  "home|home.documentation": {
+    "title": "Documentation",
+    "text": "The user guide and reference on the web."
+  },
+  "home|home.changes": {
+    "title": "What's new",
+    "text": "What changed in this version."
+  },
+  "home|home.cite": {
+    "title": "How to cite",
+    "text": "How to cite EasyDiffraction in a publication."
+  },
+  "home|home.feedback": {
+    "title": "Help and feedback",
+    "text": "Ask for help, report a problem or suggest an improvement."
+  },
+  "home|home.survey": {
+    "title": "User survey",
+    "text": "A short survey on how you use the app."
+  },
+  "home|home.about": {
+    "title": "About",
+    "text": "The version, the licence and the components."
+  }
+}
