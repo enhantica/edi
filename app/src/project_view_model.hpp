@@ -20,6 +20,7 @@
 #include <QtQml/qqmllist.h>
 #include <QtQml/qqmlregistration.h>
 #include "collection_origin.hpp"
+#include "magnetic_values.hpp"
 #include "edi/io.hpp"
 #include <atomic>
 #include <functional>
@@ -222,10 +223,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_PROPERTY(edi_app::ReportViewModel* report READ report CONSTANT)
     Q_PROPERTY(int currentStructureIndex READ currentStructureIndex WRITE setCurrentStructureIndex NOTIFY currentStructureIndexChanged)
     Q_PROPERTY(int currentExperimentIndex READ currentExperimentIndex WRITE setCurrentExperimentIndex NOTIFY currentExperimentIndexChanged)
-    // The k search of the current experiment: {active, experiment, parent, note, candidates, marks, roles}. The
-    // marks belong to it, not to the chart that draws them: the chart and the Experiment page's k search group read
-    // and change this one state.
-    Q_PROPERTY(QVariantMap kSearch READ kSearch NOTIFY kSearchChanged)
+    // The k search of the current experiment (KSearchState). The marks belong to it, not to the chart that draws
+    // them: the chart and the Experiment page's k search group read and change this one state.
+    Q_PROPERTY(edi_app::KSearchState kSearch READ kSearch NOTIFY kSearchChanged)
     Q_PROPERTY(edi_app::StructureViewModel* currentStructure READ currentStructure NOTIFY currentStructureChanged)
     Q_PROPERTY(edi_app::ExperimentViewModel* currentExperiment READ currentExperiment NOTIFY currentExperimentChanged)
     // The most rows of Bragg ticks a pattern of the project's has: one per linked structure, two for a magnetic one.
@@ -560,10 +560,10 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Duplicate structure: a copy of the current structure (edi::structure_copy) named `<name>_copy`, selected and
     // linked to no experiment. One undoable step.
     Q_INVOKABLE bool duplicateStructure();
-    // The magnetic popup (edi ADR-0078 "The magnetic popup"). The presets of structure `index` as {k, label} maps, k = 0
-    // first; its site ids with whether each is ticked by default ({id, type, magnetic}).
-    Q_INVOKABLE QVariantList magneticPresets(int index) const;
-    Q_INVOKABLE QVariantList magneticSites(int index) const;
+    // The magnetic popup (edi ADR-0078 "The magnetic popup"). The presets of structure `index`, k = 0 first; its sites
+    // with whether each is ticked by default.
+    Q_INVOKABLE QList<edi_app::MagneticPreset> magneticPresets(int index) const;
+    Q_INVOKABLE QList<edi_app::MagneticSite> magneticSites(int index) const;
     // Finds the magnetic groups `k` allows for structure `index` off the GUI thread; magneticGroupsFound or
     // magneticGroupsRefused answers. A newer search supersedes an older one. Returns the request's identity;
     // magneticGroupsFound carries it as the graph's `graphId` and magneticGroupsRefused as its second argument, so each
@@ -580,7 +580,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // snapshot if any and the nodes' meaning, comes from that graph, which must still be the one held and, from Find k,
     // still current; otherwise it refuses and nothing changes.
     Q_INVOKABLE bool addMagneticCandidates(int graph, const QList<int>& nodes, bool startMoments, bool select = true);
-    QVariantMap kSearch() const;
+    edi_app::KSearchState kSearch() const;
     // Turns marking on for the current experiment (its parent, its candidate peaks, the pre-marks) or off.
     Q_INVOKABLE void setKSearchActive(bool on);
     // Marks or unmarks the candidate peak nearest `x` within its half width; drops candidate `index`; drops them all.
@@ -597,35 +597,34 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     Q_INVOKABLE void clearKMarks();
     // Find k's snapshot, taken when the user presses Find k: one immutable object the project keeps, holding the
     // parent by row, name and content key, the experiment by row, name and inputs, whether its calculation was
-    // current, and the marks with their generation. Every later step receives its identity, never a copy: {id, parent,
-    // experiment, marks} for display, the id for every call. Empty and `refused` when nothing is marked.
-    Q_INVOKABLE QVariantMap kSnapshot();
+    // current, and the marks with their generation. Every later step receives its identity, never a copy: the handle's
+    // parent, experiment and marks for display, its id for every call. An id of 0 and `refused` when nothing is marked.
+    Q_INVOKABLE edi_app::KSearchSnapshotHandle kSnapshot();
     // Whether snapshot `id` exists and still describes the project and the current marks (a Clear and the same marks
     // again is another generation).
     Q_INVOKABLE bool kSnapshotCurrent(qint64 id) const;
-    // Find k from data: each experiment linking structure `index`, {index, name, eligible, reason}; eligible while a
-    // kept fit's inputs still match (recordFitAdoption).
-    Q_INVOKABLE QVariantList magneticDataChoices(int index) const;
+    // Find k from data: each experiment linking structure `index`; eligible while a kept fit's inputs still match
+    // (recordFitAdoption).
+    Q_INVOKABLE QList<edi_app::MagneticDataChoice> magneticDataChoices(int index) const;
     // Find k on the pattern chart (owner, 2026-11-27): the Crystal structure experiment `experiment` links and enables,
     // the parent of its k search, or -1.
     Q_INVOKABLE int magneticParentOf(int experiment) const;
-    // Find k on Experiment → Pattern: the candidate peaks for structure `index` in experiment `experiment`
-    // ({x, d, tolerance, significance, halfWidth, suggestion}), the ones at forbidden reflections first; the search
-    // that follows (findPropagationVectors) takes indices into this list. Empty and `refused` on a refusal.
-    Q_INVOKABLE QVariantList magneticMarkCandidates(int index, int experiment);
+    // Find k on Experiment → Pattern: the candidate peaks for structure `index` in experiment `experiment`, the ones at
+    // forbidden reflections first; the search that follows (findPropagationVectors) takes indices into this list.
+    // Empty and `refused` on a refusal.
+    Q_INVOKABLE QList<edi_app::MagneticPeak> magneticMarkCandidates(int index, int experiment);
     // After Add from the chart: the first new structure's name, and its magnetic curve's largest value within
     // `halfWidths` of each of `xs` in experiment `experiment`, with the curve's largest value anywhere
     // ({structure, values, max}); empty while the experiment's calculation does not hold that structure yet. The
     // last magnetic Add's A7 note: each candidate without magnetic intensity at the reflections of the experiments
     // linking its parent, or empty.
     Q_INVOKABLE QString lastMagneticNote() const { return last_magnetic_note_; }
-    // The last Add's structures, in the order of its groups: each {name} (the after-Add dialog).
-    Q_INVOKABLE QVariantList lastMagneticAdded() const { return last_magnetic_added_list_; }
+    // The last Add's structures by name, in the order of its groups (the after-Add dialog).
+    Q_INVOKABLE QStringList lastMagneticAdded() const { return last_magnetic_added_list_; }
     // The structure model at `index`, or null.
     Q_INVOKABLE edi_app::StructureViewModel* structureAt(int index) const { return structure_models_.value(index); }
-    // The peaks experiment `experiment`'s kept fit leaves unexplained, {x, d, tolerance, significance}; empty and
-    // `refused` on a refusal.
-    Q_INVOKABLE QVariantList magneticPeaks(int index, int experiment);
+    // The peaks experiment `experiment`'s kept fit leaves unexplained; empty and `refused` on a refusal.
+    Q_INVOKABLE QList<edi_app::MagneticPeak> magneticPeaks(int index, int experiment);
     // Ranks propagation vectors for the ticked peaks off the GUI thread; propagationVectorsFound or
     // propagationVectorsRefused answers.
     // The search runs on snapshot `id`'s own peaks; propagationVectorsFound or propagationVectorsRefused answers with
@@ -975,9 +974,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Each edit, as it is made: what keeps unsaved work follows it (the web app, edi ADR-0052 §9).
     void edited();
     void refused(const QString& message);
-    void magneticGroupsFound(const QVariantMap& graph);
+    void magneticGroupsFound(const edi_app::MagneticGraph& graph);
     void magneticGroupsRefused(const QString& message, int request);
-    void propagationVectorsFound(const QVariantList& rows, qint64 snapshot);
+    void propagationVectorsFound(const QList<edi_app::KVectorRow>& rows, qint64 snapshot);
     void kSearchChanged();
     void propagationVectorsRefused(const QString& message, qint64 snapshot);
     // A grouping previewSeriesGroups worked out: what it found, and whether the files make a series.
@@ -1041,7 +1040,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::map<std::string, std::uint64_t> fit_stamps_;
     std::string last_magnetic_added_;  // the first structure the last magnetic Add made
     QString last_magnetic_note_;       // A7: the candidates of the last Add without magnetic intensity
-    QVariantList last_magnetic_added_list_;
+    QStringList last_magnetic_added_list_;
     // Find k's inputs, fixed when the peaks are extracted: the parent by row, name and content, the experiment by
     // row, name and inputs hash, and the peaks. A search, its result and the chooser all read this one snapshot; a
     // new extraction retires every search still running on an older one.
