@@ -1,0 +1,256 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the supplied measured project",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the supplied measured project",
+          "text": "In **Examples** on the Project page, type `pd-neut-cwl_lbco-hrpt` in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Open the supplied measured project",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the example with its measured HRPT data.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_lbco-hrpt",
+          "check": "example:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Open the supplied measured project",
+          "text": "Open the **Experiment** page.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Open the supplied measured project",
+          "text": "Open the **Background** group.",
+          "page": "experiment",
+          "target": "group.background",
+          "check": "open:group.background",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the supplied measured project",
+          "text": "The example already has a background: this lesson enters its own. Remove background point 5 with its remove button.",
+          "page": "experiment",
+          "target": "background.remove.4",
+          "check": "rows-at-most:background.append=4",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the supplied measured project",
+          "text": "Remove background point 4 with its remove button.",
+          "page": "experiment",
+          "target": "background.remove.3",
+          "check": "rows-at-most:background.append=3",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the supplied measured project",
+          "text": "Remove background point 3 with its remove button.",
+          "page": "experiment",
+          "target": "background.remove.2",
+          "check": "rows-at-most:background.append=2",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the supplied measured project",
+          "text": "Remove background point 2 with its remove button.",
+          "page": "experiment",
+          "target": "background.remove.1",
+          "check": "rows-at-most:background.append=1",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the supplied measured project",
+          "text": "Remove background point 1 with its remove button.",
+          "page": "experiment",
+          "target": "background.remove.0",
+          "check": "rows-at-most:background.append=0",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the supplied measured project",
+          "text": "Open the **Excluded regions** group.",
+          "page": "experiment",
+          "target": "group.excluded_region",
+          "check": "open:group.excluded_region",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the supplied measured project",
+          "text": "Remove excluded region 2 with its remove button.",
+          "page": "experiment",
+          "target": "excludedRegion.remove.1",
+          "check": "rows-at-most:excludedRegions.append=1",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the supplied measured project",
+          "text": "Remove excluded region 1 with its remove button.",
+          "page": "experiment",
+          "target": "excludedRegion.remove.0",
+          "check": "rows-at-most:excludedRegions.append=0",
+          "tab": "basic"
+        },
+        {
+          "title": "Choose the line-segment background",
+          "text": "**Line segment** stays the background type: straight lines join the points you enter.",
+          "page": "experiment",
+          "target": "background.type",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter the 10° background row",
+          "text": "Click **Add point** under **Background**.",
+          "page": "experiment",
+          "target": "background.append",
+          "check": "rows:background.append=1",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter the 10° background row",
+          "text": "Enter `10` as the position of background point 1.",
+          "page": "experiment",
+          "target": "background.position.0",
+          "check": "field:background.position.0=10",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter the 10° background row",
+          "text": "Enter `160` as the intensity of background point 1.",
+          "page": "experiment",
+          "target": "background.intensity.0",
+          "check": "field:background.intensity.0=160",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter the 30° background row",
+          "text": "Click **Add point** under **Background**.",
+          "page": "experiment",
+          "target": "background.append",
+          "check": "rows:background.append=2",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter the 30° background row",
+          "text": "Enter `30` as the position of background point 2. A new point takes the intensity of the one before, so it is already 160.",
+          "page": "experiment",
+          "target": "background.position.1",
+          "check": "field:background.position.1=30",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter the 50° background row",
+          "text": "Click **Add point** under **Background**.",
+          "page": "experiment",
+          "target": "background.append",
+          "check": "rows:background.append=3",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter the 50° background row",
+          "text": "Enter `50` as the position of background point 3. A new point takes the intensity of the one before, so it is already 160.",
+          "page": "experiment",
+          "target": "background.position.2",
+          "check": "field:background.position.2=50",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter the 110° background row",
+          "text": "Click **Add point** under **Background**.",
+          "page": "experiment",
+          "target": "background.append",
+          "check": "rows:background.append=4",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter the 110° background row",
+          "text": "Enter `110` as the position of background point 4. A new point takes the intensity of the one before, so it is already 160.",
+          "page": "experiment",
+          "target": "background.position.3",
+          "check": "field:background.position.3=110",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter the 165° background row",
+          "text": "Click **Add point** under **Background**.",
+          "page": "experiment",
+          "target": "background.append",
+          "check": "rows:background.append=5",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter the 165° background row",
+          "text": "Enter `165` as the position of background point 5. A new point takes the intensity of the one before, so it is already 160.",
+          "page": "experiment",
+          "target": "background.position.4",
+          "check": "field:background.position.4=165",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter the low-angle exclusion",
+          "text": "Click **Append new region** under **Excluded regions**.",
+          "page": "experiment",
+          "target": "excludedRegions.append",
+          "check": "rows:excludedRegions.append=1",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter the low-angle exclusion",
+          "text": "The new region starts at 0°. Enter `5` as its end.",
+          "page": "experiment",
+          "target": "excludedRegion.end.0",
+          "check": "field:excludedRegion.end.0=5",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter the high-angle exclusion",
+          "text": "Click **Append new region** under **Excluded regions**.",
+          "page": "experiment",
+          "target": "excludedRegions.append",
+          "check": "rows:excludedRegions.append=2",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter the high-angle exclusion",
+          "text": "Enter `165` as the start of excluded region 2.",
+          "page": "experiment",
+          "target": "excludedRegion.start.1",
+          "check": "field:excludedRegion.start.1=165",
+          "tab": "basic"
+        },
+        {
+          "title": "Enter the high-angle exclusion",
+          "text": "Enter `180` as the end of excluded region 2.",
+          "page": "experiment",
+          "target": "excludedRegion.end.1",
+          "check": "field:excludedRegion.end.1=180",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the measured range",
+          "text": "The measured pattern runs from 10° to about 165° in 2θ.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Inspect the excluded points",
+          "text": "A point inside an excluded region is left out of the fit. The data ends at 164.85°, so no measured point falls inside either region here.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        }
+      ]
+    }
+  ]
+}

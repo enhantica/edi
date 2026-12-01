@@ -162,6 +162,22 @@
       ]
     },
     {
+      "id": "lesson-3.2",
+      "title": "3.2 Background and excluded regions",
+      "description": "Place manual background points. Exclude selected 2θ intervals. Recognise which observations are omitted.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/3.2.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "lesson-3.3",
       "title": "3.3 Your first fit",
       "description": "Free parameters in stages. Run a fit. Read the residual.",
