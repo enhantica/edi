@@ -17,3 +17,7 @@ spins. The intro holds its hat during the reveal, then hands off to the resting 
 hat. The two logo spins and the cuff movement share one animation clock. The hat's
 brim follows the logo's rim and the fur compresses during the tip before returning to
 its resting shape. About uses the same wordmark without a Home decoration.
+
+The public website's header and menu use the same resting shape and Copenhagen calendar.
+The browser app also keeps that shape on its loading logo while Wasm starts. The hat
+stays still above the loading spinner and the running Qt app uses Home's idle animation.

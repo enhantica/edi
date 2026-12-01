@@ -26,6 +26,18 @@
   let skip = null;
   const animations = [];
   const outExpo = "cubic-bezier(0.16, 1, 0.3, 1)";
+  const data = window.ediIntroWords;
+  const season = typeof homeSeasons === "undefined" ? null : homeSeasons.forDay(homeSeasons.browserDay());
+  const haveHat = typeof decemberIntro !== "undefined" && typeof decemberHatSvg !== "undefined";
+
+  if (season?.idle === "cuff-flex" && haveHat && data) {
+    const hat = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    hat.setAttribute("viewBox", `0 0 ${data.width} ${data.frame}`);
+    hat.setAttribute("aria-hidden", "true");
+    hat.classList.add("splash-hat");
+    hat.innerHTML = decemberHatSvg.resting(decemberIntro, "splash-hat", 0, 0, data.frame);
+    splash.appendChild(hat);
+  }
 
   function stored() {
     try {
@@ -93,7 +105,6 @@
   };
   if (!wanted) return;
 
-  const data = window.ediIntroWords;
   const box = splash.getBoundingClientRect();
   const page = loading.getBoundingClientRect();
   const scale = box.width / data.width;  // px per logo unit
@@ -151,32 +162,12 @@
     atlas.setAttribute("viewBox", `0 0 ${tileWidth * columns} ${tileHeight * rows}`);
     atlas.setAttribute("width", tileWidth * unit * columns);
     atlas.setAttribute("height", tileHeight * unit * rows);
-    atlas.innerHTML = `
-      <defs>
-        <linearGradient id="intro-velvet" gradientUnits="userSpaceOnUse" x1="0" y1="-24" x2="8" y2="1">
-          <stop stop-color="#ff6a76"/><stop offset=".46" stop-color="#df283e"/><stop offset="1" stop-color="#a61d39"/>
-        </linearGradient>
-        <linearGradient id="intro-fleece" gradientUnits="userSpaceOnUse" x1="0" y1="-6" x2="2" y2="7">
-          <stop stop-color="#fff"/><stop offset=".54" stop-color="#fffaf4"/><stop offset="1" stop-color="#ddd4dc"/>
-        </linearGradient>
-        <radialGradient id="intro-pom" gradientUnits="userSpaceOnUse" cx="-2" cy="-3" r="9">
-          <stop stop-color="#fff"/><stop offset=".59" stop-color="#fffaf5"/><stop offset="1" stop-color="#d7ccd7"/>
-        </radialGradient>
-        <path id="intro-cuff" d="${seasonal.cuff}" fill="url(#intro-fleece)" stroke="#d4cbd2" stroke-width=".45"/>
-        <path id="intro-cuff-light" d="${seasonal.cuffLight}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-linecap="round" stroke-width=".7"/>
-        <path id="intro-pom-shape" d="${seasonal.pom}" fill="url(#intro-pom)" stroke="#d5cbd2" stroke-width=".45"/>
-      </defs>
+    atlas.innerHTML = `${decemberHatSvg.defs(seasonal, "intro-hat")}
       ${frames.map(({ elapsed }, index) => {
         const pose = seasonal.hatPose(elapsed);
         const x = index % columns * tileWidth + originX + pose.x;
         const y = Math.floor(index / columns) * tileHeight + originY + pose.y;
-        return `<g transform="translate(${x} ${y}) rotate(${pose.tilt})">
-          <path d="${pose.cap}" fill="url(#intro-velvet)" stroke="#a61d39" stroke-width=".65" stroke-linejoin="round"/>
-          <path d="${pose.fold}" fill="#a61d39" opacity=".5"/>
-          <path d="${pose.glint}" fill="none" stroke="#fff1db" stroke-width=".75" stroke-linecap="round" opacity=".38"/>
-          <use href="#intro-cuff"/><use href="#intro-cuff-light"/>
-          <use href="#intro-pom-shape" x="${pose.pomX}" y="${pose.pomY}"/>
-        </g>`;
+        return `<g transform="translate(${x} ${y}) rotate(${pose.tilt})">${decemberHatSvg.cloth(pose, "intro-hat")}</g>`;
       }).join("")}`;
     viewport.appendChild(atlas);
     layer.appendChild(viewport);
@@ -241,9 +232,8 @@
   markImage.alt = "";
   mark.appendChild(markImage);
   layer.appendChild(mark);
-  const season = typeof homeSeasons === "undefined" ? null : homeSeasons.forDay(homeSeasons.browserDay());
   const seasonalEffects = {
-    "snowy-cuff-long": typeof decemberIntro === "undefined" ? null : { motion: decemberIntro, overlay: seasonalHat },
+    "snowy-cuff-long": haveHat ? { motion: decemberIntro, overlay: seasonalHat } : null,
   };
   const effect = season && seasonalEffects[season.intro];
   const seasonal = effect && effect.motion;

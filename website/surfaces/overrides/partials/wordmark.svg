@@ -13,7 +13,7 @@
   <g transform="matrix(0.341978, 0, 0, 0.341978, -0.561026, 0.22259)">
     <g transform="matrix(0.283555, 0, 0, 0.283555, 3.122751, 1.671054)">
       <title>Logo</title>
-      <circle style="fill: url(&quot;#{{ wordmark_scope | default('header') }}-gradient-1&quot;); stroke: url(&quot;#{{ wordmark_scope | default('header') }}-gradient-0&quot;); paint-order: fill; stroke-width: 10.3125px;" cx="329.929" cy="326.968" r="330">
+      <circle data-wordmark-circle="" style="fill: url(&quot;#{{ wordmark_scope | default('header') }}-gradient-1&quot;); stroke: url(&quot;#{{ wordmark_scope | default('header') }}-gradient-0&quot;); paint-order: fill; stroke-width: 10.3125px;" cx="329.929" cy="326.968" r="330">
         <title>Main circle</title>
       </circle>
       <g transform="matrix(1, 0, 0, 1, 76.243515, 77.183487)">

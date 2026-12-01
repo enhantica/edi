@@ -72,6 +72,7 @@ cp app/web/index.html app/web/coi-serviceworker.js app/web/README.md app/web/log
   app/web/mark.svg app/web/name.svg app/web/name-dark.svg app/web/splash.css app/web/intro.js app/web/intro-words.js \
   "$SITE/"
 cp app/qml/Components/HomeSeasons.js app/qml/Components/DecemberIntro.js "$SITE/"
+cp app/web/DecemberHatSvg.js "$SITE/"
 cp -R app/web/LICENSES "$SITE/LICENSES"
 # The HTML report's chart libraries, which a report saved with them embedded reads from the site.
 mkdir -p "$SITE/report/vendor"

@@ -35,9 +35,7 @@ Item {
             }
             PathSvg {
                 // This contact shadow sits inside the wheel at every angle along the rim.
-                path: hatAnchor.seated
-                      ? "M-20 6.5 Q-17 9.2 -13 7.7 Q0 5.3 13 7.7 Q17 9.2 20 6.5 L19 8.6 Q17 10.4 14 10.2 Q0 7.3 -14 10.2 Q-17 10.4 -19 8.6 Z"
-                      : ""
+                path: hatAnchor.seated ? hatAnchor.motion.contactShadow : ""
             }
         }
         ShapePath {

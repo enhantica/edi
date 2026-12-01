@@ -22,6 +22,9 @@
   max-width: none;
   height: 1.8rem;
 }
+.ed-wordmark--seasonal {
+  overflow: visible;
+}
 
 /* More breathing room above the shared logo/search row. */
 .md-header__inner {
