@@ -454,7 +454,7 @@ void use_design_font() {
 QString fresh_settings_dir() { return fresh_config_dir(); }
 
 QString app_local_data_location() {
-    const auto path = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    auto path = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
 #if defined(Q_OS_MACOS)
     if (const auto* account = getpwuid(getuid()); account != nullptr && account->pw_dir != nullptr) {
         const auto system = QDir::cleanPath(QString::fromLocal8Bit(account->pw_dir));

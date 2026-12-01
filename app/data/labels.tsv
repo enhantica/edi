@@ -28,6 +28,7 @@ assistant.addAccount	Add account		plus-circle
 assistant.clear	New session		plus
 assistant.closeAccounts	Close		times
 assistant.composer.questionNote	Answer the question above		
+assistant.connection.hostHint	For GitHub Enterprise Cloud, enter your host, such as name.ghe.com. Leave empty for github.com.		
 assistant.connection.hostMessage	Enter github.com or a GitHub Enterprise host such as name.ghe.com.		
 assistant.desktopOnly	AI assistant		
 assistant.desktopOnly.download	Open the desktop download page		external-link-alt

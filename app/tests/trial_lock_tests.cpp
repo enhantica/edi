@@ -596,6 +596,62 @@ private slots:
         QCOMPARE(project.assistantProject()->structures[0]->cell.length_a.value.get(), 1.0);
         QCOMPARE(project.assistantProject()->fit_result.fitting_time, 1.0);
     }
+    void restoredAcceptedFitStaysInTheStatusBar() {
+        ProjectViewModel project(model(), nullptr);
+        auto& record = project.assistantProject()->fit_result;
+        record.result_kind = "deterministic";
+        record.exit_reason = "done";
+        record.iterations = 7;
+        record.reduced_chi_square = 2.5;
+        record.fitting_time = 1.0;
+        candidate(project);
+        auto* fit = project.fit();
+        // The trial's own fit is what the status bar shows until the restore.
+        record.iterations = 3;
+        record.reduced_chi_square = 9.0;
+        fit->showRecord();
+        QCOMPARE(fit->iterations(), QStringLiteral("3"));
+        QVERIFY2(fit->restoreAccepted(11), "the accepted state must come back");
+        QVERIFY2(project.assistantProject()->fit_result.held(), "the accepted state keeps its fit record");
+        QCOMPARE(fit->iterations(), QStringLiteral("7"));
+        QVERIFY2(!fit->outcome().isEmpty(), "the status bar's fit group needs the restored fit's outcome");
+        QVERIFY2(!fit->status().isEmpty(), "the status bar names how the restored fit ended");
+    }
+    void assistantUndoShowsTheEarlierFit() {
+        Session session(nullptr);
+        QVERIFY(session.openProject(
+            QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/docs/user/cli/pd-neut-cwl_lbco-hrpt/project")));
+        ProjectViewModel& project = *session.project();
+        project.assistantProject()->minimizer_max_iterations = 2;
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 30000);
+        auto* fit = project.fit();
+        const auto run = [&] {
+            bool fitted = false;
+            fit->startNative([&](const edi::FitReport&, bool) { fitted = true; }, 0);
+            QTRY_VERIFY_WITH_TIMEOUT(fitted, 30000);
+            QTRY_VERIFY_WITH_TIMEOUT(!fit->presenting_ && !project.calculating(), 30000);
+        };
+        run();
+        QVERIFY2(fit->accepted_fit_, "the first fit is the accepted state");
+        QVERIFY2(project.assistantProject()->fit_result.held(), "the first fit leaves its record");
+        const std::optional<double> first_chi = project.assistantProject()->fit_result.reduced_chi_square;
+        const int first_iterations = project.assistantProject()->fit_result.iterations;
+        run();
+        QVERIFY2(project.assistantProject()->fit_result.reduced_chi_square != first_chi,
+                 "the second fit goes on from the first, so its chi-square differs");
+        {
+            ProjectViewModel::AssistantEditScope edit(&project, 9);
+            const auto input = project.prepareFitUndo();
+            project.undo();
+            project.finishFitUndo(input);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!project.calculating(), 30000);
+        const auto& back = project.assistantProject()->fit_result;
+        QVERIFY2(back.held(), "the undo brings the first fit's record back");
+        QVERIFY2(back.reduced_chi_square == first_chi, "the earlier fit's chi-square comes back");
+        QCOMPARE(fit->iterations(), QString::number(first_iterations));
+        QVERIFY2(!fit->outcome().isEmpty(), "the status bar's fit group must show the earlier fit");
+    }
 };
 }
 QTEST_MAIN(edi_app::TrialLockTests)

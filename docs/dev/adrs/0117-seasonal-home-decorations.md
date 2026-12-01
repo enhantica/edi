@@ -28,7 +28,9 @@ without a separate code path per holiday.
 4. **Effects run only while Home is shown.** Home reads the season when it is shown and again at each minute
    boundary while it stays shown. Its ambience waits for the intro to finish. Ambience, idle decoration and the
    season clock stop when another page is selected or the window is minimized, and keep running in a visible
-   window without focus. Demo and test runs, whose images stay still, show none of them.
+   window without focus. Demo and test runs, whose images stay still, show none of them, and neither does the
+   browser app in an automated browser, with `?intro=0` or for a reader who asks for reduced motion (the start page's
+   rule for its intro).
 
 ### December
 

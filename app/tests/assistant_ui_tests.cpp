@@ -20,6 +20,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QCryptographicHash>
+#include <QClipboard>
 #include <QGuiApplication>
 #include <QElapsedTimer>
 #include <QMouseEvent>
@@ -74,7 +75,9 @@ static QString neutronLabel() {
     return QString::fromStdString(edi::option_label("experiment_type.radiation_probe", "neutron"));
 }
 static QString powderLabel() { return QString::fromStdString(edi::option_label("experiment_type.sample_form", "powder")); }
+#if defined(Q_OS_LINUX)  // only the Linux question card test asks for it
 static QString wavelengthLabel() { return QString::fromStdString(edi::label("instrument.setup_wavelength")); }
+#endif
 
 // Keeps what a retried check found, for the steps after it, without an assignment inside the check.
 template <class T, class U>
@@ -1971,15 +1974,139 @@ private slots:
             }
         }
         QVERIFY2(ended, "The local ChatGPT peer must be found and ended");
-        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() && !assistant->connected(),
-                                  qPrintable(assistant->lastError()), 10000);
+        // edi then reopens the conversation once by itself; the local peer cannot confirm it, so that reopen fails too.
+        // Before, during and after it, the notice still says where the card's text went.
+        const auto failureSeen = [&] {
+            return QStringLiteral("question '%1', connected %2, state %3, composer '%4', error '%5'")
+                .arg(assistant->pendingQuestion().question_id).arg(assistant->connected())
+                .arg(assistant->state(), composer->property("text").toString(), assistant->lastError());
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() && !assistant->connected() &&
+                                      assistant->lastError().contains("What you typed in the question card is in the message box."),
+                                  qPrintable(failureSeen()), 10000);
         QCOMPARE(composer->property("text").toString(), QString("typed when the transport failed"));
-        QVERIFY2(assistant->lastError().contains("What you typed in the question card is in the message box."),
-                 qPrintable(assistant->lastError()));
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->lastError().contains("could not read the conversation") &&
+                                      assistant->lastError().contains("What you typed in the question card is in the message box."),
+                                  qPrintable(failureSeen()), 10000);
+        QCOMPARE(composer->property("text").toString(), QString("typed when the transport failed"));
         QCOMPARE(answerRows(), QStringList({"Neutrons", "1.494 Å", powderLabel()}));
         // The conversation's draft, the text its record is saved with before the teardown (the local peer's conversation
         // is not one edi keeps a record for, so the reopen itself is not exercised here).
         QCOMPARE(assistant->sessionDraft(), QString("typed when the transport failed"));
+    }
+#endif
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+    // A new Copilot account's host, typed one key at a time or pasted: Connect is on whenever the field holds a valid
+    // host, off while it holds a partial one, and on again once the field is emptied.
+    void copilotHostEnablesConnect() {
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto program = scratch.filePath("copilot");
+        QFile script(program);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\nexec sleep 600\n");
+        script.close();
+        QVERIFY(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        const auto previous = qgetenv("EDI_COPILOT_DEVELOPMENT_EXECUTABLE");
+        qputenv("EDI_COPILOT_DEVELOPMENT_EXECUTABLE", QFile::encodeName(program));
+        const auto restore = qScopeGuard([&] {
+            if (previous.isEmpty()) qunsetenv("EDI_COPILOT_DEVELOPMENT_EXECUTABLE");
+            else qputenv("EDI_COPILOT_DEVELOPMENT_EXECUTABLE", previous);
+        });
+        edi_app::use_fresh_settings();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && (session->hasProject() || session->startUntitledProject()));
+        QQuickItem* projectTab = nullptr;
+        QTRY_VERIFY(take(projectTab, namedItem(window->contentItem(), "appBar.tab.project")) && projectTab->isEnabled());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, projectTab->mapToScene(projectTab->boundingRect().center()).toPoint());
+        auto* assistant = session->assistant();
+        assistant->addAccount("copilot", "");
+        QCOMPARE(assistant->activeProvider().provider, QString("copilot"));
+        QQuickItem* toggle = nullptr;
+        QTRY_VERIFY(take(toggle, namedItem(window->contentItem(), "assistant.toggle")) && toggle->isEnabled());
+        QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+        QQuickItem* connection = nullptr;
+        QTRY_VERIFY(take(connection, namedItem(window->contentItem(), "assistant.connection")) && connection->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(connection, "clicked"));
+        QQuickItem* host = nullptr;
+        // With accounts to choose from, Connect opens the account table first: its Add account opens the dialog.
+        const auto hostShown = [&] {
+            auto* add = namedItem(window->contentItem(), "assistant.addAccount");
+            if (add && add->isVisible()) QMetaObject::invokeMethod(add, "clicked");
+            return take(host, namedItem(window->contentItem(), "assistant.connection.host")) && host->isVisible() && host->isEnabled();
+        };
+        QTRY_VERIFY2(hostShown(), qPrintable("A new Copilot account asks for its host: " + assistant->state() + " " + assistant->lastError()));
+        auto* popup = host->parentItem();
+        while (popup && !popup->inherits("QQuickPopupItem")) popup = popup->parentItem();
+        QVERIFY(popup);
+        const std::function<QQuickItem*(QQuickItem*)> connect = [&](QQuickItem* item) -> QQuickItem* {
+            if (item->inherits("QQuickAbstractButton") && item->property("text").toString() == "Connect") return item;
+            for (auto* child : item->childItems())
+                if (auto* found = connect(child)) return found;
+            return nullptr;
+        };
+        const auto connectOn = [&] { auto* button = connect(popup); return button && button->isEnabled(); };
+        const auto message = [&] { return namedItem(popup, "assistant.connection.hostMessage")->isVisible(); };
+        // The Enterprise hint shows whenever the invalid-host message does not, never with it.
+        auto* hint = namedItem(popup, "assistant.connection.hostHint");
+        QVERIFY(hint);
+        QCOMPARE(hint->property("text").toString(),
+                 QString("For GitHub Enterprise Cloud, enter your host, such as name.ghe.com. Leave empty for github.com."));
+        const auto hintOnly = [&] { return hint->isVisible() && !message(); };
+        const auto seen = [&] {
+            auto* button = connect(popup);
+            return QStringLiteral("button %1 enabled %2, host '%3' shown %4, message %5, state %6, error %7")
+                .arg(button ? "found" : "missing").arg(button && button->isEnabled()).arg(host->property("text").toString())
+                .arg(host->isVisible()).arg(message()).arg(assistant->state(), assistant->lastError());
+        };
+        QTRY_VERIFY2(connectOn() && hintOnly(), "Connect is on for github.com, the empty field, under the hint");
+        // The account table closes as the dialog opens; typing starts once it has gone.
+        QTRY_VERIFY2(!namedItem(window->contentItem(), "assistant.addAccount") ||
+                         !namedItem(window->contentItem(), "assistant.addAccount")->isVisible(), "The account table closes");
+        // The dialog takes the focus once it has opened, so the field takes it after that.
+        QObject* dialog = nullptr;
+        for (auto* candidate : root->findChildren<QObject*>())
+            if (candidate->inherits("QQuickPopup") && candidate->property("visible").toBool() &&
+                candidate->property("title").toString() == "Connect assistant")
+                dialog = candidate;
+        QVERIFY(dialog);
+        QTRY_VERIFY2(dialog->property("opened").toBool(), "The dialog opens");
+        // Each key goes to the field: offscreen, the panel can take the focus back between keys.
+        const auto focusHost = [&] {
+            host->forceActiveFocus();
+            QVERIFY(host->hasActiveFocus());
+        };
+        const auto typeKeys = [&](const char* keys) {
+            for (const auto* key = keys; *key; ++key) {
+                focusHost();
+                QTest::keyClick(window, *key);
+            }
+        };
+        typeKeys("ess.ghe");
+        QTRY_VERIFY2(!connectOn() && message() && !hint->isVisible(), "A partial host turns Connect off and says what to enter");
+        typeKeys(".com");
+        QTRY_VERIFY2(connectOn() && hintOnly(), qPrintable("A typed .ghe.com host turns Connect on: " + seen()));
+        focusHost();
+        QTest::keySequence(window, QKeySequence::SelectAll);
+        focusHost();
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QCOMPARE(host->property("text").toString(), QString());
+        QTRY_VERIFY2(connectOn() && hintOnly(), "An emptied field turns Connect on again, for github.com");
+        QGuiApplication::clipboard()->setText("ess.ghe.com");
+        focusHost();
+        QTest::keySequence(window, QKeySequence::Paste);
+        QCOMPARE(host->property("text").toString(), QString("ess.ghe.com"));
+        QTRY_VERIFY2(connectOn() && hintOnly(), "A pasted .ghe.com host turns Connect on");
     }
 #endif
     void fallbackReturnsToShownInsideABatchedTool() {

@@ -5266,7 +5266,6 @@ void ProjectViewModel::findPropagationVectors(qint64 id) {
         return;
     }
     const std::shared_ptr<const KSearchSnapshot> snapshot = k_snapshots_.at(id);
-    const std::vector<edi::MagneticPeak> peaks = snapshot->marks;
     const int index = snapshot->parent;
     const int experiment = snapshot->experiment;
     auto project = std::make_shared<const edi::Project>(*project_);
@@ -5311,10 +5310,11 @@ void ProjectViewModel::findPropagationVectors(qint64 id) {
         // No role is shown until the k dialog selects a row (showKRoles).
         emit propagationVectorsFound(rows, id);
     });
-    watcher->setFuture(QtConcurrent::run(magneticPool(), [project, experiment, index, peaks]() -> Result {
+    // The task reads the marks through the shared snapshot: copying the vector into it could throw.
+    watcher->setFuture(QtConcurrent::run(magneticPool(), [project, experiment, index, snapshot]() -> Result {
         try {
             return edi::magnetic_k_search(*project, static_cast<std::size_t>(experiment), static_cast<std::size_t>(index),
-                                          peaks);
+                                          snapshot->marks);
         } catch (const std::exception& refusal) {
             return QString::fromUtf8(refusal.what());
         }
