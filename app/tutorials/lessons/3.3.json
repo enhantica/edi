@@ -12,14 +12,14 @@
         },
         {
           "title": "Open the supplied fit start",
-          "text": "In **Examples** on the Project page, type **pd-neut-cwl_lbco-hrpt** in the search.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_lbco-hrpt"
         },
         {
           "title": "Open the supplied fit start",
-          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the example with its structure and measured data already set up.",
+          "text": "Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Fitting** to open it: the example with its structure and measured data already set up.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_lbco-hrpt",
           "check": "example:pd-neut-cwl_lbco-hrpt"
@@ -104,7 +104,13 @@
         },
         {
           "title": "Fit the first stage",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.87.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Fit the first stage",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -142,7 +148,13 @@
         },
         {
           "title": "Fit the background stage",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.95.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Fit the background stage",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -196,7 +208,13 @@
         },
         {
           "title": "Fit the peak-width stage",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Fit the peak-width stage",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -234,16 +252,51 @@
         },
         {
           "title": "Fit the displacement stage",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Fit the displacement stage",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
         },
         {
           "title": "Inspect the residual",
-          "text": "The lower panel of the **Pattern** view shows the residual, measured minus calculated: flat and close to zero after a good fit.",
+          "text": "The lower panel of the **Pattern** view shows the residual, measured minus calculated. After the last stage it stays flat and within about ±250 of zero, with small spikes at the tallest peaks. The line above the chart reads Rwp 7.23 % and reduced χ² 1.30.",
           "page": "analysis",
           "target": "chart.view.residual"
+        },
+        {
+          "title": "Save the pre-tie project",
+          "text": "Open the **Project** page.",
+          "page": "analysis",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Save the pre-tie project",
+          "text": "Click **Save project as ▾**.",
+          "page": "project",
+          "tab": "basic",
+          "target": "project.saveAs",
+          "check": "menu:project.saveAs.folder"
+        },
+        {
+          "title": "Save the pre-tie project",
+          "text": "Choose **As project folder…** and, in the file dialog, save the project in a new folder named `lbco_hrpt_pre-tie`.",
+          "page": "project",
+          "tab": "basic",
+          "target": "project.saveAs.folder",
+          "check": "menu-closed:project.saveAs.folder;saved-as:lbco_hrpt_pre-tie"
+        },
+        {
+          "title": "Save the pre-tie project",
+          "text": "**Location** now ends in `lbco_hrpt_pre-tie`: the fitted project is saved there and stays on disk after the tutorial ends.",
+          "page": "project",
+          "target": "project.location"
         }
       ]
     }
