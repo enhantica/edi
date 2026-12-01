@@ -109,7 +109,7 @@ def test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_chec
     assert job['runs-on'] == 'ubuntu-24.04', (
         'Required linux wasm compile routes through sdk build and exclusion check.'
     )
-    assert set(job['needs']) == {'changes'}, (
+    assert set(job['needs']) == {'changes', 'native'}, (
         'Required linux wasm compile routes through sdk build and exclusion check.'
     )
     selected = active(

@@ -592,25 +592,20 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
         assert_core_failure_reporting,
     )
     from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415
+        SUFFIX,
+        public_build_boundary,
         public_system_app_route,
         require_public_steps,
         selects_sdk,
     )
 
-    core = jobs['core']
-    assert_core_failure_reporting(core)
-    assert set(core['needs']) == {'changes'}, (
-        'Core waits for source selection and restores its platform artifacts in the job'
-    )
-    core_sources = [
-        step
-        for step in core['steps']
-        if step.get('uses') in {'./.github/actions/crysta-sdk', './.github/actions/edi-native'}
-    ]
-    assert len(core_sources) == 2 and all(
-        step['with'].get('platform') == '${{ matrix.sdk }}' for step in core_sources
-    ), 'Each core leg must acquire the SDK and native build of its matrix platform'
-    require_public_steps(core, 'core', None)
+    public_build_boundary(jobs, 'core')
+    for suffix in SUFFIX.values():
+        core = jobs['core' + suffix]
+        assert_core_failure_reporting(core)
+        assert set(core['needs']) == {'changes', 'native' + suffix}, (
+            'Core waits for source selection and only its platform native build'
+        )
     assert triggers['workflow_dispatch']['inputs']['release']['type'] == 'boolean' and (
         triggers['workflow_dispatch']['inputs']['release']['default'] is False
     ), 'The full release matrix requires an explicit Boolean dispatch input'
@@ -650,7 +645,7 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
         ):
             bindings = {'inputs.release': release}
             states = {'changes': 'success', app: 'success'}
-            assert active(core, event, states=states, bindings=bindings), (
+            assert active(jobs['core'], event, states=states, bindings=bindings), (
                 'Core executes on both dispatch routes and every regular event'
             )
             assert active(job, event, states=states, bindings=bindings) is (
@@ -659,7 +654,7 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
             assert not active(job, event, states=states, bindings=bindings, cancelled=True), (
                 f'{platform} system shards stop when the run is cancelled'
             )
-        for node in (job, core):
+        for node in (job, jobs['core']):
             assert not active(
                 node,
                 'pull_request',

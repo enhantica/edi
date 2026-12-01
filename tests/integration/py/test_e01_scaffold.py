@@ -198,7 +198,7 @@ def test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs() -> None:
                     f'only explicit core-only repair skips downstream {name}'
                 )
     assert 'pixi run core-build' in job_body('native'), (
-        'E01/ the native matrix produces the core once'
+        'E01/ the native jobs produce the core once per platform'
     )
     if not public:
         assert 'native' in jobs['core']['needs'], (

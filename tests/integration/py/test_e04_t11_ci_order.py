@@ -19,6 +19,7 @@ from tests.fixtures.e09_t75_workflow import (
 from tests.fixtures.native_process import environment_bash
 from tests.integration.py.test_e09_t75_native_workflow import (
     APP_JOBS,
+    SUFFIX,
     SYSTEM_JOBS,
     public_build_boundary,
     public_profile,
@@ -30,9 +31,9 @@ ROOT = Path(__file__).resolve().parents[3]
 def test_platform_cores_wait_only_for_their_own_native_build():
     jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
     if public_profile(jobs):
-        for sdk in ('linux-64', 'osx-arm64'):
-            public_build_boundary(jobs, 'core', sdk)
-        cores = [jobs['core'], *(jobs[name] for name in SYSTEM_JOBS.values())]
+        public_build_boundary(jobs, 'core')
+        cores = [jobs['core' + suffix] for suffix in SUFFIX.values()]
+        cores.extend(jobs[name] for name in SYSTEM_JOBS.values())
         for sdk in ('linux-64', 'osx-arm64'):
             public_build_boundary(jobs, 'system', sdk)
     else:
@@ -182,15 +183,15 @@ def assert_core_failure_reporting(core):
     assert core.get('permissions', {}).get('actions') != 'write', (
         'core failure reporting must not retain run-cancellation authority'
     )
-    assert not core.get('continue-on-error') and core['strategy']['fail-fast'] is False, (
-        'a red core must remain a red run while both platform legs finish'
-    )
+    system = any('pixi run system-tests-part' in step.get('run', '') for step in core['steps'])
+    assert not core.get('continue-on-error') and not core.get('strategy', {}).get(
+        'fail-fast', system
+    ), 'a red core must remain a red run while both platform legs finish'
     assert not any('/cancel' in step.get('run', '') for step in core['steps']), (
         'a core failure must leave the remaining jobs available to report failures'
     )
     commands = [s.get('run', '').strip() for s in core['steps']]
     split = 'pixi run core-tests' in '\n'.join(commands)
-    system = any('pixi run system-tests-part' in c for c in commands)
     if split or system:
         expected = 'pixi run system-tests-part ${{ matrix.part }} 3' if system else None
         required = [
@@ -326,7 +327,8 @@ def test_newer_heads_still_cancel_superseded_runs():
 )
 def test_red_core_reporting_refuses_success_conversion_and_run_cancel_escapes(escape):
     jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
-    for name in ('core', 'system') if public_profile(jobs) else ('core',):
+    names = [*('core' + suffix for suffix in SUFFIX.values()), *SYSTEM_JOBS.values()]
+    for name in names if public_profile(jobs) else ('core',):
         core = jobs[name]
         assert_core_failure_reporting(core)
         damaged = copy.deepcopy(core)
@@ -339,7 +341,7 @@ def test_red_core_reporting_refuses_success_conversion_and_run_cancel_escapes(es
         elif escape == 'optional-step':
             damaged['steps'][0]['continue-on-error'] = True
         else:
-            damaged['strategy']['fail-fast'] = True
+            damaged.setdefault('strategy', {})['fail-fast'] = True
         with pytest.raises(AssertionError):
             assert_core_failure_reporting(damaged)
 

@@ -234,6 +234,9 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
     if public:
         # Parallel system parts and their duration collector identify
         # the same area/platform, with a concrete part suffix on every test job.
+        required |= {
+            f'crysta SDK ready · {platform}' for platform in ('Linux', 'macOS', 'Windows')
+        }
         required |= (
             {'system time'}
             | {
@@ -268,7 +271,9 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
     for area in ('native', 'core', 'app', 'cli-python', 'cli-native'):
         keys = {key for key, name, _ in rows if name in {area + ' · Linux', area + ' · macOS'}}
         expected = (
-            2 if (area == 'app' and public) or (area in {'native', 'core'} and not public) else 1
+            2
+            if area in ({'native', 'core', 'app', 'cli-python'} if public else {'native', 'core'})
+            else 1
         )
         assert len(keys) == expected, (
             f'{area} uses the declared per-platform jobs or shared matrix'

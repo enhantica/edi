@@ -628,8 +628,8 @@ def test_ci_runs_notebooks_for_every_result_changing_surface() -> None:
             )
     else:
         notebooks = data['notebooks']
-        assert set(notebooks['needs']) == {'changes'}, (
-            'Notebook scheduling depends on source selection alone'
+        assert set(notebooks['needs']) == set(data['docs']['needs']) == {'changes', 'native'}, (
+            'Notebooks and docs wait for source selection and Linux native completion'
         )
         sources = {
             './.github/actions/crysta-sdk': 'engine SDK',
