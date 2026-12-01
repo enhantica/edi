@@ -409,6 +409,11 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
     // early), as is a fit start state the loaded project already holds; its undo is one level, so a
     // second fit in a row is the same entry.
     const auto note_fit = [this] {
+        if (auto before = fit_->takeSequenceStart()) {
+            undo_history_.emplace_back(AppliedText{std::move(before), {}});
+            syncUndo();
+            return;
+        }
         if (fit_->canUndo() &&
             (undo_history_.empty() || !std::holds_alternative<std::monostate>(undo_history_.back()))) {
             undo_history_.emplace_back(std::monostate{});
