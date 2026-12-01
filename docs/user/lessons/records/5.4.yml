@@ -66,6 +66,32 @@ steps:
     \          value.free = not value.symmetry_constrained\n    for moment in structure.atom_site_moment:\n        for value\
     \ in (moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z):\n            value.free = not value.symmetry_constrained\n\
     \    return project\n\n\nproject_a = open_candidate('62.441')\nproject_a.structures['cosio'].space_group_magn['name_uni']"
+  callouts:
+  - title: Open candidate A
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open candidate A
+    text: In **Examples** on the Project page, type **pd-neut-cwl_cosio-d20_2k** in the search.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_cosio-d20_2k
+  - title: Open candidate A
+    text: 'Click **Co₂SiO₄ [Pnma.1] · D20 @ ILL** to open it: the 2.3 K pattern with a magnetic model, candidate A.'
+    page: project
+    target: examples.open.pd-neut-cwl_cosio-d20_2k
+    check: example:pd-neut-cwl_cosio-d20_2k
+  - title: Open candidate A
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Open candidate A
+    text: '**Number BNS** shows candidate A''s magnetic group, 62.441 (Pnma), with k = 0.'
+    page: structure
+    target: magneticSpaceGroup.numberBns
+    tab: basic
 - id: step-02
   action: Fit candidate A.
   interfaces:
@@ -76,6 +102,26 @@ steps:
   python: 'result_a = project_a.analysis.fit()
 
     project_a.display.fit.results()'
+  callouts:
+  - title: Fit candidate A
+    text: Open the **Analysis** page.
+    page: structure
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Fit candidate A
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Fit candidate A
+    text: Read the fit results, then press **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  - title: Fit candidate A
+    text: The fit values in the status bar end with the reduced χ² before and after the fit. Note candidate A's final value.
+    page: analysis
+    target: statusBar.fit.values
 - id: step-03
   action: Save candidate A.
   interfaces:
@@ -84,6 +130,12 @@ steps:
   - cli
   note: Target-build capability unverified where the action depends on this feature.
   python: project_a.save_as('cosio_candidate_a')
+  callouts:
+  - title: Save candidate A
+    text: On the Project page, click **Save project as** and save candidate A under a name such as `cosio_candidate_a`.
+    page: project
+    target: project.saveAs
+    tab: basic
 - id: step-04
   action: Open candidate B.
   interfaces:
@@ -94,6 +146,18 @@ steps:
   python: 'project_b = open_candidate(''62.448'')
 
     project_b.structures[''cosio''].space_group_magn[''name_uni'']'
+  callouts:
+  - title: Open candidate B
+    text: Open the **Structure** page.
+    page: analysis
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Open candidate B
+    text: Choose **62.448** as the **Number BNS**. The moments keep only the components the new group allows.
+    page: structure
+    target: magneticSpaceGroup.numberBns
+    check: pick:magneticSpaceGroup.numberBns=62.448
+    tab: basic
 - id: step-05
   action: Fit candidate B.
   interfaces:
@@ -104,6 +168,22 @@ steps:
   python: 'result_b = project_b.analysis.fit()
 
     project_b.display.fit.results()'
+  callouts:
+  - title: Fit candidate B
+    text: Open the **Analysis** page.
+    page: structure
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Fit candidate B
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Fit candidate B
+    text: Read the fit results, then press **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
 - id: step-06
   action: Save candidate B.
   interfaces:
@@ -112,6 +192,12 @@ steps:
   - cli
   note: Target-build capability unverified where the action depends on this feature.
   python: project_b.save_as('cosio_candidate_b')
+  callouts:
+  - title: Save candidate B
+    text: On the Project page, click **Save project as** and save candidate B under another name, such as `cosio_candidate_b`.
+    page: project
+    target: project.saveAs
+    tab: basic
 - id: step-07
   action: Compare the same residual region.
   interfaces:
@@ -124,6 +210,12 @@ steps:
     project_a.display.pattern(''d20'', x_min=10, x_max=40)
 
     project_b.display.pattern(''d20'', x_min=10, x_max=40)'
+  callouts:
+  - title: Compare the same residual region
+    text: Look at the residual at low angles, from 10° to 40°, where the purely magnetic peaks are. Compare it with candidate
+      A's at the same angles.
+    page: analysis
+    target: chart.view.residual
 - id: step-08
   action: Compare moment components.
   interfaces:
@@ -134,6 +226,18 @@ steps:
   python: "for label, project in (('A', project_a), ('B', project_b)):\n    structure = project.structures['cosio']\n    print(label,\
     \ structure.space_group_magn['name_uni'])\n    for moment in structure.atom_site_moment:\n        print('  ', moment.id,\
     \ moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z)"
+  callouts:
+  - title: Compare moment components
+    text: Open the **Structure** page.
+    page: analysis
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Compare moment components
+    text: Compare the Co1 and Co2 moments with candidate A's. The **Symmetry** column shows the components the group allows
+      on each site.
+    page: structure
+    target: atomSiteMoments.list
+    tab: basic
 - id: step-09
   action: Record the choice.
   interfaces:
@@ -144,6 +248,17 @@ steps:
   python: "results = {'A': result_a, 'B': result_b}\nfor label, result in results.items():\n    print(label, f'reduced χ²\
     \ {result.reduced_chi_square:.2f}, Rwp {100 * result.rwp:.2f} %')\nchoice = min(results, key=lambda label: results[label].reduced_chi_square)\n\
     print('Chosen: candidate', choice)"
+  callouts:
+  - title: Record the choice
+    text: Open the **Analysis** page.
+    page: structure
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Record the choice
+    text: Compare candidate B's final reduced χ² in the status bar with A's. Keep the candidate with the lower value, provided
+      its residual is also flat at the magnetic peaks.
+    page: analysis
+    target: statusBar.fit.values
 results:
 - Candidate A and B result values are unverified. Record each setting, the approved free set, fit statistics and moment components.
   The known fit supplies a control.
