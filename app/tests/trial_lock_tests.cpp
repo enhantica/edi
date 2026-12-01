@@ -357,9 +357,12 @@ private slots:
         }
         ProjectViewModel project(lbcoProject(std::nullopt), nullptr);
         QSignalSpy notes(&project, &ProjectViewModel::information);
+        const std::string mode_before = project.assistantProject()->fitting_mode;
         QVERIFY(wait_for_load_answered(project, project.loadDatasets(project.experimentModels().value(0), files, false)));
         const edi::Project& model = *project.assistantProject();
         QCOMPARE(model.experiments.size(), std::size_t(3));
+        QCOMPARE(model.fitting_mode, std::string("joint"));  // a batch is a joint fit (the owner, 2026-11-04)
+        QCOMPARE(project.currentExperimentIndex(), 2);
         int estimated = 0;
         for (const auto& note : notes) estimated += note.at(0).toString().contains("estimated automatically") ? 1 : 0;
         QCOMPARE(estimated, 2);
@@ -372,8 +375,11 @@ private slots:
             QCOMPARE(edi::background_estimate_mode(*alone.experiments[0]), std::string("auto"));
             QVERIFY(std::abs(peakRatioOf(alone) - 1.0) < 1e-6);
         }
+        // The one Undo takes the batch, the joint mode and the shown experiment back (edi ADR-0117).
         project.undo();
         QCOMPARE(project.assistantProject()->experiments.size(), std::size_t(1));
+        QCOMPARE(project.assistantProject()->fitting_mode, mode_before);
+        QCOMPARE(project.currentExperimentIndex(), 0);
     }
     // A start value nobody set is one definition across the editor, the file and the popup (edi ADR-0117): a new
     // experiment's wavelength is a placeholder, saved as `?` and read back unsupplied; confirming the shown 1 on the Main

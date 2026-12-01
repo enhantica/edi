@@ -7765,6 +7765,8 @@ void ProjectViewModel::scanCaughtUp() {
 
 void ProjectViewModel::noteAddedExperiments(std::size_t before) {
     AddedExperiments added;
+    added.fitting_mode = project_->fitting_mode;  // still the mode before: a batch switches to joint after this record
+    added.current = currentExperimentIndex();
     for (std::size_t i = before; i < project_->experiments.size(); ++i) {
         added.experiments.push_back(project_->experiments[i].get());
     }
@@ -8826,7 +8828,13 @@ void ProjectViewModel::undo() {
     } else if (const auto* population = std::get_if<EmptyPopulationUndo>(&undo_history_.back())) {
         undone = restore(edi::Edit::undo_empty_population(*project_, population->prepared), true);
     } else if (const auto* added = std::get_if<AddedExperiments>(&undo_history_.back())) {
-        undone = restore(edi::Edit::erase_experiments(*project_, added->experiments), true);
+        const AddedExperiments record = *added;
+        undone = restore(edi::Edit::erase_experiments(*project_, record.experiments), true);
+        // The one footprint: the fitting mode and the shown experiment the addition changed come back with it.
+        if (undone && project_->fitting_mode != record.fitting_mode)  // an undeclared mode comes back undeclared
+            undone = restore(edi::Edit::fitting_mode(*project_, record.fitting_mode), false);
+        if (undone && record.current >= 0 && record.current < experiment_models_.size())
+            setCurrentExperimentIndex(record.current);
     } else if (const auto* brought = std::get_if<AddedExperimentsWithStructures>(&undo_history_.back())) {
         // The experiment goes first (it links the structures), then the structures it brought.
         const AddedExperimentsWithStructures copy = *brought;

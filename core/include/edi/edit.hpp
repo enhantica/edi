@@ -760,10 +760,12 @@ class Edit {
             project.metadata.last_modified = time;
         });
     }
-    // Joint over a declared scan fits every pattern of the scan as one fit.
+    // Joint over a declared scan fits every pattern of the scan as one fit. An empty `mode` makes the project's mode
+    // undeclared again (its default applies), the state an Undo gives back to a project that never declared one.
     static Edit fitting_mode(Project& project, std::string mode) {
         return Edit([&project, mode = std::move(mode)] {
-            set_fitting_mode(project, mode);
+            if (mode.empty()) project.fitting_mode.clear();
+            else set_fitting_mode(project, mode);
             // The stored groups are admitted again for the mode sharing now takes effect in (ADR-0116): a group no
             // longer whole is dropped, and each takes its listed copy's value and one free flag.
             (void)settle_parametric_shared(project);
