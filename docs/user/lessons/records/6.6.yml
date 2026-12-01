@@ -38,6 +38,23 @@ steps:
   - app
   - python
   - cli
+  callouts:
+  - title: Open the supplied WISH scan template
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open the supplied WISH scan template
+    text: In **Examples** on the Project page, type **pd-neut-tof_ncaf-wish-5bank_synthetic-100p** in the search.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-tof_ncaf-wish-5bank_synthetic-100p
+  - title: Open the supplied WISH scan template
+    text: 'Click **Na₂Ca₃Al₂F₁₄ [I2₁3]** to open it: a synthetic series of 100 points, each measured on five WISH banks. It
+      stands in for the six-point fixture, which is not in **Examples**.'
+    page: project
+    target: examples.open.pd-neut-tof_ncaf-wish-5bank_synthetic-100p
+    check: example:pd-neut-tof_ncaf-wish-5bank_synthetic-100p
 - id: step-02
   action: Load the supplied point-by-bank data.
   interfaces:
@@ -45,42 +62,114 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  callouts:
+  - title: Load the supplied point-by-bank data
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Load the supplied point-by-bank data
+    text: 'The example comes with its data loaded: the **Experiments** table lists the points, five banks each. For your own
+      files, use **Load ▾** → **Folder as a series…** and choose **Series of joint fits**.'
+    page: experiment
+    target: experiments.list
+    tab: basic
 - id: step-03
   action: Inspect the bank membership for one point.
   interfaces:
   - app
   - python
   - cli
+  callouts:
+  - title: Inspect the banks of one point
+    text: 'The **Run** selector above the chart picks a point: **p000** is the first.'
+    page: experiment
+    target: mainArea.series.point
+  - title: Inspect the banks of one point
+    text: The **Experiment** selector beside it picks one of that point’s five banks.
+    page: experiment
+    target: mainArea.series.bank
 - id: step-04
   action: Inspect the bank ties within that point.
   interfaces:
   - app
   - python
   - cli
+  callouts:
+  - title: Inspect the bank ties within that point
+    text: Open the **Analysis** page.
+    page: experiment
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Inspect the bank ties within that point
+    text: The structure, with its cell length **a**, is one set for the five banks of a point. Each bank keeps its own scale,
+      calibration and background.
+    page: analysis
+    target: parameters.name@structure.cell.length_a
+    tab: basic
 - id: step-05
   action: Run the series of joint fits.
   interfaces:
   - app
   - python
   - cli
+  callouts:
+  - title: Run the series of joint fits
+    text: 'Press **Fit** in the status bar: the series starts with the first point. The whole series of 100 points takes many
+      minutes, so this lesson stops it after its first points.'
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-running
+  - title: Run the series of joint fits
+    text: Open the **Evolution** view while the series runs.
+    page: analysis
+    target: mainArea.tab.evolution
+    check: open:mainArea.tab.evolution
+  - title: Run the series of joint fits
+    text: Each point fitted adds a point to the chart, and the status bar shows the progress.
+    page: analysis
+    target: evolution.view
+  - title: Run the series of joint fits
+    text: Press **Stop** in the status bar to end the series here.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-stopped
 - id: step-06
   action: Check the coverage of all points.
   interfaces:
   - app
   - python
   - cli
+  callouts:
+  - title: Check the coverage of all points
+    text: The chart shows the points fitted before **Stop**. A full run covers all 100 points.
+    page: analysis
+    target: evolution.view
 - id: step-07
   action: Inspect one value at several points.
   interfaces:
   - app
   - python
   - cli
+  callouts:
+  - title: Inspect one value at several points
+    text: Choose a parameter in the selector above the chart, for example **a**, to follow it from point to point.
+    page: analysis
+    target: evolution.parameters
 - id: step-08
   action: Check whether it was declared shared across points.
   interfaces:
   - app
   - python
   - cli
+  callouts:
+  - title: Check whether it was declared shared
+    text: The **Mode** in **Fitting mode** shows how the series runs. A parameter is declared shared across points with the
+      **Shared** column of the **Parameters** table, which shows only in the **Joint** mode; in any other mode the series
+      fits each point on its own.
+    page: analysis
+    target: fittingMode.type
+    tab: extras
 results:
 - Check coverage per point and per bank. Check a within-point bank relation separately from a declared cross-point shared
   field. The saved fixture gives coverage and fit quality. A dedicated cross-point equality check is unverified.
