@@ -19,7 +19,7 @@
         },
         {
           "title": "Open the supplied WISH scan template",
-          "text": "Click **Na₂Ca₃Al₂F₁₄ [I2₁3]** to open it: a synthetic series of 100 points, each measured on five WISH banks. It stands in for the six-point fixture, which is not in **Examples**.",
+          "text": "Click **Na₂Ca₃Al₂F₁₄ [I2₁3]** to open it: a synthetic series of 100 points, each measured on five WISH banks.",
           "page": "project",
           "target": "examples.open.pd-neut-tof_ncaf-wish-5bank_synthetic-100p",
           "check": "example:pd-neut-tof_ncaf-wish-5bank_synthetic-100p"
