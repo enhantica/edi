@@ -2,6 +2,8 @@
 import QtQuick
 import QtQuick.Controls
 
+import "../../Components/HomeSeasons.js" as Holidays
+
 import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Elements as EaElements
 
@@ -16,6 +18,31 @@ Item {
     // The wordmark the intro lands in (HomeIntro), and whether the intro is playing.
     readonly property Wordmark wordmark: wordmarkBlock.wordmark
     property bool introRunning: false
+    readonly property bool onHome: visible && EaGlobals.Vars.appBarCurrentIndex === 0
+    readonly property bool watchSeason: ApplicationInfo.homeIntroAllowed && onHome && home.Window.active
+    readonly property var ambienceComponents: ({ "high-flakes": highFlakes })
+    readonly property Component ambienceComponent: ambienceComponents[ambience] || null
+    property string ambience: ""
+
+    function refreshSeason() {
+        const season = Holidays.homeSeasons.forDay(ApplicationInfo.copenhagenCalendarDay());
+        ambience = season ? season.ambience || "" : "";
+        seasonClock.interval = 60000 - Date.now() % 60000;
+        seasonClock.restart();
+    }
+
+    onWatchSeasonChanged: {
+        if (watchSeason)
+            refreshSeason();
+        else
+            seasonClock.stop();
+    }
+
+    Timer {
+        id: seasonClock
+
+        onTriggered: home.refreshSeason()
+    }
 
     // The idle spin: after 30 s on Home without input, the logo turns twice, and again after each further 30 s
     // (the owner, 2026-11-14). Always on, apart from demo and test runs, whose images stay still.
@@ -35,7 +62,25 @@ Item {
         }
     }
 
+    Loader {
+        anchors.fill: parent
+        active: ApplicationInfo.homeIntroAllowed && home.onHome && home.ambienceComponent !== null
+        visible: active && !home.introRunning
+        sourceComponent: home.ambienceComponent
+    }
+
+    Component {
+        id: highFlakes
+
+        HomeSnow {
+            homeContent: homeColumn
+            falling: home.watchSeason && !home.introRunning
+        }
+    }
+
     Column {
+        id: homeColumn
+
         anchors.centerIn: parent
 
         WordmarkWithVersion {

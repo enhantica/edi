@@ -129,10 +129,6 @@
     return animation;
   }
 
-  function isDecember() {
-    return new Intl.DateTimeFormat("en", { timeZone: "Europe/Copenhagen", month: "numeric" }).format() === "12";
-  }
-
   // The atlas lets the compositor change the cloth shape while Wasm starts on the main thread.
   function seasonalHat(seasonal, frames, markSize, start) {
     const tileWidth = 112;
@@ -245,7 +241,12 @@
   markImage.alt = "";
   mark.appendChild(markImage);
   layer.appendChild(mark);
-  const seasonal = typeof decemberIntro !== "undefined" && isDecember() ? decemberIntro : null;
+  const season = typeof homeSeasons === "undefined" ? null : homeSeasons.forDay(homeSeasons.browserDay());
+  const seasonalEffects = {
+    "snowy-cuff-long": typeof decemberIntro === "undefined" ? null : { motion: decemberIntro, overlay: seasonalHat },
+  };
+  const effect = season && seasonalEffects[season.intro];
+  const seasonal = effect && effect.motion;
   const rollDuration = seasonal ? seasonal.duration : 1200;
   const roll = [];
   if (seasonal) {
@@ -263,7 +264,7 @@
         transform: `translate(${pose.x}px, ${pose.y}px) scale(${pose.scaleX}, ${pose.scaleY}) rotate(${pose.turn}deg)`,
       });
     }
-    seasonalHat(seasonal, frames, markSize, 7000);
+    effect.overlay(seasonal, frames, markSize, 7000);
   } else {
     const distance = box.left + markSize * 1.2;
     for (let i = 0; i <= 60; ++i) {

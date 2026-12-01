@@ -136,6 +136,9 @@ EM_JS(void, edi_store_intro_animation, (int on), {
         else localStorage.setItem("edi.introAnimation", "off");
     } catch (e) {}
 });
+EM_JS(int, edi_copenhagen_calendar_day, (), {
+    return globalThis.homeSeasons ? globalThis.homeSeasons.browserDay() : 0;
+});
 #endif
 
 namespace QV4 {
@@ -247,9 +250,15 @@ bool ApplicationInfo::homeIntroAllowed() const {
            !QCoreApplication::arguments().contains(QStringLiteral("--test-observer"));
 }
 
-bool ApplicationInfo::isDecemberInCopenhagen() const {
+int ApplicationInfo::copenhagenCalendarDay() const {
+#ifdef Q_OS_WASM
+    return edi_copenhagen_calendar_day();
+#else
     const QTimeZone copenhagen("Europe/Copenhagen");
-    return copenhagen.isValid() && QDateTime::currentDateTimeUtc().toTimeZone(copenhagen).date().month() == 12;
+    if (!copenhagen.isValid()) return 0;
+    const QDate date = QDateTime::currentDateTimeUtc().toTimeZone(copenhagen).date();
+    return date.month() * 100 + date.day();
+#endif
 }
 
 bool ApplicationInfo::mergedTitleBar() const {

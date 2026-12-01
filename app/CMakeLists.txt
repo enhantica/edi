@@ -267,7 +267,9 @@ qt_add_qml_module(edi_app_module
         qml/Components/ExampleCell.qml
         qml/Components/ExampleFilters.qml
         qml/Components/HomeIntro.qml
+        qml/Components/HomeSeasons.js
         qml/Components/DecemberIntro.js
+        qml/Components/DecemberHat.qml
         qml/Components/IconLink.qml
         qml/Components/AssistantDownloadLink.qml
         qml/Components/MissingComponentDialog.qml
@@ -346,6 +348,7 @@ qt_add_qml_module(edi_app_module
         qml/Pages/Home/AboutDialog.qml
         qml/Pages/Home/CitationDialog.qml
         qml/Pages/Home/HomePage.qml
+        qml/Pages/Home/HomeSnow.qml
         qml/Pages/Home/TutorialsDialog.qml
         qml/Pages/Project/BlockNames.qml
         qml/Pages/Project/DescriptionRow.qml

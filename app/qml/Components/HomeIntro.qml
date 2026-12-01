@@ -2,8 +2,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Shapes
 
+import "HomeSeasons.js" as Holidays
 import "DecemberIntro.js" as Seasonal
 
 import EasyApplication.Gui.Style as EaStyle
@@ -23,7 +23,10 @@ Item {
 
     required property Wordmark wordmark
     property bool running: false
-    property bool december: false
+    readonly property var seasonalEffects: ({
+        "snowy-cuff-long": { motion: Seasonal.decemberIntro, overlay: decemberHat }
+    })
+    property var seasonalEffect: null
 
     // Each phase's progress, 0 to 1; the items below are bound to them.
     property real wordsIn: 0
@@ -53,10 +56,10 @@ Item {
         return (distance * (1 - Math.pow(1 - progress, 4)) - distance) / (markSize / 2) * 180 / Math.PI;
     }
     readonly property real filmTurn: turnAt(Math.floor(roll * rollTime * filmRate) / (rollTime * filmRate))
-    readonly property var seasonal: Seasonal.decemberIntro
-    readonly property real seasonalElapsed: december ? roll * seasonal.duration : 0
-    readonly property real seasonalDistance: december ? seasonal.rollDistance(markEnd.x, markSize) : 0
-    readonly property var seasonalWheel: december && markSize > 0
+    readonly property var seasonal: seasonalEffect ? seasonalEffect.motion : null
+    readonly property real seasonalElapsed: seasonal ? roll * seasonal.duration : 0
+    readonly property real seasonalDistance: seasonal ? seasonal.rollDistance(markEnd.x, markSize) : 0
+    readonly property var seasonalWheel: seasonal && markSize > 0
                                          ? seasonal.wheelPose(seasonalElapsed, markSize, seasonalDistance, wordmark.nameX - markSize)
                                          : null
 
@@ -86,7 +89,8 @@ Item {
         markSize = wordmark.markItem.width;
     }
     function start() {
-        december = ApplicationInfo.isDecemberInCopenhagen();
+        const season = Holidays.homeSeasons.forDay(ApplicationInfo.copenhagenCalendarDay());
+        seasonalEffect = season ? seasonalEffects[season.intro] || null : null;
         running = true;
         wordmark.opacity = 0;
         play.start();
@@ -191,7 +195,7 @@ Item {
     Item {
         id: rollingMark
 
-        readonly property real trail: intro.december ? 0
+        readonly property real trail: intro.seasonal ? 0
                                                     : Math.min(12, intro.frameTurn * 180 / Math.PI * intro.speed) * (intro.speed > 0.05 ? 1 : 0)
 
         width: intro.markSize
@@ -228,94 +232,21 @@ Item {
     Loader {
         id: hat
 
-        active: intro.december && intro.running
+        active: intro.seasonalEffect !== null && intro.running
         visible: rollingMark.visible
         opacity: 1 - intro.reveal
         x: rollingMark.x + rollingMark.width / 2
         y: intro.markEnd.y + (intro.seasonalWheel ? intro.seasonalWheel.top : 0)
 
-        sourceComponent: Item {
-            id: hatAnchor
+        sourceComponent: intro.seasonalEffect ? intro.seasonalEffect.overlay : null
+    }
 
-            readonly property var pose: intro.seasonal.hatPose(intro.seasonalElapsed)
-            readonly property real unit: intro.markSize / intro.seasonal.hatDiameter
+    Component {
+        id: decemberHat
 
-            Shape {
-                id: cloth
-
-                x: hatAnchor.pose.x * hatAnchor.unit
-                y: hatAnchor.pose.y * hatAnchor.unit
-                transformOrigin: Item.TopLeft
-                scale: hatAnchor.unit
-                rotation: hatAnchor.pose.tilt
-
-                ShapePath {
-                    strokeColor: "#a61d39"
-                    strokeWidth: 0.65
-                    joinStyle: ShapePath.RoundJoin
-                    fillGradient: LinearGradient {
-                        y1: -24
-                        x2: 8
-                        y2: 1
-                        GradientStop { position: 0; color: "#ff6a76" }
-                        GradientStop { position: 0.46; color: "#df283e" }
-                        GradientStop { position: 1; color: "#a61d39" }
-                    }
-                    PathSvg { path: hatAnchor.pose.cap }
-                }
-                ShapePath {
-                    fillColor: "#80a61d39"
-                    strokeColor: "transparent"
-                    PathSvg { path: hatAnchor.pose.fold }
-                }
-                ShapePath {
-                    fillColor: "transparent"
-                    strokeColor: "#61fff1db"
-                    strokeWidth: 0.75
-                    capStyle: ShapePath.RoundCap
-                    PathSvg { path: hatAnchor.pose.glint }
-                }
-                ShapePath {
-                    strokeColor: "#d4cbd2"
-                    strokeWidth: 0.45
-                    fillGradient: LinearGradient {
-                        y1: -6
-                        x2: 2
-                        y2: 7
-                        GradientStop { position: 0; color: "#ffffff" }
-                        GradientStop { position: 0.54; color: "#fffaf4" }
-                        GradientStop { position: 1; color: "#ddd4dc" }
-                    }
-                    PathSvg { path: intro.seasonal.cuff }
-                }
-                ShapePath {
-                    fillColor: "transparent"
-                    strokeColor: "#bfffffff"
-                    strokeWidth: 0.7
-                    capStyle: ShapePath.RoundCap
-                    PathSvg { path: intro.seasonal.cuffLight }
-                }
-                Shape {
-                    x: hatAnchor.pose.pomX
-                    y: hatAnchor.pose.pomY
-
-                    ShapePath {
-                        strokeColor: "#d5cbd2"
-                        strokeWidth: 0.45
-                        fillGradient: RadialGradient {
-                            centerX: -2
-                            centerY: -3
-                            centerRadius: 9
-                            focalX: -2
-                            focalY: -3
-                            GradientStop { position: 0; color: "#ffffff" }
-                            GradientStop { position: 0.59; color: "#fffaf5" }
-                            GradientStop { position: 1; color: "#d7ccd7" }
-                        }
-                        PathSvg { path: intro.seasonal.pom }
-                    }
-                }
-            }
+        DecemberHat {
+            elapsed: intro.seasonalElapsed
+            diameter: intro.markSize
         }
     }
 
@@ -408,7 +339,7 @@ Item {
                 target: intro
                 property: "roll"
                 to: 1
-                duration: intro.december ? intro.seasonal.duration : intro.rollTime * 1000
+                duration: intro.seasonal ? intro.seasonal.duration : intro.rollTime * 1000
             }
         }
         NumberAnimation {
