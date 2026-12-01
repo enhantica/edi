@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import edi.app
 import EdiAcceptance 1.0
@@ -39,22 +40,35 @@ ExperimentWorkflowSession {
     }
 
     function stepControl(panel, step) {
-        return Render.descendants(panel.contentItem).find(
-            item => item.visible && typeof item.checked === "boolean" && hasStepLabel(item.text, step));
+        const name = step === "regions" ? "excludedRegions" : step;
+        return findChild(panel.contentItem, "dataLoad." + name);
     }
 
     function optionPanel() {
-        return Probe.objectsWithProperty(app, "opened").find(item => item.opened && item.contentItem &&
-            steps.every(step => stepControl(item, step) !== undefined));
+        const panel = findChild(app, "dataLoad.options");
+        return panel && panel.visible ? panel : undefined;
     }
 
     function options() {
-        tryVerify(() => optionPanel() !== undefined, 5000,
-                  "A measured-data route opens the options after reading the selected inputs");
+        try {
+            tryVerify(() => {
+                settle();
+                return optionPanel() !== undefined;
+            }, 5000, "A measured-data route opens the production load-options dialog after reading its inputs");
+        } catch (error) {
+            const project = Session.project;
+            const dialog = findChild(app, "dataLoad.options");
+            console.warn("Load state: " + JSON.stringify({ask: project.askDataLoadOptions,
+                question: project.dataLoadQuestion, refusal: project.lastError,
+                settled: settled.signalArguments, reading: project.readingData,
+                visible: dialog && dialog.visible, opened: dialog && dialog.opened}));
+            throw error;
+        }
         const panel = optionPanel();
         const names = ["Automatic excluded regions", "Automatic background", "Automatic scale"];
         for (let i = 0; i < steps.length; ++i) {
             const box = stepControl(panel, steps[i]);
+            verify(box !== null && box.visible, "The dialog renders the automatic " + steps[i] + " checkbox");
             compare(box.text, names[i], "The automatic step uses its plain label on every load");
             verify(box.checked, "Measured loading checks the " + steps[i] + " option by default");
         }
@@ -142,7 +156,7 @@ ExperimentWorkflowSession {
         const regions = Probe.rows(experiment.excludedRegions);
         compare(regions.length, 1, "The D20 pattern receives one ordinary excluded region");
         const region = regions[0];
-        verify(region.start <= 0.0953 && region.end >= 4.8953 && region.end <= 6.996,
+        verify(region.start <= 0.0953 && region.end >= 5.2953 && region.end <= 6.096,
                "The D20 interval covers the observed beam and its rising shoulder");
         return region;
     }
@@ -198,10 +212,113 @@ ExperimentWorkflowSession {
                "Scale-before-background produces a different envelope for this measured pattern");
     }
 
+    function check_refused_options() {
+        const project = restoreD20("all");
+        const before = snapshotOf(project);
+        loadD20(project);
+        const panel = options();
+        compare(settled.count, 0, "Reading the data and showing the question does not settle the load");
+        const proposed = panel.question.regions[0];
+        verify(proposed !== undefined, "The D20 read proposes an exclusion for the refusal control");
+        verify(project.applyDataLoad({excludedRegions: true, background: true, scale: true,
+            regions: [{file: proposed.file, start: proposed.end, end: proposed.start}]}),
+            "The load boundary receives the invalid choices even when invoked outside the form");
+        compare(settled.count, 0, "Submitting choices returns before the terminal publication signal");
+        tryCompare(settled, "count", 1, 5000, "A refused options transaction settles exactly once");
+        compare(settled.signalArguments[0][1], false, "The settled outcome names the refused load");
+        compare(snapshotOf(project), before, "A refused option preserves the earlier observations, values and Undo");
+    }
+
+    function check_preserved_auto_background() {
+        const project = restoreD20("auto-background");
+        const earlier = valueOfStep(project.currentExperiment, "background");
+        compare(earlier[0], "auto", "The reload starts from an Auto background and its pre-existing estimate");
+        verify(earlier[1].length > 0, "The retained-background control starts with a nonempty estimate");
+        loadForOrder(project, ["background"]);
+        tryCompare(project, "calculating", false, 5000, "The new pattern finishes its normal live calculation");
+        compare(valueOfStep(project.currentExperiment, "background"), earlier,
+                "Declining Auto background preserves its mode and points through calculation on the new data");
+    }
+
+    function check_empty_manual_background() {
+        const project = restoreD20();
+        const before = valueOfStep(project.currentExperiment, "background");
+        const scale = project.currentExperiment.scale.value;
+        compare(before, ["manual", []], "The scale witness starts from an empty manual background");
+        loadForOrder(project, ["background"]);
+        compare(valueOfStep(project.currentExperiment, "background"), before,
+                "The checked scale step cannot seed any point into the declined manual background");
+        verify(project.currentExperiment.scale.value !== scale, "The scale calculation actually runs in this load");
+    }
+
+    function check_copied_series() {
+        const project = restoreD20();
+        const before = snapshotOf(project);
+        const root = inputs().project;
+        const copy = "scans/series/beam-1.xye";
+        verify(!SettingsProof.fileObservation(root, copy).exists, "The project owns no staged series copy initially");
+        verify(project.loadSeriesOfJointFits(project.currentExperiment, inputs().series, true),
+               "The series route accepts a two-group batch with copying requested");
+        const panel = options();
+        compare(panel.question.experiments.length, 2, "The series question covers both proposed experiments");
+        compare(snapshotOf(project), before, "A staged series owns no live edit while the question is open");
+        compare(settled.count, 0, "A series with an open question is still unsettled");
+        verify(SettingsProof.fileObservation(root, copy).exists, "Reading the series staged a real copy in the project");
+        answer(panel, "Cancel");
+        tryCompare(settled, "count", 1, 5000, "A cancelled series reports its terminal outcome");
+        compare(settled.signalArguments[0][1], false, "Cancel settles the series as unloaded");
+        verify(!SettingsProof.fileObservation(root, copy).exists, "Cancel deletes the staged series copy");
+        compare(snapshotOf(project), before, "Cancel preserves the original one-experiment project and Undo");
+    }
+
+    function check_mixed_wavelength() {
+        resetProject(false);
+        const project = Session.project;
+        verify(project.createExperiment(), "The mixed batch starts from an explicitly created template");
+        verify(project.setExperimentType(project.currentExperimentIndex, "sampleForm", "single crystal"),
+               "Both files can load as single-crystal CW reflections");
+        openPage({page: AppState.Page.Experiment, group: "experiments"});
+        settled.target = Session.project;
+        settled.clear();
+        const header = Qt.resolvedUrl("../../fixtures/single_crystal/fullprof/sc-neut-cwl_tbti_basic/tbti.int");
+        verify(project.loadDatasets(project.currentExperiment, [header, inputs().reflection], false, false),
+               "The batch combines FullProf header calibration and a bare reflection list");
+        const panel = options();
+        compare(panel.essentials.length, 1, "The mixed batch asks once for the missing wavelength");
+        compare(panel.essentials[0].files, ["uncalibrated.hkl"],
+                "Only the file with no header is named by the wavelength question");
+        const entry = findChild(panel.contentItem, "dataLoad.essential." + panel.essentials[0].item);
+        verify(entry !== null, "The missing essential value is editable in the popup");
+        compare(Number(entry.text), 1, "The new experiment starts with its prefilled placeholder value");
+        entry.text = "1.43";
+        answer(panel, "OK");
+        tryCompare(settled, "count", 1, 5000, "The batch publishes its calibrated experiments together");
+        const values = Probe.rows(project.experiments).map(row =>
+            row.experiment.instrument.parameterNamed("setup_wavelength").value).sort();
+        compare(values, [0.793, 1, 1.43], "The answer goes only to the bare file and keeps the independent FullProf header");
+    }
+
+    function check_invalid_region_unchecked() {
+        const project = restoreD20("regions");
+        const previous = valueOfStep(project.currentExperiment, "regions");
+        loadD20(project);
+        const panel = options();
+        const field = findChild(panel.contentItem, "dataLoad.region.0.start");
+        verify(field !== null, "The proposed D20 start is editable through the production dialog");
+        field.text = "12";
+        field.editingFinished();
+        verify(!panel.acceptable, "An inverted checked region prevents confirmation");
+        click(stepControl(panel, "regions"));
+        verify(panel.acceptable, "A declined region cannot prevent confirmation");
+        answer(panel, "OK");
+        waitForD20(project);
+        compare(valueOfStep(project.currentExperiment, "regions"), previous,
+                "Confirmation with regions off preserves the previous intervals");
+    }
+
     function answer(panel, label) {
-        const button = controls(panel, "text").find(
-            item => item.text === label && typeof item.clicked === "function" && item.visible);
-        verify(button !== undefined, "The measured-data options expose the " + label + " action");
+        const button = panel.standardButton(label === "OK" ? Dialog.Ok : Dialog.Cancel);
+        verify(button !== null && button.visible, "The measured-data options expose the " + label + " action");
         click(button);
         tryVerify(() => optionPanel() === undefined, 3000, "The response closes the measured-data options");
     }
@@ -307,10 +424,17 @@ ExperimentWorkflowSession {
         openMeasured(project, "batch");
         const panel = options();
         compare(project.experiments.count, before.count, "The pending batch publishes no experiment");
+        compare(panel.question.regions.length, 1, "The batch offers the beam proposal only for D20");
         answer(panel, "OK");
         tryCompare(settled, "count", 1, 5000, "The two inputs settle as one batch");
         compare(project.experiments.count, before.count + 2,
                 "One confirmation adds both separate experiments and keeps the selected setup");
+        const loaded = Probe.rows(project.experiments).map(row => row.experiment);
+        const beam = loaded.find(experiment => measured(experiment).length > 1000);
+        const ordinary = loaded.find(experiment => measured(experiment).length === 3);
+        verify(beam && ordinary, "The committed batch contains both independently distinguishable patterns");
+        directBeamRegion(beam);
+        compare(Probe.rows(ordinary.excludedRegions).length, 0, "The ordinary member gets no beam region");
         verify(optionPanel() === undefined, "The second file does not prompt again");
         project.undo();
         compare(snapshotOf(project), before, "One Undo restores the whole pre-batch project selection");
@@ -339,9 +463,7 @@ ExperimentWorkflowSession {
         if (data.tag === "excluded regions")
             compare(regions.length, 0, "Unchecking exclusion keeps the original empty interval table");
         else {
-            compare(regions.length, 1, "The D20 pattern receives one ordinary excluded region");
-            verify(regions[0].start <= 0.0953 && regions[0].end >= 4.8953 && regions[0].end <= 6.996,
-                   "The D20 interval covers the observed beam and its rising shoulder");
+            directBeamRegion(experiment);
         }
         if (data.tag === "background") {
             compare(parameters(experiment).background, before.roles.background,
@@ -376,9 +498,26 @@ ExperimentWorkflowSession {
         if (data.tag === "file")
             verify(project.setExperimentType(project.currentExperimentIndex, "sampleForm", "single crystal"),
                    "A FullProf reflection file loads into a single-crystal target");
-        if (data.tag === "experiment")
-            project.currentExperiment.instrument.parameterNamed("setup_wavelength").value = 1.79;
         openPage({page: AppState.Page.Experiment, group: "experiments"});
+        if (data.tag === "experiment") {
+            const instrument = pageControl("group.instrument");
+            verify(instrument !== null, "The experiment page owns an Instrument group");
+            if (instrument.collapsed)
+                click(instrument.titleArea);
+            let field;
+            tryVerify(() => {
+                settle();
+                field = Ui.find(Ui.page(app), "instrument.setup_wavelength", true);
+                return !instrument.collapsed && field !== null;
+            }, 3000, "The expanded Instrument group renders its wavelength editor");
+            verify(field !== null && field.enabled,
+                   "The instrument page exposes the wavelength value box");
+            Ui.scrollIntoView(field);
+            field.forceActiveFocus();
+            tryCompare(field, "activeFocus", true, 2000, "The wavelength box receives the typed input");
+            verify(SettingsProof.type(field, "1.0") && SettingsProof.key(field, Qt.Key_Return),
+                   "Entering one Å explicitly submits the same numerical value as the placeholder");
+        }
         const file = data.tag === "file" ? Qt.resolvedUrl(
             "../../fixtures/single_crystal/fullprof/sc-neut-cwl_tbti_basic/tbti.int") : inputs().second;
         verify(project.loadDataInto(project.currentExperiment, file), "The measured file reaches the options review");
@@ -452,14 +591,15 @@ ExperimentWorkflowSession {
         const projects = findChild(preferences, "preferences.tab.projects");
         verify(projects !== null, "Preferences exposes the Projects settings tab");
         click(projects);
-        const toggle = controls(preferences, "checked").find(item => item.visible &&
-            typeof item.checked === "boolean" && typeof item.text === "string" &&
-            /(?:show|ask).*(?:load|measured data)|(?:load|measured data).*(?:options|popup)/i.test(item.text));
-        verify(toggle !== undefined && toggle.checked, "The measured-data options setting defaults to on");
-        click(toggle);
-        preferences.close();
-        tryCompare(preferences, "visible", false, 3000, "Preferences closes before loading the known-wavelength dataset");
+        const choice = findChild(preferences, "preferences.askDataLoadOptions");
+        verify(choice !== null, "The Projects tab exposes its measured-data loading preference");
+        compare(choice.currentText, "Ask about the options", "The preference starts on the prompt option");
+        selectLoadPreference(choice, "Apply the defaults");
+        tryCompare(project, "askDataLoadOptions", false, 3000, "The preference disables optional questions on the project");
         try {
+            click(preferences.standardButton(Dialog.Ok));
+            tryCompare(preferences, "opened", false, 3000,
+                       "Preferences closes before loading the known-wavelength dataset");
             if (replacing)
                 loadD20(project);
             else
@@ -514,13 +654,24 @@ ExperimentWorkflowSession {
                 panel.reject();
             click(preferencesButton);
             click(projects);
-            if (!toggle.checked)
-                click(toggle);
-            preferences.close();
+            selectLoadPreference(choice, "Ask about the options");
+            click(preferences.standardButton(Dialog.Ok));
         }
     }
 
+    function selectLoadPreference(choice, text) {
+        click(choice);
+        tryCompare(choice.popup, "opened", true, 3000, "The preference exposes its two choices");
+        const option = () => Render.descendants(choice.popup.contentItem).find(item =>
+            item.visible && item.text === text && typeof item.clicked === "function");
+        tryVerify(() => option() !== undefined, 3000, "The preference renders the requested choice");
+        click(option());
+        tryCompare(choice, "currentText", text, 3000, "Selecting the visible preference applies its labelled choice");
+    }
+
     function cleanup() {
+        Preferences.askDataLoadOptions = true;
+        Preferences.dialogShown = false;
         const panel = optionPanel();
         if (panel)
             panel.reject();

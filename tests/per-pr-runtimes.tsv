@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-01T02:29:07Z
+# measured_utc = 2026-12-01T02:43:12Z
 #
-# Recorded from: serial measured-data and preserved D20 reference checks at b73bab8b
-# Collected tests: 268563; with a reported duration: 86706
-# Module-scoped fixture costs recorded: 227
+# Recorded from: serial Qt replay at b73bab8b; real durations retained for the tier ratchet
+# Collected tests: 268569; with a reported duration: 86738
+# Module-scoped fixture costs recorded: 228
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 268550
+# inventory_python = 268556
 # inventory_cpp = 13
-# inventory_measured = 188161
-# inventory_unmeasured = 80402
+# inventory_measured = 188193
+# inventory_unmeasured = 80376
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 93122
+# inventory_pr_python = 93128
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -532,33 +532,39 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::test_magnetic_preview_uses_rendered_production_controls[zero_moment_modulus_uses_the_fitted_bound]
 0.000	tests/integration/app/test_magnetic_preview.py::test_zero_magnetic_start_notice_and_minimum_agree
 UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_batch_acceptance_applies_once
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[batch]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[file]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[replace]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[web]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[background]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[defaults]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[excluded regions]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[scale]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_fresh_load_defaults_to_all_three_automatic_steps
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[crystal-cwl]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[crystal-tof]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[powder-tof]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[powder-xray]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[checked-background]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[checked-regions]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[checked-scale]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[unchecked-background]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[unchecked-regions]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[unchecked-scale]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[batch]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[file]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[replace]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[web]
+3.680	tests/integration/app/test_measured_data_options.py::test_batch_wavelength_answer_applies_only_to_the_file_missing_it
+4.060	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[batch]
+6.708	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[file]
+8.670	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[replace]
+5.930	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[web]
+3.990	tests/integration/app/test_measured_data_options.py::test_checked_scale_keeps_the_declined_empty_manual_background
+4.830	tests/integration/app/test_measured_data_options.py::test_copied_series_waits_for_options_and_removes_copies_on_cancel
+7.960	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[background]
+7.740	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[defaults]
+8.030	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[excluded regions]
+8.210	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[scale]
+4.160	tests/integration/app/test_measured_data_options.py::test_declined_auto_background_stays_installed_on_the_new_pattern
+5.720	tests/integration/app/test_measured_data_options.py::test_disabling_regions_bypasses_an_invalid_suggestion_without_applying_it
+5.170	tests/integration/app/test_measured_data_options.py::test_fresh_load_defaults_to_all_three_automatic_steps
+16.390	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale
+5.560	tests/integration/app/test_measured_data_options.py::test_refused_options_preserve_measured_data_and_undo
+3.590	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[crystal-cwl]
+3.380	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[crystal-tof]
+3.800	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[powder-tof]
+4.870	tests/integration/app/test_measured_data_options.py::test_registered_types_get_their_own_essential_fields[powder-xray]
+4.120	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[checked-background]
+6.680	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[checked-regions]
+2.750	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[checked-scale]
+7.300	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[unchecked-background]
+6.750	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[unchecked-regions]
+7.990	tests/integration/app/test_measured_data_options.py::test_reload_honors_each_automatic_checkbox_with_earlier_values[unchecked-scale]
+6.990	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[batch]
+10.480	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[file]
+10.550	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[replace]
+7.720	tests/integration/app/test_measured_data_options.py::test_settings_skip_uses_defaults_when_values_are_available[web]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_wavelength_is_only_requested_when_missing[experiment]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_wavelength_is_only_requested_when_missing[file]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_measured_data_options.py::test_wavelength_is_only_requested_when_missing[missing]
+5.410	tests/integration/app/test_measured_data_options.py::test_wavelength_is_only_requested_when_missing[file]
+5.310	tests/integration/app/test_measured_data_options.py::test_wavelength_is_only_requested_when_missing[missing]
 UNMEASURED:not-completed-in-this-run	tests/integration/app/test_onboarding_capture.py::test_native_capture_is_accepted_by_the_preview_consumer
 0.000	tests/integration/app/test_onboarding_capture.py::test_popup_commit_refuses_wrong_order_and_uncommitted_values[inline-open the popup]
 0.000	tests/integration/app/test_onboarding_capture.py::test_popup_commit_refuses_wrong_order_and_uncommitted_values[missing-open-open the popup]
@@ -268626,6 +268632,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.592	tests/integration/app/test_feedback_completion.py
 # module-cost: 10.317	tests/integration/app/test_legend_marks.py
 # module-cost: 9.753	tests/integration/app/test_magnetic_preview.py
+# module-cost: 5.282	tests/integration/app/test_measured_data_options.py
 # module-cost: 5.691	tests/integration/app/test_online_load.py
 # module-cost: 1.077	tests/integration/app/test_online_structure_loading.py
 # module-cost: 0.258	tests/integration/app/test_phase_scan_state.py
