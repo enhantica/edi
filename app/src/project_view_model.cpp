@@ -548,6 +548,15 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
 void ProjectViewModel::retire() noexcept {
     if (retired_) return;
     retired_ = true;
+    // A load waiting in its popup or preparing its plan owns a copied scan folder (edi ADR-0117): the project closing
+    // removes it, since no job will.
+    if (pending_load_) {
+        try {
+            pending_load_->cancelled->store(true);
+            if (pending_load_->asking || pending_load_->preparing) removeScanCopy(pending_load_->scan);
+        } catch (...) {
+        }
+    }
     // apply/recalculate own a local shared State and stop when the destructor
     // closes it. No worker request may continue from a retired publication hook.
     preview_.reset();
@@ -2878,6 +2887,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     }
                     LoadPlan plan;
                     plan.revision = revision;
+                    plan.path = base->path;
                     plan.next = next;
                     plan.produced = produced;
                     plan.files = firsts;
@@ -4370,6 +4380,11 @@ void ProjectViewModel::publishLoadPlan(int id, LoadNotes notes, const QString& e
     QString refusal = error;
     if (refusal.isEmpty() && revision_ != pending.plan->revision)
         refusal = tr("The project changed while the data was prepared, so nothing was loaded. Load it again.");
+    // Save As moves the folder a copied scan or series is recorded against, and a whole-project publication would
+    // bring the old path back: refused, and the copy in the old folder goes.
+    if (refusal.isEmpty() && project_->path != pending.plan->path)
+        refusal = tr("The project was saved to another folder while the data was prepared, so nothing was loaded. "
+                     "Load it again.");
     if (!refusal.isEmpty()) {
         setLastError(refusal);
         announceRefused(refusal);
@@ -4389,6 +4404,7 @@ void ProjectViewModel::publishLoadPlan(int id, LoadNotes notes, const QString& e
 }
 
 bool ProjectViewModel::stageLoadPlan(LoadPlan plan) {
+    plan.path = project_->path;  // the save location the plan was built against (edi ADR-0117)
     if (second_phase_) {
         staged_plan_ = std::move(plan);
         return true;

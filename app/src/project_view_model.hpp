@@ -1668,6 +1668,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         std::vector<std::size_t> produced;
         std::vector<std::string> files;
         quint64 revision = 0;
+        std::string path;  // the project's save location the plan was built against
         std::function<bool(const LoadPlan&, const LoadNotes&)> publish;
     };
     struct PreparedScan {  // a copied scan's folder, made by the first phase and filled by the job
