@@ -1,0 +1,202 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the supplied HEiDi fit start",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the supplied HEiDi fit start",
+          "text": "In **Examples** on the Project page, type **sc-neut-cwl_tb2ti2o7-heidi** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:sc-neut-cwl_tb2ti2o7-heidi"
+        },
+        {
+          "title": "Open the supplied HEiDi fit start",
+          "text": "Click **Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)** (the **Fitting** one) to open it: the structure with its measured reflections already set up.",
+          "page": "project",
+          "target": "examples.open.sc-neut-cwl_tb2ti2o7-heidi",
+          "check": "example:sc-neut-cwl_tb2ti2o7-heidi"
+        },
+        {
+          "title": "Open the supplied HEiDi fit start",
+          "text": "Open the **Analysis** page.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Open the supplied HEiDi fit start",
+          "text": "The example comes with parameters already free; this lesson frees them itself, stage by stage. Click the **Free** column header of the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.freeHeader",
+          "check": "free-menu",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the supplied HEiDi fit start",
+          "text": "Choose **Fixed · all**.",
+          "page": "analysis",
+          "target": "parameters.freeHeader.fixed",
+          "check": "free-choice:fixed:All categories",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the scale",
+          "text": "Choose **Linked structures** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Linked structures",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the scale",
+          "text": "Tick **Free** for **tb2ti2o7 Scale**.",
+          "page": "analysis",
+          "target": "parameters.free@experiment.linked_structures.tb2ti2o7.scale",
+          "check": "tick:experiment.linked_structures.tb2ti2o7.scale",
+          "tab": "basic"
+        },
+        {
+          "title": "Fit the scale stage",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Fit the scale stage",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Free the listed oxygen coordinate",
+          "text": "Choose **Atomic coordinates** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Atomic coordinates",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the listed oxygen coordinate",
+          "text": "Tick **Free** for **O1 x**.",
+          "page": "analysis",
+          "target": "parameters.free@structure.atom_sites.O1.fract_x",
+          "check": "tick:structure.atom_sites.O1.fract_x",
+          "tab": "basic"
+        },
+        {
+          "title": "Fit the coordinate stage",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Fit the coordinate stage",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Free the selected ADPs",
+          "text": "Choose **Atomic displacement** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Atomic displacement",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the selected ADPs",
+          "text": "Click the **Free** column header of the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.freeHeader",
+          "check": "free-menu",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the selected ADPs",
+          "text": "Choose **Free · all**.",
+          "page": "analysis",
+          "target": "parameters.freeHeader.free",
+          "check": "free-choice:free:Atomic displacement",
+          "tab": "basic"
+        },
+        {
+          "title": "Fit the ADP stage",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Fit the ADP stage",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Free the listed extinction terms",
+          "text": "Choose **Extinction** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Extinction",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the listed extinction terms",
+          "text": "Tick **Free** for **Domain radius**.",
+          "page": "analysis",
+          "target": "parameters.free@experiment.extinction.domain_radius",
+          "check": "tick:experiment.extinction.domain_radius",
+          "tab": "basic"
+        },
+        {
+          "title": "Free the listed extinction terms",
+          "text": "Tick **Free** for **Mosaic spread**.",
+          "page": "analysis",
+          "target": "parameters.free@experiment.extinction.mosaic_spread",
+          "check": "tick:experiment.extinction.mosaic_spread",
+          "tab": "basic"
+        },
+        {
+          "title": "Fit the extinction stage",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Fit the extinction stage",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Inspect the intensity agreement",
+          "text": "Open the **Meas vs calc** view.",
+          "page": "analysis",
+          "target": "mainArea.tab.measCalc",
+          "check": "open:mainArea.tab.measCalc"
+        },
+        {
+          "title": "Inspect the intensity agreement",
+          "text": "Each point is one reflection, its measured F² against the calculated one. After a good fit the points lie close to the diagonal line.",
+          "page": "analysis",
+          "target": "measCalc.chart"
+        }
+      ]
+    }
+  ]
+}

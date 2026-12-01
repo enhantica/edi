@@ -338,6 +338,22 @@
       ]
     },
     {
+      "id": "lesson-4.2",
+      "title": "4.2 Your first single-crystal fit",
+      "description": "Fit scale, an independent coordinate, ADPs and extinction. Read intensity-based fit statistics.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/4.2.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "pd-neut-cwl_lbco-hrpt",
       "title": "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
       "description": "Cubic perovskite · La and Ba sharing one site · Profile, background, displacements",
