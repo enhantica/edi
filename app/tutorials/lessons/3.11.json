@@ -82,14 +82,14 @@
         },
         {
           "title": "Inspect the extracted intensity table",
-          "text": "The **Reflections** table lists each hkl with the F² extracted from the pattern: 1 1 1, at 39.466°, has 4.380 and 2 0 0, at 45.782°, has 6.366.",
+          "text": "The **Reflections** table lists each hkl with the F² extracted from the pattern: 1 1 1, at 39.466°, has 4.380 and 2 0 0, at 45.782°, has 6.366. There is no s.u. column: Le Bail shares the intensities out of the data rather than fitting them.",
           "page": "experiment",
           "target": "reflections.list",
           "tab": "info"
         },
         {
           "title": "Open the supplied Pawley example",
-          "text": "Open the **Project** page.",
+          "text": "Open the **Project** page. The app holds one project at a time, so opening the Pawley example replaces the Le Bail one; note the F² values above before you go on.",
           "page": "experiment",
           "target": "appBar.tab.project",
           "check": "page:project"
@@ -151,22 +151,22 @@
           "check": "results-closed"
         },
         {
-          "title": "Export the extracted intensities",
+          "title": "Inspect the Pawley intensities",
           "text": "Open the **Experiment** page.",
           "page": "structure",
           "target": "appBar.tab.experiment",
           "check": "page:experiment"
         },
         {
-          "title": "Export the extracted intensities",
+          "title": "Inspect the Pawley intensities",
           "text": "Open the **Info** tab of the sidebar.",
           "page": "experiment",
           "target": "sideBar.tab.info",
           "check": "open:sideBar.tab.info"
         },
         {
-          "title": "Export the extracted intensities",
-          "text": "The **Reflections** table lists each hkl with its fitted F² and s.u.: the first row, 1 0 1 at 16.428°, has 464.537 with an s.u. of 18.359. The app has no export of this table; the Python route writes it to a file.",
+          "title": "Inspect the Pawley intensities",
+          "text": "The **Reflections** table lists each hkl with its fitted F² and, unlike Le Bail, an **s.u.** column, because each intensity is a fit parameter: the first row, 1 0 1 at 16.428°, has 464.537 with an s.u. of 18.359. The app has no export of this table; the Python version of this step writes it to a file.",
           "page": "experiment",
           "target": "reflections.list",
           "tab": "info"
