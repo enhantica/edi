@@ -57,13 +57,15 @@ steps:
     \ = project.structures['lbco']\nexperiment = project.experiments['hrpt']\n# Fix every parameter, so each stage frees its\
     \ own\nfor parameter in project.free_parameters:\n    parameter.free = False\nprint(len(project.free_parameters), 'free\
     \ parameters')"
-  cli: 'python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
 
     mv downloads/*/pd-neut-cwl_lbco-hrpt lbco
 
     # Fix every parameter: drop the () free marks from the structure and the experiment
 
-    sed -i ''s/()//g'' lbco/structures/lbco.edi lbco/experiments/hrpt.edi
+    perl -pi -e ''s/\(\)//g'' lbco/structures/lbco.edi lbco/experiments/hrpt.edi
 
     grep -c ''()'' lbco/structures/lbco.edi lbco/experiments/hrpt.edi || true
 
@@ -123,7 +125,7 @@ steps:
   python: experiment.linked_structures['lbco'].scale.free = True
   cli: '# Free the scale of lbco
 
-    sed -i ''s/^lbco 9$/lbco 9()/'' lbco/experiments/hrpt.edi'
+    perl -pi -e ''s/^lbco 9$/lbco 9()/'' lbco/experiments/hrpt.edi'
   callouts:
   - title: Free the scale
     text: Choose **Linked structures** as the category filter above the **Parameters** table.
@@ -153,7 +155,7 @@ steps:
   python: experiment.instrument.calib_twotheta_offset.free = True
   cli: '# Free the 2θ offset
 
-    sed -i ''s/^_instrument.calib_twotheta_offset 0.3$/&()/'' lbco/experiments/hrpt.edi'
+    perl -pi -e ''s/^_instrument\.calib_twotheta_offset 0\.3$/$&()/'' lbco/experiments/hrpt.edi'
   callouts:
   - title: Free the zero shift
     text: Choose **Instrument** as the category filter above the **Parameters** table.
@@ -183,7 +185,7 @@ steps:
   python: structure.cell.length_a.free = True
   cli: '# Free the cell length a
 
-    sed -i ''s/^_cell.length_a 3.88$/&()/'' lbco/structures/lbco.edi
+    perl -pi -e ''s/^_cell\.length_a 3\.88$/$&()/'' lbco/structures/lbco.edi
 
     grep ''()'' lbco/structures/lbco.edi lbco/experiments/hrpt.edi'
   callouts:
@@ -211,6 +213,10 @@ steps:
   - wait-fit
   - close-fit-results
   python: 'project.analysis.fit()
+
+    # The results table needs a notebook front end that shows HTML output, such as JupyterLab or VS Code,
+
+    # and a network connection, because it loads its library from the web.
 
     project.display.fit.results()'
   cli: python -m edi fit lbco
@@ -247,7 +253,7 @@ steps:
   python: "for point in experiment.background:\n    point.intensity.free = True"
   cli: '# Free the intensity, the last column, of each background point
 
-    sed -i -E ''/^_background.intensity/,/^$/ s/^([0-9]+ \S+ [0-9.]+)$/\1()/'' lbco/experiments/hrpt.edi
+    perl -pi -e ''s/^([0-9]+ \S+ [0-9.]+)$/${1}()/ if /^_background\.intensity/ .. /^$/'' lbco/experiments/hrpt.edi
 
     sed -n ''/^_background.intensity/,/^$/p'' lbco/experiments/hrpt.edi'
   callouts:
@@ -322,7 +328,7 @@ steps:
     \    experiment.peak.broad_lorentz_y,\n):\n    parameter.free = True"
   cli: '# Free the peak widths U, V, W and Y
 
-    sed -i -E ''s/^_peak.broad_(gauss_[uvw]|lorentz_y) \S+$/&()/'' lbco/experiments/hrpt.edi
+    perl -pi -e ''s/^_peak\.broad_(gauss_[uvw]|lorentz_y) \S+$/$&()/'' lbco/experiments/hrpt.edi
 
     grep ''^_peak.broad'' lbco/experiments/hrpt.edi'
   callouts:
@@ -403,7 +409,7 @@ steps:
     \ = True"
   cli: '# Free B iso, the value before Biso, of every atom site except Ba, which follows La
 
-    sed -i -E ''/^Ba /! s/ ([0-9.]+) Biso$/ \1() Biso/'' lbco/structures/lbco.edi
+    perl -pi -e ''s/ ([0-9.]+) Biso$/ ${1}() Biso/ unless /^Ba /'' lbco/structures/lbco.edi
 
     grep ''Biso$'' lbco/structures/lbco.edi'
   callouts:
@@ -480,7 +486,7 @@ steps:
     residual from\", lo, \"at\", xlo, \"° to\", hi, \"at\", xhi, \"°\" }' lbco/experiments/hrpt.edi\n# prof_wr_factor is Rwp\
     \ as a fraction: 0.0722913 is 7.23 %\ngrep -E '_fit_result.(n_free_parameters|reduced_chi_square|prof_wr_factor) ' lbco/analysis/analysis.edi\n\
     # Open lbco-report.html in a browser: the lower panel of its pattern chart is the residual\npython -m edi report lbco\
-    \ --output lbco-report.html"
+    \ --offline --output lbco-report.html"
   callouts:
   - title: Inspect the residual
     text: The lower panel of the **Pattern** view shows the residual, measured minus calculated. After the last stage it stays
@@ -491,46 +497,49 @@ steps:
   explain: In the lower panel of the pattern chart the residual stays near its zero line, from about −169 to +239 counts.
     Its largest values sit at the tallest peak, near 39.5° in 2θ. Rwp 7.23 % is the saved `_fit_result.prof_wr_factor` 0.0722913.
 - id: step-13
-  action: Save the fitted project as lbco_hrpt_pre-tie.
+  action: Save the fitted project as lbco_hrpt_fitted.
   interfaces:
   - app
   - python
   - cli
-  python: project.save_as('lbco_hrpt_pre-tie')
-  cli: '# Save as: copy the project folder under its new name
+  python: project.save_as('lbco_hrpt_fitted')
+  cli: '# Save as: copy the project folder under its new name.
 
-    cp -r lbco lbco_hrpt_pre-tie
+    # lbco_hrpt_fitted must not exist yet: cp would put a second copy inside it.
 
-    ls lbco_hrpt_pre-tie'
+    cp -r lbco lbco_hrpt_fitted
+
+    ls lbco_hrpt_fitted'
   callouts:
-  - title: Save the pre-tie project
+  - title: Save the fitted project
     text: Open the **Project** page.
     page: analysis
     target: appBar.tab.project
     check: page:project
-  - title: Save the pre-tie project
+  - title: Save the fitted project
     text: Click **Save project as ▾**.
     page: project
     tab: basic
     target: project.saveAs
     check: menu:project.saveAs.folder
-  - title: Save the pre-tie project
-    text: Choose **As project folder…** and, in the file dialog, save the project in a new folder named `lbco_hrpt_pre-tie`.
+  - title: Save the fitted project
+    text: Choose **As project folder…** and, in the file dialog, save the project in a new folder named `lbco_hrpt_fitted`.
     page: project
     tab: basic
     target: project.saveAs.folder
-    check: menu-closed:project.saveAs.folder;saved-as:lbco_hrpt_pre-tie
-  - title: Save the pre-tie project
-    text: '**Location** now ends in `lbco_hrpt_pre-tie`: the fitted project is saved there and stays on disk after the tutorial
+    check: menu-closed:project.saveAs.folder;saved-as:lbco_hrpt_fitted
+  - title: Save the fitted project
+    text: '**Location** now ends in `lbco_hrpt_fitted`: the fitted project is saved there and stays on disk after the tutorial
       ends.'
     page: project
     target: project.location
-  explain: The name marks the project before lesson 3.5, where you build the La–Ba tie by hand. The example's constraint is
-    still in it.
+  explain: The fitted project keeps the example's constraint that ties the B iso of Ba to that of La. Lesson 3.5 fits the
+    example without this tie, then builds the tie by hand and compares the two fits.
 results:
 - The four stages vary 3, 8, 12 and 15 free parameters and end at reduced χ² 3.87, 2.95, 2.86 and 1.30.
-- '`lbco_hrpt_pre-tie/analysis/analysis.edi` holds `_fit_result.n_free_parameters 15`, `_fit_result.reduced_chi_square 1.29685`
+- '`lbco_hrpt_fitted/analysis/analysis.edi` holds `_fit_result.n_free_parameters 15`, `_fit_result.reduced_chi_square 1.29685`
   and `_fit_result.prof_wr_factor 0.0722913`, which is Rwp 7.23 %.'
+- A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
 data:
-- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`, 16 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '3.4'

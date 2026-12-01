@@ -270,14 +270,14 @@
           "target": "chart.view.residual"
         },
         {
-          "title": "Save the pre-tie project",
+          "title": "Save the fitted project",
           "text": "Open the **Project** page.",
           "page": "analysis",
           "target": "appBar.tab.project",
           "check": "page:project"
         },
         {
-          "title": "Save the pre-tie project",
+          "title": "Save the fitted project",
           "text": "Click **Save project as ▾**.",
           "page": "project",
           "tab": "basic",
@@ -285,16 +285,16 @@
           "check": "menu:project.saveAs.folder"
         },
         {
-          "title": "Save the pre-tie project",
-          "text": "Choose **As project folder…** and, in the file dialog, save the project in a new folder named `lbco_hrpt_pre-tie`.",
+          "title": "Save the fitted project",
+          "text": "Choose **As project folder…** and, in the file dialog, save the project in a new folder named `lbco_hrpt_fitted`.",
           "page": "project",
           "tab": "basic",
           "target": "project.saveAs.folder",
-          "check": "menu-closed:project.saveAs.folder;saved-as:lbco_hrpt_pre-tie"
+          "check": "menu-closed:project.saveAs.folder;saved-as:lbco_hrpt_fitted"
         },
         {
-          "title": "Save the pre-tie project",
-          "text": "**Location** now ends in `lbco_hrpt_pre-tie`: the fitted project is saved there and stays on disk after the tutorial ends.",
+          "title": "Save the fitted project",
+          "text": "**Location** now ends in `lbco_hrpt_fitted`: the fitted project is saved there and stays on disk after the tutorial ends.",
           "page": "project",
           "target": "project.location"
         }
