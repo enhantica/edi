@@ -701,6 +701,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // The question answered with its own defaults (every step on, the essential values as prefilled), as a walkthrough
     // or demo that needs the data does; false when no load is asking.
     Q_INVOKABLE bool applyDataLoadDefaults();
+    // The question's defaults as applyDataLoad takes them, to answer with a change (a test declining one step).
+    Q_INVOKABLE QVariantMap dataLoadDefaults() const;
     // Why `value` is refused for the essential `item` of the load that is asking (the Main tab's rule, a wavelength the
     // calculation cannot hold included); empty when it is admitted.
     Q_INVOKABLE QString essentialValueRefusal(const QString& item, double value) const;

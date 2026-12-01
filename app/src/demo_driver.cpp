@@ -6214,10 +6214,14 @@ bool DemoDriver::perform(const QString& action) {
             // Read off the GUI thread (edi ADR-0110): the capture after this step shows the loaded data. The load's
             // options popup (edi ADR-0117) is answered with its defaults, so the step still ends with the data in.
             ProjectViewModel& project = *session->project();
-            if (wait_for_load_question(project, project.loadDataInto(project.currentExperiment(), QUrl::fromLocalFile(path))) ==
-                LoadWait::asking) {
+            LoadWait waited = wait_for_load_question(project, project.loadDataInto(project.currentExperiment(), QUrl::fromLocalFile(path)));
+            if (waited == LoadWait::asking) {
                 const int load = project.startedDataLoad();
-                if (project.applyDataLoadDefaults()) wait_for_settled(project, load);
+                waited = project.applyDataLoadDefaults() && wait_for_settled(project, load) ? LoadWait::settled : LoadWait::refused;
+            }
+            if (waited != LoadWait::settled) {
+                fail(QStringLiteral("step %1: the reflections were not loaded: %2").arg(steps_[current_].image, project.lastError()));
+                return false;
             }
         }
         return true;

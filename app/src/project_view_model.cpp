@@ -4352,7 +4352,8 @@ void ProjectViewModel::prepareLoadPlan(PendingLoad pending, LoadPlan plan, std::
                 if (at >= next->experiments.size()) continue;
                 const std::string file = files.empty() ? std::string() : files[std::min(k, files.size() - 1)];
                 const edi::BraggPdExperiment& bank = *next->experiments[at];
-                notes.emplace_back(bank.name.value(), edi::apply_load_options(*next, at, optionsFor(choices, file, bank)));
+                const edi::DataLoadOptions options = optionsFor(choices, file, bank);
+                notes.emplace_back(bank.name.value(), edi::apply_load_options(*next, at, options));
             }
         } catch (const std::exception& refusal) {
             error = QString::fromUtf8(refusal.what());
@@ -4463,8 +4464,7 @@ bool ProjectViewModel::applyDataLoad(const QVariantMap& choices) {
     return true;
 }
 
-bool ProjectViewModel::applyDataLoadDefaults() {
-    if (!pending_load_ || !pending_load_->asking) return false;
+QVariantMap ProjectViewModel::dataLoadDefaults() const {
     QVariantMap choices;
     QVariantList essentials;
     for (const QVariant& entry : data_load_question_.value(QStringLiteral("essentials")).toList()) {
@@ -4477,7 +4477,12 @@ bool ProjectViewModel::applyDataLoadDefaults() {
     choices[QStringLiteral("excludedRegions")] = true;
     choices[QStringLiteral("background")] = true;
     choices[QStringLiteral("scale")] = true;
-    return applyDataLoad(choices);
+    return choices;
+}
+
+bool ProjectViewModel::applyDataLoadDefaults() {
+    if (!pending_load_ || !pending_load_->asking) return false;
+    return applyDataLoad(dataLoadDefaults());
 }
 
 QString ProjectViewModel::essentialValueRefusal(const QString& item, double value) const {
