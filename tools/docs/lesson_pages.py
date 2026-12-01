@@ -128,6 +128,11 @@ def step_text(step: dict) -> str:
     return f'{step["action"]} {step["explain"]}' if step.get('explain') else step['action']
 
 
+def cli_lines(commands: str) -> list[str]:
+    """A step's shell commands, indented to sit inside its list item."""
+    return [f'    {line}'.rstrip() for line in commands.rstrip().splitlines()]
+
+
 def page(record: dict, interface: str, records: dict[str, dict]) -> str:
     """One interface's page of a lesson: the headings and step anchors every interface shares."""
     lines = [f'# {lesson_title(record)}', '']
@@ -160,6 +165,8 @@ def page(record: dict, interface: str, records: dict[str, dict]) -> str:
         if interface not in step.get('interfaces', record['interfaces']):
             text += f' *Not available in the {INTERFACES[interface]} version.*'
         lines.append(f'{number}. <a id="{step["id"]}"></a>{text}')
+        if interface == 'cli' and step.get('cli'):
+            lines += ['', '    ```bash', *cli_lines(step['cli']), '    ```', '']
     lines += ['']
     if record.get('results'):
         lines += ['## Result', ''] + [f'- {item}' for item in record['results']] + ['']
