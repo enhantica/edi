@@ -16,6 +16,13 @@ Grid {
     property StructureViewModel structure: null
     readonly property var magnetic: structure ? structure.magneticGroup : ({})
     readonly property real fieldWidth: (EaStyle.Sizes.sideBarContentWidth - 2 * AppSizes.inputSpacing) / 3
+    // What the file states, else what the program derives from crysta's table, greyed (edi ADR-0118).
+    function shown(stated: var, table: var): string {
+        return (stated ?? "") !== "" ? stated : (table ?? "");
+    }
+    function derivedOnly(stated: var, table: var): bool {
+        return (stated ?? "") === "" && (table ?? "") !== "";
+    }
 
     columns: 3
     columnSpacing: AppSizes.inputSpacing
@@ -26,40 +33,40 @@ Grid {
         width: group.fieldWidth
         uid: "space_group_magn.name_uni"
         editable: false
-        fieldValue: group.magnetic.name_uni ?? ""
-        placeholderText: group.magnetic.table_name_uni ?? ""
+        fieldValue: group.shown(group.magnetic.name_uni, group.magnetic.table_name_uni)
+        derived: group.derivedOnly(group.magnetic.name_uni, group.magnetic.table_name_uni)
     }
     ValueField {
         objectName: "magneticSymbols.numberOg"
         width: group.fieldWidth
         uid: "space_group_magn.number_og"
         editable: false
-        fieldValue: group.magnetic.number_og ?? ""
-        placeholderText: group.magnetic.table_number_og ?? ""
+        fieldValue: group.shown(group.magnetic.number_og, group.magnetic.table_number_og)
+        derived: group.derivedOnly(group.magnetic.number_og, group.magnetic.table_number_og)
     }
     ValueField {
         objectName: "magneticSymbols.nameOg"
         width: group.fieldWidth
         uid: "space_group_magn.name_og"
         editable: false
-        fieldValue: group.magnetic.name_og ?? ""
-        placeholderText: group.magnetic.table_name_og ?? ""
+        fieldValue: group.shown(group.magnetic.name_og, group.magnetic.table_name_og)
+        derived: group.derivedOnly(group.magnetic.name_og, group.magnetic.table_name_og)
     }
     ValueField {
         objectName: "magneticSymbols.pointGroupUni"
         width: group.fieldWidth
         uid: "space_group_magn.point_group_name_uni"
         editable: false
-        fieldValue: group.magnetic.point_group_name_uni ?? ""
-        placeholderText: group.magnetic.table_point_group_name_uni ?? ""
+        fieldValue: group.shown(group.magnetic.point_group_name_uni, group.magnetic.table_point_group_name_uni)
+        derived: group.derivedOnly(group.magnetic.point_group_name_uni, group.magnetic.table_point_group_name_uni)
     }
     ValueField {
         objectName: "magneticSymbols.ogSetting"
         width: group.fieldWidth
         label: qsTr("OG setting")
         editable: false
-        fieldValue: group.magnetic.og_setting ?? ""
-        placeholderText: group.magnetic.table_og_setting ?? ""
+        fieldValue: group.shown(group.magnetic.og_setting, group.magnetic.table_og_setting)
+        derived: group.derivedOnly(group.magnetic.og_setting, group.magnetic.table_og_setting)
     }
     ValueField {
         objectName: "magneticSymbols.pointGroupLitvin"

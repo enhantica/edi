@@ -77,11 +77,14 @@ EaElements.ParamTextField {
     onParentChanged: Qt.callLater(placeInfo)
     onEditableChanged: Qt.callLater(placeInfo)
     background.visible: !infoValue
+    // A value the program derived, not one the file states (a table's symbol for one the file leaves out): grey, and
+    // still text to select and copy.
+    property bool derived: false
     Binding {
         target: field
         property: "color"
-        value: EaStyle.Colors.themeForeground
-        when: field.infoValue && !field.warned
+        value: field.derived ? EaStyle.Colors.themeForegroundMinor : EaStyle.Colors.themeForeground
+        when: (field.infoValue || field.derived) && !field.warned
     }
 
     onFieldValueChanged: refusal = ""

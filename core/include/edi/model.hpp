@@ -2880,8 +2880,21 @@ struct RowTraits<MagneticFormFactor> {
 // through these names, never crysta's own (ADR-0003).
 using MagneticRadialCoefficients = crysta::MagneticRadialCoefficients;
 inline constexpr const auto& kMagneticRadialItems = crysta::kMagneticRadialItems;
+// Where names came from, not what the structure is: two descriptions that differ only in it are the same, so a save
+// read back equals what was saved.
+struct MagneticNameProvenance : crysta::MagneticGroupName {
+    MagneticNameProvenance& operator=(const crysta::MagneticGroupName& names) {
+        crysta::MagneticGroupName::operator=(names);
+        return *this;
+    }
+    friend bool operator==(const MagneticNameProvenance&, const MagneticNameProvenance&) { return true; }
+};
 struct MagneticDescription {
     crysta::MagneticGroupName group;
+    // The names of `group` the program filled from crysta's table (a group chosen by its number, or named from its
+    // operators), not the file: the app shows them as derived (edi ADR-0118). A save writes them, so a file read back
+    // states them.
+    MagneticNameProvenance derived;
     std::vector<std::pair<std::string, crysta::MagneticTransform>> transforms;
     std::vector<std::pair<std::string, std::string>> operations;
     std::vector<std::pair<std::string, std::string>> centerings;

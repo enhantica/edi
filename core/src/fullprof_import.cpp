@@ -1865,6 +1865,9 @@ void combined_magnetic_symmetry(const PCR& pcr, Structure& structure, std::size_
         }
         assign_space_group_setting(structure.space_group, *setting, true);
         magnetic.group = fullprof_magnetic_group(bns);
+        // A .pcr gives the BNS number only: its names come from the table (edi ADR-0118).
+        magnetic.derived = magnetic.group;
+        magnetic.derived.number_bns.clear();
     }
     magnetic.transforms.push_back({"1", {bns_transform, "BNS"}});
     magnetic.parent = std::move(parent);

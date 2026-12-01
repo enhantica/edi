@@ -180,6 +180,11 @@ struct TableMagneticSymbols {
     std::string number_og, name_og, og_setting, point_group_name_uni;
 };
 TableMagneticSymbols table_magnetic_symbols(const std::string& number_bns);
+// The UNI symbol of a magnetic structure's point group from its operators, where its BNS number names none: the point
+// group of crysta's table groups with the same elements, counted by kind (each rotation's determinant and trace, and
+// whether it reverses time, none of which a setting changes). Empty where no table group, or table groups of more than
+// one point-group symbol, match.
+std::string point_group_from_operators(const Structure& structure);
 // The setting the Setting field shows: the BNS transform a file or an edit gave, else the held table setting's own
 // transform; empty for an operators-only structure without one.
 std::string held_magnetic_setting(const Structure& structure);

@@ -1047,20 +1047,32 @@ MagneticGroupView StructureViewModel::magneticGroup() const {
     }
     // A file that gives no transform: the held setting's own (`a,b,c;0,0,0` for the BNS standard), never blank.
     if (setting.empty()) setting = edi::held_magnetic_setting(structure_);
+    // A symbol the program filled in from the table (a group picked by its number, named from its operators, or an
+    // analysis proposal) is shown as derived, as one the table gives, never as one the file states.
+    const crysta::MagneticGroupName& derived = structure_.magnetic->derived;
+    const auto stated = [](const std::string& value, const std::string& filled) {
+        return QString::fromStdString(!filled.empty() && filled == value ? std::string() : value);
+    };
+    const auto shown = [](const std::string& value, const std::string& filled, const std::string& table_value) {
+        return QString::fromStdString(!filled.empty() && filled == value ? value : table_value);
+    };
+    // The point group of a number the table names none for, from the operators.
+    const std::string point_group =
+        !table.point_group_name_uni.empty() ? table.point_group_name_uni : edi::point_group_from_operators(structure_);
     return MagneticGroupView{QString::fromStdString(group.number_bns),
                              QString::fromStdString(group.name_bns),
-                             QString::fromStdString(group.name_uni),
-                             QString::fromStdString(group.number_og),
-                             QString::fromStdString(group.name_og),
-                             QString::fromStdString(group.point_group_name_uni),
+                             stated(group.name_uni, derived.name_uni),
+                             stated(group.number_og, derived.number_og),
+                             stated(group.name_og, derived.name_og),
+                             stated(group.point_group_name_uni, derived.point_group_name_uni),
                              QString::fromStdString(group.point_group_number_litvin),
                              QString::fromStdString(setting),
                              QString::fromStdString(og_setting),
-                             QString::fromStdString(table_name_uni),
-                             QString::fromStdString(table.number_og),
-                             QString::fromStdString(table.name_og),
+                             shown(group.name_uni, derived.name_uni, table_name_uni),
+                             shown(group.number_og, derived.number_og, table.number_og),
+                             shown(group.name_og, derived.name_og, table.name_og),
                              QString::fromStdString(table.og_setting),
-                             QString::fromStdString(table.point_group_name_uni)};
+                             shown(group.point_group_name_uni, derived.point_group_name_uni, point_group)};
 }
 
 QStringList StructureViewModel::magneticGroupNumbersBns() {
@@ -1202,14 +1214,25 @@ ParentGroupView StructureViewModel::parentGroup() const {
     std::erase(own, ' ');
     std::erase(named, ' ');
     const bool differs = !parent.empty() && (!identity(parent.transform_pp_abc) || (!named.empty() && named != own));
-    // The standard setting: the name of its number's default setting in crysta's table.
+    // The standard setting, its number's default in crysta's table, only where the held setting is known to be it: by
+    // a name no other setting of the number shares (R 3 names both its hexagonal and its rhombohedral setting), or by
+    // the structure's own group's name and code.
     bool standard = false;
     try {
         const int number = !parent.it_number.empty() ? std::stoi(parent.it_number) : edi::space_group_it_number(structure_.space_group);
         if (const auto setting = edi::space_group_setting_for_number(number)) {
             std::string name = setting->name_h_m;
             std::erase(name, ' ');
-            standard = name == (named.empty() ? own : named);
+            const std::string& held = named.empty() ? own : named;
+            int sharing = 0;
+            for (const edi::SpaceGroupSettingName& each : edi::space_group_settings()) {
+                std::string other = each.name_h_m;
+                std::erase(other, ' ');
+                sharing += each.it_number == number && other == held ? 1 : 0;
+            }
+            // Only the structure's own group says its setting's code; a parent's name says none.
+            const std::string code = named.empty() ? structure_.space_group.coord_system_code.value() : std::string();
+            standard = name == held && (sharing == 1 || (!code.empty() && code == setting->coord_system_code));
         }
     } catch (const std::exception&) {
         standard = false;  // A number or name crysta cannot resolve: the transform shows as not given.
