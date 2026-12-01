@@ -37,5 +37,7 @@ EaElements.GroupRow {
         uid: "parent_space_group.transform_pp_abc"
         editable: false
         fieldValue: group.parent_.transform_pp_abc ?? ""
+        // Not in the file: the identity, greyed, for a parent in its standard setting; otherwise "not given".
+        placeholderText: group.parent_.standard ? "a,b,c;0,0,0" : qsTr("not given")
     }
 }

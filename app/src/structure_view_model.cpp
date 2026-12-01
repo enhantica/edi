@@ -1181,8 +1181,20 @@ ParentGroupView StructureViewModel::parentGroup() const {
     std::erase(own, ' ');
     std::erase(named, ' ');
     const bool differs = !parent.empty() && (!identity(parent.transform_pp_abc) || (!named.empty() && named != own));
+    // The standard setting: the name of its number's default setting in crysta's table.
+    bool standard = false;
+    try {
+        const int number = !parent.it_number.empty() ? std::stoi(parent.it_number) : edi::space_group_it_number(structure_.space_group);
+        if (const auto setting = edi::space_group_setting_for_number(number)) {
+            std::string name = setting->name_h_m;
+            std::erase(name, ' ');
+            standard = name == (named.empty() ? own : named);
+        }
+    } catch (const std::exception&) {
+        standard = false;  // A number or name crysta cannot resolve: the transform shows as not given.
+    }
     return ParentGroupView{QString::fromStdString(parent.name_h_m_alt), QString::fromStdString(parent.it_number),
-                           QString::fromStdString(parent.transform_pp_abc), differs};
+                           QString::fromStdString(parent.transform_pp_abc), differs, standard};
 }
 
 double StructureViewModel::minBondDistance() const {

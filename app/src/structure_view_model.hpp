@@ -53,10 +53,14 @@ struct ParentGroupView {
     Q_PROPERTY(QString it_number MEMBER it_number CONSTANT)
     Q_PROPERTY(QString transform_pp_abc MEMBER transform_pp_abc CONSTANT)
     Q_PROPERTY(bool differs MEMBER differs CONSTANT)
+    // Whether the parent group (the file's, else the structure's own) is its number's standard setting: To standard,
+    // when the file does not give it, then shows the identity greyed, otherwise "not given".
+    Q_PROPERTY(bool standard MEMBER standard CONSTANT)
 
    public:
     QString name_h_m_alt, it_number, transform_pp_abc;
     bool differs = false;
+    bool standard = false;
 };
 
 class ParameterRegistry;
