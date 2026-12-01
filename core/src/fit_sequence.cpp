@@ -512,6 +512,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
     const bool joint = plan.family == FitSequenceFamily::PowderJoint;
 
     auto accepted = std::make_unique<Project>(project);
+    const auto starts = values_of(*accepted);  // the report's Start column: the values before the sequence
     std::set<std::string> accepted_free;
     std::optional<FitResultBase> accepted_result;
     double accepted_wss = std::numeric_limits<double>::infinity();
@@ -541,10 +542,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             if (!entry.parameter || !accepted_free.count(entry.path)) continue;
             FitSequenceParameter row{entry.path, edi_name_of(entry), released_in[entry.path], 0.0,
                                      entry.parameter->value, std::nullopt, {}};
-            if (accepted_result) {
-                const auto start = accepted_result->start.find(entry.path);
-                if (start != accepted_result->start.end()) row.start = start->second;
-            }
+            if (const auto start = starts.find(entry.path); start != starts.end()) row.start = start->second;
             const std::optional<double>& su = entry.parameter->uncertainty;
             if (su && std::isfinite(*su) && *su > 0.0) row.su = su;
             else row.su_reason = "not_estimated";
