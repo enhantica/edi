@@ -76,11 +76,10 @@ steps:
     project.display.structure(''lbco'')'
   callouts:
   - title: Find its structure
-    text: 'Open the **Structure** page. It holds the project''s one structure, **lbco**: its space group, cell and atom sites,
-      and a view of its cell.'
+    text: 'The **Structure** tab leads to the project''s one structure, **lbco**: its space group, cell and atom sites. You
+      need not open it to save the project.'
     page: project
     target: appBar.tab.structure
-    check: page:structure
 - id: step-03
   action: Find its experiment.
   interfaces:
@@ -93,11 +92,9 @@ steps:
     project.display.pattern(''hrpt'')'
   callouts:
   - title: Find its experiment
-    text: 'Open the **Experiment** page. It holds the experiment **hrpt**: its instrument, its measured data and the pattern
-      view.'
-    page: structure
+    text: 'The **Experiment** tab leads to the experiment **hrpt**: its instrument, its measured data and the pattern view.'
+    page: project
     target: appBar.tab.experiment
-    check: page:experiment
 - id: step-04
   action: Find its Analysis view.
   interfaces:
@@ -108,10 +105,9 @@ steps:
   python: project.display.parameters.free()
   callouts:
   - title: Find its Analysis view
-    text: Open the **Analysis** page. It lists every parameter of the project and runs the fit.
-    page: experiment
+    text: The **Analysis** tab lists every parameter of the project and runs the fit.
+    page: project
     target: appBar.tab.analysis
-    check: page:analysis
 - id: step-05
   action: Find its Report view.
   interfaces:
@@ -122,10 +118,10 @@ steps:
   python: project.report
   callouts:
   - title: Find its Report view
-    text: Open the **Report** page. It collects the structure, the experiment and the fit into one report.
-    page: analysis
+    text: 'The **Report** tab collects the structure, the experiment and the fit into one report. **Tour: Getting around**
+      in **Home → Tutorials** shows each page in full.'
+    page: project
     target: appBar.tab.report
-    check: page:report
 - id: step-06
   action: Change one display preference.
   interfaces:
@@ -133,11 +129,6 @@ steps:
   - cli
   note: App control only. Python and CLI have no equivalent GUI step.
   callouts:
-  - title: Change one display preference
-    text: Open the **Project** page.
-    page: report
-    target: appBar.tab.project
-    check: page:project
   - title: Change one display preference
     text: Open the **Text** tab of the sidebar. It shows this page's part of the project as text.
     page: project
