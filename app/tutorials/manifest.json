@@ -22,7 +22,7 @@
       "title": "3.3 Your first fit",
       "description": "Free parameters in stages, run a fit and read the residual.",
       "project": "temporary",
-      "start": "example:pd-neut-cwl_lbco-hrpt",
+      "start": "aside",
       "completion": [
         "keep",
         "discard"

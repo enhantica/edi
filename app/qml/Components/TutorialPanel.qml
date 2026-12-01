@@ -1975,6 +1975,11 @@ Popup {
                 break;
             }
         }
+        // A control in the app bar: the whole bar stays clear, so the card covers none of the tabs and buttons a step
+        // names there (the owner, 2026-12-01: it hid Report while pointing at Analysis).
+        const appBar = ItemLocator.find(window, "appBar");
+        if (appBar && panel.isWithin(item, appBar))
+            obstacles.push(ItemLocator.visibleRect(appBar));
         // A control in the main view: the sidebar beside it stays clear, as the table it explains may be there.
         const mainView = ItemLocator.find(window, `workflow.${panel.current.page}.mainContent`);
         const sidebar = ItemLocator.find(window, `workflow.${panel.current.page}.sidebarHost`);
