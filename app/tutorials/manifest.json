@@ -290,6 +290,22 @@
       ]
     },
     {
+      "id": "lesson-3.10",
+      "title": "3.10 X-ray data",
+      "description": "Read an X-ray source and its Kα doublet. Trace polarization settings and their provenance.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/3.10.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "pd-neut-cwl_lbco-hrpt",
       "title": "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
       "description": "Cubic perovskite · La and Ba sharing one site · Profile, background, displacements",

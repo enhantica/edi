@@ -1,0 +1,113 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the supplied laboratory project",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the supplied laboratory project",
+          "text": "In **Examples** on the Project page, type **pd-xray-cwl_pbso4-lab** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-xray-cwl_pbso4-lab"
+        },
+        {
+          "title": "Open the supplied laboratory project",
+          "text": "Click **PbSO₄ [Pnma] · Laboratory X-ray** to open it: the example with its structure and measured data already set up.",
+          "page": "project",
+          "target": "examples.open.pd-xray-cwl_pbso4-lab",
+          "check": "example:pd-xray-cwl_pbso4-lab"
+        },
+        {
+          "title": "Inspect the probe and source",
+          "text": "Open the **Experiment** page.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Inspect the probe and source",
+          "text": "**Probe** reads **X-ray**: the pattern was measured with X-rays.",
+          "page": "experiment",
+          "target": "experimentType.radiationProbe",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the probe and source",
+          "text": "**X-ray form factors** names the table the calculation takes the atomic form factors from.",
+          "page": "experiment",
+          "target": "scatteringSource.xray_form_factor",
+          "tab": "extras"
+        },
+        {
+          "title": "Inspect the probe and source",
+          "text": "**X-ray dispersion** names the source of the anomalous dispersion corrections.",
+          "page": "experiment",
+          "target": "scatteringSource.xray_dispersion",
+          "tab": "extras"
+        },
+        {
+          "title": "Inspect the two wavelengths",
+          "text": "**Wavelength 1** is the Kα₁ line of the copper tube, in Å.",
+          "page": "experiment",
+          "target": "instrument.setup_wavelength",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the two wavelengths",
+          "text": "**Wavelength 2** is the Kα₂ line, a little longer. Each peak is a doublet of the two.",
+          "page": "experiment",
+          "target": "instrument.setup_wavelength_2",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect their intensity ratio",
+          "text": "**Intensity ratio 2/1** is how strong Kα₂ is against Kα₁.",
+          "page": "experiment",
+          "target": "instrument.setup_wavelength_2_to_1_ratio",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the polarization settings",
+          "text": "**Polarization coefficient** sets the polarization correction of the intensities.",
+          "page": "experiment",
+          "target": "instrument.setup_polarization_coefficient",
+          "tab": "basic"
+        },
+        {
+          "title": "Inspect the polarization settings",
+          "text": "**Monochromator 2θ** is the angle of the monochromator crystal, which also polarizes the beam.",
+          "page": "experiment",
+          "target": "instrument.setup_monochromator_twotheta",
+          "tab": "basic"
+        },
+        {
+          "title": "Fit the prepared project",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the result",
+          "text": "Read the fit results, then press **OK**.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Read the result",
+          "text": "The calculated pattern now follows the measured one, each peak drawn as its Kα₁ and Kα₂ pair.",
+          "page": "analysis",
+          "target": "chart.view.main"
+        }
+      ]
+    }
+  ]
+}
