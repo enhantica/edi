@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Open the supplied fit start",
-          "text": "Click **Start** to begin on the Project page.",
+          "text": "Before this: lessons 3.1 and 3.2. This lesson opens the HRPT fitting example, so it needs nothing saved from them. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -252,7 +252,7 @@
         },
         {
           "title": "Fit the displacement stage",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. It was 2.86: the isotropic displacements fix the intensities at high angle. Each stage lowered it; a stage that leaves it unchanged adds nothing and is the place to stop.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. It was 2.86: the isotropic displacements fix the intensities at high angle. Stop adding parameters when a new stage no longer lowers reduced χ² clearly, the residual shows no more structure, or the new values come out with an s.u. as large as the value (lesson 3.5).",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -294,7 +294,7 @@
         },
         {
           "title": "Save the fitted project",
-          "text": "**Location** now ends in `lbco_hrpt_fitted`: the fitted project is saved there and stays on disk after the tutorial ends.",
+          "text": "**Location** now ends in `lbco_hrpt_fitted`: the fitted project stays there after the tutorial. Lesson 3.4 starts from a fresh copy of the example and reaches the same fit, so it does not need this folder. To compare, choose **Load project** → **Open project folder…** and pick it. Next: lesson 3.4, **3.4. Fit quality and the report**, in **Home → Tutorials**.",
           "page": "project",
           "target": "project.location"
         }
