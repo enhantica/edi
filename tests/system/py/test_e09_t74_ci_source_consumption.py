@@ -15,6 +15,7 @@ import pytest
 import yaml
 
 from tests.fixtures.e09_t75_workflow import active as condition_active
+from tests.fixtures.e09_t75_workflow import ci_jobs
 from tests.fixtures.native_process import environment_bash
 from tests.integration.py.test_e09_t75_native_workflow import APP_JOBS, SDK_OS
 from tests.integration.py.test_e09_t75_sdk_consumer import SHA, consumer
@@ -246,7 +247,7 @@ if args and args[0] in {consuming_tasks!r} and (not skip or args[0] in {direct_t
     'job_name',
     sorted(
         source_edges(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())).keys()
-        - {'cli-native', 'app-macos', 'app-windows'}
+        - {'cli-native', 'app-macos', 'app-windows', 'system-macos'}
     ),
 )
 def test_actual_workflow_consumes_its_common_output_at_fetch_or_build(tmp_path, job_name):
@@ -264,12 +265,17 @@ def test_actual_workflow_consumes_its_common_output_at_fetch_or_build(tmp_path, 
     )
 
     public = public_profile(document['jobs'])
-    area = job_name.removesuffix('-macos')
-    jobs = document['jobs']
-    candidates = APP_JOBS.values() if public and area == 'app' else [job_name]
+    area = job_name
+    jobs = ci_jobs(document['jobs'])
+    if public and area == 'app':
+        candidates = APP_JOBS.values()
+    elif public and area == 'system':
+        candidates = ('system', 'system-macos')
+    else:
+        candidates = (job_name,)
     for candidate in candidates:
         assert candidate in links and links[candidate] == links[job_name], (
-            'Every static app job consumes the exact shared source output'
+            'Every app and system platform consumes the exact shared source output'
         )
         runners = self_hosted_runners(jobs[candidate])
         for index, runner in enumerate(runners):

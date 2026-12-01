@@ -540,7 +540,7 @@ def assert_local_app_checks(manifest):
 
 NIGHTLY_APP_CONDITION = (
     "${{ runner.os != 'Windows' && (!cancelled() && (github.event_name == 'schedule' || "
-    "github.event_name == 'workflow_dispatch') && steps.apphost.outcome == 'success') }}"
+    "inputs.release == true) && steps.apphost.outcome == 'success') }}"
 )
 APP_EVENTS = ('pull_request', 'push', 'schedule', 'workflow_dispatch')
 APP_OUTPUTS = {
@@ -601,7 +601,7 @@ def assert_nightly_app_steps(job):
             f'actual count={len(steps)}'
         )
         assert steps[0].get('if') == NIGHTLY_APP_CONDITION, (
-            'owner decision: app tiers run only on schedule or manual dispatch, including '
+            'owner decision: app tiers run only on nightly or release, including '
             f'after earlier failures; title={title!r}, actual if={steps[0].get("if")!r}'
         )
         assert steps[0].get('run') == f'pixi run -e app --skip-deps {task}', (
@@ -613,7 +613,7 @@ def assert_nightly_app_steps(job):
         f'owner decision: the nightly UI image upload is present once; actual count={len(uploads)}'
     )
     assert uploads[0].get('if') == NIGHTLY_APP_CONDITION, (
-        'owner decision: image upload has the same schedule/manual and cancellation condition; '
+        'owner decision: image upload has the same nightly/release and cancellation condition; '
         f'actual if={uploads[0].get("if")!r}'
     )
     assert uploads[0].get('uses') == './.github/actions/store' and set(
@@ -634,13 +634,16 @@ def assert_nightly_app_steps(job):
         f'actual group steps={groups}'
     )
     for event in APP_EVENTS:
-        for platform in APP_JOB_PLATFORMS.values():
-            assert active(
-                groups[0], event, outputs=APP_OUTPUTS, bindings={'runner.os': platform}
-            ) == (platform != 'Windows' and event != 'pull_request'), (
-                'owner decision: the Linux and macOS app group runs on push, nightly and full '
-                'dispatch and skips PRs; Windows stays build-only'
-            )
+        for release in (False, True) if event == 'workflow_dispatch' else (False,):
+            for platform in APP_JOB_PLATFORMS.values():
+                assert active(
+                    groups[0],
+                    event,
+                    outputs=APP_OUTPUTS,
+                    bindings={'runner.os': platform, 'inputs.release': release},
+                ) == (platform != 'Windows' and (event in {'push', 'schedule'} or release)), (
+                    'owner decision: Linux and macOS run group-app on push, nightly or release'
+                )
     titles = [step.get('name') for step in job['steps']]
     assert titles.index(APP_GROUP_TITLE) < titles.index(APP_TIER_STEPS[0][0]), (
         'owner decision: group-app runs before Qt Quick Test so a Qt Quick failure cannot skip '
@@ -656,7 +659,8 @@ def assert_nightly_app_step_escape_controls():
                 'name': APP_GROUP_TITLE,
                 'if': (
                     "${{ runner.os != 'Windows' && (!cancelled() && "
-                    "github.event_name != 'pull_request' "
+                    "(github.event_name == 'push' || github.event_name == 'schedule' "
+                    '|| inputs.release == true) '
                     "&& steps.onboarding.outcome == 'success') }}"
                 ),
                 'run': 'pixi run --skip-deps group-app',

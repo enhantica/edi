@@ -406,7 +406,7 @@ def _assert_licence_delivery(jobs, active):
         for event in ('push', 'schedule', 'workflow_dispatch'):
             for core_state in ('success', 'failure'):
                 context = {
-                    'states': {'changes': 'success', 'core': core_state, 'crysta-sdk': 'success'},
+                    'states': {'changes': 'success', 'core': core_state},
                     'outputs': {
                         ('inputs', 'run'): 'true',
                         ('apphost', 'outcome'): 'success',
@@ -415,7 +415,7 @@ def _assert_licence_delivery(jobs, active):
                 }
                 assert active(job, event, **context), (
                     'Delegated licence checks remain reachable on main, nightly '
-                    'and full manual runs'
+                    'and round dispatches'
                 )
                 _assert_licence_steps(job, positions, name, event, context, active)
 
@@ -510,20 +510,21 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
         'The exclusive nightly cohort retains all original app-builder witnesses'
     )
     nightly_paths = groups['nightly-only']['paths']
-    parts = [
-        step
-        for step in jobs['system']['steps']
-        if 'pixi run system-tests-part' in step.get('run', '')
-    ]
-    assert len(parts) == 1, 'every system part invokes one required production partition runner'
-    switch = parts[0]['env']['EDI_RUN_NIGHTLY_ONLY']
     core_step = next(
         step for step in jobs['core']['steps'] if 'pixi run core-tests' in step.get('run', '')
     )
-    assert core_step['env']['EDI_RUN_NIGHTLY_ONLY'] == switch, (
-        'Core and system use the same schedule and release nightly switch'
-    )
-    _assert_nightly_inclusion(switch, active)
+    for name in ('system', 'system-macos'):
+        parts = [
+            step
+            for step in jobs[name]['steps']
+            if 'pixi run system-tests-part' in step.get('run', '')
+        ]
+        assert len(parts) == 1, 'Every system part invokes one required partition runner'
+        switch = parts[0]['env']['EDI_RUN_NIGHTLY_ONLY']
+        assert core_step['env']['EDI_RUN_NIGHTLY_ONLY'] == switch, (
+            'Core and both system jobs use the same nightly and release switch'
+        )
+        _assert_nightly_inclusion(switch, active)
     weekly_paths = groups['weekly-only']['paths']
     for omitted in (False, True):
         result = _partition_transport(groups, omitted)
@@ -626,7 +627,7 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
         assert len(legs) == 3 and {(leg['platform'], leg['sdk'], leg['part']) for leg in legs} == {
             (platform, sdk, part) for part in (1, 2, 3)
         }, f'{platform} system job keeps all three shards on its SDK platform'
-        public_system_app_route(job)
+        public_system_app_route(job, sdk, app)
         require_public_steps(job, 'system', sdk)
         assert not job.get('continue-on-error'), 'A red system shard must remain a red gate'
         assert job['env']['CRYSTA_SOURCE_SHA'] == '${{ needs.changes.outputs.crysta_sha }}', (

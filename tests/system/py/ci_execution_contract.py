@@ -18,6 +18,7 @@ from pathlib import Path
 
 import yaml
 
+from tests.fixtures.e09_t75_workflow import ci_route, resolve_runner_matrix
 from tests.fixtures.fast_ci.workflow import run_shell
 from tests.fixtures.native_process import environment_bash
 
@@ -222,7 +223,7 @@ def runner_labels(source, ctx):
     return render(source, ctx)
 
 
-def contexts(workflow, event, branch='main', cron=None, *, names=True):
+def contexts(workflow, event, branch='main', cron=None, *, names=True, release=False):
     crons = schedule_crons(workflow) if event == 'schedule' else ['']
     if cron is not None:
         if cron not in crons:
@@ -230,11 +231,17 @@ def contexts(workflow, event, branch='main', cron=None, *, names=True):
             raise ValueError(message)
         crons = [cron]
     for scheduled in crons:
-        yield from job_contexts(workflow, event, branch, scheduled, names=names)
+        yield from job_contexts(workflow, event, branch, scheduled, names=names, release=release)
 
 
-def job_contexts(workflow, event, branch, scheduled, *, names=True):
-    for key, job in workflow['jobs'].items():
+def job_contexts(workflow, event, branch, scheduled, *, names=True, release=False):
+    base = 'main' if event == 'pull_request' else ''
+    bindings = ci_route(workflow['jobs'], event, base)['bindings']
+    for key, declared_job in workflow['jobs'].items():
+        job = declared_job
+        include = job.get('strategy', {}).get('matrix', {}).get('include')
+        if isinstance(include, str) and 'needs.changes.outputs.' in include:
+            job = resolve_runner_matrix(job, None, event=event, bindings=bindings)
         matrix = job.get('strategy', {}).get('matrix', {})
         axes = {k: v for k, v in matrix.items() if k not in {'include', 'exclude'}}
         rows = [dict(zip(axes, row, strict=True)) for row in itertools.product(*axes.values())]
@@ -265,8 +272,10 @@ def job_contexts(workflow, event, branch, scheduled, *, names=True):
                 if event == 'pull_request'
                 else '',
                 'github.event.pull_request.head.sha': '79' * 20 if event == 'pull_request' else '',
+                'github.event.pull_request.base.sha': '78' * 20 if event == 'pull_request' else '',
                 'github.sha': '79' * 20,
                 'github.token': 'trace-only-token',
+                'github.workspace': '/fixture/edi',
                 'github.base_ref': 'main' if event == 'pull_request' else '',
                 'github.head_ref': branch if event == 'pull_request' else '',
                 'github.run_id': 790,
@@ -274,6 +283,9 @@ def job_contexts(workflow, event, branch, scheduled, *, names=True):
                 'github.event.schedule': scheduled,
                 'runner.temp': '/tmp/ci-selection-probe',
                 'inputs.core_only': False,
+                'inputs.static_capture': False,
+                'inputs.release': release,
+                **bindings,
                 'needs.changes.result': 'success',
                 **{f'needs.{name}.result': 'success' for name in workflow['jobs']},
                 'needs.changes.outputs.app_build': 'true',

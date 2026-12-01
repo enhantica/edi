@@ -3,7 +3,11 @@
 import ast
 import json
 import math
+import os
 import re
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 import yaml
@@ -59,6 +63,36 @@ def active(node, event, ref=None, outputs=None, states=None, **context):
     return bool(expression_value(value, event, ref, outputs, states, **context))
 
 
+def download_attempts(steps):
+    downloads = [step for step in steps if step.get('uses') == 'actions/download-artifact@v4']
+    assert len(downloads) == 3, 'One artifact has one initial download and two retries'
+    first, second, final = downloads
+    first_failed = "steps.first.outcome == 'failure'"
+    second_failed = first_failed + " && steps.second.outcome == 'failure'"
+    assert (first.get('id'), second.get('id')) == ('first', 'second'), (
+        'Retry conditions refer to the actual attempted downloads'
+    )
+    for attempt, condition in zip(downloads, (None, first_failed, second_failed), strict=True):
+        assert (unwrap_expression(attempt['if']) if 'if' in attempt else None) == condition, (
+            'Each retry runs only after all earlier downloads failed'
+        )
+        assert bool(attempt.get('continue-on-error')) == (attempt is not final), (
+            'Earlier failures permit a retry and final download failure fails the action'
+        )
+    for preceding, following, delay, condition in (
+        (first, second, 20, first_failed),
+        (second, final, 60, second_failed),
+    ):
+        pause = steps[steps.index(preceding) + 1 : steps.index(following)]
+        assert len(pause) == 1 and pause[0].get('run') == f'sleep {delay}', (
+            'Retries allow the just-published artifact to become downloadable'
+        )
+        assert unwrap_expression(pause[0].get('if')) == condition, (
+            'Retry delays are skipped once the download succeeds'
+        )
+    return downloads
+
+
 def unwrap_expression(value):
     return str(value).strip().removeprefix('${{').removesuffix('}}').strip()
 
@@ -100,6 +134,7 @@ def expression_value(  # noqa: PLR0913 - each keyword is one workflow context in
         'github.event.pull_request.head.ref': head_ref,
         'github.event.release.prerelease': prerelease,
         'inputs.core_only': core_only,
+        'inputs.release': False,
         'inputs.component': component,
         'needs.changes.outputs.wasm_build': str(wasm_build).lower(),
         'github.repository': repository,
@@ -256,15 +291,41 @@ def resolve_runner_matrix(job, producer, *, resolver=None, event='push', binding
         assert resolver and resolver['outputs']['build'] == '${{ steps.build.outputs.build }}', (
             'SDK runner rows must come from the cache resolver'
         )
-        script = next(step['run'] for step in resolver['steps'] if step.get('id') == 'build')
-        assigned = re.search(r'^rows = (\[.*\])$', script, re.MULTILINE)
-        assert assigned and 'for p, r in rows if not hit[p]' in script, (
-            'The SDK cache resolver filters a literal platform and runner inventory'
-        )
-        rows = [
-            {'platform': platform, 'runner': runner}
-            for platform, runner in ast.literal_eval(assigned[1])
-        ]
+        step = next(step for step in resolver['steps'] if step.get('id') == 'build')
+        script = re.fullmatch(r"python3 - <<'PYTHON'\n(.*)\nPYTHON\s*", step['run'], re.DOTALL)
+        assert script, 'SDK matrix resolution runs the bounded local Python planner'
+        inputs = {
+            'LINUX_ONLY': '${{ inputs.linux-only }}',
+            'ONLY': '${{ inputs.only }}',
+            'HIT_linux_64': '${{ steps.linux-64.outputs.cache-hit }}',
+            'HIT_osx_arm64': '${{ steps.osx-arm64.outputs.cache-hit }}',
+            'HIT_win_64': '${{ steps.win-64.outputs.cache-hit }}',
+        }
+        assert step['env'] == inputs, 'SDK resolver binds its platform choices and each cache hit'
+        values = bindings or {}
+        env = {
+            key: str(item).lower() if isinstance(item, bool) else str(item)
+            for key, expression in inputs.items()
+            if (item := values.get(unwrap_expression(expression))) is not None
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / 'outputs'
+            subprocess.run(
+                [sys.executable, '-c', script[1]],
+                cwd=directory,
+                env={
+                    **os.environ,
+                    **dict.fromkeys(inputs, ''),
+                    **env,
+                    'GITHUB_OUTPUT': str(output),
+                },
+                check=True,
+                capture_output=True,
+                timeout=5,
+            )
+            key, _, content = output.read_text().strip().partition('=')
+        assert key == 'build', 'The SDK planner publishes the matrix consumed by the build'
+        rows = json.loads(content)
         return {**job, 'strategy': {**job['strategy'], 'matrix': {**matrix, 'include': rows}}}
     if include == '${{ fromJSON(needs.plan.outputs.python_full) }}':
         assert (

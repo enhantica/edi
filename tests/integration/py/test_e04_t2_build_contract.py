@@ -626,7 +626,8 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, event
     job = next(job for _, name, job in expanded_jobs() if name == f'app · {platform}')
     # Actions stringifies YAML env values (EDI_NATIVE_ARTIFACT is declared as 1).
     env.update({key: str(value) for key, value in job.get('env', {}).items()})
-    binding = {'runner.os': platform}
+    release = event == 'workflow_dispatch'
+    binding = {'runner.os': platform, 'inputs.release': release}
     for step in job['steps']:
         cmd = step.get('run', '')
         if not re.search(
@@ -648,8 +649,8 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, event
                 event,
                 outputs=APP_OUTPUTS,
                 bindings=binding,
-            ) == (event != 'pull_request'), (
-                'The app group runs on push, nightly and full manual, and skips PRs'
+            ) == (event in {'push', 'schedule'} or release), (
+                'The app group runs on push, nightly and release'
             )
         else:
             assert str(condition).removeprefix('${{').removesuffix('}}').strip() == (
@@ -660,9 +661,9 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, event
                 'Build and ordinary app checks keep their input guard on Linux and macOS; '
                 f'platform={platform}, command={cmd}, actual condition={condition!r}'
             )
-        assert not active(step, event, outputs=APP_OUTPUTS, bindings={'runner.os': 'Windows'}), (
-            f'The shared step {cmd} must never run on the build-only Windows job'
-        )
+        assert not active(
+            step, event, outputs=APP_OUTPUTS, bindings={**binding, 'runner.os': 'Windows'}
+        ), f'The shared step {cmd} must never run on the build-only Windows job'
         if not active(step, event, outputs=APP_OUTPUTS, bindings=binding):
             continue
         step_env = {
@@ -692,7 +693,7 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, event
     )
     app_calls = {'check:app-test', 'check:app-ui-test'} & set(observed)
     assert app_calls == ({'check:app-test', 'check:app-ui-test'} if enabled else set()), (
-        'Owner decision: both desktop tiers execute on schedule/manual, neither on PR/push; '
+        'Owner decision: both desktop tiers execute on nightly or release; '
         f'platform={platform}, event={event}, actual calls={observed}'
     )
 
