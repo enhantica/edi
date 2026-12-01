@@ -55,7 +55,7 @@
         },
         {
           "title": "Inspect the two experiment weights",
-          "text": "**Joint-fit weights** gives **d1a** and **lab** the same weight, 0.5 each: the two patterns count equally in the joint χ².",
+          "text": "**Joint-fit weights** gives **d1a** and **lab** the same weight, 0.5 each. Each pattern's points are multiplied by its weight in the joint χ², so equal weights scale neither pattern against the other.",
           "page": "analysis",
           "target": "jointFit.list",
           "tab": "extras"
