@@ -3436,12 +3436,15 @@ NB_MODULE(_edi, m) {
                 edi::effective_peak_type(*self.experiment);
             const nb::object print = nb::module_::import_("builtins").attr("print");
             print("Supported peak types");
+            // Only the profiles of this experiment's beam mode: the type refuses the others.
+            const edi::BeamModeEnum mode = self.experiment->effective_beam_mode();
             for (nb::handle tag : active_tags(*g_peak_registry)) {
                 const std::string token = nb::cast<std::string>(nb::str(tag));
+                if (edi::peak_type_beam_mode(token).value_or(mode) != mode) continue;
                 print((token == current ? "* " : "  ") + token);
             }
         },
-        "Print supported peak types, marking the active one (diffraction-lib "
+        "Print the peak types this experiment's beam mode supports, marking the active one (diffraction-lib "
         "SwitchableCategoryBase.show_supported — ruling absorb-ten-26).");
     peak.def_prop_rw(
             "type",
