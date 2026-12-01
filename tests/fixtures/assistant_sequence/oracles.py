@@ -74,10 +74,14 @@ def reduced_interval(banks, free_count):
 
 def powder_rows(case, digits):
     folder = FULLPROF / case
-    lines = (folder / 'fit.prf').read_text(encoding='utf-8').splitlines()
+    return [(1.0, 0.5 * 10**-digits, igor_rows(folder / 'fit.prf', folder / 'fit.dat'))]
+
+
+def igor_rows(profile, data):
+    lines = profile.read_text(encoding='utf-8').splitlines()
     begin = lines.index('BEGIN')
     observed = {}
-    for line in (folder / 'fit.dat').read_text(encoding='utf-8').splitlines():
+    for line in data.read_text(encoding='utf-8').splitlines():
         if line.strip() and not line.startswith(('!', '#')):
             x, value, sigma = line.split()[:3]
             observed[Decimal(x)] = float(value), float(sigma)
@@ -87,10 +91,13 @@ def powder_rows(case, digits):
             x, _, calculated, _ = (line[start : start + 12] for start in range(0, 48, 12))
             value, sigma = observed.pop(Decimal(x))
             if sigma <= 0:
-                msg = f'{case} has a non-positive uncertainty at {x.strip()}'
+                msg = f'{data.name} has a non-positive uncertainty at {x.strip()}'
                 raise ValueError(msg)
             rows.append((value, float(calculated), sigma))
-    return [(1.0, 0.5 * 10**-digits, rows)]
+    if observed:
+        msg = f'{profile.name} did not cover all selected observations'
+        raise ValueError(msg)
+    return rows
 
 
 def reflection_rows(case):
@@ -141,32 +148,63 @@ def beer_banks():
     ]
 
 
-def beer_rows(data_path, profile_path, mask):
-    observed = {}
+def selected_beer_observations(data_path, mask):
+    selected = {}
     for line in data_path.read_text(encoding='utf-8').splitlines():
-        if line.strip() and not line.startswith('#'):
-            coordinate, intensity, sigma = map(float, line.split())
-            axis32 = struct.unpack('f', struct.pack('f', coordinate))[0]
-            observed[Decimal(axis32)] = intensity, sigma
-    axes = sorted(observed)
-    half_step = Decimal('0.00005')
-    lines = profile_path.read_text(encoding='utf-8').splitlines()
-    header = next(i for i, line in enumerate(lines) if 'Yobs' in line and 'Ycal' in line)
-    rows = []
-    last_axis = Decimal(0)
-    for line in lines[header + 1 :]:
-        fields = line.split()
-        if len(fields) < 5 or Decimal(fields[0]) <= last_axis:
-            break
-        axis = Decimal(fields[0])
-        last_axis = axis
-        if any(lo < axis < hi for lo, hi in mask):
+        if not line.strip() or line.startswith('#'):
             continue
+        coordinate, intensity, sigma = map(Decimal, line.split())
+        axis32 = struct.unpack('f', struct.pack('f', float(coordinate)))[0]
+        if sigma > 0 and not any(lo <= coordinate <= hi for lo, hi in mask):
+            key = Decimal(axis32)
+            if key in selected:
+                msg = f'{data_path.name} has ambiguous coordinates at FullProf precision'
+                raise ValueError(msg)
+            selected[key] = (coordinate, float(intensity), float(sigma))
+
+    return selected
+
+
+def beer_rows(data_path, profile_path, mask):
+    selected = selected_beer_observations(data_path, mask)
+    axes = sorted(selected)
+    half_step = Decimal('0.00005')
+    rows = []
+    matched = set()
+    for line in beer_profile_data(profile_path):
+        tof, _, calculated, _, _ = line.split()
+        axis = Decimal(tof)
         match = bisect_left(axes, axis - half_step)
         if match == len(axes) or abs(axes[match] - axis) > half_step:
-            msg = f'{profile_path.name} TOF {axis} has no matching raw observation'
+            continue
+        if axes[match] in matched:
+            msg = f'{profile_path.name} repeats the calculated profile at {tof}'
             raise ValueError(msg)
-        intensity, sigma = observed.pop(axes[match])
-        if sigma > 0:
-            rows.append((intensity, float(fields[2]), sigma))
+        matched.add(axes[match])
+        _, intensity, sigma = selected[axes[match]]
+        rows.append((intensity, float(calculated), sigma))
+    if matched != selected.keys():
+        missing = [selected[key][0] for key in selected.keys() - matched]
+        msg = f'{profile_path.name} is missing selected observations: {sorted(missing)[:5]}'
+        raise ValueError(msg)
     return rows
+
+
+def beer_profile_data(profile_path):
+    lines = profile_path.read_text(encoding='utf-8').splitlines()
+    points = int(lines[1].split()[1])
+    header = next(i for i, line in enumerate(lines) if 'Yobs' in line and 'Ycal' in line)
+    profile = lines[header + 1 : header + 1 + points]
+    if len(profile) != points or any(len(row.split()) != 5 for row in profile):
+        msg = f'{profile_path.name} has an incomplete pattern before its reflection table'
+        raise ValueError(msg)
+    return profile
+
+
+def pbso4_asymmetry_off_banks():
+    archive = FULLPROF / 'pd-neut-xray-cwl_pbso4-d1a-lab/asymmetry-off'
+    profiles = Path(__file__).with_name('pbso4-asymmetry-off')
+    return [
+        (1.0, 0.005, igor_rows(profiles / f'fit_{pattern}.prf', archive / f'fit_{pattern}.dat'))
+        for pattern in (1, 2)
+    ]

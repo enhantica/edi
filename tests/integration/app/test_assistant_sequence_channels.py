@@ -1,9 +1,12 @@
 """Capture instruction delivery at the real desktop provider adapters."""
 
 import os
+import shutil
 
+import edi
 import pytest
 
+from tests.fixtures.assistant_sequence.instructions import check_canonical_text
 from tests.integration.app.test_assistant_misfit_workflow import actor_in, replies, send
 from tests.integration.app.test_provider_runtime import ROOT, run_probe
 from tests.system.py import test_e11_t5_dev_native_integration as native
@@ -27,7 +30,7 @@ def test_launch_delivers_the_shared_fit_rules_to_the_conversation(tmp_path, prov
         assert tools == {'Skill', 'WebSearch', 'WebFetch'}, (
             'Claude must expose the skill and read-only web tools without file or command tools'
         )
-        delivered = turn['instructions']
+        delivered = turn['prompt_files']['--system-prompt-file']
     else:
         (turn,) = [
             row
@@ -35,12 +38,8 @@ def test_launch_delivers_the_shared_fit_rules_to_the_conversation(tmp_path, prov
             if row['event'] == 'copilot-session-open' and row['session'] == prompt['session']
         ]
         delivered = turn['instructions']
-    for tool in ('run_fit_sequence', 'research'):
-        delivered = delivered.replace(f'mcp__edi__{tool}', tool).replace(f'edi-{tool}', tool)
-    rules = [line.strip() for line in expected.splitlines() if 'Lorentzian' in line]
-    assert rules and all(rule in delivered for rule in rules), (
-        'The conversation must receive the same base profile rules before its first prompt'
-    )
+    prefix = 'mcp__edi__' if provider == 'claude' else 'edi-'
+    check_canonical_text(expected, delivered, prefix)
     catalogues = [set(row['names']) for row in rows if row['event'] == 'mcp-tools']
     assert catalogues and all({'run_fit_sequence', 'research'} <= names for names in catalogues), (
         'The launched conversation must have both shared tools in its live catalogue'
@@ -55,13 +54,17 @@ def test_codex_sends_base_instructions_and_keeps_only_hosted_search(tmp_path):
         assert launches, 'The fixture must observe a real Codex thread start'
         launch = launches[-1]['params']
         source = (ROOT / 'data/assistant/instructions.md').read_text(encoding='utf-8')
-        rules = [line.strip() for line in source.splitlines() if 'Lorentzian' in line]
-        assert rules and all(rule in launch.get('baseInstructions', '') for rule in rules), (
-            'Codex must receive the shared profile rules through baseInstructions'
+        canonical = check_canonical_text(source, launch.get('baseInstructions', ''))
+        assert canonical.strip() not in launch.get('developerInstructions', ''), (
+            'The full shared text must reach Codex only through its base channel'
         )
-        assert all(rule not in launch.get('developerInstructions', '') for rule in rules), (
-            'The shared profile rules must enter Codex once through its base channel'
+        assert launch['sandbox'] == 'read-only' and not launch['environments'], (
+            'The Codex conversation must not receive writable filesystem or OS handlers'
         )
+        forbidden = ('shell_tool', 'stable_environment_tools', 'multi_agent', 'apps', 'plugins')
+        assert all(
+            launch['config'].get(f'features.{feature}') is False for feature in forbidden
+        ), 'Codex must disable file, command, agent and hosted plugin tools'
         assert launch['config']['web_search'] == 'live', (
             'The sandboxed Codex conversation must keep hosted web search available'
         )
@@ -102,3 +105,63 @@ def test_research_refuses_a_local_file_and_bounds_search_offline(tmp_path):
         )
     finally:
         actor.close()
+
+
+def test_codex_sequence_call_reaches_engine_and_has_one_desktop_undo(tmp_path):
+    scope = {'experiments': ['bank']}
+    givens = {'subset': ['experiments[bank].background[1].coef']}
+    calls = [
+        [native.tool_call('run_fit_sequence', 'comparable-sequence', scope=scope, givens=givens)],
+        [native.tool_call('undo_fit', 'revert-sequence')],
+    ]
+    actor = actor_in(tmp_path / 'recorded-codex', calls)
+    try:
+        witness_path = tmp_path / 'engine-witness'
+        shutil.copytree(actor.folder / 'project', witness_path)
+        witness = edi.Project.load(witness_path)
+        expected = witness.fit_sequence(scope=scope, givens=givens)
+        assert expected['status'] == 'completed' and expected['parameters'], (
+            'The direct reference call must reach an accepted engine fit on the identical project'
+        )
+        assert expected['n_points'] == 9, (
+            'The bank-only replay input must exclude all nine observations in the other bank'
+        )
+        before = actor.command('pattern_inputs')['reply']['patterns']
+        send(actor, 1)
+        result = replies(actor)['comparable-sequence']
+        assert result['success'], 'The recorded call must reach the native sequence dispatcher'
+        report = result['value']['report']
+        assert (
+            report['n_points'] == expected['n_points'] and report['n_free'] == expected['n_free']
+        ), 'The adapter must retain the engine observation and parameter populations'
+        assert report['reduced_chi_square'] == pytest.approx(
+            expected['reduced_chi_square'], rel=1e-8, abs=1e-10
+        ), 'The live adapter must return the actual engine result for the specified scope'
+        assert report['parameters'] == expected['parameters'], (
+            'The result must carry the independently repeated fitted directions and values'
+        )
+        after = actor.command('pattern_inputs')['reply']['patterns']
+        assert after != before, 'The accepted sequence must change the live project'
+        send(actor, 2)
+        assert replies(actor)['revert-sequence']['success'], (
+            'One ordinary desktop Undo must be available after the sequence'
+        )
+        assert actor.command('pattern_inputs')['reply']['patterns'] == before, (
+            'One Undo must restore all pre-sequence patterns'
+        )
+    finally:
+        actor.close()
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='The offline CLI fixture is a shell script')
+@pytest.mark.parametrize(
+    ('scenario', 'expected'), [('copilot-listed-default', 'gpt-6.2-sol'), ('', 'gpt-4.1')]
+)
+def test_fresh_copilot_composer_applies_only_an_offered_default(tmp_path, scenario, expected):
+    rows, _ = run_probe(tmp_path, 'copilot', scenario=scenario)
+    (settings,) = [row for row in rows if row['event'] == 'copilot-prompt-settings']
+    assert settings['model'] == expected, (
+        'A new conversation must use the configured default only when its account offers it'
+    )
+    if scenario:
+        assert settings['effort'] == 'medium', 'The selected default must use medium effort'

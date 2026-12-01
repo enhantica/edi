@@ -22,7 +22,7 @@ checks that the absolute weight scale is retained.
 The mixed neutron and X-ray start has a different asymmetry model from
 FullProf. Its independent comparison covers the pooled Rwp and free count.
 Its reduced objective and fitted values have no like-for-like reference in
-this variant. The asymmetry-off profiles still need an independent replay.
+this variant. The asymmetry-off variant uses the separately replayed FullProf profiles.
 Earlier edi terminal values in the catalogue are labelled regression pins.
 
 Place each owner capture in its case directory as `chatgpt.json`, `claude.json`

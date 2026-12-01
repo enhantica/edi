@@ -46,7 +46,19 @@ EFFORT_LEVELS = ['low', 'medium', 'high']
 
 def copilot_options(state):
     # The configuration options as ACP reports them for this process's current selection.
-    if not os.environ.get('EDI_PROVIDER_TEST_SCENARIO', '').startswith('copilot-settings-'):
+    scenario = os.environ.get('EDI_PROVIDER_TEST_SCENARIO', '')
+    if scenario == 'copilot-listed-default':
+        return [
+            {
+                **COPILOT_MODELS[0],
+                'currentValue': state['model'],
+                'options': [
+                    *COPILOT_MODELS[0]['options'],
+                    {'value': 'gpt-6.2-sol', 'name': 'GPT-6.2 Sol'},
+                ],
+            }
+        ]
+    if not scenario.startswith('copilot-settings-'):
         return COPILOT_MODELS
     model = {
         **COPILOT_MODELS[0],
@@ -369,6 +381,14 @@ def copilot_headless(identity):
             # The pinned CLI's shape: a model without effort levels has neither field.
             observe('copilot-models-read')
             models = [{'id': 'gpt-4.1', 'name': 'GPT-4.1', 'capabilities': {}}]
+            if scenario == 'copilot-listed-default':
+                models.append({
+                    'id': 'gpt-6.2-sol',
+                    'name': 'GPT-6.2 Sol',
+                    'capabilities': {},
+                    'supportedReasoningEfforts': ['medium', 'high'],
+                    'defaultReasoningEffort': 'medium',
+                })
             if scenario.startswith('copilot-settings-'):
                 # copilot-settings-no-default: the list names the efforts but no default.
                 models.append({
@@ -952,6 +972,10 @@ def main():
     }
     workspace = workspace_for_launch(provider, argv, skill_root)
     gh_config = os.environ.get('GH_CONFIG_DIR')
+    prompt_flags = ('--system-prompt-file', '--append-system-prompt-file')
+    prompt_files = {
+        flag: read_instructions(Path(option(argv, flag))) for flag in prompt_flags if flag in argv
+    }
     observe(
         'launch',
         argv=argv,
@@ -964,11 +988,8 @@ def main():
         ),
         skill_files=skill_bytes(skill_root) if workspace else {},
         chatgpt_skill_files=skill_bytes(workspace / '.agents/skills') if workspace else {},
-        instructions=(
-            read_instructions(Path(option(argv, '--system-prompt-file')))
-            if '--system-prompt-file' in argv
-            else ''
-        ),
+        prompt_files=prompt_files,
+        instructions=next(iter(prompt_files.values()), ''),
     )
     if argv[:2] == ['auth', 'status']:
         write({

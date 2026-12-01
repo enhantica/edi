@@ -38,7 +38,11 @@ BUILTIN_TOOLS = {
     'write',
 }
 TOOL_PREFIX = {'claude': 'mcp__edi__', 'copilot': 'edi-'}
-CODEX_ONLY_TOOLS = {'request_user_input_async', 'web_fetch', 'web_search', 'webfetch', 'websearch'}
+CODEX_ONLY_TOOLS = {'request_user_input_async'}
+WEB_TOOLS = {
+    'claude': {'webfetch', 'websearch'},
+    'copilot': {'web_fetch', 'web_search'},
+}
 
 
 def stage_install(tmp_path, provider, receipt, scenario):
@@ -241,11 +245,11 @@ def check_instructions(instructions, provider, tool_names):
     assert not unavailable, (
         f'Runtime instructions must omit bare edi names and ChatGPT-only tools: {unavailable}'
     )
-    assert not BUILTIN_TOOLS.intersection(
+    assert not (BUILTIN_TOOLS - WEB_TOOLS[provider]).intersection(
         (quoted or described).lower() for quoted, described in explicit_tools
-    ), 'The instructions must omit built-in tools disabled for this runtime'
-    assert 'cannot search the web or open web pages' in instructions, (
-        'Runtimes with no web tools must receive the no-web instruction at conversation open'
+    ), 'The instructions must omit every built-in outside the provider web-read allowlist'
+    assert 'cannot search the web or open web pages' not in instructions, (
+        'The session guidance must permit the documented read-only web capabilities'
     )
     assert not re.search(
         r'questions cannot be asked here|not offered[^.]*\bstop\b', instructions, re.IGNORECASE
@@ -280,23 +284,33 @@ def test_copilot_shows_edi_tool_reply_after_account_readback(tmp_path):
     rows, turns, catalogues = probe_tool_catalogue(tmp_path, 'copilot')
     for turn in turns:
         argv = turn['argv']
-        assert {'--no-auto-update', '--disable-builtin-mcps', '--available-tools'} <= set(argv), (
-            'Copilot must disable updates and use a closed tool list with built-in MCP off'
+        assert {'--no-auto-update', '--available-tools'} <= set(argv), (
+            'Copilot must disable updates and expose an explicit closed tool list'
         )
         assert not {'--allow-all', '--yolo'}.intersection(argv), (
             'Copilot must never be started with a blanket permission grant'
         )
-        allowed = [argv[index + 1] for index, arg in enumerate(argv[:-1]) if arg == '--allow-tool']
-        assert allowed == ['skill', 'edi'], (
-            'Copilot may pre-allow only the skill loader and the edi MCP server'
+        allowed = {argv[index + 1] for index, arg in enumerate(argv[:-1]) if arg == '--allow-tool'}
+        available = set(argv[argv.index('--available-tools') + 1].split(','))
+        search = {
+            name
+            for name in available
+            if name in {'web_search', 'github-mcp-server-web_search', 'github-web_search'}
+        }
+        assert len(search) == 1 and 'web_fetch' in available, (
+            'Copilot must offer both its web fetch and the GitHub web search'
+        )
+        assert '--disable-builtin-mcps' not in argv, (
+            'The GitHub MCP search must be reachable on the actual Copilot conversation route'
+        )
+        assert {'skill', 'edi'} <= allowed <= {'skill', 'edi', 'web_fetch'} | search, (
+            'Copilot must pre-allow only edi, skills and any offered read-only web tools'
         )
         assert turn['gh_config_empty'], 'Copilot must not see an inherited gh login'
-        available = argv[argv.index('--available-tools') + 1].split(',')
         assert any(
-            len(available) == len(names) + 1
-            and set(available) == {'skill', *(f'edi-{name}' for name in names)}
+            available == {'skill', 'web_fetch', *search, *(f'edi-{name}' for name in names)}
             for names in catalogues
-        ), 'Copilot can be launched with exactly the edi catalogue and the skill loader'
+        ), 'Copilot must keep shell, file, agent and unrelated MCP tools out of the allowlist'
     capabilities = [row['capabilities'] for row in rows if row['event'] == 'acp-client']
     assert capabilities and all(
         not capability.get('fs') and not capability.get('terminal') for capability in capabilities
