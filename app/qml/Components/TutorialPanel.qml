@@ -1895,6 +1895,20 @@ Popup {
         const menu = header !== null ? header.menu as FreeHeaderMenu : null;
         return menu !== null ? menu.filter : null;
     }
+    // Where a card below `rect` starts: under the control, or under the whole app bar for a control in it, whose
+    // buttons are shorter than the bar.
+    function belowY(rect, bar) {
+        const bottom = bar !== null ? Math.max(rect.y + rect.height, ItemLocator.visibleRect(bar).y + ItemLocator.visibleRect(bar).height) : rect.y + rect.height;
+        return bottom + panel.gap;
+    }
+    // A control pressed as a click presses it: a button's click(), or the clicked signal of one drawn by hand (a chart
+    // toolbar's ChartToolButton).
+    function press(control) {
+        if (typeof control.click === "function")
+            control.click();
+        else if (typeof control.clicked === "function")
+            control.clicked();
+    }
     // The rows the filters show: how many can be fitted, how many of those are free, and how many are free at all.
     function shownCounts(filter) {
         const counts = {
@@ -2277,7 +2291,8 @@ Popup {
         // A control in the app bar: the whole bar stays clear, so the card covers none of the tabs and buttons a step
         // names there (the owner, 2026-12-01: it hid Report while pointing at Analysis).
         const appBar = ItemLocator.find(window, "appBar");
-        if (appBar && panel.isWithin(item, appBar))
+        const inAppBar = appBar !== null && panel.isWithin(item, appBar);
+        if (inAppBar)
             obstacles.push(ItemLocator.visibleRect(appBar));
         // A control in the main view: the sidebar beside it stays clear, as the table it explains may be there.
         const mainView = ItemLocator.find(window, `workflow.${panel.current.page}.mainContent`);
@@ -2295,10 +2310,10 @@ Popup {
             panel.side = "left";
             panel.x = rect.x - panel.gap - panel.width;
             panel.y = besideY;
-        } else if (rect.y + rect.height + panel.gap + panel.height + margin <= height && free(alongX, rect.y + rect.height + panel.gap)) {
+        } else if (rect.y + rect.height + panel.gap + panel.height + margin <= height && free(alongX, panel.belowY(rect, inAppBar ? appBar : null))) {
             panel.side = "below";
             panel.x = alongX;
-            panel.y = rect.y + rect.height + panel.gap;
+            panel.y = panel.belowY(rect, inAppBar ? appBar : null);
         } else if (rect.y - panel.gap - panel.height >= margin && free(alongX, rect.y - panel.gap - panel.height)) {
             panel.side = "above";
             panel.x = alongX;
