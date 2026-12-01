@@ -1990,7 +1990,10 @@ bool adopt_magnetic_family_setting(Structure& s, bool reinfer_letters) {
         if (magnetic.parent.name_h_m_alt.empty() && magnetic.parent.it_number.empty()) {
             magnetic.parent.name_h_m_alt = setting->name_h_m;
             magnetic.parent.it_number = std::to_string(setting->it_number);
-            magnetic.derived.parent_code = setting->coord_system_code;
+            // Its setting too, which the name alone may not tell (R 3 names a hexagonal and a rhombohedral one): a
+            // save writes it, so a project read back keeps it.
+            if (!setting->coord_system_code.empty())
+                magnetic.parent.reference_setting = std::to_string(setting->it_number) + ":" + setting->coord_system_code;
         }
     });
     // The letters from the table again: every site's after an edit changed the setting, a missing one after a read.
@@ -2205,7 +2208,8 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
             description = MagneticDescription{};
             description.parent.name_h_m_alt = group.name_h_m;
             description.parent.it_number = std::to_string(group.it_number);
-            description.derived.parent_code = group.coord_system_code;
+            if (!group.coord_system_code.empty())
+                description.parent.reference_setting = std::to_string(group.it_number) + ":" + group.coord_system_code;
             if (!transform.empty()) description.transforms = {{"1", crysta::MagneticTransform{transform, "BNS"}}};
         });
         set_magnetic_symmetry(trial, std::move(operations), std::move(centerings), name);

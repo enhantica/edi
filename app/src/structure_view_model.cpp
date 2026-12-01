@@ -1217,36 +1217,38 @@ ParentGroupView StructureViewModel::parentGroup() const {
     std::erase(own, ' ');
     std::erase(named, ' ');
     const bool differs = !parent.empty() && (!identity(parent.transform_pp_abc) || (!named.empty() && named != own));
-    // The standard setting, its number's default in crysta's table, only where the held setting is known to be it: by
-    // a name no other setting of the number shares (R 3 names both its hexagonal and its rhombohedral setting), or by
-    // the name and the setting's code where that is known.
+    // The standard setting, its number's default in crysta's table, only where the parent's setting is known to be
+    // it. The parent is resolved from its own number, name and reference setting (`146:h`, which the app writes for a
+    // parent it fills in, so a project read back keeps it); with no parent given, from the structure's own group.
+    // Its setting is known by its reference setting's code, by the structure's own code, or by a name no other setting
+    // of the number shares (R 3 names both its hexagonal and its rhombohedral setting).
     bool standard = false;
     try {
+        const bool given = !parent.name_h_m_alt.empty() || !parent.it_number.empty();
         const int number = !parent.it_number.empty() ? std::stoi(parent.it_number) : edi::space_group_it_number(structure_.space_group);
+        std::string code;
+        if (const std::size_t colon = parent.reference_setting.rfind(':'); colon != std::string::npos) {
+            code = parent.reference_setting.substr(colon + 1);
+            std::erase(code, ' ');
+        } else if (!given) {
+            code = structure_.space_group.coord_system_code.value();
+        }
+        std::string held = given ? named : own;
+        if (held.empty() && !code.empty())  // a parent given by its number and reference setting alone
+            if (const auto declared = edi::space_group_setting_for_code(number, code)) {
+                held = declared->name_h_m;
+                std::erase(held, ' ');
+            }
         if (const auto setting = edi::space_group_setting_for_number(number)) {
             std::string name = setting->name_h_m;
             std::erase(name, ' ');
-            const std::string& held = named.empty() ? own : named;
             int sharing = 0;
             for (const edi::SpaceGroupSettingName& each : edi::space_group_settings()) {
                 std::string other = each.name_h_m;
                 std::erase(other, ' ');
                 sharing += each.it_number == number && other == held ? 1 : 0;
             }
-            // The held setting's code, where it is known: the one the program took a parent it filled in from, the
-            // one a file's reference setting names (`146:h`, `R 3 :r`), or, with no parent named, the structure's own.
-            std::string code;
-            if (named.empty()) {
-                code = structure_.space_group.coord_system_code.value();
-            } else if (!structure_.magnetic->derived.parent_code.empty()) {
-                code = structure_.magnetic->derived.parent_code;
-            } else if (const std::size_t colon = parent.reference_setting.rfind(':'); colon != std::string::npos) {
-                std::string named_code = parent.reference_setting.substr(colon + 1);
-                std::erase(named_code, ' ');
-                for (const edi::SpaceGroupSettingName& each : edi::space_group_settings())
-                    if (each.it_number == number && !named_code.empty() && each.coord_system_code == named_code) code = named_code;
-            }
-            standard = name == held && (sharing == 1 || (!code.empty() && code == setting->coord_system_code));
+            standard = name == held && (code.empty() ? sharing == 1 : code == setting->coord_system_code);
         }
     } catch (const std::exception&) {
         standard = false;  // A number or name crysta cannot resolve: the transform shows as not given.

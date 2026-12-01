@@ -2883,9 +2883,6 @@ inline constexpr const auto& kMagneticRadialItems = crysta::kMagneticRadialItems
 // Where names came from, not what the structure is: two descriptions that differ only in it are the same, so a save
 // read back equals what was saved.
 struct MagneticNameProvenance : crysta::MagneticGroupName {
-    // The setting code of the table setting the program took the parent space group from, when it filled the parent
-    // in (a structure read without one, a group picked by its operators); empty for a parent the file names.
-    std::string parent_code;
     MagneticNameProvenance& operator=(const crysta::MagneticGroupName& names) {
         crysta::MagneticGroupName::operator=(names);
         return *this;
