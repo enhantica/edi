@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Replay the app's documentation walkthroughs fast and print each one's estimated learner time.
+"""Replay the app's walkthroughs and lessons fast and print each one's estimated learner time.
 
     pixi run -e app python tools/docs/replay_plans.py OUTPUT [PLAN.js ...]
 
-Without plans, the app's own walkthroughs in `app/docs`. Each runs through
+Without plans, the app's own walkthroughs in `app/docs`, then every lesson whose record gives App
+steps (edi ADR-0119), its plan written from the record. Each runs through
 `tools/docs/capture-gui.sh OUTPUT/<plan> --docs-script PLAN --docs-replay` (edi ADR-0060), its
-receipts in OUTPUT/<plan>/replay.json; the run fails on the first walkthrough that does not
-finish. The estimate is tools/docs/lesson_timing.py's, without reading time.
+receipts in OUTPUT/<plan>/replay.json; the run fails on the first one that does not finish. The
+estimate is tools/docs/lesson_timing.py's; a lesson's includes reading its App page.
 """
 
 from __future__ import annotations
@@ -21,9 +22,38 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools/docs'))
 
+import lesson_pages  # noqa: E402
 import lesson_timing  # noqa: E402
 
 PLANS = (ROOT / 'app/docs/y2o3-spodi.js', ROOT / 'app/docs/workflow-reference.js')
+
+
+def replay(plan: Path, folder: Path) -> bool:
+    # The capture tool refuses a folder holding an earlier run.
+    shutil.rmtree(folder, ignore_errors=True)
+    command = ['bash', str(ROOT / 'tools/docs/capture-gui.sh'), str(folder)]
+    result = subprocess.run(
+        [*command, '--docs-script', str(plan), '--docs-replay'], cwd=ROOT, check=False
+    )
+    if result.returncode != 0:
+        print(f'replay_plans: {plan.name} failed ({result.returncode})', file=sys.stderr)
+    return result.returncode == 0
+
+
+def lesson_plans(output: Path) -> list[tuple[Path, int]]:
+    """Each lesson with App steps: its plan, written from its record, and its App page's words."""
+    sections, records = lesson_pages.load()
+    plans = []
+    for section in sections:
+        for lesson in map(str, section['lessons']):
+            record = records[lesson]
+            if not any(step.get('app') for step in record['steps']):
+                continue
+            plan = output / 'plans' / f'lesson-{lesson}.js'
+            plan.parent.mkdir(parents=True, exist_ok=True)
+            plan.write_text(lesson_pages.app_plan(record), encoding='utf-8')
+            plans.append((plan, lesson_pages.words(lesson_pages.page(record, 'app', records))))
+    return plans
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -31,20 +61,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('output', type=Path)
     parser.add_argument('plans', nargs='*', type=Path)
     args = parser.parse_args(argv)
-    for plan in args.plans or PLANS:
+    runs = [(plan, 0) for plan in args.plans] or [(plan, 0) for plan in PLANS]
+    if not args.plans:
+        runs += lesson_plans(args.output)
+    for plan, words in runs:
         folder = args.output / plan.stem
-        # The capture tool refuses a folder holding an earlier run.
-        shutil.rmtree(folder, ignore_errors=True)
-        command = ['bash', str(ROOT / 'tools/docs/capture-gui.sh'), str(folder)]
-        result = subprocess.run(
-            [*command, '--docs-script', str(plan), '--docs-replay'], cwd=ROOT, check=False
-        )
-        if result.returncode != 0:
-            print(f'replay_plans: {plan.name} failed ({result.returncode})', file=sys.stderr)
+        if not replay(plan, folder):
             return 1
         steps = lesson_timing.load_steps([folder / 'replay.json'], skip_setup=False)
-        minutes = lesson_timing.estimate(steps, 0, 0.0)['action_minutes']
-        print(f'replay_plans: {plan.name}: {len(steps)} steps, actions {minutes:.1f} min')
+        estimate = lesson_timing.estimate(steps, words, 0.0)
+        print(
+            f'replay_plans: {plan.name}: {len(steps)} steps, actions '
+            f'{estimate["action_minutes"]:.1f} min, reading {estimate["reading_minutes"]:.1f} min'
+        )
     return 0
 
 

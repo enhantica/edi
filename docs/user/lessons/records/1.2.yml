@@ -31,18 +31,37 @@ steps:
   - app
   - python
   - cli
+  page: experiment
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_lbco_simulation
+  - reveal:examples.open.pd-neut-cwl_lbco_simulation
+  - examples.open.pd-neut-cwl_lbco_simulation
+  - appBar.tab.experiment
 - id: step-02
   action: Calculate the pattern.
   interfaces:
   - app
   - python
   - cli
+  page: experiment
+  app:
+  - wait-settled
 - id: step-03
   action: Inspect the calculated curve.
   interfaces:
   - app
   - python
   - cli
+  page: experiment
+  app:
+  - mainArea.tab.pattern
 - id: step-04
   action: Identify a reflection on the curve.
   interfaces:

@@ -179,9 +179,14 @@ def app_plan(record: dict) -> str:
         for step in record['steps']
         if step.get('app')
     ]
+    # A lesson that opens its example from Project > Examples, as a learner does, is a tutorial
+    # plan; one that opens the bundled project directly is a reference plan (ADR-0060).
+    actions = [action for step in record['steps'] for action in step.get('app', [])]
+    opens = any(action.startswith('examples.open.') for action in actions)
+    workflow = 'tutorial' if opens else 'reference'
     return (
         f'// The App plan of lesson {record["id"]}, written from its record (lesson_pages.py).\n'
-        f'({{schema: 2, workflow: "reference", example: {json.dumps(example)}, '
+        f'({{schema: 2, workflow: "{workflow}", example: {json.dumps(example)}, '
         f'build: function (capture) {{ return {json.dumps(shots, indent=1)}; }}}})\n'
     )
 

@@ -34,6 +34,23 @@ steps:
   - app
   - python
   - cli
+  page: analysis
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=pd-neut-cwl_lbco-hrpt
+  - reveal:examples.open.pd-neut-cwl_lbco-hrpt
+  - examples.open.pd-neut-cwl_lbco-hrpt
+  - appBar.tab.analysis
+  - sideBar.tab.basic
+  - parameters.clearFilters
+  - parameters.freeHeader
+  - parameters.freeHeader.fixed
 - id: step-02
   action: Free the scale.
   interfaces:
@@ -41,6 +58,13 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  page: analysis
+  app:
+  - reveal:parameters.nameFilter
+  - fill:parameters.nameFilter=scale
+  - parameters.freeHeader
+  - parameters.freeHeader.free
+  - parameters.clearFilters
 - id: step-03
   action: Free the zero shift.
   interfaces:
@@ -48,6 +72,13 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  page: analysis
+  app:
+  - reveal:parameters.nameFilter
+  - fill:parameters.nameFilter=calib_twotheta_offset
+  - parameters.freeHeader
+  - parameters.freeHeader.free
+  - parameters.clearFilters
 - id: step-04
   action: Free the cell length.
   interfaces:
@@ -55,12 +86,24 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  page: analysis
+  app:
+  - reveal:parameters.nameFilter
+  - fill:parameters.nameFilter=length_a
+  - parameters.freeHeader
+  - parameters.freeHeader.free
+  - parameters.clearFilters
 - id: step-05
   action: Fit the first stage.
   interfaces:
   - app
   - python
   - cli
+  page: analysis
+  app: &id001
+  - statusBar.fit.button
+  - wait-fit
+  - close-fit-results
 - id: step-06
   action: Free the background intensities.
   interfaces:
@@ -68,12 +111,21 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  page: analysis
+  app:
+  - reveal:parameters.nameFilter
+  - fill:parameters.nameFilter=background
+  - parameters.freeHeader
+  - parameters.freeHeader.free
+  - parameters.clearFilters
 - id: step-07
   action: Fit the background stage.
   interfaces:
   - app
   - python
   - cli
+  page: analysis
+  app: *id001
 - id: step-08
   action: Free the listed peak-width terms.
   interfaces:
@@ -81,12 +133,21 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  page: analysis
+  app:
+  - reveal:parameters.nameFilter
+  - fill:parameters.nameFilter=broad_gauss_
+  - parameters.freeHeader
+  - parameters.freeHeader.free
+  - parameters.clearFilters
 - id: step-09
   action: Fit the peak-width stage.
   interfaces:
   - app
   - python
   - cli
+  page: analysis
+  app: *id001
 - id: step-10
   action: Free the isotropic displacements.
   interfaces:
@@ -94,18 +155,31 @@ steps:
   - python
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
+  page: analysis
+  app:
+  - reveal:parameters.nameFilter
+  - fill:parameters.nameFilter=adp_iso
+  - parameters.freeHeader
+  - parameters.freeHeader.free
+  - parameters.clearFilters
 - id: step-11
   action: Fit the displacement stage.
   interfaces:
   - app
   - python
   - cli
+  page: analysis
+  app: *id001
 - id: step-12
   action: Inspect the residual.
   interfaces:
   - app
   - python
   - cli
+  page: experiment
+  app:
+  - appBar.tab.experiment
+  - mainArea.tab.pattern
 - id: step-13
   action: Save the pre-tie project.
   interfaces:
