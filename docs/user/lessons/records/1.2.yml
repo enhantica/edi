@@ -47,6 +47,9 @@ steps:
   python: 'path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''data'')
 
     project = edi.Project.load(path)'
+  cli: 'python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
+
+    mv downloads/*/pd-neut-cwl_lbco_simulation sim'
   callouts:
   - title: Open the supplied calculation example
     text: Click **Start** to begin on the Project page.
@@ -79,6 +82,9 @@ steps:
   app:
   - wait-settled
   python: project.calculate()
+  cli: 'python -m edi calc sim --report human
+
+    python -m edi calc sim --dry'
   callouts:
   - title: Calculate the pattern
     text: There is no Calculate button. The app calculated the pattern when the project opened, and calculates it again after
@@ -95,6 +101,9 @@ steps:
   app:
   - mainArea.tab.pattern
   python: project.display.pattern('hrpt')
+  cli: "# No measured data: the experiment gives a 2θ grid instead of a _data loop.\ngrep '^_data_range' sim/experiments/hrpt.edi\n\
+    # The calculated curve is now in the file; find its tallest point.\nawk '/^_data_calc.intensity_calc/ {on = 1; next} on\
+    \ && $3 > max {max = $3; x = $2}\n     END {print \"tallest peak: 2θ =\", x, \"intensity =\", max}' sim/experiments/hrpt.edi"
   callouts:
   - title: Inspect the calculated curve
     text: 'In **Experiments**, the **Data file** of hrpt reads **Load data…**: the slot stays empty, as this project has no
@@ -124,6 +133,10 @@ steps:
     print(f''Reflection ({h} {k} {l}) at 2θ = {two_theta:.2f}°'')
 
     project.display.pattern(''hrpt'', x_min=two_theta - 2, x_max=two_theta + 2)'
+  cli: "python -m edi report sim\n\n# The report's Reflections table: each reflection's h k l and its 2θ.\npython - <<'EOF'\n\
+    import re\nhtml = open('sim/reports/pd-neut-cwl_lbco_simulation.html', encoding='utf-8').read()\ntable = html[html.index('<h4>Reflections</h4>'):]\n\
+    for row in re.findall(r'<tr>(.*?)</tr>', table)[:6]:\n    cells = re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', row)\n    print('\
+    \  '.join(re.sub(r'<[^>]+>', '', cell) for cell in cells))\nEOF"
   callouts:
   - title: Identify a reflection on the curve
     text: 'Each tick marks a reflection of lbco. Point at the tick under the tallest peak, near 2θ = 39°: a box shows its
@@ -137,6 +150,9 @@ steps:
   - python
   - cli
   python: project.export_zip('lbco_simulation.zip')
+  cli: 'python -m edi export sim -o lbco_simulation.zip
+
+    unzip -Z1 lbco_simulation.zip'
   callouts:
   - title: Export the project as a ZIP
     text: Open the **Project** page.
@@ -174,6 +190,9 @@ steps:
   python: 'project = edi.Project.load(''lbco_simulation.zip'')
 
     project.display.pattern(''hrpt'')'
+  cli: "# Calculate from the zip; --output keeps the result in a folder.\npython -m edi calc lbco_simulation.zip --output\
+    \ reopened\nawk '/^_data_calc.intensity_calc/ {on = 1; next} on && $3 > max {max = $3; x = $2}\n     END {print \"tallest\
+    \ peak: 2θ =\", x, \"intensity =\", max}' reopened/experiments/hrpt.edi"
   callouts:
   - title: Reopen the ZIP
     text: Click **Load project**.

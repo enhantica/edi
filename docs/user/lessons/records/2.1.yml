@@ -35,6 +35,18 @@ steps:
   - fill:createProject.name=lbco
   - createProject.accept
   python: project = edi.Project(name='lbco')
+  cli: '# A project is a folder with a project.edi file.
+
+    mkdir -p lbco/structures lbco/experiments
+
+    cat > lbco/project.edi <<''EOF''
+
+    _edi.schema_version 3
+
+
+    _metadata.name lbco
+
+    EOF'
   callouts:
   - title: Create a new empty project
     text: Click **Start** to begin on the Project page.
@@ -74,6 +86,16 @@ steps:
   python: 'project.structures.create(name=''lbco'')
 
     structure = project.structures[''lbco'']'
+  cli: '# A structure is a file in structures/, named after its first line, data_lbco.
+
+    cat > lbco/structures/lbco.edi <<''EOF''
+
+    data_lbco
+
+
+    _edi.schema_version 3
+
+    EOF'
   callouts:
   - title: Add a structure named lbco
     text: Open the **Structure** page.
@@ -108,6 +130,12 @@ steps:
   - type:P m -3 m
   - key:Return
   python: structure.space_group.name_h_m = 'P m -3 m'
+  cli: 'cat >> lbco/structures/lbco.edi <<''EOF''
+
+
+    _space_group.name_h_m "P m -3 m"
+
+    EOF'
   callouts:
   - title: Set the space group P m -3 m
     text: A new structure starts in P b n m. Choose **P m -3 m**, number 221, as the space group.
@@ -130,6 +158,24 @@ steps:
   - fill:cell.length_a=3.88
   - key:Return
   python: structure.cell.length_a = 3.88
+  cli: '# In a cubic cell b and c equal a and the angles are 90°.
+
+    cat >> lbco/structures/lbco.edi <<''EOF''
+
+
+    _cell.length_a 3.88
+
+    _cell.length_b 3.88
+
+    _cell.length_c 3.88
+
+    _cell.angle_alpha 90
+
+    _cell.angle_beta 90
+
+    _cell.angle_gamma 90
+
+    EOF'
   callouts:
   - title: Set the cell length a
     text: Enter `3.88` as the cell length **a**, in Å. In a cubic cell b and c follow it.
@@ -161,6 +207,34 @@ steps:
   - key:Return
   python: "structure.atom_sites.create(\n    id='La',\n    type_symbol='La',\n    fract_x=0,\n    fract_y=0,\n    fract_z=0,\n\
     \    wyckoff_letter='a',\n    occupancy=0.5,\n    adp_iso=0.5,\n)"
+  cli: '# The atom sites are a loop: one header line per column, then one row per site.
+
+    cat >> lbco/structures/lbco.edi <<''EOF''
+
+
+    loop_
+
+    _atom_site.id
+
+    _atom_site.type_symbol
+
+    _atom_site.fract_x
+
+    _atom_site.fract_y
+
+    _atom_site.fract_z
+
+    _atom_site.wyckoff_letter
+
+    _atom_site.occupancy
+
+    _atom_site.adp_iso
+
+    _atom_site.adp_type
+
+    La La 0 0 0 a 0.5 0.5 Biso
+
+    EOF'
   callouts:
   - title: Add the La row
     text: Enter `La` as the label of site 1. Site 1 already sits at 0, 0, 0, Wyckoff position a.
@@ -206,6 +280,7 @@ steps:
   - key:Return
   python: "structure.atom_sites.create(\n    id='Ba',\n    type_symbol='Ba',\n    fract_x=0,\n    fract_y=0,\n    fract_z=0,\n\
     \    wyckoff_letter='a',\n    occupancy=0.5,\n    adp_iso=0.5,\n)"
+  cli: echo 'Ba Ba 0 0 0 a 0.5 0.5 Biso' >> lbco/structures/lbco.edi
   callouts:
   - title: Add the Ba row
     text: Click **Append new atom site** to add site 2. A new site starts as a random element on the general position, **48n**,
@@ -262,6 +337,7 @@ steps:
   - key:Return
   python: "structure.atom_sites.create(\n    id='Co',\n    type_symbol='Co',\n    fract_x=0.5,\n    fract_y=0.5,\n    fract_z=0.5,\n\
     \    wyckoff_letter='b',\n    occupancy=1,\n    adp_iso=0.5,\n)"
+  cli: echo 'Co Co 0.5 0.5 0.5 b 1 0.5 Biso' >> lbco/structures/lbco.edi
   callouts:
   - title: Add the Co row
     text: Click **Append new atom site** to add site 3. Like site 2, it starts on the general position and fills the view
@@ -311,6 +387,9 @@ steps:
   - key:Return
   python: "structure.atom_sites.create(\n    id='O',\n    type_symbol='O',\n    fract_x=0,\n    fract_y=0.5,\n    fract_z=0.5,\n\
     \    wyckoff_letter='c',\n    occupancy=1,\n    adp_iso=0.5,\n)\nproject.display.structure('lbco')"
+  cli: 'echo ''O O 0 0.5 0.5 c 1 0.5 Biso'' >> lbco/structures/lbco.edi
+
+    cat lbco/structures/lbco.edi'
   callouts:
   - title: Add the O row
     text: Click **Append new atom site** to add site 4. Like site 2, it starts on the general position and fills the view
@@ -386,6 +465,9 @@ steps:
     project.experiments.add_from_edi_path(path)
 
     experiment = project.experiments[''hrpt'']'
+  cli: 'python -m edi download-data pd-neut-cwl_lbco_simulation-hrpt -d downloads
+
+    cp downloads/pd-neut-cwl_lbco_simulation-hrpt.edi lbco/experiments/hrpt.edi'
   callouts:
   - title: Load the HRPT experiment
     text: Open the **Experiment** page.
@@ -433,6 +515,7 @@ steps:
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   page: experiment
   python: print(experiment.linked_structures['lbco'].scale)
+  cli: grep -A3 '^_linked_structure.structure_id' lbco/experiments/hrpt.edi
   callouts:
   - title: Check the link to lbco
     text: 'Under **Linked structures**, the experiment file links **lbco** at scale **10**: it names the structure by its
@@ -453,6 +536,9 @@ steps:
   python: 'project.calculate()
 
     project.display.pattern(''hrpt'')'
+  cli: "# The checksum is the one lesson 1.2 got from the supplied example: the same pattern.\npython -m edi calc lbco\nawk\
+    \ '/^_data_calc.intensity_calc/ {on = 1; next} on && $3 > max {max = $3; x = $2}\n     END {print \"tallest peak: 2θ =\"\
+    , x, \"intensity =\", max}' lbco/experiments/hrpt.edi"
   callouts:
   - title: Calculate the pattern
     text: The app calculates the pattern as soon as lbco and hrpt are both in the project. The tallest peak, (1 1 1) near

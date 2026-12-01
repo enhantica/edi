@@ -58,6 +58,9 @@ steps:
     structure = project.structures[''y2o3'']
 
     project.display.structure(''y2o3'')'
+  cli: 'python -m edi download-data pd-neut-cwl_y2o3-spodi -d downloads
+
+    mv downloads/*/pd-neut-cwl_y2o3-spodi y2o3'
   callouts:
   - title: Open the Y₂O₃ project
     text: Click **Start** to begin on the Project page.
@@ -86,6 +89,9 @@ steps:
   - python
   - cli
   python: structure.atom_sites['Y2'].adp_type
+  cli: '# The last column of the atom site row, adp_type, reads beta: Y2 is anisotropic.
+
+    grep ''^Y2 Y '' y2o3/structures/y2o3.edi'
   callouts:
   - title: Identify a site's ADP type
     text: In **Atomic displacement**, the **Type** of **Y2** reads **beta**. Y2 is anisotropic, so its displacement is a tensor
@@ -101,6 +107,9 @@ steps:
   - cli
   python: "tensor = structure.atom_site_aniso['Y2']\nfor name in ('adp_11', 'adp_22', 'adp_33', 'adp_12', 'adp_13', 'adp_23'):\n\
     \    print(getattr(tensor, name))"
+  cli: '# The tensors: columns 11, 22, 33, 12, 13, 23 after the site id.
+
+    sed -n ''/^_atom_site_aniso.id/,$p'' y2o3/structures/y2o3.edi'
   callouts:
   - title: Inspect its tensor
     text: The six components of the Y2 tensor follow in its row, in the column order **11**, **22**, **33**, **12**, **13**,
@@ -116,6 +125,15 @@ steps:
   - cli
   python: "for name in ('adp_22', 'adp_13'):\n    component = getattr(tensor, name)\n    print(name, 'free:', component.free,\n\
     \          'held by symmetry:', component.symmetry_constrained)"
+  cli: '# In the Y2 row only 11 and 12 carry brackets. Mark 22 and 13 free in a scratch copy:
+
+    # edi says the symmetry sets them (22 follows 11, 13 follows 12).
+
+    cp -r y2o3 try
+
+    sed -i ''s/^Y2 0.00111() 0.00111 0.00111 0() 0 0/Y2 0.00111() 0.00111() 0.00111 0() 0() 0/'' try/structures/y2o3.edi
+
+    python -m edi calc try --dry 2>&1 | grep -o "parameter .*"'
   callouts:
   - title: Locate a tied tensor component
     text: In the Y2 row, **22** is grey and cannot be edited. The site symmetry ties it to **11**, so it always has the same
@@ -134,6 +152,14 @@ steps:
     control = edi.Project.load(control_path)
 
     control.structures[''lbco''].atom_sites[''La''].adp_type'
+  cli: 'python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
+
+    mv downloads/*/pd-neut-cwl_lbco_simulation sim
+
+
+    # La is isotropic: adp_type Biso and one value, adp_iso 0.5.
+
+    grep ''^La '' sim/structures/lbco.edi'
   callouts:
   - title: Compare with an isotropic site
     text: An isotropic site has **Biso** as its **Type** and one number, its **Iso/eq** in Å². La in the LBCO example of lessons
@@ -151,6 +177,9 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  cli: 'rm -r try
+
+    python -m edi fit y2o3'
   callouts:
   - title: Run the prepared Y₂O₃ fit
     text: Open the **Analysis** page. Y₂O₃ is still open as the example left it, with its parameters already free.
@@ -179,6 +208,9 @@ steps:
   - python
   - cli
   python: print(tensor.adp_11, tensor.adp_22, tensor.adp_12)
+  cli: '# The atom site row, then the tensor row: 11 and 12 with their uncertainties, the tied ones after them.
+
+    grep ''^Y2 '' y2o3/structures/y2o3.edi'
   callouts:
   - title: Check a fitted tensor entry
     text: Open the **Structure** page.

@@ -56,6 +56,15 @@ steps:
     project.analysis.constraints.remove(''3'')
 
     project.analysis.aliases.remove(''occ_Ni1'')'
+  cli: 'python -m edi download-data pd-neut-cwl_lmo-echidna -d downloads
+
+    mv downloads/*/pd-neut-cwl_lmo-echidna lmo
+
+    cp lmo/analysis/analysis.edi analysis-answer.edi
+
+    # The lesson''s copy: remove constraint 3 and the occ_Ni1 alias it uses.
+
+    sed -i ''/^occ_Ni1 /d; /^3 "occ_Ni1/d'' lmo/analysis/analysis.edi'
   callouts:
   - title: Open the supplied copy
     text: Click **Start** to begin on the Project page.
@@ -105,6 +114,9 @@ steps:
   - cli
   python: "for site_id in ('Ni1', 'Li1', 'Li2', 'Ni2'):\n    site = structure.atom_sites[site_id]\n    print(site.id, site.wyckoff_letter,\
     \ site.fract_z.value, site.occupancy)"
+  cli: '# Ni1 and Li1 share position b at z = 0.5; Li2 and Ni2 share position a.
+
+    grep -E ''^(Ni1|Li1|Li2|Ni2) '' lmo/structures/lmo.edi'
   callouts:
   - title: Inspect the mixing-site rows
     text: Open the **Structure** page.
@@ -127,6 +139,7 @@ steps:
   python: 'alias = project.analysis.aliases[''occ_Li1'']
 
     print(alias.id, ''->'', alias.parameter_unique_name)'
+  cli: grep '^occ_Li1 ' lmo/analysis/analysis.edi
   callouts:
   - title: Find the existing occ_Li1 alias
     text: Open the **Analysis** page.
@@ -146,6 +159,11 @@ steps:
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: project.analysis.aliases.create(id='occ_Ni1', param=structure.atom_sites['Ni1'].occupancy)
+  cli: '# Add the alias row occ_Ni1 for the occupancy of Ni1, after occ_Li2.
+
+    sed -i ''/^occ_Li2 /a occ_Ni1 lmo.atom_site.Ni1.occupancy'' lmo/analysis/analysis.edi
+
+    grep ''^occ_'' lmo/analysis/analysis.edi'
   callouts:
   - title: Add the occ_Ni1 alias
     text: Click **Append new alias** under **Aliases**.
@@ -175,6 +193,15 @@ steps:
   python: 'project.analysis.constraints.create(id=''3'', expression=''occ_Ni1 = 1 - occ_Li1'')
 
     project.display.constraints()'
+  cli: '# Add constraint 3 after constraint 2: Ni fills what Li leaves of the site.
+
+    sed -i ''/^2 "biso_Li2/a 3 "occ_Ni1 = 1 - occ_Li1"'' lmo/analysis/analysis.edi
+
+    sed -n ''/^_constraint.id/,$p'' lmo/analysis/analysis.edi
+
+    # The file is now the supplied answer again.
+
+    diff analysis-answer.edi lmo/analysis/analysis.edi'
   callouts:
   - title: Enter the equation for occ_Ni1
     text: Click **Append new constraint** under **Constraints**.
@@ -203,6 +230,7 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  cli: python -m edi fit lmo
   callouts:
   - title: Run the prepared fit
     text: Press **Fit** in the status bar. The example comes with its parameters already free, the occupancy of Li1 among
@@ -231,6 +259,11 @@ steps:
     li1 = structure.atom_sites[''Li1''].occupancy.value
 
     print(f''Ni1 {ni1:.4f} + Li1 {li1:.4f} = {ni1 + li1:.4f}'')'
+  cli: 'grep -E ''^(Ni1|Li1) '' lmo/structures/lmo.edi
+
+    # Add the two occupancies (column 8, the value before its uncertainty).
+
+    awk ''$1 == "Ni1" || $1 == "Li1" {split($8, v, "("); sum += v[1]} END {printf "Ni1 + Li1 = %.4f\n", sum}'' lmo/structures/lmo.edi'
   callouts:
   - title: Check the paired occupancies
     text: Open the **Structure** page.

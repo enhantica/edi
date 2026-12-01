@@ -58,6 +58,9 @@ steps:
     structure = project.structures[''cosio'']
 
     project.display.structure(''cosio'')'
+  cli: 'python -m edi download-data pd-neut-cwl_cosio-d20 -d downloads
+
+    mv downloads/*/pd-neut-cwl_cosio-d20 cosio'
   callouts:
   - title: Open the supplied Co₂SiO₄ project
     text: Click **Start** to begin on the Project page.
@@ -88,6 +91,11 @@ steps:
   python: 'o1 = structure.atom_sites[''O1'']
 
     o1.fract_x'
+  cli: '# The atom sites: id, element, x, y, z, Wyckoff letter, occupancy, B iso.
+
+    sed -n ''/^loop_/,$p'' cosio/structures/cosio.edi
+
+    # The x of O1 reads 0.09(): it can change, and the brackets make it free.'
   callouts:
   - title: Locate an editable coordinate
     text: 'In **Atom sites**, the **x** of **O1** can be edited: nothing in the symmetry fixes it. Whether a fit may change
@@ -102,6 +110,17 @@ steps:
   - python
   - cli
   python: print(o1.fract_y, 'held by symmetry:', o1.fract_y.symmetry_constrained)
+  cli: 'grep ''^O1 '' cosio/structures/cosio.edi
+
+    # y reads 0.25: O1 is on Wyckoff position c, on a mirror plane.
+
+    # Mark it free in a scratch copy, and edi says the symmetry holds it.
+
+    cp -r cosio try
+
+    sed -i ''s/^O1 O 0.09() 0.25 /O1 O 0.09() 0.25() /'' try/structures/cosio.edi
+
+    python -m edi calc try --dry 2>&1 | grep -o "parameter .*"'
   callouts:
   - title: Locate a symmetry-held coordinate
     text: The **y** of **O1** reads 0.25 and cannot be edited. O1 sits on Wyckoff position c, on a mirror plane, which holds
@@ -117,6 +136,9 @@ steps:
   - cli
   python: "start = {}\nfor site_id in ('O1', 'O2', 'O3'):\n    start[site_id] = structure.atom_sites[site_id].occupancy.value\n\
     \    print(site_id, structure.atom_sites[site_id].occupancy)"
+  cli: '# The occupancy column of O1, O2 and O3 reads 1(): full sites, free for the fit.
+
+    grep -E ''^O[123] '' cosio/structures/cosio.edi'
   callouts:
   - title: Inspect the oxygen occupancies
     text: The **Occ** column gives each site's occupancy. O1, O2 and O3 all start at 1, full sites.
@@ -132,6 +154,14 @@ steps:
   python: "control_path = edi.download_data('pd-neut-cwl_lbco_simulation', destination='data')\ncontrol = edi.Project.load(control_path)\n\
     for site in control.structures['lbco'].atom_sites:\n    if site.wyckoff_letter == 'a':\n        print(site.id, site.fract_x.value,\
     \ site.fract_y.value, site.fract_z.value,\n              site.occupancy.value)"
+  cli: 'python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
+
+    mv downloads/*/pd-neut-cwl_lbco_simulation sim
+
+
+    # La and Ba share Wyckoff position a at 0, 0, 0, with occupancy 0.5 each.
+
+    grep -E ''^(La|Ba) '' sim/structures/lbco.edi'
   callouts:
   - title: Inspect the shared La/Ba site
     text: 'A site that two elements share has two rows on one position, each with part of the occupancy. In the LBCO example
@@ -149,6 +179,11 @@ steps:
   python: 'project = edi.Project.load(path)
 
     structure = project.structures[''cosio'']'
+  cli: '# The cosio folder is still the fit start; the scratch copy can go.
+
+    rm -r try
+
+    grep ''^O1 '' cosio/structures/cosio.edi'
 - id: step-07
   action: Run the prepared fit.
   interfaces:
@@ -158,6 +193,7 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  cli: python -m edi fit cosio
   callouts:
   - title: Run the prepared fit
     text: Open the **Analysis** page. The example comes with its parameters already free, the oxygen occupancies among them.
@@ -186,6 +222,9 @@ steps:
   - python
   - cli
   python: "for site_id in ('O1', 'O2', 'O3'):\n    print(site_id, start[site_id], '->', structure.atom_sites[site_id].occupancy)"
+  cli: '# The occupancies now carry their uncertainties; the y of O1 and O2 still reads 0.25.
+
+    grep -E ''^O[123] '' cosio/structures/cosio.edi'
   callouts:
   - title: Compare the oxygen occupancies
     text: Open the **Structure** page.

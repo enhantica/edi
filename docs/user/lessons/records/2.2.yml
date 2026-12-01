@@ -35,6 +35,16 @@ steps:
   - fill:createProject.name=lbco_cif
   - createProject.accept
   python: project = edi.Project(name='lbco_cif')
+  cli: 'mkdir -p lbco_cif/structures lbco_cif/experiments
+
+    cat > lbco_cif/project.edi <<''EOF''
+
+    _edi.schema_version 3
+
+
+    _metadata.name lbco_cif
+
+    EOF'
   callouts:
   - title: Create a new empty project
     text: Click **Start** to begin on the Project page.
@@ -77,6 +87,13 @@ steps:
     structure = project.structures[''lbco'']
 
     project.display.structure(''lbco'')'
+  cli: 'python -m edi download-data tutorial-lbco -d downloads
+
+    # A .cif file in structures/ is read like a .edi one; its data_ line names the structure.
+
+    cp downloads/tutorial-lbco.cif lbco_cif/structures/lbco.cif
+
+    grep -m1 ''^data_'' lbco_cif/structures/lbco.cif'
   callouts:
   - title: Import lbco.cif
     text: Open the **Structure** page.
@@ -136,6 +153,9 @@ steps:
     project.experiments.add_from_edi_path(path)
 
     experiment = project.experiments[''hrpt'']'
+  cli: 'python -m edi download-data pd-neut-cwl_lbco_simulation-hrpt -d downloads
+
+    cp downloads/pd-neut-cwl_lbco_simulation-hrpt.edi lbco_cif/experiments/hrpt.edi'
   callouts:
   - title: Load the HRPT experiment
     text: Open the **Experiment** page.
@@ -183,6 +203,7 @@ steps:
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   page: experiment
   python: print(experiment.linked_structures['lbco'].scale)
+  cli: grep -A3 '^_linked_structure.structure_id' lbco_cif/experiments/hrpt.edi
   callouts:
   - title: Check the link to lbco
     text: 'Under **Linked structures**, the experiment file links **lbco** at scale **10**: it names the structure by its
@@ -203,6 +224,7 @@ steps:
   python: 'project.calculate()
 
     project.display.pattern(''hrpt'')'
+  cli: python -m edi calc lbco_cif
   callouts:
   - title: Calculate the imported pattern
     text: The app calculated the pattern of the imported model as soon as lbco and hrpt were both in the project.
@@ -220,6 +242,19 @@ steps:
     control_data = control.experiments['hrpt'].data\nimported_data = experiment.data\nprint('same grid:', np.array_equal(control_data.two_theta,\
     \ imported_data.two_theta))\nprint('points:', len(imported_data.two_theta))\ndifference = np.abs(\n    np.asarray(control_data.intensity_calc)\
     \ - np.asarray(imported_data.intensity_calc)\n)\nprint('largest difference:', difference.max())"
+  cli: '# The simulation example holds the model built by hand in 2.1.
+
+    python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
+
+    mv downloads/*/pd-neut-cwl_lbco_simulation sim
+
+    python -m edi calc sim
+
+    # Compare the two calculated series point by point: diff prints nothing when they are the same.
+
+    diff <(sed -n ''/^_data_calc/,$p'' sim/experiments/hrpt.edi) <(sed -n ''/^_data_calc/,$p'' lbco_cif/experiments/hrpt.edi)
+
+    echo ''same grid, same intensities'''
   callouts:
   - title: Compare with the hand-built pattern
     text: Compare it with the numbers lesson 2.1 ended on; you need no project saved from that lesson. The tallest peak, (1

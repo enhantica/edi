@@ -47,6 +47,9 @@ steps:
   python: 'path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''data'')
 
     project = edi.Project.load(path)'
+  cli: 'python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
+
+    mv downloads/*/pd-neut-cwl_lbco_simulation sim'
   callouts:
   - title: Open the supplied project
     text: Click **Start** to begin on the Project page.
@@ -76,6 +79,9 @@ steps:
     print(project_file)
 
     print(project_file.read_text())'
+  cli: 'ls sim sim/structures sim/experiments
+
+    cat sim/project.edi'
   callouts:
   - title: Locate project.edi
     text: Open the **Text** tab of the sidebar.
@@ -105,6 +111,7 @@ steps:
   - cli
   note: Python and CLI inspect the corresponding project file or result.
   python: print((project.location / 'structures' / 'lbco.edi').read_text())
+  cli: cat sim/structures/lbco.edi
   callouts:
   - title: Inspect the structure block
     text: Open the **Structure** page.
@@ -125,6 +132,7 @@ steps:
   - cli
   note: Python and CLI inspect the corresponding project file or result.
   python: print((project.location / 'experiments' / 'hrpt.edi').read_text())
+  cli: cat sim/experiments/hrpt.edi
   callouts:
   - title: Inspect the experiment block
     text: Open the **Experiment** page.
@@ -141,7 +149,6 @@ steps:
   action: Show Editable.
   interfaces:
   - app
-  - cli
   note: App control only. Python and CLI have no equivalent GUI step.
   callouts:
   - title: Show Editable
@@ -170,6 +177,11 @@ steps:
     project.metadata.title = ''LBCO on HRPT, my copy''
 
     project.save()'
+  cli: 'cp sim/project.edi project.edi.bak
+
+    # Change only the title line of project.edi.
+
+    sed -i ''s/^_metadata.title .*/_metadata.title "LBCO on HRPT, my copy"/'' sim/project.edi'
   callouts:
   - title: Change only the project title
     text: In the text, change the value of `_metadata.title` to `"LBCO on HRPT, my copy"`, with the quotes. Leave every other
@@ -181,7 +193,6 @@ steps:
   action: Apply the change.
   interfaces:
   - app
-  - cli
   note: App control only. Python and CLI have no equivalent GUI step.
   callouts:
   - title: Apply the change
@@ -200,6 +211,13 @@ steps:
   python: 'project = edi.Project.load(project.location)
 
     print(project.metadata.title)'
+  cli: 'grep ''^_metadata.title'' sim/project.edi
+
+    # edi reads the new title: it heads the report.
+
+    python -m edi report sim --output check.html
+
+    grep -o -m1 ''LBCO on HRPT, my copy'' check.html'
   callouts:
   - title: Check the new title
     text: The **Title** in the main view now reads **LBCO on HRPT, my copy**.
@@ -208,6 +226,9 @@ steps:
     tab: text
 - id: step-09
   action: Show Everything.
+  cli: '# The file holds every line, also those the app writes itself, such as the format version.
+
+    grep -n ''^_edi'' sim/project.edi'
   interfaces:
   - app
   - cli
@@ -229,7 +250,6 @@ steps:
   action: Undo the applied title change.
   interfaces:
   - app
-  - cli
   note: App control only. Python and CLI have no equivalent GUI step.
   callouts:
   - title: Undo the applied title change
@@ -254,6 +274,7 @@ steps:
   python: 'shutil.copy(''project.edi.bak'', project_file)
 
     project = edi.Project.load(project.location)'
+  cli: cp project.edi.bak sim/project.edi
 - id: step-12
   action: Check the restored title.
   interfaces:
@@ -261,6 +282,7 @@ steps:
   - python
   - cli
   python: print(project.metadata.title)
+  cli: grep '^_metadata.title' sim/project.edi
   callouts:
   - title: Check the restored title
     text: The **Title** reads **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** again, and **Show** reads the value you noted at the
