@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Open candidate A",
-          "text": "Click **Start** to begin on the Project page.",
+          "text": "This lesson follows lessons 5.3 and 3.4. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -114,17 +114,17 @@
         },
         {
           "title": "Save candidate A",
-          "text": "Choose **As project folder…**.",
+          "text": "Choose **As project folder…** and, in the file dialog that opens, save candidate A as a new folder named `cosio_candidate_a`.",
           "page": "project",
           "target": "project.saveAs.folder",
           "tab": "basic",
-          "check": "menu-closed:project.saveAs.folder"
+          "check": "menu-closed:project.saveAs.folder;saved-as:cosio_candidate_a"
         },
         {
           "title": "Save candidate A",
-          "text": "In the file dialog that opens, save candidate A as a new folder named `cosio_candidate_a`. **Location** then ends in `cosio_candidate_a`.",
+          "text": "**Location** now ends in `cosio_candidate_a`: candidate A is saved there and stays on disk after the tutorial ends.",
           "page": "project",
-          "target": "project.saveAs",
+          "target": "project.location",
           "tab": "basic"
         },
         {
@@ -136,7 +136,7 @@
         },
         {
           "title": "Open candidate B",
-          "text": "Candidate A is saved, so you make candidate B in the same project by changing its group. Choose **62.448** as the **Number BNS**.",
+          "text": "Candidate A is saved, so you make candidate B in the same project by changing its group. Choose **62.448** as the **Number BNS**. Everything else stays as in candidate A: the data, the fit settings and the same 47 free parameters, which start from the values A fitted.",
           "page": "structure",
           "target": "magneticSpaceGroup.numberBns",
           "check": "pick:magneticSpaceGroup.numberBns=62.448",
@@ -186,17 +186,17 @@
         },
         {
           "title": "Save candidate B",
-          "text": "Choose **As project folder…**.",
+          "text": "Choose **As project folder…** and, in the file dialog that opens, save candidate B as a new folder named `cosio_candidate_b`.",
           "page": "project",
           "target": "project.saveAs.folder",
           "tab": "basic",
-          "check": "menu-closed:project.saveAs.folder"
+          "check": "menu-closed:project.saveAs.folder;saved-as:cosio_candidate_b"
         },
         {
           "title": "Save candidate B",
-          "text": "In the file dialog that opens, save candidate B as a new folder named `cosio_candidate_b`. **Location** then ends in `cosio_candidate_b`.",
+          "text": "**Location** now ends in `cosio_candidate_b`: candidate B is saved there and stays on disk after the tutorial ends.",
           "page": "project",
-          "target": "project.saveAs",
+          "target": "project.location",
           "tab": "basic"
         },
         {
@@ -233,7 +233,7 @@
         },
         {
           "title": "Compare moment components",
-          "text": "Candidate B's moments: **|M|** of Co1 about 1.5 μB and **My** of Co2 about 0.5 μB, much smaller than the 3.15 and 2.59 μB you noted for candidate A.",
+          "text": "Candidate B's moments: **|M|** of Co1 about 1.5 μB and **My** of Co2 about 0.5 μB. Co²⁺ has three unpaired electrons, so a moment near 3 μB is expected: candidate A's 3.15 and 2.59 μB are close to it, candidate B's are far below it.",
           "page": "structure",
           "target": "atomSiteMoments.list",
           "tab": "basic"
@@ -254,7 +254,7 @@
         },
         {
           "title": "Record the choice",
-          "text": "Candidate B ends at a reduced χ² of about 57.0, candidate A at about 6.25. Keep the candidate with the lower value, provided its residual is also smaller at the magnetic peaks and its moments are plausible: here candidate A. After this tutorial you can open candidate A again from the `cosio_candidate_a` folder, with **Load project** → **Open project folder…** on the Project page.",
+          "text": "Candidate B ends at a reduced χ² of about 57.0, candidate A at about 6.25. Keep the candidate with the lower value only if its residual is also smaller at the magnetic peaks and its moments are near the 3 μB expected for Co²⁺: here candidate A, saved in `cosio_candidate_a`. Next: lesson 5.5, Type IV.",
           "page": "analysis",
           "target": "statusBar.fit.values"
         }
