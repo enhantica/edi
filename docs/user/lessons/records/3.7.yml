@@ -78,7 +78,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Open the example and fit it
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 7.91.
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.15.
     page: analysis
     target: fit.results.list
   - title: Open the example and fit it
@@ -176,9 +176,10 @@ steps:
     fitted.display.fit.results()'
   callouts:
   - title: Use the same fitted pattern
-    text: The project was fitted at the start, so the second estimate subtracts the same fitted peaks the first one ignored.
+    text: 'The fit made at the start still stands: the status bar shows reduced χ² 122.19→2.15. So the second estimate subtracts
+      the same fitted peaks the first one ignored.'
     page: experiment
-    target: chart.view.main
+    target: statusBar.fit.values
 - id: step-06
   action: Set the same anchor point count.
   interfaces:
@@ -190,12 +191,12 @@ steps:
 
     fitted_estimate.n_points = 5'
   callouts:
-  - title: Set the same anchor point count
+  - title: Keep the same anchor point count
     text: Open the **Tools** tab of the sidebar.
     page: experiment
     target: sideBar.tab.tools
     check: open:sideBar.tab.tools
-  - title: Set the same anchor point count
+  - title: Keep the same anchor point count
     text: '**Anchor points** in **Background estimation** still reads `5` from the first estimate, so the second one uses
       the same count.'
     page: experiment
@@ -256,8 +257,8 @@ steps:
     tab: basic
     target: background.intensity.0
   - title: Compare the first and last points
-    text: 'Scroll to the last point, at 164.9°: it also sits below the 538.173 you noted, for the same reason. The points
-      between moved too, because the estimate places them afresh.'
+    text: The last point, at 164.9°, now reads 520.103, also below the 538.173 you noted, for the same reason. The points
+      between moved too, because the estimate places them afresh.
     page: experiment
     tab: basic
     target: background.intensity.4
