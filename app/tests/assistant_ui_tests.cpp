@@ -75,7 +75,9 @@ static QString neutronLabel() {
     return QString::fromStdString(edi::option_label("experiment_type.radiation_probe", "neutron"));
 }
 static QString powderLabel() { return QString::fromStdString(edi::option_label("experiment_type.sample_form", "powder")); }
+#if defined(Q_OS_LINUX)  // only the Linux question card test asks for it
 static QString wavelengthLabel() { return QString::fromStdString(edi::label("instrument.setup_wavelength")); }
+#endif
 
 // Keeps what a retried check found, for the steps after it, without an assignment inside the check.
 template <class T, class U>

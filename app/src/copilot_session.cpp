@@ -661,6 +661,7 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
     const auto generation = process_.generation();
     // The CLI's auth status: the active login and the host it signs in to, both required and both the account's.
     const auto prove = [this, pass, refused, expected, email, generation](const QString& shown) {
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
         readAuthStatus([this, pass, refused, expected, email, shown, generation](const QJsonObject& status) {
             if (process_.generation() != generation) return;
             if (status.isEmpty()) {
