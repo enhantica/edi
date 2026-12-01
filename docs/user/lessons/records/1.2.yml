@@ -49,7 +49,9 @@ steps:
   python: 'path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''data'')
 
     project = edi.Project.load(path)'
-  cli: 'python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
+  cli: '# In a new empty folder, as in lesson 1.1.
+
+    python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
 
     mv downloads/*/pd-neut-cwl_lbco_simulation sim'
   callouts:
@@ -83,16 +85,20 @@ steps:
   page: experiment
   app:
   - wait-settled
-  python: project.calculate()
-  cli: 'python -m edi calc sim --report human
+  python: 'project.calculate()
 
-    python -m edi calc sim --dry'
+    data = project.experiments[''hrpt''].data
+
+    print(len(data.two_theta), ''points from'', data.two_theta[0], ''to'', data.two_theta[-1], ''degrees'')'
+  cli: python -m edi calc sim --report human
   callouts:
   - title: Calculate the pattern
     text: There is no Calculate button. The app calculated the pattern when the project opened, and calculates it again after
       every change.
     page: experiment
     target: chart.view.main
+  explain: 'edi calculates the intensity at each point of the experiment''s 2θ grid, from 10° to 160° in steps of 0.05°: 3001
+    points.'
 - id: step-03
   action: Inspect the calculated curve.
   interfaces:
@@ -102,10 +108,21 @@ steps:
   page: experiment
   app:
   - mainArea.tab.pattern
-  python: project.display.pattern('hrpt')
-  cli: "# No measured data: the experiment gives a 2θ grid instead of a _data loop.\ngrep '^_data_range' sim/experiments/hrpt.edi\n\
+  python: 'import numpy as np
+
+
+    # The chart is HTML that loads its plotting library from the internet. Open the notebook
+
+    # in Jupyter or VS Code with an internet connection to see it.
+
+    project.display.pattern(''hrpt'')
+
+    tallest = np.argmax(data.intensity_calc)
+
+    print(f''tallest point: 2θ = {data.two_theta[tallest]:.2f}°, intensity = {data.intensity_calc[tallest]:.2f}'')'
+  cli: "# No measured data: the experiment gives a 2θ grid in degrees instead of a _data loop.\ngrep '^_data_range' sim/experiments/hrpt.edi\n\
     # The calculated curve is now in the file; find its tallest point.\nawk '/^_data_calc.intensity_calc/ {on = 1; next} on\
-    \ && $3 > max {max = $3; x = $2}\n     END {print \"tallest peak: 2θ =\", x, \"intensity =\", max}' sim/experiments/hrpt.edi"
+    \ && $3 > max {max = $3; x = $2}\n     END {print \"tallest point: 2θ =\", x, \"intensity =\", max}' sim/experiments/hrpt.edi"
   callouts:
   - title: Inspect the calculated curve
     text: 'In **Experiments**, the **Data file** of hrpt reads **Load data…**: the slot stays empty, as this project has no
@@ -118,6 +135,9 @@ steps:
       lbco. The tallest, near 2θ = 39°, reaches about 4.1×10³.
     page: experiment
     target: chart.view.main
+  explain: 'The chart shows the calculated intensity against 2θ in degrees, over a flat background of 20. A tick below marks
+    each reflection of lbco. There are no measured points. The tallest point is at 2θ = 38.95°, about 4134: the grid point
+    nearest the top of the peak.'
 - id: step-04
   action: Identify a reflection on the curve.
   interfaces:
@@ -126,32 +146,42 @@ steps:
   - cli
   python: 'refln = project.experiments[''hrpt''].refln
 
-    strongest = refln.f_squared_calc.argmax()
+    # The reflection nearest the tallest point of the curve.
 
-    h, k, l = refln.index_h[strongest], refln.index_k[strongest], refln.index_l[strongest]
+    nearest = np.argmin(np.abs(np.asarray(refln.two_theta) - data.two_theta[tallest]))
 
-    two_theta = refln.two_theta[strongest]
+    h, k, l = refln.index_h[nearest], refln.index_k[nearest], refln.index_l[nearest]
+
+    two_theta = refln.two_theta[nearest]
 
     print(f''Reflection ({h} {k} {l}) at 2θ = {two_theta:.2f}°'')
 
     project.display.pattern(''hrpt'', x_min=two_theta - 2, x_max=two_theta + 2)'
-  cli: "python -m edi report sim\n\n# The report's Reflections table: each reflection's h k l and its 2θ.\npython - <<'EOF'\n\
-    import re\nhtml = open('sim/reports/pd-neut-cwl_lbco_simulation.html', encoding='utf-8').read()\ntable = html[html.index('<h4>Reflections</h4>'):]\n\
-    for row in re.findall(r'<tr>(.*?)</tr>', table)[:6]:\n    cells = re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', row)\n    print('\
-    \  '.join(re.sub(r'<[^>]+>', '', cell) for cell in cells))\nEOF"
+  cli: "python -m edi report sim\n\n# The report's Reflections table: each reflection's h k l and its 2θ.\n# The row at 2θ\
+    \ = 38.958, nearest the tallest point, is (1 1 1).\npython - <<'EOF'\nimport re\nhtml = open('sim/reports/pd-neut-cwl_lbco_simulation.html',\
+    \ encoding='utf-8').read()\ntable = html[html.index('<h4>Reflections</h4>'):]\nfor row in re.findall(r'<tr>(.*?)</tr>',\
+    \ table)[:6]:\n    cells = re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', row)\n    print('  '.join(re.sub(r'<[^>]+>', '', cell)\
+    \ for cell in cells))\nEOF"
   callouts:
   - title: Identify a reflection on the curve
     text: 'Each tick marks a reflection of lbco. Point at the tick under the tallest peak, near 2θ = 39°: a box shows its
       Miller indices, (1 1 1).'
     page: experiment
     target: chart.view.bragg
+  explain: 'The reflection under the tallest peak is (1 1 1) at 2θ = 38.96°. It is not the one with the largest F², (2 0 0)
+    at 45.29°: a peak''s height also depends on how many symmetry-equivalent reflections fall on it and on its angle.'
 - id: step-05
   action: Export the project as a ZIP.
   interfaces:
   - app
   - python
   - cli
-  python: project.export_zip('lbco_simulation.zip')
+  python: 'import zipfile
+
+
+    project.export_zip(''lbco_simulation.zip'')
+
+    print(zipfile.ZipFile(''lbco_simulation.zip'').namelist())'
   cli: 'python -m edi export sim -o lbco_simulation.zip
 
     unzip -Z1 lbco_simulation.zip'
@@ -183,6 +213,7 @@ steps:
     text: '**Location** now ends in **lbco_simulation.zip**: the project lives in that file, and **Save** writes to it.'
     page: project
     target: project.location
+  explain: 'The ZIP holds the project''s four files: project.edi, the structure, the experiment and the analysis.'
 - id: step-06
   action: Reopen the ZIP.
   interfaces:
@@ -191,10 +222,18 @@ steps:
   - cli
   python: 'project = edi.Project.load(''lbco_simulation.zip'')
 
-    project.display.pattern(''hrpt'')'
-  cli: "# Calculate from the zip; --output keeps the result in a folder.\npython -m edi calc lbco_simulation.zip --output\
-    \ reopened\nawk '/^_data_calc.intensity_calc/ {on = 1; next} on && $3 > max {max = $3; x = $2}\n     END {print \"tallest\
-    \ peak: 2θ =\", x, \"intensity =\", max}' reopened/experiments/hrpt.edi"
+    project.calculate()
+
+    data = project.experiments[''hrpt''].data
+
+    project.display.pattern(''hrpt'')
+
+    tallest = np.argmax(data.intensity_calc)
+
+    print(f''tallest point: 2θ = {data.two_theta[tallest]:.2f}°, intensity = {data.intensity_calc[tallest]:.2f}'')'
+  cli: "# edi opens the zip and calculates it again; --output keeps the result in a folder.\npython -m edi calc lbco_simulation.zip\
+    \ --output reopened\nawk '/^_data_calc.intensity_calc/ {on = 1; next} on && $3 > max {max = $3; x = $2}\n     END {print\
+    \ \"tallest point: 2θ =\", x, \"intensity =\", max}' reopened/experiments/hrpt.edi"
   callouts:
   - title: Reopen the ZIP
     text: Click **Load project**.
@@ -221,10 +260,12 @@ steps:
     text: 'The reopened project shows the same calculated curve: the tallest peak, (1 1 1) near 2θ = 39°, reaches about 4.1×10³.'
     page: experiment
     target: chart.view.main
+  explain: 'edi reads the project from the ZIP and calculates it again. The tallest point is the same as in step 3: 2θ = 38.95°,
+    about 4134.'
 results:
-- The calculated project is the starting case for this lesson.
-- The calculation machine record gives `n_points=3001` and `checksum=306349.4362`. These are calculation regression checks.
-  [`docs/user/cli/pd-neut-cwl_lbco_simulation/expected.json`](docs/user/cli/pd-neut-cwl_lbco_simulation/expected.json).
+- The calculated pattern has 3001 points, from 2θ = 10° to 160°. Its tallest point is at 2θ = 38.95°, intensity 4134.25, under
+  the reflection (1 1 1) at 38.96°.
+- The project reopened from `lbco_simulation.zip` gives the same tallest point.
 data:
 - Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '1.3'
