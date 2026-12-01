@@ -33,7 +33,9 @@ SideBarGroup {
     readonly property string categoryId: model.categoryId
     // The key its open or closed state is kept by, across the blocks the page shows.
     readonly property string openKey: `${shownTier}:${categoryId}`
-    pinKey: openKey
+    // An Info group keeps the pin it had on its tab before Info (edi ADR-0118): the saved reports were on Main, every
+    // other output group on Extra.
+    pinKey: shownTier !== "Info" ? openKey : categoryId === "report_file" ? `Basic:${categoryId}` : `Extras:${categoryId}`
 
     // A Basic category with an Extras part has a group in each tab; `contents` is the tab's own.
     readonly property bool extrasPart: shownTier === "Extras" && model.tier !== "Extras" && model.extrasPart
