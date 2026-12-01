@@ -49,6 +49,11 @@ steps:
     project = edi.Project.load(path)
 
     experiment = project.experiments[''hrpt'']'
+  cli: 'python -m edi download-data pd-neut-cwl_hs-hrpt -d downloads
+
+    mv downloads/*/pd-neut-cwl_hs-hrpt hs
+
+    python -m edi fit hs'
   callouts:
   - title: Open the example and fit it
     text: Click **Start** to begin on the Project page.
@@ -96,6 +101,9 @@ steps:
   python: 'estimate = experiment.background_estimate
 
     estimate.n_points = 5'
+  cli: '# The background estimate''s settings: five anchor points
+
+    printf ''\n_background_estimate.n_points 5\n'' >> hs/experiments/hrpt.edi'
   callouts:
   - title: Set the anchor point count
     text: Open the **Experiment** page.
@@ -121,6 +129,9 @@ steps:
   - cli
   note: CLI has no background-estimation command. Use prepared inputs.
   python: estimate.use_model = 'ignore'
+  cli: '# Read the measured data alone, ignoring the calculated peaks
+
+    echo ''_background_estimate.use_model ignore'' >> hs/experiments/hrpt.edi'
   callouts:
   - title: Select ignore for calculated peaks
     text: 'Choose **Ignore** for **Calculated peaks**: the estimate then reads the measured data alone.'
@@ -137,6 +148,15 @@ steps:
   note: CLI has no background-estimation command. Use prepared inputs.
   python: "# In auto mode each calculation re-estimates the points from these settings.\nestimate.mode = 'auto'\nproject.calculate()\n\
     for point in experiment.background:\n    print(point.position, f'{point.intensity.value:.3f}')"
+  cli: '# In auto mode each calculation places the background points afresh from these settings
+
+    echo ''_background_estimate.mode auto'' >> hs/experiments/hrpt.edi
+
+    python -m edi calc hs --report human
+
+    # The estimated points: id, position in 2θ, intensity
+
+    sed -n ''/^_background.id/,/^$/p'' hs/experiments/hrpt.edi'
   callouts:
   - title: Run the first background estimate
     text: Open the **Main** tab of the sidebar.
@@ -174,6 +194,13 @@ steps:
     fitted.analysis.fit()
 
     fitted.display.fit.results()'
+  cli: '# A fresh copy of the same start, fitted
+
+    python -m edi download-data pd-neut-cwl_hs-hrpt -d downloads
+
+    mv downloads/*/pd-neut-cwl_hs-hrpt hs_fitted
+
+    python -m edi fit hs_fitted'
   callouts:
   - title: Use the same fitted pattern
     text: 'The fit made at the start still stands: the status bar shows reduced χ² 122.19→2.15. So the second estimate subtracts
@@ -190,6 +217,7 @@ steps:
   python: 'fitted_estimate = fitted_experiment.background_estimate
 
     fitted_estimate.n_points = 5'
+  cli: printf '\n_background_estimate.n_points 5\n' >> hs_fitted/experiments/hrpt.edi
   callouts:
   - title: Keep the same anchor point count
     text: Open the **Tools** tab of the sidebar.
@@ -212,6 +240,9 @@ steps:
   python: 'fitted_estimate.use_model = ''subtract''
 
     print(fitted_estimate.model_reason)'
+  cli: '# Remove the fitted peaks from the data before estimating
+
+    echo ''_background_estimate.use_model subtract'' >> hs_fitted/experiments/hrpt.edi'
   callouts:
   - title: Select subtract for calculated peaks
     text: 'Choose **Subtract** for **Calculated peaks**: the estimate then removes the fitted peaks from the data first.'
@@ -228,6 +259,11 @@ steps:
   note: CLI has no background-estimation command. Use prepared inputs.
   python: "fitted_estimate.mode = 'auto'\nfitted.calculate()\nfor point in fitted_experiment.background:\n    print(point.position,\
     \ f'{point.intensity.value:.3f}')"
+  cli: 'echo ''_background_estimate.mode auto'' >> hs_fitted/experiments/hrpt.edi
+
+    python -m edi calc hs_fitted --report human
+
+    sed -n ''/^_background.id/,/^$/p'' hs_fitted/experiments/hrpt.edi'
   callouts:
   - title: Run the second estimate
     text: Open the **Main** tab of the sidebar.
@@ -249,6 +285,8 @@ steps:
   python: "for name, points in (('ignore', experiment.background),\n                     ('subtract', fitted_experiment.background)):\n\
     \    first, last = points[0], points[-1]\n    print(f'{name}: {first.position} {first.intensity.value:.3f}, '\n      \
     \    f'{last.position} {last.intensity.value:.3f}')"
+  cli: "# The first and last background points of each estimate\nfor p in hs hs_fitted; do\n  echo \"$p:\"\n  sed -n '/^_background.intensity/,/^$/p'\
+    \ $p/experiments/hrpt.edi | sed -n '2p;6p'\ndone"
   callouts:
   - title: Compare the first and last points
     text: 'The first point, at 3.95°, now reads 652.75, below the 662.673 you noted: subtracting the fitted peaks first lowers

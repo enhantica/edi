@@ -49,6 +49,13 @@ steps:
     experiment = project.experiments[''hrpt'']
 
     structure.calc_method = ''le_bail'''
+  cli: 'python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
+
+    mv downloads/*/pd-neut-cwl_lbco-hrpt lbco
+
+    # Switch the structure''s calculation from Rietveld to Le Bail: add the calc_method line
+
+    sed -i ''s/^_edi.schema_version 3$/&\n\n_structure.calc_method le_bail/'' lbco/structures/lbco.edi'
   callouts:
   - title: Open the LBCO example
     text: Click **Start** to begin on the Project page.
@@ -86,6 +93,7 @@ steps:
   - cli
   note: Target-build capability unverified where the action depends on this feature.
   python: print(structure.calc_method)
+  cli: grep '^_structure.calc_method' lbco/structures/lbco.edi
   callouts:
   - title: Inspect the structure calculation method
     text: '**Calculation** reads **Le Bail**: the peak intensities now come from the measured pattern, not from the atoms.'
@@ -102,6 +110,11 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  cli: 'python -m edi fit lbco
+
+    # The fit saves one extracted intensity per reflection in the experiment file
+
+    echo "$(grep -c ''^lbco [0-9-]* [0-9-]* [0-9-]* '' lbco/experiments/hrpt.edi) extracted intensities"'
   callouts:
   - title: Run the Le Bail fit
     text: Press **Fit** in the status bar.
@@ -127,6 +140,10 @@ steps:
   note: Target-build capability unverified where the action depends on this feature.
   python: "rows = experiment.extracted_intensities\nprint(len(rows), 'extracted intensities')\nfor row in rows[:10]:\n   \
     \ print(row.index_h, row.index_k, row.index_l, f'{row.f_squared:.3f}')"
+  cli: '# The reflections table: h k l, 2θ and the F² extracted from the pattern, first ten rows
+
+    sed -n ''/^_refln.two_theta/,/^$/p'' lbco/experiments/hrpt.edi | awk ''NF == 11 { print $5, $6, $7, $11, $10 }'' | sed
+    -n 1,10p'
   callouts:
   - title: Inspect the extracted intensity table
     text: Open the **Experiment** page.
@@ -161,6 +178,13 @@ steps:
     lab = pawley.experiments[''lab'']
 
     pbso4.calc_method = ''pawley'''
+  cli: 'python -m edi download-data pd-xray-cwl_pbso4-lab -d downloads
+
+    mv downloads/*/pd-xray-cwl_pbso4-lab pbso4
+
+    # Switch this structure to Pawley
+
+    sed -i ''s/^_edi.schema_version 3$/&\n\n_structure.calc_method pawley/'' pbso4/structures/pbso4.edi'
   callouts:
   - title: Open the PbSO₄ example
     text: Open the **Project** page. The app holds one project at a time, so opening the Pawley example replaces the Le Bail
@@ -197,6 +221,7 @@ steps:
   - cli
   note: Target-build capability unverified where the action depends on this feature.
   python: print(pbso4.calc_method)
+  cli: grep '^_structure.calc_method' pbso4/structures/pbso4.edi
   callouts:
   - title: Inspect its structure calculation method
     text: '**Calculation** reads **Pawley**: each peak intensity becomes a parameter of the fit.'
@@ -213,6 +238,9 @@ steps:
   python: 'pawley.analysis.fit()
 
     pawley.display.fit.results()'
+  cli: 'python -m edi fit pbso4
+
+    echo "$(grep -c ''^pbso4 [0-9-]* [0-9-]* [0-9-]* '' pbso4/experiments/lab.edi) extracted intensities"'
   callouts:
   - title: Run the Pawley fit
     text: Press **Fit** in the status bar.
@@ -240,6 +268,9 @@ steps:
     \        hkl = f'{row.index_h} {row.index_k} {row.index_l}'\n        # An intensity held at zero has no s.u.\n       \
     \ su = '' if row.f_squared_su is None else f'{row.f_squared_su:.2f}'\n        file.write(f'{hkl} {row.f_squared:.2f} {su}\\\
     n')\nprint(open('pbso4_pawley_intensities.txt').read()[:400])"
+  cli: "# Write h k l, F² and its s.u. from the reflections table (the reflections inside the measured range) to a text file\n\
+    {\n  echo 'h k l F2 su'\n  sed -n '/^_refln.two_theta/,/^$/p' pbso4/experiments/lab.edi | awk 'NF == 12 { print $5, $6,\
+    \ $7, $10, $11 }'\n} > pbso4_pawley_intensities.txt\nsed -n 1,10p pbso4_pawley_intensities.txt\nwc -l < pbso4_pawley_intensities.txt"
   callouts:
   - title: Inspect the Pawley intensities
     text: Open the **Experiment** page.

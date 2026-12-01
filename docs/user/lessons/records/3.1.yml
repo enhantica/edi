@@ -55,6 +55,11 @@ steps:
   python: 'path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''data'')
 
     project = edi.Project.load(path)'
+  cli: 'python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
+
+    mv downloads/*/pd-neut-cwl_lbco_simulation lbco
+
+    ls lbco lbco/experiments'
   callouts:
   - title: Open the supplied calculation project
     text: Click **Start** to begin on the Project page.
@@ -82,6 +87,21 @@ steps:
   python: '# The type is given when the experiment is created with its data, so collect it first.
 
     settings = {''name'': ''hrpt_measured'', ''sample_form'': ''powder''}'
+  cli: '# A new experiment is a new file in experiments/; start it with its name and sample form
+
+    cat > lbco/experiments/hrpt_measured.edi <<''EOF''
+
+    data_hrpt_measured
+
+
+    _edi.schema_version 3
+
+
+    _experiment_type.sample_form powder
+
+    EOF
+
+    cat lbco/experiments/hrpt_measured.edi'
   callouts:
   - title: Create a separate powder experiment
     text: Open the **Experiment** page.
@@ -114,6 +134,9 @@ steps:
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: settings['beam_mode'] = 'constant wavelength'
+  cli: '# HRPT measures at one wavelength
+
+    echo ''_experiment_type.beam_mode "constant wavelength"'' >> lbco/experiments/hrpt_measured.edi'
 - id: step-04
   action: Choose neutron radiation.
   interfaces:
@@ -122,6 +145,7 @@ steps:
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: settings['radiation_probe'] = 'neutron'
+  cli: echo '_experiment_type.radiation_probe neutron' >> lbco/experiments/hrpt_measured.edi
 - id: step-05
   action: Choose Bragg scattering.
   interfaces:
@@ -130,6 +154,9 @@ steps:
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: settings['scattering_type'] = 'bragg'
+  cli: 'echo ''_experiment_type.scattering_type bragg'' >> lbco/experiments/hrpt_measured.edi
+
+    grep ''^_experiment_type'' lbco/experiments/hrpt_measured.edi'
 - id: step-06
   action: Load the supplied HRPT data.
   interfaces:
@@ -142,6 +169,19 @@ steps:
     project.experiments.add_from_data_path(data_path=data_path, **settings)
 
     experiment = project.experiments[''hrpt_measured'']'
+  cli: 'python -m edi download-data pd-neut-cwl_lbco-hrpt-hrpt-data -d downloads
+
+    mv downloads/pd-neut-cwl_lbco-hrpt-hrpt.xye hrpt.xye
+
+    # The data go into the experiment as a loop of 2θ, intensity and its s.u.
+
+    printf ''\nloop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n'' >> lbco/experiments/hrpt_measured.edi
+
+    cat hrpt.xye >> lbco/experiments/hrpt_measured.edi
+
+    wc -l < hrpt.xye
+
+    head -1 hrpt.xye; tail -1 hrpt.xye'
   callouts:
   - title: Load the supplied HRPT data
     text: Click **Load data… ▾** in the **Data file** cell of `hrpt_measured`.
@@ -177,6 +217,37 @@ steps:
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file. CLI uses the exact case file edit or
     a supplied stage snapshot.
   python: experiment.instrument.setup_wavelength = 1.494
+  cli: '# The wavelength, with the 2θ offset and peak shape copied from the measured case, our settings sheet
+
+    python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
+
+    cat >> lbco/experiments/hrpt_measured.edi <<''EOF''
+
+
+    _instrument.setup_wavelength 1.494
+
+    _instrument.calib_twotheta_offset 0.3
+
+
+    _peak.type cwl-tch-pseudo-voigt
+
+    _peak.broad_gauss_u 0.08
+
+    _peak.broad_gauss_v -0.1
+
+    _peak.broad_gauss_w 0.1
+
+    _peak.broad_lorentz_x 0
+
+    _peak.broad_lorentz_y 0.08
+
+    _peak.cutoff_fwhm 30
+
+    EOF
+
+    # The same values in the measured case
+
+    grep -E ''^_instrument.(setup_wavelength|calib_twotheta)|^_peak'' downloads/*/pd-neut-cwl_lbco-hrpt/experiments/hrpt.edi'
   callouts:
   - title: Set the wavelength from the case
     text: Enter `1.494` as **Wavelength**, in Å.
@@ -192,6 +263,18 @@ steps:
   - cli
   note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   python: experiment.linked_structures.create(structure_id='lbco', scale=9)
+  cli: 'cat >> lbco/experiments/hrpt_measured.edi <<''EOF''
+
+
+    loop_
+
+    _linked_structure.structure_id
+
+    _linked_structure.scale
+
+    lbco 9
+
+    EOF'
   callouts:
   - title: Link the LBCO structure
     text: The new experiment links **lbco** by itself, at a scale of 2.8281. Enter `9` as its **Scale**.
@@ -206,6 +289,19 @@ steps:
   - python
   - cli
   python: project.display.pattern('hrpt_measured')
+  cli: '# Calculate the pattern of lbco for both experiments and write the report with the charts
+
+    python -m edi calc lbco --report human
+
+    python -m edi report lbco --output lbco-report.html
+
+    # lbco-report.html shows hrpt_measured with its measured and calculated patterns.
+
+    # The tallest measured points (2θ, intensity, s.u.) and calculated points (point, 2θ, intensity):
+
+    sort -k2 -gr hrpt.xye | sed -n 1,3p
+
+    sed -n ''/^_data_calc.intensity_calc/,$p'' lbco/experiments/hrpt_measured.edi | sort -k3 -gr | sed -n 1,3p'
   callouts:
   - title: Inspect the measured pattern
     text: 'This box names the experiment the chart plots: `hrpt_measured`, with the measured data. The project still holds

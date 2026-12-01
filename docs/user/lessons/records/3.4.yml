@@ -48,6 +48,11 @@ steps:
     project = edi.Project.load(path)
 
     result = project.analysis.fit()'
+  cli: 'python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
+
+    mv downloads/*/pd-neut-cwl_lbco-hrpt lbco
+
+    python -m edi fit lbco'
   callouts:
   - title: Open the example and fit it
     text: Click **Start** to begin on the Project page.
@@ -84,6 +89,9 @@ steps:
   python: 'project.display.fit.results()
 
     print(f''Reduced χ²: {result.reduced_chi_square:.2f}'')'
+  cli: '# The fit result is saved in the analysis file
+
+    grep -E ''_fit_result.(success|reduced_chi_square) '' lbco/analysis/analysis.edi'
   callouts:
   - title: Inspect reduced χ²
     text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. A value
@@ -102,6 +110,9 @@ steps:
   - python
   - cli
   python: 'print(f''Rwp: {result.rwp:.2%}'')'
+  cli: '# Rwp as a fraction: 0.0723 is 7.23 %
+
+    grep ''_fit_result.prof_wr_factor '' lbco/analysis/analysis.edi'
   callouts:
   - title: Inspect Rwp
     text: The line above the chart repeats the fit's **Rwp**, 7.23 %, and **reduced χ²**, 1.30. Rwp, the weighted profile
@@ -117,6 +128,9 @@ steps:
   python: 'biso_la = project.structures[''lbco''].atom_sites[''La''].adp_iso
 
     print(f''B iso of La: {biso_la.value:.3f} ± {biso_la.uncertainty:.3f} Å²'')'
+  cli: '# The La row: its B iso, before Biso, carries the s.u. in brackets, in units of the last digit
+
+    grep ''^La '' lbco/structures/lbco.edi'
   callouts:
   - title: Inspect one standard uncertainty
     text: Choose **Atomic displacement** as the category filter above the **Parameters** table.
@@ -140,6 +154,11 @@ steps:
   python: 'report = project.report
 
     print(f''HTML: {report.html}, PDF: {report.pdf}, CIF: {report.cif}'')'
+  cli: '# The report settings and the saved reports live in the project''s reports folder; none is saved yet
+
+    ls lbco/reports
+
+    python -m edi report lbco --check'
   callouts:
   - title: Open the Report page
     text: Open the **Report** page.
@@ -153,6 +172,16 @@ steps:
   - python
   - cli
   python: report.html = True
+  cli: '# Tick HTML in the project''s report settings (it is ticked by default)
+
+    cat > lbco/reports/report.edi <<''EOF''
+
+    _report.html true
+
+
+    _edi.schema_version 3
+
+    EOF'
   callouts:
   - title: HTML is ticked already
     text: '**HTML** under **Export** is ticked by default, so the report is saved as an HTML file.'
@@ -166,6 +195,9 @@ steps:
   - python
   - cli
   python: report.save_html('lbco_hrpt-report.html', offline=True)
+  cli: '# Save the ticked formats into lbco/reports, with the chart libraries embedded
+
+    python -m edi report lbco --offline'
   callouts:
   - title: Save the report for offline use
     text: Tick **Embed the chart libraries (works offline)**.
@@ -192,6 +224,11 @@ steps:
     report_html = Path(''lbco_hrpt-report.html'').read_text(encoding=''utf-8'')
 
     print(f''{len(report_html):,} characters'')'
+  cli: 'ls lbco/reports
+
+    wc -c lbco/reports/pd-neut-cwl_lbco-hrpt.html
+
+    # Open this file in a web browser to read the report'
   callouts:
   - title: Open the HTML file
     text: The preview shows the report as the HTML file holds it. Open the saved file in a web browser to see the same page.
@@ -206,6 +243,9 @@ steps:
   python: '# The notebook draws the same pattern chart as the report.
 
     project.display.pattern(''hrpt'')'
+  cli: '# The line above the report''s pattern chart
+
+    grep -o ''"title":"Rwp[^"]*"'' lbco/reports/pd-neut-cwl_lbco-hrpt.html | sort -u'
   callouts:
   - title: Find the fitted pattern in the report
     text: Under **Experiments**, the report shows the measured and calculated patterns with the residual below. The line above
@@ -221,6 +261,9 @@ steps:
   python: '# And the same fit result table.
 
     project.display.fit.results()'
+  cli: '# The Fit result table of section 2. Analysis
+
+    grep -oE ''"label":"(Overall status|Reduced χ²|Rwp)","text":"[^"]*"'' lbco/reports/pd-neut-cwl_lbco-hrpt.html'
   callouts:
   - title: Find the agreement statistics
     text: Back at the top of the report, under its title, section **2. Analysis** follows the project summary. Its **Fit result**

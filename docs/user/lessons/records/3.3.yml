@@ -58,6 +58,15 @@ steps:
     structure = project.structures[''lbco'']
 
     experiment = project.experiments[''hrpt'']'
+  cli: 'python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
+
+    mv downloads/*/pd-neut-cwl_lbco-hrpt lbco
+
+    # Fix every parameter: drop the () free marks from the structure and the experiment
+
+    sed -i ''s/()//g'' lbco/structures/lbco.edi lbco/experiments/hrpt.edi
+
+    grep -c ''()'' lbco/structures/lbco.edi lbco/experiments/hrpt.edi || true'
   callouts:
   - title: Open the supplied fit start
     text: Click **Start** to begin on the Project page.
@@ -108,6 +117,9 @@ steps:
   - parameters.freeHeader.free
   - parameters.clearFilters
   python: experiment.linked_structures['lbco'].scale.free = True
+  cli: '# Free the scale of lbco
+
+    sed -i ''s/^lbco 9$/lbco 9()/'' lbco/experiments/hrpt.edi'
   callouts:
   - title: Free the scale
     text: Choose **Linked structures** as the category filter above the **Parameters** table.
@@ -136,6 +148,9 @@ steps:
   - parameters.freeHeader.free
   - parameters.clearFilters
   python: experiment.instrument.calib_twotheta_offset.free = True
+  cli: '# Free the 2θ offset
+
+    sed -i ''s/^_instrument.calib_twotheta_offset 0.3$/&()/'' lbco/experiments/hrpt.edi'
   callouts:
   - title: Free the zero shift
     text: Choose **Instrument** as the category filter above the **Parameters** table.
@@ -164,6 +179,11 @@ steps:
   - parameters.freeHeader.free
   - parameters.clearFilters
   python: structure.cell.length_a.free = True
+  cli: '# Free the cell length a
+
+    sed -i ''s/^_cell.length_a 3.88$/&()/'' lbco/structures/lbco.edi
+
+    grep ''()'' lbco/structures/lbco.edi lbco/experiments/hrpt.edi'
   callouts:
   - title: Free the cell length
     text: Choose **Cell** as the category filter above the **Parameters** table.
@@ -191,6 +211,7 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  cli: python -m edi fit lbco
   callouts:
   - title: Fit the first stage
     text: Press **Fit** in the status bar.
@@ -222,6 +243,11 @@ steps:
   - parameters.freeHeader.free
   - parameters.clearFilters
   python: "for point in experiment.background:\n    point.intensity.free = True"
+  cli: '# Free the intensity, the last column, of each background point
+
+    sed -i -E ''/^_background.intensity/,/^$/ s/^([0-9]+ \S+ [0-9.]+)$/\1()/'' lbco/experiments/hrpt.edi
+
+    sed -n ''/^_background.intensity/,/^$/p'' lbco/experiments/hrpt.edi'
   callouts:
   - title: Free the background intensities
     text: Choose **Background** as the category filter above the **Parameters** table.
@@ -252,6 +278,7 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  cli: python -m edi fit lbco
   callouts:
   - title: Fit the background stage
     text: Press **Fit** in the status bar.
@@ -289,6 +316,11 @@ steps:
   - parameters.clearFilters
   python: "for parameter in (\n    experiment.peak.broad_gauss_u,\n    experiment.peak.broad_gauss_v,\n    experiment.peak.broad_gauss_w,\n\
     \    experiment.peak.broad_lorentz_y,\n):\n    parameter.free = True"
+  cli: '# Free the peak widths U, V, W and Y
+
+    sed -i -E ''s/^_peak.broad_(gauss_[uvw]|lorentz_y) \S+$/&()/'' lbco/experiments/hrpt.edi
+
+    grep ''^_peak.broad'' lbco/experiments/hrpt.edi'
   callouts:
   - title: Free the peak widths U, V, W and Y
     text: Choose **Peak profile** as the category filter above the **Parameters** table.
@@ -332,6 +364,7 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  cli: python -m edi fit lbco
   callouts:
   - title: Fit the peak-width stage
     text: Press **Fit** in the status bar.
@@ -363,6 +396,11 @@ steps:
   - parameters.freeHeader.free
   - parameters.clearFilters
   python: "for site in structure.atom_sites:\n    site.adp_iso.free = True"
+  cli: '# Free B iso, the value before Biso, of every atom site
+
+    sed -i -E ''s/ ([0-9.]+) Biso$/ \1() Biso/'' lbco/structures/lbco.edi
+
+    grep ''Biso$'' lbco/structures/lbco.edi'
   callouts:
   - title: Free the isotropic displacements
     text: Choose **Atomic displacement** as the category filter above the **Parameters** table.
@@ -393,6 +431,7 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  cli: python -m edi fit lbco
   callouts:
   - title: Fit the displacement stage
     text: Press **Fit** in the status bar.
@@ -421,6 +460,16 @@ steps:
   - appBar.tab.experiment
   - mainArea.tab.pattern
   python: project.display.pattern('hrpt')
+  cli: '# The residual, measured minus calculated, over the fitted points: its smallest and largest value
+
+    awk ''$NF == "incl" { r = $4 - $6; if (r < lo) lo = r; if (r > hi) hi = r } END { print "residual from", lo, "to", hi
+    }'' lbco/experiments/hrpt.edi
+
+    grep -E ''_fit_result.(reduced_chi_square|prof_wr_factor) '' lbco/analysis/analysis.edi
+
+    # The report''s pattern chart shows the residual below the patterns
+
+    python -m edi report lbco --output lbco-report.html'
   callouts:
   - title: Inspect the residual
     text: The lower panel of the **Pattern** view shows the residual, measured minus calculated. After the last stage it stays
@@ -435,6 +484,11 @@ steps:
   - python
   - cli
   python: project.save_as('lbco_hrpt_pre-tie')
+  cli: '# Save as: copy the project folder under its new name
+
+    cp -r lbco lbco_hrpt_pre-tie
+
+    ls lbco_hrpt_pre-tie'
   callouts:
   - title: Save the pre-tie project
     text: Open the **Project** page.

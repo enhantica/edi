@@ -49,6 +49,9 @@ steps:
     project = edi.Project.load(path)
 
     experiment = project.experiments[''sepd'']'
+  cli: 'python -m edi download-data pd-neut-tof_si-sepd -d downloads
+
+    mv downloads/*/pd-neut-tof_si-sepd si'
   callouts:
   - title: Open the supplied Si project
     text: Click **Start** to begin on the Project page.
@@ -77,6 +80,20 @@ steps:
     print(f''{len(tof)} points from {tof[0]:.0f} to {tof[-1]:.0f} µs'')
 
     project.display.pattern(''sepd'')'
+  cli: '# Copy the measured rows (time of flight in µs, intensity, s.u.) into a file of their own
+
+    awk ''/^_data.intensity_meas_su/ { on = 1; next } on && !/^[0-9]/ { on = 0 } on'' si/experiments/sepd.edi > si-data.txt
+
+    echo "$(wc -l < si-data.txt) points from $(head -1 si-data.txt | cut -d'' '' -f1) to $(tail -1 si-data.txt | cut -d''
+    '' -f1) µs"
+
+    # The tallest measured point, Si 111
+
+    sort -k2 -gr si-data.txt | sed -n 1p
+
+    # The report''s pattern chart plots the pattern against time of flight
+
+    python -m edi report si --output si-report.html'
   callouts:
   - title: Inspect the time-of-flight coordinate
     text: Open the **Experiment** page.
@@ -97,6 +114,11 @@ steps:
   python: 'd = experiment.data.d_spacing
 
     print(f''d from {d[0]:.4f} to {d[-1]:.4f} Å'')'
+  cli: "# d from time of flight, solving TOF = linear·d + quadratic·d² with the experiment's coefficients\nawk -v lin=7476.91\
+    \ -v quad=-1.54 'function d(t) { return (-lin + sqrt(lin * lin + 4 * quad * t)) / (2 * quad) }\n  NR == 1 { print \"first\
+    \ point: d =\", d($1), \"Å\" } $2 > top { top = $2; at = $1 }\n  END { print \"last point: d =\", d($1), \"Å\"; print\
+    \ \"tallest peak: d =\", d(at), \"Å\" }' si-data.txt\n# The same report with the charts against d spacing\npython -m edi\
+    \ report si --x-axis d_spacing --output si-report-d.html"
   callouts:
   - title: Inspect d spacing
     text: 'Choose **x: d-spacing** in the x-axis box above the chart. It starts at **x: TOF**.'
@@ -127,6 +149,7 @@ steps:
     print(instrument.calib_d_to_tof_quadratic)
 
     print(instrument.calib_d_to_tof_reciprocal)'
+  cli: grep '^_instrument.calib_d_to_tof' si/experiments/sepd.edi
   callouts:
   - title: Identify the d-to-TOF coefficients
     text: 'The four fields convert d to time of flight: TOF = **TOF offset** + **TOF linear** · d + **TOF quadratic** · d²
@@ -142,6 +165,7 @@ steps:
   - python
   - cli
   python: experiment.peak.show_supported()
+  cli: grep '^_peak.type' si/experiments/sepd.edi
   callouts:
   - title: Identify the peak profile
     text: '**Profile** names the peak shape: **Jorgensen-Von Dreele**, a time-of-flight profile with a sharp rise and a slower
@@ -158,6 +182,7 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  cli: python -m edi fit si
   callouts:
   - title: Run the prepared fit
     text: Press **Fit** in the status bar.
@@ -182,6 +207,9 @@ steps:
   python: 'print(instrument.calib_d_to_tof_offset)
 
     print(instrument.calib_d_to_tof_linear)'
+  cli: '# The offset was free and moved; the linear term was fixed
+
+    grep -E ''^_instrument.calib_d_to_tof_(offset|linear)'' si/experiments/sepd.edi'
   callouts:
   - title: Inspect a fitted coefficient
     text: '**TOF offset** has moved from 0 to about −8.416 µs, the value the fit found.'

@@ -36,6 +36,20 @@ steps:
   - fill:createProject.name=lbco_hrpt
   - createProject.accept
   python: project = edi.Project(name='lbco_hrpt')
+  cli: '# A project is a folder with project.edi and folders for structures, experiments and the analysis
+
+    mkdir -p lbco_hrpt/structures lbco_hrpt/experiments lbco_hrpt/analysis
+
+    cat > lbco_hrpt/project.edi <<''EOF''
+
+    _edi.schema_version 3
+
+
+    _metadata.name lbco_hrpt
+
+    EOF
+
+    ls lbco_hrpt'
   callouts:
   - title: Create a new empty project
     text: Click **Start** to begin on the Project page.
@@ -81,6 +95,11 @@ steps:
   python: 'path = edi.download_data(''pd-neut-cwl_lbco-hrpt-lbco'', destination=''data'')
 
     project.structures.add_from_edi_path(path)'
+  cli: 'python -m edi download-data pd-neut-cwl_lbco-hrpt-lbco -d downloads
+
+    mv downloads/pd-neut-cwl_lbco-hrpt-lbco.edi lbco_hrpt/structures/lbco.edi
+
+    head -1 lbco_hrpt/structures/lbco.edi'
   callouts:
   - title: Load the LBCO structure from the web
     text: Open the **Structure** page.
@@ -137,6 +156,25 @@ steps:
   python: "# The type is given when the experiment is created with its data, so collect it first.\nsettings = {\n    'name':\
     \ 'hrpt',\n    'sample_form': 'powder',\n    'beam_mode': 'constant wavelength',\n    'radiation_probe': 'neutron',\n\
     \    'scattering_type': 'bragg',\n}"
+  cli: '# A new experiment is a new file in experiments/: its name and type come first
+
+    cat > lbco_hrpt/experiments/hrpt.edi <<''EOF''
+
+    data_hrpt
+
+
+    _edi.schema_version 3
+
+
+    _experiment_type.sample_form powder
+
+    _experiment_type.beam_mode "constant wavelength"
+
+    _experiment_type.radiation_probe neutron
+
+    _experiment_type.scattering_type bragg
+
+    EOF'
   callouts:
   - title: Create the experiment hrpt
     text: Open the **Experiment** page.
@@ -180,6 +218,15 @@ steps:
     project.experiments.add_from_data_path(data_path=data_path, **settings)
 
     experiment = project.experiments[''hrpt'']'
+  cli: 'python -m edi download-data pd-neut-cwl_lbco-hrpt-hrpt-data -d downloads
+
+    mv downloads/pd-neut-cwl_lbco-hrpt-hrpt.xye hrpt.xye
+
+    # The data go into the experiment as a loop of 2θ, intensity and its s.u.
+
+    printf ''\nloop_\n_data.two_theta\n_data.intensity_meas\n_data.intensity_meas_su\n'' >> lbco_hrpt/experiments/hrpt.edi
+
+    cat hrpt.xye >> lbco_hrpt/experiments/hrpt.edi'
   callouts:
   - title: Load the measured HRPT data
     text: Click **Load data… ▾** in the **Data file** cell of `hrpt`.
@@ -222,6 +269,31 @@ steps:
   - fill:instrument.setup_wavelength=1.494
   - key:Return
   python: experiment.instrument.setup_wavelength = 1.494
+  cli: '# The wavelength, with the 2θ offset and peak shape every powder experiment needs
+
+    cat >> lbco_hrpt/experiments/hrpt.edi <<''EOF''
+
+
+    _instrument.setup_wavelength 1.494
+
+    _instrument.calib_twotheta_offset 0.3
+
+
+    _peak.type cwl-tch-pseudo-voigt
+
+    _peak.broad_gauss_u 0.08
+
+    _peak.broad_gauss_v -0.1
+
+    _peak.broad_gauss_w 0.1
+
+    _peak.broad_lorentz_x 0
+
+    _peak.broad_lorentz_y 0.08
+
+    _peak.cutoff_fwhm 30
+
+    EOF'
   callouts:
   - title: Set the wavelength to 1.494 Å
     text: 'Enter `1.494` as **Wavelength**, in Å: the wavelength of HRPT for this measurement.'
@@ -244,6 +316,18 @@ steps:
   - fill:linkedStructure.scale.0=9
   - key:Return
   python: experiment.linked_structures.create(structure_id='lbco', scale=9)
+  cli: 'cat >> lbco_hrpt/experiments/hrpt.edi <<''EOF''
+
+
+    loop_
+
+    _linked_structure.structure_id
+
+    _linked_structure.scale
+
+    lbco 9
+
+    EOF'
   callouts:
   - title: Link lbco at scale 9
     text: A new experiment links every structure of the project, so `lbco` is linked already, at a scale of 2.8281. Enter
@@ -260,6 +344,9 @@ steps:
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: experiment.background.type = 'line-segment'
+  cli: '# Straight lines join the background points entered next
+
+    printf ''\n_background.type line-segment\n'' >> lbco_hrpt/experiments/hrpt.edi'
   callouts:
   - title: Choose the line-segment background
     text: '**Line segment** stays the background type: straight lines join the points you enter.'
@@ -274,6 +361,22 @@ steps:
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot. Python starts with no point and creates the 10° row.
   python: experiment.background.create(position=10, intensity=160)
+  cli: '# The background points are a loop: id, position in 2θ, intensity
+
+    cat >> lbco_hrpt/experiments/hrpt.edi <<''EOF''
+
+
+    loop_
+
+    _background.id
+
+    _background.position
+
+    _background.intensity
+
+    1 10 160
+
+    EOF'
   callouts:
   - title: Set the 10° point to 160
     text: The data came with one background point, at 10° in 2θ, with intensity 158. Its **Position** is already 10.
@@ -294,6 +397,9 @@ steps:
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: experiment.background.create(position=30, intensity=160)
+  cli: '# Each new point is one more row at the end of the loop
+
+    echo ''2 30 160'' >> lbco_hrpt/experiments/hrpt.edi'
   callouts:
   - title: Enter the 30° background row
     text: Click **Add point** under **Background**.
@@ -316,6 +422,7 @@ steps:
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: experiment.background.create(position=50, intensity=160)
+  cli: echo '3 50 160' >> lbco_hrpt/experiments/hrpt.edi
   callouts:
   - title: Enter the 50° background row
     text: Click **Add point** under **Background**.
@@ -337,6 +444,7 @@ steps:
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: experiment.background.create(position=110, intensity=160)
+  cli: echo '4 110 160' >> lbco_hrpt/experiments/hrpt.edi
   callouts:
   - title: Enter the 110° background row
     text: Click **Add point** under **Background**.
@@ -358,6 +466,9 @@ steps:
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: experiment.background.create(position=165, intensity=160)
+  cli: 'echo ''5 165 160'' >> lbco_hrpt/experiments/hrpt.edi
+
+    sed -n ''/^_background.type/,$p'' lbco_hrpt/experiments/hrpt.edi'
   callouts:
   - title: Enter the 165° background row
     text: Click **Add point** under **Background**.
@@ -384,6 +495,22 @@ steps:
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: experiment.excluded_regions.create(start=0, end=5)
+  cli: '# Excluded regions are a loop too: id, start, end in 2θ
+
+    cat >> lbco_hrpt/experiments/hrpt.edi <<''EOF''
+
+
+    loop_
+
+    _excluded_region.id
+
+    _excluded_region.start
+
+    _excluded_region.end
+
+    1 0 5
+
+    EOF'
   callouts:
   - title: Enter the low-angle exclusion
     text: Click **Append new region** under **Excluded regions**.
@@ -406,6 +533,9 @@ steps:
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: experiment.excluded_regions.create(start=165, end=180)
+  cli: 'echo ''2 165 180'' >> lbco_hrpt/experiments/hrpt.edi
+
+    sed -n ''/^_excluded_region.id/,$p'' lbco_hrpt/experiments/hrpt.edi'
   callouts:
   - title: Enter the high-angle exclusion
     text: Click **Append new region** under **Excluded regions**.
@@ -439,6 +569,17 @@ steps:
     print(f''{len(two_theta)} points from {min(two_theta)}° to {max(two_theta)}°'')
 
     project.display.pattern(''hrpt'')'
+  cli: 'echo "$(wc -l < hrpt.xye) points from $(head -1 hrpt.xye | cut -d'' '' -f1)° to $(tail -1 hrpt.xye | cut -d'' '' -f1)°"
+
+    # Calculate the pattern and write the report: its chart shows the points and the flat background at 160
+
+    python -m edi calc lbco_hrpt --report human
+
+    python -m edi report lbco_hrpt --output lbco_hrpt-report.html
+
+    # At 20°, where there is no peak, the calculated intensity (point, 2θ, intensity) is the background
+
+    sed -n ''/^_data_calc.intensity_calc/,$p'' lbco_hrpt/experiments/hrpt.edi | awk ''$2 == 20'''
   callouts:
   - title: Inspect the measured range
     text: 'The **Pattern** view shows the measured points and, under them, the background: a flat line at intensity 160 through
@@ -453,6 +594,11 @@ steps:
   - cli
   python: "excluded = [\n    x for x in two_theta if any(start <= x <= end for start, end in experiment.excluded_regions)\n\
     ]\nprint(f'{len(excluded)} of {len(two_theta)} points fall in an excluded region')"
+  cli: '# Count the measured points inside 0–5° or 165–180°
+
+    excluded=$(awk ''($1 >= 0 && $1 <= 5) || ($1 >= 165 && $1 <= 180)'' hrpt.xye | wc -l)
+
+    echo "$excluded of $(wc -l < hrpt.xye) points fall in an excluded region"'
   callouts:
   - title: Inspect the excluded points
     text: The **Excluded regions** table holds 0° to 5° and 165° to 180°. The measured pattern runs from 10° to 164.85° in

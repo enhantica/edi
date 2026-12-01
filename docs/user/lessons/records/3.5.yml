@@ -65,6 +65,31 @@ steps:
     ba.free = True
 
     result = project.analysis.fit()'
+  cli: 'python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
+
+    mv downloads/*/pd-neut-cwl_lbco-hrpt lbco
+
+    # The case ties Ba''s B iso to La''s: rewrite the analysis file without its aliases and constraint
+
+    cat > lbco/analysis/analysis.edi <<''EOF''
+
+    _edi.schema_version 3
+
+
+    _fitting_mode.type single
+
+
+    _minimizer.type crysta
+
+    EOF
+
+    # Free Ba''s B iso
+
+    sed -i -E ''s/^(Ba .* [0-9.]+) Biso$/\1() Biso/'' lbco/structures/lbco.edi
+
+    grep ''Biso$'' lbco/structures/lbco.edi
+
+    python -m edi fit lbco'
   callouts:
   - title: Open the LBCO example
     text: Click **Start** to begin on the Project page.
@@ -141,6 +166,9 @@ steps:
   python: "project.display.fit.correlations()\npair = {'lbco.atom_site.La.adp_iso', 'lbco.atom_site.Ba.adp_iso'}\nfor item\
     \ in result.correlations:\n    if {item.parameter_unique_name_i, item.parameter_unique_name_j} == pair:\n        print(f'La/Ba\
     \ correlation: {item.correlation:.2f}')"
+  cli: '# The fit saves each correlation as a row: id, kind, the two parameters, the correlation
+
+    grep ''La.adp_iso'' lbco/analysis/analysis.edi | grep ''Ba.adp_iso'''
   callouts:
   - title: Find the La/Ba correlation
     text: Open the **Correlations** view.
@@ -163,6 +191,9 @@ steps:
     print(f''Ba: {ba.value:.2f} ± {ba.uncertainty:.2f} Å²'')
 
     la_su_before = la.uncertainty'
+  cli: '# B iso of La and Ba, with its s.u. in brackets in units of the last digit
+
+    grep -E ''^(La|Ba) '' lbco/structures/lbco.edi'
   callouts:
   - title: Read the two standard uncertainties
     text: The **s.u.** of La B iso is 15 Å², on a value of about 1 Å².
@@ -183,6 +214,11 @@ steps:
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: ba.free = False
+  cli: '# Fix Ba''s B iso: drop its value and s.u. bracket back to a plain number
+
+    sed -i -E ''s/^(Ba .* [0-9.]+)\([0-9]*\) Biso$/\1 Biso/'' lbco/structures/lbco.edi
+
+    grep ''^Ba '' lbco/structures/lbco.edi'
   callouts:
   - title: Fix the Ba displacement
     text: Clear **Free** for **Ba B iso**.
@@ -204,6 +240,33 @@ steps:
     project.analysis.constraints.create(id=''biso_Ba'', expression=''biso_Ba = biso_La'')
 
     project.display.constraints()'
+  cli: '# Name the two parameters with aliases, then tie them with a constraint
+
+    cat >> lbco/analysis/analysis.edi <<''EOF''
+
+
+    loop_
+
+    _alias.id
+
+    _alias.parameter_unique_name
+
+    biso_La lbco.atom_site.La.adp_iso
+
+    biso_Ba lbco.atom_site.Ba.adp_iso
+
+
+    loop_
+
+    _constraint.id
+
+    _constraint.expression
+
+    biso_Ba "biso_Ba = biso_La"
+
+    EOF
+
+    sed -n ''/^_alias.id/,$p'' lbco/analysis/analysis.edi'
   callouts:
   - title: Tie biso_Ba to biso_La
     text: Click **Append new alias** under **Aliases**.
@@ -268,6 +331,7 @@ steps:
   python: 'result = project.analysis.fit()
 
     project.display.fit.results()'
+  cli: python -m edi fit lbco
   callouts:
   - title: Refit
     text: Press **Fit** in the status bar.
@@ -292,6 +356,9 @@ steps:
   - cli
   python: "project.display.fit.correlations()\nprint('La/Ba pair present:', any(\n    {item.parameter_unique_name_i, item.parameter_unique_name_j}\
     \ == pair\n    for item in result.correlations\n))"
+  cli: '# Look for the La/Ba row among the saved correlations
+
+    grep ''La.adp_iso'' lbco/analysis/analysis.edi | grep ''Ba.adp_iso'' || echo ''no La/Ba correlation'''
   callouts:
   - title: Check that the pair is gone
     text: 'The **Correlations** view now has no row or column for Ba B iso, so no La/Ba cell: Ba follows La and is no longer
@@ -305,6 +372,7 @@ steps:
   - python
   - cli
   python: 'print(f''La s.u.: {la_su_before:.2f} Å² before the tie, {la.uncertainty:.3f} Å² after'')'
+  cli: grep -E '^(La|Ba) ' lbco/structures/lbco.edi
   callouts:
   - title: Compare the La uncertainty
     text: 'The **s.u.** of La B iso is now 0.028 Å², on a value of 0.515 Å², against 15 Å² before the tie. Ba B iso has left

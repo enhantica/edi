@@ -50,6 +50,9 @@ steps:
     structure = project.structures[''ceo2'']
 
     experiment = project.experiments[''pearl'']'
+  cli: 'python -m edi download-data pd-neut-tof_ceo2-pearl -d downloads
+
+    mv downloads/*/pd-neut-tof_ceo2-pearl ceo2'
   callouts:
   - title: Open the supplied standard project
     text: Click **Start** to begin on the Project page.
@@ -74,6 +77,9 @@ steps:
   - python
   - cli
   python: print(structure.cell.length_a)
+  cli: '# No () after the value: the cell length is fixed
+
+    grep ''^_cell.length_a'' ceo2/structures/ceo2.edi'
   callouts:
   - title: Read the fixed cell value
     text: Open the **Structure** page.
@@ -102,6 +108,9 @@ steps:
     instrument.calib_d_to_tof_quadratic.free = True
 
     project.display.parameters.free()'
+  cli: '# The case already frees the offset, linear and quadratic terms; reciprocal stays fixed
+
+    grep ''^_instrument.calib_d_to_tof'' ceo2/experiments/pearl.edi'
   callouts:
   - title: Check the calibration parameters
     text: Open the **Analysis** page.
@@ -129,6 +138,7 @@ steps:
   python: 'project.analysis.fit()
 
     project.display.fit.results()'
+  cli: python -m edi fit ceo2
   callouts:
   - title: Run the prepared calibration fit
     text: Press **Fit** in the status bar.
@@ -155,6 +165,7 @@ steps:
     print(instrument.calib_d_to_tof_linear)
 
     print(instrument.calib_d_to_tof_quadratic)'
+  cli: grep -E '^_instrument.calib_d_to_tof_(offset|linear|quadratic)' ceo2/experiments/pearl.edi
   callouts:
   - title: Inspect the fitted coefficients
     text: '**TOF offset** now reads about 3.05 µs, with an s.u. of 0.22 µs. It started at 0.'
@@ -178,6 +189,11 @@ steps:
   - python
   - cli
   python: project.save_as('ceo2-pearl-calibrated')
+  cli: '# Save as: copy the project folder under its new name
+
+    cp -r ceo2 ceo2_calibrated
+
+    ls ceo2_calibrated'
   callouts:
   - title: Save the calibrated project
     text: Open the **Project** page.
