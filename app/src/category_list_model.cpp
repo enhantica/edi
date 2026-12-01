@@ -35,7 +35,8 @@ CategoryPresentation category_presentation(const QString& id) {
         {QStringLiteral("background"), {T::Basic}},
         // The estimate's settings, of use only with measured data (the owner, 2026-10-27).
         {QStringLiteral("background_estimate"), {T::Extras, false, true}},
-        {QStringLiteral("linked_structure"), {T::Basic}},
+        // Its Extra part: whether the experiment set shares this experiment's phase ratios (edi ADR-0087).
+        {QStringLiteral("linked_structure"), {T::Basic, true}},
         {QStringLiteral("excluded_region"), {T::Basic, false, true}},
         {QStringLiteral("extinction"), {T::Basic}},
         // What only a fit uses: hidden without measured data (the owner, 2026-10-27).
@@ -53,7 +54,9 @@ CategoryPresentation category_presentation(const QString& id) {
     const std::string key = id.toStdString();
     const QString icon = QString::fromStdString(edi::category_icon(key));
     // Extra's peak group holds only the cutoff, so it is not read as a second profile group.
-    const QString extras_title = id == QStringLiteral("peak") ? QObject::tr("Peak cutoff") : QString();
+    const QString extras_title = id == QStringLiteral("peak")               ? QObject::tr("Peak cutoff")
+                                 : id == QStringLiteral("linked_structure") ? QObject::tr("Phase ratios")
+                                                                            : QString();
     // The magnetic space group's derived symbols, one CIF category with the BNS group but a group of their own on
     // Extra (edi ADR-0078).
     const bool symbols = id == QStringLiteral("space_group_magn_symbols");

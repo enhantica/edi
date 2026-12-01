@@ -47,8 +47,12 @@ WorkflowPage {
     // Extras shows the same categories, and the Extras part of those that have one.
     readonly property var extrasContents: Object.assign({}, contents, {
         "peak": peakExtrasContent,
-        "background_estimate": backgroundExtrasContent
+        "background_estimate": backgroundExtrasContent,
+        "linked_structure": phaseRatiosContent
     })
+    // Linked structures' Extra part, the shared phase ratios, applies to a set: several experiments and several linked
+    // structures.
+    readonly property bool phaseRatiosOffered: project !== null && project.experiments.count > 1 && experiment !== null && experiment.linkedStructures !== null && experiment.linkedStructures.count > 1
 
     pageName: "experiment"
     // Its own main view: Pattern, and Stacked and Map with several datasets (the owner, 2026-11-14 item 5).
@@ -108,7 +112,7 @@ WorkflowPage {
                     contents: page.extrasContents
                     measured: page.measured
                     // Background estimation is a tool, on Tools (owner, 2026-11-28, sidebar tabs by role).
-                    admitted: categoryId !== "background_estimate"
+                    admitted: categoryId !== "background_estimate" && (categoryId !== "linked_structure" || page.phaseRatiosOffered)
                 }
             }
         }
@@ -207,6 +211,13 @@ WorkflowPage {
         id: reflectionsContent
         ReflectionsGroup {
             experiment: page.experiment
+        }
+    }
+    Component {
+        id: phaseRatiosContent
+        PhaseRatiosGroup {
+            experiment: page.experiment
+            project: page.project
         }
     }
     Component {
