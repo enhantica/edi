@@ -55,7 +55,7 @@ AppDialog {
     // The provider of the account last added here, so opening the dialog again does not add another one.
     property string addedProvider: ""
     function addAccount(provider) {
-        const host = provider === "copilot" ? (typedHost ?? "") : "";
+        const host = provider === "copilot" ? (copilotHost(hostField.text) ?? "") : "";
         appliedHost = host;
         addedProvider = provider;
         assistant.addAccount(provider, host);
@@ -70,8 +70,11 @@ AppDialog {
         else if (assistant.activeProvider.provider !== "chatgpt" && providerAccounts.length === 0 && addedProvider !== assistant.activeProvider.provider)
             addAccount(assistant.activeProvider.provider);
     }
+    // Read from the field itself: textEdited comes before textChanged, so typedHost still holds the text before
+    // this edit.
     function applyHost() {
-        if (!hostShown || typedHost === null || typedHost === appliedHost)
+        const host = copilotHost(hostField.text);
+        if (!hostShown || host === null || host === appliedHost)
             return;
         addAccount("copilot");
         refreshOffer();

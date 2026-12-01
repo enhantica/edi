@@ -32,18 +32,30 @@ FIXTURE = ROOT / 'tests/fixtures/e04_t11_wasm'
 VENDOR = json.loads((ROOT / 'tests/fixtures/report_transport/vendor.json').read_text())
 
 
-def test_public_webapp_packer_excludes_native_build_outputs(tmp_path):
-    root = tmp_path / 'source'
+def _stage_webapp_packer_inputs(root: Path) -> dict[str, bytes]:
     scripts = root / 'tools/ci'
     scripts.mkdir(parents=True)
     for name in ('wasm-pack.sh', 'wasm-env.sh', 'wasm_import_check.mjs'):
         shutil.copy2(ROOT / 'tools/ci' / name, scripts / name)
     shutil.copytree(ROOT / 'app/web', root / 'app/web')
+    components = Path('app/qml/Components')
+    (root / components).mkdir(parents=True)
+    shared_intro = ('HomeSeasons.js', 'DecemberIntro.js')
+    for name in shared_intro:
+        shutil.copy2(ROOT / components / name, root / components / name)
+    intro_assets = {name: (ROOT / components / name).read_bytes() for name in shared_intro}
+    intro_assets['DecemberHatSvg.js'] = (ROOT / 'app/web/DecemberHatSvg.js').read_bytes()
     for name in VENDOR:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / name, root / name)
     for name in ('DEPENDENCIES.md', 'LICENSE', 'COPYING', 'THIRD-PARTY-NOTICES'):
         shutil.copy2(ROOT / name, root / name)
+    return intro_assets
+
+
+def test_public_webapp_packer_excludes_native_build_outputs(tmp_path):
+    root = tmp_path / 'source'
+    intro_assets = _stage_webapp_packer_inputs(root)
     toolchain = tmp_path / 'toolchain'
     node = toolchain / 'emsdk-4.0.7/node/transport/bin/node'
     node.parent.mkdir(parents=True)
@@ -64,7 +76,7 @@ def test_public_webapp_packer_excludes_native_build_outputs(tmp_path):
     env = {**os.environ, 'EDI_WASM_TOOLCHAIN': str(toolchain)}
     env['PATH'] = str(Path(sys.executable).parent) + os.pathsep + env['PATH']
     run = subprocess.run(
-        [environment_bash(), str(scripts / 'wasm-pack.sh')],
+        [environment_bash(), str(root / 'tools/ci/wasm-pack.sh')],
         cwd=root,
         env=env,
         capture_output=True,
@@ -92,6 +104,9 @@ def test_public_webapp_packer_excludes_native_build_outputs(tmp_path):
         } == {'report/vendor/' + Path(name).name: (ROOT / name).read_bytes() for name in VENDOR}, (
             'The transport carries exactly the three declared report vendor files byte for byte'
         )
+        assert {
+            name: archive.read(name) for name in names if name in intro_assets
+        } == intro_assets, 'The ZIP serves each seasonal Home script byte for byte at its root'
         assert sum(Path(name).name == 'edi_app.wasm' for name in names) == 1, (
             'excluding native objects retains exactly the sole multithread WebAssembly output'
         )

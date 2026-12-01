@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 273039
+# inventory_python = 273041
 # inventory_cpp = 13
-# inventory_measured = 192655
+# inventory_measured = 192657
 # inventory_unmeasured = 80397
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94251
+# inventory_pr_python = 94253
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -269739,7 +269739,9 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.130	tests/test_content_check_release.py::test_a_pull_request_still_checks_each_commit
 0.060	tests/test_content_check_release.py::test_skipping_commits_needs_the_squash_message[extra0]
 0.050	tests/test_content_check_release.py::test_skipping_commits_needs_the_squash_message[extra1]
+0.120	tests/test_content_check_release.py::test_the_release_squash_reads_only_the_files_it_lands
 0.070	tests/test_content_check_release.py::test_the_release_squash_skips_dev_commits
+0.070	tests/test_content_check_release.py::test_the_release_squash_still_checks_its_files
 0.080	tests/test_content_check_release.py::test_the_release_squash_still_checks_its_title
 0.030	tests/unit/py/test_assistant_skill_targets.py::test_bundled_targets_exist
 0.020	tests/unit/py/test_assistant_skill_targets.py::test_file_cell_route_is_rejected

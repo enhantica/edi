@@ -23,8 +23,8 @@ Commit messages (each commit in the range) and the pull request's title and body
 - no attribution lines (`Co-Authored-By:`, `Signed-off-by:`, "Generated with", and the like).
 
 `--squash --no-commits` is for the release pull request from dev to main: it is merged as one
-squash commit, so none of dev's commits reach main and only the files and the squash message
-(the pull request's title and body) are checked.
+squash commit, so none of dev's commits reach main: only the files the squash changes, as they
+are at --head, and the squash message (the pull request's title and body) are checked.
 """
 
 from __future__ import annotations
@@ -103,6 +103,22 @@ def _versions(base: str, head: str) -> list[tuple[str, str]]:
     return list(versions)
 
 
+def _squash_versions(base: str, head: str) -> list[tuple[str, str]]:
+    """``(path, blob)`` for each file a squash of ``base..head`` adds or changes, at ``head``."""
+    if base == 'root':
+        raw = _git('ls-tree', '-r', '-z', '--full-tree', head)
+        entries = [entry.split('\t', 1) for entry in raw.split('\0') if entry]
+        return [(path, meta.split()[2]) for meta, path in entries if meta.split()[0] != '160000']
+    raw = _git('diff-tree', '-r', '--no-renames', '-z', base, head)
+    fields = raw.split('\0')
+    versions = []
+    for meta, path in zip(fields[0::2], fields[1::2], strict=False):
+        _, mode, _, blob, status = meta.split()
+        if status != 'D' and mode != '160000':
+            versions.append((path, blob))
+    return versions
+
+
 def _blobs(shas: list[str]) -> dict[str, bytes]:
     """Each blob's bytes, read in one ``git cat-file --batch``."""
     batch = subprocess.run(
@@ -122,9 +138,12 @@ def _blobs(shas: list[str]) -> dict[str, bytes]:
     return out
 
 
-def file_problems(base: str, head: str) -> list[str]:
-    """Every file version written in ``base..head`` against the public rules."""
-    versions = _versions(base, head)
+def file_problems(base: str, head: str, *, squash: bool = False) -> list[str]:
+    """Every file version written in ``base..head`` against the public rules.
+
+    With ``squash``, only the files the squash changes, as they are at ``head``.
+    """
+    versions = _squash_versions(base, head) if squash else _versions(base, head)
     blobs = _blobs(sorted({blob for _, blob in versions}))
     try:
         report = scan.judge(((rel, blobs[blob]) for rel, blob in versions), strict=_every)
@@ -170,14 +189,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         '--no-commits',
         action='store_true',
-        help="skip the range's commit messages: none reaches main, only the --squash commit does",
+        help="check the squash alone: the files it changes as at --head, not the range's commit "
+        'messages or earlier file versions, none of which reaches main',
     )
     args = parser.parse_args(argv)
     if args.no_commits and not (args.squash and args.title is not None):
         parser.error('--no-commits needs --squash and --title: the squash message must be checked')
     if set(args.base) == {'0'}:
         args.base = 'root'
-    problems = file_problems(args.base, args.head)
+    problems = file_problems(args.base, args.head, squash=args.no_commits)
     if not args.no_commits:
         problems += commit_problems(args.base, args.head)
     if args.title is not None:
