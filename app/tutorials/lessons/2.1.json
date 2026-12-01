@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Create a new empty project",
-          "text": "Click **Start** to begin on the Project page.",
+          "text": "This lesson follows **1.1. Open, save and find your way** and **1.2. Your first calculated pattern**. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -261,7 +261,7 @@
         },
         {
           "title": "Load the HRPT experiment",
-          "text": "Enter `pd-neut-cwl_lbco_simulation-hrpt` in **ID**: the HRPT calculation experiment, with no measured data.",
+          "text": "Enter `pd-neut-cwl_lbco_simulation-hrpt` in **ID**: the HRPT calculation experiment, with no measured data. It is a 0.8 kB file from the collection.",
           "page": "experiment",
           "target": "onlineLoad.field.id",
           "check": "field:onlineLoad.field.id=pd-neut-cwl_lbco_simulation-hrpt"
@@ -289,7 +289,7 @@
         },
         {
           "title": "Calculate the pattern",
-          "text": "The app calculates the pattern as soon as lbco and hrpt are both in the project. The tallest peak, (1 1 1) near 2θ = 39°, reaches about 4.1×10³, on a grid from 10° to 160°. The example **pd-neut-cwl_lbco_simulation** of lesson 1.2 gives the same pattern. Lesson 2.2 compares with these numbers, so you need not keep this project.",
+          "text": "The app calculates the pattern as soon as lbco and hrpt are both in the project. The tallest peak, (1 1 1) near 2θ = 39°, reaches about 4.1×10³, on a grid from 10° to 160°. The example **pd-neut-cwl_lbco_simulation** of lesson 1.2 gives the same pattern. Lesson 2.2 compares with these numbers, so you need not keep this project. Next: lesson **2.2. Load from CIF and check it against the hand-built model** in **Home → Tutorials**.",
           "page": "experiment",
           "target": "chart.view.main"
         }

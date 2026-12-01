@@ -53,7 +53,8 @@ steps:
     EOF'
   callouts:
   - title: Create a new empty project
-    text: Click **Start** to begin on the Project page.
+    text: This lesson follows **1.1. Open, save and find your way** and **1.2. Your first calculated pattern**. Click **Start**
+      to begin on the Project page.
     page: home
     target: home.start
     check: page:project
@@ -501,7 +502,8 @@ steps:
     page: experiment
     target: onlineLoad.source
   - title: Load the HRPT experiment
-    text: 'Enter `pd-neut-cwl_lbco_simulation-hrpt` in **ID**: the HRPT calculation experiment, with no measured data.'
+    text: 'Enter `pd-neut-cwl_lbco_simulation-hrpt` in **ID**: the HRPT calculation experiment, with no measured data. It
+      is a 0.8 kB file from the collection.'
     page: experiment
     target: onlineLoad.field.id
     check: field:onlineLoad.field.id=pd-neut-cwl_lbco_simulation-hrpt
@@ -565,9 +567,10 @@ steps:
     tallest point: 2θ =\", x, \"intensity =\", max}' lbco/experiments/hrpt.edi"
   callouts:
   - title: Calculate the pattern
-    text: The app calculates the pattern as soon as lbco and hrpt are both in the project. The tallest peak, (1 1 1) near
+    text: 'The app calculates the pattern as soon as lbco and hrpt are both in the project. The tallest peak, (1 1 1) near
       2θ = 39°, reaches about 4.1×10³, on a grid from 10° to 160°. The example **pd-neut-cwl_lbco_simulation** of lesson 1.2
-      gives the same pattern. Lesson 2.2 compares with these numbers, so you need not keep this project.
+      gives the same pattern. Lesson 2.2 compares with these numbers, so you need not keep this project. Next: lesson **2.2.
+      Load from CIF and check it against the hand-built model** in **Home → Tutorials**.'
     page: experiment
     target: chart.view.main
   explain: 'The tallest point is at 2θ = 38.95°, intensity 4134.25, under the reflection (1 1 1): the same as the supplied
@@ -575,7 +578,7 @@ steps:
 results:
 - The hand-built lbco with the HRPT experiment gives a 3001-point pattern. Its tallest point is at 2θ = 38.95°, intensity
   4134.25, the same as the supplied example of lesson 1.2. Lesson 2.2 compares the two patterns point by point.
-- 'Compare to the digits shown: a rerun on another computer can differ by 1 in the last one. Counts match exactly.'
+- Accept 2θ within ±0.01° and intensities within ±0.01 of the values above; the point count matches exactly.
 data:
 - Catalogue input `pd-neut-cwl_lbco_simulation-hrpt` → `experiments/pd-neut-cwl_lbco_simulation-hrpt.edi`, 0.8 kB. [Published
   collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
