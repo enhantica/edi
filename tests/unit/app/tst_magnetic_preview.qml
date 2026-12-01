@@ -1401,7 +1401,12 @@ TestCase {
         const original = SettingsProof.text(path, "structures/cosio.edi");
         verify(original.includes("Co Co2+ dipole 0()"), "The independent FullProf comparison starts from the declared dipole input before selecting its j0 variant");
         verify(SettingsProof.write(path, "structures/cosio.edi", original.replace("Co Co2+ dipole 0()", "Co Co2+ j0 0")), "The private reference copy uses FullProf's j0 form factor with C2 fixed");
-        const pattern = SettingsProof.text(path, "experiments/d20.edi");
+        const livePattern = SettingsProof.text(path, "experiments/d20.edi");
+        const archived = Probe.repoUrl("tests/fixtures/metadata_transition");
+        const pattern = SettingsProof.text(archived, "d20-manual-experiment.edi");
+        const autoMode = "_background_estimate.mode auto\n";
+        compare(livePattern.replace(autoMode, ""), pattern,
+                "The manual FullProf comparison retains the complete experiment before the automatic rerun");
         const apertures = pattern.match(/^_peak\.asym_fcj_[12] .*$/gm);
         compare(apertures.length, 2, "The reference variant identifies both independently specified FCJ apertures");
         verify(SettingsProof.write(path, "experiments/d20.edi", pattern.replace(/^(_peak\.asym_fcj_[12]) .*$/gm, "$1 0.0619")), "The private reference copy holds both apertures at FullProf's declared 0.0619");

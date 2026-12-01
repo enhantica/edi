@@ -21,6 +21,7 @@ import yaml
 
 from tests.fixtures.e04_t1.project_actor import is_verification
 from tests.fixtures.e09_t75_workflow import CI_ROUTES, active, ci_route, load_workflow
+from tests.fixtures.metadata_transition import d20_background
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.stop_defaults import example_inputs
 from tests.integration.py.ci_runner_contract import self_hosted_runners
@@ -986,7 +987,9 @@ def oracle_input_bytes(path):
         'sc-neut-cwl_tb2ti2o7-heidi_simulation',
         'sc-neut-cwl_cosio-heidi',
     }:
-        return example_inputs.previous_bytes(path.relative_to(ROOT), path.read_bytes())
+        name = path.relative_to(ROOT)
+        pattern = d20_background.previous_bytes(name, path.read_bytes())
+        return example_inputs.previous_bytes(name, pattern)
     return read_previous(path)
 
 

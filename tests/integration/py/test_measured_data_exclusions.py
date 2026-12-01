@@ -1,5 +1,6 @@
 """Automatic exclusion against observed D20 data and analytic patterns."""
 
+from math import exp
 from pathlib import Path
 
 import edi
@@ -31,38 +32,43 @@ def detect(experiment):
     return tuple(experiment.excluded_regions)
 
 
-def test_d20_detects_only_the_low_angle_exclusion(tmp_path):
+def test_d20_excludes_the_beam_and_its_low_angle_shoulder(tmp_path):
     data = D20_DATA.read_text(encoding='utf-8').split('_data.intensity_meas_su\n', 1)[1]
     measured = [tuple(map(float, line.split())) for line in data.splitlines() if line.strip()]
     project = load_powder(tmp_path, measured)
     regions = detect(project.experiments['pattern'])
     assert len(regions) == 1, 'The D20 detector proposes only the low-angle region'
     ((start, end),) = regions
-    # The raw rise has levelled off at 4.8953°. The FullProf PCR masks up to 5.996°.
-    assert start <= measured[0][0] and 4.8953 <= end <= 6.996, (
+    # The raw shoulder tops out near 5.3°. FullProf masks through 5.996° on a 0.1° grid.
+    assert start <= measured[0][0] and 5.2953 <= end <= 6.096, (
         'The D20 exclusion covers the direct beam and its rising shoulder through the plateau'
     )
 
 
-@pytest.mark.parametrize('edge', [False, True], ids=['bragg-peak-only', 'direct-beam-edge'])
-def test_synthetic_low_angle_pattern(tmp_path, edge):
+@pytest.mark.parametrize('signal', ['near-start-peak', 'scan-start-beam', 'unfinished-tail'])
+def test_synthetic_scan_requires_a_completed_beam_at_its_start(tmp_path, signal):
     grid = [0.125 + i * 0.05 for i in range(1200)]
     measured = []
     for x in grid:
         bragg = 800 * max(0, 1 - abs(x - 25) / 0.3)
-        beam = 1200 * max(0, 1 - x / 1.5) if edge else 0
-        shoulder = 130 * min(1, max(0, (x - 3.2) / 1.4)) if edge else 0
-        measured.append((x, 90 + 0.2 * x + beam + shoulder + bragg, 2))
+        if signal == 'scan-start-beam':
+            beam = 1200 * max(0, 1 - x / 3.2)
+            beam += 130 * min(1, max(0, (x - 3.2) / 1.4))
+        elif signal == 'near-start-peak':
+            beam = 1200 * max(0, 1 - abs(x - 0.475) / 0.35)
+        else:
+            beam = 1200 * exp(-0.7 * (x - grid[0]))
+        measured.append((x, 90 + beam + bragg, 2))
     project = load_powder(tmp_path, measured)
     regions = detect(project.experiments['pattern'])
-    if edge:
+    if signal == 'scan-start-beam':
         assert len(regions) == 1, 'A strong low-angle step yields one exclusion'
         ((start, end),) = regions
-        assert start <= grid[0] and 4.55 <= end < 10, (
-            'The exclusion spans the synthetic rising edge and preserves the later Bragg peak'
+        assert start <= grid[0] and 4.55 <= end <= 4.85, (
+            'The exclusion spans the levelled shoulder and preserves the later Bragg peak'
         )
     else:
-        assert regions == (), 'An isolated Bragg peak on a flat baseline yields no exclusion'
+        assert regions == (), 'A near-start peak or an unfinished tail yields no region'
 
 
 def test_time_of_flight_does_not_exclude_a_beam_shaped_signal(tmp_path):

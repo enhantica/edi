@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-11-30T22:04:19Z
+# measured_utc = 2026-12-01T02:29:07Z
 #
-# Recorded from: measured Qt red-first replays at c770a3ee (6 reload nodes renamed, earlier records carried)
-# Collected tests: 268549; with a reported duration: 86704
+# Recorded from: serial measured-data and preserved D20 reference checks at b73bab8b
+# Collected tests: 268563; with a reported duration: 86706
 # Module-scoped fixture costs recorded: 227
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 268549
+# inventory_python = 268550
 # inventory_cpp = 13
-# inventory_measured = 188154
-# inventory_unmeasured = 80408
+# inventory_measured = 188161
+# inventory_unmeasured = 80402
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 93121
+# inventory_pr_python = 93122
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -180501,7 +180501,7 @@ UNMEASURED:not-completed-in-this-run	tests/integration/py/test_e04_t11_science_i
 0.010	tests/integration/py/test_e04_t1_app_contract.py::test_app_reachability_observer_rejects_missing_group_or_checker[empty-checker]
 0.010	tests/integration/py/test_e04_t1_app_contract.py::test_app_reachability_observer_rejects_missing_group_or_checker[missing-edge]
 0.770	tests/integration/py/test_e04_t1_app_contract.py::test_existing_projects_oracle_covers_the_registry_without_filters
-0.660	tests/integration/py/test_e04_t1_app_contract.py::test_frozen_oracle_inputs_are_the_committed_fixture_bytes
+0.620	tests/integration/py/test_e04_t1_app_contract.py::test_frozen_oracle_inputs_are_the_committed_fixture_bytes
 0.000	tests/integration/py/test_e04_t1_app_contract.py::test_gui_pin_rejects_identity_digest_and_declaration_escapes[archive]
 0.000	tests/integration/py/test_e04_t1_app_contract.py::test_gui_pin_rejects_identity_digest_and_declaration_escapes[comment]
 0.000	tests/integration/py/test_e04_t1_app_contract.py::test_gui_pin_rejects_identity_digest_and_declaration_escapes[commit]
@@ -182699,7 +182699,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_commensurate.py
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_commensurate.py::test_named_magnetic_cif_imports_preserve_moments_and_iso_loops[isodistort.mcif]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_examples.py::test_extended_scan_retains_the_original_files_and_reverses_the_full_sequence
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_examples.py::test_low_temperature_fit_record_has_independent_moment_sanity_bounds
-UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_examples.py::test_magnetic_examples_have_records_and_documentation[pd-neut-cwl_cosio-d20_2k-executing]
+0.020	tests/integration/py/test_magnetic_examples.py::test_magnetic_examples_have_records_and_documentation[pd-neut-cwl_cosio-d20_2k-executing]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_examples.py::test_magnetic_examples_have_records_and_documentation[pd-neut-cwl_cosio-d20_scan-213f-offline]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_examples.py::test_magnetic_examples_share_cobalt_displacements_and_exclude_only_dead_cell[pd-neut-cwl_cosio-d20_2k]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_examples.py::test_magnetic_examples_share_cobalt_displacements_and_exclude_only_dead_cell[pd-neut-cwl_cosio-d20_scan-213f]
@@ -183552,11 +183552,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_token_readers.p
 0.090	tests/integration/py/test_magnetic_uncertainty_states.py::test_unrelated_undefined_seed_preserves_a_known_correlation_pair_on_second_save
 0.300	tests/integration/py/test_maintenance_update_rollback.py::test_failed_first_linux_update_preserves_the_released_tools_runtime
 0.230	tests/integration/py/test_maintenance_update_rollback.py::test_linux_tool_starts_with_its_original_runtime_after_the_app_update_is_undone
-UNMEASURED:failed-in-this-run	tests/integration/py/test_measured_data_exclusions.py::test_d20_detects_only_the_low_angle_exclusion
-UNMEASURED:failed-in-this-run	tests/integration/py/test_measured_data_exclusions.py::test_single_crystal_load_does_not_exclude_reflections
-UNMEASURED:failed-in-this-run	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_low_angle_pattern[bragg-peak-only]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_low_angle_pattern[direct-beam-edge]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_measured_data_exclusions.py::test_time_of_flight_does_not_exclude_a_beam_shaped_signal
+0.010	tests/integration/py/test_measured_data_exclusions.py::test_d20_excludes_the_beam_and_its_low_angle_shoulder
+0.000	tests/integration/py/test_measured_data_exclusions.py::test_single_crystal_load_does_not_exclude_reflections
+0.000	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_scan_requires_a_completed_beam_at_its_start[near-start-peak]
+0.000	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_scan_requires_a_completed_beam_at_its_start[scan-start-beam]
+0.000	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_scan_requires_a_completed_beam_at_its_start[unfinished-tail]
+0.000	tests/integration/py/test_measured_data_exclusions.py::test_time_of_flight_does_not_exclude_a_beam_shaped_signal
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-s1]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-s4]
 0.000	tests/integration/py/test_metadata_transition_path_spelling.py::test_retained_seed_identity_and_byte_refusal_are_independent_of_host_paths[posix-cosio-d20-scan-3f]
@@ -268624,7 +268625,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 2.449	tests/integration/app/test_e04_t1_runtime_escapes.py
 # module-cost: 0.592	tests/integration/app/test_feedback_completion.py
 # module-cost: 10.317	tests/integration/app/test_legend_marks.py
-# module-cost: 19.123	tests/integration/app/test_magnetic_preview.py
+# module-cost: 9.753	tests/integration/app/test_magnetic_preview.py
 # module-cost: 5.691	tests/integration/app/test_online_load.py
 # module-cost: 1.077	tests/integration/app/test_online_structure_loading.py
 # module-cost: 0.258	tests/integration/app/test_phase_scan_state.py

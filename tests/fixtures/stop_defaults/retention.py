@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from tests.fixtures.metadata_transition import d20_background
 from tests.fixtures.path_keys import repository_key
 
 HERE = Path(__file__).parent
@@ -25,6 +26,7 @@ def matches_retake(name, data, row):
 
 def previous_bytes(name, data):
     name = repository_key(name)
+    data = d20_background.previous_bytes(name, data)
     row = retake_rows().get(name)
     if row is None:
         return data
@@ -59,6 +61,7 @@ def previous_bytes(name, data):
 
 def composed_bytes(name, data):
     name = repository_key(name)
+    data = d20_background.previous_bytes(name, data)
     row = retake_rows().get(name)
     if row is not None and matches_retake(name, data, row):
         return previous_bytes(name, data)
