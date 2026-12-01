@@ -106,7 +106,7 @@
         },
         {
           "title": "Read the two standard uncertainties",
-          "text": "The **s.u.** of La B iso is 15 Å², on a value of about 1 Å².",
+          "text": "The **s.u.** of La B iso is 15 Å², far larger than its value of about 0.5 Å².",
           "page": "analysis",
           "target": "parameters.su@structure.atom_sites.La.adp_iso",
           "tab": "basic"

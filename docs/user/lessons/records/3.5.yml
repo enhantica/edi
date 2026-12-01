@@ -20,8 +20,8 @@ learn:
 - Use a previously learned equation to remove a weakly determined degree of freedom.
 - Compare two fits.
 start:
-  note: Supply a saved unconstrained fit with the La/Ba displacement pair and correlations as its own input. The catalogue
-    fit start already contains the final tie.
+  note: 'The catalogue LBCO HRPT example. It already ties Ba B iso to La B iso, so step 1 removes that tie and fits again
+    with both free: the untied fit whose correlations the lesson reads.'
   cases:
   - case: pd-neut-cwl_lbco-hrpt
     files:
@@ -31,7 +31,7 @@ start:
     - structures/lbco.edi
 steps:
 - id: step-01
-  action: Open the supplied pre-tie project.
+  action: Open the LBCO HRPT example, remove its La/Ba tie and fit.
   interfaces:
   - app
   - python
@@ -66,7 +66,9 @@ steps:
 
     ba.free = True
 
-    result = project.analysis.fit()'
+    result = project.analysis.fit()
+
+    free_before, chi2_before = len(result.values), result.reduced_chi_square'
   cli: 'python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
 
     mv downloads/*/pd-neut-cwl_lbco-hrpt lbco
@@ -159,6 +161,8 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
+  explain: Correlations come from a fit, so this fit with Ba B iso free gives the table the next steps read. It uses 16 free
+    parameters and ends at reduced χ² 1.30 and Rwp 7.23 %.
 - id: step-02
   action: Find the La/Ba correlation.
   interfaces:
@@ -182,6 +186,10 @@ steps:
       **−1.00**: when one grows, the other shrinks.'
     page: analysis
     target: correlations.cell@La.adp_iso|Ba.adp_iso
+  explain: 'The cell in the row of La B iso and the column of Ba B iso, or the saved row that names both, reads −1.00: a full
+    anticorrelation. Raising one and lowering the other gives the same pattern, so the data cannot separate them. In a notebook,
+    the correlation chart loads its plotting library from the web, so it needs a network connection and a notebook that shows
+    HTML output, such as JupyterLab.'
 - id: step-03
   action: Read the two standard uncertainties.
   interfaces:
@@ -193,12 +201,16 @@ steps:
     print(f''Ba: {ba.value:.2f} ± {ba.uncertainty:.2f} Å²'')
 
     la_su_before = la.uncertainty'
-  cli: '# B iso of La and Ba, with its s.u. in brackets in units of the last digit
+  cli: '# B iso of La and Ba, with its s.u. in brackets in units of the last digit,
 
-    grep -E ''^(La|Ba) '' lbco/structures/lbco.edi'
+    # and the fit''s free count and reduced χ²; keep a copy to compare in step 8
+
+    grep -E ''^(La|Ba) '' lbco/structures/lbco.edi | tee before.txt
+
+    grep -E ''^_fit_result.(n_free_parameters|reduced_chi_square) '' lbco/analysis/analysis.edi | tee -a before.txt'
   callouts:
   - title: Read the two standard uncertainties
-    text: The **s.u.** of La B iso is 15 Å², on a value of about 1 Å².
+    text: The **s.u.** of La B iso is 15 Å², far larger than its value of about 0.5 Å².
     page: analysis
     target: parameters.su@structure.atom_sites.La.adp_iso
     tab: basic
@@ -208,15 +220,17 @@ steps:
     page: analysis
     target: parameters.su@structure.atom_sites.Ba.adp_iso
     tab: basic
+  explain: 'Both values are about 0.5 Å², but their s.u. are about 15 Å² for La and 25 Å² for Ba: the data fix only the two
+    together. The saved file rounds each value to its s.u., so it writes 0.51 ± 15 as 1(15). Its saved reduced χ², 1.70, belongs
+    to these rounded values; the fit itself ended at 1.30.'
 - id: step-04
   action: Fix the Ba displacement.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: ba.free = False
-  cli: '# Fix Ba''s B iso: drop its value and s.u. bracket back to a plain number
+  cli: '# Fix Ba''s B iso: remove the s.u. bracket after its value; the value stays
 
     sed -i -E ''s/^(Ba .* [0-9.]+)\([0-9]*\) Biso$/\1 Biso/'' lbco/structures/lbco.edi
 
@@ -228,13 +242,14 @@ steps:
     target: parameters.free@structure.atom_sites.Ba.adp_iso
     check: untick:structure.atom_sites.Ba.adp_iso
     tab: basic
+  explain: 'Fixing Ba holds it at its present value. The equation of the next step is a different operation: it sets Ba from
+    La at every fit iteration.'
 - id: step-05
   action: Apply the biso_Ba = biso_La equation using 2.5.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: 'project.analysis.aliases.create(id=''biso_La'', param=la)
 
     project.analysis.aliases.create(id=''biso_Ba'', param=ba)
@@ -324,6 +339,7 @@ steps:
     target: constraint.expression.0
     check: field:constraint.expression.0=biso_Ba = biso_La
     tab: extras
+  explain: Ba B iso now follows La B iso, so the pair counts as one free parameter.
 - id: step-06
   action: Refit.
   interfaces:
@@ -350,6 +366,8 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
+  explain: The fit uses 15 free parameters and ends at reduced χ² 1.30, as the untied fit did. On the command line it starts
+    at 1.70, from the rounded values the file saved in step 1.
 - id: step-07
   action: Check that the pair is absent from the free correlation table.
   interfaces:
@@ -360,21 +378,33 @@ steps:
     \ == pair\n    for item in result.correlations\n))"
   cli: '# Look for the La/Ba row among the saved correlations
 
-    grep ''La.adp_iso'' lbco/analysis/analysis.edi | grep ''Ba.adp_iso'' || echo ''no La/Ba correlation'''
+    grep ''La.adp_iso'' lbco/analysis/analysis.edi | grep ''Ba.adp_iso'' || echo ''no La/Ba row: Ba B iso is not free'''
   callouts:
   - title: Check that the pair is gone
     text: 'The **Correlations** view now has no row or column for Ba B iso, so no La/Ba cell: Ba follows La and is no longer
       free.'
     page: analysis
     target: correlations.grid
+  explain: 'Ba B iso is no longer free, so the table of free-parameter correlations has no La/Ba entry. This says nothing
+    about the physics: the two are now one parameter.'
 - id: step-08
-  action: Compare the La uncertainty before and after.
+  action: Compare the two fits.
   interfaces:
   - app
   - python
   - cli
-  python: 'print(f''La s.u.: {la_su_before:.2f} Å² before the tie, {la.uncertainty:.3f} Å² after'')'
-  cli: grep -E '^(La|Ba) ' lbco/structures/lbco.edi
+  python: 'print(f''Free parameters: {free_before} before the tie, {len(result.values)} after'')
+
+    print(f''Reduced χ²: {chi2_before:.2f} before the tie, {result.reduced_chi_square:.2f} after'')
+
+    print(f''La s.u.: {la_su_before:.2f} Å² before the tie, {la.uncertainty:.3f} Å² after'')'
+  cli: 'echo ''Before the tie:''; cat before.txt
+
+    echo ''After the tie:''
+
+    grep -E ''^(La|Ba) '' lbco/structures/lbco.edi
+
+    grep -E ''^_fit_result.(n_free_parameters|reduced_chi_square) '' lbco/analysis/analysis.edi'
   callouts:
   - title: Compare the La uncertainty
     text: 'The **s.u.** of La B iso is now 0.028 Å², on a value of 0.515 Å², against 15 Å² before the tie. Ba B iso has left
@@ -382,15 +412,16 @@ steps:
     page: analysis
     target: parameters.su@structure.atom_sites.La.adp_iso
     tab: basic
+  explain: With the tie, the fit has one free parameter less, 15 against 16, and ends at the same reduced χ², 1.30. The command
+    line shows 1.70 before the tie, the value of the rounded file (step 3). The s.u. of La B iso falls from 15 Å² to 0.028
+    Å².
 results:
-- Compare the La uncertainty and the free parameter count. The saved pre-tie correlation rounds to −1.00. The fit's La and
-  Ba free pair disappears after the tie.
-- '`16 deterministic lbco.atom_site.La.adp_iso lbco.atom_site.Ba.adp_iso -1.00` from saved `lbco-pre-tie/analysis/analysis.edi:100`.'
-- '`La La 0 0 0 a 1 0.5 1(27) Biso` from saved `lbco-pre-tie/structures/lbco.edi:25`.'
-- '`La La 0 0 0 a 1 0.5 0.515(28) Biso` from saved `lbco-post-tie/structures/lbco.edi:25`.'
-- '`_fit_result.reduced_chi_square 1.29685` from saved `lbco-post-tie/analysis/analysis.edi:45`.'
-- '`_fit_result.n_free_parameters 15` from saved `lbco-post-tie/analysis/analysis.edi:50`.'
+- 'Before the tie: 16 free parameters, reduced χ² 1.30 at the end of the fit, La/Ba correlation −1.00, La B iso 0.51 ± 15
+  Å². The saved files give `La La 0 0 0 a 1 0.5 1(15) Biso` and `_fit_result.reduced_chi_square 1.70092`, for the values rounded
+  to their s.u.'
+- 'After the tie: 15 free parameters, reduced χ² 1.30, no La/Ba correlation, La B iso 0.515 ± 0.028 Å². The saved files give
+  `La La 0 0 0 a 1 0.5 0.515(28) Biso`, the same for Ba, `_fit_result.reduced_chi_square 1.29685` and `_fit_result.n_free_parameters
+  15`.'
 data:
 - Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
 next: '3.6'
