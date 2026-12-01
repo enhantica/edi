@@ -57,7 +57,9 @@ steps:
   python: 'path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''data'')
 
     project = edi.Project.load(path)'
-  cli: 'python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
 
     mv downloads/*/pd-neut-cwl_lbco_simulation lbco
 
@@ -331,7 +333,7 @@ steps:
 
     python -m edi calc lbco --report human
 
-    python -m edi report lbco --output lbco-report.html
+    python -m edi report lbco --offline --output lbco-report.html
 
     # Open lbco-report.html in a browser: it shows hrpt_measured with its measured and calculated patterns.
 
@@ -367,7 +369,8 @@ results:
 - The wavelength of `hrpt_measured` is 1.494 Å, the value `_instrument.setup_wavelength 1.494` of the measured case (`pd-neut-cwl_lbco-hrpt/experiments/hrpt.edi`).
 - The tallest measured point is at 39.5° (3532 counts); the tallest calculated point is at 38.95° (about 5131 counts).
 data:
-- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`, 1.6 kB. [Published collection
+  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`, 16 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue input `pd-neut-cwl_lbco-hrpt-hrpt-data` → `data/pd-neut-cwl_lbco-hrpt-hrpt.xye`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '3.2'
