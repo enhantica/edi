@@ -1219,7 +1219,7 @@ ParentGroupView StructureViewModel::parentGroup() const {
     const bool differs = !parent.empty() && (!identity(parent.transform_pp_abc) || (!named.empty() && named != own));
     // The standard setting, its number's default in crysta's table, only where the held setting is known to be it: by
     // a name no other setting of the number shares (R 3 names both its hexagonal and its rhombohedral setting), or by
-    // the structure's own group's name and code.
+    // the name and the setting's code where that is known.
     bool standard = false;
     try {
         const int number = !parent.it_number.empty() ? std::stoi(parent.it_number) : edi::space_group_it_number(structure_.space_group);
@@ -1233,8 +1233,19 @@ ParentGroupView StructureViewModel::parentGroup() const {
                 std::erase(other, ' ');
                 sharing += each.it_number == number && other == held ? 1 : 0;
             }
-            // Only the structure's own group says its setting's code; a parent's name says none.
-            const std::string code = named.empty() ? structure_.space_group.coord_system_code.value() : std::string();
+            // The held setting's code, where it is known: the one the program took a parent it filled in from, the
+            // one a file's reference setting names (`146:h`, `R 3 :r`), or, with no parent named, the structure's own.
+            std::string code;
+            if (named.empty()) {
+                code = structure_.space_group.coord_system_code.value();
+            } else if (!structure_.magnetic->derived.parent_code.empty()) {
+                code = structure_.magnetic->derived.parent_code;
+            } else if (const std::size_t colon = parent.reference_setting.rfind(':'); colon != std::string::npos) {
+                std::string named_code = parent.reference_setting.substr(colon + 1);
+                std::erase(named_code, ' ');
+                for (const edi::SpaceGroupSettingName& each : edi::space_group_settings())
+                    if (each.it_number == number && !named_code.empty() && each.coord_system_code == named_code) code = named_code;
+            }
             standard = name == held && (sharing == 1 || (!code.empty() && code == setting->coord_system_code));
         }
     } catch (const std::exception&) {

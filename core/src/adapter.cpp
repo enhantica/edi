@@ -1871,15 +1871,19 @@ void identify_magnetic_group(Structure& s, const SpaceGroupSettingName& setting)
         }
         const crysta::MagneticGroupName name = group_name(entry);
         s.magnetic.modify([&name, &transform](MagneticDescription& magnetic) {
-            const crysta::MagneticGroupName supplied = magnetic.group;
-            magnetic.group = name;
-            magnetic.derived = name;  // every name from the table, the number too
-            // Values a file gave for the point group stay.
-            if (!supplied.point_group_name_uni.empty()) {
-                magnetic.group.point_group_name_uni = supplied.point_group_name_uni;
-                magnetic.derived.point_group_name_uni.clear();
+            // The table names the group the operations are; every name the file gave stays, and only the ones it left
+            // out are filled, and marked derived.
+            crysta::MagneticGroupName& group = magnetic.group;
+            crysta::MagneticGroupName& derived = magnetic.derived;
+            for (auto [kept, from, filled] : {std::tuple{&group.number_bns, &name.number_bns, &derived.number_bns},
+                                              std::tuple{&group.name_bns, &name.name_bns, &derived.name_bns},
+                                              std::tuple{&group.name_uni, &name.name_uni, &derived.name_uni},
+                                              std::tuple{&group.number_og, &name.number_og, &derived.number_og},
+                                              std::tuple{&group.name_og, &name.name_og, &derived.name_og},
+                                              std::tuple{&group.point_group_name_uni, &name.point_group_name_uni,
+                                                         &derived.point_group_name_uni}}) {
+                if (kept->empty()) *kept = *filled = *from;
             }
-            magnetic.group.point_group_number_litvin = supplied.point_group_number_litvin;
             set_bns_transform(magnetic, transform);
         });
         return;
@@ -1986,6 +1990,7 @@ bool adopt_magnetic_family_setting(Structure& s, bool reinfer_letters) {
         if (magnetic.parent.name_h_m_alt.empty() && magnetic.parent.it_number.empty()) {
             magnetic.parent.name_h_m_alt = setting->name_h_m;
             magnetic.parent.it_number = std::to_string(setting->it_number);
+            magnetic.derived.parent_code = setting->coord_system_code;
         }
     });
     // The letters from the table again: every site's after an edit changed the setting, a missing one after a read.
@@ -2200,6 +2205,7 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
             description = MagneticDescription{};
             description.parent.name_h_m_alt = group.name_h_m;
             description.parent.it_number = std::to_string(group.it_number);
+            description.derived.parent_code = group.coord_system_code;
             if (!transform.empty()) description.transforms = {{"1", crysta::MagneticTransform{transform, "BNS"}}};
         });
         set_magnetic_symmetry(trial, std::move(operations), std::move(centerings), name);
