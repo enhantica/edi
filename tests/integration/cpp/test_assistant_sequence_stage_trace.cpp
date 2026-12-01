@@ -16,6 +16,7 @@
 namespace {
 namespace fs = std::filesystem;
 using Paths = std::set<std::string>;
+const std::string lorentz_y = "experiment.peak.broad_lorentz_y";
 
 struct FitSource {
     fs::path directory =
@@ -43,8 +44,8 @@ struct FitSource {
         const auto right = text.find("2 165 180\n");
         REQUIRE_MESSAGE((left != std::string::npos && right != std::string::npos),
                         "The measured fixture must have both declared exclusion rows");
-        text.replace(right, 10, "2 95 180\n");
-        text.replace(left, 6, "1 0 48\n");
+        text.replace(right, 10, "2 93 180\n");
+        text.replace(left, 6, "1 0 52\n");
         std::ofstream output(experiment);
         output << text;
     }
@@ -66,7 +67,7 @@ void check_trace(bool narrow) {
     if (narrow) {
         source.narrow_peak_range();
         options.subset = {"experiment.linked_structures[lbco].scale",
-                          "experiment.peak.broad_lorentz_x", "experiment.peak.broad_lorentz_y"};
+                          "experiment.peak.broad_lorentz_x", lorentz_y};
     }
     auto project = edi::load_project(source.directory.string());
     std::vector<Trial> trials;
@@ -98,6 +99,12 @@ void check_trace(bool narrow) {
                         "The witness must reach settlement on each eligible group");
         REQUIRE_MESSAGE(trials.size() == visited + (stage.undone ? 2 : 1),
                         "Each stage gets one attempt and at most one reduced retry");
+        if (stage.undone) {
+            CHECK_MESSAGE((stage.name == "profile" && stage.pair_correlation < -0.99),
+                          "Only the measured profile correlation must cross the revised limit");
+            CHECK_MESSAGE(!trials.back().population.contains(lorentz_y),
+                          "The reduced retry must hold the lower-priority Lorentzian term");
+        }
         CHECK_MESSAGE(trials[visited].population == adding(accepted, stage.tried),
                       "The engine must retain every earlier free direction on the next trial");
         accepted = adding(accepted, stage.accepted);
@@ -119,10 +126,15 @@ void check_trace(bool narrow) {
                : std::vector<std::string>{"scale", "background", "profile", "adp"};
     CHECK_MESSAGE(stages == expected_stages,
                   "Every eligible group in the selected fixture must run");
-    REQUIRE_MESSAGE(trials.size() == visited + 1,
-                    "There must be exactly one same-set plateau fit");
-    CHECK_MESSAGE(trials.back().population == accepted,
-                  "The plateau must exercise the actual accepted free set");
+    REQUIRE_MESSAGE(trials.size() == visited + (narrow ? 2 : 1),
+                    "One whole-model retry follows an undo and precedes the one plateau fit");
+    if (narrow) {
+        CHECK_MESSAGE(trials[visited].population == adding(accepted, {lorentz_y}),
+                      "The whole-model retry must restore Y alongside every accepted direction");
+    }
+    CHECK_MESSAGE(
+        trials.back().population == accepted,
+        "The plateau must use the reduced free set after the rejected whole-model retry");
 }
 }  // namespace
 

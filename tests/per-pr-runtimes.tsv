@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-01T18:11:12Z
+# measured_utc = 2026-12-01T20:03:08Z
 #
-# Recorded from: scoped family trials, assistant replay and HTTPS policy runs
-# Collected tests: 273200; with a reported duration: 90743
+# Recorded from: scoped correlation boundary, rollback and end-retry runs
+# Collected tests: 273202; with a reported duration: 90747
 # Module-scoped fixture costs recorded: 231
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 273183
+# inventory_python = 273185
 # inventory_cpp = 17
-# inventory_measured = 192750
+# inventory_measured = 192752
 # inventory_unmeasured = 80450
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94395
+# inventory_pr_python = 94397
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -1373,8 +1373,8 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_transformed_control_extent_is_independent_of_ink_and_clip[populated]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_transformed_control_extent_is_independent_of_ink_and_clip[unclipped]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_web_control_geometry.py::test_visual_children_remain_discoverable_without_qobject_parentage
-0.716	tests/integration/cpp/test_assistant_sequence_stage_trace.cpp::Assistant native iterations retain free membership and the weighted stage objective
-0.454	tests/integration/cpp/test_assistant_sequence_stage_trace.cpp::Assistant reduced retry retains the previously accepted scale on the engine boundary
+0.684	tests/integration/cpp/test_assistant_sequence_stage_trace.cpp::Assistant native iterations retain free membership and the weighted stage objective
+0.556	tests/integration/cpp/test_assistant_sequence_stage_trace.cpp::Assistant reduced retry retains the previously accepted scale on the engine boundary
 UNMEASURED:failed-in-this-run	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::An invalid disabled second candidate row refuses the whole transaction
 0.034	tests/integration/cpp/test_magnetic_candidate_transaction.cpp::The candidate transaction accepts three independently valid staged rows
 0.064	tests/integration/cpp/test_magnetic_legacy_editor.cpp::Regression pin preserves type I native and FullProf editor paths
@@ -191817,14 +191817,16 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_recordings
 0.070	tests/system/py/test_assistant_sequence_references.py::test_replayed_asymmetry_off_profiles_retain_the_archived_fit
 0.004	tests/system/py/test_assistant_sequence_sepd.py::test_sepd_sequence_matches_the_independent_free_values
 0.030	tests/system/py/test_assistant_sequence_sepd.py::test_sepd_sequence_matches_the_independent_reduced_objective
-0.280	tests/system/py/test_assistant_sequence_transactions.py::test_cancel_during_profile_trial_restores_original_values_and_flags[original]
-0.350	tests/system/py/test_assistant_sequence_transactions.py::test_cancel_during_profile_trial_restores_original_values_and_flags[reduced-retry]
-1.130	tests/system/py/test_assistant_sequence_transactions.py::test_changed_off_diagonal_checks_the_whole_dependent_tensor
-0.350	tests/system/py/test_assistant_sequence_transactions.py::test_changed_relation_dependent_can_block_a_profile_trial
-0.410	tests/system/py/test_assistant_sequence_transactions.py::test_failed_reduced_retry_hands_back_without_publishing_either_attempt
-0.500	tests/system/py/test_assistant_sequence_transactions.py::test_mixed_site_creates_the_missing_tie_before_displacement_fit
-0.970	tests/system/py/test_assistant_sequence_transactions.py::test_profile_rollback_retries_x_once_from_the_previous_state[full-range-control]
-1.040	tests/system/py/test_assistant_sequence_transactions.py::test_profile_rollback_retries_x_once_from_the_previous_state[strong-negative-pair]
+0.210	tests/system/py/test_assistant_sequence_transactions.py::test_cancel_during_profile_trial_restores_original_values_and_flags[original]
+0.530	tests/system/py/test_assistant_sequence_transactions.py::test_cancel_during_profile_trial_restores_original_values_and_flags[reduced-retry]
+0.430	tests/system/py/test_assistant_sequence_transactions.py::test_cancel_during_profile_trial_restores_original_values_and_flags[whole-model-retry]
+1.490	tests/system/py/test_assistant_sequence_transactions.py::test_changed_off_diagonal_checks_the_whole_dependent_tensor
+0.340	tests/system/py/test_assistant_sequence_transactions.py::test_changed_relation_dependent_can_block_a_profile_trial
+0.400	tests/system/py/test_assistant_sequence_transactions.py::test_failed_reduced_retry_hands_back_without_publishing_either_attempt
+0.430	tests/system/py/test_assistant_sequence_transactions.py::test_mixed_site_creates_the_missing_tie_before_displacement_fit
+0.480	tests/system/py/test_assistant_sequence_transactions.py::test_profile_rollback_retries_x_once_from_the_previous_state[below-new-limit]
+1.180	tests/system/py/test_assistant_sequence_transactions.py::test_profile_rollback_retries_x_once_from_the_previous_state[full-range-control]
+2.250	tests/system/py/test_assistant_sequence_transactions.py::test_profile_rollback_retries_x_once_from_the_previous_state[strong-negative-pair]
 0.180	tests/system/py/test_assistant_wasm_ci.py::test_assistant_pull_request_compiles_after_an_unrelated_app_failure
 0.290	tests/system/py/test_assistant_wasm_ci.py::test_assistant_pull_request_runs_wasm_compiler_task[app/src/assistant_view_model.cpp]
 0.300	tests/system/py/test_assistant_wasm_ci.py::test_assistant_pull_request_runs_wasm_compiler_task[app/src/assistant_work_report.hpp]

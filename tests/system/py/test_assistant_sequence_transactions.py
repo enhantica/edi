@@ -12,13 +12,21 @@ X = 'experiment.peak.broad_lorentz_x'
 Y = 'experiment.peak.broad_lorentz_y'
 
 
-def profile_project(destination, narrow):
+# Real HRPT observations. The previous rollback window was 48 to 95 degrees.
+# The 52 to 93 degree window crosses the revised boundary on the initial fit and
+# again on an ordinary fit started from the restored X-only solution.
+SHOULDER = (40, 105)
+ROLLBACK = (52, 93)
+
+
+def profile_project(destination, window=None):
     shutil.copytree(LBCO, destination)
     experiment = destination / 'experiments/hrpt.edi'
-    if narrow:
+    if window is not None:
+        lower, upper = window
         text = experiment.read_text(encoding='utf-8')
         experiment.write_text(
-            text.replace('1 0 5\n', '1 0 48\n').replace('2 165 180\n', '2 95 180\n'),
+            text.replace('1 0 5\n', f'1 0 {lower}\n').replace('2 165 180\n', f'2 {upper} 180\n'),
             encoding='utf-8',
         )
     return edi.Project.load(destination)
@@ -32,18 +40,26 @@ def peak_state(project):
     )
 
 
-@pytest.mark.parametrize(
-    'narrow', [False, True], ids=['full-range-control', 'strong-negative-pair']
-)
-def test_profile_rollback_retries_x_once_from_the_previous_state(tmp_path, narrow):
-    project = profile_project(tmp_path / 'project', narrow)
-    original = peak_state(project)
-    visits = []
+def ordinary_trial(project):
     objectives = []
+    fit = project.analysis.fit(on_iteration=lambda row: objectives.append(row.reduced_chi_square))
+    return fit, objectives
+
+
+@pytest.mark.parametrize(
+    'window',
+    [None, SHOULDER, ROLLBACK],
+    ids=['full-range-control', 'below-new-limit', 'strong-negative-pair'],
+)
+def test_profile_rollback_retries_x_once_from_the_previous_state(tmp_path, window):
+    project = profile_project(tmp_path / 'project', window)
+    original = peak_state(project)
+    attempts = []
 
     def observe(row):
-        visits.append(row.iteration)
-        objectives.append(row.reduced_chi_square)
+        if row.iteration == 1:
+            attempts.append([])
+        attempts[-1].append(row.reduced_chi_square)
         assert peak_state(project) == original, (
             'No trial, rejected fit or plateau check may publish an intermediate state'
         )
@@ -52,51 +68,71 @@ def test_profile_rollback_retries_x_once_from_the_previous_state(tmp_path, narro
     (profile,) = [row for row in report['stages'] if row['name'] == 'profile']
     assert set(profile['tried']) == {X, Y}, 'Both eligible Lorentzian terms must be tried together'
     assert report['status'] == 'completed' and report['reason'] == 'plateau', (
-        'Both profile fixtures must complete and reach the bounded plateau'
+        'Each measured profile fixture must complete and reach the bounded plateau'
     )
     pair = profile['pair']
     assert {pair['first'], pair['second']} == {X, Y}, (
         'The engine covariance must identify the intended pair'
     )
-    if narrow:
-        assert pair['r'] < -0.95 and profile['undone'] and profile['status'] == 'reduced', (
-            'The selected peak range must exercise rejection of a strong negative pair'
-        )
-        assert profile['accepted'] == [X] and peak_state(project)[1] == (original[1][0], False), (
-            'Only lower-order X may survive; Y must regain its original value and be held'
-        )
-        witness = profile_project(tmp_path / 'witness', narrow)
-        reference_objectives = []
-        witness_report = witness.fit_sequence(
-            givens={'subset': [X]},
-            on_iteration=lambda row: reference_objectives.append(row.reduced_chi_square),
-        )
-        retry_at = [index for index, value in enumerate(visits) if value == 1][1]
-        assert objectives[retry_at:] == pytest.approx(reference_objectives, rel=1e-10), (
-            'The retry and plateau must follow the direct smaller fit from the original start'
-        )
-        assert peak_state(project)[0] == pytest.approx(peak_state(witness)[0]), (
-            'The surviving X must equal a fit that starts directly from the accepted state'
-        )
-        assert report['reduced_chi_square'] == pytest.approx(
-            witness_report['reduced_chi_square']
-        ), 'The rejected trial must contribute no values to the accepted objective'
-    else:
+    if window != ROLLBACK:
         assert (
-            -0.95 <= pair['r'] < 0 and not profile['undone'] and profile['status'] == 'accepted'
-        ), 'The full-range control must release both terms without a correlation retry'
-        assert set(profile['accepted']) == {X, Y}, 'The control must keep both eligible terms'
-    assert visits.count(1) == (3 if narrow else 2), (
-        'Count the original fit, one allowed retry when needed, and one same-set plateau fit'
+            -0.99 <= pair['r'] < 0 and not profile['undone'] and profile['status'] == 'accepted'
+        ), 'A pair that stays within the new correlation limit must be retained'
+        if window == SHOULDER:
+            assert pair['r'] < -0.95, (
+                'The shoulder must distinguish the new limit from the old one'
+            )
+        assert set(profile['accepted']) == {X, Y} and report['n_free'] == 2, (
+            'Both directions must remain free in the control'
+        )
+        assert len(attempts) == 2, 'The control runs only the original fit and same-set plateau'
+        return
+
+    assert pair['r'] < -0.99 and profile['undone'] and profile['status'] == 'reduced', (
+        'The narrowed window must exercise an undo at the new negative correlation limit'
     )
-    assert report['n_free'] == (1 if narrow else 2), (
-        'The plateau must retain the fitted population that settled the profile stage'
+    assert profile['accepted'] == [X] and peak_state(project)[1] == (original[1][0], False), (
+        'Only lower-order X may survive; Y must regain its original value and be held'
+    )
+    assert len(attempts) == 4 and report['n_free'] == 1, (
+        'Count the initial fit, reduced fit, one whole-model retry and reduced-set plateau'
+    )
+
+    witness = profile_project(tmp_path / 'witness', window)
+    for parameter in witness.parameters:
+        parameter.free = False
+    peak = witness.experiments[0].peak
+    peak.broad_lorentz_x.free = True
+    _, reduced = ordinary_trial(witness)
+    retained_x = peak.broad_lorentz_x.value
+    peak.broad_lorentz_y.free = True
+    whole, retried = ordinary_trial(witness)
+    assert (
+        len(whole.correlations) == 1
+        and whole.correlations[0].correlation < -0.99
+        and peak.broad_lorentz_y.value != original[1][0]
+    ), 'The independently repeated whole-model fit must change Y but still cross the limit'
+    peak.broad_lorentz_x.value = retained_x
+    peak.broad_lorentz_y.value = original[1][0]
+    peak.broad_lorentz_y.free = False
+    plateau, settled = ordinary_trial(witness)
+    for actual, expected in zip(attempts[1:], (reduced, retried, settled), strict=True):
+        assert actual == pytest.approx(expected, rel=1e-10), (
+            'Each retry and plateau must start from the last accepted fit state'
+        )
+    assert peak_state(project)[0] == pytest.approx(peak_state(witness)[0]), (
+        'The surviving X must equal the independent reduced fit and plateau'
+    )
+    assert report['reduced_chi_square'] == pytest.approx(plateau.reduced_chi_square), (
+        'The rejected whole-model retry must contribute no values to the accepted objective'
     )
 
 
-@pytest.mark.parametrize('trial', [1, 2], ids=['original', 'reduced-retry'])
+@pytest.mark.parametrize(
+    'trial', [1, 2, 3], ids=['original', 'reduced-retry', 'whole-model-retry']
+)
 def test_cancel_during_profile_trial_restores_original_values_and_flags(tmp_path, trial):
-    project = profile_project(tmp_path / 'project', True)
+    project = profile_project(tmp_path / 'project', ROLLBACK)
     original = peak_state(project)
     visits = []
 
@@ -109,7 +145,7 @@ def test_cancel_during_profile_trial_restores_original_values_and_flags(tmp_path
         should_cancel=lambda: visits.count(1) >= trial,
     )
     assert visits.count(1) == trial, (
-        'Cancellation must reach the explicitly selected original or reduced-set trial'
+        'Cancellation must reach the explicitly selected original, reduced or whole-model trial'
     )
     assert report['status'] == 'cancelled' and report['project_restored'], (
         'Cancelling an in-flight sequence must report restored project state'
@@ -121,7 +157,7 @@ def test_cancel_during_profile_trial_restores_original_values_and_flags(tmp_path
 
 def test_mixed_site_creates_the_missing_tie_before_displacement_fit(tmp_path):
     destination = tmp_path / 'project'
-    profile_project(destination, False)
+    profile_project(destination)
     analysis = destination / 'analysis/analysis.edi'
     text = analysis.read_text(encoding='utf-8')
     analysis.write_text(text.split('loop_', 1)[0], encoding='utf-8')
@@ -145,8 +181,8 @@ def test_mixed_site_creates_the_missing_tie_before_displacement_fit(tmp_path):
     )
 
 
-def dependent_displacement_project(destination, *, narrow=False):
-    profile_project(destination, narrow)
+def dependent_displacement_project(destination, *, window=None):
+    profile_project(destination, window)
     analysis = destination / 'analysis/analysis.edi'
     text = analysis.read_text(encoding='utf-8')
     text = text.replace(
@@ -185,14 +221,14 @@ def test_changed_relation_dependent_can_block_a_profile_trial(tmp_path):
 
 
 def test_failed_reduced_retry_hands_back_without_publishing_either_attempt(tmp_path):
-    project = dependent_displacement_project(tmp_path / 'sequence', narrow=True)
+    project = dependent_displacement_project(tmp_path / 'sequence', window=ROLLBACK)
     original = peak_state(project), barium_displacement(project).value
     visits = []
     report = project.fit_sequence(
         givens={'subset': [X, Y]}, on_iteration=lambda record: visits.append(record.iteration)
     )
     (profile,) = [row for row in report['stages'] if row['name'] == 'profile']
-    assert profile['pair']['r'] < -0.95 and profile['undone'], (
+    assert profile['pair']['r'] < -0.99 and profile['undone'], (
         'The first real fit must pass its physical check and then reject the strong negative pair'
     )
     assert visits.count(1) == 2 and profile['accepted'] == [], (

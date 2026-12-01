@@ -13,18 +13,20 @@ TEST_CASE("Assistant sequence applies the signed correlation boundary and priori
     const std::string z = "experiment.peak.broad_gauss_w";
     const std::vector<std::string> terms{x, y, z};
 
-    CHECK_MESSAGE(correlation_drops({}, terms, {{x, y, 0.95}}, {}).empty(),
-                  "A pair exactly on the threshold must retain both terms");
+    for (const double correlation : {0.99, -0.99, 0.98, -0.98}) {
+        CHECK_MESSAGE(correlation_drops({}, terms, {{x, y, correlation}}, {}).empty(),
+                      "A pair at or within the signed threshold must retain both terms");
+    }
     CHECK_MESSAGE(
-        correlation_drops({}, terms, {{x, y, 0.9501}}, {}) == std::vector<std::string>{y},
+        correlation_drops({}, terms, {{x, y, 0.9901}}, {}) == std::vector<std::string>{y},
         "The lower-order Lorentzian term must survive a positive crossing");
     CHECK_MESSAGE(
-        correlation_drops({}, terms, {{x, y, -0.962}}, {}) == std::vector<std::string>{y},
+        correlation_drops({}, terms, {{x, y, -0.9901}}, {}) == std::vector<std::string>{y},
         "A strong negative pair must take the same rollback priority as a positive pair");
     CHECK_MESSAGE(
-        correlation_drops({y}, {x, z}, {{x, y, -0.962}}, {}) == std::vector<std::string>{x},
+        correlation_drops({y}, {x, z}, {{x, y, -0.9901}}, {}) == std::vector<std::string>{x},
         "Previously accepted parameters must outrank new lower-order terms");
-    CHECK_THROWS_AS_MESSAGE(correlation_drops({x, y}, {z}, {{x, y, -0.962}}, {}),
+    CHECK_THROWS_AS_MESSAGE(correlation_drops({x, y}, {z}, {{x, y, -0.9901}}, {}),
                             std::domain_error,
                             "A strong pair among accepted terms must hand back the sequence");
 }
