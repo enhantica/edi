@@ -1,0 +1,68 @@
+# 0120. Tutorial inspection before every release
+
+- **Status:** Proposed
+- **Date:** 2026-12-01
+- **Implementation:** 🟡 In progress — the replay's covering check, the executed notebooks and the command-line runs;
+  the inspector briefs and the release checklist entry follow
+- **Priority:** High
+
+Amends [ADR-0119](0119-lesson-records.md) (how lessons are checked) and [ADR-0115](0115-long-lived-dev-and-stable-main.md)
+(what a release runs first).
+
+## Context
+
+A lesson runs in three interfaces from one record (ADR-0119): the app's built-in tutorial, a Python notebook and a
+command-line page. The tours run in the app only. Each can pass its own check and still mislead a learner: a card
+points at a toolbar rather than at the chart it describes, or covers the points it asks the learner to judge. A step
+says χ² 2.51 where the fit shows 2.39. The CLI page lists a step the CLI cannot do. Two list entries name the same
+thing in two ways. Reviewing captures, notebooks and command output by eye found such defects in every round, and the
+same class kept coming back in lessons not yet looked at.
+
+## Decision
+
+1. **Before every release**, after `dev` is green and before the release pull request (ADR-0115 point 5), every lesson
+   and every tour is replayed on the release candidate:
+   - every app tutorial is walked by Next alone, with a settled capture of each card;
+   - every lesson notebook is executed with its outputs kept (`website/run_notebooks.py --lessons`);
+   - every lesson's command-line steps are run with their real output (`tools/docs/lesson_cli.py`).
+2. **The replay checks covering mechanically.** Once a card has settled, the walk fails if the card covers the element
+   it points at, or anything the step names in `reads`. For a chart, the element is its plotted data: points, curves,
+   ticks. The same test places the card: beside its element, else over a part of the chart that its data leave empty.
+3. **Three inspectors run in parallel**, one per interface: the app captures, the executed notebooks and the command-line
+   runs. Each reads what the replay produced and changes nothing. Each checks every lesson and tour against this list:
+   - **Target.** A card points at exactly the element its text names: a button, field, table column, tab, menu,
+     dialog, status-bar item, sidebar group or chart. For a chart, the plot area, never its toolbar, selector or tab.
+   - **Covering.** The card covers neither that element nor anything the step asks the learner to read or use.
+   - **Text.** What a step says matches what the capture or output shows: values, names, states.
+   - **Steps.** No step contradicts another, repeats one or leaves out an action the next one needs. A card never asks
+     for something the tutorial already did.
+   - **Interfaces.** The App, Python and CLI versions do the same steps in the same order and reach the same numbers;
+     a step one interface cannot do is marked so on its page.
+   - **The list.** Names follow one pattern per kind: lessons numbered "N.N.", tours without a prefix. Tags match what
+     the entry teaches. No chip shows a figure a learner would take as real when it is not, such as an uncalibrated
+     time.
+   - **Coverage.** Every feature a learner needs is taught somewhere, saving the report as HTML, PDF and CIF included.
+   - **Tours and lessons.** Tours point at a control and say where to learn more. Lessons do the task.
+4. **Fixes go into the lesson record** (or the tour's texts and layout), so the app tutorial, the notebook, the CLI page
+   and the docs are written again together. A product defect an inspection finds is fixed in the product or filed.
+5. **At most three rounds.** After each round's fixes the replay runs again and the inspectors look again. Findings left
+   after the third round become issues, and the release goes ahead.
+6. **A fresh consistency pass comes last**: one inspector that saw none of the rounds reads all three interfaces of
+   every lesson side by side, for the same steps, numbers, names and order. Its findings get one fix round.
+
+## Consequences
+
+- A release takes the replay's time plus the inspection rounds. The replay of all lessons and tours runs unattended.
+- Card placement and the covering check share one rule, so a card placed by the app cannot fail the check without the
+  check naming what it covers.
+- Lesson records carry `reads` for the controls and charts a step asks the learner to look at beyond the one it points at.
+- The inspectors' checklist is this ADR; a new rule for lessons is added here, not only to a brief.
+
+## Alternatives considered
+
+| Alternative | Verdict (why rejected / deferred) |
+|---|---|
+| One inspector for all three interfaces | Rejected: it reads one interface well and skims the others; three in parallel take the same time. |
+| Inspect only lessons changed since the last release | Rejected: a change in the app moves cards and values in lessons nobody edited. |
+| Keep inspecting until no finding is left | Rejected: there is always one more wording to improve. Three rounds, then issues. |
+| Rely on the mechanical checks alone | Rejected: no check can tell that a text describes the wrong thing or that a feature is never taught. |

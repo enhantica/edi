@@ -9,6 +9,9 @@
 Amends [ADR-0048](0048-one-example-catalogue.md), [ADR-0064](0064-built-in-tutorials.md),
 [ADR-0080](0080-the-case-record.md) and [ADR-0082](0082-built-in-tutorials-from-the-docs-plans.md), one change each.
 
+Amended by [ADR-0120](0120-tutorial-inspection-before-a-release.md): every lesson is replayed and inspected before a
+release.
+
 ## Context
 
 The tutorials grew one per case: each walks a whole case in the App, in Python and on the command line, so a learner
