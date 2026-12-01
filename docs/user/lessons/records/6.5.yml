@@ -20,7 +20,7 @@ learn:
 - Run sequential fits.
 - Read a parameter's evolution.
 start:
-  note: Use the LATP catalogue start and its scan asset. Supply the Co₂SiO₄ scan as an optional reuse case.
+  note: Use the LATP catalogue start and its scan asset.
   cases:
   - case: pd-xray-cwl_latp-bm01_scan
     files:
@@ -31,13 +31,6 @@ start:
     - structures/alpo4_c2221.edi
     - structures/alpo4_p63mc.edi
     - structures/latp.edi
-  - case: pd-neut-cwl_cosio-d20_scan-213f
-    files:
-    - analysis/analysis.edi
-    - experiments/d20.edi
-    - experiments/d20_scan/ (213 tracked files, 01_001_497p3790.dat through 01_213_002p3440.dat in git path order)
-    - project.edi
-    - structures/cosio.edi
 steps:
 - id: step-01
   action: Open the supplied LATP case.
@@ -78,7 +71,7 @@ steps:
   - examples.open.pd-xray-cwl_latp-bm01_scan
   callouts:
   - title: Open the supplied LATP case
-    text: Click **Start** to begin on the Project page.
+    text: Click **Start** to begin on the Project page. This lesson builds on lessons 3.3 and 3.4.
     page: home
     target: home.start
     check: page:project
@@ -434,7 +427,9 @@ steps:
     tab: basic
     check: menu-closed:project.saveAs.folder
   - title: Save the project
-    text: In the file dialog that opens, save the project with its scan results as a new folder named `latp_scan`.
+    text: In the file dialog that opens, save the project with its scan results as a new folder named `latp_scan`. If a `latp_scan`
+      folder is there from an earlier run, choose another name, such as `latp_scan_2`, so the earlier results stay as they
+      are.
     page: project
     target: project.saveAs
     tab: basic
@@ -442,7 +437,7 @@ steps:
   - title: Save the project
     text: '**Location** now ends in `latp_scan`: the open project is that folder on disk, with its scan results. The status
       bar then reads **Outdated** although no parameter changed; the counts beside it, 73/73 and 73 converged, are still those
-      of this scan.'
+      of this scan. Next: lesson 6.6, Series of joint fits.'
     page: project
     target: project.location
     tab: basic
@@ -456,9 +451,5 @@ results:
 - Each file has 195 points with intensity −1 and no s.u., 14235 in all, which the scan skips and lists in `latp_scan/analysis/scan-notes.csv`.
 data:
 - Catalogue project `pd-xray-cwl_latp-bm01_scan` → `projects/pd-xray-cwl_latp-bm01_scan.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- Catalogue project `pd-neut-cwl_cosio-d20_scan-213f` → `projects/pd-neut-cwl_cosio-d20_scan-213f.zip`. [Published collection
-  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue input `pd-xray-cwl_latp-bm01_scan-scan` → `data/pd-xray-cwl_latp-bm01_scan-scan.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- Catalogue input `pd-neut-cwl_cosio-d20_scan-213f-scan` → `data/pd-neut-cwl_cosio-d20_scan-213f-scan.zip`. [Published collection
-  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '6.6'

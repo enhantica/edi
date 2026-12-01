@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Open the supplied LATP case",
-          "text": "Click **Start** to begin on the Project page.",
+          "text": "Click **Start** to begin on the Project page. This lesson builds on lessons 3.3 and 3.4.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -143,7 +143,7 @@
         },
         {
           "title": "Save the project",
-          "text": "In the file dialog that opens, save the project with its scan results as a new folder named `latp_scan`.",
+          "text": "In the file dialog that opens, save the project with its scan results as a new folder named `latp_scan`. If a `latp_scan` folder is there from an earlier run, choose another name, such as `latp_scan_2`, so the earlier results stay as they are.",
           "page": "project",
           "target": "project.saveAs",
           "tab": "basic",
@@ -151,7 +151,7 @@
         },
         {
           "title": "Save the project",
-          "text": "**Location** now ends in `latp_scan`: the open project is that folder on disk, with its scan results. The status bar then reads **Outdated** although no parameter changed; the counts beside it, 73/73 and 73 converged, are still those of this scan.",
+          "text": "**Location** now ends in `latp_scan`: the open project is that folder on disk, with its scan results. The status bar then reads **Outdated** although no parameter changed; the counts beside it, 73/73 and 73 converged, are still those of this scan. Next: lesson 6.6, Series of joint fits.",
           "page": "project",
           "target": "project.location",
           "tab": "basic"
