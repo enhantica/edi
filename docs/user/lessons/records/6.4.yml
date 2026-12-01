@@ -59,13 +59,14 @@ steps:
     target: home.start
     check: page:project
   - title: Open the supplied pre-sharing copy
-    text: In **Examples** on the Project page, type **sc-neut-tof_taurine-senju** in the search.
+    text: In **Examples** on the Project page, replace any text in the search with **sc-neut-tof_taurine-senju**.
     page: project
     target: examples.search
     check: examples-search:sc-neut-tof_taurine-senju
   - title: Open the supplied pre-sharing copy
-    text: 'Click **Taurine [P2₁/c] · SENJU @ J-PARC** to open it: one taurine crystal measured on six SENJU banks. It is the
-      manual control: hand-written constraints tie the banks’ extinction, while the pre-sharing copy is not in **Examples**.'
+    text: 'Click **Taurine [P2₁/c] · SENJU @ J-PARC** to open it: one taurine crystal measured on six SENJU banks. The pre-sharing
+      copy is not in **Examples**, so this lesson inspects the manual control: hand-written aliases and constraints tie the
+      banks'' extinction, as sharing would.'
     page: project
     target: examples.open.sc-neut-tof_taurine-senju
     check: example:sc-neut-tof_taurine-senju
@@ -108,9 +109,8 @@ steps:
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command. Exact action unverified.
   callouts:
   - title: Share it across the selected banks
-    text: 'In the pre-sharing copy you tick **Shared** for **x11**, and banks 2 to 6 take bank 1’s value. Here the box does
-      not take: a parameter that a constraint sets cannot be shared, and this example’s constraints already set the other
-      banks’ copies.'
+    text: '**Shared** is the column that ties a parameter across banks: in the pre-sharing copy you tick it for **x11**, and
+      banks 2 to 6 take bank 1''s value. Here the constraints already set those copies, so a tick would not take.'
     page: analysis
     target: parameters.shared@experiments.senju_1.extinction.coefficient_11
     tab: basic
@@ -156,9 +156,10 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Run the joint fit
-    text: Read the fit results, then press **OK**.
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (it was 6.57×10³ before
+      this fit). Then close the results with **OK** in the dialog.
     page: analysis
-    target: fit.results.ok
+    target: fit.results.list
     check: results-closed
 - id: step-07
   action: Compare the shared coefficient across banks.
@@ -176,8 +177,8 @@ steps:
   note: Target-build capability unverified where the action depends on this feature.
   callouts:
   - title: Compare it with the manual control
-    text: 'The fitted **x11** of **senju_1**; the constraints give banks 2 to 6 the same value. This example is the manual
-      control: the pre-sharing copy, fitted with **x11** shared, should give this same value.'
+    text: 'The fitted **x11** of **senju_1** is about 0.058; the constraints give banks 2 to 6 the same value. This example
+      is the manual control: the pre-sharing copy, fitted with **x11** shared, should give this same value.'
     page: analysis
     target: parameters.value@experiments.senju_1.extinction.coefficient_11
     tab: basic
