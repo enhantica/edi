@@ -96,7 +96,7 @@
         },
         {
           "title": "Add the Ba row",
-          "text": "Click **Append new atom site** to add site 2. It starts as a random element at a random position; the next cards make it Ba.",
+          "text": "Click **Append new atom site** to add site 2. A new site starts as a random element on the general position, **48n**, so the structure view fills with its 48 copies. They go when the next cards make it Ba on position a.",
           "page": "structure",
           "target": "atomSites.append",
           "tab": "basic",
@@ -120,7 +120,7 @@
         },
         {
           "title": "Add the Ba row",
-          "text": "Choose **a** as the Wyckoff position of site 2: its coordinates follow from the symmetry.",
+          "text": "Choose **a** as the Wyckoff position of site 2: its coordinates follow from the symmetry, and the 48 copies become one atom per cell corner.",
           "page": "structure",
           "target": "atomSite.wyckoffLetter.1",
           "tab": "basic",
@@ -136,7 +136,7 @@
         },
         {
           "title": "Add the Co row",
-          "text": "Click **Append new atom site** to add site 3. Like site 2, it starts at random; the next cards make it Co.",
+          "text": "Click **Append new atom site** to add site 3. Like site 2, it starts on the general position and fills the view until its Wyckoff position is set; the next cards make it Co.",
           "page": "structure",
           "target": "atomSites.append",
           "tab": "basic",
@@ -168,7 +168,7 @@
         },
         {
           "title": "Add the O row",
-          "text": "Click **Append new atom site** to add site 4. Like site 2, it starts at random; the next cards make it O.",
+          "text": "Click **Append new atom site** to add site 4. Like site 2, it starts on the general position and fills the view until its Wyckoff position is set; the next cards make it O.",
           "page": "structure",
           "target": "atomSites.append",
           "tab": "basic",
