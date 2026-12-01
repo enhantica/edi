@@ -30,7 +30,7 @@ start:
     - structures/lmo.edi
 steps:
 - id: step-01
-  action: Open the supplied copy.
+  action: Open the example and remove constraint 3 and the occ_Ni1 alias.
   interfaces:
   - app
   - python
@@ -58,32 +58,34 @@ steps:
     project.analysis.constraints.remove(''3'')
 
     project.analysis.aliases.remove(''occ_Ni1'')'
-  cli: 'python -m edi download-data pd-neut-cwl_lmo-echidna -d downloads
+  cli: '# In a new empty folder, as in lesson 1.1.
+
+    python -m edi download-data pd-neut-cwl_lmo-echidna -d downloads
 
     mv downloads/*/pd-neut-cwl_lmo-echidna lmo
 
     cp lmo/analysis/analysis.edi analysis-answer.edi
 
-    # The lesson''s copy: remove constraint 3 and the occ_Ni1 alias it uses.
+    # Remove constraint 3 and the occ_Ni1 alias it uses.
 
     sed -i ''/^occ_Ni1 /d; /^3 "occ_Ni1/d'' lmo/analysis/analysis.edi'
   callouts:
-  - title: Open the supplied copy
+  - title: Open the example
     text: Click **Start** to begin on the Project page.
     page: home
     target: home.start
     check: page:project
-  - title: Open the supplied copy
+  - title: Open the example
     text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lmo-echidna**.
     page: project
     target: examples.search
     check: examples-search:pd-neut-cwl_lmo-echidna
-  - title: Open the supplied copy
+  - title: Open the example
     text: 'Click **LiNiO₂ [R-3m] · ECHIDNA @ ANSTO** to open it: LiNiO₂ with its ECHIDNA pattern, ready to fit.'
     page: project
     target: examples.open.pd-neut-cwl_lmo-echidna
     check: example:pd-neut-cwl_lmo-echidna
-  - title: Open the supplied copy
+  - title: Open the example
     text: Open the **Analysis** page.
     page: project
     target: appBar.tab.analysis
@@ -108,6 +110,8 @@ steps:
     target: alias.remove.6
     tab: extras
     check: rows-at-most:aliases.append=7
+  explain: 'The example already holds the equation this lesson builds, constraint 3 `occ_Ni1 = 1 - occ_Li1`, and the alias
+    occ_Ni1 it uses. Removing both sets up the exercise. Keep occ_Li1: constraints 4 and 5 use it.'
 - id: step-02
   action: Inspect the mixing-site rows.
   interfaces:
@@ -131,13 +135,14 @@ steps:
     page: structure
     target: group.atom_site
     tab: basic
+  explain: Ni1 and Li1 share Wyckoff position b at z = 0.5, and Li2 and Ni2 share position a at z = 0. Each pair is one site
+    that Li and Ni mix on, so its two occupancies add to 1. Only the occupancy of Li1 is free.
 - id: step-03
   action: Find the existing occ_Li1 alias.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: 'alias = project.analysis.aliases[''occ_Li1'']
 
     print(alias.id, ''->'', alias.parameter_unique_name)'
@@ -153,13 +158,13 @@ steps:
     page: analysis
     target: alias.parameter.4
     tab: extras
+  explain: 'An alias is a short name for a parameter: occ_Li1 names the occupancy of Li1. Constraints are written with aliases.'
 - id: step-04
   action: Add the occ_Ni1 alias.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: project.analysis.aliases.create(id='occ_Ni1', param=structure.atom_sites['Ni1'].occupancy)
   cli: '# Add the alias row occ_Ni1 for the occupancy of Ni1, after occ_Li2.
 
@@ -185,14 +190,16 @@ steps:
     target: alias.parameter.7
     tab: extras
     check: pick:alias.parameter.7=lmo.atom_site.Ni1.occupancy
+  explain: occ_Ni1 names the occupancy of Ni1.
 - id: step-05
   action: Enter the equation occ_Ni1 = 1 - occ_Li1.
   interfaces:
   - app
   - python
   - cli
-  note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: 'project.analysis.constraints.create(id=''3'', expression=''occ_Ni1 = 1 - occ_Li1'')
+
+    # The view needs a notebook with an internet connection, as in lesson 1.1, step 2.
 
     project.display.constraints()'
   cli: '# Add constraint 3 after constraint 2: Ni fills what Li leaves of the site.
@@ -223,6 +230,8 @@ steps:
     target: constraint.expression.4
     tab: extras
     check: field:constraint.expression.4=occ_Ni1 = 1 - occ_Li1
+  explain: 'Ni fills what Li leaves of the site. Constraints 1 and 2 tie B iso values. Constraints 4 and 5 set the a site
+    from Li1: Li2 takes 1 - occ_Li1 and Ni2 takes occ_Li1. With constraint 3, the free occupancy of Li1 sets all four occupancies.'
 - id: step-06
   action: Run the prepared fit.
   interfaces:
@@ -250,6 +259,8 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
+  explain: Python and the command line fit 24 free parameters and reach reduced χ² 2.39, down from 82.54. The app currently
+    leaves the B iso of Ni2 out of the free set, so it fits 23 and reaches 2.51, down from 82.51.
 - id: step-07
   action: Check the sum of the paired occupancies.
   interfaces:
@@ -277,10 +288,15 @@ steps:
     page: structure
     target: atomSite.occupancy.1
     tab: basic
+  explain: 'In Python and on the command line, Ni1 is 0.0149 and Li1 0.9851: they add to 1.0000, as constraint 3 asks. In
+    the app, with one free parameter fewer, they are 0.0103 and 0.9897, which also add to 1.'
 results:
-- Read the Ni1 and Li1 occupancies from the saved fit. The displayed 0.0149 and 0.9851 add to 1.0000.
-- '`Ni1 Ni 0 0 0.5 b 3 0.0149(19) 1.47(12) Biso` from saved `pd-neut-cwl_lmo-echidna/structures/lmo.edi:26`.'
-- '`Li1 Li 0 0 0.5 b 3 0.9851(19) 1.47(12) Biso` from saved `pd-neut-cwl_lmo-echidna/structures/lmo.edi:27`.'
+- 'Python and the command line: reduced χ² 2.39, with the Ni1 occupancy 0.0149(19) and the Li1 occupancy 0.9851(19), which
+  add to 1.0000.'
+- 'Saved by the command line fit: `Ni1 Ni 0 0 0.5 b 3 0.0149(19) 1.47(12) Biso` and `Li1 Li 0 0 0.5 b 3 0.9851(19) 1.47(12)
+  Biso`.'
+- The app leaves the B iso of Ni2 fixed, so it fits 23 parameters instead of 24 and reaches reduced χ² 2.51, with 0.0103 and
+  0.9897. Both pairs add to 1.
 data:
 - Catalogue project `pd-neut-cwl_lmo-echidna` → `projects/pd-neut-cwl_lmo-echidna.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
