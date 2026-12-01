@@ -198,16 +198,20 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
                 restore_background(experiment, capture_background(*probe.experiments[index]));
                 outcome.background_estimated = true;
             } else {
-                // Nothing to estimate from (every point excluded): the background stays as it was, and the line says why.
+                // Nothing to estimate from (every point excluded): the background stays as it was, retained against
+                // the data now held (the unchecked step's rule), and the line says why.
                 restore_background(experiment, kept);
+                retain_background_estimate(experiment);
                 reason = "the background was not estimated: the excluded regions leave no measured point";
             }
             for (const auto& [name, said] : reasons)
                 if (name == experiment.name.value()) reason = said;
             outcome.background_note = reason;
         } catch (const std::exception& refusal) {
-            // An estimate the engine refuses leaves the background as it was, said in Messages.
+            // An estimate the engine refuses leaves the background as it was, said in Messages, and retained against
+            // the data now held: the next live edit does not retry what was refused on the same input.
             restore_background(experiment, kept);
+            retain_background_estimate(experiment);
             outcome.background_note = refusal.what();
         }
     } else if (options.background) {
