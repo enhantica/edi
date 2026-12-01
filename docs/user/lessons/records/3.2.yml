@@ -371,6 +371,11 @@ steps:
     target: background.position.4
     check: field:background.position.4=165
     tab: basic
+  - title: Enter the 165° background row
+    text: The **Background** table now holds five points, at 10°, 30°, 50°, 110° and 165°, each with intensity 160.
+    page: experiment
+    tab: basic
+    target: background.list
 - id: step-13
   action: Enter the low-angle exclusion.
   interfaces:
@@ -387,7 +392,8 @@ steps:
     check: rows:excludedRegions.append=1
     tab: basic
   - title: Enter the low-angle exclusion
-    text: The new region starts at 0°. Enter `5` as its **End**, in degrees 2θ.
+    text: 'The new region starts at 0°. Enter `5` as its **End**, in degrees 2θ. The data start at 10°, so this region holds
+      no measured points: it practises entering a region.'
     page: experiment
     target: excludedRegion.end.0
     check: field:excludedRegion.end.0=5
@@ -408,16 +414,16 @@ steps:
     check: rows:excludedRegions.append=2
     tab: basic
   - title: Enter the high-angle exclusion
-    text: Enter `165` as the **Start** of excluded region 2, in degrees 2θ.
-    page: experiment
-    target: excludedRegion.start.1
-    check: field:excludedRegion.start.1=165
-    tab: basic
-  - title: Enter the high-angle exclusion
-    text: Enter `180` as the **End** of excluded region 2.
+    text: The new region copies 5° to 5°. Enter `180` as its **End** first, so the region never runs backwards.
     page: experiment
     target: excludedRegion.end.1
     check: field:excludedRegion.end.1=180
+    tab: basic
+  - title: Enter the high-angle exclusion
+    text: Enter `165` as the **Start** of excluded region 2. The data end at 164.85°, so this region also holds no points.
+    page: experiment
+    target: excludedRegion.start.1
+    check: field:excludedRegion.start.1=165
     tab: basic
 - id: step-15
   action: Inspect the measured range.
