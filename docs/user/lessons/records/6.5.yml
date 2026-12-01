@@ -81,16 +81,15 @@ steps:
   note: CLI uses the exact case file edit or a supplied stage snapshot.
   callouts:
   - title: Load the supplied scan folder
-    text: Open the **Experiment** page.
+    text: Open the **Analysis** page.
     page: project
-    target: appBar.tab.experiment
-    check: page:experiment
+    target: appBar.tab.analysis
+    check: page:analysis
   - title: Load the supplied scan folder
-    text: 'The example comes with its scan loaded: the **Experiments** table lists its 73 files. For your own scan, use **Load
-      ▾** → **Folder as a series…** here.'
-    page: experiment
-    target: experiments.list
-    tab: basic
+    text: 'The example comes with its scan loaded: the selector above the chart picks one of its 73 files. For your own scan,
+      use **Load ▾** → **Folder as a series…** in **Experiments** on the Experiment page.'
+    page: analysis
+    target: mainArea.blocks
 - id: step-03
   action: Select the template dataset.
   interfaces:
@@ -100,11 +99,10 @@ steps:
   note: CLI uses the exact case file edit or a supplied stage snapshot.
   callouts:
   - title: Select the template dataset
-    text: 'The **Experiments** table lists the 73 files of the scan. The **Start** mark is on the first row, **latp_312.dat**:
-      the template, whose fitted values the scan starts from.'
-    page: experiment
-    target: experiments.start.0
-    tab: basic
+    text: 'The first file, **latp_312.dat**, carries the **Start** mark in the selector: it is the template, whose fitted
+      values the scan starts from. The **Start** column of the **Experiments** table on the Experiment page moves the mark.'
+    page: analysis
+    target: mainArea.blocks
 - id: step-04
   action: Fit the template.
   interfaces:
@@ -112,11 +110,6 @@ steps:
   - python
   - cli
   callouts:
-  - title: Fit the template
-    text: Open the **Analysis** page.
-    page: experiment
-    target: appBar.tab.analysis
-    check: page:analysis
   - title: Fit the template
     text: 'In **Fitting mode** on the **Extra** tab, choose **Single experiment** as the **Mode**: the template alone is fitted.'
     page: analysis
@@ -129,10 +122,16 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Fit the template
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.42×10⁸, as it was before
-      the fit. Then close the results with **OK** in the dialog.
+    text: 'The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.42×10⁸, the same as before:
+      the template comes fitted, so one iteration ends the fit. In the **bm01** row below, **Rexp** is about 4×10⁻⁴ %: the
+      uncertainties in these files are tiny, so even a good fit gives a χ² far from 1. Judge this fit by **Rwp**, about 4.5
+      %, and by the residual.'
     page: analysis
-    target: fit.results.list
+    target: fit.results.agreement
+  - title: Fit the template
+    text: Close the results with **OK** at the bottom of the dialog.
+    page: analysis
+    target: fit.results.ok
     check: results-closed
 - id: step-05
   action: Select the series fitting mode.
@@ -161,10 +160,15 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Run the scan
-    text: The scan results open. Find **Files fitted**, 73/73, **Converged**, 73, and **Failed**, 0. Then close the results
-      with **OK** in the dialog.
+    text: 'The scan results open. **Files fitted** reads 73/73, **Converged** 73 and **Failed** 0: every file''s fit ended
+      normally. Converged does not mean the model fits. Read **Rwp range**, about 2.8 % to 4.7 %, for the fit quality; the
+      reduced χ² range is large for the same reason as the template''s.'
     page: analysis
     target: fit.results.list
+  - title: Run the scan
+    text: Close the results with **OK** at the bottom of the dialog.
+    page: analysis
+    target: fit.results.ok
     check: results-closed
 - id: step-07
   action: Select a parameter in Evolution.
@@ -180,8 +184,8 @@ steps:
     target: mainArea.tab.evolution
     check: open:mainArea.tab.evolution
   - title: Select a parameter in Evolution
-    text: The selector above the chart shows one parameter, here **alpo4_c2221.cell.length_a**. The chart shows its value
-      at each file of the scan. Choose another parameter there, for example **latp.cell.length_a**, to follow it instead.
+    text: The selector above the chart names the parameter shown, here **alpo4_c2221.cell.length_a**. The chart shows its
+      value at each file of the scan. The selector lists every parameter the scan fitted, for example **latp.cell.length_a**.
     page: analysis
     target: evolution.parameters
 - id: step-08
@@ -227,7 +231,9 @@ steps:
     tab: basic
     check: saved-as:latp_scan
   - title: Save the project
-    text: '**Location** now ends in `latp_scan`: the open project is that folder on disk.'
+    text: '**Location** now ends in `latp_scan`: the open project is that folder on disk, with its scan results. The status
+      bar then reads **Outdated** although no parameter changed; the counts beside it, 73/73 and 73 converged, are still those
+      of this scan.'
     page: project
     target: project.location
     tab: basic
