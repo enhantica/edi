@@ -79,7 +79,17 @@ steps:
   - cli
   python: 'tof = experiment.data.time_of_flight
 
+    measured = experiment.data.intensity_meas
+
     print(f''{len(tof)} points from {tof[0]:.0f} to {tof[-1]:.0f} µs'')
+
+    # The tallest measured point, on the Si 111 peak
+
+    top = max(range(len(measured)), key=measured.__getitem__)
+
+    print(f''tallest measured point: {tof[top]:.0f} µs'')
+
+    # The chart shows in a notebook front end that renders HTML, such as JupyterLab or VS Code.
 
     project.display.pattern(''sepd'')'
   cli: '# Copy the measured rows (time of flight in µs, intensity, s.u.) into a file of their own
@@ -89,7 +99,7 @@ steps:
     echo "$(wc -l < si-data.txt) points from $(head -1 si-data.txt | cut -d'' '' -f1) to $(tail -1 si-data.txt | cut -d''
     '' -f1) µs"
 
-    # The tallest measured point, Si 111
+    # The tallest measured point (time of flight in µs, intensity, s.u.), on the Si 111 peak
 
     sort -k2 -gr si-data.txt | sed -n 1p
 
@@ -107,20 +117,26 @@ steps:
       arrive late, on the right: the tallest peak, Si 111, sits near 2.3×10⁴ µs.'
     page: experiment
     target: chart.view.main
+  explain: The 5600 measured points run from 2000 to 29995 µs. The tallest measured point is at 23435 µs, on the Si 111 peak.
 - id: step-03
   action: Inspect d spacing.
   interfaces:
   - app
   - python
   - cli
-  python: 'd = experiment.data.d_spacing
-
-    print(f''d from {d[0]:.4f} to {d[-1]:.4f} Å'')'
-  cli: "# d from time of flight, solving TOF = linear·d + quadratic·d² with the experiment's coefficients\nawk -v lin=7476.91\
-    \ -v quad=-1.54 'function d(t) { return (-lin + sqrt(lin * lin + 4 * quad * t)) / (2 * quad) }\n  NR == 1 { print \"first\
-    \ point: d =\", d($1), \"Å\" } $2 > top { top = $2; at = $1 }\n  END { print \"last point: d =\", d($1), \"Å\"; print\
-    \ \"tallest peak: d =\", d(at), \"Å\" }' si-data.txt\n# The same report with the charts against d spacing\npython -m edi\
-    \ report si --x-axis d_spacing --output si-report-d.html"
+  python: "d = experiment.data.d_spacing\nprint(f'd from {d[0]:.4f} to {d[-1]:.4f} Å')\nprint(f'tallest measured point: d\
+    \ = {d[top]:.4f} Å')\n# The calculated reflections; the first is Si 111\nrefln = experiment.refln\nprint(f'Si {refln.index_h[0]}{refln.index_k[0]}{refln.index_l[0]}:\
+    \ '\n      f'd = {refln.d_spacing[0]:.4f} Å, TOF = {refln.time_of_flight[0]:.0f} µs')"
+  cli: "# The experiment's d-to-TOF coefficients: linear in µs/Å, quadratic in µs/Å².\n# Offset and reciprocal are 0 in this\
+    \ start, so TOF = linear·d + quadratic·d² gives d.\nlin=$(awk '/^_instrument.calib_d_to_tof_linear/ { print $2 }' si/experiments/sepd.edi)\n\
+    quad=$(awk '/^_instrument.calib_d_to_tof_quadratic/ { print $2 }' si/experiments/sepd.edi)\nawk -v lin=$lin -v quad=$quad\
+    \ 'function d(t) { return (-lin + sqrt(lin * lin + 4 * quad * t)) / (2 * quad) }\n  NR == 1 { print \"first point: d =\"\
+    , d($1), \"Å\" } $2 > top { top = $2; at = $1 }\n  END { print \"last point: d =\", d($1), \"Å\"; print \"tallest measured\
+    \ point: d =\", d(at), \"Å\" }' si-data.txt\n# The same report with the charts against d spacing\npython -m edi report\
+    \ si --x-axis d_spacing --output si-report-d.html\n# The report's Reflections table: the calculated Si 111 reflection\
+    \ is the first row\npython - <<'EOF'\nimport re\nhtml = open('si-report-d.html', encoding='utf-8').read()\ntable = html[html.index('<h4>Reflections</h4>'):]\n\
+    for row in re.findall(r'<tr>(.*?)</tr>', table)[:2]:\n    cells = re.findall(r'<t[hd][^>]*>(.*?)</t[hd]>', row)\n    print('\
+    \  '.join(re.sub(r'<[^>]+>', '', cell) for cell in cells))\nEOF"
   callouts:
   - title: Inspect d spacing
     text: 'Choose **x: d-spacing** in the x-axis box above the chart. It starts at **x: TOF**.'
@@ -136,6 +152,8 @@ steps:
     page: experiment
     target: chart.toolbar.xaxis
     check: pick:chart.toolbar.xaxis=TOF
+  explain: The same points run from d = 0.2675 to 4.0150 Å, and the tallest one sits at d = 3.136 Å. That is a measured grid
+    point. The calculated Si 111 reflection is at 3.1356 Å, in the reflection table.
 - id: step-04
   action: Identify the d-to-TOF coefficients.
   interfaces:
@@ -151,7 +169,9 @@ steps:
     print(instrument.calib_d_to_tof_quadratic)
 
     print(instrument.calib_d_to_tof_reciprocal)'
-  cli: grep '^_instrument.calib_d_to_tof' si/experiments/sepd.edi
+  cli: '# offset in µs, linear in µs/Å, quadratic in µs/Å², reciprocal in µs·Å; () marks a free value
+
+    grep ''^_instrument.calib_d_to_tof'' si/experiments/sepd.edi'
   callouts:
   - title: Identify the d-to-TOF coefficients
     text: 'The four fields convert d to time of flight: TOF = **TOF offset** + **TOF linear** · d + **TOF quadratic** · d²
@@ -160,6 +180,8 @@ steps:
     page: experiment
     tab: basic
     target: group.instrument
+  explain: 'TOF = offset + linear · d + quadratic · d² + reciprocal / d. Here the offset is 0 µs, linear 7476.91 µs/Å, quadratic
+    −1.54 µs/Å² and reciprocal 0 µs·Å. The linear term carries most of it: Si 111 at 3.1356 Å lands near 23430 µs.'
 - id: step-05
   action: Identify the peak profile.
   interfaces:
@@ -175,6 +197,8 @@ steps:
     page: experiment
     target: peak.type
     tab: basic
+  explain: The experiment uses `tof-jorgensen-von-dreele`, a time-of-flight peak shape with a sharp rise and a slower decay.
+    In the Python list, the asterisk marks the profile the experiment uses.
 - id: step-06
   action: Run the prepared fit.
   interfaces:
@@ -182,6 +206,8 @@ steps:
   - python
   - cli
   python: 'project.analysis.fit()
+
+    # The results table needs the same HTML front end as the chart.
 
     project.display.fit.results()'
   cli: python -m edi fit si
@@ -200,8 +226,9 @@ steps:
     page: experiment
     target: fit.results.ok
     check: results-closed
+  explain: The fit ends with **Success** and a reduced χ² of about 3.61.
 - id: step-07
-  action: Inspect a fitted calibration coefficient.
+  action: Inspect the fitted offset and the held linear coefficient.
   interfaces:
   - app
   - python
@@ -209,7 +236,7 @@ steps:
   python: 'print(instrument.calib_d_to_tof_offset)
 
     print(instrument.calib_d_to_tof_linear)'
-  cli: '# The offset was free and moved; the linear term was fixed
+  cli: '# The offset (µs) was free and moved; the linear term (µs/Å) was fixed
 
     grep -E ''^_instrument.calib_d_to_tof_(offset|linear)'' si/experiments/sepd.edi'
   callouts:
@@ -223,10 +250,12 @@ steps:
     page: experiment
     target: instrument.calib_d_to_tof_linear
     tab: basic
+  explain: The offset was free and moved from 0 to −8.416 µs, with an s.u. of 0.082 µs. The linear coefficient was fixed,
+    so it still reads 7476.91 µs/Å.
 results:
-- Check the fitted TOF offset and the held linear coefficient.
-- '`_instrument.calib_d_to_tof_offset -8.416(82)` from saved `pd-neut-tof_si-sepd/experiments/sepd.edi:34`.'
-- '`_instrument.calib_d_to_tof_linear 7476.91` from saved `pd-neut-tof_si-sepd/experiments/sepd.edi:35`.'
+- The tallest measured point is at 23435 µs, or d = 3.136 Å. The calculated Si 111 reflection is at d = 3.1356 Å.
+- The fitted offset is `-8.416(82)` µs and the held linear coefficient `7476.91` µs/Å. On the command line they are `_instrument.calib_d_to_tof_offset`
+  and `_instrument.calib_d_to_tof_linear` in `si/experiments/sepd.edi`.
 data:
 - Catalogue project `pd-neut-tof_si-sepd` → `projects/pd-neut-tof_si-sepd.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '3.9'
