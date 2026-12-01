@@ -131,6 +131,20 @@
 namespace edi {
 namespace {
 
+// A start value nobody set (edi ADR-0117) crosses as the item crysta declares unknown and writes as `?` (crysta
+// ADR-0140): the wavelength of a constant-wavelength experiment, the d-to-TOF conversion of a time-of-flight powder.
+static_assert(kStartWavelength == crysta::kUnknownWavelength);
+static_assert(kStartDtofLinear == crysta::kUnknownDtofLinear);
+std::string unknown_items_of(const ExperimentBase& e) {
+    if (e.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH && e.instrument.setup_wavelength &&
+        e.instrument.setup_wavelength->placeholder)
+        return "_instrument.setup_wavelength";
+    if (e.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT &&
+        e.experiment_type.effective_sample_form() == SampleFormEnum::POWDER && e.instrument.calib_d_to_tof_linear.placeholder)
+        return "_instrument.calib_d_to_tof_linear";
+    return {};
+}
+
 crysta::Parameter param(const Parameter& p, const crysta::ParameterType& type, const char* name) {
     crysta::Parameter built(p.value, type, crysta::ParameterLabel(name), p.free, std::nullopt,
                             p.uncertainty);
@@ -5720,7 +5734,7 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
     // crysta::save_project does the write: staging, atomic publish and fail-closed validation are its own.
     with_saved_project(
         model,
-        [&directory, &model](crysta::Project& project) {
+        [&directory](crysta::Project& project) {
             // A magnetic structure writes no `_space_group`: its magnetic space group stands in its place (edi
             // ADR-0078). Its symmetry was settled before, so only the written file changes.
             // Only a structure whose BNS number names its family drops the declaration: without one the declared
@@ -5746,8 +5760,6 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
                 raise_coded(error);
                 throw;
             }
-            // A start value nobody set is written as `?` (edi ADR-0117), after crysta's own write and check.
-            write_unsupplied_values(model, directory);
         },
         source);
 }
@@ -6179,6 +6191,7 @@ void apply_post_build_fields(const ExperimentBase& e, crysta::ExperimentBase& bu
     // The declared neutron source, so crysta chooses the table.
     built.neutron_scattering_length = crossed(crysta::TokenField::NeutronScatteringLength, built,
                                               e.neutron_scattering_length.value_or(""));
+    built.unknown_items = unknown_items_of(e);
     // ADR-0054: the description crosses as declared, so a save writes it back.
     built.dimensionality =
         crossed(crysta::TokenField::Dimensionality, built, e.experiment_type.dimensionality);
@@ -6539,6 +6552,7 @@ crysta::BraggPdExperiment to_crysta_single_crystal(const ExperimentBase& e) {
                                                                       : std::string());
     built.neutron_scattering_length = crossed(crysta::TokenField::NeutronScatteringLength, built,
                                               e.neutron_scattering_length.value_or(""));
+    built.unknown_items = unknown_items_of(e);
     // ADR-0054: the description crosses as declared, so a save writes it back.
     built.dimensionality =
         crossed(crysta::TokenField::Dimensionality, built, e.experiment_type.dimensionality);

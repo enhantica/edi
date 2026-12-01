@@ -6545,28 +6545,6 @@ Project project_with_file_text(const Project& project, const std::string& relati
     return read;
 }
 
-void write_unsupplied_values(const Project& project, const std::string& directory) {
-    for (const auto& experiment : project.experiments) {
-        std::vector<std::string> items;
-        const OptionalParameter& wavelength = experiment->instrument.setup_wavelength;
-        if (wavelength && wavelength->placeholder) items.emplace_back("_instrument.setup_wavelength");
-        if (experiment->instrument.calib_d_to_tof_linear.placeholder) items.emplace_back("_instrument.calib_d_to_tof_linear");
-        if (items.empty()) continue;
-        const fs::path file = fs::path(directory) / entity_path("", "experiment", experiment->name);
-        std::ifstream in(file);
-        if (!in) continue;
-        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        in.close();
-        for (const std::string& item : items) {
-            // The item's own line: the tag, spaces, then the value token (no su: a placeholder is never fitted).
-            const std::regex line("(^|\\n)(" + item + ")[ \\t]+[^ \\t\\r\\n]+");
-            text = std::regex_replace(text, line, "$1$2 ?");
-        }
-        std::ofstream out(file, std::ios::trunc);
-        out << text;
-    }
-}
-
 std::vector<std::pair<std::string, std::string>> project_edi_files(const Project& project) {
     const ScratchSave save(project);
     std::vector<std::pair<std::string, std::string>> files;
