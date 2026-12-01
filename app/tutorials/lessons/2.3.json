@@ -12,7 +12,7 @@
         },
         {
           "title": "Open the supplied Co₂SiO₄ project",
-          "text": "In **Examples** on the Project page, type **pd-neut-cwl_cosio-d20** in the search.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_cosio-d20**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_cosio-d20"
@@ -32,15 +32,15 @@
           "check": "page:structure"
         },
         {
-          "title": "Locate a free oxygen coordinate",
-          "text": "In **Atom sites**, the row **O1** has an **x** you can edit. Nothing in the symmetry fixes it, so a fit may move it.",
+          "title": "Locate an editable coordinate",
+          "text": "In **Atom sites**, the **x** of **O1** can be edited: nothing in the symmetry fixes it. Whether a fit may change it is a separate setting, its **Free** box on the Analysis page.",
           "page": "structure",
           "target": "atomSite.fractX.3",
           "tab": "basic"
         },
         {
           "title": "Locate a symmetry-held coordinate",
-          "text": "The **y** of O1 is 0.25 and cannot be edited. O1 sits on Wyckoff position c, on a mirror plane, which holds y at 0.25.",
+          "text": "The **y** of **O1** reads 0.25 and cannot be edited. O1 sits on Wyckoff position c, on a mirror plane, which holds y at 0.25.",
           "page": "structure",
           "target": "atomSite.fractY.3",
           "tab": "basic"
@@ -54,14 +54,7 @@
         },
         {
           "title": "Inspect the shared La/Ba site",
-          "text": "Open the **Project** page.",
-          "page": "structure",
-          "target": "appBar.tab.project",
-          "check": "page:project"
-        },
-        {
-          "title": "Inspect the shared La/Ba site",
-          "text": "In **Examples**, type **pd-neut-cwl_lbco_simulation** in the search.",
+          "text": "To see a site that two elements share, open the LBCO comparison example for a moment. It replaces Co₂SiO₄ as the tutorial's project, and the lesson opens Co₂SiO₄ again after. In **Examples**, replace the text in the search with `pd-neut-cwl_lbco_simulation`.",
           "page": "project",
           "target": "examples.search",
           "tab": "basic",
@@ -69,7 +62,7 @@
         },
         {
           "title": "Inspect the shared La/Ba site",
-          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open the control: the LBCO structure, with La and Ba on one site.",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open the comparison example.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_lbco_simulation",
           "tab": "basic",
@@ -91,14 +84,7 @@
         },
         {
           "title": "Reopen the Co₂SiO₄ fit start",
-          "text": "Open the **Project** page.",
-          "page": "structure",
-          "target": "appBar.tab.project",
-          "check": "page:project"
-        },
-        {
-          "title": "Reopen the Co₂SiO₄ fit start",
-          "text": "In **Examples**, type **pd-neut-cwl_cosio-d20** in the search.",
+          "text": "Back in **Examples**, replace the text in the search with `pd-neut-cwl_cosio-d20`.",
           "page": "project",
           "target": "examples.search",
           "tab": "basic",
@@ -106,7 +92,7 @@
         },
         {
           "title": "Reopen the Co₂SiO₄ fit start",
-          "text": "Click **Co₂SiO₄ [Pnma] · D20 @ ILL** to open the fit start again.",
+          "text": "Click **Co₂SiO₄ [Pnma] · D20 @ ILL** to open it again. It opens fresh, so the fit starts from the example's own values.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_cosio-d20",
           "tab": "basic",
@@ -128,7 +114,7 @@
         },
         {
           "title": "Run the prepared fit",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **4.45**, down from 464.20 before the fit: the closer to 1, the better the model matches the data. Then close the results with **OK** at the bottom of the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -142,7 +128,7 @@
         },
         {
           "title": "Compare the oxygen occupancies",
-          "text": "The **Occ** of O1, O2 and O3 now holds the fitted values, each a little below the starting 1. The y of O1 and O2 is still 0.25.",
+          "text": "The **Occ** of O1, O2 and O3 now reads 0.916, 0.959 and 0.954, each a little below the starting 1. The **y** of O1 and O2 still reads 0.25: the symmetry holds it during the fit.",
           "page": "structure",
           "target": "atomSite.occupancy.3",
           "tab": "basic"
