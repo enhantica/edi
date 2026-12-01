@@ -125,17 +125,19 @@ built from it was accepted on 2026-11-21.
    - **T12** The vertical scroll bar shows exactly when the content is taller than the view.
 
    Only the Analysis parameter table drops columns, whole ones by its priority (Change, Max, Min, Start, then the
-   unit); every other table keeps its columns and its numbers lose digits. A table never scrolls sideways. This
-   replaces ADR-0029's content fitting: its shared header and cell widths and alignments stay.
+   unit); every other table keeps its columns and its numbers lose digits. A table never scrolls sideways, with one
+   exception: Measured data, where every linked structure adds a column, scrolls sideways once its columns at their
+   titles' widths pass the panel, its row numbers kept in view (the owner, 2026-11-30, a measured-data display fix).
+   This replaces ADR-0029's content fitting: its shared header and cell widths and alignments stay.
 
    **When rules conflict** the higher wins: (1) nothing the app wrote is cut, numbers, headers and fixed labels;
    (2) nothing moves after it is shown, sidebar width, column widths, table heights, cell positions; (3) columns show;
    (4) where the spare goes; (5) breathing room.
 
    **Never:** a number or header cut or ending in "…"; a fixed label cut; text under a combo arrow or another control;
-   two sibling controls overlapping; a sideways scroll bar in the sidebar; a vertical scroll bar with nothing to
-   scroll; a sidebar or column width change after a project is shown; a table growing row by row; a cell drawn at
-   another column's x; a unit in bold; a header repeating its group's title.
+   two sibling controls overlapping; a sideways scroll bar in the sidebar (but Measured data's, above); a vertical
+   scroll bar with nothing to scroll; a sidebar or column width change after a project is shown; a table growing row by
+   row; a cell drawn at another column's x; a unit in bold; a header repeating its group's title.
 
    **What the rules do not count, and why it is not a violation** (each is in the layout check where its rule is):
 

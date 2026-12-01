@@ -249,7 +249,35 @@ EaComponents.ListView {
             if (item instanceof Row) {
                 item.anchors.horizontalCenter = undefined;
                 item.anchors.left = headerItem.left;
+                if (scrollsInSidebar)
+                    pinIndex(item.children[0] ?? null, () => headerItem.color);
             }
+    }
+    // A sidebar table that scrolls sideways rather than cut a title (Measured data, where every linked structure adds a
+    // column): its row numbers stay at the left edge, over their row's own background, while it scrolls (the owner,
+    // 2026-11-30, item (i)).
+    property bool scrollsInSidebar: false
+    function pinIndex(cell, colour): void {
+        if (cell === null)
+            return;
+        cell.z = 1;
+        const shift = pinShift.createObject(cell);
+        shift.x = Qt.binding(() => table.contentX - table.originX);
+        cell.transform = [shift];
+        pinBackground.createObject(cell, {
+            "color": Qt.binding(colour)
+        });
+    }
+    Component {
+        id: pinShift
+        Translate {}
+    }
+    Component {
+        id: pinBackground
+        Rectangle {
+            anchors.fill: parent
+            z: -1
+        }
     }
     // A dialog's room for the table, its header included (-1: none): the table shows its rows there by the sidebar's
     // rule, all of them or whole rows and half the next, the cue that it scrolls (owner, 2026-11-29: the app's tables
@@ -323,8 +351,9 @@ EaComponents.ListView {
     // A hidden (zero-width) column takes no spacing: the row's positioner skips it.
     readonly property real rowsWidth: columnWidths.reduce((sum, width) => sum + Math.max(0, width), 0) + EaStyle.Sizes.tableColumnSpacing * Math.max(0, columnWidths.filter(width => width > 0.5).length - 1) + rowPadding * 2
     // A sidebar table never scrolls sideways: its columns are sized to its width (ADR-0103 decision 4); only a table
-    // outside the sidebar (a dialog's) may, when its rows are wider.
-    readonly property bool scrollsSideways: !spansWidth && rowsWidth > width + 0.5
+    // outside the sidebar (a dialog's) may, when its rows are wider, and one that keeps its titles whole
+    // (scrollsInSidebar).
+    readonly property bool scrollsSideways: (!spansWidth || scrollsInSidebar) && rowsWidth > width + 0.5
     contentWidth: scrollsSideways ? rowsWidth : width
     flickableDirection: scrollsSideways ? Flickable.AutoFlickDirection : Flickable.VerticalFlick
     // The same policy as the vertical bar, so it fades when idle as every other scroll bar does.

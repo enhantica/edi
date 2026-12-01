@@ -7170,6 +7170,8 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
             sharing += takes[index] ? 1 : 0;
         }
         if (room < used) {
+            // A table that scrolls sideways keeps every column whole instead (Measured data, ADR-0103).
+            if (panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar"))) return columnsValue;
             std::vector<double> tight(columns.cbegin(), columns.cend());
             tighten_numbers(tight, numberColumns, room, numberFloors);
             return asArray(tight);
@@ -7228,7 +7230,8 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
             if (fits[index]) widest = std::max(widest, fitted[index]);
         const double each = fitting > 0 ? std::floor(std::max(std::max(0.0, room) / fitting, widest)) : 0;
         for (std::size_t index = 0; index < count; ++index) widths[index] = fits[index] ? each : columns[index];
-        tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors);
+        if (!panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")))
+            tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors);
         return asArray(widths);
     }
     const double margin = fitting > 0 ? std::max(0.0, std::min(padding, (room - texts) / fitting)) : 0;
@@ -7265,7 +7268,8 @@ QJSValue ApplicationInfo::tableColumnWidths() const {
         widths[static_cast<std::size_t>(fillerIndex)] += spare;
     }
     // A flexible column at its floor beside fixed numbers too wide for the row: the numbers narrow first.
-    tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors, fillerIndex);
+    if (!panelUsageTruth(panelUsageContextRead(f, "scrollsInSidebar")))
+        tighten_numbers(widths, numberColumns, width - spacing * gaps - rowPadding * 2, numberFloors, fillerIndex);
     return asArray(widths);
 }
 // Styles the cells of `rows` (or of the rows the view made) and returns the widths `rows` need, at least `from` (a part

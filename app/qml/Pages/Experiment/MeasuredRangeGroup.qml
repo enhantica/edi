@@ -78,6 +78,8 @@ Column {
         id: table
         objectName: "data.list"
         readOnly: true
+        // Its columns keep their titles whole; past the panel's width it scrolls sideways, its row numbers kept in view.
+        scrollsInSidebar: true
         visible: group.experiment !== null && !group.experiment.calculationOnly
         defaultInfoText: qsTr("No measured points yet")
         sourceModel: visible ? group.experiment.pattern : null
