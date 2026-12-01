@@ -47,7 +47,7 @@
           "tab": "basic"
         },
         {
-          "title": "Choose joint fitting",
+          "title": "Check the joint fitting mode",
           "text": "**Mode** in **Fitting mode** reads **Joint: all patterns as one fit**: both experiments are fitted at once, against one structure. A project with several experiments always fits them jointly.",
           "page": "analysis",
           "target": "fittingMode.type",
