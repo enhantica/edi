@@ -11,7 +11,6 @@ Item {
 
     required property real diameter
     required property var pose
-    property bool seated: false
 
     readonly property var motion: Seasonal.decemberIntro
     readonly property real unit: diameter / motion.hatDiameter
@@ -35,10 +34,7 @@ Item {
                 GradientStop { position: 0; color: "#45083b62" }
                 GradientStop { position: 1; color: "#00083b62" }
             }
-            PathSvg {
-                // This contact shadow sits inside the wheel at every angle along the rim.
-                path: hatAnchor.seated ? hatAnchor.motion.contactShadow : ""
-            }
+            PathSvg { path: hatAnchor.motion.contactShadow }
         }
         ShapePath {
             strokeColor: "#a61d39"

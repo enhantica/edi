@@ -11,6 +11,7 @@ var decemberHatSvg = (() => {
       <linearGradient id="${scope}-contact" gradientUnits="userSpaceOnUse" x1="0" y1="6" x2="0" y2="10.4">
         <stop stop-color="#083b62" stop-opacity=".27"/><stop offset="1" stop-color="#083b62" stop-opacity="0"/>
       </linearGradient>
+      <path id="${scope}-shadow-shape" d="${motion.contactShadow}" fill="url(#${scope}-contact)"/>
       <radialGradient id="${scope}-pom" gradientUnits="userSpaceOnUse" cx="-2" cy="-3" r="9">
         <stop stop-color="#fff"/><stop offset=".59" stop-color="#fffaf5"/><stop offset="1" stop-color="#d7ccd7"/>
       </radialGradient>
@@ -19,7 +20,8 @@ var decemberHatSvg = (() => {
   }
 
   function cloth(pose, scope) {
-    return `<path d="${pose.cap}" fill="url(#${scope}-velvet)" stroke="#a61d39" stroke-width=".65" stroke-linejoin="round"/>
+    return `<use href="#${scope}-shadow-shape"/>
+      <path d="${pose.cap}" fill="url(#${scope}-velvet)" stroke="#a61d39" stroke-width=".65" stroke-linejoin="round"/>
       <path d="${pose.fold}" fill="#a61d39" opacity=".5"/>
       <path d="${pose.glint}" fill="none" stroke="#fff1db" stroke-width=".75" stroke-linecap="round" opacity=".38"/>
       <path d="${pose.cuff}" fill="url(#${scope}-fleece)" stroke="#d4cbd2" stroke-width=".45"/>
@@ -33,7 +35,6 @@ var decemberHatSvg = (() => {
         transform="translate(${left} ${top}) scale(${diameter / motion.hatDiameter})">
         ${defs(motion, scope)}
         <g transform="translate(${pose.x} ${pose.y}) rotate(${pose.tilt})">
-          <path d="${motion.contactShadow}" fill="url(#${scope}-contact)"/>
           ${cloth(pose, scope)}
         </g>
       </g>`;

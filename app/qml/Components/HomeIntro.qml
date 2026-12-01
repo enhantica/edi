@@ -80,13 +80,18 @@ Item {
     property point easyEnd
     property point diffractionEnd
     property point markEnd
-    property real markSize: wordmark ? wordmark.markItem.width : 100
+    property real markSize: wordmark ? (seasonal ? wordmark.markDiameter : wordmark.markItem.width) : 100
 
     function place() {
         easyEnd = wordmark.prefixItem.mapToItem(intro, 0, 0);
         diffractionEnd = wordmark.suffixItem.mapToItem(intro, 0, 0);
-        markEnd = wordmark.markItem.mapToItem(intro, 0, 0);
-        markSize = wordmark.markItem.width;
+        if (seasonal) {
+            markEnd = wordmark.mapToItem(intro, 0, 0);
+            markSize = wordmark.markDiameter;
+        } else {
+            markEnd = wordmark.markItem.mapToItem(intro, 0, 0);
+            markSize = wordmark.markItem.width;
+        }
     }
     function start() {
         const season = Holidays.homeSeasons.forDay(ApplicationInfo.copenhagenCalendarDay());
@@ -236,7 +241,7 @@ Item {
         visible: rollingMark.visible
         opacity: intro.seasonalEffect && intro.seasonalEffect.holdForHandoff && intro.wordmark.idleDecoration
                  ? 1 : 1 - intro.reveal
-        x: rollingMark.x + rollingMark.width / 2
+        x: rollingMark.x
         y: intro.markEnd.y + (intro.seasonalWheel ? intro.seasonalWheel.top : 0)
 
         sourceComponent: intro.seasonalEffect ? intro.seasonalEffect.overlay : null

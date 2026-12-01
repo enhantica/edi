@@ -144,7 +144,7 @@
   function seasonalHat(seasonal, frames, markSize, start) {
     const tileWidth = 112;
     const tileHeight = 64;
-    const originX = 82;
+    const originX = 82 - seasonal.hatDiameter / 2;
     const originY = 32;
     const columns = 8;
     const rows = Math.ceil(frames.length / columns);
@@ -153,7 +153,7 @@
     viewport.style.position = "absolute";
     viewport.style.overflow = "hidden";
     viewport.style.pointerEvents = "none";
-    viewport.style.left = `${box.left + markSize / 2 - originX * unit}px`;
+    viewport.style.left = `${box.left - originX * unit}px`;
     viewport.style.top = `${box.top - originY * unit}px`;
     viewport.style.width = `${tileWidth * unit}px`;
     viewport.style.height = `${tileHeight * unit}px`;

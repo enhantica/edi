@@ -24,3 +24,4 @@ stays still above the loading spinner and the running Qt app uses Home's idle an
 
 The shared brim curves down over the mark's outer ring. Qt Quick renders the hat paths
 with its antialiased curve renderer when available so the edges stay smooth on high-density displays.
+The intro's last frame, Home's resting hat and the web logos use the same pose and contact shadow.

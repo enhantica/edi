@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 var decemberIntro = (() => {
     const hatDiameter = 49;
+    const hatRadius = hatDiameter / 2;
     const rollMs = 1200;
     const duration = 1720;
     const filmRate = 24;
@@ -44,21 +45,21 @@ var decemberIntro = (() => {
         };
     }
 
-    const contactShadow = "M-20 6.5 Q-17 9.2 -13 7.7 Q0 5.3 13 7.7 Q17 9.2 20 6.5 L19 8.6 " +
-        "Q17 10.4 14 10.2 Q0 7.3 -14 10.2 Q-17 10.4 -19 8.6 Z";
+    const contactShadow = "M-10 6.9 Q0 5.7 13 7.7 Q17 9.2 20 6.5 L19 8.6 " +
+        "Q17 10.4 14 10.2 Q0 7.3 -10 6.9 Z";
 
     function brimPose(flex) {
         // The ends curve down over the blue rim as the band wraps around the mark.
         return {
             cuff: `M${-24.4 + flex * .43} ${-1.5 + flex * .7}
-                Q-21.8 ${-6.5 + flex * .87} -13.1 ${-6.1 + flex * .64} Q0 ${-7.5 + flex * .25} 14.2 ${-6.1 - flex * .23}
-                Q22 ${-5.8 - flex * .24} 25.6 -1.8 Q28.3 1.4 26.4 7
-                Q24.8 11.6 20.2 9.7 Q8 5.85 0 6.05 Q-9 ${5.85 + flex * .14} -20 ${9.7 + flex * .18}
+                Q-21.8 ${-6.5 + flex * .87} -13.1 ${-6.1 + flex * .64} Q0 ${-7.5 + flex * .25} 14.55 ${-6 - flex * .23}
+                Q22.65 ${-5.6 - flex * .24} 26.35 -1.55 Q29.05 1.65 27.15 7.25
+                Q25.55 11.85 20.6 9.85 Q8 5.85 0 6.05 Q-9 ${5.85 + flex * .14} -20 ${9.7 + flex * .18}
                 Q${-24.65 + flex * .28} 11.6 ${-26.45 + flex * .6} 7
                 Q${-28.3 + flex * .6} 2.8 ${-24.4 + flex * .43} ${-1.5 + flex * .7}Z`,
             cuffLight: `M${-21.4 + flex * .4} ${-2.6 + flex * .63} Q-18.2 ${-5.2 + flex * .81} -13.1 ${-5 + flex * .63}
                 M-8 ${-5.1 + flex * .6} Q-2 ${-6 + flex * .45} 4 ${-5.7 + flex * .21}
-                M7 -5.6 Q15 ${-5.5 - flex * .2} 21.3 -3.2`,
+                M7 -5.6 Q15.35 ${-5.4 - flex * .2} 21.95 -3`,
         };
     }
 
@@ -101,7 +102,7 @@ var decemberIntro = (() => {
         const tail = `C${lowerX} ${lowerY} ${tipX + 5} ${tipY + 4.6} ${tipX} ${tipY + 2.8}`;
         const brim = cuffFlex === 0 ? restingBrim : brimPose(cuffFlex);
         return {
-            x: -3 * slip,
+            x: hatRadius - 3 * slip,
             y: 5 + 2.4 * slip,
             tilt: -7.5 * slip,
             pomX: tipX - .8,
@@ -125,18 +126,20 @@ var decemberIntro = (() => {
     }
 
     function idleHatPose(time) {
-        const tilt = -7.5 - 8 * pulse(time, 65, 430, 1110) + 1.2 * pulse(time, 950, 1140, 1490);
-        const angle = tilt * Math.PI / 180;
-        const radius = hatDiameter / 2;
-        const seat = radius - 7.4;
+        const tilt = -8 * pulse(time, 65, 430, 1110) + 1.2 * pulse(time, 950, 1140, 1490);
+        const angle = tilt / degreesPerRadian;
         const flex = 2.65 * pulse(time, 135, 480, 860) - 0.65 * pulse(time, 825, 960, 1225);
         const crownCompression = 0.75 * pulse(time, 280, 525, 875);
         const pose = hatPose(duration, crownCompression, flex);
 
-        // The brim follows the tangent to the mark as it slips along the rim.
-        pose.x = radius + seat * Math.sin(angle);
-        pose.y = radius - seat * Math.cos(angle);
-        pose.tilt = tilt;
+        // Rotate the intro's settled pose around the mark's centre so both use the same seat.
+        const x = pose.x - hatRadius;
+        const y = pose.y - hatRadius;
+        const sine = Math.sin(angle);
+        const cosineOffset = Math.cos(angle) - 1;
+        pose.x += x * cosineOffset - y * sine;
+        pose.y += x * sine + y * cosineOffset;
+        pose.tilt += tilt;
         return pose;
     }
 

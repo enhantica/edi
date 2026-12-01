@@ -8,6 +8,5 @@ DecemberHat {
 
     required property real cycleElapsed
 
-    seated: true
     pose: idleHat.motion.idleHatPose(idleHat.cycleElapsed)
 }
