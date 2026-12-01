@@ -23,6 +23,7 @@ CASES = sorted([
     'a_setting_presets',
     'a10_refusal_ignores_renamed_and_reused_parent_name',
     'half_graph',
+    'monoclinic_candidate_sidebar',
     'third_graph',
     'add_links_and_undo',
     'add_unlinked',

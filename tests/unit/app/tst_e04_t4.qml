@@ -8,6 +8,7 @@ import EdiAcceptance 1.0
 import EasyApplication.Gui.Style as Style
 import "UiInteraction.js" as Ui
 import "E04Review.js" as Review
+import "RenderedTable.js" as Render
 
 // Oracle: development hub 's owner quotations and FINAL feedback, not screenshots
 // or values extracted from the implementation. Synthetic .edi axes are in
@@ -147,7 +148,7 @@ TestCase {
                 verify(groups.length > 0, "ideas 10/11: active pane has observable groups");
                 for (const parent of new Set(groups.map(item => item.parent))) {
                     const siblings = groups.filter(item => item.parent === parent).sort((a, b) => a.mapToItem(appWindow.contentItem, 0, 0).y - b.mapToItem(appWindow.contentItem, 0, 0).y);
-                    siblings.filter(item => item.collapsible).forEach(item => compare(item.collapsed, item !== siblings[0], "The first group starts unfolded and subsequent foldable groups retain their closed default"));
+                    siblings.filter(item => item.collapsible).forEach(item => compare(item.collapsed, tier !== "basic" || item !== siblings[0], "Only the first Main group starts unfolded; all other foldable groups start closed"));
                     compare(siblings[siblings.length - 1].last, true, "The last shown group in each actual sidebar column suppresses its bottom border");
                     siblings.slice(0, -1).filter(item => item.collapsible).forEach(item => compare(item.last, false, "Preceding foldable groups in the same shown sidebar column retain their separators"));
                 }
@@ -206,7 +207,7 @@ TestCase {
         [["uniform", "0.125"], ["irregular", "0.125–0.375"]].forEach(row => {
             Session.closeProject();
             open(row[0]);
-            pane("experiment", "extras");
+            pane("experiment", "info");
             const box = group("data");
             compare(box.title, "Measured data (4)", "idea 15: measured points group is named and counted");
             const field = named(box, "range.step");
@@ -214,6 +215,86 @@ TestCase {
             const table = named(box, "data.list");
             compare(table.count, 4, "idea 15: measured data group includes the .edi points table");
         });
+    }
+    function test_experiment_sidebar_columns() {
+        open();
+        pane("experiment", "basic");
+        const failures = [];
+        for (const [category, tableName, uid, rowControl] of [
+            ["excluded_region", "excludedRegions.list", "excluded_region.end", "excludedRegion.end.0"],
+            ["linked_structure", "linkedStructure.list", "linked_structure.weight_fraction", "linkedStructure.weightFraction.0"],
+            ["background", "background.list", "background.intensity", "background.intensity.0"]
+        ]) {
+            const table = named(group(category), tableName);
+            table.positionViewAtBeginning();
+            table.forceLayout();
+            const header = Review.descendants(table.headerItem).find(item => item.uid === uid);
+            const cell = named(table.itemAtIndex(0), rowControl);
+            if (!header || !header.visible || !cell.visible || header.width <= 0 ||
+                Math.abs(header.mapToItem(table, 0, 0).x - cell.mapToItem(table, 0, 0).x) > 1 ||
+                Math.abs(header.width - cell.width) > 1)
+                failures.push(uid + " header does not align with its rendered column");
+            if (category === "background" && (!header || !/intensity|^I(?: |$)/i.test(header.text) || header.form === "icon"))
+                failures.push("Background intensity must have a text header");
+        }
+        pane("experiment", "extras");
+        const absorption = group("absorption");
+        const type = named(absorption, "absorption.type");
+        const coefficient = named(absorption, "absorption.mu_r");
+        const selectorY = type.mapToItem(absorption, 0, type.height / 2).y;
+        const coefficientY = coefficient.mapToItem(absorption, 0, coefficient.height / 2).y;
+        if (Math.abs(selectorY - coefficientY) > 1)
+            failures.push("The absorption selector and CW coefficient must share a row");
+
+        const info = Ui.control(Probe, appWindow, "sideBar.tab.info");
+        if (!info) {
+            failures.push("Measured data must have an Info tab");
+        } else {
+            pane("experiment", "info");
+            const table = named(group("data"), "data.list");
+            table.positionViewAtBeginning();
+            table.forceLayout();
+            const headers = Render.cells(table.headerItem);
+            const row = table.itemAtIndex(0);
+            const cells = Render.cells(row);
+            verify(headers.length > 8 && cells.length === headers.length, "Measured data exposes matching header and body column inventories");
+            for (const [i, header] of headers.entries()) {
+                const cell = cells[i];
+                if (header.truncated || header.paintedWidth > header.width + 1 ||
+                    Math.abs(header.mapToItem(table, 0, 0).x - cell.mapToItem(table, 0, 0).x) > 1)
+                    failures.push("Measured data header " + i + " is clipped or misaligned");
+            }
+            const experiment = Session.project.currentExperiment;
+            experiment.excludedRegions.setEnd(0, 12.30);
+            tryCompare(Session.project, "calculating", false, 5000, "The exclusion is applied to the measured pattern");
+            const status = named(table.itemAtIndex(0), "data.status.0");
+            const meaning = String(status.text ?? "") + " " + String(status.toolTip ?? "");
+            if (!/exclud/i.test(meaning) || status.icon === "minus-circle")
+                failures.push("The independently excluded 12.25 degree point needs a clearly named non-remove status");
+        }
+        Session.closeProject();
+        const joint = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/magnetic_type_iv/gui/popup"));
+        verify(Session.openProject(joint), "The two-phase, two-experiment fixture opens for the shared ratios control");
+        pane("experiment", "basic");
+        group("linked_structure");
+        const ratios = () => Review.descendants(Ui.page(appWindow)).find(item => Ui.inPane(item) &&
+            item.checked !== undefined && /ratio/i.test(item.text ?? ""));
+        if (ratios())
+            failures.push("The set-wide phase-ratio control is still in Experiment Main");
+        pane("experiment", "extras");
+        for (const owner of Review.descendants(Ui.page(appWindow))) {
+            if (owner.objectName.startsWith("group.") && owner.collapsed && Ui.inPane(Ui.target(owner)))
+                Ui.expandGroup(test, Probe, appWindow, owner.objectName);
+        }
+        const share = ratios();
+        if (!share || share.text === "Phase ratios shared") {
+            failures.push("Experiment Extra needs the clearly named shared-ratios control");
+        } else {
+            const tooltip = share.ToolTip.text;
+            if (!/scale/i.test(tooltip) || !/ratio/i.test(tooltip) || !/experiment/i.test(tooltip))
+                failures.push("The shared-ratios tooltip does not explain the other experiments' scales and ratios");
+        }
+        compare(failures.join("\n"), "", "Experiment table headings and controls follow their displayed columns");
     }
     function test_peak_has_no_subtitles_and_family_rows() {
         open();

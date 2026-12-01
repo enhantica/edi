@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-11-30T06:07:58Z
+# measured_utc = 2026-12-01T03:18:18Z
 #
-# Recorded from: measured test run (12 node(s) measured once, 188058 banked, 2 stale row(s) dropped)
-# Collected tests: 268380; with a reported duration: 86632
-# Module-scoped fixture costs recorded: 223
+# Recorded from: focused lesson and sidebar acceptance nodes
+# Collected tests: 268521; with a reported duration: 86704
+# Module-scoped fixture costs recorded: 228
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 268516
+# inventory_python = 268521
 # inventory_cpp = 13
-# inventory_measured = 188154
-# inventory_unmeasured = 80375
+# inventory_measured = 188155
+# inventory_unmeasured = 80379
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 93088
+# inventory_pr_python = 93093
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -182485,6 +182485,8 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_iss
 UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_issue_form_validator_refuses_one_damaged_field[legacy-label]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_issue_forms.py::test_issue_ownership_policy_uses_the_project_column
 0.000	tests/integration/py/test_latp_reference.py::test_latp_reference_quantities_are_fullprof_values_not_scan_regression_pins
+UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::test_notebook_execution_is_a_required_step_of_notebook_ci
+UNMEASURED:failed-in-this-run	tests/integration/py/test_learning_path_ci.py::test_sidebar_tab_order_in_the_workflow_page
 0.000	tests/integration/py/test_legacy_project_load.py::test_old_engine_start_state_is_refused_with_its_name[chebyshev]
 0.000	tests/integration/py/test_legacy_project_load.py::test_old_engine_start_state_is_refused_with_its_name[line-segment]
 0.000	tests/integration/py/test_legacy_project_load.py::test_old_engine_start_state_is_refused_with_its_name[polynomial]
@@ -187920,6 +187922,7 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.p
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[half_graph]
 1.190	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[k_field_refusal_is_atomic]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[legacy_grey_fields_obey_current_cell_admission]
+UNMEASURED:not-completed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[monoclinic_candidate_sidebar]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[rendered_bns_name_refusal]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[rendered_bns_number_refusal]
 UNMEASURED:failed-in-this-run	tests/system/app/test_magnetic_operator_workflow.py::test_magnetic_workflow_in_the_real_qt_application[single_crystal_disabled_refuses]
@@ -254457,6 +254460,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_latest_fit_uncertainty.py::te
 UNMEASURED:failed-in-this-run	tests/system/py/test_latest_fit_uncertainty.py::test_unchecking_free_then_fitting_clears_su_and_undo_restores_it[multiphase]
 UNMEASURED:failed-in-this-run	tests/system/py/test_latest_fit_uncertainty.py::test_unchecking_free_then_fitting_clears_su_and_undo_restores_it[sequential]
 UNMEASURED:failed-in-this-run	tests/system/py/test_latest_fit_uncertainty.py::test_unchecking_free_then_fitting_clears_su_and_undo_restores_it[single]
+0.000	tests/system/py/test_learning_path_notebooks.py::test_notebook_batch_executes_each_input_and_fails_on_a_bad_cell
 0.000	tests/system/py/test_legend_symbols.py::test_hidden_entry_retains_its_own_drawn_symbols[test_strip:analysis-many-bragg0]
 0.000	tests/system/py/test_legend_symbols.py::test_hidden_entry_retains_its_own_drawn_symbols[test_strip:analysis-many-bragg1]
 0.000	tests/system/py/test_legend_symbols.py::test_hidden_entry_retains_its_own_drawn_symbols[test_strip:analysis-one-bragg0]
@@ -260450,6 +260454,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_sequential_scan_performance.p
 0.000	tests/system/py/test_shared_correlation_app_state.py::test_retained_boundary_gate_refuses_each_changed_snapshot[originalAfterResetUndo]
 0.000	tests/system/py/test_shared_correlation_app_state.py::test_retained_boundary_gate_refuses_each_changed_snapshot[originalAfterReset]
 0.000	tests/system/py/test_sidebar_defaults.py::test_existing_sidebar_border_gate_uses_the_new_default
+UNMEASURED:not-completed-in-this-run	tests/system/py/test_sidebar_defaults.py::test_experiment_sidebar_columns
 0.000	tests/system/py/test_sidebar_defaults.py::test_first_group_default_and_remembered_fold_on_every_page[analysis]
 0.000	tests/system/py/test_sidebar_defaults.py::test_first_group_default_and_remembered_fold_on_every_page[experiment]
 0.004	tests/system/py/test_sidebar_defaults.py::test_first_group_default_and_remembered_fold_on_every_page[home]
@@ -268700,6 +268705,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.455	tests/system/py/test_independent_experiments_cli.py
 # module-cost: 0.219	tests/system/py/test_joint_series_seeded.py
 # module-cost: 0.294	tests/system/py/test_joint_series_starts.py
+# module-cost: 5.042	tests/system/py/test_learning_path_notebooks.py
 # module-cost: 205.663	tests/system/py/test_legend_symbols.py
 # module-cost: 216.560	tests/system/py/test_legend_visibility.py
 # module-cost: 12.618	tests/system/py/test_linear_row_admission.py

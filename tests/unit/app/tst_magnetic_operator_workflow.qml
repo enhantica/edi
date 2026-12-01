@@ -701,7 +701,14 @@ Co1 Co a .13 .23 .31 1 .17 Biso
     }
 
     function test_type_iv_letters_and_coordinate_edit() {
-        openInput("type-iv");
+        openInput("type-iv", true, root => {
+            const path = "structures/parent.edi";
+            const input = SettingsProof.fileObservation(root, path);
+            const written = '_parent_space_group.transform_Pp_abc "a,b,c;0,0,0"\n';
+            verify(input.exists && input.text.includes(written), "The independent P n m a fixture supplies a standard reference transform");
+            verify(SettingsProof.write(root, path, input.text.replace(written, "")),
+                "The private fixture can omit the explicit transform while retaining the standard parent setting");
+        });
         keyboardWindow();
         const owner = group("atom_site");
         const structure = Session.project.currentStructure;
@@ -709,6 +716,11 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         compare(row.wyckoffLetter, "d", "The displayed type IV letter is the independent P_c nma mirror letter");
         compare(row.fractY.value, .25, "The mirror coordinate is exactly one quarter");
         verify(row.fractX.fittable && !row.fractY.fittable && row.fractZ.fittable, "Only the independent mirror coordinates can be fitted");
+        const letter = Render.descendants(owner).find(item => item.objectName === "atomSite.wyckoffLetter.0");
+        verify(letter && Ui.rendered(letter), "The actual type IV site renders its Wyckoff letter");
+        compare(String(letter.text ?? letter.displayText ?? letter.value), "d", "The rendered read-only letter agrees with the independent mirror orbit");
+        verify(typeof letter.textAt !== "function" && letter.popup === undefined && letter.readOnly !== false,
+            "The type IV Wyckoff cell is a read-only text display without a selector");
         const cell = Render.descendants(owner).find(item => item.objectName === "atomSite.fractX.0");
         verify(cell !== undefined, "The actual coordinate editor is rendered");
         const dialog = Ui.parameterPopup(test, cell);
@@ -724,6 +736,98 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         compare(row.fractY.value, .25, "A legal coordinate edit preserves the exact mirror tie");
         compare(row.wyckoffLetter, "d", "A coordinate edit on the orbit preserves its derived letter");
         verify(structure.text.text.includes("0.173"), "The saved structure text publishes the accepted coordinate");
+        const parent = group("parent_space_group", "extras");
+        const toStandard = findChild(parent, "parentSpaceGroup.transform");
+        verify(toStandard && !toStandard.editable, "The omitted parent transform has a read-only display");
+        compare(String(toStandard.fieldValue).replace(/\s/g, ""), "a,b,c;0,0,0",
+            "A parent in the standard P n m a setting shows the identity to standard");
+
+    }
+    function test_monoclinic_candidate_sidebar() {
+        openPopup();
+        wave("1/2,0,0");
+        const card = shownNodes().find(item => item.data_?.bns === "14.82");
+        verify(card, "The cobalt test input yields the independently enumerated BNS 14.82 candidate");
+        const failures = [];
+        const wide = card.width;
+        const initialWidth = app.width;
+        app.width = 920;
+        verify(waitForPolish(app), "The magnetic graph relays out after narrowing the actual window");
+        if (Math.abs(card.width - wide) > 1)
+            failures.push("Magnetic group cards change width with the dialog");
+        Ui.scrollIntoView(card);
+        const point = Ui.clickPoint(card);
+        verify(point, "The cobalt candidate card remains reachable at the narrower width");
+        mouseMove(card, point.x, point.y);
+        const eye = findChild(card, card.objectName + ".eye");
+        const pin = findChild(card, card.objectName + ".pin");
+        tryVerify(() => eye?.visible && pin?.visible, 2000, "Hover exposes the candidate's actual eye and pin");
+        const title = Render.texts(card).find(item => !["eye", "thumbtack"].includes(item.text));
+        if (!title || title.mapToItem(card, title.paintedWidth, 0).x > eye.mapToItem(card, 0, 0).x)
+            failures.push("The magnetic symbol overlaps the candidate's eye and pin");
+        app.width = initialWidth;
+        verify(waitForPolish(app), "The original graph width is restored before selecting the candidate");
+        press(card);
+        choose(pcontrol("magnetic.startMoments"), "Zero");
+        press(pcontrol("magnetic.add"));
+        tryVerify(() => !popup(), 3000, "Adding the magnetic candidate closes the real dialog");
+        const candidate = Probe.rows(Session.project.structures).find(row => row.name.endsWith("_14_82"));
+        verify(candidate, "The magnetic analysis adds the selected BNS 14.82 structure to the project");
+        Session.project.currentStructureIndex = Session.project.structureIndex(candidate.name);
+        tryCompare(Session.project, "calculating", false, 5000, "The added structure publishes its sidebar output");
+        const settingsGroup = group("space_group_magn");
+        const setting = findChild(settingsGroup, "magneticSpaceGroup.setting");
+        verify(setting && setting.count > 0, "The monoclinic setting selector renders real choices");
+        const transforms = Array.from({length: setting.count}, (_, i) => setting.textAt(i).replace(/\s/g, ""));
+        verify(transforms.includes("a,b,c;0,0,0"), "The monoclinic selector retains its BNS standard setting");
+        // No. 14 has one unique axis. Its tabulated settings keep b as a pure signed axis,
+        // possibly in another position, with linear combinations only in the companion plane.
+        for (const transform of transforms) {
+            const axes = transform.split(";")[0].split(",");
+            const pureB = axes.filter(axis => /^[+-]?b$/.test(axis));
+            if (axes.length !== 3 || pureB.length !== 1 || axes.filter(axis => axis.includes("b")).length !== 1)
+                failures.push("Non-monoclinic axes: " + transform);
+            const matrix = axes.map(axis => ["a", "b", "c"].map(letter =>
+                axis.includes("-" + letter) ? -1 : axis.includes(letter) ? 1 : 0));
+            if (matrix.length !== 3) continue;
+            const [a, b, c] = matrix;
+            const determinant = a[0] * (b[1] * c[2] - b[2] * c[1]) -
+                a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+            if (determinant !== 1)
+                failures.push("Non-right-handed basis: " + transform);
+        }
+        if (setting.displayText.includes("operators only"))
+            failures.push("The Setting field still appends operators only");
+        const infoTab = Ui.control(Probe, app, "sideBar.tab.info");
+        if (!infoTab) {
+            failures.push("The added magnetic structure has no Info tab");
+        } else {
+            const info = groups("info").sort((left, right) => left.mapToItem(app.contentItem, 0, 0).y - right.mapToItem(app.contentItem, 0, 0).y);
+            const order = ["space_group_symop", "expanded_atom_site", "space_group_symop_magn_operation",
+                "space_group_symop_magn_centering", "expanded_atom_site_moment", "space_group_magn_symbols"];
+            const actual = info.map(item => item.categoryId);
+            if (actual.join(",") !== order.join(","))
+                failures.push("Structure Info group order: " + actual.join(", "));
+            group("space_group_magn_symbols", "info");
+            // OG identity and transform come from crysta's magnetic_space_groups.tsv row for 14.82.
+            const symbols = {numberOg: "11.7.65", nameOg: "P_2c2_1/m'", ogSetting: "a,b,2c;0,0,1/2",
+                nameUni: null, pointGroupUni: null, pointGroupLitvin: null};
+            for (const [field, expected] of Object.entries(symbols)) {
+                const value = findChild(Ui.page(app), "magneticSymbols." + field);
+                const shown = String(value?.fieldValue ?? value?.text ?? "").replace(/\s/g, "");
+                if (!value || value.editable || !shown || shown === "." || shown === "?" ||
+                    (expected !== null && shown !== expected))
+                    failures.push(field + " is not the expected nonempty, read-only symbol: " + shown);
+            }
+            const extras = groups("extras").sort((left, right) => left.mapToItem(app.contentItem, 0, 0).y - right.mapToItem(app.contentItem, 0, 0).y);
+            const extraOrder = ["scattering_length", "geom_bond", "magnetic_form_factor", "parent_space_group", "space_group_magn_transforms"];
+            const current = extras.map(item => item.categoryId).filter(id => extraOrder.includes(id));
+            const present = extraOrder.filter(id => current.includes(id));
+            if (!current.includes("parent_space_group") || !current.includes("magnetic_form_factor") ||
+                current.join(",") !== present.join(","))
+                failures.push("Structure Extra crystal/magnetic order: " + current.join(", "));
+        }
+        compare(failures.join("\n"), "", "The added monoclinic candidate follows the settings and magnetic-symbol rules");
     }
     function test_unverified_letter_is_retracted() {
         openInput("unverified");
@@ -732,7 +836,7 @@ Co1 Co a .13 .23 .31 1 .17 Biso
         compare(row.wyckoffLetter, ".", "A wrong BNS identity retracts the stale magnetic letter");
         const letter = Render.descendants(owner).find(item => item.objectName === "atomSite.wyckoffLetter.0");
         verify(letter !== undefined, "The unknown letter remains visibly represented");
-        verify(letter.readOnly === true || letter.editable === false || !letter.enabled, "An unverified operator-defined letter cannot be edited as an ordinary table letter");
+        verify(typeof letter.textAt !== "function" && letter.popup === undefined && letter.readOnly !== false, "An unverified operator-defined letter is read-only text without a selector");
     }
     function checkA10Refusal(message) {
         verify(/Crystal structure it came from/i.test(message) && /Structure page.*Tools.*Magnetic symmetry analysis/i.test(message) && /Experiment page.*Tools.*k-vector search.*Mark peaks/i.test(message), "The refusal identifies the original Crystal role and both current analysis routes: " + message);

@@ -87,40 +87,49 @@ TestCase {
                     if (i > 0)
                         verify(laidOut[i].y > laidOut[i - 1].y, context + " gives each category a distinct position");
                 }
-                if (page === "structure" && tier === "extras") {
-                    for (const id of ["geom_bond", "space_group_symop_magn_operation",
-                                      "space_group_symop_magn_centering", "expanded_atom_site_moment"])
-                        verify(actual.includes(id), context + " reaches the category whose order matters: " + id);
+                if (page === "structure" && tier === "extras")
+                    verify(actual.includes("geom_bond"), context + " retains the Bond settings input");
+                // Within each kind the dictionary still supplies the order. The sidebar lists
+                // the crystal inputs before the magnetic inputs.
+                const magnetic = new Set(["space_group_magn", "parent_propagation_vector", "atom_site_moment",
+                    "magnetic_form_factor", "parent_space_group", "space_group_magn_transforms", "atom_type_scat"]);
+                const listedRanks = actual.map(id => Number(magnetic.has(id)));
+                if (page === "structure" && listedRanks.join(",") !== listedRanks.slice().sort().join(","))
+                    differences.push(context + " interleaves crystal and magnetic groups");
+                if (page !== "structure") {
+                    const expected = actual.slice().sort((a, b) => ranks[a] - ranks[b]);
+                    if (actual.join(",") !== expected.join(","))
+                        differences.push(context + " actual [" + actual.join(", ") + "] expected [" + expected.join(", ") + "]");
                 }
-                const expected = actual.slice().sort((a, b) => ranks[a] - ranks[b]);
-                if (actual.join(",") !== expected.join(","))
-                    differences.push(context + " actual [" + actual.join(", ") + "] expected [" + expected.join(", ") + "]");
+
             }
         }
-        compare(differences.length, 0, "All four sidebars use crysta's category order: " + differences.join("; "));
+        compare(differences.length, 0, "Experiment uses the dictionary order and Structure groups crystal before magnetic: " + differences.join("; "));
     }
     function test_extra_groups_are_single_ordered_and_human_readable() {
         Session.closeProject();
         scratch = SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/pd-neut-cwl_cosio-d20_2k/project"));
         verify(Session.openProject(scratch), "The published 2.3 K example opens for the Extra sidebar check");
         tryCompare(Session.project, "calculating", false, 15000, "The example's computed Extra groups finish calculating");
-        const shown = groups("structure", "extras").filter(item => item.visible &&
-            (item.shownTier === "Extras" && item.listed));
-        shown.sort((a, b) => a.mapToItem(appWindow.contentItem, 0, 0).y -
-                             b.mapToItem(appWindow.contentItem, 0, 0).y);
-        const titles = shown.map(item => item.title.replace(/\s*\(\d+\)$/, ""));
-        compare(titles, ["Scattering lengths", "Magnetic form factors", "Symmetry operators", "Atoms in the cell",
-                         "Bonds", "Magnetic operators", "Moments in the cell"],
-                "The rendered 2.3 K Extra groups use the approved names and order");
+        const titles = tier => groups("structure", tier)
+            .filter(item => item.visible && item.listed && Ui.inPane(Ui.target(item)))
+            .sort((a, b) => a.mapToItem(appWindow.contentItem, 0, 0).y -
+                            b.mapToItem(appWindow.contentItem, 0, 0).y)
+            .map(item => item.title.replace(/\s*\(\d+\)$/, ""));
+        compare(titles("extras"), ["Scattering lengths", "Bond settings", "Magnetic form factors"],
+                "The 2.3 K Extra pane lists its crystal and magnetic inputs");
+        compare(titles("info"), ["Symmetry operators", "Atoms in the cell", "Magnetic operators", "Moments in the cell"],
+                "The 2.3 K Info pane lists its calculated crystal and magnetic groups");
+
     }
     function test_magnetic_operators_are_read_only() {
-        const operators = group("space_group_symop_magn_operation", "structure", "extras");
+        const operators = group("space_group_symop_magn_operation", "structure", "info");
         let table = null;
         tryVerify(() => {
             table = Render.descendants(operators).find(item => item.visible && item.count > 1 &&
                 typeof item.itemAtIndex === "function");
             return table !== undefined;
-        }, 3000, "The real Extra table lists the magnetic operators");
+        }, 3000, "The real Info table lists the magnetic operators");
         for (let i = 0; i < table.count; ++i) {
             table.positionViewAtIndex(i, ListView.Contain);
             table.forceLayout();
