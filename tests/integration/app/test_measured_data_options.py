@@ -51,7 +51,9 @@ def options_host(tmp_path_factory):
     experiment = project / 'experiments/d20.edi'
     text = experiment.read_text(encoding='utf-8')
     data = text.split('_data.intensity_meas_su\n', 1)[1]
-    measured = mailbox / 'd20.xye'
+    data_folder = mailbox / 'incoming'
+    data_folder.mkdir()
+    measured = data_folder / 'd20.xye'
     measured.write_text(data, encoding='utf-8')
     second = mailbox / 'second.xye'
     second.write_text('18 51 3\n19 61 4\n20 89 6\n', encoding='utf-8')
@@ -77,7 +79,7 @@ def options_host(tmp_path_factory):
     (mailbox / 'inputs.json').write_text(
         json.dumps({
             'project': project.as_uri(),
-            'directory': mailbox.as_uri(),
+            'directory': data_folder.as_uri(),
             'measured': measured.as_uri(),
             'second': second.as_uri(),
             'series': series,
@@ -89,6 +91,7 @@ def options_host(tmp_path_factory):
     with run_online_host(
         mailbox,
         session_type='MeasuredDataOptionsSession',
+        load_groups_only=True,
         failure_entries=False,
         request_timeout=60,
     ) as host:

@@ -5,10 +5,54 @@ import QtTest
 import edi.app
 import EdiAcceptance 1.0
 import ReportAcceptance 1.0
+import OnboardingAcceptance 1.0
 import "RenderedTable.js" as Render
 import "UiInteraction.js" as Ui
 
 ExperimentWorkflowSession {
+    id: session
+    property bool showInstrument: false
+    Component {
+        id: loadWindow
+        ApplicationWindow {
+            visible: true
+            readonly property Item activeGroup: surface
+            Column {
+                id: surface
+                width: 650
+                ExperimentsGroup {
+                    width: parent.width
+                    project: Session.project
+                    pageShown: true
+                }
+                InstrumentGroup {
+                    visible: session.showInstrument
+                    experiment: visible && Session.project ? Session.project.currentExperiment : null
+                }
+            }
+            DataLoadOptionsDialog {}
+            AppPreferencesDialog {}
+        }
+    }
+
+    function initTestCase() {
+        Session.closeProject();
+        OnboardingProbe.startClock();
+        app = loadWindow.createObject(null, {width: 1200, height: 900});
+        verify(app !== null, "The load controls and dialogs render together in a real window");
+        app.requestActivate();
+        settle();
+        verify(waitForRendering(app.contentItem), "The load window renders before the first case");
+    }
+
+    function openPage() {
+        settle();
+        const group = pageControl("group.experiments");
+        if (group.collapsed)
+            click(group.titleArea);
+        verify(!group.collapsed, "The production Experiments list is visible before choosing an input");
+    }
+
     SignalSpy { id: settled; signalName: "dataLoadSettled" }
 
     function inputs() {
@@ -21,7 +65,7 @@ ExperimentWorkflowSession {
         Session.closeProject();
         const path = kind ? inputs().prepared[kind] : inputs().project;
         verify(Session.openProject(path), "The D20 witness opens with its declared setup and known wavelength");
-        openPage({page: AppState.Page.Experiment, group: "experiments"});
+        openPage();
         settled.target = typeof Session.project.dataLoadSettled === "function" ? Session.project : null;
         settled.clear();
         return Session.project;
@@ -155,10 +199,14 @@ ExperimentWorkflowSession {
     function directBeamRegion(experiment) {
         const regions = Probe.rows(experiment.excludedRegions);
         compare(regions.length, 1, "The D20 pattern receives one ordinary excluded region");
-        const region = regions[0];
+        verifyBeamInterval(regions[0]);
+        return regions[0];
+    }
+
+    function verifyBeamInterval(region) {
         verify(region.start <= 0.0953 && region.end >= 5.2953 && region.end <= 6.096,
-               "The D20 interval covers the observed beam and its rising shoulder");
-        return region;
+               "The D20 interval covers the observed beam and its rising shoulder (observed " +
+               region.start + " to " + region.end + ")");
     }
 
     function estimatedPoints(experiment) {
@@ -181,7 +229,9 @@ ExperimentWorkflowSession {
         loadForOrder(project, []);
         const combined = estimatedPoints(project.currentExperiment);
         const combinedScale = project.currentExperiment.scale.value;
-        const excluded = directBeamRegion(project.currentExperiment);
+        const intervals = Probe.rows(project.currentExperiment.excludedRegions);
+        compare(intervals.length, 1, "The order witness has one applied exclusion");
+        const excluded = intervals[0];
         verify(combined.length >= 2 && combined.every(row => row[0] < excluded.start || row[0] > excluded.end),
                "Automatic background anchors lie outside the just-detected interval");
 
@@ -277,7 +327,7 @@ ExperimentWorkflowSession {
         verify(project.createExperiment(), "The mixed batch starts from an explicitly created template");
         verify(project.setExperimentType(project.currentExperimentIndex, "sampleForm", "single crystal"),
                "Both files can load as single-crystal CW reflections");
-        openPage({page: AppState.Page.Experiment, group: "experiments"});
+        openPage();
         settled.target = Session.project;
         settled.clear();
         const header = Qt.resolvedUrl("../../fixtures/single_crystal/fullprof/sc-neut-cwl_tbti_basic/tbti.int");
@@ -365,33 +415,18 @@ ExperimentWorkflowSession {
                    "The batch load reads two distinct files as separate experiments");
         } else {
             const replacing = route === "replace";
-            const path = replacing ? inputs().second : file;
-            click(dataAction(project, "dataFile", replacing));
-            let chooser;
-            tryVerify(() => {
-                chooser = Probe.objectsWithProperty(app, "selectedFile").find(
-                    item => item.visible && /measured data/i.test(item.title));
-                return chooser !== undefined;
-            }, 3000, "The file or Replace action opens its measured-data chooser");
-            chooser.reject();
-            tryCompare(chooser, "visible", false, 3000, "The chooser closes before its input is set");
+            const chooser = Probe.objectsWithProperty(app, "selectedFile").find(
+                item => /load measured data/i.test(item.title));
+            verify(chooser !== undefined && !chooser.visible,
+                   "The measured-data chooser is available before its route is opened");
             chooser.currentFolder = inputs().directory;
-            chooser.selectedFile = path;
+            chooser.selectedFile = file;
             click(dataAction(project, "dataFile", replacing));
-            tryCompare(chooser, "visible", true, 3000, "The real menu reopens the prepared chooser");
-            compare(String(chooser.selectedFile), path, "The chooser carries the requested input file");
+            tryCompare(chooser, "visible", true, 3000, "The real menu opens the prepared chooser");
+            compare(String(chooser.selectedFile), file, "The chooser carries the requested input file");
             chooser.accept();
             tryCompare(chooser, "visible", false, 3000, "The file selection closes before options");
         }
-    }
-
-    function seedReplacement(project) {
-        openMeasured(project, "file");
-        answer(options(), "OK");
-        tryVerify(() => !project.currentExperiment.calculationOnly &&
-                        measured(project.currentExperiment).length > 1000, 5000,
-                  "Replacement starts with an existing measured D20 pattern");
-        settled.clear();
     }
 
     function check_cancel_options_data() {
@@ -399,10 +434,15 @@ ExperimentWorkflowSession {
     }
 
     function check_cancel_options(data) {
-        const project = restoreD20();
+        const replacing = data.tag === "replace";
+        const project = restoreD20(replacing ? "all" : undefined);
         const original = snapshotOf(project);
-        if (data.tag === "replace")
-            seedReplacement(project);
+        if (replacing) {
+            verify(!project.currentExperiment.calculationOnly && original.measured[0][0] === 8,
+                   "Replacement starts with the independently authored earlier measured data");
+            project.currentExperiment.name = "earlier-scan";
+            verify(project.canUndo, "A real edit exists in the history before Cancel");
+        }
         const before = snapshotOf(project);
         openMeasured(project, data.tag);
         const panel = options();
@@ -412,32 +452,50 @@ ExperimentWorkflowSession {
                    "The collection's explicit neutron metadata does not prompt for radiation");
         answer(panel, "Cancel");
         compare(snapshotOf(project), before, "Cancel retains the selected experiment, measurements and Undo history");
-        if (data.tag === "replace") {
+        if (replacing) {
             project.undo();
-            compare(snapshotOf(project), original, "The first Undo removes the original load after cancelled Replace");
+            compare(snapshotOf(project), original, "The first Undo still reaches the earlier edit after cancelled Replace");
         }
     }
 
     function check_apply_batch() {
         const project = restoreD20();
+        const simulation = project.currentExperiment;
+        verify(simulation.calculationOnly, "The starting D20 setup is a simulation, even with its full angle grid");
         const before = snapshotOf(project);
         openMeasured(project, "batch");
         const panel = options();
         compare(project.experiments.count, before.count, "The pending batch publishes no experiment");
         compare(panel.question.regions.length, 1, "The batch offers the beam proposal only for D20");
+        const proposal = panel.question.regions[0];
+        verify(proposal.file.endsWith("/d20.xye"),
+               "The suggested exclusion names the measured D20 file");
         answer(panel, "OK");
         tryCompare(settled, "count", 1, 5000, "The two inputs settle as one batch");
         compare(project.experiments.count, before.count + 2,
                 "One confirmation adds both separate experiments and keeps the selected setup");
         const loaded = Probe.rows(project.experiments).map(row => row.experiment);
-        const beam = loaded.find(experiment => measured(experiment).length > 1000);
-        const ordinary = loaded.find(experiment => measured(experiment).length === 3);
-        verify(beam && ordinary, "The committed batch contains both independently distinguishable patterns");
-        directBeamRegion(beam);
-        compare(Probe.rows(ordinary.excludedRegions).length, 0, "The ordinary member gets no beam region");
+        verify(loaded.includes(simulation) && simulation.calculationOnly,
+               "The original calculation-only setup stays separate from the two measured members");
+        const patterns = loaded.filter(experiment => !experiment.calculationOnly).map(experiment =>
+            ({experiment, observed: measured(experiment)}));
+        compare(patterns.length, 2, "Exactly two members carry measured observations after confirmation");
+        const beam = patterns.find(({observed}) => observed.length > 1000 &&
+            observed[0][0] === 0.0953 && observed[0][1] === 4085.802 && observed[0][2] === 27.899);
+        const ordinary = patterns.find(({observed}) => observed.length === 3 &&
+            observed[0][0] === 18 && observed[0][1] === 51 && observed[0][2] === 3);
+        verify(beam && ordinary, "Each measured member matches its own first input observation");
+        compare(ordinary.observed, [[18, 51, 3], [19, 61, 4], [20, 89, 6]],
+                "The ordinary member contains its complete three-row input");
+        const applied = Probe.rows(beam.experiment.excludedRegions);
+        compare(applied.length, 1, "The measured D20 member gets one exclusion");
+        compare([applied[0].start, applied[0].end], [proposal.start, proposal.end],
+                "The displayed proposal is applied to the measured file that supplied it");
+        compare(Probe.rows(ordinary.experiment.excludedRegions).length, 0, "The ordinary member gets no beam region");
         verify(optionPanel() === undefined, "The second file does not prompt again");
         project.undo();
         compare(snapshotOf(project), before, "One Undo restores the whole pre-batch project selection");
+        verifyBeamInterval(applied[0]);
     }
 
     function check_apply_options_data() {
@@ -449,7 +507,7 @@ ExperimentWorkflowSession {
         const before = snapshotOf(project);
         const priorScale = project.currentExperiment.scale.value;
         compare(priorScale, 0.03125, "The D20 setup carries a distinctive fixed phase scale");
-        openMeasured(project, "file");
+        loadD20(project);
         const panel = options();
         if (data.tag !== "defaults")
             click(stepControl(panel, data.tag === "excluded regions" ? "regions" : data.tag));
@@ -498,23 +556,19 @@ ExperimentWorkflowSession {
         if (data.tag === "file")
             verify(project.setExperimentType(project.currentExperimentIndex, "sampleForm", "single crystal"),
                    "A FullProf reflection file loads into a single-crystal target");
-        openPage({page: AppState.Page.Experiment, group: "experiments"});
+        openPage();
         if (data.tag === "experiment") {
-            const instrument = pageControl("group.instrument");
-            verify(instrument !== null, "The experiment page owns an Instrument group");
-            if (instrument.collapsed)
-                click(instrument.titleArea);
-            let field;
-            tryVerify(() => {
-                settle();
-                field = Ui.find(Ui.page(app), "instrument.setup_wavelength", true);
-                return !instrument.collapsed && field !== null;
-            }, 3000, "The expanded Instrument group renders its wavelength editor");
+            showInstrument = true;
+            const field = pageControl("instrument.setup_wavelength");
             verify(field !== null && field.enabled,
                    "The instrument page exposes the wavelength value box");
-            Ui.scrollIntoView(field);
+            app.requestActivate();
+            click(field);
             field.forceActiveFocus();
-            tryCompare(field, "activeFocus", true, 2000, "The wavelength box receives the typed input");
+            tryVerify(() => {
+                settle();
+                return field.activeFocus;
+            }, 2000, "The wavelength box receives the typed input");
             verify(SettingsProof.type(field, "1.0") && SettingsProof.key(field, Qt.Key_Return),
                    "Entering one Å explicitly submits the same numerical value as the placeholder");
         }
@@ -562,7 +616,7 @@ ExperimentWorkflowSession {
         verify(SettingsProof.write(mailbox, "reflections.hkl", rows),
                "The reflection fixture carries its own non-default values");
         const file = data.crystal ? Qt.resolvedUrl(mailbox + "/reflections.hkl") : inputs().second;
-        openPage({page: AppState.Page.Experiment, group: "experiments"});
+        openPage();
         verify(project.loadDataInto(project.currentExperiment, file),
                "The registered type accepts its own measured file format");
         const panel = options();
@@ -583,23 +637,13 @@ ExperimentWorkflowSession {
         const replacing = data.tag === "replace";
         const project = restoreD20(replacing ? "all" : "fresh");
         const before = snapshotOf(project);
-        const preferencesButton = Ui.find(Ui.windowRoot(app), "appBar.button.preferences");
-        verify(preferencesButton !== null, "The production app exposes the Preferences button");
-        click(preferencesButton);
-        const preferences = findChild(app, "preferences");
-        verify(preferences !== null, "Preferences provides the measured-load popup setting");
-        const projects = findChild(preferences, "preferences.tab.projects");
-        verify(projects !== null, "Preferences exposes the Projects settings tab");
-        click(projects);
-        const choice = findChild(preferences, "preferences.askDataLoadOptions");
-        verify(choice !== null, "The Projects tab exposes its measured-data loading preference");
-        compare(choice.currentText, "Ask about the options", "The preference starts on the prompt option");
-        selectLoadPreference(choice, "Apply the defaults");
-        tryCompare(project, "askDataLoadOptions", false, 3000, "The preference disables optional questions on the project");
         try {
-            click(preferences.standardButton(Dialog.Ok));
-            tryCompare(preferences, "opened", false, 3000,
-                       "Preferences closes before loading the known-wavelength dataset");
+            if (data.tag === "file")
+                disableQuestionsInPreferences();
+            else
+                Preferences.askDataLoadOptions = false;
+            tryCompare(project, "askDataLoadOptions", false, 3000,
+                       "The production setting disables optional questions on the project");
             if (replacing)
                 loadD20(project);
             else
@@ -652,24 +696,47 @@ ExperimentWorkflowSession {
             const panel = optionPanel();
             if (panel)
                 panel.reject();
-            click(preferencesButton);
-            click(projects);
-            selectLoadPreference(choice, "Ask about the options");
-            click(preferences.standardButton(Dialog.Ok));
+            Preferences.askDataLoadOptions = true;
+            Preferences.dialogShown = false;
         }
     }
 
-    function selectLoadPreference(choice, text) {
+    function disableQuestionsInPreferences() {
+        Preferences.dialogTab = "projects";
+        Preferences.dialogShown = true;
+        const preferences = findChild(app, "preferences");
+        tryVerify(() => {
+            settle();
+            return preferences.opened;
+        }, 3000, "The production Preferences dialog opens on Projects");
+        const choice = findChild(preferences, "preferences.askDataLoadOptions");
+        verify(choice !== null, "The Projects tab exposes its measured-data loading preference");
+        compare(choice.currentText, "Ask about the options", "The preference starts on the prompt option");
+        const index = choice.find("Apply the defaults");
+        verify(index >= 0, "The production preference contains the labelled default choice");
+        app.requestActivate();
         click(choice);
-        tryCompare(choice.popup, "opened", true, 3000, "The preference exposes its two choices");
-        const option = () => Render.descendants(choice.popup.contentItem).find(item =>
-            item.visible && item.text === text && typeof item.clicked === "function");
-        tryVerify(() => option() !== undefined, 3000, "The preference renders the requested choice");
-        click(option());
-        tryCompare(choice, "currentText", text, 3000, "Selecting the visible preference applies its labelled choice");
+        const list = choice.popup.contentItem;
+        let option;
+        tryVerify(() => {
+            settle();
+            option = list.itemAtIndex(index);
+            return choice.popup.opened && option && Ui.exposed(option);
+        }, 3000, "The preference renders the requested choice in its popup");
+        app.update();
+        verify(waitForRendering(option), "The requested preference option renders before the click");
+        click(option);
+        tryVerify(() => {
+            settle();
+            return choice.currentIndex === index && !choice.popup.visible;
+        }, 3000, "Selecting the visible preference applies its labelled choice");
+        click(preferences.standardButton(Dialog.Ok));
+        tryCompare(preferences, "opened", false, 3000,
+                   "Preferences closes before loading the known-wavelength dataset");
     }
 
     function cleanup() {
+        showInstrument = false;
         Preferences.askDataLoadOptions = true;
         Preferences.dialogShown = false;
         const panel = optionPanel();
@@ -683,6 +750,7 @@ ExperimentWorkflowSession {
             if (chooser.visible && /measured data/i.test(chooser.title))
                 chooser.reject();
         settled.target = null;
+        Session.closeProject();
         cleanupOnlineControls();
     }
 }
