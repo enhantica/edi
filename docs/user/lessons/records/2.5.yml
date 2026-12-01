@@ -72,7 +72,7 @@ steps:
     perl -ni -e ''print unless /^occ_Ni1 / or /^3 "occ_Ni1/'' lmo/analysis/analysis.edi'
   callouts:
   - title: Open the example
-    text: Click **Start** to begin on the Project page.
+    text: This lesson follows **2.3. Atom positions and occupancies**. Click **Start** to begin on the Project page.
     page: home
     target: home.start
     check: page:project
@@ -284,7 +284,8 @@ steps:
     target: appBar.tab.structure
     check: page:structure
   - title: Check the paired occupancies
-    text: The **Occ** of Ni1 reads 0.0149 and the **Occ** of Li1 below it 0.9851. They add up to 1, as constraint 3 asks.
+    text: 'The **Occ** of Ni1 reads 0.0149 and the **Occ** of Li1 below it 0.9851. They add up to 1, as constraint 3 asks.
+      Next: lesson **3.1. Load powder data and set the experiment** in **Home → Tutorials**.'
     page: structure
     target: atomSite.occupancy.1
     tab: basic
@@ -293,7 +294,8 @@ results:
 - 'Every interface: reduced χ² 2.39, with the Ni1 occupancy 0.0149(19) and the Li1 occupancy 0.9851(19), which add to 1.0000.'
 - 'Saved by the command line fit: `Ni1 Ni 0 0 0.5 b 3 0.0149(19) 1.47(12) Biso` and `Li1 Li 0 0 0.5 b 3 0.9851(19) 1.47(12)
   Biso`.'
-- A rerun on another computer can differ by 1 in the last digit shown. Counts, Wyckoff letters and fixed values match exactly.
+- Accept reduced χ² within ±0.01 and each occupancy within ±0.0001 of the values above; the two occupancies add to 1.0000
+  exactly.
 data:
 - Catalogue project `pd-neut-cwl_lmo-echidna` → `projects/pd-neut-cwl_lmo-echidna.zip`, 39 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - The lesson start is this project with constraint 3 and the occ_Ni1 alias removed in step 1. Its original analysis file is
