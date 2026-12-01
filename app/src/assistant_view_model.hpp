@@ -339,6 +339,8 @@ class AssistantViewModel : public QObject {
     Q_INVOKABLE void signIn();
     Q_INVOKABLE QString acceptConnectionOffer(const QString& identity);
     Q_INVOKABLE void signOut();
+    /// End the active account's connection without signing it out (the Account dialog's Disconnect).
+    Q_INVOKABLE void disconnectAccount();
     /// Sign out one recorded account: the active one as signOut() does; another without switching to it (Claude by
     /// its one-shot sign-out, Copilot and an added ChatGPT account by removing it and its config home).
     Q_INVOKABLE void signOutAccount(const QString& provider, const QString& id);

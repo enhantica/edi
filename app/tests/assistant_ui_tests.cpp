@@ -1328,6 +1328,71 @@ private slots:
         QCOMPARE(after.value("Assistant/Providers/chatgpt/removedExistingLogins").toStringList(), QStringList{"removed@example.invalid"});
         QVERIFY2(!labels().contains("removed@example.invalid"), qPrintable(labels().join(", ")));
     }
+#if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
+    // The Account dialog connects the selected account itself: a primary Connect beside Close, and under the table the
+    // sentence naming where that account's data goes; no second dialog for an existing account.
+    void accountDialogConnectsTheSelectedAccount() {
+        edi_app::use_fresh_settings();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto program = scratch.filePath("claude");
+        QFile script(program);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\nexit 1\n");
+        script.close();
+        QVERIFY(script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+        const auto previous = qgetenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE");
+        qputenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE", QFile::encodeName(program));
+        const auto restore = qScopeGuard([&] {
+            if (previous.isEmpty()) qunsetenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE");
+            else qputenv("EDI_CLAUDE_DEVELOPMENT_EXECUTABLE", previous);
+        });
+        edi_app::AssistantAccounts store(edi_app::settings_file_path(), edi_app::AssistantAccounts::defaultAccountsRoot());
+        auto record = store.create(edi_app::AssistantProviderId::Claude, {});
+        record.email = "selected@example.invalid";
+        store.save(record);
+        store.setActive(edi_app::AssistantProviderId::Claude, record.id);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        session->assistant()->switchAccount("claude", record.id);
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        auto* dialog = root->findChild<QObject*>("assistant.accountDialog");
+        QVERIFY(dialog && dialog->setProperty("parent", QVariant::fromValue(window->contentItem())));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY2_WITH_TIMEOUT(dialog->property("visible").toBool(), "The Account dialog must open", 1000);
+        const auto item = [&](const char* name) {
+            const auto find = [name](QQuickItem* from, auto&& self) -> QQuickItem* {
+                if (from->objectName() == QLatin1StringView(name)) return from;
+                for (auto* child : from->childItems())
+                    if (auto* hit = self(child, self)) return hit;
+                return nullptr;
+            };
+            QQuickItem* hit = nullptr;
+            for (const char* part : {"contentItem", "footer"})
+                if (!hit)
+                    if (auto* start = dialog->property(part).value<QQuickItem*>()) hit = find(start, find);
+            return hit;
+        };
+        auto* connect = item("assistant.connectAccount");
+        QVERIFY2(connect, "The Account dialog must have its own Connect button");
+        QCOMPARE(connect->property("text").toString(), QString("Connect"));
+        QVERIFY2(connect->isEnabled(), "Connect is enabled for the selected, not connected account");
+        auto* close = item("assistant.closeAccounts");
+        QVERIFY(close);
+        QVERIFY2(connect->x() < close->x(), "Connect sits beside Close, on its left");
+        auto* destination = item("assistant.accountDestination");
+        QVERIFY2(destination && destination->isVisible(), "The selected account's destination sentence shows under the table");
+        QVERIFY2(destination->property("text").toString().contains("Messages and project data go to Anthropic"),
+                 qPrintable(destination->property("text").toString()));
+    }
+#endif
     // One tool list for every provider: each runtime's names for edi's tools, as edi derives them, are the names that
     // runtime itself reported for edi's server (recorded from the real programs), and every edi tool gets one.
     void toolNamesMatchEachRuntime() {
