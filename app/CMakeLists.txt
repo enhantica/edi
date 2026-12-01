@@ -267,6 +267,7 @@ qt_add_qml_module(edi_app_module
         qml/Components/ExampleCell.qml
         qml/Components/ExampleFilters.qml
         qml/Components/HomeIntro.qml
+        qml/Components/DecemberIntro.js
         qml/Components/IconLink.qml
         qml/Components/AssistantDownloadLink.qml
         qml/Components/MissingComponentDialog.qml

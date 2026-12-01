@@ -46,6 +46,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QDateTime>
+#include <QTimeZone>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QStyleHints>
@@ -244,6 +245,11 @@ bool ApplicationInfo::homeIntroAllowed() const {
     if (given == QStringLiteral("0")) return false;
     return edi_app::fresh_settings_dir().isEmpty() &&
            !QCoreApplication::arguments().contains(QStringLiteral("--test-observer"));
+}
+
+bool ApplicationInfo::isDecemberInCopenhagen() const {
+    const QTimeZone copenhagen("Europe/Copenhagen");
+    return copenhagen.isValid() && QDateTime::currentDateTimeUtc().toTimeZone(copenhagen).date().month() == 12;
 }
 
 bool ApplicationInfo::mergedTitleBar() const {

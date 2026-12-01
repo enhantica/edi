@@ -129,6 +129,70 @@
     return animation;
   }
 
+  function isDecember() {
+    return new Intl.DateTimeFormat("en", { timeZone: "Europe/Copenhagen", month: "numeric" }).format() === "12";
+  }
+
+  // The atlas lets the compositor change the cloth shape while Wasm starts on the main thread.
+  function seasonalHat(seasonal, frames, markSize, start) {
+    const tileWidth = 112;
+    const tileHeight = 64;
+    const originX = 82;
+    const originY = 32;
+    const columns = 8;
+    const rows = Math.ceil(frames.length / columns);
+    const unit = markSize / seasonal.hatDiameter;
+    const viewport = document.createElement("div");
+    viewport.style.position = "absolute";
+    viewport.style.overflow = "hidden";
+    viewport.style.pointerEvents = "none";
+    viewport.style.left = `${box.left + markSize / 2 - originX * unit}px`;
+    viewport.style.top = `${box.top - originY * unit}px`;
+    viewport.style.width = `${tileWidth * unit}px`;
+    viewport.style.height = `${tileHeight * unit}px`;
+    viewport.setAttribute("aria-hidden", "true");
+    const atlas = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    atlas.setAttribute("viewBox", `0 0 ${tileWidth * columns} ${tileHeight * rows}`);
+    atlas.setAttribute("width", tileWidth * unit * columns);
+    atlas.setAttribute("height", tileHeight * unit * rows);
+    atlas.innerHTML = `
+      <defs>
+        <linearGradient id="intro-velvet" gradientUnits="userSpaceOnUse" x1="0" y1="-24" x2="8" y2="1">
+          <stop stop-color="#ff6a76"/><stop offset=".46" stop-color="#df283e"/><stop offset="1" stop-color="#a61d39"/>
+        </linearGradient>
+        <linearGradient id="intro-fleece" gradientUnits="userSpaceOnUse" x1="0" y1="-6" x2="2" y2="7">
+          <stop stop-color="#fff"/><stop offset=".54" stop-color="#fffaf4"/><stop offset="1" stop-color="#ddd4dc"/>
+        </linearGradient>
+        <radialGradient id="intro-pom" gradientUnits="userSpaceOnUse" cx="-2" cy="-3" r="9">
+          <stop stop-color="#fff"/><stop offset=".59" stop-color="#fffaf5"/><stop offset="1" stop-color="#d7ccd7"/>
+        </radialGradient>
+        <path id="intro-cuff" d="${seasonal.cuff}" fill="url(#intro-fleece)" stroke="#d4cbd2" stroke-width=".45"/>
+        <path id="intro-cuff-light" d="${seasonal.cuffLight}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-linecap="round" stroke-width=".7"/>
+        <path id="intro-pom-shape" d="${seasonal.pom}" fill="url(#intro-pom)" stroke="#d5cbd2" stroke-width=".45"/>
+      </defs>
+      ${frames.map(({ elapsed }, index) => {
+        const pose = seasonal.hatPose(elapsed);
+        const x = index % columns * tileWidth + originX + pose.x;
+        const y = Math.floor(index / columns) * tileHeight + originY + pose.y;
+        return `<g transform="translate(${x} ${y}) rotate(${pose.tilt})">
+          <path d="${pose.cap}" fill="url(#intro-velvet)" stroke="#a61d39" stroke-width=".65" stroke-linejoin="round"/>
+          <path d="${pose.fold}" fill="#a61d39" opacity=".5"/>
+          <path d="${pose.glint}" fill="none" stroke="#fff1db" stroke-width=".75" stroke-linecap="round" opacity=".38"/>
+          <use href="#intro-cuff"/><use href="#intro-cuff-light"/>
+          <use href="#intro-pom-shape" x="${pose.pomX}" y="${pose.pomY}"/>
+        </g>`;
+      }).join("")}`;
+    viewport.appendChild(atlas);
+    layer.appendChild(viewport);
+    play(viewport, frames.map(({ offset, pose }) => ({
+      offset, transform: `translate(${pose.x}px, ${pose.top}px)`,
+    })), start, seasonal.duration);
+    play(atlas, frames.map(({ offset }, index) => ({
+      offset, easing: "steps(1, end)",
+      transform: `translate(${-index % columns * tileWidth * unit}px, ${-Math.floor(index / columns) * tileHeight * unit}px)`,
+    })), start, seasonal.duration);
+  }
+
   // The tagline, centred on the page, "easy" laid out in SemiBold.
   const w = data.words;
   const lineWidth = (w.making.advance + w.diffraction.advance + w.middle.advance + w.easyBold.advance) * scale;
@@ -181,15 +245,35 @@
   markImage.alt = "";
   mark.appendChild(markImage);
   layer.appendChild(mark);
-  const distance = box.left + markSize * 1.2;
+  const seasonal = typeof decemberIntro !== "undefined" && isDecember() ? decemberIntro : null;
+  const rollDuration = seasonal ? seasonal.duration : 1200;
   const roll = [];
-  for (let i = 0; i <= 60; ++i) {
-    const left = Math.pow(1 - i / 60, 4) * distance;  // still to go
-    roll.push({ offset: i / 60, transform: `translate(${-left}px, 0) rotate(${(-left / (markSize / 2)) * (180 / Math.PI)}deg)` });
+  if (seasonal) {
+    const distance = seasonal.rollDistance(box.left, markSize);
+    const gap = (data.nameX - data.frame) * scale;
+    const count = Math.ceil(rollDuration / 1000 * 36);
+    const frames = Array.from({ length: count + 1 }, (_, index) => {
+      const offset = index / count;
+      const elapsed = offset * rollDuration;
+      return { offset, elapsed, pose: seasonal.wheelPose(elapsed, markSize, distance, gap) };
+    });
+    for (const { offset, pose } of frames) {
+      roll.push({
+        offset,
+        transform: `translate(${pose.x}px, ${pose.y}px) scale(${pose.scaleX}, ${pose.scaleY}) rotate(${pose.turn}deg)`,
+      });
+    }
+    seasonalHat(seasonal, frames, markSize, 7000);
+  } else {
+    const distance = box.left + markSize * 1.2;
+    for (let i = 0; i <= 60; ++i) {
+      const left = Math.pow(1 - i / 60, 4) * distance;
+      roll.push({ offset: i / 60, transform: `translate(${-left}px, 0) rotate(${(-left / (markSize / 2)) * (180 / Math.PI)}deg)` });
+    }
   }
   // The intro ends when the roll has finished on the animations' own clock, which starts with the first frame drawn
   // and so can lag a timer started now.
-  play(mark, roll, 7000, 1200).finished.then(() => {
+  play(mark, roll, 7000, rollDuration).finished.then(() => {
     ended = true;
     if (loaded) reveal();
     else toSplash();
