@@ -160,9 +160,15 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
     for (const EssentialValue& value : essential_values(experiment))
         for (const auto& [item, written] : writes)
             if (value.item == item) outcome.essentials.push_back(value);
+    // What the data needs must be known once the load is in, whoever answered: an experiment still holding a
+    // placeholder refuses the load, explicit and silent publication alike.
+    for (const EssentialValue& value : missing_essential_values(experiment))
+        throw std::invalid_argument("the " + value.label + " of '" + experiment.name.value() +
+                                    "' is not known: enter it before loading measured data");
     if (!measured(experiment)) return outcome;
-    // 1. The excluded regions: the detected ones in place of the experiment's.
-    if (options.excluded_regions && !options.regions.empty()) {
+    // 1. The excluded regions: the step's result for the new data in place of the experiment's, the detected regions
+    // or none (the owner, 2026-11-30: the regions belong to the data).
+    if (options.excluded_regions) {
         outcome.regions_replaced = experiment.excluded_regions.size();
         experiment.excluded_regions.assign(std::vector<ItemVec<ExcludedRegion>::Ptr>{});
         for (const auto& [start, end] : options.regions) {

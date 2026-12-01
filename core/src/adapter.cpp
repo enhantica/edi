@@ -5720,7 +5720,7 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
     // crysta::save_project does the write: staging, atomic publish and fail-closed validation are its own.
     with_saved_project(
         model,
-        [&directory](crysta::Project& project) {
+        [&directory, &model](crysta::Project& project) {
             // A magnetic structure writes no `_space_group`: its magnetic space group stands in its place (edi
             // ADR-0078). Its symmetry was settled before, so only the written file changes.
             // Only a structure whose BNS number names its family drops the declaration: without one the declared
@@ -5746,6 +5746,8 @@ void save_project_via_crysta(const Project& model, const std::string& directory,
                 raise_coded(error);
                 throw;
             }
+            // A start value nobody set is written as `?` (edi ADR-0117), after crysta's own write and check.
+            write_unsupplied_values(model, directory);
         },
         source);
 }

@@ -674,19 +674,49 @@ void read_into(Parameter& field, const Parameter& parsed, const std::string& whe
 // so the spec table is the single source of the serialized spelling. A spec-less field fails
 // closed: its tag would be underivable, and plan I6 makes a Project-reachable spec-less
 // Parameter a defect anyway.
+std::optional<double> placeholder_start(const ParameterSpec& spec);
+
 void read_spec_into(const Block& block, Parameter& field, const std::string& where) {
     if (field.spec == nullptr) {
         throw IoError(where + ": internal: field carries no ParameterSpec to derive its tag from");
     }
-    read_into(field, parse_parameter(block.require(field.spec->edi_names[0], where), where), where);
+    const std::string& token = block.require(field.spec->edi_names[0], where);
+    if (token == "?") {
+        if (const std::optional<double> start = placeholder_start(*field.spec)) {
+            // A start value nobody set (edi ADR-0117): read back as the start, still unsupplied.
+            Parameter parameter(*start);
+            parameter.spec = field.spec;
+            read_into(field, parameter, where);
+            field.placeholder = true;
+            return;
+        }
+    }
+    read_into(field, parse_parameter(token, where), where);
 }
 
 // The two spec-driven reads for presence-CREATED parameters (the CW scalars and the optional
 // absorption pair), which have no pre-attached field to read into. Tag from the spec's canonical
 // first edi name; parsed value range-checked exactly as read_into does.
+// A start value nobody set (edi ADR-0117) is written as CIF's unknown `?` and read back as the start value, still
+// unsupplied; only the two items a new experiment is built with carry one.
+std::optional<double> placeholder_start(const ParameterSpec& spec) {
+    if (&spec == &spec::instrument_wavelength) return kStartWavelength;
+    if (&spec == &spec::instrument_d_to_tof_linear) return kStartDtofLinear;
+    return std::nullopt;
+}
+
 Parameter require_spec_parameter(const Block& block, const ParameterSpec& spec,
                                  const std::string& where) {
-    Parameter parameter = parse_parameter(block.require(spec.edi_names[0], where), where);
+    const std::string& token = block.require(spec.edi_names[0], where);
+    if (token == "?") {
+        if (const std::optional<double> start = placeholder_start(spec)) {
+            Parameter parameter(*start);
+            parameter.spec = &spec;
+            parameter.placeholder = true;
+            return parameter;
+        }
+    }
+    Parameter parameter = parse_parameter(token, where);
     parameter.spec = &spec;
     return parameter;
 }
@@ -6513,6 +6543,28 @@ Project project_with_file_text(const Project& project, const std::string& relati
         read.metadata.timestamp = project.metadata.timestamp;
     }
     return read;
+}
+
+void write_unsupplied_values(const Project& project, const std::string& directory) {
+    for (const auto& experiment : project.experiments) {
+        std::vector<std::string> items;
+        const OptionalParameter& wavelength = experiment->instrument.setup_wavelength;
+        if (wavelength && wavelength->placeholder) items.emplace_back("_instrument.setup_wavelength");
+        if (experiment->instrument.calib_d_to_tof_linear.placeholder) items.emplace_back("_instrument.calib_d_to_tof_linear");
+        if (items.empty()) continue;
+        const fs::path file = fs::path(directory) / entity_path("", "experiment", experiment->name);
+        std::ifstream in(file);
+        if (!in) continue;
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        in.close();
+        for (const std::string& item : items) {
+            // The item's own line: the tag, spaces, then the value token (no su: a placeholder is never fitted).
+            const std::regex line("(^|\\n)(" + item + ")[ \\t]+[^ \\t\\r\\n]+");
+            text = std::regex_replace(text, line, "$1$2 ?");
+        }
+        std::ofstream out(file, std::ios::trunc);
+        out << text;
+    }
 }
 
 std::vector<std::pair<std::string, std::string>> project_edi_files(const Project& project) {

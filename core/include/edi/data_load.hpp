@@ -37,6 +37,9 @@ struct EssentialValue {
 std::vector<EssentialValue> essential_values(const ExperimentBase& experiment);
 /// Those not known: what a load asks.
 std::vector<EssentialValue> missing_essential_values(const ExperimentBase& experiment);
+/// After a save wrote `directory`: every experiment's placeholder item (an unsupplied wavelength or d-to-TOF
+/// conversion) is written as CIF's unknown `?` in its file, so Open reads it back unsupplied (the loader's rule).
+void write_unsupplied_values(const Project& project, const std::string& directory);
 /// The parameter an essential item names, when the experiment's type carries it and it is engaged; null otherwise.
 /// Reads only.
 const Parameter* essential_item(const ExperimentBase& experiment, const std::string& item);

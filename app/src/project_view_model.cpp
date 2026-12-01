@@ -7970,8 +7970,9 @@ QString ProjectViewModel::assign_parameter_value(edi::Parameter& parameter, doub
             if (!retired_) setLastError(pending);
             return pending;
         }
-        // Equal values outside the admissible range must still reach the original refusal.
-        if (parameter.value.get() == value && (!parameter.spec ||
+        // Equal values outside the admissible range must still reach the original refusal; confirming a start value
+        // nobody set yet (Parameter::placeholder, edi ADR-0117) is a write, whatever the number.
+        if (parameter.value.get() == value && !parameter.placeholder && (!parameter.spec ||
             !(value < parameter.spec->range.min || value > parameter.spec->range.max))) return {};
         if (const QString refusal = wavelengthRefusal(parameter, value); !refusal.isEmpty()) {
             if (!retired_) setLastError(refusal);
