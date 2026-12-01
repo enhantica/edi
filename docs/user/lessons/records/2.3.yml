@@ -20,7 +20,8 @@ learn:
 - Recognise symmetry-fixed coordinates and mixed-site occupancies.
 - Fit only supported site quantities.
 start:
-  note: Use the D20 start for positions and oxygen occupancies. Give a separate LBCO crystal block for the shared La/Ba site.
+  note: 'Use the D20 start for positions and oxygen occupancies. Give a separate LBCO crystal block for the shared La/Ba site.
+    Downloads from the collection: pd-neut-cwl_cosio-d20, 14 kB; pd-neut-cwl_lbco_simulation, 1.6 kB.'
   cases:
   - case: pd-neut-cwl_cosio-d20
     files:
@@ -62,7 +63,7 @@ steps:
     # The view needs a notebook with an internet connection, as in lesson 1.1, step 2.
 
     project.display.structure(''cosio'')'
-  cli: '# In a new empty folder, as in lesson 1.1.
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
     python -m edi download-data pd-neut-cwl_cosio-d20 -d downloads
 
@@ -124,9 +125,11 @@ steps:
 
     # Mark it free in a scratch copy, and edi says the symmetry holds it.
 
+    # try must not exist yet: cp would put a second copy inside it.
+
     cp -r cosio try
 
-    sed -i ''s/^O1 O 0.09() 0.25 /O1 O 0.09() 0.25() /'' try/structures/cosio.edi
+    perl -pi -e ''s/^O1 O 0\.09\(\) 0\.25 /O1 O 0.09() 0.25() /'' try/structures/cosio.edi
 
     python -m edi calc try --dry 2>&1 | grep -o "parameter .*"'
   callouts:
@@ -268,9 +271,11 @@ results:
   O1 and O2 stays at 0.25.
 - 'The saved oxygen rows: `O1 O 0.09106(30) 0.25 0.77149(65) c 4 0.916(14) 0.461(79) Biso`, `O2 O 0.44815(26) 0.25 0.21688(68)
   c 4 0.959(14) 0.663(81) Biso`, `O3 O 0.16357(23) 0.03154(33) 0.28012(49) d 8 0.954(12) 0.846(62) Biso`.'
+- A rerun on another computer can differ by 1 in the last digit shown. Counts, Wyckoff letters and fixed values match exactly.
 data:
-- Catalogue project `pd-neut-cwl_cosio-d20` → `projects/pd-neut-cwl_cosio-d20.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- Catalogue input `pd-neut-cwl_lbco_simulation-lbco` → `structures/pd-neut-cwl_lbco_simulation-lbco.edi`. [Published collection
+- Catalogue project `pd-neut-cwl_cosio-d20` → `projects/pd-neut-cwl_cosio-d20.zip`, 14 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`, 1.6 kB. [Published collection
   index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `pd-neut-cwl_lbco_simulation-lbco` → `structures/pd-neut-cwl_lbco_simulation-lbco.edi`, 0.5 kB. [Published
+  collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '2.4'
