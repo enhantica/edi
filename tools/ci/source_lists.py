@@ -58,6 +58,14 @@ QUOTES = (
 SETTING = re.compile(rb'^(?:-\s+)?[\w.-]+\s*[=:]\s*(?P<value>.+?)\s*,?$')
 QUOTED = re.compile(rb'"(?P<double>[^"]*)"|\'(?P<single>[^\']*)\'')
 ITEMS = re.compile(rb'^[\[\s]*(?:(?:"[^"]*"|\'[^\']*\')[\s,]*)+\]?[\s,]*$')
+# The files a tool reads its settings from. Elsewhere `name = "two words"` is code, whose
+# string is anyone's.
+SETTINGS = {'.cfg', '.ini', '.toml', '.yaml', '.yml'}
+# A CSS media query (a site's colour scheme follows one) is standard notation, anyone's: every
+# MkDocs Material page carries its palette's queries.
+MEDIA = re.compile(
+    rb'\(\s*[a-z-]+\s*(?::\s*[\w.-]+\s*)?\)(?:\s*(?:and|or|,)\s*\(\s*[a-z-]+\s*(?::\s*[\w.-]+\s*)?\))*'
+)
 ANSI = re.compile(rb'\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)')
 ESCAPES = re.compile(rb'\\u([0-9a-fA-F]{4})|\\(.)')
 PLAIN = {b'n': b'\n', b't': b'\t', b'r': b'\r', b'b': b' ', b'f': b' '}
@@ -77,6 +85,11 @@ def written(name: str) -> bool:
         return True
     recorded = path.parts[0] == 'tests' and path.suffix.lower() in RECORDED
     return not (recorded or path.suffix == '.lock' or path.name.endswith('LICENSE'))
+
+
+def settings(name: str) -> bool:
+    """Whether a source file is a settings file, whose values a tool that reads it prints alone."""
+    return PurePosixPath(name).suffix in SETTINGS
 
 
 def line_id(text: bytes) -> str | None:
@@ -101,7 +114,8 @@ def values(line: bytes) -> set[bytes]:
     found = {value, *(m['double'] or m['single'] or b'' for m in QUOTED.finditer(value))}
     # One word, path or number alone (a system folder, a version) is anyone's, so only a value of
     # several words is listed.
-    return {text.strip() for text in found if len(text.split()) > 1}
+    found = {text.strip() for text in found if len(text.split()) > 1}
+    return {text for text in found if not MEDIA.fullmatch(text.strip(b'"\''))}
 
 
 def mark(text: bytes) -> int:
