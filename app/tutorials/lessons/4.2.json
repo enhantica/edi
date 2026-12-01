@@ -12,7 +12,7 @@
         },
         {
           "title": "Open the supplied HEiDi fit start",
-          "text": "In **Examples** on the Project page, type **sc-neut-cwl_tb2ti2o7-heidi** in the search.",
+          "text": "In **Examples** on the Project page, replace any text in the search with **sc-neut-cwl_tb2ti2o7-heidi**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:sc-neut-cwl_tb2ti2o7-heidi"
@@ -33,7 +33,7 @@
         },
         {
           "title": "Open the supplied HEiDi fit start",
-          "text": "The example comes with parameters already free; this lesson frees them itself, stage by stage. Click the **Free** column header of the **Parameters** table.",
+          "text": "The example comes with its parameters already free. This lesson fits in four stages, each adding to the one before, so it starts from nothing free. Click the **Free** column header of the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.freeHeader",
           "check": "free-menu",
@@ -41,7 +41,7 @@
         },
         {
           "title": "Open the supplied HEiDi fit start",
-          "text": "Choose **Fixed · all**.",
+          "text": "Choose **Fixed · all**: the status bar now counts 0 free parameters.",
           "page": "analysis",
           "target": "parameters.freeHeader.fixed",
           "check": "free-choice:fixed:All categories",
@@ -72,9 +72,9 @@
         },
         {
           "title": "Fit the scale stage",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 58.90 (it was 75.58 before this fit). Then close the results with **OK** in the dialog.",
           "page": "analysis",
-          "target": "fit.results.ok",
+          "target": "fit.results.list",
           "check": "results-closed"
         },
         {
@@ -102,9 +102,9 @@
         },
         {
           "title": "Fit the coordinate stage",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 33.42 (it was 58.90 before this fit). Then close the results with **OK** in the dialog.",
           "page": "analysis",
-          "target": "fit.results.ok",
+          "target": "fit.results.list",
           "check": "results-closed"
         },
         {
@@ -125,7 +125,7 @@
         },
         {
           "title": "Free the selected ADPs",
-          "text": "Choose **Free · all**.",
+          "text": "Choose **Free · all**: all 8 rows of the **Atomic displacement** category become free, the U components of Tb, Ti, O1 and O2. Every **Free** box in the table is now ticked.",
           "page": "analysis",
           "target": "parameters.freeHeader.free",
           "check": "free-choice:free:Atomic displacement",
@@ -140,9 +140,9 @@
         },
         {
           "title": "Fit the ADP stage",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 5.93 (it was 33.42 before this fit). Then close the results with **OK** in the dialog.",
           "page": "analysis",
-          "target": "fit.results.ok",
+          "target": "fit.results.list",
           "check": "results-closed"
         },
         {
@@ -178,9 +178,9 @@
         },
         {
           "title": "Fit the extinction stage",
-          "text": "Read the fit results, then press **OK**.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.33 (it was 5.93 before this fit). Then close the results with **OK** in the dialog.",
           "page": "analysis",
-          "target": "fit.results.ok",
+          "target": "fit.results.list",
           "check": "results-closed"
         },
         {
@@ -192,7 +192,7 @@
         },
         {
           "title": "Inspect the intensity agreement",
-          "text": "Each point is one reflection, its measured F² against the calculated one. After a good fit the points lie close to the diagonal line.",
+          "text": "Each point is one reflection, its measured F² against the calculated one. After the four stages the points lie close to the diagonal line: reduced χ² about 1.33 and R(F²) about 2.4 %.",
           "page": "analysis",
           "target": "measCalc.chart"
         }
