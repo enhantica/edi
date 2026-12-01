@@ -19,8 +19,8 @@ learn:
 - Enter a space group, a unit cell and atom sites.
 - Link a structure to a calculation experiment.
 start:
-  note: Start from a new empty project. The lesson builds lbco by hand from the values it gives, then loads the HRPT calculation
-    experiment from the collection.
+  note: 'Start from a new empty project. The lesson builds lbco by hand from the values it gives, then loads the HRPT calculation
+    experiment from the collection. Downloads from the collection: pd-neut-cwl_lbco_simulation-hrpt, 0.8 kB.'
 steps:
 - id: step-01
   action: Create a new empty project.
@@ -37,7 +37,7 @@ steps:
   - fill:createProject.name=lbco
   - createProject.accept
   python: project = edi.Project(name='lbco')
-  cli: '# In a new empty folder, as in lesson 1.1.
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
     # A project is a folder with a project.edi file.
 
@@ -575,7 +575,8 @@ steps:
 results:
 - The hand-built lbco with the HRPT experiment gives a 3001-point pattern. Its tallest point is at 2θ = 38.95°, intensity
   4134.25, the same as the supplied example of lesson 1.2. Lesson 2.2 compares the two patterns point by point.
+- 'Compare to the digits shown: a rerun on another computer can differ by 1 in the last one. Counts match exactly.'
 data:
-- Catalogue input `pd-neut-cwl_lbco_simulation-hrpt` → `experiments/pd-neut-cwl_lbco_simulation-hrpt.edi`. [Published collection
-  index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+- Catalogue input `pd-neut-cwl_lbco_simulation-hrpt` → `experiments/pd-neut-cwl_lbco_simulation-hrpt.edi`, 0.8 kB. [Published
+  collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '2.2'
