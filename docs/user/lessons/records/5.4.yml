@@ -16,11 +16,11 @@ interfaces:
 interfaces_note: App routes are marked where the controls exist. The target-build capability and published data are open where
   called out. Python and CLI can use prepared projects for ordinary save and fit actions.
 learn:
-- Fit candidate magnetic groups under matched conditions.
-- Compare residuals and moment plausibility.
+- Fit two candidate magnetic groups from the same start.
+- Compare their fit statistics, residuals and moments, and choose one.
 start:
-  note: Supply two independent saved candidate starts using identical D20 data and comparable fit choices. Exact candidate
-    starts are unverified.
+  note: Candidate A is the D20 example at 2.3 K, in group 62.441 with 47 free parameters. Candidate B is the fitted candidate
+    A with its group changed to 62.448, so both start from the same model and free set.
   cases:
   - case: pd-neut-cwl_cosio-d20_2k
     files:
@@ -41,7 +41,6 @@ steps:
   - app
   - python
   - cli
-  note: Target-build capability unverified where the action depends on this feature.
   page: project
   app:
   - platform:light
@@ -54,20 +53,14 @@ steps:
   - fill:examples.search=pd-neut-cwl_cosio-d20_2k
   - reveal:examples.open.pd-neut-cwl_cosio-d20_2k
   - examples.open.pd-neut-cwl_cosio-d20_2k
-  python: "def open_candidate(number_bns):\n    \"\"\"The 2.3 K project with the magnetic group `number_bns`, k = 0 and the\
-    \ same free set.\"\"\"\n    project = edi.Project(name=f'cosio_{number_bns}')\n    path = edi.download_data('pd-neut-cwl_cosio-d20-cosio',\
-    \ destination='data')\n    project.structures.add_from_cif_path(path)\n    path = edi.download_data('pd-neut-cwl_cosio-d20_2k-d20',\
-    \ destination='data')\n    project.experiments.add_from_edi_path(path)\n    structure = project.structures['cosio']\n\
-    \    structure.parent_propagation_vector = {'1': '0,0,0'}\n    structure.set_magnetic_space_group(number_bns)\n    for\
-    \ site in ('Co1', 'Co2'):\n        moment = edi.AtomSiteMoment()\n        moment.id = site\n        moment.crystalaxis_x\
-    \ = moment.crystalaxis_y = moment.crystalaxis_z = 1\n        structure.atom_site_moment.add(moment)\n    form_factor =\
-    \ edi.MagneticFormFactor()\n    form_factor.id = 'Co'\n    form_factor.ion = 'Co2+'\n    structure.magnetic_form_factor.add(form_factor)\n\
-    \    # Free the scale, the cell, the coordinates and the moments the symmetry leaves free.\n    project.experiments['d20'].linked_structures['cosio'].scale.free\
-    \ = True\n    for length in (structure.cell.length_a, structure.cell.length_b, structure.cell.length_c):\n        length.free\
-    \ = True\n    for site in structure.atom_sites:\n        for value in (site.fract_x, site.fract_y, site.fract_z):\n  \
-    \          value.free = not value.symmetry_constrained\n    for moment in structure.atom_site_moment:\n        for value\
-    \ in (moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z):\n            value.free = not value.symmetry_constrained\n\
-    \    return project\n\n\nproject_a = open_candidate('62.441')\nproject_a.structures['cosio'].space_group_magn['name_uni']"
+  python: 'import math
+
+
+    path = edi.download_data(''pd-neut-cwl_cosio-d20_2k'', destination=''data'')
+
+    project_a = edi.Project.load(path)
+
+    print(project_a.structures[''cosio''].space_group_magn[''number_bns''], len(project_a.free_parameters), ''free'')'
   cli: 'python -m edi download-data pd-neut-cwl_cosio-d20_2k -d downloads && mv downloads/*/pd-neut-cwl_cosio-d20_2k cosio
 
     # Candidate A: magnetic group 62.441 (Pnma) with k = 0
@@ -103,25 +96,23 @@ steps:
     page: structure
     target: magneticSpaceGroup.numberBns
     tab: basic
+  explain: Candidate A is magnetic group 62.441, Pnma.1, with k = 0 and 47 free parameters.
 - id: step-02
   action: Fit candidate A.
   interfaces:
   - app
   - python
   - cli
-  note: Target-build capability unverified where the action depends on this feature.
-  python: 'result_a = project_a.analysis.fit()
-
-    project_a.display.fit.results()'
+  python: "result_a = project_a.analysis.fit()\nproject_a.display.fit.results()\ndef print_moments(project):\n    \"\"\"Each\
+    \ Co site's moment components in μB, its symmetry form and its size |M|.\"\"\"\n    for moment in project.structures['cosio'].atom_site_moment:\n\
+    \        values = moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z\n        size = math.sqrt(sum(value.value**2\
+    \ for value in values))\n        print('  ', moment.id, *values, moment.symmform, f'|M| = {size:.2f} μB')\n\n\nprint_moments(project_a)"
   cli: 'python -m edi fit cosio
 
-    # Fitted moments: site, Mx, My, Mz, symmetry form, then |M| in μB
+    # Fitted moments: site, Mx, My, Mz in μB, the symmetry form, then the size |M| in μB
 
-    grep -A 2 _atom_site_moment.spherical_azimuthal cosio/structures/cosio.edi | cut -d '' '' -f 1-6
-
-    # Open cosio-report.html and zoom the pattern chart to 10-40°: the residual is flat at the magnetic peaks
-
-    python -m edi report cosio --output cosio-report.html
+    awk ''/^_atom_site_moment.spherical_azimuthal/ {print "site Mx My Mz symmetry |M|"; on = 1; next} on && NF {m = $6; sub(/\(.*/,
+    "", m); printf "%s %s %s %s %s %.2f\n", $1, $2, $3, $4, $5, m; next} on {exit}'' cosio/structures/cosio.edi
 
     '
   callouts:
@@ -156,8 +147,8 @@ steps:
     text: Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks. The box zoom is on unless
       you switched to pan in the chart toolbar.
   - title: Fit candidate A
-    text: 'Note candidate A''s residual from 10° to 40°: flat, with only small wiggles at the magnetic peaks. You compare
-      it with candidate B''s later.'
+    text: 'Note candidate A''s residual from 10° to 40°: small, from about −130 to +170 counts, largest at the first magnetic
+      peak near 10.8°. You compare it with candidate B''s later.'
     page: analysis
     target: chart.view.residual
   - title: Fit candidate A
@@ -171,13 +162,14 @@ steps:
     page: structure
     target: atomSiteMoments.list
     tab: basic
+  explain: The fit starts at reduced χ² 36.82 and ends at 6.25. Candidate A gives Co1 (1.00, 2.99, 0.06) μB, 3.15 μB in size,
+    and Co2 My 2.588(40) μB.
 - id: step-03
   action: Save candidate A.
   interfaces:
   - app
   - python
   - cli
-  note: Target-build capability unverified where the action depends on this feature.
   python: project_a.save_as('cosio_candidate_a')
   cli: '# Save candidate A as a new project folder
 
@@ -210,15 +202,18 @@ steps:
     page: project
     target: project.saveAs
     tab: basic
+  explain: Candidate B is made from this saved copy, so both candidates start from the same fitted model.
 - id: step-04
   action: Open candidate B.
   interfaces:
   - app
   - python
-  note: Target-build capability unverified where the action depends on this feature.
-  python: 'project_b = open_candidate(''62.448'')
+  - cli
+  python: 'project_b = edi.Project.load(''cosio_candidate_a'')
 
-    project_b.structures[''cosio''].space_group_magn[''name_uni'']'
+    project_b.structures[''cosio''].set_magnetic_space_group(''62.448'')
+
+    print(project_b.structures[''cosio''].space_group_magn[''name_uni''], len(project_b.free_parameters), ''free'')'
   callouts:
   - title: Open candidate B
     text: Open the **Structure** page.
@@ -232,15 +227,25 @@ steps:
     target: magneticSpaceGroup.numberBns
     check: pick:magneticSpaceGroup.numberBns=62.448
     tab: basic
+  cli: "# Candidate B: a copy of candidate A in group 62.448, Pn'ma'. Its 4 operations that move an atom by half a\n# cell\
+    \ along a carry time reversal (-1); the other 4 keep +1. The group's name lines follow from its number.\ncp -r cosio_candidate_a\
+    \ cosio_candidate_b\nsed -i -E -e 's/^_space_group_magn.number_BNS .*/_space_group_magn.number_BNS 62.448/' \\\n  -e '/^_space_group_magn.(name_|number_OG|point_group)/d'\
+    \ \\\n  -e '/^[0-9]+ -?x\\+1\\/2,/ s/,\\+1$/,-1/' cosio_candidate_b/structures/cosio.edi\ngrep -A 9 _space_group_symop_magn_operation.xyz\
+    \ cosio_candidate_b/structures/cosio.edi\n"
+  explain: 'Candidate B is the fitted candidate A with its group changed to 62.448, Pn''ma'', and the same 47 free parameters.
+    On the command line, change the group in a copy of candidate A: its number, and the time reversal (-1) of the 4 operations
+    that move an atom by half a cell along a.'
 - id: step-05
   action: Fit candidate B.
   interfaces:
   - app
   - python
-  note: Target-build capability unverified where the action depends on this feature.
+  - cli
   python: 'result_b = project_b.analysis.fit()
 
-    project_b.display.fit.results()'
+    project_b.display.fit.results()
+
+    print_moments(project_b)'
   callouts:
   - title: Fit candidate B
     text: Open the **Analysis** page.
@@ -253,7 +258,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Fit candidate B
-    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 57.02 (it was 120.05 before
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 57.0 (about 120.1 before
       this fit).
     page: analysis
     target: fit.results.list
@@ -262,12 +267,20 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
+  cli: 'python -m edi fit cosio_candidate_b
+
+    awk ''/^_atom_site_moment.spherical_azimuthal/ {print "site Mx My Mz symmetry |M|"; on = 1; next} on && NF {m = $6; sub(/\(.*/,
+    "", m); printf "%s %s %s %s %s %.2f\n", $1, $2, $3, $4, $5, m; next} on {exit}'' cosio_candidate_b/structures/cosio.edi
+
+    '
+  explain: The fit starts at reduced χ² 120.06 and ends at 57.03. Candidate B gives Co1 (0.12, −0.16, 1.44) μB, 1.45 μB in
+    size, and Co2 My 0.53(40) μB.
 - id: step-06
   action: Save candidate B.
   interfaces:
   - app
   - python
-  note: Target-build capability unverified where the action depends on this feature.
+  - cli
   python: project_b.save_as('cosio_candidate_b')
   callouts:
   - title: Save candidate B
@@ -293,17 +306,24 @@ steps:
     page: project
     target: project.saveAs
     tab: basic
+  cli: '# The fit has already written candidate B into its own folder
+
+    ls cosio_candidate_b
+
+    '
+  explain: On the command line, the fit has already saved candidate B in `cosio_candidate_b`.
 - id: step-07
   action: Compare the same residual region.
   interfaces:
   - app
   - python
-  note: Target-build capability unverified where the action depends on this feature.
-  python: '# The low-angle region, where the purely magnetic peaks are.
-
-    project_a.display.pattern(''d20'', x_min=10, x_max=40)
-
-    project_b.display.pattern(''d20'', x_min=10, x_max=40)'
+  - cli
+  python: "# The low-angle region, where the purely magnetic peaks are\ndef residual_range(project):\n    \"\"\"The smallest\
+    \ and largest measured minus calculated intensity from 2θ 10 to 40°, in counts.\"\"\"\n    data = project.experiments['d20'].data\n\
+    \    rows = [row for row in range(len(data.two_theta)) if 10 <= data.two_theta[row] <= 40]\n    residual = [data.intensity_meas[row]\
+    \ - data.intensity_calc[row] for row in rows]\n    return min(residual), max(residual)\n\n\nfor label, project in (('A',\
+    \ project_a), ('B', project_b)):\n    low, high = residual_range(project)\n    print(f'Candidate {label}: residual from\
+    \ {low:.0f} to {high:.0f} counts')\n    project.display.pattern('d20', x_min=10, x_max=40)"
   callouts:
   - title: Compare the same residual region
     text: Open the **Analysis** page.
@@ -316,23 +336,49 @@ steps:
     text: Drag a box across the pattern from 10° to 40° to zoom in on the purely magnetic peaks. The box zoom is on unless
       you switched to pan in the chart toolbar.
   - title: Compare the same residual region
-    text: Look at the residual from 10° to 40° again. Candidate B leaves large spikes at the magnetic peaks, where candidate
-      A's residual was flat.
+    text: Look at the residual from 10° to 40° again. Candidate B leaves large spikes at the magnetic peaks, up to about 1450
+      counts, where candidate A's residual stayed within about 170 counts.
     page: analysis
     target: chart.view.residual
   - title: Compare the same residual region
     page: analysis
     target: chart.toolbar.reset
     text: Click **Reset axes** in the chart toolbar to show the whole pattern again.
+  cli: '# Write each candidate''s calculated pattern into its experiment file
+
+    python -m edi calc cosio_candidate_a --report human
+
+    python -m edi calc cosio_candidate_b --report human
+
+    # The measured minus calculated intensity from 2θ 10 to 40°, for each candidate
+
+    awk ''/^_data.intensity_meas_su/ {d = 1; next} d && NF == 4 {meas[$1] = $3; next} {d = 0} /^_data_calc.intensity_calc/
+    {c = 1; lo = 1e9; hi = -1e9; next} c && NF == 3 && $2 >= 10 && $2 <= 40 {r = meas[$2] - $3; if (r < lo) lo = r; if (r
+    > hi) hi = r} END {printf "cosio_candidate_a: residual from %.0f to %.0f counts\n", lo, hi}'' cosio_candidate_a/experiments/d20.edi
+
+    awk ''/^_data.intensity_meas_su/ {d = 1; next} d && NF == 4 {meas[$1] = $3; next} {d = 0} /^_data_calc.intensity_calc/
+    {c = 1; lo = 1e9; hi = -1e9; next} c && NF == 3 && $2 >= 10 && $2 <= 40 {r = meas[$2] - $3; if (r < lo) lo = r; if (r
+    > hi) hi = r} END {printf "cosio_candidate_b: residual from %.0f to %.0f counts\n", lo, hi}'' cosio_candidate_b/experiments/d20.edi
+
+    # Open both reports and zoom each pattern chart to 10-40° to see where the residual peaks
+
+    python -m edi report cosio_candidate_a --output candidate-a-report.html
+
+    python -m edi report cosio_candidate_b --output candidate-b-report.html
+
+    '
+  explain: From 2θ 10 to 40°, candidate A's residual runs from −129 to +172 counts, largest at the first magnetic peak near
+    10.8°. Candidate B's runs from −148 to +1451 counts, with large spikes at the magnetic peaks. In Python the first chart
+    is candidate A and the second candidate B. On the command line a calculation first writes each candidate's calculated
+    pattern into its experiment file.
 - id: step-08
   action: Compare moment components.
   interfaces:
   - app
   - python
-  note: Target-build capability unverified where the action depends on this feature.
-  python: "for label, project in (('A', project_a), ('B', project_b)):\n    structure = project.structures['cosio']\n    print(label,\
-    \ structure.space_group_magn['name_uni'])\n    for moment in structure.atom_site_moment:\n        print('  ', moment.id,\
-    \ moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z)"
+  - cli
+  python: "for label, project in (('A', project_a), ('B', project_b)):\n    print('Candidate', label, project.structures['cosio'].space_group_magn['name_uni'])\n\
+    \    print_moments(project)"
   callouts:
   - title: Compare moment components
     text: Open the **Structure** page.
@@ -340,7 +386,7 @@ steps:
     target: appBar.tab.structure
     check: page:structure
   - title: Compare moment components
-    text: 'Candidate B''s moments: **|M|** of Co1 about 1.47 μB and **My** of Co2 about 0.44 μB, much smaller than the 3.15
+    text: 'Candidate B''s moments: **|M|** of Co1 about 1.5 μB and **My** of Co2 about 0.5 μB, much smaller than the 3.15
       and 2.59 μB you noted for candidate A.'
     page: structure
     target: atomSiteMoments.list
@@ -352,15 +398,34 @@ steps:
     text: 'The **Symmetry** column is the same as for candidate A: **Mx,My,Mz** on Co1 and **0,My,0** on Co2. Both groups
       allow these components on each site. They differ in how the moments of the 4 equivalent Co atoms of a site are related:
       in 62.448 they add up to a net moment, in 62.441 they cancel.'
+  cli: 'echo ''Candidate A''
+
+    awk ''/^_atom_site_moment.spherical_azimuthal/ {print "site Mx My Mz symmetry |M|"; on = 1; next} on && NF {m = $6; sub(/\(.*/,
+    "", m); printf "%s %s %s %s %s %.2f\n", $1, $2, $3, $4, $5, m; next} on {exit}'' cosio_candidate_a/structures/cosio.edi
+
+    echo ''Candidate B''
+
+    awk ''/^_atom_site_moment.spherical_azimuthal/ {print "site Mx My Mz symmetry |M|"; on = 1; next} on && NF {m = $6; sub(/\(.*/,
+    "", m); printf "%s %s %s %s %s %.2f\n", $1, $2, $3, $4, $5, m; next} on {exit}'' cosio_candidate_b/structures/cosio.edi
+
+    '
+  explain: 'Both groups allow Mx, My and Mz on Co1 and only My on Co2. They differ in how the moments of the 4 equivalent
+    Co atoms of a site are related: in 62.441 they cancel, in 62.448 they add up to a net moment. Candidate A gives 3.15 μB
+    on Co1 and 2.59 μB on Co2, close to the 3 μB of the three unpaired electrons of Co²⁺. Candidate B gives 1.45 and 0.53(40)
+    μB: much smaller, and the Co2 value is poorly determined.'
 - id: step-09
-  action: Record the choice.
+  action: Choose a candidate.
   interfaces:
   - app
   - python
-  note: Target-build capability unverified where the action depends on this feature.
-  python: "results = {'A': result_a, 'B': result_b}\nfor label, result in results.items():\n    print(label, f'reduced χ²\
-    \ {result.reduced_chi_square:.2f}, Rwp {100 * result.rwp:.2f} %')\nchoice = min(results, key=lambda label: results[label].reduced_chi_square)\n\
-    print('Chosen: candidate', choice)"
+  - cli
+  python: "candidates = {'A': (project_a, result_a), 'B': (project_b, result_b)}\nfor label, (project, result) in candidates.items():\n\
+    \    low, high = residual_range(project)\n    print(f'{label}: reduced χ² {result.reduced_chi_square:.2f}, residual {low:.0f}\
+    \ to {high:.0f} counts')\nby_chi_square = min(candidates, key=lambda label: candidates[label][1].reduced_chi_square)\n\
+    by_residual = min(candidates, key=lambda label: max(map(abs, residual_range(candidates[label][0]))))\nprint('Lowest reduced\
+    \ χ²:', by_chi_square, '· smallest residual from 10 to 40°:', by_residual)\n# Keep a candidate only when both agree and\
+    \ its moments are plausible (step 8)\nchoice = by_chi_square if by_chi_square == by_residual else None\nprint('Chosen:\
+    \ candidate', choice)\n# The report below shows the chosen candidate\nproject = candidates[choice][0]"
   callouts:
   - title: Record the choice
     text: Open the **Analysis** page.
@@ -368,16 +433,25 @@ steps:
     target: appBar.tab.analysis
     check: page:analysis
   - title: Record the choice
-    text: 'Candidate B ends at a reduced χ² of about 57.02, candidate A at about 6.25. Keep the candidate with the lower value,
-      provided its residual is also flat at the magnetic peaks: here candidate A. After this tutorial you can open candidate
-      A again from the `cosio_candidate_a` folder, with **Load project** → **Open project folder…** on the Project page.'
+    text: 'Candidate B ends at a reduced χ² of about 57.0, candidate A at about 6.25. Keep the candidate with the lower value,
+      provided its residual is also smaller at the magnetic peaks and its moments are plausible: here candidate A. After this
+      tutorial you can open candidate A again from the `cosio_candidate_a` folder, with **Load project** → **Open project
+      folder…** on the Project page.'
     page: analysis
     target: statusBar.fit.values
+  cli: 'grep -H _fit_result.reduced_chi_square cosio_candidate_a/analysis/analysis.edi cosio_candidate_b/analysis/analysis.edi
+
+    '
+  explain: 'Keep the candidate with the lower reduced χ² only when its residual at the magnetic peaks is also smaller and
+    its moments are plausible. Candidate A wins on all three: reduced χ² 6.25 against 57.03, a residual within 172 against
+    1451 counts, and moments near 3 μB. Candidate A is the known D20 model of lesson 5.1, with the same 47 free parameters.'
 results:
-- Candidate A and B result values are unverified. Record each setting, the approved free set, fit statistics and moment components.
-  The known fit supplies a control.
-- '`_fit_result.reduced_chi_square 6.25129` from saved `pd-neut-cwl_cosio-d20_2k/analysis/analysis.edi:79`.'
-- '`_fit_result.prof_wr_factor 0.0468958` from saved `pd-neut-cwl_cosio-d20_2k/analysis/analysis.edi:89`.'
+- 'Candidate A, 62.441: reduced χ² 6.25, residual from 10 to 40° between −129 and +172 counts, Co1 3.15 μB and Co2 2.588(40)
+  μB.'
+- 'Candidate B, 62.448: reduced χ² 57.03, residual between −148 and +1451 counts, Co1 1.45 μB and Co2 0.53(40) μB.'
+- Both fits have 47 free parameters and the same start. The choice is candidate A, the model of lesson 5.1.
+- On the command line the candidates are the folders `cosio_candidate_a` and `cosio_candidate_b`, with `_fit_result.reduced_chi_square`
+  6.25136 and 57.0292 in their `analysis/analysis.edi`.
 data:
 - Catalogue project `pd-neut-cwl_cosio-d20_2k` → `projects/pd-neut-cwl_cosio-d20_2k.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue project `pd-neut-cwl_cosio-d20` → `projects/pd-neut-cwl_cosio-d20.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).

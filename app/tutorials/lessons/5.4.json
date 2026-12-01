@@ -79,7 +79,7 @@
         },
         {
           "title": "Fit candidate A",
-          "text": "Note candidate A's residual from 10° to 40°: flat, with only small wiggles at the magnetic peaks. You compare it with candidate B's later.",
+          "text": "Note candidate A's residual from 10° to 40°: small, from about −130 to +170 counts, largest at the first magnetic peak near 10.8°. You compare it with candidate B's later.",
           "page": "analysis",
           "target": "chart.view.residual"
         },
@@ -158,7 +158,7 @@
         },
         {
           "title": "Fit candidate B",
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 57.02 (it was 120.05 before this fit).",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 57.0 (about 120.1 before this fit).",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -214,7 +214,7 @@
         },
         {
           "title": "Compare the same residual region",
-          "text": "Look at the residual from 10° to 40° again. Candidate B leaves large spikes at the magnetic peaks, where candidate A's residual was flat.",
+          "text": "Look at the residual from 10° to 40° again. Candidate B leaves large spikes at the magnetic peaks, up to about 1450 counts, where candidate A's residual stayed within about 170 counts.",
           "page": "analysis",
           "target": "chart.view.residual"
         },
@@ -233,7 +233,7 @@
         },
         {
           "title": "Compare moment components",
-          "text": "Candidate B's moments: **|M|** of Co1 about 1.47 μB and **My** of Co2 about 0.44 μB, much smaller than the 3.15 and 2.59 μB you noted for candidate A.",
+          "text": "Candidate B's moments: **|M|** of Co1 about 1.5 μB and **My** of Co2 about 0.5 μB, much smaller than the 3.15 and 2.59 μB you noted for candidate A.",
           "page": "structure",
           "target": "atomSiteMoments.list",
           "tab": "basic"
@@ -254,7 +254,7 @@
         },
         {
           "title": "Record the choice",
-          "text": "Candidate B ends at a reduced χ² of about 57.02, candidate A at about 6.25. Keep the candidate with the lower value, provided its residual is also flat at the magnetic peaks: here candidate A. After this tutorial you can open candidate A again from the `cosio_candidate_a` folder, with **Load project** → **Open project folder…** on the Project page.",
+          "text": "Candidate B ends at a reduced χ² of about 57.0, candidate A at about 6.25. Keep the candidate with the lower value, provided its residual is also smaller at the magnetic peaks and its moments are plausible: here candidate A. After this tutorial you can open candidate A again from the `cosio_candidate_a` folder, with **Load project** → **Open project folder…** on the Project page.",
           "page": "analysis",
           "target": "statusBar.fit.values"
         }
