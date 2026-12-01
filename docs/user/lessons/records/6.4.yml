@@ -18,7 +18,7 @@ interfaces_note: App, Python and CLI. Use the Python package for `python -m edi`
   views in CLI.
 learn:
 - Share compatible parameters across banks.
-- Inspect the alias and constraint rows that implement sharing.
+- Compare sharing with the alias and constraint rows that tie the same parameters by hand.
 start:
   note: Use the SENJU catalogue case, whose three extinction coefficients are shared across its six banks. Step 8 builds the
     same ties by hand, with aliases and constraints, and fits them for comparison.
@@ -72,7 +72,7 @@ steps:
   - examples.open.sc-neut-tof_taurine-senju
   callouts:
   - title: Open the SENJU example
-    text: Click **Start** to begin on the Project page.
+    text: Click **Start** to begin on the Project page. This lesson builds on lessons 2.5, 4.3 and 6.2.
     page: home
     target: home.start
     check: page:project
@@ -316,10 +316,11 @@ steps:
   - python
   - cli
   callouts:
-  - title: Compare with the manual control
-    text: 'An earlier copy of this example tied the banks with hand-written aliases and constraints in place of sharing. It
-      gave the same fit: **x11** 0.0584 and reduced χ² 30.27. Sharing reaches it with these lists empty. That copy is not
-      in **Examples**.'
+  - title: Compare with the hand-written ties
+    text: 'The same ties written by hand need one alias for each bank''s coefficient and one constraint for each of banks
+      2 to 6, such as `x11_2 = x11_1`. That copy is not in **Examples**: step 8 of this lesson''s Python and command-line
+      pages builds it and fits it. It gives the same result as sharing: **x11** 0.0584(36) and reduced χ² 30.27. Sharing reaches
+      it with these lists empty. Next: lesson 6.5, Sequential fits.'
     page: analysis
     target: constraints.list
     tab: extras
