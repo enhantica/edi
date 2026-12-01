@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Open the nuclear-only project",
-          "text": "Click **Start** to begin on the Project page.",
+          "text": "This lesson follows lessons 5.1 and 3.3. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -147,7 +147,10 @@
           "text": "The app marks the strongest peaks the nuclear pattern leaves unexplained, each a line on the pattern. Click a peak to mark it, or click a mark to drop it.",
           "page": "experiment",
           "target": "chart.peaks",
-          "tab": "tools"
+          "tab": "tools",
+          "reads": [
+            "kSearch.list"
+          ]
         },
         {
           "title": "Mark the unexplained peaks",
@@ -166,10 +169,9 @@
         },
         {
           "title": "Inspect the ranked vectors",
-          "text": "**Possible propagation vectors** lists the vectors that index the marked peaks, best first, with how many peaks each indexes and its worst misfit. Click the first row, **Γ** with k (0,0,0).",
+          "text": "**Possible propagation vectors** lists the vectors that index the marked peaks, best first, with how many peaks each indexes and its worst misfit. The first row, **Γ** with k (0,0,0), is already selected.",
           "page": "experiment",
-          "target": "chart.kVector.0",
-          "check": "current:chart.kVectors=0"
+          "target": "chart.kVector.0"
         },
         {
           "title": "Select a candidate vector",
@@ -180,7 +182,7 @@
         },
         {
           "title": "Select a candidate vector",
-          "text": "The **Magnetic symmetry analysis** dialog opens with k (0,0,0) and the magnetic groups it allows. Nothing is applied yet: the next lesson chooses a group and adds it. You can close the dialog with **Cancel**.",
+          "text": "The **Magnetic symmetry analysis** dialog opens with k (0,0,0) and the magnetic groups it allows. Nothing is applied yet. You can close the dialog with **Cancel**. Next: lesson 5.3, Choose a magnetic group, chooses one of these groups and adds it.",
           "page": "experiment",
           "target": "magnetic.graph"
         }

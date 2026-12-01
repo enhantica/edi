@@ -103,7 +103,7 @@ steps:
     '
   callouts:
   - title: Open the nuclear-only project
-    text: Click **Start** to begin on the Project page.
+    text: This lesson follows lessons 5.1 and 3.3. Click **Start** to begin on the Project page.
     page: home
     target: home.start
     check: page:project
@@ -234,6 +234,8 @@ steps:
     page: experiment
     target: chart.peaks
     tab: tools
+    reads:
+    - kSearch.list
   - title: Mark the unexplained peaks
     text: 'The marked peaks are listed in the **k-vector search** table, each with its 2θ and d: 7 peaks, the first at 2θ
       about 10.70°, d about 10.32 Å.'
@@ -260,10 +262,9 @@ steps:
   callouts:
   - title: Inspect the ranked vectors
     text: '**Possible propagation vectors** lists the vectors that index the marked peaks, best first, with how many peaks
-      each indexes and its worst misfit. Click the first row, **Γ** with k (0,0,0).'
+      each indexes and its worst misfit. The first row, **Γ** with k (0,0,0), is already selected.'
     page: experiment
     target: chart.kVector.0
-    check: current:chart.kVectors=0
   explain: Γ, k = (0,0,0), indexes 6 of the 7 marked peaks with the same cell as the crystal. The vectors that index all 7
     need a cell 22 to 24 times longer, so Γ is the candidate to try first. Python and the command line have no peak marking
     or k search. Do this step in the [App version of this lesson](../app/5.2.md#step-05).
@@ -325,7 +326,8 @@ steps:
     check: shown:magnetic.toolbar
   - title: Select a candidate vector
     text: 'The **Magnetic symmetry analysis** dialog opens with k (0,0,0) and the magnetic groups it allows. Nothing is applied
-      yet: the next lesson chooses a group and adds it. You can close the dialog with **Cancel**.'
+      yet. You can close the dialog with **Cancel**. Next: lesson 5.3, Choose a magnetic group, chooses one of these groups
+      and adds it.'
     page: experiment
     target: magnetic.graph
   explain: 'In Python and on the command line, enter the vector the App search ranks first (step 5). With k = 0,0,0 a magnetic
