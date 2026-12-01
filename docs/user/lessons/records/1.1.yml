@@ -212,7 +212,8 @@ steps:
     target: sideBar.tab.text
     check: open:sideBar.tab.text
   - title: Change one display preference
-    text: Note what **Show** above the text reads now, so you can set it back. In a new installation it reads **Editable**.
+    text: 'Note what **Show** above the text reads now, so you can set it back after the lesson. The lesson starts from **Editable**,
+      the value in a new installation: if **Show** reads **Everything**, choose **Editable**.'
     page: project
     target: text.show
     tab: text
@@ -229,7 +230,7 @@ steps:
     target: text.view
     tab: text
   - title: Change one display preference
-    text: Set **Show** back to the value you noted, **Editable** in a new installation.
+    text: Set **Show** back to **Editable**.
     page: project
     target: text.show
     tab: text
@@ -273,7 +274,8 @@ steps:
     tab: basic
     check: menu-closed:project.saveAs.folder
   - title: Save a working copy
-    text: In the file dialog that opens, save the project as a new folder named `lbco_hrpt_copy`.
+    text: In the file dialog that opens, save the project as a new folder named `lbco_hrpt_copy`. If a `lbco_hrpt_copy` from
+      an earlier run is there, save it in another folder or delete the old copy first.
     page: project
     target: project.saveAs
     tab: basic
@@ -290,8 +292,8 @@ steps:
   note: App control only. Python and CLI have no equivalent GUI step.
   callouts:
   - title: Restore the original preference
-    text: '**Show** reads the value you noted again: you set it back before saving. A preference belongs to the app, not to
-      the project, so saving did not store it.'
+    text: '**Show** reads **Editable** again: you set it back before saving. A preference belongs to the app, not to the project,
+      so saving did not store it.'
     page: project
     target: text.show
     tab: text
@@ -304,8 +306,9 @@ steps:
   callouts:
   - title: Restore your own project
     text: 'End the lesson with **✕** below: it closes the copy and brings back the project you had open, if any. **✓** keeps
-      the copy open instead. Either way the **lbco_hrpt_copy** folder stays on disk where you saved it. Next, the tour **Getting
-      around** in **Home → Tutorials** shows each page in full.'
+      the copy open instead. Either way the **lbco_hrpt_copy** folder stays on disk where you saved it. If **Show** read **Everything**
+      before the lesson, choose it again. Next: lesson **1.2. Your first calculated pattern** in **Home → Tutorials**, where
+      the tour **Getting around** shows each page in full.'
   explain: Python and the command line open no project of their own before the lesson, so there is nothing to restore.
 results:
 - The working copy `lbco_hrpt_copy` holds the same measured HRPT data as the example, 3098 points, and the wavelength `_instrument.setup_wavelength

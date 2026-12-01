@@ -63,7 +63,6 @@
       "tour": "lessons/1.1.json",
       "tags": [
         "tutorial:Lesson",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
@@ -86,7 +85,6 @@
       "tags": [
         "tutorial:Lesson",
         "purpose:simulation",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
@@ -108,7 +106,6 @@
       "tour": "lessons/1.3.json",
       "tags": [
         "tutorial:Lesson",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
@@ -222,7 +219,7 @@
     {
       "id": "lesson-3.1",
       "title": "3.1. Load powder data and set the experiment",
-      "description": "Choose the experiment type before loading data. Import measured powder data. Set wavelength and instrument inputs.",
+      "description": "Check the experiment type before loading data, while it can still change. Import measured powder data. Set wavelength and instrument inputs.",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -233,8 +230,6 @@
       "tour": "lessons/3.1.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
@@ -331,7 +326,7 @@
     {
       "id": "lesson-3.6",
       "title": "3.6. Peak profile and asymmetry",
-      "description": "Read which powder profile an experiment uses. Distinguish width from asymmetry. Fit Bérar–Baldinozzi terms.",
+      "description": "Choose a powder profile from the shape of the peaks. Distinguish width from asymmetry. Fit Bérar–Baldinozzi terms.",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -481,8 +476,6 @@
       "tour": "lessons/4.1.json",
       "tags": [
         "tutorial:Lesson",
-        "purpose:refinement",
-        "fittingMode:single",
         "sampleForm:single crystal",
         "probe:neutron",
         "beamMode:constant wavelength",
@@ -729,7 +722,7 @@
     {
       "id": "lesson-6.4",
       "title": "6.4. Shared parameters",
-      "description": "Share compatible parameters across banks. Inspect the alias and constraint rows that implement sharing.",
+      "description": "Share compatible parameters across banks. Compare sharing with the alias and constraint rows that tie the same parameters by hand.",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -767,17 +760,15 @@
         "fittingMode:sequential",
         "sampleForm:powder",
         "probe:xray",
-        "probe:neutron",
         "beamMode:constant wavelength",
         "scatteringType:bragg",
-        "structure:crystal",
-        "structure:magnetic"
+        "structure:crystal"
       ]
     },
     {
       "id": "lesson-6.6",
       "title": "6.6. Series of joint fits",
-      "description": "Run a multi-bank fit at each scan point. Distinguish within-point bank ties from across-point sharing.",
+      "description": "Run a multi-bank fit at each point of a scan, here for its first points only. Distinguish within-point bank ties from across-point sharing.",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -811,7 +802,6 @@
       "tour": "lessons/7.1.json",
       "tags": [
         "tutorial:Lesson",
-        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
