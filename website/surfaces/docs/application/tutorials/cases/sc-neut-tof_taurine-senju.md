@@ -90,14 +90,9 @@ Entries loaded from the database can come with parameters already free. On **Ana
 
 </figure>
 
-## Add the relations
+## Share parameters
 
-The project ties some parameters together from the start. On **Analysis → Extra**, add the aliases and constraints.
-
-<figure class="gui-figure" data-gui-figure>
-<a class="gui-image-link" href="../../../assets/gui/cases/sc-neut-tof_taurine-senju/relations-start.webp?v=8b1632f389f4" data-gui-dark="2fa715110ac5" data-gui-open aria-haspopup="dialog" aria-label="Enlarge screenshot: Add the relations"><svg class="gui-capture" data-gui-view="overview" viewBox="0 0 1480 800" width="1480" height="800" role="img" aria-label="Add the relations"><title>Add the relations</title><defs><clipPath id="gui-clip-relations-start-overview"><rect width="1480" height="800" rx="17.76" /></clipPath></defs><image href="../../../assets/gui/cases/sc-neut-tof_taurine-senju/relations-start.webp?v=8b1632f389f4" data-gui-dark="2fa715110ac5" width="1480" height="800" clip-path="url(#gui-clip-relations-start-overview)" /><rect class="gui-image-frame" width="1480" height="800" rx="17.76" /><path class="is-active" data-gui-region="relations-start-overview-1" data-gui-area="sidebar" data-gui-parts="[[770,287.00000000001046,710,369.5]]" d="M771.000 292.000 Q771.000 288.000 775.000 288.000 L1475.000 288.000 Q1479.000 288.000 1479.000 292.000 L1479.000 651.500 Q1479.000 655.500 1475.000 655.500 L775.000 655.500 Q771.000 655.500 771.000 651.500 Z" /><path data-gui-navigation data-gui-area="navigation" data-gui-parts="[[812.359375,0,67.84375,77]]" d="M813.359 5.000 Q813.359 1.000 817.359 1.000 L875.203 1.000 Q879.203 1.000 879.203 5.000 L879.203 72.000 Q879.203 76.000 875.203 76.000 L817.359 76.000 Q813.359 76.000 813.359 72.000 Z" /></svg></a>
-
-</figure>
+A shared parameter has one value for every experiment and is fitted against all of them. On **Analysis**, tick **Shared** in the **Parameters** table for `senju_1.extinction.coefficient_11`, `senju_1.extinction.coefficient_22`, `senju_1.extinction.coefficient_33`. The other experiments' copies then leave the table.
 
 ## Scales, every site isotropic
 

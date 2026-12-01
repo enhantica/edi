@@ -7,15 +7,18 @@
 #include <string>
 #include <vector>
 
+#include "../../project_copy.hpp"
 #include "edi/calculation.hpp"
 #include "edi/io.hpp"
 
 namespace {
+std::filesystem::path transition_fixture() {
+    return std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() /
+           "fixtures/constraint_expressions/project";
+}
+
 edi::Project transition_project() {
-    return edi::load_project(
-        (std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() /
-         "fixtures/constraint_expressions/project")
-            .string());
+    return edi::load_project(transition_fixture().string());
 }
 void declaration_edit(edi::Project& p, const std::string& kind) {
     if (kind == "clear-all") {
@@ -174,7 +177,8 @@ TEST_CASE("Native unrefreshed constraints save active dependents bare") {
 namespace {
 void check_queued_declaration_edit(const std::string& kind) {
     CAPTURE(kind);
-    auto live = transition_project();
+    const test_support::ProjectCopy fixture(transition_fixture());
+    auto live = edi::load_project(fixture.path().string());
     live.structure().atom_sites[0]->adp_iso.free = true;
     live.minimizer_max_iterations = 2;
     live.calculate();

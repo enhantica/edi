@@ -570,7 +570,10 @@ def test_ci_runs_notebooks_for_every_result_changing_surface() -> None:
     # Before: successful upstream jobs implied reachability. After: declared upstream
     # results drive scheduling; a failed core/native no longer cancels later reporting.
     from tests.fixtures.e09_t75_workflow import (  # noqa: PLC0415 - avoid test-module import cycles
+        CI_ROUTES,
         active,
+        ci_route,
+        expression_value,
     )
     from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415 - defer cross-module test wiring
         jobs,
@@ -583,9 +586,15 @@ def test_ci_runs_notebooks_for_every_result_changing_surface() -> None:
         active(
             data['notebooks'],
             event,
-            states={'changes': 'success', 'native': 'failure', 'core': 'failure'},
+            states={
+                'changes': 'success',
+                'native': 'failure',
+                'core': 'failure',
+                'crysta-sdk': 'success',
+            },
+            **ci_route(data, event, base),
         )
-        for event in ('push', 'pull_request', 'workflow_dispatch')
+        for event, base in CI_ROUTES
     ), '/ notebooks run for every result-changing surface'
     assert 'uses: ./.github/actions/setup-pixi' in notebook_job
     assert 'pixi run notebook-tests' in notebook_job
@@ -595,9 +604,15 @@ def test_ci_runs_notebooks_for_every_result_changing_surface() -> None:
         active(
             data['docs'],
             event,
-            states={'changes': 'success', 'native': 'failure', 'core': 'failure'},
+            states={
+                'changes': 'success',
+                'native': 'failure',
+                'core': 'failure',
+                'crysta-sdk': 'success',
+            },
+            **ci_route(data, event, base),
         )
-        for event in ('push', 'pull_request', 'workflow_dispatch')
+        for event, base in CI_ROUTES
     ), '/ required docs execution cannot be path-filtered'
     if not public:
         for name in ('notebooks', 'docs'):
@@ -612,9 +627,55 @@ def test_ci_runs_notebooks_for_every_result_changing_surface() -> None:
                 'private notebook and docs steps remain required whenever their job executes'
             )
     else:
-        assert set(data['notebooks']['needs']) == {'changes', 'crysta-sdk', 'native', 'core'}, (
-            'public notebooks wait for the common source, native producer and early core tests'
+        notebooks = data['notebooks']
+        assert set(notebooks['needs']) == {'changes'}, (
+            'Notebook scheduling depends on source selection alone'
         )
+        sources = {
+            './.github/actions/crysta-sdk': 'engine SDK',
+            './.github/actions/edi-native': 'native build',
+        }
+        transfers = [step for step in notebooks['steps'] if step.get('uses') in sources]
+        assert [step['uses'] for step in transfers] == list(sources), (
+            'Notebooks restore the SDK and native build within the job'
+        )
+        use = next(
+            step for step in notebooks['steps'] if step.get('run') == 'pixi run notebook-tests'
+        )
+        marker = next(
+            step
+            for step in notebooks['steps']
+            if step.get('name') == 'Notebooks run at night and in the release run'
+        )
+        for step in transfers:
+            assert notebooks['steps'].index(step) < notebooks['steps'].index(use), (
+                'Both Linux artifacts must arrive before notebook execution'
+            )
+            assert (
+                expression_value(
+                    step['with']['platform'], 'schedule', bindings={'runner.os': 'Linux'}
+                )
+                == 'linux-64'
+            ), f'Notebooks restore the Linux {sources[step["uses"]]}'
+        for event, release in (
+            ('pull_request', False),
+            ('push', False),
+            ('schedule', False),
+            ('workflow_dispatch', False),
+            ('workflow_dispatch', True),
+        ):
+            bindings = {'inputs.release': release}
+            nightly = event == 'schedule' or release
+            assert (
+                active({'if': notebooks['env']['NIGHTLY']}, event, bindings=bindings) is nightly
+            ), 'Notebook work is enabled by the schedule or explicit release input'
+            bindings['env.NIGHTLY'] = str(nightly).lower()
+            assert all(
+                active(step, event, bindings=bindings) is nightly for step in [*transfers, use]
+            ), 'Both artifact waits and notebook execution follow the nightly scope'
+            assert active(marker, event, bindings=bindings) is (not nightly), (
+                'Ordinary dispatch reports the same notebook cadence receipt as PR and push'
+            )
         from tests.system.py.test_e04_t12_public_release import (  # noqa: PLC0415 - avoid test-module import cycles
             test_public_ci_uses_hosted_runners_and_guards_private_tokens,
         )

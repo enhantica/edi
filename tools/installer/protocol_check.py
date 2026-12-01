@@ -7,10 +7,12 @@ import contextlib
 import functools
 import json
 import os
+import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET  # noqa: S405 - binarycreator's and our own XML only
 from collections.abc import Iterator
+from itertools import combinations
 from pathlib import Path
 from unittest.mock import patch
 
@@ -19,6 +21,8 @@ from package import (
     APP_COMPONENT,
     ASSISTANT_COMPONENT,
     ASSISTANT_RUNTIME,
+    CLAUDE_COMPONENT,
+    COPILOT_COMPONENT,
     MAINTENANCE_STAGING,
     ROOT,
     SUFFIX,
@@ -28,6 +32,7 @@ from package import (
     add_maintenance_resource,
     build_maintenance_tool,
     clean_environment,
+    distributed_assistants,
     installer_from_download,
     maintenance_item,
     maintenance_script,
@@ -45,6 +50,17 @@ from package import (
 RELEASED_TAG = 'v2026.11.27'
 # The speech model's stand-in, in the voice component.
 VOICE_MARKER = VOICE_MODEL / 'voice.txt'
+
+ASSISTANT_MARKERS = {
+    ASSISTANT_COMPONENT: ASSISTANT_RUNTIME / 'chatgpt.txt',
+    CLAUDE_COMPONENT: Path('libexec/edi/claude/claude.txt'),
+    COPILOT_COMPONENT: Path('libexec/edi/copilot/copilot.txt'),
+}
+# Every optional component's installed marker and its text: the assistants, then voice input.
+OPTIONAL_MARKERS = {
+    **{component: (path, component + '\n') for component, path in ASSISTANT_MARKERS.items()},
+    VOICE_COMPONENT: (VOICE_MARKER, 'optional voice marker\n'),
+}
 
 # Added to one 26.18 build's component script: its update fails once the component's own
 # operations have run, so the Framework rolls it back.
@@ -226,9 +242,10 @@ def check(tools: Path, output: Path) -> None:
     )
     marker.parent.mkdir(parents=True)
     marker.write_text('first marker\n')
-    assistant_marker = stage / ASSISTANT_RUNTIME / 'assistant.txt'
-    assistant_marker.parent.mkdir(parents=True)
-    assistant_marker.write_text('optional assistant marker\n')
+    for component, relative in ASSISTANT_MARKERS.items():
+        assistant_marker = stage / relative
+        assistant_marker.parent.mkdir(parents=True)
+        assistant_marker.write_text(component + '\n', encoding='utf-8')
     repository = (output / 'online/repository').as_uri() + '/'
     # Substitute only the endpoint; install and maintenance use the real embedded configuration.
     # The update goes from the last old-form version to the first YY.N, which sorts lower by its
@@ -236,14 +253,17 @@ def check(tools: Path, output: Path) -> None:
     # the released controller and stylesheet, another tick image, and no replacement for the
     # tool's default resource, so only the update can bring the new pages.
     # The marker stands in for the speech model, so every release below checks it against its own
-    # pin.
+    # pin. The marker installers are internal builds, so they exercise Claude before its
+    # distribution is public; a public build of the same stage carries only the distributed
+    # assistants.
     with voice_stand_ins(stage):
         with (
             patch('package.repository_urls', return_value=(repository,)),
             patch('package.write_controller', released_controller),
             patch('package.write_resources', first_release_resources),
         ):
-            offline = package_app(stage, tools, output / 'offline', '2026.11.31')
+            offline = package_app(stage, tools, output / 'offline', '2026.11.31', internal=True)
+            check_public(package_app(stage, tools, output / 'public', '2026.11.31'), output)
         if list((output / 'offline/source/packages').glob('*/data/**/' + RESOURCE_NAME)):
             raise RuntimeError(f'The first release ships {RESOURCE_NAME}, which 2026.11 did not')
         marker.write_text('second marker\n')
@@ -254,7 +274,9 @@ def check(tools: Path, output: Path) -> None:
         new_tool = (
             build_maintenance_tool(tools, output / 'online tool', '1') if tool_builds else None
         )
-        online = package_app(stage, tools, output / 'online', '26.17', repository, (), new_tool)
+        online = package_app(
+            stage, tools, output / 'online', '26.17', repository, (), new_tool, internal=True
+        )
         require_no_online_voice(output / 'online/repository')
         for name in ('Installer.qs', 'resources/CheckMark.png'):
             first, new = (output / kind / 'source/config' / name for kind in ('offline', 'online'))
@@ -284,22 +306,24 @@ def check(tools: Path, output: Path) -> None:
                 (failing / 'repository').as_uri() + '/',
                 (),
                 third_tool,
+                internal=True,
             )
         update = output / 'update-26.18'
         package_app(
-            stage, tools, update, '26.18', (update / 'repository').as_uri() + '/', (), third_tool
+            stage,
+            tools,
+            update,
+            '26.18',
+            (update / 'repository').as_uri() + '/',
+            (),
+            third_tool,
+            internal=True,
         )
     (output / 'isolated home').mkdir()
     # The interrupted update leaves an installation the Framework can no longer update, so the
     # successful second update starts from an installation of its own.
     for kind, bootstrap in [('offline', offline), ('interrupted', offline), ('online', online)]:
-        exercise(
-            kind,
-            bootstrap,
-            output,
-            marker.relative_to(stage),
-            assistant_marker.relative_to(stage),
-        )
+        exercise(kind, bootstrap, output, marker.relative_to(stage))
     remove_offline_voice(offline, output, marker.relative_to(stage))
     (output / 'passed.json').write_text(
         json.dumps({'passed': True, 'transport': 'file', 'application_test': False}) + '\n'
@@ -307,9 +331,13 @@ def check(tools: Path, output: Path) -> None:
 
 
 def require_no_online_voice(repository: Path) -> None:
-    """Voice input is in the offline installer only (ADR-0107): the online repository has none."""
+    """A testing online repository, as the marker builds are, withholds voice input.
+
+    Its archive has no route there (tools/release/promote.py TESTING_WITHHELD); a stable one
+    carries it as a release asset (edi ADR-0071).
+    """
     if VOICE_COMPONENT in (repository / 'Updates.xml').read_text(encoding='utf-8'):
-        raise RuntimeError('The online repository carries the voice component')
+        raise RuntimeError('The testing online repository carries the voice component')
 
 
 def write_voice_marker(stage: Path) -> dict:
@@ -338,9 +366,7 @@ def voice_stand_ins(stage: Path) -> Iterator[None]:
         yield
 
 
-def exercise(
-    kind: str, bootstrap: Path, output: Path, marker: Path, assistant_marker: Path
-) -> None:
+def exercise(kind: str, bootstrap: Path, output: Path, marker: Path) -> None:
     env = clean_environment(output / 'isolated home' / kind)
     metadata = json.loads((bootstrap.parent / 'installer.json').read_text())
     executable = installer_command(
@@ -375,10 +401,7 @@ def exercise(
             expected = 'first marker\n' if first_release else 'second marker\n'
             if installed.read_text() != expected:
                 raise RuntimeError('Installer did not install the expected component')
-            installed_assistant = target / assistant_marker
-            installed_voice = target / VOICE_MARKER
-            if installed_assistant.exists() or installed_voice.exists():
-                raise RuntimeError('Default installation selected an optional component')
+            check_optional(target, set())
             # The first release's install shows its pages, which proves the check below can tell
             # them apart; the online install shows the new ones.
             maintenance_pages(
@@ -391,25 +414,83 @@ def exercise(
             else:
                 if kind == 'offline':
                     second_update(target, maintenance, installed, output, options)
-                # Voice input has no online component to add (ADR-0107).
-                add_and_remove(
-                    maintenance,
-                    installed,
-                    ASSISTANT_COMPONENT,
-                    installed_assistant,
-                    'optional assistant marker\n',
-                    kind,
-                    options,
-                )
+                add_and_remove(maintenance, installed, target, kind, options)
         finally:
             run([maintenance, '--default-answer', '--confirm-command', 'purge'], **options)
         purged(target, installed)
+        if kind == 'offline':
+            check_offline_subsets(executable, maintenance, target, installed, options)
+
+
+def check_public(bootstrap: Path, output: Path) -> None:
+    """Require a public installer to offer exactly the distributed assistants."""
+    metadata = json.loads((bootstrap.parent / 'installer.json').read_text())
+    offer = offered(
+        installer_command(
+            installer_from_download(
+                bootstrap.parent / metadata['download'], output / 'public/unpacked'
+            )
+        ),
+        clean_environment(output / 'public/home'),
+    )
+    if metadata['internal'] or offer & set(ASSISTANT_MARKERS) != set(distributed_assistants()):
+        raise RuntimeError('A public installer carries an assistant that is not distributed')
+
+
+def offered(executable: Path, env: dict) -> set[str]:
+    """The components an installer offers, as its search command lists them."""
+    result = subprocess.run(
+        [executable, 'search'], env=env, capture_output=True, text=True, timeout=60, check=True
+    )
+    return set(re.findall(r'<package name="([^"]+)"', result.stdout + result.stderr))
+
+
+def check_optional(target: Path, expected: set[str]) -> None:
+    """Read the installed marker of each optional component after an operation."""
+    for component, (relative, text) in OPTIONAL_MARKERS.items():
+        installed = target / relative
+        if component in expected:
+            if not installed.is_file() or installed.read_text(encoding='utf-8') != text:
+                raise RuntimeError(f'Installer did not preserve the selected {component} payload')
+        elif installed.exists():
+            raise RuntimeError(f'Installer installed the unselected {component} payload')
+
+
+def check_offline_subsets(executable, maintenance, target, installed, options) -> None:
+    """Install each choice of assistants from the offline installer into a fresh folder."""
+    install = [
+        executable,
+        '--root',
+        target,
+        '--accept-licenses',
+        '--default-answer',
+        '--confirm-command',
+        'install',
+    ]
+    subsets = [
+        subset
+        for count in range(1, len(ASSISTANT_MARKERS) + 1)
+        for subset in combinations(ASSISTANT_MARKERS, count)
+    ]
+    for index, subset in enumerate(subsets, 1):
+        # A fresh folder each time: on Windows the purged tool removes itself only after it exits,
+        # and an installer refuses a folder that is not empty.
+        folder = target.with_name(f'{target.name} {index}')
+        install[2] = folder
+        run([*install, *subset], **options)
+        try:
+            if (folder / installed.relative_to(target)).read_text() != 'first marker\n':
+                raise RuntimeError('Selecting assistants must retain the application')
+            check_optional(folder, set(subset))
+        finally:
+            tool = folder / maintenance.relative_to(target)
+            run([tool, '--default-answer', '--confirm-command', 'purge'], **options)
 
 
 def remove_offline_voice(bootstrap: Path, output: Path, marker: Path) -> None:
     """Install voice input from the offline installer, then remove only it (ADR-0107).
 
-    The online repository has no voice component, so Change components can remove voice input
+    The testing online repository withholds voice input, so Change components there can remove it
     from an offline installation but not add it.
     """
     kind = 'offline voice'
@@ -479,23 +560,26 @@ def purged(target: Path, installed: Path) -> None:
 
 
 def add_and_remove(
-    maintenance: Path,
-    installed: Path,
-    component: str,
-    optional: Path,
-    text: str,
-    kind: str,
-    options: dict,
+    maintenance: Path, installed: Path, target: Path, kind: str, options: dict
 ) -> None:
-    """Install and remove an optional component, leaving the application as it was."""
+    """Install and remove each assistant, leaving the application as it was.
+
+    Voice input is not in the testing online repository these updates read; remove_offline_voice
+    covers it.
+    """
     final = 'third marker\n' if kind == 'offline' else 'second marker\n'
     maintenance_args = [maintenance, '--accept-licenses', '--default-answer', '--confirm-command']
-    run([*maintenance_args, 'install', component], **options)
-    if not optional.is_file() or optional.read_text(encoding='utf-8') != text:
-        raise RuntimeError(f'Maintenance tool did not install {component}')
-    run([*maintenance_args, 'remove', component], **options)
-    if optional.exists() or installed.read_text(encoding='utf-8') != final:
-        raise RuntimeError(f'Removing {component} changed the required application')
+    selected = set()
+    for component in ASSISTANT_MARKERS:
+        run([*maintenance_args, 'install', component], **options)
+        selected.add(component)
+        check_optional(target, selected)
+    for component in ASSISTANT_MARKERS:
+        run([*maintenance_args, 'remove', component], **options)
+        selected.remove(component)
+        check_optional(target, selected)
+    if installed.read_text(encoding='utf-8') != final:
+        raise RuntimeError('Removing an optional component changed the required application')
 
 
 def first_update(

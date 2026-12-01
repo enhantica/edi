@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import active
+from tests.fixtures.e09_t75_workflow import CI_ROUTES, active, ci_jobs, ci_route
 from tests.integration.py.ci_runner_contract import self_hosted_runners
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -167,7 +167,7 @@ def test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs() -> None:
         assert condition, f'missing condition for CI job: {name}'
         return set(re.findall(r'needs\.changes\.outputs\.(\w+)', condition.group(1)))
 
-    jobs = yaml.safe_load(workflow)['jobs']
+    jobs = ci_jobs(yaml.safe_load(workflow)['jobs'])
     assert jobs, 'E01: CI has concrete jobs whose runners can be checked'
     runners = [runner for job in jobs.values() for runner in self_hosted_runners(job)]
     from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415 - defer cross-module test wiring
@@ -213,10 +213,24 @@ def test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs() -> None:
 
     app_wasm = job_body('app-wasm')
     assert all(
-        active(jobs['app-wasm'], event, states={'changes': 'success', 'core': 'success'})
+        active(
+            jobs['app-wasm'],
+            event,
+            states={'changes': 'success', 'core': 'success'},
+            **ci_route(jobs, event, base),
+        )
         == (not public or event != 'pull_request')
-        for event in ('push', 'pull_request', 'schedule', 'workflow_dispatch')
-    ), 'WebAssembly runs on push, nightly and full manual; public PRs keep fast checks'
+        for event, base in CI_ROUTES
+    ), 'WebAssembly runs on push, nightly and dispatch; unchanged public PRs skip'
+    if public:
+        assert active(
+            jobs['app-wasm'],
+            'pull_request',
+            wasm_build=True,
+            states={'changes': 'success'},
+            **ci_route(jobs, 'pull_request', 'dev'),
+        ), 'Changed browser inputs still run on a trusted task PR'
+
     assert 'wasm-build' in app_wasm and 'wasm-check' in app_wasm, (
         'the WebAssembly job builds and checks the real site'
     )

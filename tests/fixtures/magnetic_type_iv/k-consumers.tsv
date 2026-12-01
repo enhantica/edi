@@ -1,0 +1,9 @@
+# id	written k	exact reduced k	compatible parent a repeat	admission	routes
+small	1/2,0,0	1/2,0,0	2	pass	all
+bound	23/48,0,0	23/48,0,0	48	pass	all
+above	1/49,0,0	1/49,0,0	49	refuse	all
+reduced	46/96,0,0	23/48,0,0	48	pass	input
+long-half	0.5000000000000000000,0,0	1/2,0,0	2	pass	input
+prefix-tail	0.12000001,0,0	12000001/100000000,0,0	25	refuse	input
+exponent	3.125e-2,0,0	1/32,0,0	32	pass	file
+centred-odd	9007199254740993,0,0	9007199254740993,0,0	1	pass	centred

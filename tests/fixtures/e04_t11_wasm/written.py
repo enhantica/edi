@@ -11,6 +11,7 @@ import hashlib
 import json
 import math
 import re
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -448,7 +449,11 @@ def compare_written(actual_root, reference_root, fixture):
         p.relative_to(reference_root).as_posix() for p in reference_root.rglob('*') if p.is_file()
     }
     if actual_files != expected_files:
-        raise ValueError('written project file inventory changed')
+        raise ValueError(
+            'written project file inventory changed: '
+            f'missing {sorted(expected_files - actual_files)!r}, '
+            f'unexpected {sorted(actual_files - expected_files)!r}'
+        )
     return {'scientific_documents': len(expected), 'extra_cells': len(expected_extra)}
 
 
@@ -699,19 +704,20 @@ def fit_with_trace(project, loaded):
 def capture_historical(case, fixture, old, source, names, banks, output):
     """Retain the independently anchored regression before touching the default run."""
     output.mkdir()
-    project = edi.Project.load(source)
-    analysis = document(source / 'analysis/analysis.edi', 'analysis/analysis.edi')
-    project._minimizer_max_iterations = int(
-        analysis.find_value('_minimizer.max_iterations') or '1000'
-    )
-    project._minimizer_chi_square_tolerance = (
-        project._minimizer_chi_square_tolerance or solver_vehicles.HISTORICAL_TOLERANCE
-    )
-    project.analysis.descent = solver_vehicles.HISTORICAL['descent']
-    project.analysis.stop_rules = solver_vehicles.HISTORICAL['stop_rules']
-    loaded = capture_loaded(project, source, case, old, output, solver_vehicles.HISTORICAL)
-    raw, result = fit_with_trace(project, loaded)
-    report = edi.machine_report(project, result, edi.VerbosityEnum.FULL)
+    with tempfile.TemporaryDirectory(prefix='native-written-historical-') as scratch:
+        project = edi.Project.load(shutil.copytree(source, Path(scratch) / 'project'))
+        analysis = document(source / 'analysis/analysis.edi', 'analysis/analysis.edi')
+        project._minimizer_max_iterations = int(
+            analysis.find_value('_minimizer.max_iterations') or '1000'
+        )
+        project._minimizer_chi_square_tolerance = (
+            project._minimizer_chi_square_tolerance or solver_vehicles.HISTORICAL_TOLERANCE
+        )
+        project.analysis.descent = solver_vehicles.HISTORICAL['descent']
+        project.analysis.stop_rules = solver_vehicles.HISTORICAL['stop_rules']
+        loaded = capture_loaded(project, source, case, old, output, solver_vehicles.HISTORICAL)
+        raw, result = fit_with_trace(project, loaded)
+        report = edi.machine_report(project, result, edi.VerbosityEnum.FULL)
     (output / 'raw.json').write_text(json.dumps(raw, indent=2, allow_nan=False) + '\n')
     (output / 'machine.txt').write_text(report)
     qualify_historical(
@@ -763,31 +769,33 @@ def capture(root, case, output, module_sha256, build_commit):
     # Persist and serialize BEFORE load/fit/Save: enum-bearing late metadata cannot
     # discard actual producer custody as it did in root497.
     (output / 'producer.json').write_text(json.dumps(producer, indent=2) + '\n')
+    # Both fits can publish result records next to the project they load.
     capture_historical(case, fixture, old, source, names, banks, output / 'historical')
-    project = edi.Project.load(source)
-    loaded = capture_loaded(
-        project, source, case, old, output, fixture['_iteration_domain']['conditions']
-    )
-    raw, result = fit_with_trace(project, loaded)
-    (output / 'raw.json').write_text(json.dumps(raw, indent=2, allow_nan=False) + '\n')
-    report = edi.machine_report(project, result, edi.VerbosityEnum.FULL)
-    (output / 'machine.txt').write_text(report)
-    qualify_current(
-        fixture,
-        old,
-        raw,
-        report,
-        raw_candidates(fixture, old, names, banks, source),
-        names,
-        source,
-        loaded=loaded,
-    )
+    with tempfile.TemporaryDirectory(prefix='native-written-current-') as scratch:
+        project = edi.Project.load(shutil.copytree(source, Path(scratch) / 'current'))
+        loaded = capture_loaded(
+            project, source, case, old, output, fixture['_iteration_domain']['conditions']
+        )
+        raw, result = fit_with_trace(project, loaded)
+        (output / 'raw.json').write_text(json.dumps(raw, indent=2, allow_nan=False) + '\n')
+        report = edi.machine_report(project, result, edi.VerbosityEnum.FULL)
+        (output / 'machine.txt').write_text(report)
+        qualify_current(
+            fixture,
+            old,
+            raw,
+            report,
+            raw_candidates(fixture, old, names, banks, source),
+            names,
+            source,
+            loaded=loaded,
+        )
 
-    capture_arrays(project, output, banks, 'raw-arrays.npz')
-    destination = output / 'project'
-    project.save_as(destination)
-    iteration_domains.saved(destination, raw, report)
-    capture_arrays(project, output, banks, 'written-arrays.npz')
+        capture_arrays(project, output, banks, 'raw-arrays.npz')
+        destination = output / 'project'
+        project.save_as(destination)
+        iteration_domains.saved(destination, raw, report)
+        capture_arrays(project, output, banks, 'written-arrays.npz')
     opened = edi.Project.load(destination)
     capture_arrays(opened, output, banks, 'reopened-arrays.npz')
     iteration_domains.saved(destination, raw, report)

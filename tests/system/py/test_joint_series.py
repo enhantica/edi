@@ -1,20 +1,120 @@
 """A point owns a joint fit and two consistent, append-only result tables."""
 
+import os
 import shutil
+import subprocess
+from pathlib import Path
 
 import edi as engine
 import numpy as np
 import pytest
 
 from tests.fixtures.joint_series import cases, oracle, persistence
+from tests.fixtures.native_process import native_executable
 
 
 def result_tables(directory):
     point_file = directory / 'analysis/results.csv'
     bank_file = directory / 'analysis/results_experiments.csv'
-    assert point_file.is_file(), 'A joint series must produce its point table'
-    assert bank_file.is_file(), 'A joint series must produce its experiment table'
+    assert point_file.is_file(), 'A completed fit must publish its point table'
+    assert bank_file.is_file(), 'A completed fit must publish its experiment table'
     return cases.csv_rows(point_file), cases.csv_rows(bank_file)
+
+
+@pytest.mark.parametrize('mode', ['single', 'joint'])
+def test_non_scan_results_are_a_record_of_the_fit(tmp_path, mode):
+    root, _ = cases.fit_record_project(tmp_path / 'project', engine, mode)
+    project = engine.Project.load(root)
+    project.analysis.fit()
+    (point_header, points), (bank_header, banks) = result_tables(root)
+    names = cases.BANKS[:1] if mode == 'single' else cases.BANKS
+    assert [row['point'] for row in points] == ['fit'], (
+        'A single or Joint fit of experiments records exactly one fitted point'
+    )
+    assert [(row['point'], row['experiment']) for row in banks] == [
+        ('fit', name) for name in names
+    ], 'The last fit has one result row for every experiment at the fitted point'
+    assert float(points[0]['phase.cell.length_a']) == pytest.approx(cases.CELLS[0], abs=0.002), (
+        'The fit record reports the recovered cell of the authored observations'
+    )
+    for index, row in enumerate(banks):
+        assert float(row['linked_structure.phase.scale']) == pytest.approx(
+            cases.SCALES[0][index], rel=0.015
+        ), 'Each experiment record reports its own recovered scale'
+
+    project.save()
+    control = tmp_path / 'model-only'
+    shutil.copytree(root, control)
+    point_path = 'analysis/results.csv'
+    bank_path = 'analysis/results_experiments.csv'
+    for relative in (point_path, bank_path):
+        (control / relative).unlink()
+    baseline = engine.Project.load(control)
+    points[0]['phase.cell.length_a'] = '7.125'
+    for row in banks:
+        row['linked_structure.phase.scale'] = '11.375'
+    cases.write_rows(root / point_path, point_header, points)
+    cases.write_rows(root / bank_path, bank_header, banks)
+
+    reopened = engine.Project.load(root)
+    assert reopened.structure.cell.length_a.value == baseline.structure.cell.length_a.value, (
+        'Loading takes the cell from the saved model even when the fit record disagrees'
+    )
+    assert [
+        reopened.experiments[name].linked_structures['phase'].scale.value for name in names
+    ] == [baseline.experiments[name].linked_structures['phase'].scale.value for name in names], (
+        'Loading takes each experiment scale from its saved model even when the record disagrees'
+    )
+
+
+@pytest.mark.parametrize(
+    ('record_mode', 'scan_mode'),
+    [('single', 'sequential'), ('single', 'joint'), ('joint', 'independent')],
+)
+def test_scan_replaces_the_ordinary_fit_record(tmp_path, record_mode, scan_mode):
+    root, keys = cases.fit_record_project(tmp_path / 'project', engine, record_mode)
+    project = engine.Project.load(root)
+    project.analysis.fit()
+    (_, original), (_, _) = result_tables(root)
+    assert [row['point'] for row in original] == ['fit'], (
+        'The scan starts with a real one-point fit record to replace'
+    )
+    project.save()
+    single = record_mode == 'single'
+    analysis = root / 'analysis/analysis.edi'
+    analysis.write_text(
+        analysis.read_text().replace('_fitting_mode.type single', '_fitting_mode.type joint')
+    )
+    cases.declare_series(root, keys, single=single, mode=scan_mode)
+    control = tmp_path / 'without-record'
+    shutil.copytree(root, control)
+    for name in ('results.csv', 'results_experiments.csv'):
+        (control / 'analysis' / name).unlink()
+
+    engine.Project.load(control).analysis.fit()
+    engine.Project.load(root).analysis.fit()
+    _, rows = cases.csv_rows(root / 'analysis/results.csv')
+    _, reference = cases.csv_rows(control / 'analysis/results.csv')
+    assert rows == reference, 'A scan over a fit record publishes the same rows as a clean scan'
+    if single:
+        assert [Path(row['file_path']).name for row in rows] == [f'{key}_b5.xy' for key in keys], (
+            'A single-experiment scan replaces the ordinary point with its measured files'
+        )
+        assert not (root / 'analysis/results_experiments.csv').exists(), (
+            'A single-experiment scan clears the retired ordinary experiment record'
+        )
+    else:
+        assert [row['point'] for row in rows] == list(keys), (
+            'A scan of experiment groups replaces the ordinary point with the measured points'
+        )
+        (_, _), (_, banks) = result_tables(root)
+        (_, _), (_, clean_banks) = result_tables(control)
+        assert banks == clean_banks, (
+            'Replacing a fit record preserves the experiment rows and order of a clean scan'
+        )
+        assert sorted((row['point'], row['experiment']) for row in banks) == sorted(
+            (key, name) for key in keys for name in cases.BANKS
+        ), 'The new experiment table contains only the measured points and their experiments'
 
 
 @pytest.mark.parametrize('mode', ['sequential', 'independent'])
@@ -71,27 +171,23 @@ def test_known_cells_and_unequal_bank_scales_recover_at_their_point(tmp_path, mo
             )
 
 
-def test_resume_is_noop_then_appends_only_the_new_point(tmp_path):
+def test_completed_series_refits_its_points_then_admits_new_data(tmp_path):
     root = cases.generated_series(tmp_path / 'series', engine)
     engine.Project.load(root).analysis.fit()
     result_tables(root)
-    paths = [root / f'analysis/{name}.csv' for name in ('results', 'results_experiments')]
-    before = [path.read_bytes() for path in paths]
-    engine.Project.load(root).analysis.fit()
-    assert [path.read_bytes() for path in paths] == before, (
-        'Reopening and continuing a completed joint series must not replay either table'
+    completed = []
+    engine.Project.load(root).analysis.fit(on_file_complete=completed.append)
+    assert len(completed) == len(cases.POINTS), (
+        'A completed joint series starts a fresh fit of every point'
     )
     for suffix in ('b5', 'b1'):
         shutil.copyfile(root / f'scan/T500K_{suffix}.xy', root / f'scan/T900K_{suffix}.xy')
     engine.Project.load(root).analysis.fit()
     (_, points), (_, banks) = result_tables(root)
     assert [row['point'] for row in points] == [*cases.POINTS, 'T900K'], (
-        'Continue must append just the newly completed point'
+        'The next scan admits the new point and publishes each point once'
     )
-    assert len(banks) == 8, 'Continue must append exactly the new point experiment rows'
-    assert all(
-        path.read_bytes().startswith(old) for path, old in zip(paths, before, strict=True)
-    ), 'Ordinary continuation must retain every previously committed result byte'
+    assert len(banks) == 8, 'The new scan publishes two experiment rows per point'
 
 
 def test_uncommitted_complete_experiment_rows_are_removed_before_resume(tmp_path):
@@ -396,4 +492,67 @@ def check_saved_fitted_fraction(project, parameters, covariance, destination):
             '_linked_structure.weight_fraction',
             adopted['fraction'],
             adopted['sigma'],
+        )
+
+
+def test_dry_scan_does_not_seed_the_work_directory_from_an_ordinary_record(tmp_path):
+    root, keys = cases.fit_record_project(tmp_path / 'project', engine, 'single')
+    original = engine.Project.load(root)
+    original.analysis.fit()
+    original.save()
+    analysis = root / 'analysis/analysis.edi'
+    analysis.write_text(
+        analysis.read_text().replace('_fitting_mode.type single', '_fitting_mode.type joint')
+    )
+    cases.declare_series(root, keys, single=True)
+    before = {p.relative_to(root): p.read_bytes() for p in root.rglob('*') if p.is_file()}
+    scratch = tmp_path / 'dry'
+    scratch.mkdir()
+    scan = engine.Project.load(root)
+    scan._dry_run_into(scratch)
+    assert not any(p.is_file() for p in scratch.rglob('*')), (
+        'An ordinary fit record seeds no file in the dry scan workspace'
+    )
+    scan.analysis.fit()
+    _, results = cases.csv_rows(scratch / 'analysis/results.csv')
+    assert len(results) == len(keys), (
+        'The dry scan can still read and fit both original measured files'
+    )
+    after = {p.relative_to(root): p.read_bytes() for p in root.rglob('*') if p.is_file()}
+    assert after == before, (
+        'Dry scan redirection preserves the complete original project and both record files'
+    )
+
+
+@pytest.mark.parametrize('mode', ['sequential', 'independent', 'joint'])
+def test_native_machine_report_names_the_scan_mode(tmp_path, mode):
+    root = cases.generated_series(tmp_path / 'series', engine, single=True, mode=mode)
+    repo = Path(__file__).resolve().parents[3]
+    executable = native_executable(
+        os.environ.get('EDI_CLI_EXECUTABLE') or repo / 'build/ci/cli/easydiffraction'
+    )
+    assert executable.is_file(), 'The report gate exercises the built native edi CLI'
+    command = [
+        str(executable),
+        'fit',
+        str(root),
+        '--report',
+        'machine',
+        '--verbosity',
+        'full',
+    ]
+    for dry in (True, False):
+        result = subprocess.run(
+            command + (['--dry'] if dry else []),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=20,
+        )
+        assert result.returncode == 0, 'A scan produces a full machine report: ' + result.stderr
+        report = dict(line.split('=', 1) for line in result.stdout.splitlines() if '=' in line)
+        assert report['record'] == 'fit', 'The machine output is a terminal fit record'
+        assert report['mode'] == mode, 'A machine consumer sees the declared scan mode'
+        assert (root / 'analysis/results.csv').exists() != dry, (
+            'Only the real scan publishes results into the original project'
         )

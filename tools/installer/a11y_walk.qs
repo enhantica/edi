@@ -25,7 +25,7 @@ Controller.prototype.TargetDirectoryPageCallback = function() {
     page.TargetDirectoryLineEdit.setText(installer.value("A11yTarget"));
     // The optional components' checkboxes where the installer has them: ticked, so the selection changes under the
     // client.
-    ["AssistantCheckBox", "VoiceCheckBox"].forEach(function (name) {
+    ["AssistantCheckBox", "ClaudeCheckBox", "CopilotCheckBox", "VoiceCheckBox"].forEach(function (name) {
         var box = gui.findChild(page, name);
         if (box)
             box.checked = true;

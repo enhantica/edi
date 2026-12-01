@@ -39,6 +39,8 @@ rows:
   Commensurate magnetic structures: [neut]
   Magnetic space groups of types I–III: [neut]
   Type IV magnetic space groups (anti-translations): [neut]
+  Magnetic symmetry analysis for a propagation vector: [neut]
+  Propagation vector search from unexplained peaks: [neut, pd]
   Incommensurate magnetic structures: [neut]
   Magnetic domains: [neut]
   Classical polarised neutron diffraction (flipping ratios): [sc, neut]
@@ -89,6 +91,9 @@ rows:
   Joint multi-experiment fitting: all
   Sequential scans: [pd]
   Independent scans: [pd]
+  Shared parameters: all
+  Joint fit of a scan: [pd]
+  Series of joint fits: [pd]
   Independent free-parameter selection: all
   Descent strategy from saved analysis settings: all
   Weighted least squares · Levenberg–Marquardt: all
@@ -128,3 +133,17 @@ rows:
   # Installation
   Code signing on macOS: all
   Code signing on Windows: all
+  Updates download only the components that changed: all
+  'Optional components: assistants and voice input': all
+  # AI assistant
+  Built-in assistant with ChatGPT: all
+  Built-in assistant with Claude: all
+  Built-in assistant with GitHub Copilot: all
+  Several accounts in one table: all
+  Voice input: all
+  # Application
+  Measured data read in the background: all
+  Web app in one browser tab at a time: all
+  Data files up to 50 MB in the web app: all
+  Folder and user names in any language on Windows: all
+  Moving the window by the app bar on Windows: all

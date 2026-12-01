@@ -47,9 +47,13 @@ EaElements.ParamComboBox {
     model: options
     textRole: "label"
     // A short form per token, shown when the whole name does not fit the box; the list shows the whole names (the owner,
-    // 2026-11-23). By default the label registry's for the option (`uid=token`: beam mode's CWL, TOF).
+    // 2026-11-23). By default the options model's (the label registry's `uid=token`: beam mode's CWL, TOF), so the box
+    // and its list name a token from one source.
     property var shortForms: ({})
-    readonly property string registryShortForm: uid !== "" && token !== "" ? (Session.labelForms(`${uid}=${token}`).shortText ?? "") : ""
+    // Whether the tokens are the dictionary item's options. A selector over its own values (a count) sets it false: then
+    // the dictionary is never asked for an option's short form or tooltip, which it does not have.
+    property bool dictionaryOptions: true
+    readonly property string registryShortForm: dictionaryOptions && options && options.revision >= 0 && token !== "" ? options.shortForm(token) : ""
     readonly property bool showsResolved: resolved !== "" && token === "auto"
     readonly property real textRoom: width - leftPadding - rightPadding - contentItemLabel.leftPadding - contentItemLabel.rightPadding
     TextMetrics {
@@ -70,7 +74,7 @@ EaElements.ParamComboBox {
     // Why the selector is disabled and what enables it, shown instead of its help while it is.
     property string disabledReason: ""
     // The base combo box shows it, and not while its list is open; while refused, the warning below shows instead.
-    ToolTip.text: !enabled && disabledReason !== "" ? disabledReason : helpText !== "" ? helpText : uid !== "" ? Session.optionTooltip(uid, token) : ""
+    ToolTip.text: !enabled && disabledReason !== "" ? disabledReason : helpText !== "" ? helpText : uid === "" ? "" : dictionaryOptions ? Session.optionTooltip(uid, token) : Session.tooltip(uid)
     warned: refusal !== ""
     WarningToolTip {
         text: selector.refusal

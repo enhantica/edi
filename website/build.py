@@ -995,10 +995,10 @@ def _feedback_dialog_texts(qml: str) -> dict:
         ).group(1)
         for key in ('name', 'email', 'affiliation')
     }
-    # The privacy line as the app shows it without the log and system details, which only the
-    # app sends.
+    # The privacy line as the app shows it without the log, system details and AI work report,
+    # which only the app sends: the last choice before the shared sentence.
     privacy = one(
-        r'includeBox\.checked \? qsTr\("[^"]*"\) : qsTr\("([^"]*)"\)\) '
+        r'text: \(includeBox\.checked \?.*: qsTr\("([^"]*)"\)\)+ '
         r'\+ " " \+ qsTr\("([^"]*)"\)',
         'the privacy line',
     )

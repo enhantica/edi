@@ -45,7 +45,9 @@ DERIVED_FIELDS = [
 
 def rows(path):
     with path.open(newline='') as stream:
-        return list(csv.DictReader(stream))
+        table = csv.reader(stream)
+        header = next(table)
+        return [dict(zip(header, cells, strict=True)) for cells in table]
 
 
 def scan(root, bad=None):
@@ -187,6 +189,40 @@ def test_converged_nan_moment_su_loads_continues_and_stays_undefined(tmp_path, s
     assert rows(destination / 'analysis/results.csv') == actual, (
         'A later save/reload keeps both scan rows and every undefined uncertainty cell'
     )
+
+
+@pytest.mark.parametrize('scratch', [False, True], ids=['real', 'scratch'])
+def test_legacy_magnetic_continuation_keeps_conditions_in_their_own_cells(tmp_path, scratch):
+    root = scan(tmp_path / 'scan')
+    result_path = Path('analysis/results.csv')
+    old = rows(root / result_path)[0]
+    sidecar = Path('analysis/results-provenance.csv')
+    old_conditions = ['ladder', '0.00037', '13', 'chi_converged']
+    with (root / sidecar).open('w', newline='') as stream:
+        writer = csv.writer(stream)
+        writer.writerow(['file_path', *[key.split('.', 1)[1] for key in CONDITION_COLUMNS]])
+        writer.writerow([old['file_path'], *old_conditions])
+    source = {name: (root / name).read_bytes() for name in (result_path, sidecar)}
+    project = edi.Project.load(root)
+    destination = root
+    if scratch:
+        destination = tmp_path / 'working'
+        destination.mkdir()
+        project._dry_run_into(destination)
+    project.analysis.fit(verbosity='off')
+
+    retained, new = rows(destination / result_path)
+    assert_reported_legacy(retained, old)
+    assert [retained[key] for key in CONDITION_COLUMNS] == old_conditions, (
+        'Migration keeps each non-default historical condition in its declared CSV column'
+    )
+    assert new['fit_result.max_iterations'] == '4', 'The new point uses the current limit'
+    assert Path(new['file_path']).name == SECOND, 'Only the missing point is appended'
+    assert not (destination / sidecar).exists(), 'A successful continuation migrates the sidecar'
+    if scratch:
+        assert {name: (root / name).read_bytes() for name in source} == source, (
+            'Scratch continuation keeps both original legacy files byte-identical'
+        )
 
 
 @pytest.mark.parametrize('bad', ['value', 'chi', 'infinite-su'])

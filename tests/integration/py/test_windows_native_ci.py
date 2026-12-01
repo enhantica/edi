@@ -8,6 +8,9 @@ from pathlib import Path
 import pytest
 import yaml
 
+from tests.fixtures.e09_t75_workflow import CI_ROUTES, active, ci_jobs, ci_route
+from tests.integration.py.ci_runner_contract import self_hosted_runners
+
 ROOT = Path(__file__).resolve().parents[3]
 PLATFORMS = {
     'Linux': ('ubuntu-24.04', 'linux-64'),
@@ -16,12 +19,12 @@ PLATFORMS = {
 }
 
 
-def boundary(jobs):
+def boundary(jobs, expected=PLATFORMS):
     for name in ('native', 'core', 'cli-python'):
         job = jobs[name]
         rows = job['strategy']['matrix']['include']
-        assert len(rows) == 3, 'Windows core uses its own SDK, native shell and completed build.'
-        assert {r['platform']: (r['runner'], r['sdk']) for r in rows} == PLATFORMS, (
+        assert len(rows) == len(expected), 'Each route has one native leg per prescribed platform'
+        assert {r['platform']: (r['runner'], r['sdk']) for r in rows} == expected, (
             'Windows core uses its own SDK, native shell and completed build.'
         )
         assert job['defaults']['run']['shell'] == 'python3 tools/ci/public_log.py {0}', (
@@ -77,12 +80,29 @@ def boundary(jobs):
 
 
 def jobs():
-    return yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
+    return ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
 
 
 def test_all_three_hosts_share_the_native_qualification_path():
-    boundary(jobs())
-    app_boundary(jobs())
+    raw = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs']
+    for event, base in CI_ROUTES:
+        selected = ci_jobs(raw, event, base)
+        expected = {'Linux': PLATFORMS['Linux']} if base == 'dev' else PLATFORMS
+        boundary(selected, expected)
+        app_boundary(selected)
+        route = ci_route(raw, event, base)
+        runners = self_hosted_runners(selected['crysta-sdk'])
+        assert {runner[1] for runner in runners} == set(expected), (
+            'The SDK producer follows the consumer platform set on each CI route'
+        )
+        for name in ('crysta-sdk', 'crysta'):
+            assert selected[name]['with']['linux-only'] is (base == 'dev'), (
+                'Both reusable workflows receive the route scope selected at the caller'
+            )
+        for name in ('static-macos', 'static-macos-join'):
+            assert active(selected[name], event, states={'changes': 'success'}, **route) is (
+                base != 'dev'
+            ), 'macOS static qualification follows the full platform routes'
 
 
 def app_boundary(document):

@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
-// The assistant's components are the installer's one choice, so they are checkboxes instead of the Framework's
-// component tree: on the installation folder page of the installer, and on a page of its own when the maintenance tool
-// adds or removes components. The tree page is hidden (Installer.qs) because macOS accessibility clients crashed the
-// Framework's Qt on it (edi #150). This is the AI assistant's component; its form has a row for each of them, voice
-// input last (edi ADR-0107).
+// The assistants are the installer's one choice, so they are checkboxes instead of the Framework's component tree: on
+// the installation folder page of the installer, and on a page of its own when the maintenance tool adds or removes
+// components. The tree page is hidden (Installer.qs) because macOS accessibility clients crashed the Framework's
+// Qt on it (edi #150). This is ChatGPT's component; its form has a row for each assistant component (edi ADR-0108)
+// and voice input for them last (edi ADR-0107).
 
 // Each optional component and its row, as Installer.qs lists them (componentRows), which also gives each row its
-// name, description and size from the component; the AI assistant starts ticked when installing, voice input does
-// not. A component the installer does not carry (voice input in a marker installer) has no row.
+// name, description and size from the component; ChatGPT starts ticked when installing, the others do not. A
+// component the installer does not carry (Claude or GitHub Copilot until its distribution is public, voice input in a
+// marker installer) has no row.
 var CHOICES = [{row: "Assistant", name: "org.easydiffraction.app.assistant", ticked: true},
+               {row: "Claude", name: "org.easydiffraction.app.claude", ticked: false},
+               {row: "Copilot", name: "org.easydiffraction.app.copilot", ticked: false},
                {row: "Voice", name: "org.easydiffraction.app.voice", ticked: false}];
 
 function Component() {

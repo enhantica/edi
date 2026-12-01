@@ -337,16 +337,27 @@ def test_nightly_only_observers_are_absent_from_actual_pr_shards_and_retained_ni
     }
     assert required <= set(paths), 'Every assigned separate-build observer must be declared off PR'
     workflow = yaml.safe_load((root / '.github/workflows/ci.yml').read_text())
-    arguments = shard_selection(root, tmp_path, event, platform, workflow, core_only=core_only)
-    ignored = {
-        argument.partition('=')[2] for argument in arguments if argument.startswith('--ignore=')
-    }
-    if event == 'schedule' or (event == 'workflow_dispatch' and not core_only):
-        assert not required & ignored, 'Nightly must retain every separate-build observer'
-    else:
-        assert set(paths) <= ignored, (
-            'Both platforms exclude nightly hosts on PR, push, core-only manual and other events'
+    for release in (False, True) if event == 'workflow_dispatch' else (False,):
+        arguments = shard_selection(
+            root,
+            tmp_path / str(release),
+            event,
+            platform,
+            workflow,
+            core_only=core_only,
+            release=release,
         )
+        ignored = {
+            argument.partition('=')[2]
+            for argument in arguments
+            if argument.startswith('--ignore=')
+        }
+        if event == 'schedule' or release:
+            assert not required & ignored, (
+                'Nightly and release retain every separate-build observer'
+            )
+        else:
+            assert set(paths) <= ignored, 'Round and unrelated events exclude nightly observers'
 
 
 def test_observer_timeout_terminates_a_child_that_started_its_own_session(tmp_path):

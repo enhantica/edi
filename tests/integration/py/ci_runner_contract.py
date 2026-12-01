@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-from tests.fixtures.e09_t75_workflow import expanded_jobs
+from tests.fixtures.e09_t75_workflow import expanded_jobs, resolve_runner_matrix
 
 RUNNERS = {
     'Linux': ['self-hosted', 'Linux', 'X64'],
@@ -12,6 +12,7 @@ RUNNERS = {
 }
 
 HOSTED = {
+    'ubuntu-22.04': ['github-hosted', 'Linux', 'X64'],
     'ubuntu-24.04': ['github-hosted', 'Linux', 'X64'],
     'macos-15': ['github-hosted', 'macOS', 'ARM64'],
     'windows-2022': ['github-hosted', 'Windows', 'X64'],
@@ -29,6 +30,16 @@ def _declared_runner(selected):
 def self_hosted_runners(job):
     if 'uses' in job:
         resolved = expanded_jobs({'jobs': {'reusable': job}}, Path(__file__).resolve().parents[3])
+        producer = next((child for name, child in resolved if name == 'reusable/plan'), None)
+        resolver = next((child for name, child in resolved if name == 'reusable/resolve'), None)
+        inputs = {
+            'inputs.linux-only': job.get('with', {}).get('linux-only', False),
+            'inputs.only': job.get('with', {}).get('only', ''),
+        }
+        resolved = [
+            (name, resolve_runner_matrix(child, producer, resolver=resolver, bindings=inputs))
+            for name, child in resolved
+        ]
         return [
             runner
             for _, child in resolved
@@ -37,7 +48,7 @@ def self_hosted_runners(job):
         ]
     matrix = job.get('strategy', {}).get('matrix')
     selected = job.get('runs-on')
-    if matrix is None:
+    if matrix is None or (isinstance(selected, str) and '${{' not in selected):
         return [_declared_runner(selected)]
     assert isinstance(matrix, dict) and set(matrix) == {'include'}, (
         'E01: runner matrices use explicit include rows; unsupported expansion fails closed'
@@ -51,8 +62,11 @@ def self_hosted_runners(job):
     for row in rows:
         assert isinstance(row, dict), 'E01: each runner row is a mapping'
         runner = _declared_runner(row.get(binding[1]))
+        declared = row.get('platform')
+        if declared is None and isinstance(row.get('name'), str):
+            declared = row['name'].rsplit(' · ', 1)[-1]
         platform = {'linux-64': 'Linux', 'osx-arm64': 'macOS', 'win-64': 'Windows'}.get(
-            row.get('platform'), row.get('platform')
+            declared, declared
         )
         assert platform in RUNNERS and runner[1:] == RUNNERS[platform][1:], (
             'E01: each platform executes on its own OS and architecture'

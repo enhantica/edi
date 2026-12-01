@@ -31,12 +31,16 @@ static bool admission_refuses(const std::function<void()>& call) {
     }
     return false;
 }
+#include "../../project_copy.hpp"
 #include "edi/io.hpp"
 #include "edi/model.hpp"
 
-static edi::Project admission_model(int damage) {
-    auto project =
-        edi::load_project((admission_root() / (damage == 0 ? "tch" : "gaussian")).string());
+static std::filesystem::path admission_fixture(int damage) {
+    return admission_root() / (damage == 0 ? "tch" : "gaussian");
+}
+
+static edi::Project admission_model(int damage, const std::filesystem::path& source) {
+    auto project = edi::load_project(source.string());
     auto& peak = project.experiment().peak;
     if (damage == 0) peak.type = std::string("cwl-pseudo-voigt");
     // ADR-0080 makes eta optional/default-zero, but the TCH X/Y pair remains required.
@@ -54,6 +58,10 @@ static edi::Project admission_model(int damage) {
     if (damage == 12) peak.asym_beba_limit = edi::Parameter(160);
     for (auto* parameter : peak.parameters()) parameter->free = true;
     return project;
+}
+
+static edi::Project admission_model(int damage) {
+    return admission_model(damage, admission_fixture(damage));
 }
 
 TEST_CASE("CW native calculate admits only a matching token and slot block") {
@@ -74,7 +82,8 @@ TEST_CASE("CW native calculate admits only a matching token and slot block") {
 }
 
 TEST_CASE("CW native fit admits only a matching token and slot block") {
-    auto control = edi::load_project((admission_root() / "tch").string());
+    const test_support::ProjectCopy fixture(admission_root() / "tch");
+    auto control = edi::load_project(fixture.path().string());
     CHECK_NOTHROW_MESSAGE(control.calculate(),
                           "A native admission witness must first accept its valid TCH control");
     control.experiment().data->intensity_meas =
@@ -85,16 +94,13 @@ TEST_CASE("CW native fit admits only a matching token and slot block") {
     CHECK_NOTHROW_MESSAGE(
         control.fit(),
         "A native fit refusal needs a successful fit of its valid free TCH control");
-    const auto destination =
-        std::filesystem::temp_directory_path() /
-        ("cwl-admission-edi-fit-" + std::to_string(reinterpret_cast<std::uintptr_t>(&control)));
     for (int damage = 0; damage < 13; ++damage) {
         CAPTURE(damage);
-        auto project = admission_model(damage);
+        const test_support::ProjectCopy damaged(admission_fixture(damage));
+        auto project = admission_model(damage, damaged.path());
         CHECK_MESSAGE(
             admission_refuses([&] { project.fit(); }),
             "Native fit must refuse stale, absent or foreign profile slots before consumption");
-        std::filesystem::remove_all(destination);
     }
 }
 
@@ -136,7 +142,8 @@ TEST_CASE("CW native free admits only a matching token and slot block") {
 
 TEST_CASE("CW native optional profile slots use declared defaults") {
     for (const std::string type : {"cwl-pseudo-voigt", "cwl-pseudo-voigt-berar-baldinozzi"}) {
-        auto project = edi::load_project((admission_root() / "gaussian").string());
+        const test_support::ProjectCopy fixture(admission_root() / "gaussian");
+        auto project = edi::load_project(fixture.path().string());
         auto& peak = project.experiment().peak;
         peak.type = type;
         peak.broad_gauss_u->free = true;
@@ -170,7 +177,8 @@ TEST_CASE("CW native optional profile slots use declared defaults") {
 }
 
 TEST_CASE("CW native fixed BeBa setting stays outside Edi free walks") {
-    auto project = edi::load_project((admission_root() / "beba").string());
+    const test_support::ProjectCopy fixture(admission_root() / "beba");
+    auto project = edi::load_project(fixture.path().string());
     auto& peak = project.experiment().peak;
     peak.asym_beba_limit->value = 160;
     peak.asym_beba_limit->free = true;

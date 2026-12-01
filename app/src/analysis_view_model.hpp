@@ -181,6 +181,9 @@ class AnalysisViewModel : public QObject {
     QML_UNCREATABLE("Belongs to a project")
     Q_PROPERTY(QString fittingMode READ fittingMode WRITE setFittingMode NOTIFY fittingModeChanged)
     Q_PROPERTY(edi_app::OptionListModel* fittingModeOptions READ fittingModeOptions CONSTANT)
+    // A Sequential scan's parallel fits: "1" (shown "Auto · 1", the chain) or 2, 4, 8 ... up to Cores for fitting.
+    Q_PROPERTY(QString parallelFits READ parallelFits WRITE setParallelFits NOTIFY parallelFitsChanged)
+    Q_PROPERTY(edi_app::OptionListModel* parallelFitsOptions READ parallelFitsOptions CONSTANT)
     Q_PROPERTY(QString descent READ descent WRITE setDescent NOTIFY descentChanged)
     Q_PROPERTY(edi_app::OptionListModel* descentOptions READ descentOptions CONSTANT)
     Q_PROPERTY(QString minimizerType READ minimizerType CONSTANT)
@@ -224,6 +227,11 @@ class AnalysisViewModel : public QObject {
     QString fittingMode() const { return fitting_mode_; }
     void setFittingMode(const QString& mode);
     OptionListModel* fittingModeOptions() const { return fitting_mode_options_; }
+    QString parallelFits() const { return parallel_fits_; }
+    void setParallelFits(const QString& count);
+    OptionListModel* parallelFitsOptions() const { return parallel_fits_options_; }
+    // The Parallel fits list again, for the cores budget now set (Preferences).
+    Q_INVOKABLE void refreshParallelFits();
     QString descent() const { return descent_; }
     void setDescent(const QString& id);
     OptionListModel* descentOptions() const { return descent_options_; }
@@ -263,6 +271,7 @@ class AnalysisViewModel : public QObject {
 
    signals:
     void fittingModeChanged();
+    void parallelFitsChanged();
     void descentChanged();
     void maxIterationsChanged();
     void hasMaxIterationsChanged();
@@ -289,6 +298,9 @@ class AnalysisViewModel : public QObject {
     bool magnetic_ = false;
     double refine_ls_threshold_sigma_ = qQNaN();
     OptionListModel* fitting_mode_options_;
+    OptionListModel* parallel_fits_options_;
+    QString parallel_fits_;
+    std::vector<std::string> parallel_fits_tokens_;
     OptionListModel* descent_options_;
     OptionListModel* stop_rule_options_;
     OptionListModel* moments_near_zero_options_;

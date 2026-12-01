@@ -23,21 +23,37 @@ appBar.tab.project	Project		archive
 appBar.tab.report	Report		clipboard-list
 appBar.tab.structure	Structure		layer-group
 assistant.accountDialog	Account		
+assistant.acknowledgeManagedSettings	I understand		check
+assistant.addAccount	Add account		plus-circle
 assistant.clear	New session		plus
-assistant.connectionFailure	ChatGPT connection was not completed		
+assistant.closeAccounts	Close		times
+assistant.composer.questionNote	Answer the question above		
+assistant.connection.hostMessage	Enter github.com or a GitHub Enterprise host such as name.ghe.com.		
 assistant.desktopOnly	AI assistant		
 assistant.desktopOnly.download	Open the desktop download page		external-link-alt
 assistant.desktopOnly.updates	Open Updates in Preferences to add the AI assistant		cog
 assistant.files.dialog	Add files to the assistant		
+assistant.managedClaudeNotice	Your organisation's Claude settings apply to this account.		
 assistant.modelEffort.popup	Model and reasoning effort		
 assistant.plan.approve	Approve plan		
+assistant.question.sending	Sending…		
 assistant.reportPageUnavailable	Report page unavailable		
 assistant.send	Send		arrow-up
+assistant.sessionAccountSwitch	Switch account		
+assistant.sessionAccountSwitch.cancel	Cancel		
+assistant.sessionAccountSwitch.switch	Switch account		
 assistant.sessions	Sessions		history
 assistant.sessionsDialog	Assistant sessions		
 assistant.showActions	Show actions		eye
+assistant.signInAnswerNo	No		times
+assistant.signInAnswerYes	Yes		check
+assistant.signInCopyCode	Copy		copy
+assistant.signInOpenPage	Open sign-in page		external-link-alt
+assistant.signInSubmitCode	Submit		sign-in-alt
 assistant.signOut	Sign out		sign-out-alt
 assistant.stop	Stop		stop
+assistant.switchAccount	Switch		exchange-alt
+assistant.tryAgain	Try again		redo
 assistant.usageDialog	Usage		
 assistant.voiceMissing	Voice input		
 assistant.voiceMissing.updates	Open Updates in Preferences to add voice input		cog
@@ -197,6 +213,12 @@ cell.length_a	a		ruler
 cell.length_b	b		ruler
 cell.length_c	c		ruler
 change.error	The change was not made		
+chart.findK.addedDialog	Magnetic structures added		
+chart.findK.addedDialog.close	Close		times
+chart.findK.openStructure	Open in Structure page		layer-group
+chart.kVectorPopup	Possible propagation vectors		
+chart.kVectorPopup.analyse	Analyse		magnet
+chart.kVectorPopup.cancel	Cancel		times
 citation.copy.bibtex	Copy as BibTeX		copy
 citation.copy.text	Copy as text		copy
 citation.doi	DOI		external-link-alt
@@ -315,6 +337,7 @@ experiment_type.sample_form=single crystal	Single crystal
 experiment_type.scattering_type	Scattering type		
 experiment_type.scattering_type=bragg	Bragg		
 experiment_type.scattering_type=total	Total		
+experiments.cancelReading	Cancel		
 experiments.create	Create experiment	Create	plus-circle
 experiments.downloadData	Download		
 experiments.duplicate	Duplicate experiment	Duplicate	clone
@@ -348,6 +371,12 @@ extinction.type=becker-coppens-type-2	Isotropic Becker-Coppens type II
 extinction.type=larson-anisotropic	Anisotropic Larson		
 extinction.type=larson-isotropic	Isotropic Larson		
 extinction.type=none	None		
+extracted_intensity	Extracted intensities		list
+extracted_intensity.f_squared	F²		
+extracted_intensity.index_h	h		
+extracted_intensity.index_k	k		
+extracted_intensity.index_l	l		
+extracted_intensity.structure_id	Structure		
 feedback.copyReport	Copy report		copy
 feedback.files.add	Attach files		paperclip
 feedback.files.workReport	Attach AI work report		file
@@ -356,10 +385,13 @@ feedback.include	Include app version, system and log
 feedback.intro	We'd love to hear from you to make EasyDiffraction better.		
 feedback.send	Send		paper-plane
 feedback.unavailable	Sending is off: the feedback address in Preferences is empty.		
+feedback.workReport	Attach AI work report		
 fit.error	The fit did not run		
 fit.results	Least-squares fit results		
 fit.results.agreement.note	All R values are in %.		
 fit.results.evolution	Show evolution		chart-line
+fit.results.header.metric	Metric		
+fit.results.header.value	Value		
 fit_parameter	Fit start values		history
 fit_parameter.id	Parameter		
 fit_parameter.start_tied	Start tied		
@@ -420,7 +452,7 @@ fit_result_phase.magnetic_r_factor	R mag
 fitting_mode	Fitting mode		sliders-h
 fitting_mode.type	Mode		
 fitting_mode.type=independent	Independent: each from the same start		
-fitting_mode.type=joint	Joint: all experiments at once		
+fitting_mode.type=joint	Joint: all patterns as one fit		
 fitting_mode.type=sequential	Sequential: each from the previous		
 fitting_mode.type=single	Single experiment		
 geom	Bond settings		ruler-combined
@@ -436,6 +468,7 @@ geom_bond.site_symmetry_1	Symmetry 1	Sym 1
 geom_bond.site_symmetry_2	Symmetry 2	Sym 2	
 group.examples	Examples		database
 group.getStarted	Get started		rocket
+group.magnetic_analysis	Magnetic symmetry analysis		magnet
 group.patternUpdates	Pattern updates during a scan		chart-line
 group.performance	Performance		tachometer-alt
 group.polyhedra	Polyhedra		dice-d20
@@ -444,32 +477,43 @@ group.reportContents	Contents		list
 group.reportExport	Export		download
 group.save_data	Data on save		database
 group.shownParameters	Parameters shown		filter
+header.2θ	2θ (°)		
+header.bns	BNS		
 header.change	Change		
 header.component	Component		
+header.d_å	d (Å)		
 header.data_file	Data file		
 header.datablock	Datablock		
 header.dataset	Dataset		
 header.experiment	Experiment		
 header.fit	Fit		
 header.formula	Formula		
+header.group	Group		
 header.h_k_l	h k l		
 header.id	ID		
+header.indexed	Indexed		
+header.k	k		
 header.last_modified	Last modified		
+header.level	Level		
 header.licence	Licence		
+header.magnetic_cell	Magnetic cell		
 header.max	Max		
-header.metric	Metric		
 header.min	Min		
 header.name	Name		
 header.name_description	Name / description		
+header.net_moment	Net moment		
 header.resid	Resid		
+header.role	Role		
 header.s_u	s.u.		
 header.session	Session		
 header.source	Source		
+header.special_point	Special point		
 header.start	Start		
 header.structure	Structure		
 header.type	Type		
 header.value	Value		
 header.version	Version		
+header.worst_misfit	Worst misfit		
 header.θ	θ		
 header.φ	φ		
 home.changes	What's new		bullhorn
@@ -501,6 +545,7 @@ instrument.setup_wavelength_2	Wavelength 2		radiation
 instrument.setup_wavelength_2_to_1_ratio	Intensity ratio 2/1		radiation
 joint_fit	Joint-fit weights		link
 joint_fit.weight	Weight		
+kSearch.findK	Find k		search
 likes.never	Don't ask again		
 likes.no	Not really		thumbs-down
 likes.unsure	Not sure		question
@@ -513,6 +558,10 @@ linked_structure.enabled	Enabled
 linked_structure.scale	Scale		weight
 linked_structure.structure_id	Structure		
 linked_structure.weight_fraction	Weight fraction		
+magnetic.cancel	Cancel		times
+magnetic.clear	Clear		eraser
+magnetic.parentHeader	Parent grey group		
+magnetic.selectAll	Select all		check-double
 magneticSpaceGroup.nameBns	Name BNS		
 magneticSpaceGroup.numberBns	Number BNS		
 magneticSpaceGroup.setting	Setting		
@@ -563,7 +612,10 @@ onlineLoad.clear	Clear		eraser
 onlineLoad.close	Close		times
 onlineLoad.retry	Retry		redo
 parameters.freeHeader	Free		
-parameters.sameHeader	Same for all		
+parameters.sharedHeader	Shared		
+parametric_fit_shared	Shared parameters		link
+parametric_fit_shared.parameter_unique_name	Parameter		
+parametric_fit_start	Point starts		flag
 parent_propagation_vector	Propagation vectors		long-arrow-alt-right
 parent_propagation_vector.id	ID		
 parent_propagation_vector.kxkykz	k		
@@ -585,6 +637,7 @@ pd_calc.component_intensities_magnetic	Structure magnetic calc
 pd_calc.component_intensities_net	Structure calc		
 pd_calc_overall	Structure curves		chart-area
 pd_calc_overall.component_presentation_order	Structure order		
+pd_calc_overall.method	Method		
 peak	Peak profile		shapes
 peak.asym_beba_a0	A₀		balance-scale-left
 peak.asym_beba_a1	A₁		balance-scale-left
@@ -673,6 +726,8 @@ refln.f_calc	F calc
 refln.f_m_perp_squared_calc	|F_M⊥|² calc		
 refln.f_meas	F meas		
 refln.f_squared_calc	F² calc		
+refln.f_squared_meas	F² extracted		
+refln.f_squared_meas_su	s.u.		
 refln.f_squared_total_calc	F² total calc		
 refln.index_h	h		
 refln.index_k	k		
@@ -745,6 +800,7 @@ sequentialExtract.duplicate	Duplicate selected rule	Duplicate	clone
 sequential_fit	Sequential fit		list-ol
 sequential_fit.data_dir	Data directory		
 sequential_fit.file_pattern	Files		
+sequential_fit.parallel_fits	Parallel fits		
 sequential_fit.reverse	Reverse		
 sequential_fit.template_file	Template		
 sequential_fit_experiment	Scan experiments		list-ol
@@ -761,12 +817,14 @@ sideBar.tab.basic	Main
 sideBar.tab.extras	Extra		
 sideBar.tab.settings	Settings		
 sideBar.tab.text	Text		
+sideBar.tab.tools	Tools		
 sideBar.width.auto	Auto		
 sideBar.width.bounds	No change		
 sideBar.width.compact	Compact		
 sideBar.width.full	Full		
 sideBar.width.manual	Manual		
 sideBar.width.values	Fit values		
+spaceGroup.magneticAnalysis	Magnetic symmetry analysis…		magnet
 space_group	Space group		satellite
 space_group.coord_system_code	Code		
 space_group.it_number	Number		
@@ -791,11 +849,16 @@ space_group_symop_magn_centering.xyz	Operation
 space_group_symop_magn_operation	Magnetic operators		sync-alt
 space_group_symop_magn_operation.id	ID		
 space_group_symop_magn_operation.xyz	Operation		
+structure	Calculation		calculator
 structure.appearance.axes	Axes		
 structure.appearance.bonds	Bonds		
 structure.appearance.cell	Cell		
 structure.appearance.labels	Labels		
 structure.appearance.polyhedra	Polyhedra		
+structure.calc_method	Calculation	Calc.	
+structure.calc_method=le_bail	Le Bail		
+structure.calc_method=pawley	Pawley		
+structure.calc_method=rietveld	Rietveld		
 structure.view.unavailable	The structure view needs a 3D graphics API, which this display does not provide		
 structure_view	Appearance		palette
 structure_view.adp_probability	Probability		arrows-alt
@@ -844,6 +907,7 @@ structures.duplicate	Duplicate structure	Duplicate	clone
 structures.load	Load		upload
 structures.load.file	From file…		file
 structures.load.web	From web…		globe
+structures.magneticPopup	Magnetic symmetry analysis		
 structures.toCrystal	Make the structure a crystal		
 su_format	Standard uncertainties		balance-scale
 su_format.rule	Rule		

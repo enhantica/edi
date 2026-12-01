@@ -48,11 +48,11 @@ assistant runtime, and shows its choices as rows on the folder page instead of a
    which decides whether a release carries a new copy of it, is its metadata, the model's pinned SHA-256, the
    whisper.cpp version and a build number, and no whole file (its `COMPONENT_INPUTS` entry in
    `tools/installer/package.py`): the pin file also holds the test model and the engine's CMake file its build options.
-   For now only the offline installer carries the component: the online repository leaves it out, and the online
-   installer's payload leaves out the model, because the download site cannot hold a 190 MB archive. The component goes
-   online once the model has a download route of its own; its input identity then means the archive is uploaded and
-   downloaded only when one of them changes. Until then Maintenance Tool's Change components page can remove it but not
-   add it. The engine
+   Both installers carry the component, and Maintenance Tool's Change components page adds and removes it: the stable
+   online repository holds it like the assistants, its archive a GitHub release asset (ADR-0071), so the download site
+   never holds the 190 MB, and its input identity means the archive is uploaded and
+   downloaded only when one of them changes (ADR-0111). Before that only the offline installer carried it. A testing
+   online repository still withholds it, since the testing channel has no route for its archive yet (ADR-0071). The engine
    itself is part of the app on every desktop system, a few megabytes; without the component the app has no model, and
    the microphone button then opens the note the assistant's button opens without its component (§8). At start the app checks that the manifest exists and that the model file
    has the stated size; packaging checks the staged model against the pin in `tools/deps/voice/models.json` and writes
@@ -130,8 +130,10 @@ assistant runtime, and shows its choices as rows on the folder page instead of a
    8:1 was heard only up to 9.0 s of its 11.3 s, so the silence stop would cut its last words. The level meter still
    shows the loudness of each frame. The button is always shown (the owner,
    2026-11-27). Without the component, or on a processor without AVX2, a press opens the same note as the assistant's
-   button without the assistant (ADR-0071): what is missing and, while only the offline installer carries the
-   component (§3), that it comes with the offline installer, with no link to Updates.
+   button without the assistant (ADR-0071): what is missing and the route this installation has, decided in one place
+   (`voice_install_route`): on a managed stable installation, Maintenance Tool's Add or remove components, with the link
+   to Updates in Preferences; on a testing installation, whose repository withholds the component (§3), or an
+   unmanaged copy, the offline installer, with the link to the desktop download page.
 
 ## Speed
 
@@ -165,9 +167,9 @@ ships its audio input only, not its FFmpeg media plugin. The Silero voice activi
 
 ## Consequences
 
-- Users who want voice input download 190 MB more, for now with the offline installer, which carries every component
-  and grows by the model's 190 MB; everyone else gets the same online installer, apart from the engine's few megabytes
-  in the app.
+- Users who want voice input download 190 MB more, when they tick it in either installer or add it with Maintenance
+  Tool; the offline installer, which carries every component, grows by the model's 190 MB; everyone else gets the same
+  online installer, apart from the engine's few megabytes in the app.
 - The desktop build needs Qt Multimedia and downloads the whisper.cpp archive once per build directory.
 - The installer and Maintenance Tool have one more row, on the assistant's page, and installer qualification runs with
   and without voice input. Qt Multimedia's media plugins are never deployed: Linux and Windows skip the plugin type, and

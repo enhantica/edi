@@ -582,21 +582,44 @@ def private_credential_step(step):
 
 
 def public_token_findings(documents):
+    from tests.fixtures.e09_t75_workflow import ci_route, resolve_runner_matrix  # noqa: PLC0415
+
+    targets = dict(documents)
+    allowed = {
+        'crysta-sdk.yml': {
+            'ci.yml',
+            'crysta-diagnostic.yml',
+            'coverage.yml',
+            'installers.yml',
+            'pages.yml',
+            'release-publish.yml',
+        },
+        'crysta.yml': {'ci.yml', 'crysta-diagnostic.yml'},
+    }
     findings = []
     for filename, doc in documents:
         for name, job in doc.get('jobs', {}).items():
             if 'uses' in job:
-                targets = dict(documents)
-                target = targets.get('crysta-sdk.yml', {})
+                producer = job['uses'].removeprefix('./.github/workflows/')
+                target = targets.get(producer, {})
                 called = target.get('on', {})
                 if not (
-                    job['uses'] == './.github/workflows/crysta-sdk.yml'
+                    job['uses'] == './.github/workflows/' + producer
+                    and filename in allowed.get(producer, set())
                     and isinstance(called, dict)
                     and 'workflow_call' in called
                 ):
                     findings.append(filename + ':' + name + ':unreviewed reusable workflow')
                 continue
-            runners = runner_values(job)
+            outputs = ci_route(doc['jobs'], 'push')['bindings']
+            runners = runner_values(
+                resolve_runner_matrix(
+                    job,
+                    doc['jobs'].get('plan'),
+                    resolver=doc['jobs'].get('resolve'),
+                    bindings={**outputs, 'inputs.linux-only': False},
+                )
+            )
             hosted = all(
                 re.fullmatch(r'(?:ubuntu|macos|windows)-(?:latest|\d[\w.-]*)', r) for r in runners
             )
