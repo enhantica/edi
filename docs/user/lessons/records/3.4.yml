@@ -19,7 +19,8 @@ learn:
 - Save the report as HTML, PDF and CIF.
 - Match the CIF report's fitted values and s.u. with the report.
 start:
-  note: Supply the saved pre-tie project from the prepared 3.3 fit as a fresh lesson asset.
+  note: The catalogue LBCO HRPT example, with its La/Ba displacement tie. Step 1 fits it, and the rest of the lesson reads
+    that fit and its report.
   cases:
   - case: pd-neut-cwl_lbco-hrpt
     files:
@@ -29,7 +30,7 @@ start:
     - structures/lbco.edi
 steps:
 - id: step-01
-  action: Open the supplied fitted project.
+  action: Open the LBCO HRPT example and fit it.
   interfaces:
   - app
   - python
@@ -83,6 +84,8 @@ steps:
     page: analysis
     target: statusBar.fit.button
     check: fit-done
+  explain: The example comes with its parameters free but not fitted, and with Ba B iso tied to La B iso. The fit uses 15
+    free parameters and ends at reduced χ² 1.30.
 - id: step-02
   action: Inspect reduced χ².
   interfaces:
@@ -106,6 +109,9 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
+  explain: In the fit result table, the **Overall status** row reads **Success** and **Goodness-of-fit (reduced χ²)** reads
+    1.30. A value close to 1 means the model fits the data within their uncertainties. In a notebook, the table loads its
+    library from the web, so it needs a network connection and a notebook that shows HTML output, such as JupyterLab.
 - id: step-03
   action: Inspect Rwp.
   interfaces:
@@ -122,6 +128,8 @@ steps:
       R factor, is lower the closer the calculated pattern follows the measured one.
     page: analysis
     target: mainArea.blocks
+  explain: Rwp, the weighted profile R factor, compares the calculated pattern with the measured one, point by point, weighted
+    by the measured uncertainties. Here it is 7.23 %; the lower, the closer the fit.
 - id: step-04
   action: Inspect one standard uncertainty.
   interfaces:
@@ -147,35 +155,38 @@ steps:
     page: analysis
     target: parameters.su@structure.atom_sites.La.adp_iso
     tab: basic
+  explain: 'The standard uncertainty (s.u.) says how well the data fix a fitted value: La B iso is 0.515 Å² with an s.u. of
+    0.028 Å². The saved file and the CIF write it as 0.515(28), the s.u. in units of the last digit.'
 - id: step-05
-  action: Open the Report page or equivalent output.
+  action: Open the Report page or look at the report settings.
   interfaces:
   - app
   - python
   - cli
-  note: App Report page. Python and CLI generate the report directly.
   python: 'report = project.report
 
     print(f''HTML: {report.html}, PDF: {report.pdf}, CIF: {report.cif}'')'
-  cli: '# The report settings and the saved reports live in the project''s reports folder; none is saved yet
+  cli: '# The number of files in the project''s reports folder: 0, since no report is saved yet
 
-    ls lbco/reports
-
-    python -m edi report lbco --check'
+    ls -A lbco/reports | wc -l'
   callouts:
   - title: Open the Report page
     text: Open the **Report** page.
     page: analysis
     target: appBar.tab.report
     check: page:report
+  explain: 'In Python, the project''s report settings list the formats: by default only HTML is ticked. On the command line,
+    the project''s `reports` folder holds the settings and the saved reports; it is empty until a report is saved.'
 - id: step-06
   action: Select HTML output.
   interfaces:
   - app
   - python
   - cli
-  python: report.html = True
-  cli: '# Tick HTML in the project''s report settings (it is ticked by default)
+  python: 'report.html = True
+
+    print(f''HTML: {report.html}'')'
+  cli: '# Write HTML into the project''s report settings; it is ticked by default
 
     cat > lbco/reports/report.edi <<''EOF''
 
@@ -184,13 +195,17 @@ steps:
 
     _edi.schema_version 3
 
-    EOF'
+    EOF
+
+    cat lbco/reports/report.edi'
   callouts:
   - title: HTML is ticked already
     text: '**HTML** under **Export** is ticked by default, so the report is saved as an HTML file.'
     page: report
     target: report.writesHtml
     tab: tools
+  explain: 'HTML is ticked by default, so this step changes nothing in the report. It shows where the setting lives: step
+    8 adds CIF beside it.'
 - id: step-07
   action: Select PDF output.
   interfaces:
@@ -209,7 +224,9 @@ steps:
   - app
   - python
   - cli
-  python: report.cif = True
+  python: 'report.cif = True
+
+    print(f''HTML: {report.html}, CIF: {report.cif}'')'
   cli: '# Tick CIF beside HTML in the project''s report settings
 
     cat > lbco/reports/report.edi <<''EOF''
@@ -260,28 +277,33 @@ steps:
   - app
   - python
   - cli
-  python: 'report_html = next(path for path in written if path.suffix == ''.html'').read_text(encoding=''utf-8'')
+  python: 'html_path = next(path for path in written if path.suffix == ''.html'')
+
+    print(f''Open this file in a web browser: {html_path.resolve()}'')
+
+    report_html = html_path.read_text(encoding=''utf-8'')
 
     print(f''{len(report_html):,} characters'')'
   cli: 'ls lbco/reports
 
     wc -c lbco/reports/pd-neut-cwl_lbco-hrpt.html
 
-    # Open this file in a web browser to read the report'
+    # Open lbco/reports/pd-neut-cwl_lbco-hrpt.html in a web browser to read the report'
   callouts:
   - title: Open the HTML file
     text: The preview shows the report as the HTML file holds it. Open the saved file in a web browser to see the same page.
     page: report
     target: report.preview
+  explain: 'Open the saved HTML file in a web browser: neither the notebook nor the terminal opens it for you. The chart libraries
+    are inside the file, so it opens without a network connection. The next two steps find in that file what the page shows.'
 - id: step-11
   action: Find the fitted pattern in the report.
   interfaces:
   - app
   - python
   - cli
-  python: '# The notebook draws the same pattern chart as the report.
-
-    project.display.pattern(''hrpt'')'
+  python: "import re\n\n# The line above the report's pattern chart, read from the saved file\nfor title in sorted(set(re.findall(r'\"\
+    title\":\"(Rwp[^\"]*)\"', report_html))):\n    print(title)"
   cli: '# The line above the report''s pattern chart
 
     grep -o ''"title":"Rwp[^"]*"'' lbco/reports/pd-neut-cwl_lbco-hrpt.html | sort -u'
@@ -291,15 +313,16 @@ steps:
       the chart reads Rwp 7.23 % and reduced χ² 1.30, as in the app.
     page: report
     target: report.pattern.0
+  explain: In the browser, under **Experiments**, the chart shows the measured and calculated patterns, with the residual,
+    measured minus calculated, in the panel below. The line above the chart reads Rwp 7.23 % and reduced χ² 1.30.
 - id: step-12
   action: Find the agreement statistics in the report.
   interfaces:
   - app
   - python
   - cli
-  python: '# And the same fit result table.
-
-    project.display.fit.results()'
+  python: "# The Fit result table of section 2. Analysis, read from the saved file\npattern = r'\"label\":\"(Overall status|Reduced\
+    \ χ²|Rwp)\",\"text\":\"([^\"]*)\"'\nfor label, text in re.findall(pattern, report_html):\n    print(f'{label}: {text}')"
   cli: '# The Fit result table of section 2. Analysis
 
     grep -oE ''"label":"(Overall status|Reduced χ²|Rwp)","text":"[^"]*"'' lbco/reports/pd-neut-cwl_lbco-hrpt.html'
@@ -309,6 +332,8 @@ steps:
       table, below **Software** and **Minimizer**, lists the same reduced χ², 1.30, and Rwp, 7.23 %.
     page: report
     target: report.preview.title
+  explain: In the browser, section **2. Analysis** follows the project summary at the top. Its **Fit result** table lists
+    **Overall status** Success, reduced χ² 1.30 and Rwp 7.23 %.
 - id: step-13
   action: Open the saved CIF and match its fitted values with the report.
   interfaces:
@@ -336,14 +361,13 @@ steps:
     page: report
     target: report.preview
 results:
-- The HTML should reproduce the fitted pattern and the values from the pre-tie project. Those values are read from the saved
-  project below.
-- '`_fit_result.reduced_chi_square 1.70066` from saved `lbco-pre-tie/analysis/analysis.edi:40`.'
-- '`_fit_result.prof_wr_factor 0.0827713` from saved `lbco-pre-tie/analysis/analysis.edi:50`.'
-- '`La La 0 0 0 a 1 0.5 1(27) Biso` from saved `lbco-pre-tie/structures/lbco.edi:25`.'
-- The saved CIF report gives `_cell.length_a 3.89079(4)` and La `B_iso_or_equiv` 0.52(3), as the report's **Cell** and **Atom
-  sites** tables.
+- The fit of step 1 ends with **Success**, reduced χ² 1.30 and Rwp 7.23 %, with 15 free parameters.
+- The saved analysis file gives `_fit_result.reduced_chi_square 1.29685` and `_fit_result.prof_wr_factor 0.0722913`.
+- 'The saved structure gives the La row `La La 0 0 0 a 1 0.5 0.515(28) Biso`: B iso 0.515 Å², s.u. 0.028 Å².'
+- The HTML report, `reports/pd-neut-cwl_lbco-hrpt.html` in the project folder, shows the same Rwp and reduced χ² above its
+  pattern chart and in its **Fit result** table.
+- The CIF report, `reports/pd-neut-cwl_lbco-hrpt.cif`, gives `_cell.length_a 3.89079(4)` and La `B_iso_or_equiv` 0.52(3),
+  as the report's **Cell** and **Atom sites** tables.
 data:
 - Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
 next: '3.5'
