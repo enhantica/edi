@@ -19,7 +19,7 @@ learn:
 - Read a magnetic group and k vector.
 - Fit magnetic moments in a known model.
 start:
-  note: Use the known D20 low-temperature magnetic case, with its prepared moment free set.
+  note: Use the D20 example at 2.3 K, with its known magnetic model and its free parameters.
   cases:
   - case: pd-neut-cwl_cosio-d20_2k
     files:
@@ -98,6 +98,8 @@ steps:
     page: structure
     target: magneticSpaceGroup.nameBns
     tab: basic
+  explain: The group is BNS number 62.441, Pnma.1 in the UNI notation (`number_bns` and `name_uni`). It keeps every symmetry
+    operation of the crystal group Pnma.
 - id: step-03
   action: Read the propagation vector.
   interfaces:
@@ -116,6 +118,7 @@ steps:
     page: structure
     target: propagationVector.vector.0
     tab: basic
+  explain: 'Here k is 0,0,0: the magnetic cell is the same as the crystal cell.'
 - id: step-04
   action: Inspect the Co moment rows.
   interfaces:
@@ -124,9 +127,10 @@ steps:
   - cli
   python: "for moment in structure.atom_site_moment:\n    components = moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z\n\
     \    print(moment.id, moment.symmform, *components)"
-  cli: '# Moment rows: site, Mx, My, Mz in μB, then the symmetry form
+  cli: '# The moment rows under a matching header: site, Mx, My and Mz in μB along a, b and c, then the symmetry form
 
-    grep -A 2 _atom_site_moment.spherical_azimuthal cosio/structures/cosio.edi | cut -d '' '' -f 1-5
+    awk ''/^_atom_site_moment.spherical_azimuthal/ {print "site Mx My Mz symmetry"; on = 1; next} on && NF {print $1, $2,
+    $3, $4, $5; next} on {exit}'' cosio/structures/cosio.edi
 
     '
   callouts:
@@ -136,6 +140,9 @@ steps:
     page: structure
     target: atomSiteMoments.list
     tab: basic
+  explain: 'Mx, My and Mz are the moment components along a, b and c, in μB. The symmetry form says what the magnetic group
+    allows: Co1 (Mx,My,Mz) may point in any direction; Co2 (0,My,0) may point only along b. Every free component starts at
+    2.0 μB.'
 - id: step-05
   action: Run the prepared magnetic fit.
   interfaces:
@@ -165,14 +172,18 @@ steps:
     page: analysis
     target: fit.results.list
     check: results-closed
+  explain: The fit has 47 free parameters. The reduced χ² drops from 36.82 to 6.25.
 - id: step-06
-  action: Inspect a fitted moment component.
+  action: Inspect the fitted Co2 moment.
   interfaces:
   - app
   - python
   - cli
   python: structure.atom_site_moment['Co2'].crystalaxis_y
-  cli: 'grep -A 2 _atom_site_moment.spherical_azimuthal cosio/structures/cosio.edi | cut -d '' '' -f 1-5
+  cli: '# The moment rows under a matching header: site, Mx, My and Mz in μB along a, b and c, then the symmetry form
+
+    awk ''/^_atom_site_moment.spherical_azimuthal/ {print "site Mx My Mz symmetry"; on = 1; next} on && NF {print $1, $2,
+    $3, $4, $5; next} on {exit}'' cosio/structures/cosio.edi
 
     grep _fit_result.reduced_chi_square cosio/analysis/analysis.edi
 
@@ -189,19 +200,22 @@ steps:
     page: analysis
     target: parameters.value@structure.atom_site_moment.Co2.crystalaxis_y
     tab: basic
+  explain: My of Co2, its moment along b, is now 2.588(40) μB; it started at 2.0 μB. Co1 is about 1.0, 3.0 and 0.1 μB.
 - id: step-07
   action: Inspect the magnetic contribution to the pattern.
   interfaces:
   - app
   - python
   - cli
-  python: "reflections = experiment.refln\nstrongest = sorted(reflections.f_m_perp_squared_calc.argsort()[-8:])\nprint('h\
-    \ k l   2θ (°)   nuclear F²   magnetic F²')\nfor row in strongest:\n    hkl = reflections.index_h[row], reflections.index_k[row],\
-    \ reflections.index_l[row]\n    print(\n        *hkl,\n        f'{reflections.two_theta[row]:7.2f}',\n        f'{reflections.f_squared_calc[row]:10.1f}',\n\
-    \        f'{reflections.f_m_perp_squared_calc[row]:10.1f}',\n    )\nproject.display.pattern('d20', x_min=10, x_max=40)"
-  cli: '# Open cosio-report.html: the pattern chart with its reflection ticks, and the Reflections table,
+  python: "reflections = experiment.refln\n# The reflections in the chart's range, 10 to 40°, with a magnetic contribution\n\
+    rows = [\n    row\n    for row in range(len(reflections.two_theta))\n    if 10 <= reflections.two_theta[row] <= 40 and\
+    \ reflections.f_m_perp_squared_calc[row] > 1\n]\nprint('h k l   2θ (°)   nuclear F²   magnetic F²')\nfor row in rows:\n\
+    \    hkl = reflections.index_h[row], reflections.index_k[row], reflections.index_l[row]\n    print(\n        *hkl,\n \
+    \       f'{reflections.two_theta[row]:7.2f}',\n        f'{reflections.f_squared_calc[row]:10.1f}',\n        f'{reflections.f_m_perp_squared_calc[row]:10.1f}',\n\
+    \    )\nproject.display.pattern('d20', x_min=10, x_max=40)"
+  cli: '# Open cosio-report.html: in the pattern chart, the lower (teal) tick row marks the magnetic reflections.
 
-    # where 1 0 0 at 2θ about 10.79° has F² calc 0.000, a purely magnetic peak
+    # In its Reflections table, 1 0 0 at 2θ about 10.79° has F² calc 0.000: no nuclear intensity there.
 
     python -m edi report cosio --output cosio-report.html
 
@@ -229,12 +243,17 @@ steps:
     page: experiment
     target: reflections.list
     tab: info
+  explain: 'The chart has two tick rows under the pattern, both labelled cosio: the upper, orange row marks the nuclear reflections
+    and the lower, teal row the magnetic ones. The first peak, 1 0 0 at 2θ 10.79°, has a teal tick and no orange tick, and
+    its nuclear F² calc is 0: the peak is purely magnetic. Its magnetic F² is about 7.3. The command line report lists the
+    nuclear F² calc and draws the ticks, but has no magnetic F² column, so on the command line check the ticks and the nuclear
+    F² of 0.'
 results:
-- Check the saved magnetic group and Co2 moment components in μB. The case is the known k = (0,0,0) fit.
-- '`_space_group_magn.number_BNS 62.441` from saved `pd-neut-cwl_cosio-d20_2k/structures/cosio.edi:3`.'
-- '`1 0,0,0` from saved `pd-neut-cwl_cosio-d20_2k/structures/cosio.edi:17`.'
-- '`Co2 0 2.588(40) 0 0,My,0 2.587579898531271(0.0398765433213445764) 90(0) 90(0)` from saved `pd-neut-cwl_cosio-d20_2k/structures/cosio.edi:56`.'
-- '`_fit_result.reduced_chi_square 6.25129` from saved `pd-neut-cwl_cosio-d20_2k/analysis/analysis.edi:79`.'
+- The magnetic group is BNS 62.441 (Pnma.1), with k = 0,0,0.
+- 'After the fit: Co2 My 2.588(40) μB, along b, and reduced χ² 6.25.'
+- 'The peak at 2θ 10.79°, 1 0 0, is purely magnetic: nuclear F² 0, magnetic F² about 7.3.'
+- On the command line, `cosio/structures/cosio.edi` holds the group (`_space_group_magn.number_BNS 62.441`), k and the moment
+  rows; `cosio/analysis/analysis.edi` holds `_fit_result.reduced_chi_square`.
 data:
 - Catalogue project `pd-neut-cwl_cosio-d20_2k` → `projects/pd-neut-cwl_cosio-d20_2k.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '5.2'
