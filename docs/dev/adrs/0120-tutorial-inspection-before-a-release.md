@@ -29,7 +29,11 @@ same class kept coming back in lessons not yet looked at.
    it points at, or anything the step names in `reads`. For a chart, the element is its plotted data: points, curves,
    ticks. The same test places the card: beside its element, else over a part of the chart that its data leave empty.
 3. **Three inspectors run in parallel**, one per interface: the app captures, the executed notebooks and the command-line
-   runs. Each reads what the replay produced and changes nothing. Each checks every lesson and tour against this list:
+   runs. Each reads what the replay produced and changes nothing. Each checks every lesson and tour against this list,
+   whose full wording is the inspectors' checklist `x-tutorial-inspect` in the tooling repository; the two change
+   together:
+   - **Purpose.** First the entry's title and description; then every step is judged against them, and a step that
+     does not serve what the entry says it teaches is a finding.
    - **Target.** A card points at exactly the element its text names: a button, field, table column, tab, menu,
      dialog, status-bar item, sidebar group or chart. For a chart, the plot area, never its toolbar, selector or tab.
    - **Covering.** The card covers neither that element nor anything the step asks the learner to read or use.
