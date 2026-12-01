@@ -54,13 +54,13 @@ steps:
     target: home.start
     check: page:project
   - title: Open the supplied calculation example
-    text: In **Examples** on the Project page, type **pd-neut-cwl_lbco_simulation** in the search.
+    text: In **Examples** on the Project page, replace any text in the search with `pd-neut-cwl_lbco_simulation`.
     page: project
     target: examples.search
     check: examples-search:pd-neut-cwl_lbco_simulation
   - title: Open the supplied calculation example
-    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the LBCO structure linked to an HRPT experiment, with
-      no measured data.'
+    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI**, the row tagged **Simulation**, to open it: the LBCO structure linked
+      to an HRPT experiment, with no measured data. The example of lesson 1.1 has the same title but the tag **Fitting**.'
     page: project
     target: examples.open.pd-neut-cwl_lbco_simulation
     check: example:pd-neut-cwl_lbco_simulation
@@ -79,6 +79,12 @@ steps:
   app:
   - wait-settled
   python: project.calculate()
+  callouts:
+  - title: Calculate the pattern
+    text: There is no Calculate button. The app calculated the pattern when the project opened, and calculates it again after
+      every change.
+    page: experiment
+    target: chart.view.main
 - id: step-03
   action: Inspect the calculated curve.
   interfaces:
@@ -91,9 +97,14 @@ steps:
   python: project.display.pattern('hrpt')
   callouts:
   - title: Inspect the calculated curve
-    text: The app calculated the pattern as soon as the project opened, and calculates it again after every change. The **Pattern**
-      view shows only the calculated curve, because this project has no measured data. Each peak comes from one or more reflections
-      of lbco.
+    text: 'In **Experiments**, the **Data file** of hrpt reads **Load data…**: the slot stays empty, as this project has no
+      measured data.'
+    page: experiment
+    target: experiments.loadData.0
+    tab: basic
+  - title: Inspect the calculated curve
+    text: So the **Pattern** view shows only the calculated curve, in red. Each peak comes from one or more reflections of
+      lbco. The tallest, near 2θ = 39°, reaches about 4.1×10³.
     page: experiment
     target: chart.view.main
 - id: step-04
@@ -115,8 +126,8 @@ steps:
     project.display.pattern(''hrpt'', x_min=two_theta - 2, x_max=two_theta + 2)'
   callouts:
   - title: Identify a reflection on the curve
-    text: 'The ticks under the curve mark where the reflections of lbco fall. Point at the tick under the tallest peak: a
-      box shows its position and its Miller indices (h k l).'
+    text: 'The ticks under the curve mark where the reflections of lbco fall. Point at the tick under the tallest peak, near
+      2θ = 39°: a box shows its position and its Miller indices, (1 1 1).'
     page: experiment
     target: chart.view.bragg
 - id: step-05
@@ -139,11 +150,21 @@ steps:
     tab: basic
     check: menu:project.saveAs.zip
   - title: Export the project as a ZIP
-    text: Choose **As project zip…** and save the file as **lbco_simulation.zip**.
+    text: Choose **As project zip…**.
     page: project
     target: project.saveAs.zip
     tab: basic
     check: menu-closed:project.saveAs.zip
+  - title: Export the project as a ZIP
+    text: In the file dialog that opens, save the file as `lbco_simulation.zip`.
+    page: project
+    target: project.saveAs
+    tab: basic
+    check: saved-as:lbco_simulation.zip
+  - title: Export the project as a ZIP
+    text: '**Location** now ends in **lbco_simulation.zip**: the project lives in that file, and **Save** writes to it.'
+    page: project
+    target: project.location
 - id: step-06
   action: Reopen the ZIP.
   interfaces:
@@ -161,11 +182,24 @@ steps:
     tab: basic
     check: menu:project.load.zip
   - title: Reopen the ZIP
-    text: Choose **Open project zip…** and pick **lbco_simulation.zip**. The project opens with the same calculated pattern.
+    text: Choose **Open project zip…**.
     page: project
     target: project.load.zip
     tab: basic
     check: menu-closed:project.load.zip
+  - title: Reopen the ZIP
+    text: In the file dialog that opens, pick **lbco_simulation.zip** and open it. **Location** reads the same file as before.
+    page: project
+    target: project.location
+  - title: Reopen the ZIP
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Reopen the ZIP
+    text: 'The reopened project shows the same calculated curve: the tallest peak, (1 1 1) near 2θ = 39°, reaches about 4.1×10³.'
+    page: experiment
+    target: chart.view.main
 results:
 - The calculated project is the starting case for this lesson.
 - The calculation machine record gives `n_points=3001` and `checksum=306349.4362`. These are calculation regression checks.
