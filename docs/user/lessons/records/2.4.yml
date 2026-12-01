@@ -69,7 +69,7 @@ steps:
     mv downloads/*/pd-neut-cwl_y2o3-spodi y2o3'
   callouts:
   - title: Open the Y₂O₃ project
-    text: Click **Start** to begin on the Project page.
+    text: This lesson follows **2.3. Atom positions and occupancies**. Click **Start** to begin on the Project page.
     page: home
     target: home.start
     check: page:project
@@ -121,7 +121,7 @@ steps:
   callouts:
   - title: Inspect its tensor
     text: The six components of the Y2 tensor follow in its row, in the column order **11**, **22**, **33**, **12**, **13**,
-      **23**. Its **11** starts at 0.0011 and its **12** at 0.
+      **23**. Its **11** starts at 0.0011 and its **12** at 0. β components have no unit.
     page: structure
     target: atomSiteAdp.ani11.1
     tab: basic
@@ -183,10 +183,16 @@ steps:
   callouts:
   - title: Compare with an isotropic site
     text: An isotropic site has **Biso** as its **Type** and one number, its **Iso/eq** in Å². La in the LBCO example of lessons
-      1.2 and 2.1 is such a site, at 0.5 Å². Y2 is **beta**, so its **Iso/eq**, 0.4998, is the equivalent value worked out
+      1.2 and 2.1 is such a site, at 0.5 Å². Y2 is **beta**, so its **Iso/eq**, 0.4998 Å², is the equivalent B worked out
       from its tensor.
     page: structure
     target: atomSiteAdp.iso.1
+    tab: basic
+  - title: Compare B and U
+    text: '**Type** also offers **Uiso** and **Uani**: the same displacement written as U, the mean-square displacement in
+      Å², with B = 8π²U. La''s B iso of 0.5 Å² is a U iso of 0.0063 Å².'
+    page: structure
+    target: atomSiteAdp.type.1
     tab: basic
   explain: 'La is isotropic: its ADP type is Biso, with one value, B iso = 0.5 Å². For Y2, edi gives the equivalent B eq from
     the tensor: 0.4998 Å². In a cubic cell B eq = 4 β11 a², with a = 10.61 Å. edi writes displacements as B, in Å²; some programs
@@ -259,7 +265,8 @@ steps:
   - title: Read the full tensor values
     text: 'Scroll down to the `_atom_site_aniso` rows. Y2 reads `0.00070(14)` for 11 and `-0.00009(18)` for 12, with the uncertainty
       in brackets. 22 and 33 read `0.000696252`, the full value of 11, and 13 and 23 read `-0.0000915838`, the full value
-      of 12: they follow it, so they have no uncertainty of their own.'
+      of 12: they follow it, so they have no uncertainty of their own. Next: lesson **2.5. Your own ties and equations** in
+      **Home → Tutorials**.'
     page: structure
     target: text.view
     tab: text
@@ -271,7 +278,8 @@ results:
 - 'The fitted tensor of Y2: β11 = 0.00070(14) and β12 = -0.00009(18). In memory the tied components equal them to every digit:
   β22 = β33 = 0.000696251836 and β13 = β23 = -0.000091583845.'
 - Saved by Python or the command line, the tensor row reads `Y2 0.00070(14) 0.0007 0.0007 -0.00009(18) -0.00009 -0.00009`.
-- A rerun on another computer can differ by 1 in the last digit shown. Counts, Wyckoff letters and fixed values match exactly.
+- Accept reduced χ² within ±0.01 and β11 and β12 within ±0.00001 of the values above; the tied components equal the ones they
+  follow exactly.
 data:
 - Catalogue project `pd-neut-cwl_y2o3-spodi` → `projects/pd-neut-cwl_y2o3-spodi.zip`, 18 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue project `pd-neut-cwl_lbco_simulation` → `projects/pd-neut-cwl_lbco_simulation.zip`, 1.6 kB. [Published collection
