@@ -1,8 +1,27 @@
-# What a stage's fit result means when it ends outside a parameter's bounds, shown on that stage's Fit results step.
-# Keyed by case, then stage number. The numbers are the case's Command line page's.
+# What a stage's fit result means, shown on that stage's Fit results card: keyed by case, then stage number. The
+# numbers are the case's Command line page's. A key that is a step's check (or, without one, its title) instead adds
+# the sentence to that step.
 pd-neut-cwl_yalo3-al2o3-spodi:
   6: Al1 in the minor Al₂O₃ phase ends at a slightly negative B iso, −0.37 with an s.u. of 0.25. The few weak Al₂O₃ peaks cannot pin it down, and within about 1.5 s.u. it is zero. A negative displacement is not physical; in your own work, fix it or tie it to the other atoms of that phase.
 pd-neut-tof_cecoal-polaris:
   7: Al3's occupancy ends at 1.020 with an s.u. of 0.008, a little above a full site, because it moves with the site's displacement. A site cannot be more than full, so in your own work keep it fixed at 1.
 sc-neut-cwl_pr2nio4-5c2:
   3: Freed on its own, Od's displacement goes negative, −0.34 with an s.u. of 0.48, larger than the value. This interstitial oxygen fills only part of its site, so its displacement is barely determined yet; the next stage frees every displacement together and it settles at 2.57.
+  4: After **OK**, Od's row in the **Parameters** table reads B iso about 2.57 with an s.u. of 0.16, positive now, where the last stage left it at −0.34.
+pd-neut-cwl_cosio-d20:
+  Correlations first: "Here the two Co displacements show no strong correlation: they are tied because the last fit gave Co1 a negative value, as the next cards show."
+  5: Co1's B iso ends negative, about −0.3, while Co2's is 0.75. No atom can have a negative displacement, and both sites hold Co, which the next stage uses.
+  6: After **OK**, the **Parameters** table shows Co1's B iso at about 0.28 with an s.u. of 0.08, positive now, and Co2's the same value, since it follows Co1 through the constraint.
+  field:parameters.value.0=0.5: The last fit left Co1's B iso negative, about −0.3, so it starts again from 0.5 Å² before the two sites are tied.
+pd-neut-tof_ceo2-pearl:
+  1: The fit moved only the scale and the instrument's terms (**TOF linear** from 4680 to about 4679.9, **TOF offset** from 0 to about 1.6 µs). CeO₂ is the standard, so its cell length a stays at 5.410495 Å, the value it was loaded with.
+pd-neut-cwl_lmo-echidna:
+  7: After **OK**, the **Parameters** table shows Li1's occupancy at about 0.985, so Ni1 holds the remaining 0.015 of that site and the two still add up to 1. The other site mirrors it, Ni2 at about 0.985 and Li2 at 0.015.
+pd-xray-cwl_lam7o3-p021:
+  4: Reduced χ² hardly changes from the stage before. The background points moved under the peaks, but the fit is as good as before, so the new background is the one to keep for the atom positions.
+sc-neut-cwl_cosio-heidi:
+  13: "The magnetic moments bring the reduced χ² over the three experiments from 1.92 down to about 0.62: at 2.5 K, below the magnetic ordering, the Co moments add intensity that the nuclear model alone cannot give."
+pd-neut-tof_lbco-si-mcstas:
+  free-choice:fixed:All categories: "The grey bands on the chart are the experiment's two excluded regions, below 40000 µs and above 108000 µs. Above 108000 µs the measured pattern has two strong peaks that the model does not produce, so the fit leaves that range out."
+pd-neut-cwl_lbco-hrpt:
+  Correlations first: "Here La's and Ba's B iso, rows 11 and 16, correlate at −1.00, the darkest cell: the fit cannot tell them apart."

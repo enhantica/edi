@@ -6,7 +6,7 @@ pd-neut-cwl_lbco-hrpt:
   constraint:biso_Ba: La and Ba share one site and scatter neutrons similarly, so the pattern cannot tell their displacements apart.
 pd-neut-cwl_cosio-d20:
   constraint:biso_Co2: The two Co sites scatter alike, so the pattern cannot tell their displacements apart.
-  descent: From this start the default, Fast descent and ladder, stops in a shallower minimum.
+  descent: From this start the default, Fast descent and ladder, stops in a shallower minimum. With Fast descent the first fit below ends at reduced χ² about 111, the value to check.
 pd-neut-cwl_cosio-d20_2k:
   constraint:biso_Co2: The two Co sites scatter alike, so the pattern cannot tell their displacements apart.
   constraint:dl: The two FCJ asymmetry terms cannot be told apart in this pattern, so they move as one.
@@ -35,7 +35,7 @@ sc-neut-tof_taurine-senju:
   reflection-cutoff: The project fits only the reflections stronger than three times their s.u., as FullProf does for this case.
   shared: Every bank measures the same crystal, so banks 2 to 6 share bank 1's extinction.
 pd-neut-cwl_yalo3-al2o3-spodi:
-  stop-rule: Under Shift/s.u. this fit ends on a knife edge that depends on the machine; the χ² change stops it the same everywhere.
+  stop-rule: With χ² change each fit ends close to the reduced χ² its result card gives; under Shift/s.u. this fit ends on a knife edge and can stop earlier or later on another computer.
 pd-neut-tof_cecoal-polaris:
   chi-tolerance: The tutorial stops each fit as the case's project does, once χ² improves by less than 0.01 %.
 pd-neut-tof_ceo2-pearl:

@@ -1217,10 +1217,9 @@
         },
         {
           "title": "Background and excluded regions",
-          "text": "Check that the position of background point 1 is **10**.",
+          "text": "Background point 1 starts at the first measured position, **10**, the position this tutorial needs.",
           "page": "experiment",
           "target": "background.position.0",
-          "check": "field:background.position.0=10",
           "tab": "basic"
         },
         {
@@ -1321,7 +1320,7 @@
         },
         {
           "title": "Background and excluded regions",
-          "text": "Enter **165** as the start of excluded region 2.",
+          "text": "Enter **165** as the start of excluded region 2. Until its end is entered too, the region runs backwards, from 165 to 5, so the calculated curve and the residual disappear for a moment.",
           "page": "experiment",
           "target": "excludedRegion.start.1",
           "check": "field:excludedRegion.start.1=165",
@@ -1329,7 +1328,7 @@
         },
         {
           "title": "Background and excluded regions",
-          "text": "Enter **180** as the end of excluded region 2.",
+          "text": "Enter **180** as the end of excluded region 2. Once it is in, the pattern comes back. The data run from 10 to 164.85, so no measured point falls in either region: they only fence off the ends of the range.",
           "page": "experiment",
           "target": "excludedRegion.end.1",
           "check": "field:excludedRegion.end.1=180",
@@ -1424,7 +1423,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.87. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.87.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -1477,7 +1482,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.95. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.95.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -1550,7 +1561,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -1611,10 +1628,23 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.3. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.3.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
+        },
+        {
+          "title": "Correlations first",
+          "text": "Open **Correlations** before adding the constraint: it shows how strongly the fitted parameters move together. Note the cells of the parameters the next steps tie, to compare after the fit. Here La's and Ba's B iso, rows 11 and 16, correlate at −1.00, the darkest cell: the fit cannot tell them apart.",
+          "page": "analysis",
+          "target": "mainArea.tab.correlations",
+          "open": true
         },
         {
           "title": "Constrain La and Ba",
@@ -1625,7 +1655,7 @@
           "tab": "basic"
         },
         {
-          "title": "Constrain La and Ba",
+          "title": "Alias 1",
           "text": "Click **+** under **Aliases** to add an alias. La and Ba share one site and scatter neutrons similarly, so the pattern cannot tell their displacements apart.",
           "page": "analysis",
           "target": "aliases.append",
@@ -1634,7 +1664,7 @@
           "why": "La and Ba share one site and scatter neutrons similarly, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Constrain La and Ba",
+          "title": "Alias 1",
           "text": "Enter **biso_La** as the id of alias 1.",
           "page": "analysis",
           "target": "alias.id.0",
@@ -1643,7 +1673,7 @@
           "why": "La and Ba share one site and scatter neutrons similarly, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Constrain La and Ba",
+          "title": "Alias 1",
           "text": "Choose **lbco.atom_site.La.adp_iso** as the parameter of alias 1.",
           "page": "analysis",
           "target": "alias.parameter.0",
@@ -1652,7 +1682,7 @@
           "why": "La and Ba share one site and scatter neutrons similarly, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Constrain La and Ba",
+          "title": "Alias 2",
           "text": "Click **+** under **Aliases** to add an alias.",
           "page": "analysis",
           "target": "aliases.append",
@@ -1661,7 +1691,7 @@
           "why": "La and Ba share one site and scatter neutrons similarly, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Constrain La and Ba",
+          "title": "Alias 2",
           "text": "Enter **biso_Ba** as the id of alias 2.",
           "page": "analysis",
           "target": "alias.id.1",
@@ -1670,7 +1700,7 @@
           "why": "La and Ba share one site and scatter neutrons similarly, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Constrain La and Ba",
+          "title": "Alias 2",
           "text": "Choose **lbco.atom_site.Ba.adp_iso** as the parameter of alias 2.",
           "page": "analysis",
           "target": "alias.parameter.1",
@@ -1679,7 +1709,7 @@
           "why": "La and Ba share one site and scatter neutrons similarly, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Constrain La and Ba",
+          "title": "Constraint 1",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -1688,7 +1718,7 @@
           "why": "La and Ba share one site and scatter neutrons similarly, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Constrain La and Ba",
+          "title": "Constraint 1",
           "text": "Enter **biso_Ba** as the id of constraint 1.",
           "page": "analysis",
           "target": "constraint.id.0",
@@ -1697,7 +1727,7 @@
           "why": "La and Ba share one site and scatter neutrons similarly, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Constrain La and Ba",
+          "title": "Constraint 1",
           "text": "Enter **biso_Ba = biso_La** as the expression of constraint 1.",
           "page": "analysis",
           "target": "constraint.expression.0",
@@ -1736,14 +1766,20 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.3. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.3.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
         },
         {
           "title": "Correlations",
-          "text": "The **Correlations** view shows which fitted parameters move together.",
+          "text": "The **Correlations** view shows which fitted parameters move together. Compare it with the matrix before the constraint: the tied parameter now follows its alias, so it has no row or column of its own.",
           "page": "analysis",
           "target": "mainArea.tab.correlations",
           "open": true
@@ -1861,6 +1897,18 @@
           "page": "experiment",
           "target": "onlineLoad.row.0",
           "check": "web-row:experiment:pd-neut-cwl_lbco_simulation-hrpt=hrpt"
+        },
+        {
+          "title": "No measured data",
+          "text": "The experiment has no measured data: its **Data file** cell still offers **Load data… ▾**. A simulation needs none.",
+          "page": "experiment",
+          "target": "experiments.loadData.0"
+        },
+        {
+          "title": "The calculated pattern",
+          "text": "The chart draws the pattern calculated from the structure and the instrument, with no measured curve to compare it with.",
+          "page": "experiment",
+          "target": "chart.view.main"
         },
         {
           "title": "Open Report",
@@ -1982,6 +2030,13 @@
           "page": "experiment",
           "target": "group.refln",
           "check": "open:group.refln",
+          "tab": "extras"
+        },
+        {
+          "title": "Read a reflection",
+          "text": "Each row of the table is one reflection: its Miller indices under **h**, **k** and **l**, and under **F² calc** the F² calculated for it. **F² meas** stays empty: nothing is measured.",
+          "page": "experiment",
+          "target": "group.refln",
           "tab": "extras"
         },
         {
@@ -2188,7 +2243,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 44.7. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 44.7.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -2247,7 +2308,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 36. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 36.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -2326,7 +2393,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 13.8. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 13.8.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -2394,7 +2467,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.15. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.15.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -2467,7 +2546,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.27. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.27.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -2544,7 +2629,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.15. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.15.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -2688,12 +2779,12 @@
         },
         {
           "title": "Descent",
-          "text": "On **Analysis → Extra**, choose **Fast descent** as the **Descent**. From this start the default, Fast descent and ladder, stops in a shallower minimum.",
+          "text": "On **Analysis → Extra**, choose **Fast descent** as the **Descent**. From this start the default, Fast descent and ladder, stops in a shallower minimum. With Fast descent the first fit below ends at reduced χ² about 111, the value to check.",
           "page": "analysis",
           "target": "minimizer.descent",
           "check": "descent:fast_descent",
           "tab": "extras",
-          "why": "From this start the default, Fast descent and ladder, stops in a shallower minimum."
+          "why": "From this start the default, Fast descent and ladder, stops in a shallower minimum. With Fast descent the first fit below ends at reduced χ² about 111, the value to check."
         },
         {
           "title": "Scale, 2θ zero and cell",
@@ -2770,7 +2861,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 111. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 111.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -2834,7 +2931,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.45. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.45.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -2918,7 +3021,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.43. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.43.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -2997,7 +3106,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.82. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.82.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -3082,10 +3197,23 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.49. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.49. Co1's B iso ends negative, about −0.3, while Co2's is 0.75. No atom can have a negative displacement, and both sites hold Co, which the next stage uses.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
+        },
+        {
+          "title": "Correlations first",
+          "text": "Open **Correlations** before adding the constraint: it shows how strongly the fitted parameters move together. Note the cells of the parameters the next steps tie, to compare after the fit. Here the two Co displacements show no strong correlation: they are tied because the last fit gave Co1 a negative value, as the next cards show.",
+          "page": "analysis",
+          "target": "mainArea.tab.correlations",
+          "open": true
         },
         {
           "title": "Constrain the two Co sites",
@@ -3097,7 +3225,7 @@
         },
         {
           "title": "Constrain the two Co sites",
-          "text": "Enter **0.5** as the shown parameter's value.",
+          "text": "Enter **0.5** as the shown parameter's value. The last fit left Co1's B iso negative, about −0.3, so it starts again from 0.5 Å² before the two sites are tied.",
           "page": "analysis",
           "target": "parameters.value.0",
           "check": "field:parameters.value.0=0.5",
@@ -3128,7 +3256,7 @@
           "tab": "basic"
         },
         {
-          "title": "Constrain the two Co sites",
+          "title": "Alias 1",
           "text": "Click **+** under **Aliases** to add an alias. The two Co sites scatter alike, so the pattern cannot tell their displacements apart.",
           "page": "analysis",
           "target": "aliases.append",
@@ -3137,7 +3265,7 @@
           "why": "The two Co sites scatter alike, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Constrain the two Co sites",
+          "title": "Alias 1",
           "text": "Enter **biso_Co1** as the id of alias 1.",
           "page": "analysis",
           "target": "alias.id.0",
@@ -3146,7 +3274,7 @@
           "why": "The two Co sites scatter alike, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Constrain the two Co sites",
+          "title": "Alias 1",
           "text": "Choose **cosio.atom_site.Co1.adp_iso** as the parameter of alias 1.",
           "page": "analysis",
           "target": "alias.parameter.0",
@@ -3155,7 +3283,7 @@
           "why": "The two Co sites scatter alike, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Constrain the two Co sites",
+          "title": "Alias 2",
           "text": "Click **+** under **Aliases** to add an alias.",
           "page": "analysis",
           "target": "aliases.append",
@@ -3164,7 +3292,7 @@
           "why": "The two Co sites scatter alike, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Constrain the two Co sites",
+          "title": "Alias 2",
           "text": "Enter **biso_Co2** as the id of alias 2.",
           "page": "analysis",
           "target": "alias.id.1",
@@ -3173,7 +3301,7 @@
           "why": "The two Co sites scatter alike, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Constrain the two Co sites",
+          "title": "Alias 2",
           "text": "Choose **cosio.atom_site.Co2.adp_iso** as the parameter of alias 2.",
           "page": "analysis",
           "target": "alias.parameter.1",
@@ -3182,7 +3310,7 @@
           "why": "The two Co sites scatter alike, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Constrain the two Co sites",
+          "title": "Constraint 1",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -3191,7 +3319,7 @@
           "why": "The two Co sites scatter alike, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Constrain the two Co sites",
+          "title": "Constraint 1",
           "text": "Enter **biso_Co2** as the id of constraint 1.",
           "page": "analysis",
           "target": "constraint.id.0",
@@ -3200,7 +3328,7 @@
           "why": "The two Co sites scatter alike, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Constrain the two Co sites",
+          "title": "Constraint 1",
           "text": "Enter **biso_Co2 = biso_Co1** as the expression of constraint 1.",
           "page": "analysis",
           "target": "constraint.expression.0",
@@ -3263,7 +3391,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.57. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.57. After **OK**, the **Parameters** table shows Co1's B iso at about 0.28 with an s.u. of 0.08, positive now, and Co2's the same value, since it follows Co1 through the constraint.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -3358,14 +3492,20 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.45. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.45.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
         },
         {
           "title": "Correlations",
-          "text": "The **Correlations** view shows which fitted parameters move together.",
+          "text": "The **Correlations** view shows which fitted parameters move together. Compare it with the matrix before the constraint: the tied parameter now follows its alias, so it has no row or column of its own.",
           "page": "analysis",
           "target": "mainArea.tab.correlations",
           "open": true
@@ -3502,7 +3642,7 @@
           "tab": "basic"
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 1",
           "text": "Click **+** under **Aliases** to add an alias. The two Co sites scatter alike, so the pattern cannot tell their displacements apart.",
           "page": "analysis",
           "target": "aliases.append",
@@ -3511,7 +3651,7 @@
           "why": "The two Co sites scatter alike, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 1",
           "text": "Enter **biso_Co1** as the id of alias 1.",
           "page": "analysis",
           "target": "alias.id.0",
@@ -3520,7 +3660,7 @@
           "why": "The two Co sites scatter alike, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 1",
           "text": "Choose **cosio.atom_site.Co1.adp_iso** as the parameter of alias 1.",
           "page": "analysis",
           "target": "alias.parameter.0",
@@ -3529,7 +3669,7 @@
           "why": "The two Co sites scatter alike, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 2",
           "text": "Click **+** under **Aliases** to add an alias.",
           "page": "analysis",
           "target": "aliases.append",
@@ -3538,7 +3678,7 @@
           "why": "The two Co sites scatter alike, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 2",
           "text": "Enter **biso_Co2** as the id of alias 2.",
           "page": "analysis",
           "target": "alias.id.1",
@@ -3547,7 +3687,7 @@
           "why": "The two Co sites scatter alike, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 2",
           "text": "Choose **cosio.atom_site.Co2.adp_iso** as the parameter of alias 2.",
           "page": "analysis",
           "target": "alias.parameter.1",
@@ -3556,7 +3696,7 @@
           "why": "The two Co sites scatter alike, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 3",
           "text": "Click **+** under **Aliases** to add an alias. The two FCJ asymmetry terms cannot be told apart in this pattern, so they move as one.",
           "page": "analysis",
           "target": "aliases.append",
@@ -3565,7 +3705,7 @@
           "why": "The two FCJ asymmetry terms cannot be told apart in this pattern, so they move as one."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 3",
           "text": "Enter **sl** as the id of alias 3.",
           "page": "analysis",
           "target": "alias.id.2",
@@ -3574,7 +3714,7 @@
           "why": "The two FCJ asymmetry terms cannot be told apart in this pattern, so they move as one."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 3",
           "text": "Choose **d20.peak.asym_fcj_1** as the parameter of alias 3.",
           "page": "analysis",
           "target": "alias.parameter.2",
@@ -3583,7 +3723,7 @@
           "why": "The two FCJ asymmetry terms cannot be told apart in this pattern, so they move as one."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 4",
           "text": "Click **+** under **Aliases** to add an alias.",
           "page": "analysis",
           "target": "aliases.append",
@@ -3592,7 +3732,7 @@
           "why": "The two FCJ asymmetry terms cannot be told apart in this pattern, so they move as one."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 4",
           "text": "Enter **dl** as the id of alias 4.",
           "page": "analysis",
           "target": "alias.id.3",
@@ -3601,7 +3741,7 @@
           "why": "The two FCJ asymmetry terms cannot be told apart in this pattern, so they move as one."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 4",
           "text": "Choose **d20.peak.asym_fcj_2** as the parameter of alias 4.",
           "page": "analysis",
           "target": "alias.parameter.3",
@@ -3610,7 +3750,7 @@
           "why": "The two FCJ asymmetry terms cannot be told apart in this pattern, so they move as one."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 1",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -3619,7 +3759,7 @@
           "why": "The two Co sites scatter alike, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 1",
           "text": "Enter **biso_Co2** as the id of constraint 1.",
           "page": "analysis",
           "target": "constraint.id.0",
@@ -3628,16 +3768,15 @@
           "why": "The two Co sites scatter alike, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Add the relations",
-          "text": "Check that the expression of constraint 1 reads **biso_Co2 = biso_Co1**, as the app suggests.",
+          "title": "Constraint 1",
+          "text": "The app suggests the expression of constraint 1: check that it reads **biso_Co2 = biso_Co1**.",
           "page": "analysis",
           "target": "constraint.expression.0",
-          "check": "field:constraint.expression.0=biso_Co2 = biso_Co1",
           "tab": "extras",
           "why": "The two Co sites scatter alike, so the pattern cannot tell their displacements apart."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 2",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -3646,7 +3785,7 @@
           "why": "The two FCJ asymmetry terms cannot be told apart in this pattern, so they move as one."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 2",
           "text": "Enter **dl** as the id of constraint 2.",
           "page": "analysis",
           "target": "constraint.id.1",
@@ -3655,13 +3794,20 @@
           "why": "The two FCJ asymmetry terms cannot be told apart in this pattern, so they move as one."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 2",
           "text": "Enter **dl = sl** as the expression of constraint 2.",
           "page": "analysis",
           "target": "constraint.expression.1",
           "check": "field:constraint.expression.1=dl = sl",
           "tab": "extras",
           "why": "The two FCJ asymmetry terms cannot be told apart in this pattern, so they move as one."
+        },
+        {
+          "title": "Check the constraints",
+          "text": "The **Constraints** table now holds both of them: **biso_Co2 = biso_Co1**; **dl = sl**.",
+          "page": "analysis",
+          "target": "constraints.list",
+          "tab": "extras"
         },
         {
           "title": "Stage 1",
@@ -3783,7 +3929,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 9.88. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 9.88.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -3854,7 +4006,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.93. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.93.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -3965,7 +4123,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.86. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.86.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -4072,7 +4236,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.86. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.86.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -4156,7 +4326,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.25. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.25.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -4347,7 +4523,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.34. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.34.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -4394,7 +4576,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.05. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.05.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -4537,7 +4725,7 @@
           "tab": "basic"
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 1",
           "text": "Click **+** under **Aliases** to add an alias. Li and Ni mix on one site, so they share its displacement.",
           "page": "analysis",
           "target": "aliases.append",
@@ -4546,7 +4734,7 @@
           "why": "Li and Ni mix on one site, so they share its displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 1",
           "text": "Enter **biso_Li1** as the id of alias 1.",
           "page": "analysis",
           "target": "alias.id.0",
@@ -4555,7 +4743,7 @@
           "why": "Li and Ni mix on one site, so they share its displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 1",
           "text": "Choose **lmo.atom_site.Li1.adp_iso** as the parameter of alias 1.",
           "page": "analysis",
           "target": "alias.parameter.0",
@@ -4564,7 +4752,7 @@
           "why": "Li and Ni mix on one site, so they share its displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 2",
           "text": "Click **+** under **Aliases** to add an alias. Li and Ni mix on the other site too, so they share its displacement.",
           "page": "analysis",
           "target": "aliases.append",
@@ -4573,7 +4761,7 @@
           "why": "Li and Ni mix on the other site too, so they share its displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 2",
           "text": "Enter **biso_Li2** as the id of alias 2.",
           "page": "analysis",
           "target": "alias.id.1",
@@ -4582,7 +4770,7 @@
           "why": "Li and Ni mix on the other site too, so they share its displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 2",
           "text": "Choose **lmo.atom_site.Li2.adp_iso** as the parameter of alias 2.",
           "page": "analysis",
           "target": "alias.parameter.1",
@@ -4591,7 +4779,7 @@
           "why": "Li and Ni mix on the other site too, so they share its displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 3",
           "text": "Click **+** under **Aliases** to add an alias.",
           "page": "analysis",
           "target": "aliases.append",
@@ -4600,7 +4788,7 @@
           "why": "Li and Ni mix on one site, so they share its displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 3",
           "text": "Enter **biso_Ni1** as the id of alias 3.",
           "page": "analysis",
           "target": "alias.id.2",
@@ -4609,7 +4797,7 @@
           "why": "Li and Ni mix on one site, so they share its displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 3",
           "text": "Choose **lmo.atom_site.Ni1.adp_iso** as the parameter of alias 3.",
           "page": "analysis",
           "target": "alias.parameter.2",
@@ -4618,7 +4806,7 @@
           "why": "Li and Ni mix on one site, so they share its displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 4",
           "text": "Click **+** under **Aliases** to add an alias.",
           "page": "analysis",
           "target": "aliases.append",
@@ -4627,7 +4815,7 @@
           "why": "Li and Ni mix on the other site too, so they share its displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 4",
           "text": "Enter **biso_Ni2** as the id of alias 4.",
           "page": "analysis",
           "target": "alias.id.3",
@@ -4636,7 +4824,7 @@
           "why": "Li and Ni mix on the other site too, so they share its displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 4",
           "text": "Choose **lmo.atom_site.Ni2.adp_iso** as the parameter of alias 4.",
           "page": "analysis",
           "target": "alias.parameter.3",
@@ -4645,7 +4833,7 @@
           "why": "Li and Ni mix on the other site too, so they share its displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 5",
           "text": "Click **+** under **Aliases** to add an alias. Ni fills what Li leaves of the first site, keeping it fully occupied.",
           "page": "analysis",
           "target": "aliases.append",
@@ -4654,7 +4842,7 @@
           "why": "Ni fills what Li leaves of the first site, keeping it fully occupied."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 5",
           "text": "Enter **occ_Li1** as the id of alias 5.",
           "page": "analysis",
           "target": "alias.id.4",
@@ -4663,7 +4851,7 @@
           "why": "Ni fills what Li leaves of the first site, keeping it fully occupied."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 5",
           "text": "Choose **lmo.atom_site.Li1.occupancy** as the parameter of alias 5.",
           "page": "analysis",
           "target": "alias.parameter.4",
@@ -4672,7 +4860,7 @@
           "why": "Ni fills what Li leaves of the first site, keeping it fully occupied."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 6",
           "text": "Click **+** under **Aliases** to add an alias. Li fills what Ni leaves of the second site, keeping it fully occupied.",
           "page": "analysis",
           "target": "aliases.append",
@@ -4681,7 +4869,7 @@
           "why": "Li fills what Ni leaves of the second site, keeping it fully occupied."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 6",
           "text": "Enter **occ_Li2** as the id of alias 6.",
           "page": "analysis",
           "target": "alias.id.5",
@@ -4690,7 +4878,7 @@
           "why": "Li fills what Ni leaves of the second site, keeping it fully occupied."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 6",
           "text": "Choose **lmo.atom_site.Li2.occupancy** as the parameter of alias 6.",
           "page": "analysis",
           "target": "alias.parameter.5",
@@ -4699,7 +4887,7 @@
           "why": "Li fills what Ni leaves of the second site, keeping it fully occupied."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 7",
           "text": "Click **+** under **Aliases** to add an alias.",
           "page": "analysis",
           "target": "aliases.append",
@@ -4708,7 +4896,7 @@
           "why": "Ni fills what Li leaves of the first site, keeping it fully occupied."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 7",
           "text": "Enter **occ_Ni1** as the id of alias 7.",
           "page": "analysis",
           "target": "alias.id.6",
@@ -4717,7 +4905,7 @@
           "why": "Ni fills what Li leaves of the first site, keeping it fully occupied."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 7",
           "text": "Choose **lmo.atom_site.Ni1.occupancy** as the parameter of alias 7.",
           "page": "analysis",
           "target": "alias.parameter.6",
@@ -4726,7 +4914,7 @@
           "why": "Ni fills what Li leaves of the first site, keeping it fully occupied."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 8",
           "text": "Click **+** under **Aliases** to add an alias. Every Li on the first site swaps with a Ni on the second, so the two mixings are equal.",
           "page": "analysis",
           "target": "aliases.append",
@@ -4735,7 +4923,7 @@
           "why": "Every Li on the first site swaps with a Ni on the second, so the two mixings are equal."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 8",
           "text": "Enter **occ_Ni2** as the id of alias 8.",
           "page": "analysis",
           "target": "alias.id.7",
@@ -4744,7 +4932,7 @@
           "why": "Every Li on the first site swaps with a Ni on the second, so the two mixings are equal."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 8",
           "text": "Choose **lmo.atom_site.Ni2.occupancy** as the parameter of alias 8.",
           "page": "analysis",
           "target": "alias.parameter.7",
@@ -4753,7 +4941,7 @@
           "why": "Every Li on the first site swaps with a Ni on the second, so the two mixings are equal."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 1",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -4762,7 +4950,7 @@
           "why": "Li and Ni mix on one site, so they share its displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 1",
           "text": "Enter **1** as the id of constraint 1.",
           "page": "analysis",
           "target": "constraint.id.0",
@@ -4771,7 +4959,7 @@
           "why": "Li and Ni mix on one site, so they share its displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 1",
           "text": "Enter **biso_Ni1 = biso_Li1** as the expression of constraint 1.",
           "page": "analysis",
           "target": "constraint.expression.0",
@@ -4780,7 +4968,7 @@
           "why": "Li and Ni mix on one site, so they share its displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 2",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -4789,7 +4977,7 @@
           "why": "Li and Ni mix on the other site too, so they share its displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 2",
           "text": "Enter **2** as the id of constraint 2.",
           "page": "analysis",
           "target": "constraint.id.1",
@@ -4798,7 +4986,7 @@
           "why": "Li and Ni mix on the other site too, so they share its displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 2",
           "text": "Enter **biso_Li2 = biso_Ni2** as the expression of constraint 2.",
           "page": "analysis",
           "target": "constraint.expression.1",
@@ -4807,7 +4995,7 @@
           "why": "Li and Ni mix on the other site too, so they share its displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 3",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -4816,7 +5004,7 @@
           "why": "Ni fills what Li leaves of the first site, keeping it fully occupied."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 3",
           "text": "Enter **3** as the id of constraint 3.",
           "page": "analysis",
           "target": "constraint.id.2",
@@ -4825,7 +5013,7 @@
           "why": "Ni fills what Li leaves of the first site, keeping it fully occupied."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 3",
           "text": "Enter **occ_Ni1 = 1 - occ_Li1** as the expression of constraint 3.",
           "page": "analysis",
           "target": "constraint.expression.2",
@@ -4834,7 +5022,7 @@
           "why": "Ni fills what Li leaves of the first site, keeping it fully occupied."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 4",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -4843,7 +5031,7 @@
           "why": "Li fills what Ni leaves of the second site, keeping it fully occupied."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 4",
           "text": "Enter **4** as the id of constraint 4.",
           "page": "analysis",
           "target": "constraint.id.3",
@@ -4852,7 +5040,7 @@
           "why": "Li fills what Ni leaves of the second site, keeping it fully occupied."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 4",
           "text": "Enter **occ_Li2 = 1 - occ_Li1** as the expression of constraint 4.",
           "page": "analysis",
           "target": "constraint.expression.3",
@@ -4861,7 +5049,7 @@
           "why": "Li fills what Ni leaves of the second site, keeping it fully occupied."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 5",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -4870,7 +5058,7 @@
           "why": "Every Li on the first site swaps with a Ni on the second, so the two mixings are equal."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 5",
           "text": "Enter **5** as the id of constraint 5.",
           "page": "analysis",
           "target": "constraint.id.4",
@@ -4879,13 +5067,20 @@
           "why": "Every Li on the first site swaps with a Ni on the second, so the two mixings are equal."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 5",
           "text": "Enter **occ_Ni2 = occ_Li1** as the expression of constraint 5.",
           "page": "analysis",
           "target": "constraint.expression.4",
           "check": "field:constraint.expression.4=occ_Ni2 = occ_Li1",
           "tab": "extras",
           "why": "Every Li on the first site swaps with a Ni on the second, so the two mixings are equal."
+        },
+        {
+          "title": "Check the constraints",
+          "text": "The **Constraints** table now holds all 5 of them: **biso_Ni1 = biso_Li1**; **biso_Li2 = biso_Ni2**; **occ_Ni1 = 1 - occ_Li1**; **occ_Li2 = 1 - occ_Li1**; **occ_Ni2 = occ_Li1**.",
+          "page": "analysis",
+          "target": "constraints.list",
+          "tab": "extras"
         },
         {
           "title": "Scale, 2θ zero and cell",
@@ -4961,7 +5156,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.16. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.16.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5010,7 +5211,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.14. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.14.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5070,7 +5277,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.98. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.98.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5150,7 +5363,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.9. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.9.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5207,7 +5426,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.67. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.67.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5275,7 +5500,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.7. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.7.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5336,7 +5567,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.39. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.39. After **OK**, the **Parameters** table shows Li1's occupancy at about 0.985, so Ni1 holds the remaining 0.015 of that site and the two still add up to 1. The other site mirrors it, Ni2 at about 0.985 and Li2 at 0.015.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5479,6 +5716,13 @@
           "tab": "basic"
         },
         {
+          "title": "The estimated points",
+          "text": "The **Background** table now lists the points the estimate placed under the peaks, 21 of them, as many as **Anchor points** asks. More anchor points follow the background more closely; fewer give a smoother line.",
+          "page": "experiment",
+          "target": "background.list",
+          "tab": "basic"
+        },
+        {
           "title": "Start with nothing free",
           "text": "Entries loaded from the database can come with parameters already free, and the stages below free each group themselves. Click the **Free** column header of the **Parameters** table.",
           "page": "analysis",
@@ -5559,7 +5803,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.61. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.61.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5628,7 +5878,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.7. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.7.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5708,7 +5964,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.1. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.1.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5784,7 +6046,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.39. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.39.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -5872,7 +6140,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.24. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.24.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6044,12 +6318,12 @@
         },
         {
           "title": "Stop rule",
-          "text": "On **Analysis → Extra**, choose **χ² change** as the **Stop rule**. Under Shift/s.u. this fit ends on a knife edge that depends on the machine; the χ² change stops it the same everywhere.",
+          "text": "On **Analysis → Extra**, choose **χ² change** as the **Stop rule**. With χ² change each fit ends close to the reduced χ² its result card gives; under Shift/s.u. this fit ends on a knife edge and can stop earlier or later on another computer.",
           "page": "analysis",
           "target": "minimizer.stopRule",
           "check": "stop-rule:chi_square_change",
           "tab": "extras",
-          "why": "Under Shift/s.u. this fit ends on a knife edge that depends on the machine; the χ² change stops it the same everywhere."
+          "why": "With χ² change each fit ends close to the reduced χ² its result card gives; under Shift/s.u. this fit ends on a knife edge and can stop earlier or later on another computer."
         },
         {
           "title": "Cells, scales and 2θ zero",
@@ -6137,7 +6411,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 104. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 104.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6215,7 +6495,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 84.1. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 84.1.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6313,7 +6599,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 77.3. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 77.3.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6399,7 +6691,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 75. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 75.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6494,7 +6792,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 24.7. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 24.7.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6595,7 +6899,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 9.73. Then press **OK** in the dialog. Al1 in the minor Al₂O₃ phase ends at a slightly negative B iso, −0.37 with an s.u. of 0.25. The few weak Al₂O₃ peaks cannot pin it down, and within about 1.5 s.u. it is zero. A negative displacement is not physical; in your own work, fix it or tie it to the other atoms of that phase.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 9.73. Al1 in the minor Al₂O₃ phase ends at a slightly negative B iso, −0.37 with an s.u. of 0.25. The few weak Al₂O₃ peaks cannot pin it down, and within about 1.5 s.u. it is zero. A negative displacement is not physical; in your own work, fix it or tie it to the other atoms of that phase.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6722,18 +7032,10 @@
           "check": "web-row:experiment:pd-neut-tof_si-sepd-sepd=sepd"
         },
         {
-          "title": "Open the data menu",
-          "text": "Click **⋯** in the experiment's Data file cell.",
-          "page": "experiment",
-          "target": "experiments.dataMore.0",
-          "check": "menu:experiments.load.dataFile"
-        },
-        {
           "title": "Measured data from a file",
-          "text": "Measured data can also come from a file on your own disk: **From file…** reads it into the selected experiment. Press **Escape** to close the menu here.",
+          "text": "Measured data can also come from a file on your own disk: **⋯** in the experiment's **Data file** cell offers **From file…**, which reads it into the selected experiment. This tutorial keeps the data it loaded.",
           "page": "experiment",
-          "target": "experiments.load.dataFile",
-          "check": "menu-closed:experiments.load.dataFile"
+          "target": "experiments.dataMore.0"
         },
         {
           "title": "Estimate the background",
@@ -6749,6 +7051,13 @@
           "page": "experiment",
           "target": "background.estimate",
           "check": "background-estimated:",
+          "tab": "basic"
+        },
+        {
+          "title": "The estimated points",
+          "text": "The **Background** table now lists the points the estimate placed under the peaks, 14 of them, as many as **Anchor points** asks. More anchor points follow the background more closely; fewer give a smoother line.",
+          "page": "experiment",
+          "target": "background.list",
           "tab": "basic"
         },
         {
@@ -6832,7 +7141,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.16. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 8.16.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6894,7 +7209,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.16. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.16.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -6958,7 +7279,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.13. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.13.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7007,7 +7334,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.97. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.97.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7065,7 +7398,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.97. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.97.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7133,7 +7472,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.86. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.86.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7368,7 +7713,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 11.1. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 11.1.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7509,7 +7860,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.51. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.51.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7572,7 +7929,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.51. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.51.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7640,7 +8003,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7713,7 +8082,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.89. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.89.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7779,7 +8154,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -7846,7 +8227,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.85. Then press **OK** in the dialog. Al3's occupancy ends at 1.020 with an s.u. of 0.008, a little above a full site, because it moves with the site's displacement. A site cannot be more than full, so in your own work keep it fixed at 1.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.85. Al3's occupancy ends at 1.020 with an s.u. of 0.008, a little above a full site, because it moves with the site's displacement. A site cannot be more than full, so in your own work keep it fixed at 1.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8055,7 +8442,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 23.3. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 23.3. The fit moved only the scale and the instrument's terms (**TOF linear** from 4680 to about 4679.9, **TOF offset** from 0 to about 1.6 µs). CeO₂ is the standard, so its cell length a stays at 5.410495 Å, the value it was loaded with.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8108,7 +8501,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.24. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.24.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8163,7 +8562,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.43. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.43.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8203,7 +8608,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.3. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.3.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8270,7 +8681,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.44. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.44.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8331,7 +8748,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.88. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.88.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8385,7 +8808,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.88. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.88.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8549,7 +8978,7 @@
         },
         {
           "title": "Start with nothing free",
-          "text": "Choose **Fixed · all**.",
+          "text": "Choose **Fixed · all**. The grey bands on the chart are the experiment's two excluded regions, below 40000 µs and above 108000 µs. Above 108000 µs the measured pattern has two strong peaks that the model does not produce, so the fit leaves that range out.",
           "page": "analysis",
           "target": "parameters.freeHeader.fixed",
           "check": "free-choice:fixed:All categories",
@@ -8621,7 +9050,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 84.5. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 84.5.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8683,7 +9118,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 71.8. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 71.8.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8756,7 +9197,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 70.7. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 70.7.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8832,7 +9279,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 70.9. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 70.9.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -8918,7 +9371,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.16. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.16.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -9434,7 +9893,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 63. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 63.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for all 5 datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -9847,7 +10318,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 31.2. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 31.2.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for all 5 datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -10196,7 +10679,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 16.8. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 16.8.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for all 5 datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -10544,7 +11039,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 15.9. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 15.9.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for all 5 datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -10773,7 +11280,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 15.9. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 15.9.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for all 5 datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -11102,7 +11621,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 15.7. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 15.7.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for all 5 datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -11337,7 +11868,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 10.4. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 10.4.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for all 5 datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -11578,7 +12121,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 9.5. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 9.5.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for all 5 datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -11777,7 +12332,7 @@
           "tab": "basic"
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 1",
           "text": "Click **+** under **Aliases** to add an alias. Both phases are iron, so the data cannot tell their displacements apart.",
           "page": "analysis",
           "target": "aliases.append",
@@ -11786,7 +12341,7 @@
           "why": "Both phases are iron, so the data cannot tell their displacements apart."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 1",
           "text": "Enter **biso_ferrite** as the id of alias 1.",
           "page": "analysis",
           "target": "alias.id.0",
@@ -11795,7 +12350,7 @@
           "why": "Both phases are iron, so the data cannot tell their displacements apart."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 1",
           "text": "Choose **ferrite.atom_site.Fe.adp_iso** as the parameter of alias 1.",
           "page": "analysis",
           "target": "alias.parameter.0",
@@ -11804,7 +12359,7 @@
           "why": "Both phases are iron, so the data cannot tell their displacements apart."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 2",
           "text": "Click **+** under **Aliases** to add an alias.",
           "page": "analysis",
           "target": "aliases.append",
@@ -11813,7 +12368,7 @@
           "why": "Both phases are iron, so the data cannot tell their displacements apart."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 2",
           "text": "Enter **biso_austenite** as the id of alias 2.",
           "page": "analysis",
           "target": "alias.id.1",
@@ -11822,7 +12377,7 @@
           "why": "Both phases are iron, so the data cannot tell their displacements apart."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 2",
           "text": "Choose **austenite.atom_site.Fe.adp_iso** as the parameter of alias 2.",
           "page": "analysis",
           "target": "alias.parameter.1",
@@ -11831,7 +12386,7 @@
           "why": "Both phases are iron, so the data cannot tell their displacements apart."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 3",
           "text": "Click **+** under **Aliases** to add an alias. Both banks see the same sample, so ferrite has one phase fraction.",
           "page": "analysis",
           "target": "aliases.append",
@@ -11840,7 +12395,7 @@
           "why": "Both banks see the same sample, so ferrite has one phase fraction."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 3",
           "text": "Enter **s2_ferrite_scale** as the id of alias 3.",
           "page": "analysis",
           "target": "alias.id.2",
@@ -11849,7 +12404,7 @@
           "why": "Both banks see the same sample, so ferrite has one phase fraction."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 3",
           "text": "Choose **expt_s2.linked_structure.ferrite.scale** as the parameter of alias 3.",
           "page": "analysis",
           "target": "alias.parameter.2",
@@ -11858,7 +12413,7 @@
           "why": "Both banks see the same sample, so ferrite has one phase fraction."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 4",
           "text": "Click **+** under **Aliases** to add an alias. Both banks see the same sample, so austenite has one phase fraction.",
           "page": "analysis",
           "target": "aliases.append",
@@ -11867,7 +12422,7 @@
           "why": "Both banks see the same sample, so austenite has one phase fraction."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 4",
           "text": "Enter **s2_austenite_scale** as the id of alias 4.",
           "page": "analysis",
           "target": "alias.id.3",
@@ -11876,7 +12431,7 @@
           "why": "Both banks see the same sample, so austenite has one phase fraction."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 4",
           "text": "Choose **expt_s2.linked_structure.austenite.scale** as the parameter of alias 4.",
           "page": "analysis",
           "target": "alias.parameter.3",
@@ -11885,7 +12440,7 @@
           "why": "Both banks see the same sample, so austenite has one phase fraction."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 5",
           "text": "Click **+** under **Aliases** to add an alias.",
           "page": "analysis",
           "target": "aliases.append",
@@ -11894,7 +12449,7 @@
           "why": "Both banks see the same sample, so ferrite has one phase fraction."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 5",
           "text": "Enter **n2_ferrite_scale** as the id of alias 5.",
           "page": "analysis",
           "target": "alias.id.4",
@@ -11903,7 +12458,7 @@
           "why": "Both banks see the same sample, so ferrite has one phase fraction."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 5",
           "text": "Choose **expt_n2.linked_structure.ferrite.scale** as the parameter of alias 5.",
           "page": "analysis",
           "target": "alias.parameter.4",
@@ -11912,7 +12467,7 @@
           "why": "Both banks see the same sample, so ferrite has one phase fraction."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 6",
           "text": "Click **+** under **Aliases** to add an alias.",
           "page": "analysis",
           "target": "aliases.append",
@@ -11921,7 +12476,7 @@
           "why": "Both banks see the same sample, so austenite has one phase fraction."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 6",
           "text": "Enter **n2_austenite_scale** as the id of alias 6.",
           "page": "analysis",
           "target": "alias.id.5",
@@ -11930,7 +12485,7 @@
           "why": "Both banks see the same sample, so austenite has one phase fraction."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 6",
           "text": "Choose **expt_n2.linked_structure.austenite.scale** as the parameter of alias 6.",
           "page": "analysis",
           "target": "alias.parameter.5",
@@ -11939,7 +12494,7 @@
           "why": "Both banks see the same sample, so austenite has one phase fraction."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 1",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -11948,7 +12503,7 @@
           "why": "Both phases are iron, so the data cannot tell their displacements apart."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 1",
           "text": "Enter **1** as the id of constraint 1.",
           "page": "analysis",
           "target": "constraint.id.0",
@@ -11957,16 +12512,15 @@
           "why": "Both phases are iron, so the data cannot tell their displacements apart."
         },
         {
-          "title": "Add the relations",
-          "text": "Check that the expression of constraint 1 reads **biso_austenite = biso_ferrite**, as the app suggests.",
+          "title": "Constraint 1",
+          "text": "The app suggests the expression of constraint 1: check that it reads **biso_austenite = biso_ferrite**.",
           "page": "analysis",
           "target": "constraint.expression.0",
-          "check": "field:constraint.expression.0=biso_austenite = biso_ferrite",
           "tab": "extras",
           "why": "Both phases are iron, so the data cannot tell their displacements apart."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 2",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -11975,7 +12529,7 @@
           "why": "Both banks see the same sample, so ferrite has one phase fraction."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 2",
           "text": "Enter **2** as the id of constraint 2.",
           "page": "analysis",
           "target": "constraint.id.1",
@@ -11984,7 +12538,7 @@
           "why": "Both banks see the same sample, so ferrite has one phase fraction."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 2",
           "text": "Enter **n2_ferrite_scale = s2_ferrite_scale** as the expression of constraint 2.",
           "page": "analysis",
           "target": "constraint.expression.1",
@@ -11993,7 +12547,7 @@
           "why": "Both banks see the same sample, so ferrite has one phase fraction."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 3",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -12002,7 +12556,7 @@
           "why": "Both banks see the same sample, so austenite has one phase fraction."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 3",
           "text": "Enter **3** as the id of constraint 3.",
           "page": "analysis",
           "target": "constraint.id.2",
@@ -12011,13 +12565,20 @@
           "why": "Both banks see the same sample, so austenite has one phase fraction."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 3",
           "text": "Enter **n2_austenite_scale = s2_austenite_scale** as the expression of constraint 3.",
           "page": "analysis",
           "target": "constraint.expression.2",
           "check": "field:constraint.expression.2=n2_austenite_scale = s2_austenite_scale",
           "tab": "extras",
           "why": "Both banks see the same sample, so austenite has one phase fraction."
+        },
+        {
+          "title": "Check the constraints",
+          "text": "The **Constraints** table now holds all 3 of them: **biso_austenite = biso_ferrite**; **n2_ferrite_scale = s2_ferrite_scale**; **n2_austenite_scale = s2_austenite_scale**.",
+          "page": "analysis",
+          "target": "constraints.list",
+          "tab": "extras"
         },
         {
           "title": "Weigh the experiments",
@@ -12159,7 +12720,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 76. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 76.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for both datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -12386,7 +12959,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 44.1. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 44.1.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for both datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -12589,7 +13174,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 36.4. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 36.4.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for both datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -12713,7 +13310,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.89. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.89.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for both datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -12903,7 +13512,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 72.2. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 72.2.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -12951,7 +13566,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 38. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 38.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -13005,7 +13626,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 35.7. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 35.7.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -13079,7 +13706,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 7.62. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 7.62.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -13139,7 +13772,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.84. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.84.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -13219,7 +13858,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.99. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.99.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -13282,7 +13927,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.9. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.9.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -13358,7 +14009,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.98. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.98.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -13501,7 +14158,7 @@
           "tab": "basic"
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 1",
           "text": "Click **+** under **Aliases** to add an alias. The seven metals share one site, so they share one displacement.",
           "page": "analysis",
           "target": "aliases.append",
@@ -13510,7 +14167,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 1",
           "text": "Enter **biso_Ti** as the id of alias 1.",
           "page": "analysis",
           "target": "alias.id.0",
@@ -13519,7 +14176,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 1",
           "text": "Choose **lam7o3.atom_site.Ti.adp_iso** as the parameter of alias 1.",
           "page": "analysis",
           "target": "alias.parameter.0",
@@ -13528,7 +14185,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 2",
           "text": "Click **+** under **Aliases** to add an alias.",
           "page": "analysis",
           "target": "aliases.append",
@@ -13537,7 +14194,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 2",
           "text": "Enter **biso_Cr** as the id of alias 2.",
           "page": "analysis",
           "target": "alias.id.1",
@@ -13546,7 +14203,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 2",
           "text": "Choose **lam7o3.atom_site.Cr.adp_iso** as the parameter of alias 2.",
           "page": "analysis",
           "target": "alias.parameter.1",
@@ -13555,7 +14212,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 3",
           "text": "Click **+** under **Aliases** to add an alias.",
           "page": "analysis",
           "target": "aliases.append",
@@ -13564,7 +14221,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 3",
           "text": "Enter **biso_Mn** as the id of alias 3.",
           "page": "analysis",
           "target": "alias.id.2",
@@ -13573,7 +14230,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 3",
           "text": "Choose **lam7o3.atom_site.Mn.adp_iso** as the parameter of alias 3.",
           "page": "analysis",
           "target": "alias.parameter.2",
@@ -13582,7 +14239,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 4",
           "text": "Click **+** under **Aliases** to add an alias.",
           "page": "analysis",
           "target": "aliases.append",
@@ -13591,7 +14248,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 4",
           "text": "Enter **biso_Fe** as the id of alias 4.",
           "page": "analysis",
           "target": "alias.id.3",
@@ -13600,7 +14257,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 4",
           "text": "Choose **lam7o3.atom_site.Fe.adp_iso** as the parameter of alias 4.",
           "page": "analysis",
           "target": "alias.parameter.3",
@@ -13609,7 +14266,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 5",
           "text": "Click **+** under **Aliases** to add an alias.",
           "page": "analysis",
           "target": "aliases.append",
@@ -13618,7 +14275,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 5",
           "text": "Enter **biso_Co** as the id of alias 5.",
           "page": "analysis",
           "target": "alias.id.4",
@@ -13627,7 +14284,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 5",
           "text": "Choose **lam7o3.atom_site.Co.adp_iso** as the parameter of alias 5.",
           "page": "analysis",
           "target": "alias.parameter.4",
@@ -13636,7 +14293,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 6",
           "text": "Click **+** under **Aliases** to add an alias.",
           "page": "analysis",
           "target": "aliases.append",
@@ -13645,7 +14302,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 6",
           "text": "Enter **biso_Ni** as the id of alias 6.",
           "page": "analysis",
           "target": "alias.id.5",
@@ -13654,7 +14311,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 6",
           "text": "Choose **lam7o3.atom_site.Ni.adp_iso** as the parameter of alias 6.",
           "page": "analysis",
           "target": "alias.parameter.5",
@@ -13663,7 +14320,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 7",
           "text": "Click **+** under **Aliases** to add an alias.",
           "page": "analysis",
           "target": "aliases.append",
@@ -13672,7 +14329,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 7",
           "text": "Enter **biso_Cu** as the id of alias 7.",
           "page": "analysis",
           "target": "alias.id.6",
@@ -13681,7 +14338,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 7",
           "text": "Choose **lam7o3.atom_site.Cu.adp_iso** as the parameter of alias 7.",
           "page": "analysis",
           "target": "alias.parameter.6",
@@ -13690,7 +14347,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 8",
           "text": "Click **+** under **Aliases** to add an alias. The two oxygen sites cannot be told apart in their displacements, so they share one.",
           "page": "analysis",
           "target": "aliases.append",
@@ -13699,7 +14356,7 @@
           "why": "The two oxygen sites cannot be told apart in their displacements, so they share one."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 8",
           "text": "Enter **biso_O1** as the id of alias 8.",
           "page": "analysis",
           "target": "alias.id.7",
@@ -13708,7 +14365,7 @@
           "why": "The two oxygen sites cannot be told apart in their displacements, so they share one."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 8",
           "text": "Choose **lam7o3.atom_site.O1.adp_iso** as the parameter of alias 8.",
           "page": "analysis",
           "target": "alias.parameter.7",
@@ -13717,7 +14374,7 @@
           "why": "The two oxygen sites cannot be told apart in their displacements, so they share one."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 9",
           "text": "Click **+** under **Aliases** to add an alias.",
           "page": "analysis",
           "target": "aliases.append",
@@ -13726,7 +14383,7 @@
           "why": "The two oxygen sites cannot be told apart in their displacements, so they share one."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 9",
           "text": "Enter **biso_O2** as the id of alias 9.",
           "page": "analysis",
           "target": "alias.id.8",
@@ -13735,7 +14392,7 @@
           "why": "The two oxygen sites cannot be told apart in their displacements, so they share one."
         },
         {
-          "title": "Add the relations",
+          "title": "Alias 9",
           "text": "Choose **lam7o3.atom_site.O2.adp_iso** as the parameter of alias 9.",
           "page": "analysis",
           "target": "alias.parameter.8",
@@ -13744,7 +14401,7 @@
           "why": "The two oxygen sites cannot be told apart in their displacements, so they share one."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 1",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -13753,7 +14410,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 1",
           "text": "Enter **1** as the id of constraint 1.",
           "page": "analysis",
           "target": "constraint.id.0",
@@ -13762,16 +14419,15 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
-          "text": "Check that the expression of constraint 1 reads **biso_Cr = biso_Ti**, as the app suggests.",
+          "title": "Constraint 1",
+          "text": "The app suggests the expression of constraint 1: check that it reads **biso_Cr = biso_Ti**.",
           "page": "analysis",
           "target": "constraint.expression.0",
-          "check": "field:constraint.expression.0=biso_Cr = biso_Ti",
           "tab": "extras",
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 2",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -13780,7 +14436,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 2",
           "text": "Enter **2** as the id of constraint 2.",
           "page": "analysis",
           "target": "constraint.id.1",
@@ -13789,16 +14445,15 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
-          "text": "Check that the expression of constraint 2 reads **biso_Mn = biso_Ti**, as the app suggests.",
+          "title": "Constraint 2",
+          "text": "The app suggests the expression of constraint 2: check that it reads **biso_Mn = biso_Ti**.",
           "page": "analysis",
           "target": "constraint.expression.1",
-          "check": "field:constraint.expression.1=biso_Mn = biso_Ti",
           "tab": "extras",
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 3",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -13807,7 +14462,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 3",
           "text": "Enter **3** as the id of constraint 3.",
           "page": "analysis",
           "target": "constraint.id.2",
@@ -13816,16 +14471,15 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
-          "text": "Check that the expression of constraint 3 reads **biso_Fe = biso_Ti**, as the app suggests.",
+          "title": "Constraint 3",
+          "text": "The app suggests the expression of constraint 3: check that it reads **biso_Fe = biso_Ti**.",
           "page": "analysis",
           "target": "constraint.expression.2",
-          "check": "field:constraint.expression.2=biso_Fe = biso_Ti",
           "tab": "extras",
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 4",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -13834,7 +14488,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 4",
           "text": "Enter **4** as the id of constraint 4.",
           "page": "analysis",
           "target": "constraint.id.3",
@@ -13843,16 +14497,15 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
-          "text": "Check that the expression of constraint 4 reads **biso_Co = biso_Ti**, as the app suggests.",
+          "title": "Constraint 4",
+          "text": "The app suggests the expression of constraint 4: check that it reads **biso_Co = biso_Ti**.",
           "page": "analysis",
           "target": "constraint.expression.3",
-          "check": "field:constraint.expression.3=biso_Co = biso_Ti",
           "tab": "extras",
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 5",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -13861,7 +14514,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 5",
           "text": "Enter **5** as the id of constraint 5.",
           "page": "analysis",
           "target": "constraint.id.4",
@@ -13870,16 +14523,15 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
-          "text": "Check that the expression of constraint 5 reads **biso_Ni = biso_Ti**, as the app suggests.",
+          "title": "Constraint 5",
+          "text": "The app suggests the expression of constraint 5: check that it reads **biso_Ni = biso_Ti**.",
           "page": "analysis",
           "target": "constraint.expression.4",
-          "check": "field:constraint.expression.4=biso_Ni = biso_Ti",
           "tab": "extras",
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 6",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -13888,7 +14540,7 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 6",
           "text": "Enter **6** as the id of constraint 6.",
           "page": "analysis",
           "target": "constraint.id.5",
@@ -13897,16 +14549,15 @@
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
-          "text": "Check that the expression of constraint 6 reads **biso_Cu = biso_Ti**, as the app suggests.",
+          "title": "Constraint 6",
+          "text": "The app suggests the expression of constraint 6: check that it reads **biso_Cu = biso_Ti**.",
           "page": "analysis",
           "target": "constraint.expression.5",
-          "check": "field:constraint.expression.5=biso_Cu = biso_Ti",
           "tab": "extras",
           "why": "The seven metals share one site, so they share one displacement."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 7",
           "text": "Click **+** under **Constraints** to add a constraint.",
           "page": "analysis",
           "target": "constraints.append",
@@ -13915,7 +14566,7 @@
           "why": "The two oxygen sites cannot be told apart in their displacements, so they share one."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 7",
           "text": "Enter **7** as the id of constraint 7.",
           "page": "analysis",
           "target": "constraint.id.6",
@@ -13924,13 +14575,20 @@
           "why": "The two oxygen sites cannot be told apart in their displacements, so they share one."
         },
         {
-          "title": "Add the relations",
+          "title": "Constraint 7",
           "text": "Enter **biso_O2 = biso_O1** as the expression of constraint 7.",
           "page": "analysis",
           "target": "constraint.expression.6",
           "check": "field:constraint.expression.6=biso_O2 = biso_O1",
           "tab": "extras",
           "why": "The two oxygen sites cannot be told apart in their displacements, so they share one."
+        },
+        {
+          "title": "Check the constraints",
+          "text": "The **Constraints** table now holds all 7 of them: **biso_Cr = biso_Ti**; **biso_Mn = biso_Ti**; **biso_Fe = biso_Ti**; **biso_Co = biso_Ti**; **biso_Ni = biso_Ti**; **biso_Cu = biso_Ti**; **biso_O2 = biso_O1**.",
+          "page": "analysis",
+          "target": "constraints.list",
+          "tab": "extras"
         },
         {
           "title": "Descent",
@@ -14016,7 +14674,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 76.2. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 76.2.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -14086,7 +14750,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 7.57. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 7.57.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -14176,7 +14846,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.53. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.53.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -14203,6 +14879,13 @@
           "page": "experiment",
           "target": "background.estimate",
           "check": "background-estimated:",
+          "tab": "basic"
+        },
+        {
+          "title": "The estimated points",
+          "text": "The **Background** table now lists the points the estimate placed under the peaks, 20 of them, as many as **Anchor points** asks. More anchor points follow the background more closely; fewer give a smoother line.",
+          "page": "experiment",
+          "target": "background.list",
           "tab": "basic"
         },
         {
@@ -14274,7 +14957,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.53. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.53. Reduced χ² hardly changes from the stage before. The background points moved under the peaks, but the fit is as good as before, so the new background is the one to keep for the atom positions.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -14355,7 +15044,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.22. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.22.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -14439,7 +15134,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.19. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.19.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -14761,7 +15462,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 23.2. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 23.2.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for both datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -14883,7 +15596,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 21.2. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 21.2.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for both datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15021,7 +15746,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 7.53. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 7.53.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for both datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15115,7 +15852,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.39. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.39.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for both datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15211,7 +15960,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.19. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.19.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for both datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15302,7 +16063,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.17. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 4.17.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for both datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15398,7 +16171,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.96. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.96.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for both datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15464,10 +16249,10 @@
         },
         {
           "title": "The example's constraints",
-          "text": "Check that the expression of constraint 1 reads **biso_Co2 = biso_Co1**: the example comes with it. The two Co sites scatter alike, so the pattern cannot tell their displacements apart.",
+          "text": "Open **Constraints**. The example comes with constraint 1: its expression reads **biso_Co2 = biso_Co1**. The two Co sites scatter alike, so the pattern cannot tell their displacements apart.",
           "page": "analysis",
-          "target": "constraint.expression.0",
-          "check": "field:constraint.expression.0=biso_Co2 = biso_Co1",
+          "target": "group.constraint",
+          "check": "open:group.constraint",
           "tab": "extras",
           "why": "The two Co sites scatter alike, so the pattern cannot tell their displacements apart."
         },
@@ -15571,7 +16356,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 55.8. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 55.8.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15637,7 +16428,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 50.6. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 50.6.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15714,7 +16511,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 49.4. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 49.4.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15794,7 +16597,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 49.3. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 49.3.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15879,7 +16688,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 47.8. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 47.8.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15968,7 +16783,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.24. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 6.24.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -15997,6 +16818,19 @@
           "check": "fit-stopped"
         },
         {
+          "title": "The stopped scan",
+          "text": "In the results, **Overall status** reads **Stopped**, and **Files fitted** gives how many patterns have a row so far.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
           "title": "Resume the scan",
           "text": "Press **Continue** in the status bar: the scan goes on with the first pattern that has no row yet, from the last fitted values.",
           "page": "analysis",
@@ -16005,10 +16839,23 @@
         },
         {
           "title": "Fit results",
-          "text": "Find **Overall status**, **Success**, and the reduced χ². Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success**, **Files fitted** reads **213/213** with **0** failed, and **Goodness-of-fit range (reduced χ²)** is about 4.30–6.30: the best and the worst pattern.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
+        },
+        {
+          "title": "Evolution",
+          "text": "Open **Evolution** above the chart: it plots each fitted parameter against the patterns of the scan.",
+          "page": "analysis",
+          "target": "mainArea.tab.evolution",
+          "check": "open:mainArea.tab.evolution"
         },
         {
           "title": "Correlations",
@@ -16070,46 +16917,42 @@
         },
         {
           "title": "The example's constraints",
-          "text": "Check that the expression of constraint 1 reads **z_Al1 = z_Ti1**: the example comes with it. Al replaces some Ti on one site, so the two share its height.",
+          "text": "Open **Constraints**. The example comes with constraint 1: its expression reads **z_Al1 = z_Ti1**. Al replaces some Ti on one site, so the two share its height.",
           "page": "analysis",
-          "target": "constraint.expression.0",
-          "check": "field:constraint.expression.0=z_Al1 = z_Ti1",
+          "target": "group.constraint",
+          "check": "open:group.constraint",
           "tab": "extras",
           "why": "Al replaces some Ti on one site, so the two share its height."
         },
         {
           "title": "The example's constraints",
-          "text": "Check that the expression of constraint 2 reads **b_Al1 = b_Ti1**: the example comes with it. Al and Ti share one site, so they share its displacement.",
+          "text": "The example comes with constraint 2: its expression reads **b_Al1 = b_Ti1**. Al and Ti share one site, so they share its displacement.",
           "page": "analysis",
           "target": "constraint.expression.1",
-          "check": "field:constraint.expression.1=b_Al1 = b_Ti1",
           "tab": "extras",
           "why": "Al and Ti share one site, so they share its displacement."
         },
         {
           "title": "The example's constraints",
-          "text": "Check that the expression of constraint 3 reads **b2_P1 = b2_Al1**: the example comes with it. The AlPO₄ phase is small, so all its atoms share one displacement.",
+          "text": "The example comes with constraint 3: its expression reads **b2_P1 = b2_Al1**. The AlPO₄ phase is small, so all its atoms share one displacement.",
           "page": "analysis",
           "target": "constraint.expression.2",
-          "check": "field:constraint.expression.2=b2_P1 = b2_Al1",
           "tab": "extras",
           "why": "The AlPO₄ phase is small, so all its atoms share one displacement."
         },
         {
           "title": "The example's constraints",
-          "text": "Check that the expression of constraint 4 reads **b2_O1 = b2_Al1**: the example comes with it.",
+          "text": "The example comes with constraint 4: its expression reads **b2_O1 = b2_Al1**.",
           "page": "analysis",
           "target": "constraint.expression.3",
-          "check": "field:constraint.expression.3=b2_O1 = b2_Al1",
           "tab": "extras",
           "why": "The AlPO₄ phase is small, so all its atoms share one displacement."
         },
         {
           "title": "The example's constraints",
-          "text": "Check that the expression of constraint 5 reads **b2_O2 = b2_Al1**: the example comes with it.",
+          "text": "The example comes with constraint 5: its expression reads **b2_O2 = b2_Al1**.",
           "page": "analysis",
           "target": "constraint.expression.4",
-          "check": "field:constraint.expression.4=b2_O2 = b2_Al1",
           "tab": "extras",
           "why": "The AlPO₄ phase is small, so all its atoms share one displacement."
         },
@@ -16227,7 +17070,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.4e+08. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.40×10⁸.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -16313,7 +17162,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.41e+08. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.41×10⁸.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -16419,7 +17274,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.42e+08. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.42×10⁸.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -16511,7 +17372,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.42e+08. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.42×10⁸.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -16675,7 +17542,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.42e+08. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.42×10⁸.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -16811,7 +17684,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.42e+08. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.42×10⁸.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -16834,10 +17713,23 @@
         },
         {
           "title": "Fit results",
-          "text": "Find **Overall status**, **Success**, and the reduced χ². Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success**, **Files fitted** reads **73/73** with **0** failed, and **Goodness-of-fit range (reduced χ²)** is about 3.60×10⁷–1.50×10⁸: the best and the worst pattern.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
+        },
+        {
+          "title": "Evolution",
+          "text": "Open **Evolution** above the chart: it plots each fitted parameter against the patterns of the scan.",
+          "page": "analysis",
+          "target": "mainArea.tab.evolution",
+          "check": "open:mainArea.tab.evolution"
         },
         {
           "title": "Correlations",
@@ -17007,7 +17899,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 58.9. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 58.9.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -17044,7 +17942,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 33.4. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 33.4.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -17097,7 +18001,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.93. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 5.93.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -17152,10 +18062,23 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.33. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.33.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
+        },
+        {
+          "title": "Meas vs calc",
+          "text": "Open **Meas vs calc**: each point is a reflection, its measured F² against the calculated one. A good fit lies on the diagonal; strong reflections measured well below it are what extinction corrects.",
+          "page": "analysis",
+          "target": "mainArea.tab.measCalc",
+          "check": "open:mainArea.tab.measCalc"
         },
         {
           "title": "Correlations",
@@ -17325,7 +18248,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.16e+03. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.16×10³.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -17374,7 +18303,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.06e+03. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.06×10³.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -17416,7 +18351,13 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.07e+03. Then press **OK** in the dialog. Freed on its own, Od's displacement goes negative, −0.34 with an s.u. of 0.48, larger than the value. This interstitial oxygen fills only part of its site, so its displacement is barely determined yet; the next stage frees every displacement together and it settles at 2.57.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.07×10³. Freed on its own, Od's displacement goes negative, −0.34 with an s.u. of 0.48, larger than the value. This interstitial oxygen fills only part of its site, so its displacement is barely determined yet; the next stage frees every displacement together and it settles at 2.57.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -17474,10 +18415,23 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 9.75. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 9.75. After **OK**, Od's row in the **Parameters** table reads B iso about 2.57 with an s.u. of 0.16, positive now, where the last stage left it at −0.34.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
+        },
+        {
+          "title": "Meas vs calc",
+          "text": "Open **Meas vs calc**: each point is a reflection, its measured F² against the calculated one. A good fit lies on the diagonal; strong reflections measured well below it are what extinction corrects.",
+          "page": "analysis",
+          "target": "mainArea.tab.measCalc",
+          "check": "open:mainArea.tab.measCalc"
         },
         {
           "title": "Correlations",
@@ -17964,7 +18918,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 471. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 471.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for all 6 datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -18027,7 +18993,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 130. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 130.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for all 6 datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -18117,7 +19095,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 73.5. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 73.5.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for all 6 datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -18225,7 +19215,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 54.5. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 54.5.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for all 6 datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -18515,10 +19517,29 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 30.3. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 30.3.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "The reduced χ² above is for all 6 datasets together, as is the **All datasets** row of this table. The rows below it give each dataset's R factors, so you can see whether one fits worse than the others.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
+        },
+        {
+          "title": "Meas vs calc",
+          "text": "Open **Meas vs calc**: each point is a reflection, its measured F² against the calculated one. A good fit lies on the diagonal; strong reflections measured well below it are what extinction corrects.",
+          "page": "analysis",
+          "target": "mainArea.tab.measCalc",
+          "check": "open:mainArea.tab.measCalc"
         },
         {
           "title": "Correlations",
@@ -18826,7 +19847,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.07. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.07.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "Only **heidi_300k** has free parameters, so it alone is fitted: its row in this table has its R factors. **heidi_2k5** and **heidi_55k** have nothing free yet, so theirs stay empty.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -18897,7 +19930,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.03. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.03.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "Only **heidi_300k** has free parameters, so it alone is fitted: its row in this table has its R factors. **heidi_2k5** and **heidi_55k** have nothing free yet, so theirs stay empty.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -18996,7 +20041,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.77. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.77.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "Only **heidi_300k** has free parameters, so it alone is fitted: its row in this table has its R factors. **heidi_2k5** and **heidi_55k** have nothing free yet, so theirs stay empty.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -19101,7 +20158,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.5. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.5.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "Only **heidi_300k** has free parameters, so it alone is fitted: its row in this table has its R factors. **heidi_2k5** and **heidi_55k** have nothing free yet, so theirs stay empty.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -19199,7 +20268,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.22. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.22.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "Each experiment with free parameters is fitted on its own: **heidi_300k** again from where it ended, and **heidi_55k** for the first time. The reduced χ² above covers them together; this table gives each one's R factors. **heidi_2k5** has nothing free yet, so its R factors stay empty.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -19316,7 +20397,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.17. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.17.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "Each experiment with free parameters is fitted on its own: **heidi_300k** and **heidi_55k**, each again from where it ended. The reduced χ² above covers them together; this table gives each one's R factors. **heidi_2k5** has nothing free yet, so its R factors stay empty.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -19439,7 +20532,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.34. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.34.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "Each experiment with free parameters is fitted on its own: **heidi_300k** and **heidi_55k**, each again from where it ended. The reduced χ² above covers them together; this table gives each one's R factors. **heidi_2k5** has nothing free yet, so its R factors stay empty.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -19590,7 +20695,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.62. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.62.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "Each experiment with free parameters is fitted on its own: **heidi_300k** and **heidi_55k**, each again from where it ended. The reduced χ² above covers them together; this table gives each one's R factors. **heidi_2k5** has nothing free yet, so its R factors stay empty.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -19734,7 +20851,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.72. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.72.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "Each experiment with free parameters is fitted on its own: **heidi_300k** and **heidi_55k** again from where they ended, and **heidi_2k5** for the first time. The reduced χ² above covers them together; this table gives each one's R factors.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -19897,7 +21026,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.69. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.69.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "Each experiment with free parameters is fitted on its own: **heidi_300k** and **heidi_55k** and **heidi_2k5**, each again from where it ended. The reduced χ² above covers them together; this table gives each one's R factors.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -20066,7 +21207,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.32. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.32.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "Each experiment with free parameters is fitted on its own: **heidi_300k** and **heidi_55k** and **heidi_2k5**, each again from where it ended. The reduced χ² above covers them together; this table gives each one's R factors.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -20263,7 +21416,19 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.92. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.92.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "Each experiment with free parameters is fitted on its own: **heidi_300k** and **heidi_55k** and **heidi_2k5**, each again from where it ended. The reduced χ² above covers them together; this table gives each one's R factors.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
@@ -20464,10 +21629,29 @@
         },
         {
           "title": "Fit results",
-          "text": "**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.62. Then press **OK** in the dialog.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.62. The magnetic moments bring the reduced χ² over the three experiments from 1.92 down to about 0.62: at 2.5 K, below the magnetic ordering, the Co moments add intensity that the nuclear model alone cannot give.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Each dataset",
+          "text": "Each experiment with free parameters is fitted on its own: **heidi_300k** and **heidi_55k** and **heidi_2k5**, each again from where it ended. The reduced χ² above covers them together; this table gives each one's R factors.",
+          "page": "analysis",
+          "target": "fit.results.agreement"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
+        },
+        {
+          "title": "Meas vs calc",
+          "text": "Open **Meas vs calc**: each point is a reflection, its measured F² against the calculated one. A good fit lies on the diagonal; strong reflections measured well below it are what extinction corrects.",
+          "page": "analysis",
+          "target": "mainArea.tab.measCalc",
+          "check": "open:mainArea.tab.measCalc"
         },
         {
           "title": "Correlations",

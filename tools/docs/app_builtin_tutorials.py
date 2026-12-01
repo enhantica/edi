@@ -341,7 +341,11 @@ def action_steps(case: str, item: dict, title: str, context: dict) -> list[dict]
 
     def add(text: str, target: str, check: str) -> None:
         extra = {'tab': context['tab']} if context.get('tab') else {}
-        out.append(step(title, text, context['page'], target, check, **extra))
+        out.append(
+            step(
+                relation_title(title, target, check), text, context['page'], target, check, **extra
+            )
+        )
 
     index = 0
     while index < len(actions):
@@ -376,6 +380,7 @@ def action_steps(case: str, item: dict, title: str, context: dict) -> list[dict]
                 control,
                 f'field:{control}={value}',
             )
+            out[-1]['text'] += exclusion_words(case, actions, control, value)
             index += 1
         elif following.startswith('type:') and not action.startswith(('fill:', 'type:', 'choose')):
             text = following.removeprefix('type:')
@@ -473,6 +478,21 @@ def action_steps(case: str, item: dict, title: str, context: dict) -> list[dict]
             index += 1
         elif action == 'background.estimate':
             add('Press **Estimate** in the **Background** group.', action, 'background-estimated:')
+            # The estimate's outcome, before the tutorial moves on: the points it placed.
+            points = fills(actions).get('background_estimate.n_points')
+            count = f', {points} of them, as many as **Anchor points** asks' if points else ''
+            out.append(
+                step(
+                    'The estimated points',
+                    f'The **Background** table now lists the points the estimate placed under the '
+                    f'peaks{count}. More anchor points follow the background more closely; fewer '
+                    'give a smoother line.',
+                    context['page'],
+                    'background.list',
+                    '',
+                    **({'tab': context['tab']} if context.get('tab') else {}),
+                )
+            )
             index += 1
         elif re.fullmatch(
             r'(background_estimate\.use_model|atomSiteAdp\.type\.\d+|alias\.parameter\.\d+|atomSite\.(typeSymbol|wyckoffLetter)\.\d+|spaceGroup\.nameHM|parameters\.(category|datablock)|experimentType\.\w+|minimizer\.\w+|fittingMode\.type)',
@@ -481,7 +501,93 @@ def action_steps(case: str, item: dict, title: str, context: dict) -> list[dict]
             index += 1  # the selector clicked open; its choice is the next action's step
         else:
             raise SystemExit(f'{where}: no tutorial step performs {action!r}')
+    # Several constraints entered together are checked together, in the table that lists them.
+    entered = [
+        m[1]
+        for s in out
+        if (m := re.fullmatch(r'field:constraint\.expression\.\d+=(.+)', s.get('check', '')))
+    ]
+    if len(entered) > 1:
+        listed = '; '.join(f'**{expression}**' for expression in entered)
+        out.append(
+            step(
+                'Check the constraints',
+                f'The **Constraints** table now holds '
+                f'{"both" if len(entered) == 2 else f"all {len(entered)}"} of them: {listed}.',
+                'analysis',
+                'constraints.list',
+                '',
+                tab='extras',
+            )
+        )
     return out
+
+
+def relation_title(title: str, target: str, check: str) -> str:
+    """An alias or constraint step's title: the row it adds or edits, so the cards differ."""
+    if match := re.fullmatch(r'(alias|constraint)\.\w+\.(\d+)', target):
+        return f'{match[1].capitalize()} {int(match[2]) + 1}'
+    if match := re.fullmatch(r'rows:(alias|constraint)e?s\.append=(\d+)', check):
+        return f'{match[1].capitalize()} {match[2]}'
+    return title
+
+
+def data_range(case: str) -> tuple[float, float, str] | None:
+    """The first and last x of the case's one measured pattern, and its unit."""
+    files = sorted((CLI / case / 'project/experiments').glob('*.edi'))
+    if len(files) != 1:
+        return None
+    text = files[0].read_text(encoding='utf-8')
+    block = text.rsplit('_data.', 1)[-1]
+    xs = [float(m[1]) for m in re.finditer(r'(?m)^(-?\d+(?:\.\d+)?)\s+\S+\s+\S+', block)]
+    unit = '°' if block.startswith('two_theta') else ''
+    return (xs[0], xs[-1], unit) if xs else None
+
+
+def exclusion_words(case: str, actions: list[str], control: str, value: str) -> str:
+    """What an excluded region's bound does to the pattern as it is entered.
+
+    A new region starts at the previous one's end, so a start above it runs backwards until the end
+    is entered; the last bound says which measured points the regions leave out.
+    """
+    match = re.fullmatch(r'excludedRegion\.(start|end)\.(\d+)', control)
+    if not match:
+        return ''
+    bounds = fills(actions)
+    row = int(match[2])
+    previous = bounds.get(f'excludedRegion.end.{row - 1}') if row else None
+    if match[1] == 'start' and previous is not None and float(value) > float(previous):
+        return (
+            f' Until its end is entered too, the region runs backwards, from {value} to '
+            f'{previous}, so the calculated curve and the residual disappear for a moment.'
+        )
+    last = max(
+        (
+            int(m[1])
+            for a in actions
+            if (m := re.fullmatch(r'fill:excludedRegion\.end\.(\d+)=.*', a))
+        ),
+        default=-1,
+    )
+    measured = data_range(case)
+    if match[1] != 'end' or row != last or measured is None:
+        return ''
+    regions = [
+        (
+            float(bounds.get(f'excludedRegion.start.{n}', 0)),
+            float(bounds[f'excludedRegion.end.{n}']),
+        )
+        for n in range(last + 1)
+        if f'excludedRegion.end.{n}' in bounds
+    ]
+    low, high, unit = measured
+    if any(start < high and end > low for start, end in regions):
+        return ' The shaded regions on the chart are left out of the fit.'
+    return (
+        f' Once it is in, the pattern comes back. The data run from {low:g}{unit} to '
+        f'{high:g}{unit}, so no measured point falls '
+        'in either region: they only fence off the ends of the range.'
+    )
 
 
 def stage_texts(case: str, source: str) -> dict[int, tuple[str, str]]:
@@ -539,6 +645,22 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
         if len(title) > TITLE_LIMIT and re.fullmatch(r'stage-\d+-free', ident):
             title = f'Stage {ident.split("-")[1]}'
         steps = action_steps(case, item, title, context)
+        if context.get('fitted') and any(a == 'aliases.append' for a in actions):
+            # A tie added after a fit shows first the correlations that call for it.
+            context['tied'] = True
+            steps.insert(
+                0,
+                step(
+                    'Correlations first',
+                    'Open **Correlations** before adding the constraint: it shows how strongly '
+                    'the fitted parameters move together. Note the cells of the parameters the '
+                    'next steps tie, to compare after the fit.',
+                    'analysis',
+                    'mainArea.tab.correlations',
+                    '',
+                    open=True,
+                ),
+            )
         if title != full and steps:
             steps[0]['text'] = f'**{full}.** ' + steps[0]['text']
         if ident == 'nothing-free' and steps:
@@ -667,6 +789,7 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
         ]
     if ident.startswith('fitting-mode-') or ident == 'scan-mode':
         mode = 'sequential' if ident == 'scan-mode' else ident.removeprefix('fitting-mode-')
+        context['mode'] = mode
         text = f'On **Analysis → Extra**, choose the **{mode}** fitting mode.'
         return [
             step(
@@ -682,27 +805,19 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
         return minimizer_steps(case, actions)
     if ident == 'data-from-file':
         need(f'{case}: plan step {ident!r}', actions, DATA_REPLACER)
-        return [
-            step(
-                'Open the data menu',
-                "Click **⋯** in the experiment's Data file cell.",
-                'experiment',
-                DATA_REPLACER,
-                'menu:experiments.load.dataFile',
-            )
-        ]
+        # Told, not walked: opening the menu only to close it again was a detour.
+        text = (
+            "Measured data can also come from a file on your own disk: **⋯** in the experiment's "
+            '**Data file** cell offers **From file…**, which reads it into the selected '
+            'experiment. This tutorial keeps the data it loaded.'
+        )
+        return [step('Measured data from a file', text, 'experiment', DATA_REPLACER, '')]
     if ident == 'data-from-file-closed':
         need(f'{case}: plan step {ident!r}', actions, 'key:Escape')
-        entry = 'experiments.load.dataFile'
-        text = (
-            'Measured data can also come from a file on your own disk: **From file…** reads it '
-            'into the selected experiment. Press **Escape** to close the menu here.'
-        )
-        return [
-            step('Measured data from a file', text, 'experiment', entry, f'menu-closed:{entry}')
-        ]
+        return []
     if re.fullmatch(r'stage-\d+-fit', ident) or ident == 'scan-fit':
         need(f'{case}: plan step {ident!r}', actions, 'statusBar.fit.button')
+        context['fitted'] = True
         number = re.fullmatch(r'stage-(\d+)-fit', ident)
         title, text = item['description'], 'Press **Fit** in the status bar.'
         if len(title) > TITLE_LIMIT:
@@ -726,6 +841,17 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
                     'statusBar.fit.button',
                     'fit-stopped',
                 ),
+                # The stopped run's results open over the status bar: read and closed before
+                # Continue, which they would hide.
+                step(
+                    'The stopped scan',
+                    'In the results, **Overall status** reads **Stopped**, and **Files fitted** '
+                    'gives how many patterns have a row so far.',
+                    'analysis',
+                    'fit.results.list',
+                    '',
+                ),
+                close_results(),
             ]
         )
         if stopped:
@@ -738,13 +864,36 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
             )
         expected = stage_expectation(case, int(number.group(1))) if number else {}
         # The results card names what to find: the status, and the stage's reduced χ² from the
-        # case's page.
-        read = (
-            f'**Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about '
-            f'{expected["expectChi2"]:.3g}. Then press **OK** in the dialog.'
-            if 'expectChi2' in expected
-            else 'Find **Overall status**, **Success**, and the reduced χ². Then press **OK** '
-            'in the dialog.'
+        # case's page (a scan's: its files and the range of reduced χ² over them).
+        scan = {} if number else scan_expectation(case)
+        if 'expectChi2' in expected:
+            read = (
+                'In the results, **Overall status** reads **Success** and **Goodness-of-fit '
+                f'(reduced χ²)** is about {shown_number(f"{expected['expectChi2']:.3g}")}.'
+            )
+        elif scan:
+            read = (
+                f'In the results, **Overall status** reads **Success**, **Files fitted** reads '
+                f'**{scan["files"]}** with **{scan["failed"]}** failed, and **Goodness-of-fit '
+                f'range (reduced χ²)** is about {scan["range"]}: the best and the worst pattern.'
+            )
+        else:
+            read = 'In the results, find **Overall status**, **Success**, and the reduced χ².'
+        datasets = dataset_words(case, expected, context)
+        note = NOTES.get(case, {}).get(int(number.group(1)) if number else 0, '')
+        evolution = (
+            []
+            if number
+            else [
+                step(
+                    'Evolution',
+                    'Open **Evolution** above the chart: it plots each fitted parameter against '
+                    'the patterns of the scan.',
+                    'analysis',
+                    'mainArea.tab.evolution',
+                    'open:mainArea.tab.evolution',
+                )
+            ]
         )
         return [
             *stopped,
@@ -756,26 +905,50 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
                 'fit-done',
                 **expected,
             ),
+            # Read with the dialog open, then closed by its OK: two cards (a card reading the
+            # results keeps the dialog open).
             step(
                 'Fit results',
-                ' '.join(
-                    part
-                    for part in (
-                        read,
-                        NOTES.get(case, {}).get(int(number.group(1)) if number else 0, ''),
-                    )
-                    if part
-                ),
+                ' '.join(part for part in (read, note) if part),
                 'analysis',
-                'fit.results.ok',
-                'results-closed',
+                'fit.results.list',
+                '',
             ),
+            # The datasets' rows on a card of their own, beside the table it explains.
+            *(
+                [step('Each dataset', datasets, 'analysis', 'fit.results.agreement', '')]
+                if datasets
+                else []
+            ),
+            close_results(),
+            *evolution,
         ]
     if ident == 'correlations':
         text = 'The **Correlations** view shows which fitted parameters move together.'
+        if context.get('tied'):
+            text += (
+                ' Compare it with the matrix before the constraint: the tied parameter now '
+                'follows its alias, so it has no row or column of its own.'
+            )
         tab = 'mainArea.tab.correlations'
+        # A single crystal's fit is judged reflection by reflection first (Meas vs calc).
+        judged = (
+            [
+                step(
+                    'Meas vs calc',
+                    'Open **Meas vs calc**: each point is a reflection, its measured F² against '
+                    'the calculated one. A good fit lies on the diagonal; strong reflections '
+                    'measured well below it are what extinction corrects.',
+                    'analysis',
+                    'mainArea.tab.measCalc',
+                    'open:mainArea.tab.measCalc',
+                )
+            ]
+            if case.startswith('sc-')
+            else []
+        )
         # Opened as the step shows, as the tour opens its tabs: it shows the matrix it explains.
-        return [step('Correlations', text, 'analysis', tab, '', open=True)]
+        return [*judged, step('Correlations', text, 'analysis', tab, '', open=True)]
     if ident == 'calculated':
         if case.startswith('sc-'):
             # A single crystal's chart sets measured against calculated F²: with nothing measured
@@ -792,13 +965,36 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
                     'group.refln',
                     'open:group.refln',
                     tab='extras',
-                )
+                ),
+                step(
+                    'Read a reflection',
+                    'Each row of the table is one reflection: its Miller indices under **h**, '
+                    '**k** and **l**, and under **F² calc** the F² calculated for it. **F² meas** '
+                    'stays empty: nothing is measured.',
+                    'experiment',
+                    'group.refln',
+                    '',
+                    tab='extras',
+                ),
             ]
-        text = 'On **Analysis**, the main view draws the pattern calculated from the model.'
+        # What a simulation shows: the empty data slot, then the pattern the model gives.
         return [
             step(
-                'The calculated pattern', text, 'analysis', 'appBar.tab.analysis', 'page:analysis'
-            )
+                'No measured data',
+                'The experiment has no measured data: its **Data file** cell still offers '
+                '**Load data… ▾**. A simulation needs none.',
+                'experiment',
+                DATA_OPENER,
+                '',
+            ),
+            step(
+                'The calculated pattern',
+                'The chart draws the pattern calculated from the structure and the instrument, '
+                'with no measured curve to compare it with.',
+                'experiment',
+                'chart.view.main',
+                '',
+            ),
         ]
     if ident == 'report':
         # A simulation has no fit to report.
@@ -821,7 +1017,11 @@ def tutorial_steps(case: str) -> list[dict]:
     steps: list[dict] = []
     for item in plan(case)['steps']:
         steps += plan_step(case, item, texts, pending, context)
+    notes = NOTES.get(case, {})
     for item in steps:
+        # Keyed by the step's check, or by its title for a card without one.
+        if isinstance(note := notes.get(item.get('check') or item['title']), str):
+            item['text'] += f' {note}'
         if len(item['title']) > TITLE_LIMIT:
             # A title is a few words on one line of the popup (owner record, 2026-11-11, item 10).
             raise SystemExit(f'{case}: step title {item["title"]!r} is longer than {TITLE_LIMIT}')
@@ -859,7 +1059,11 @@ def with_reasons(case: str, steps: list[dict]) -> list[dict]:
     expressions = {
         ids.get(m[1], m[1]): m[2]
         for s in steps
-        if (m := re.fullmatch(r'field:constraint\.expression\.(\d+)=(.+)', s.get('check', '')))
+        if (
+            m := re.fullmatch(
+                r'field:constraint\.expression\.(\d+)=(.+)', s.get('check') or s.get('whyKey', '')
+            )
+        )
     }
     aliases = {
         m[1]: m[2]
@@ -903,11 +1107,13 @@ def with_reasons(case: str, steps: list[dict]) -> list[dict]:
         return None
 
     for s in steps:
-        check = s.get('check', '')
+        # A card that only reads (an example's own constraint) is explained as the step it
+        # stands for.
+        check = s.get('whyKey') or s.get('check', '')
         # A shared parameter says why, on whichever tab it is ticked.
         if check.startswith('share:') and reasons.get('shared'):
             s['why'] = reasons['shared']
-        if s.get('tab') != 'extras' or check.startswith(WHERE):
+        if s.get('tab') != 'extras' or not check or check.startswith(WHERE):
             continue
         why = reason(check)
         if not why:
@@ -924,18 +1130,22 @@ def with_reasons(case: str, steps: list[dict]) -> list[dict]:
         if (case, check) in NOOPS and (
             m := re.fullmatch(r'field:constraint\.expression\.(\d+)=(.+)', check)
         ):
+            # Already as the step asks when it comes: a card to read, with nothing to do.
             s['text'] = (
-                f'Check that the expression of constraint {int(m[1]) + 1} reads **{m[2]}**, '
-                'as the app suggests.'
+                f'The app suggests the expression of constraint {int(m[1]) + 1}: check that it '
+                f'reads **{m[2]}**.'
             )
+            s.pop('check')
         # The first background point's position stays a step too: the app starts it with the data's
         # first position, which the tutorial's numbers are for.
         elif (case, check) in NOOPS and (
             m := re.fullmatch(r'field:background\.position\.(\d+)=(.+)', check)
         ):
             s['text'] = (
-                f'Check that the position of background point {int(m[1]) + 1} is **{m[2]}**.'
+                f'Background point {int(m[1]) + 1} starts at the first measured position, '
+                f'**{m[2]}**, the position this tutorial needs.'
             )
+            s.pop('check')
     steps = [
         s
         for s in steps
@@ -967,27 +1177,32 @@ def with_reasons(case: str, steps: list[dict]) -> list[dict]:
         if why and why not in said:
             s['text'] = f'{s["text"]} {why}'
             said.add(why)
+        s.pop('whyKey', None)
     return steps
 
 
 def example_relations(case: str) -> list[dict]:
     """The constraints an opened example comes with that the Python tutorial creates in its setup.
 
-    The example already holds them, so each is a step that checks its expression on Analysis >
-    Extra rather than one that types it, as the Python tutorial teaches every one of them.
+    The example already holds them, so each is a card pointing at its expression on Analysis >
+    Extra rather than a step that types it, as the Python tutorial teaches every one of them.
     """
     source = (TUTORIALS / f'{case}.py').read_text(encoding='utf-8')
     setup = source[: source.find('## Perform the analysis')]
     created = set(re.findall(r"\.constraints\.create\(id='([^']+)'", setup))
     return [
+        # The example holds it already: a card to read, explained as the step that would type it.
+        # The first opens the group, folded when the example opens, so its rows can be seen.
         step(
             "The example's constraints",
-            f'Check that the expression of constraint {row + 1} reads **{expression}**: the '
-            'example comes with it.',
+            ('Open **Constraints**. ' if row == 0 else '')
+            + f'The example comes with constraint {row + 1}: its expression reads '
+            f'**{expression}**.',
             'analysis',
-            f'constraint.expression.{row}',
-            f'field:constraint.expression.{row}={expression}',
+            'group.constraint' if row == 0 else f'constraint.expression.{row}',
+            'open:group.constraint' if row == 0 else '',
             tab='extras',
+            whyKey=f'field:constraint.expression.{row}={expression}',
         )
         for row, (ident, expression) in enumerate(relations(case)[1])
         if ident in created
@@ -1043,6 +1258,101 @@ def site_variant(case: str, path: str, context: dict) -> str:
             if str(getattr(item.id, 'value', item.id)) == site[1]:
                 return str(getattr(item.adp_type, 'value', item.adp_type))
     return ''
+
+
+def close_results() -> dict:
+    """The step closing the fit results with their OK, after the card that reads them."""
+    return step(
+        'Close the results',
+        'Close the results with **OK** in the dialog.',
+        'analysis',
+        'fit.results.ok',
+        'results-closed',
+    )
+
+
+def scan_expectation(case: str) -> dict:
+    """A scan's last progress line on its Command line page: files fitted, failed, χ² range."""
+    page = CLI_PAGES / f'{case}.md'
+    text = page.read_text(encoding='utf-8') if page.is_file() else ''
+    rows = re.findall(r'(\d+/\d+) │\s+\d+\s+(\d+) │[^│]*│\s+\S+\s+(\S+?)-(\d\S*) │', text)
+    if not rows:
+        return {}
+    files, failed, low, high = rows[-1]
+    return {
+        'files': files,
+        'failed': failed,
+        'range': f'{shown_number(low)}\N{EN DASH}{shown_number(high)}',
+    }
+
+
+def shown_number(value: str) -> str:
+    """A number from a command-line table as the app shows it, 1.50e8 with a power of ten."""
+    mantissa, _, power = value.partition('e')
+    if not power:
+        return value
+    if '.' not in mantissa and len(mantissa.lstrip('-')) == 1:
+        mantissa += '.00'
+    mantissa = mantissa.ljust(4, '0') if '.' in mantissa else mantissa
+    digits = str(int(power)).translate(str.maketrans('-0123456789', '⁻⁰¹²³⁴⁵⁶⁷⁸⁹'))
+    return f'{mantissa}\N{MULTIPLICATION SIGN}10{digits}'
+
+
+def experiment_names(case: str) -> list[str]:
+    """The case project's experiments, in the project's order."""
+    return [str(item.name) for item in load_case(case).experiments]
+
+
+def dataset_words(case: str, expected: dict, context: dict) -> str:
+    """What the results' dataset table shows when the project has several experiments."""
+    names = experiment_names(case)
+    if len(names) < 2 or 'scan' in case:
+        return ''
+    if context.get('mode') == 'independent':
+        # Every experiment with free parameters is fitted, each on its own against its structure.
+        named = {
+            m[1]
+            for path in expected.get('expectFree', [])
+            if (m := re.match(r'experiments\[([^\]]+)\]', path))
+        }
+        # In the order the tutorial first frees them, as the table lists them.
+        order = context.setdefault('experiments', [])
+        new = sorted(name for name in named if name not in order)
+        order += new
+        fitted = [f'**{name}**' for name in order]
+        earlier = [f'**{name}**' for name in order if name not in new]
+        idle = [f'**{name}**' for name in names if name not in named]
+        if not fitted:
+            return ''
+        if len(fitted) == 1:
+            text = (
+                f'Only {fitted[0]} has free parameters, so it alone is fitted: its row in this '
+                'table has its R factors.'
+            )
+        else:
+            again = ' and '.join(earlier)
+            text = (
+                'Each experiment with free parameters is fitted on its own: '
+                + (
+                    f'{again} again from where {"it" if len(earlier) == 1 else "they"} ended, and '
+                    f'{" and ".join(f"**{name}**" for name in new)} for the first time.'
+                    if new
+                    else f'{again}, each again from where it ended.'
+                )
+                + " The reduced χ² above covers them together; this table gives each one's R "
+                'factors.'
+            )
+        if idle:
+            text += (
+                f' {" and ".join(idle)} {"has" if len(idle) == 1 else "have"} nothing free yet, '
+            )
+            text += 'so its R factors stay empty.' if len(idle) == 1 else 'so theirs stay empty.'
+        return text
+    return (
+        f'The reduced χ² above is for {"both" if len(names) == 2 else f"all {len(names)}"} '
+        'datasets together, as is the **All datasets** row of this table. The rows below it give '
+        "each dataset's R factors, so you can see whether one fits worse than the others."
+    )
 
 
 def stage_expectation(case: str, number: int) -> dict:
