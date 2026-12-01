@@ -37,7 +37,9 @@ steps:
   - fill:createProject.name=lbco_cif
   - createProject.accept
   python: project = edi.Project(name='lbco_cif')
-  cli: 'mkdir -p lbco_cif/structures lbco_cif/experiments
+  cli: '# In a new empty folder, as in lesson 1.1.
+
+    mkdir -p lbco_cif/structures lbco_cif/experiments
 
     cat > lbco_cif/project.edi <<''EOF''
 
@@ -69,13 +71,13 @@ steps:
     page: project
     target: createProject.accept
     check: project
+  explain: 'The project is named lbco_cif. The structure it imports next takes its name from the file: lbco.'
 - id: step-02
   action: Import lbco.cif.
   interfaces:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   page: structure
   app:
   - appBar.tab.structure
@@ -87,6 +89,8 @@ steps:
     project.structures.add_from_cif_path(cif)
 
     structure = project.structures[''lbco'']
+
+    # The view needs a notebook with an internet connection, as in lesson 1.1, step 2.
 
     project.display.structure(''lbco'')'
   cli: 'python -m edi download-data tutorial-lbco -d downloads
@@ -131,13 +135,14 @@ steps:
     page: structure
     target: structures.name.0
     tab: basic
+  explain: The file's first line, `data_lbco`, names the structure lbco. Python reads the file and draws the structure. The
+    command line copies the file into the project; edi reads it when it calculates in step 5.
 - id: step-03
   action: Load the HRPT experiment pd-neut-cwl_lbco_simulation-hrpt from the web.
   interfaces:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   page: experiment
   app:
   - appBar.tab.experiment
@@ -196,13 +201,13 @@ steps:
     page: experiment
     target: onlineLoad.row.0
     check: web-row:experiment:pd-neut-cwl_lbco_simulation-hrpt=hrpt
+  explain: The experiment hrpt is the HRPT calculation experiment of lesson 2.1, with no measured data.
 - id: step-04
   action: Check that hrpt links lbco at scale 10.
   interfaces:
   - app
   - python
   - cli
-  note: App and Python route. CLI uses a supplied snapshot or a prepared block file.
   page: experiment
   python: print(experiment.linked_structures['lbco'].scale)
   cli: grep -A3 '^_linked_structure.structure_id' lbco_cif/experiments/hrpt.edi
@@ -223,15 +228,19 @@ steps:
   app:
   - mainArea.tab.pattern
   - wait-settled
-  python: 'project.calculate()
-
-    project.display.pattern(''hrpt'')'
-  cli: python -m edi calc lbco_cif
+  python: "import numpy as np\n\nproject.calculate()\nproject.display.pattern('hrpt')\nimported_data = experiment.data\ntallest\
+    \ = np.argmax(imported_data.intensity_calc)\nprint(f'tallest point: 2θ = {imported_data.two_theta[tallest]:.2f}°, '\n\
+    \      f'intensity = {imported_data.intensity_calc[tallest]:.2f}')"
+  cli: "# edi reads lbco.cif here: the calculation needs the structure.\npython -m edi calc lbco_cif --report human\nawk '/^_data_calc.intensity_calc/\
+    \ {on = 1; next} on && $3 > max {max = $3; x = $2}\n     END {print \"tallest point: 2θ =\", x, \"intensity =\", max}'\
+    \ lbco_cif/experiments/hrpt.edi"
   callouts:
   - title: Calculate the imported pattern
     text: The app calculated the pattern of the imported model as soon as lbco and hrpt were both in the project.
     page: experiment
     target: chart.view.main
+  explain: The chart shows the calculated intensity against 2θ. Its tallest point is at 2θ = 38.95°, intensity 4134.25, as
+    in lessons 1.2 and 2.1.
 - id: step-06
   action: Compare it with the hand-built pattern of lesson 2.1.
   interfaces:
@@ -239,35 +248,29 @@ steps:
   - python
   - cli
   page: experiment
-  python: "import numpy as np\n\n# The simulation example holds the model built by hand in 2.1, which matches it point by\
-    \ point.\ncontrol = edi.Project.load(edi.download_data('pd-neut-cwl_lbco_simulation', destination='data'))\ncontrol.calculate()\n\
-    control_data = control.experiments['hrpt'].data\nimported_data = experiment.data\nprint('same grid:', np.array_equal(control_data.two_theta,\
-    \ imported_data.two_theta))\nprint('points:', len(imported_data.two_theta))\ndifference = np.abs(\n    np.asarray(control_data.intensity_calc)\
-    \ - np.asarray(imported_data.intensity_calc)\n)\nprint('largest difference:', difference.max())"
-  cli: '# The simulation example holds the model built by hand in 2.1.
-
-    python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
-
-    mv downloads/*/pd-neut-cwl_lbco_simulation sim
-
-    python -m edi calc sim
-
-    # Compare the two calculated series point by point: diff prints nothing when they are the same.
-
-    diff <(sed -n ''/^_data_calc/,$p'' sim/experiments/hrpt.edi) <(sed -n ''/^_data_calc/,$p'' lbco_cif/experiments/hrpt.edi)
-
-    echo ''same grid, same intensities'''
+  python: "# The simulation example holds the same model as the one built by hand in 2.1.\ncontrol = edi.Project.load(edi.download_data('pd-neut-cwl_lbco_simulation',\
+    \ destination='data'))\ncontrol.calculate()\ncontrol_data = control.experiments['hrpt'].data\n# True when both patterns\
+    \ have the same 2θ points.\nprint('same grid:', np.array_equal(control_data.two_theta, imported_data.two_theta))\nprint('points:',\
+    \ len(imported_data.two_theta))\n# 0.0 when the two calculated intensities agree at every point.\ndifference = np.abs(\n\
+    \    np.asarray(control_data.intensity_calc) - np.asarray(imported_data.intensity_calc)\n)\nprint('largest difference:',\
+    \ difference.max())"
+  cli: "# The simulation example holds the same model as the one built by hand in 2.1.\npython -m edi download-data pd-neut-cwl_lbco_simulation\
+    \ -d downloads\nmv downloads/*/pd-neut-cwl_lbco_simulation sim\npython -m edi calc sim --report human\n# Compare the two\
+    \ calculated series point by point. diff prints each line that differs;\n# the message after it prints only when there\
+    \ is none.\ndiff <(sed -n '/^_data_calc/,$p' sim/experiments/hrpt.edi) <(sed -n '/^_data_calc/,$p' lbco_cif/experiments/hrpt.edi)\
+    \ \\\n  && echo 'same grid, same intensities'"
   callouts:
   - title: Compare with the hand-built pattern
     text: Compare it with the numbers lesson 2.1 ended on; you need no project saved from that lesson. The tallest peak, (1
       1 1) near 2θ = 39°, reaches about 4.1×10³, on the same 10° to 160° grid. The CIF holds the same model you built by hand.
     page: experiment
     target: chart.view.main
+  explain: 'The supplied simulation example stands in for the 2.1 project: its structure has the same space group, cell and
+    sites as the one you built, and lesson 2.1 ended at the same tallest point. Both patterns use the same 3001-point grid,
+    and the largest intensity difference between them is 0: the imported model gives the same pattern.'
 results:
-- The imported lbco with the HRPT experiment gives the same 3001-point grid as the hand-built model of 2.1 and the supplied
-  simulation example, with maximum absolute intensity difference 0.0. Derived by running this lesson's Python.
-- The calculation machine record gives `n_points=3001` and `checksum=306349.4362`. These are calculation regression checks.
-  [`docs/user/cli/pd-neut-cwl_lbco_simulation/expected.json`](docs/user/cli/pd-neut-cwl_lbco_simulation/expected.json).
+- The imported lbco gives the same pattern as the supplied simulation example, which holds the model built by hand in 2.1.
+  Both have the same 3001-point grid, and the largest intensity difference is 0.0.
 data:
 - Catalogue input `tutorial-lbco` → `structures/tutorial-lbco.cif`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue input `pd-neut-cwl_lbco_simulation-hrpt` → `experiments/pd-neut-cwl_lbco_simulation-hrpt.edi`. [Published collection
