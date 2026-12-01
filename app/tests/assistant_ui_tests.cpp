@@ -194,7 +194,10 @@ static int assistantToolPeer() {
         } else if (method == "thread/list") result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
         else if (method == "account/rateLimits/read") {
             result = {{"rateLimits", QJsonValue::Null}};
-            if (held) QFile(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".held-seen").open(QIODevice::WriteOnly);
+            if (held) {
+                QFile seen(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".held-seen");
+                if (!seen.open(QIODevice::WriteOnly)) qWarning("The held-seen marker could not be written");
+            }
         }
         write({{"id", request.value("id")}, {"result", result}});
         if (method == "turn/start") {
@@ -818,9 +821,9 @@ private slots:
             const auto savedDraft = [&] {
                 QSettings saved(edi_app::settings_file_path(), QSettings::IniFormat);
                 QStringList drafts;
-                for (const auto& key : saved.allKeys()) {
-                    if (!key.endsWith("/sessions")) continue;
-                    const auto threads = QJsonDocument::fromJson(saved.value(key).toByteArray()).object().value("threads").toObject();
+                for (const auto& name : saved.allKeys()) {
+                    if (!name.endsWith("/sessions")) continue;
+                    const auto threads = QJsonDocument::fromJson(saved.value(name).toByteArray()).object().value("threads").toObject();
                     for (const auto& record : threads)
                         if (record.toObject().value("account") == id) drafts.append(record.toObject().value("draft").toString());
                 }
@@ -926,7 +929,11 @@ private slots:
                 assistant->answerQuestion(assistant->pendingQuestion().question_id, "Powder");
                 // The field text the choice did not take comes back once, exactly.
                 QString returned;
-                QTRY_VERIFY2_WITH_TIMEOUT((returned += assistant->takeReturnedMessages(), returned == "Neutron"), qPrintable(returned), 3000);
+                const auto returnedOnce = [&] {
+                    returned += assistant->takeReturnedMessages();
+                    return returned == "Neutron";
+                };
+                QTRY_VERIFY2_WITH_TIMEOUT(returnedOnce(), qPrintable(returned), 3000);
             } else
                 assistant->answerQuestion(assistant->pendingQuestion().question_id, "1.494 Å");
             QTRY_VERIFY2_WITH_TIMEOUT(appearsInTranscript() && assistant->state() == "idle", qPrintable(assistant->lastError()), 3000);
@@ -1329,7 +1336,7 @@ private slots:
         for (const auto& value : recorded.value("providers").toArray()) {
             const auto entry = value.toObject();
             const auto provider = edi_app::assistant_provider_from_key(entry.value("provider").toString());
-            QVERIFY(provider);
+            if (!provider) QFAIL("The recorded provider is unknown");
             QStringList derived, reported;
             for (const auto& tool : entry.value("tools").toArray())
                 derived.append(edi_app::assistant_provider_tool_name(*provider, tool.toString()));
