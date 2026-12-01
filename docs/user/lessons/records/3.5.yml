@@ -65,6 +65,68 @@ steps:
     ba.free = True
 
     result = project.analysis.fit()'
+  callouts:
+  - title: Open the supplied pre-tie project
+    text: Click **Start** to begin on the Project page.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Open the supplied pre-tie project
+    text: In **Examples** on the Project page, type `pd-neut-cwl_lbco-hrpt` in the search.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-cwl_lbco-hrpt
+  - title: Open the supplied pre-tie project
+    text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the example with its structure and measured data already
+      set up.'
+    page: project
+    target: examples.open.pd-neut-cwl_lbco-hrpt
+    check: example:pd-neut-cwl_lbco-hrpt
+  - title: Open the supplied pre-tie project
+    text: Open the **Analysis** page.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Open the supplied pre-tie project
+    text: The example already ties Ba's B iso to La's. Remove the constraint **biso_Ba** with its remove button.
+    page: analysis
+    target: constraint.remove.0
+    check: rows-at-most:constraints.append=0
+    tab: extras
+  - title: Open the supplied pre-tie project
+    text: Remove the alias **biso_Ba** with its remove button.
+    page: analysis
+    target: alias.remove.1
+    check: rows-at-most:aliases.append=1
+    tab: extras
+  - title: Open the supplied pre-tie project
+    text: Remove the alias **biso_La** with its remove button.
+    page: analysis
+    target: alias.remove.0
+    check: rows-at-most:aliases.append=0
+    tab: extras
+  - title: Open the supplied pre-tie project
+    text: Choose **Atomic displacement** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Atomic displacement
+    tab: basic
+  - title: Open the supplied pre-tie project
+    text: Tick **Free** for **Ba B iso**.
+    page: analysis
+    target: parameters.free@structure.atom_sites.Ba.adp_iso
+    check: tick:structure.atom_sites.Ba.adp_iso
+    tab: basic
+  - title: Open the supplied pre-tie project
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Open the supplied pre-tie project
+    text: Read the fit results, then press **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
 - id: step-02
   action: Find the La/Ba correlation.
   interfaces:
@@ -74,6 +136,16 @@ steps:
   python: "project.display.fit.correlations()\npair = {'lbco.atom_site.La.adp_iso', 'lbco.atom_site.Ba.adp_iso'}\nfor item\
     \ in result.correlations:\n    if {item.parameter_unique_name_i, item.parameter_unique_name_j} == pair:\n        print(f'La/Ba\
     \ correlation: {item.correlation:.2f}')"
+  callouts:
+  - title: Find the La/Ba correlation
+    text: Open the **Correlations** view.
+    page: analysis
+    target: mainArea.tab.correlations
+    check: open:mainArea.tab.correlations
+  - title: Find the La/Ba correlation
+    text: 'The cell for La and Ba B iso is close to −1: when one grows, the other shrinks.'
+    page: analysis
+    target: correlations.cell@La.adp_iso|Ba.adp_iso
 - id: step-03
   action: Read the two standard uncertainties.
   interfaces:
@@ -85,6 +157,17 @@ steps:
     print(f''Ba: {ba.value:.2f} ± {ba.uncertainty:.2f} Å²'')
 
     la_su_before = la.uncertainty'
+  callouts:
+  - title: Read the two standard uncertainties
+    text: Read the **s.u.** of La B iso.
+    page: analysis
+    target: parameters.su@structure.atom_sites.La.adp_iso
+    tab: basic
+  - title: Read the two standard uncertainties
+    text: Read the **s.u.** of Ba B iso. Both are large, because the pattern cannot tell the two apart.
+    page: analysis
+    target: parameters.su@structure.atom_sites.Ba.adp_iso
+    tab: basic
 - id: step-04
   action: Fix the Ba displacement.
   interfaces:
@@ -93,6 +176,13 @@ steps:
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
   python: ba.free = False
+  callouts:
+  - title: Fix the Ba displacement
+    text: Clear **Free** for **Ba B iso**.
+    page: analysis
+    target: parameters.free@structure.atom_sites.Ba.adp_iso
+    check: untick:structure.atom_sites.Ba.adp_iso
+    tab: basic
 - id: step-05
   action: Apply the biso_Ba = biso_La equation using 2.5.
   interfaces:
@@ -107,6 +197,61 @@ steps:
     project.analysis.constraints.create(id=''biso_Ba'', expression=''biso_Ba = biso_La'')
 
     project.display.constraints()'
+  callouts:
+  - title: Tie biso_Ba to biso_La
+    text: Click **Append new alias** under **Aliases**.
+    page: analysis
+    target: aliases.append
+    check: rows:aliases.append=1
+    tab: extras
+  - title: Tie biso_Ba to biso_La
+    text: Enter `biso_La` as the id of alias 1.
+    page: analysis
+    target: alias.id.0
+    check: field:alias.id.0=biso_La
+    tab: extras
+  - title: Tie biso_Ba to biso_La
+    text: Choose **lbco.atom_site.La.adp_iso** as the parameter of alias 1.
+    page: analysis
+    target: alias.parameter.0
+    check: pick:alias.parameter.0=lbco.atom_site.La.adp_iso
+    tab: extras
+  - title: Tie biso_Ba to biso_La
+    text: Click **Append new alias** under **Aliases**.
+    page: analysis
+    target: aliases.append
+    check: rows:aliases.append=2
+    tab: extras
+  - title: Tie biso_Ba to biso_La
+    text: Enter `biso_Ba` as the id of alias 2.
+    page: analysis
+    target: alias.id.1
+    check: field:alias.id.1=biso_Ba
+    tab: extras
+  - title: Tie biso_Ba to biso_La
+    text: Choose **lbco.atom_site.Ba.adp_iso** as the parameter of alias 2.
+    page: analysis
+    target: alias.parameter.1
+    check: pick:alias.parameter.1=lbco.atom_site.Ba.adp_iso
+    tab: extras
+  - title: Tie biso_Ba to biso_La
+    text: Click **Append new constraint** under **Constraints**.
+    page: analysis
+    target: constraints.append
+    check: rows:constraints.append=1
+    tab: extras
+  - title: Tie biso_Ba to biso_La
+    text: Enter `biso_Ba` as the id of constraint 1.
+    page: analysis
+    target: constraint.id.0
+    check: field:constraint.id.0=biso_Ba
+    tab: extras
+  - title: Tie biso_Ba to biso_La
+    text: Enter `biso_Ba = biso_La` as the expression of constraint 1.
+    page: analysis
+    target: constraint.expression.0
+    check: field:constraint.expression.0=biso_Ba = biso_La
+    tab: extras
 - id: step-06
   action: Refit.
   interfaces:
@@ -116,6 +261,17 @@ steps:
   python: 'result = project.analysis.fit()
 
     project.display.fit.results()'
+  callouts:
+  - title: Refit
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Refit
+    text: Read the fit results, then press **OK**.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
 - id: step-07
   action: Check that the pair is absent from the free correlation table.
   interfaces:
@@ -124,6 +280,11 @@ steps:
   - cli
   python: "project.display.fit.correlations()\nprint('La/Ba pair present:', any(\n    {item.parameter_unique_name_i, item.parameter_unique_name_j}\
     \ == pair\n    for item in result.correlations\n))"
+  callouts:
+  - title: Check that the pair is gone
+    text: 'The **Correlations** view now has no La/Ba cell: Ba follows La and is no longer free.'
+    page: analysis
+    target: correlations
 - id: step-08
   action: Compare the La uncertainty before and after.
   interfaces:
@@ -131,6 +292,12 @@ steps:
   - python
   - cli
   python: 'print(f''La s.u.: {la_su_before:.2f} Å² before the tie, {la.uncertainty:.3f} Å² after'')'
+  callouts:
+  - title: Compare the La uncertainty
+    text: Read the **s.u.** of La B iso again. It is much smaller than before the tie.
+    page: analysis
+    target: parameters.su@structure.atom_sites.La.adp_iso
+    tab: basic
 results:
 - Compare the La uncertainty and the free parameter count. The saved pre-tie correlation rounds to −1.00. The fit's La and
   Ba free pair disappears after the tie.

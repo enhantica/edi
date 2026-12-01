@@ -210,6 +210,22 @@
       ]
     },
     {
+      "id": "lesson-3.5",
+      "title": "3.5 Correlations and ties",
+      "description": "Read anticorrelation and uncertainty. Use a previously learned equation to remove a weakly determined degree of freedom. Compare two fits.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/3.5.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "pd-neut-cwl_lbco-hrpt",
       "title": "La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI",
       "description": "Cubic perovskite · La and Ba sharing one site · Profile, background, displacements",
