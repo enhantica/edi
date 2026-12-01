@@ -457,6 +457,9 @@ AppDialog {
             width: column.width
             maxRowCountShow: 8
             multiSelection: dialog.kind === "data"
+            // The row last clicked carries the marker, as every dialog table's; the rows ticked for loading keep their
+            // selection, several of them for measured data (edi ADR-0017 §11).
+            currentRow: currentIndex
             sourceModel: dialog.search.results
             defaultInfoText: dialog.search.searched ? qsTr("No entries") : qsTr("Search to list entries")
             readonly property bool structures: dialog.kind === "structure"

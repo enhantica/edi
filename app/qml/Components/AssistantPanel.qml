@@ -1055,6 +1055,8 @@ Popup {
                 DataTable {
                     id: sessionsTable
                     objectName: "assistant.sessions.list"
+                    // A click marks the row, as every dialog table's (edi ADR-0017 §11).
+                    clickMarksRow: true
                     width: parent.width
                     maxRowCountShow: 8
                     onContentYChanged: ApplicationInfo.prefetchSessionBrowser(panel, sessionsDialog, sessionsTable)
