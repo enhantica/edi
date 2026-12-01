@@ -71,7 +71,7 @@
             ["excludedRegions.list"]);
     });
     shot("09-background-settings", "experiment", "Choose enough background anchors for this measurement",
-        ["sideBar.tab.extras", "reveal:group.background_estimate", "expand:group.background_estimate"].concat(
+        ["sideBar.tab.tools", "reveal:group.background_estimate", "expand:group.background_estimate"].concat(
           setValue("background_estimate.n_points", capture.backgroundPoints)), ["background_estimate.n_points"]);
     shot("09-background-estimate", "experiment", "Estimate a starting background from the measured pattern",
         ["sideBar.tab.basic", "reveal:group.background", "expand:group.background", "reveal:background.estimate", "background.estimate"], ["background.rows", "background.estimate"]);
@@ -132,12 +132,12 @@
     panel("guide-experiment-background", "experiment", "basic", "group.background", "Inspect the background representation and values", ["background.type", "background.rows"]);
     panel("guide-experiment-exclusions", "experiment", "basic", "group.excluded_region", "Inspect excluded fitting intervals", ["excludedRegions.list"]);
     panel("guide-experiment-links", "experiment", "basic", "group.linked_structure", "Link structures and inspect phase scales", ["linkedStructure.list"]);
-    panel("guide-experiment-estimation", "experiment", "extras", "group.background_estimate", "Inspect background estimation settings", ["group.background_estimate"]);
+    panel("guide-experiment-estimation", "experiment", "tools", "group.background_estimate", "Inspect background estimation settings", ["group.background_estimate"]);
     panel("guide-analysis-modes", "analysis", "extras", "group.fitting_mode", "Choose a fitting mode supported by the project", ["fittingMode.type"]);
     panel("guide-analysis-minimizer", "analysis", "extras", "group.minimizer", "Inspect minimizer settings", ["group.minimizer"]);
     panel("guide-analysis-constraints", "analysis", "extras", "group.constraint", "Inspect parameter constraints", ["group.constraint"]);
     panel("guide-report-contents", "report", "basic", "group.reportContents", "Choose which sections appear in the report", ["group.reportContents"]);
-    panel("guide-report-export", "report", "basic", "group.reportExport", "Choose report formats and export", ["report.writesHtml", "report.writesPdf", "report.writesCif", "report.save"]);
+    panel("guide-report-export", "report", "tools", "group.reportExport", "Choose report formats and export", ["report.writesHtml", "report.writesPdf", "report.writesCif", "report.save"]);
     shot("guide-report-saved", "report", "Review the saved report status", ["report.save"], ["group.reportExport"]);
     panel("guide-structure-appearance", "structure", "extras", "group.appearance", "Choose the structure display", ["group.appearance"]);
     panel("guide-structure-scattering", "structure", "extras", "group.scattering_length", "Inspect scattering-length settings", ["group.scattering_length"]);
