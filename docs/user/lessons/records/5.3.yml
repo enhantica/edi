@@ -70,7 +70,8 @@ steps:
     experiment = project.experiments[''d20'']'
   callouts:
   - title: Open the nuclear project
-    text: Click **Start** to begin on the Project page.
+    text: 'The tutorial starts empty, so this lesson builds the nuclear project of lesson 5.2 again: the structure **cosio**
+      and the 2.3 K D20 data. Click **Start** to begin on the Project page.'
     page: home
     target: home.start
     check: page:project
@@ -80,7 +81,7 @@ steps:
     target: project.create
     check: creating
   - title: Open the nuclear project
-    text: Give the project a name, for example **cosio_2k_nuclear**.
+    text: Name the project, for example `cosio_2k_nuclear`.
     page: project
     target: createProject.name
     check: text:createProject.name=cosio_2k_nuclear
@@ -90,7 +91,12 @@ steps:
     target: createProject.accept
     check: project
   - title: Open the nuclear project
-    text: On the Structure page, click **Load ▾**.
+    text: Open the **Structure** page.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Open the nuclear project
+    text: Click **Load ▾**.
     page: structure
     target: structures.load
     check: menu:structures.load.web
@@ -100,18 +106,32 @@ steps:
     target: structures.load.web
     check: web-dialog:structure
   - title: Open the nuclear project
-    text: With **EasyDiffraction Database** as the **Source**, enter **pd-neut-cwl_cosio-d20-cosio** as the **ID** and press
-      **Search**. It is the Co₂SiO₄ crystal structure, with no magnetic model.
+    text: Choose **EasyDiffraction Database** as the source.
+    page: structure
+    target: onlineLoad.source
+    check: pick:onlineLoad.source=EasyDiffraction Database
+  - title: Open the nuclear project
+    text: 'Enter `pd-neut-cwl_cosio-d20-cosio` in **ID**: the Co₂SiO₄ crystal structure, with no magnetic model.'
+    page: structure
+    target: onlineLoad.field.id
+    check: field:onlineLoad.field.id=pd-neut-cwl_cosio-d20-cosio
+  - title: Open the nuclear project
+    text: Click **Search**.
     page: structure
     target: onlineLoad.search
     check: web-search:structure:pd-neut-cwl_cosio-d20-cosio
   - title: Open the nuclear project
-    text: Click the row of **pd-neut-cwl_cosio-d20-cosio** to load it.
+    text: Click the one result row, **Co₂SiO₄ [Pnma]**, to load it as the structure **cosio** of your project.
     page: structure
     target: onlineLoad.row.0
     check: web-row:structure:pd-neut-cwl_cosio-d20-cosio=cosio
   - title: Open the nuclear project
-    text: On the Experiment page, click **Load ▾**.
+    text: Open the **Experiment** page.
+    page: structure
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Open the nuclear project
+    text: Click **Load ▾**.
     page: experiment
     target: experiments.load
     check: menu:experiments.load.experimentWeb
@@ -121,13 +141,21 @@ steps:
     target: experiments.load.experimentWeb
     check: web-dialog:experiment
   - title: Open the nuclear project
-    text: With **EasyDiffraction** as the **Source**, enter **pd-neut-cwl_cosio-d20_2k-d20** as the **ID** and press **Search**.
-      It is the D20 pattern measured at 2.3 K.
+    text: Keep **EasyDiffraction Database** as the source.
+    page: experiment
+    target: onlineLoad.source
+  - title: Open the nuclear project
+    text: 'Enter `pd-neut-cwl_cosio-d20_2k-d20` in **ID**: the D20 pattern measured at 2.3 K.'
+    page: experiment
+    target: onlineLoad.field.id
+    check: field:onlineLoad.field.id=pd-neut-cwl_cosio-d20_2k-d20
+  - title: Open the nuclear project
+    text: Click **Search**.
     page: experiment
     target: onlineLoad.search
     check: web-search:experiment:pd-neut-cwl_cosio-d20_2k-d20
   - title: Open the nuclear project
-    text: Click the row of **pd-neut-cwl_cosio-d20_2k-d20** to load it.
+    text: Click the one result row, **Co₂SiO₄ [Pnma.1]** with the instrument **D20**, to load it as the experiment **d20**.
     page: experiment
     target: onlineLoad.row.0
     check: web-row:experiment:pd-neut-cwl_cosio-d20_2k-d20=d20
@@ -186,9 +214,8 @@ steps:
   - cli
   note: App control. Equivalent Python action unverified. CLI has no corresponding interactive command. Exact action unverified.
   callouts:
-  - title: Inspect the irrep label
-    text: 'The dialog shows no irrep labels: each card names its group by symbol and BNS number. For k = 0 each maximal group
-      belongs to one irrep. Choose **levels: Maximal only** to keep these candidates.'
+  - title: Keep the maximal groups
+    text: 'Choose **levels: Maximal only**. For k = 0, each of these 8 groups comes from one irrep of Pnma.'
     page: structure
     target: magnetic.levels
     check: pick:magnetic.levels=Maximal only
@@ -227,7 +254,12 @@ steps:
     project.display.pattern('d20')"
   callouts:
   - title: Add the chosen candidate
-    text: Tick the row of **Pnma**, BNS **62.441**.
+    text: Row 8, **Pnma** (BNS **62.441**, type I), keeps every symmetry of the nuclear structure. It allows **Mx,My,Mz**
+      on Co1 and **0,My,0** on Co2, with no net moment. The D20 2 K example, which lesson 5.4 fits, uses this group.
+    page: structure
+    target: magnetic.listRow.7
+  - title: Add the chosen candidate
+    text: Tick the row of **Pnma**, BNS **62.441**, to choose it.
     page: structure
     target: magnetic.row.15
     check: checked:magnetic.row.15=true
