@@ -1,0 +1,94 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Open the supplied calculation example",
+          "text": "Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the supplied calculation example",
+          "text": "In **Examples** on the Project page, type **pd-neut-cwl_lbco_simulation** in the search.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_lbco_simulation"
+        },
+        {
+          "title": "Open the supplied calculation example",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the LBCO structure linked to an HRPT experiment, with no measured data.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_lbco_simulation",
+          "check": "example:pd-neut-cwl_lbco_simulation"
+        },
+        {
+          "title": "Open the supplied calculation example",
+          "text": "Open the **Experiment** page.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Calculate the pattern",
+          "text": "There is nothing to press: the app calculates the pattern by itself as soon as the project opens, and again after every change. The calculated curve is already drawn.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Inspect the calculated curve",
+          "text": "The **Pattern** view shows only the calculated curve, because this project has no measured data. Each peak comes from one or more reflections of lbco.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Identify a reflection on the curve",
+          "text": "The ticks under the curve mark where the reflections of lbco fall. Point at the tick under the tallest peak: a box shows its position and its Miller indices (h k l).",
+          "page": "experiment",
+          "target": "chart.view.bragg"
+        },
+        {
+          "title": "Export the project as a ZIP",
+          "text": "Open the **Project** page.",
+          "page": "experiment",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Export the project as a ZIP",
+          "text": "Click **Save project as**.",
+          "page": "project",
+          "target": "project.saveAs",
+          "tab": "basic",
+          "check": "menu:project.saveAs.zip"
+        },
+        {
+          "title": "Export the project as a ZIP",
+          "text": "Choose **As project zip…** and save the file as **lbco_simulation.zip**.",
+          "page": "project",
+          "target": "project.saveAs.zip",
+          "tab": "basic",
+          "check": "menu-closed:project.saveAs.zip"
+        },
+        {
+          "title": "Reopen the ZIP",
+          "text": "Click **Load project**.",
+          "page": "project",
+          "target": "project.load",
+          "tab": "basic",
+          "check": "menu:project.load.zip"
+        },
+        {
+          "title": "Reopen the ZIP",
+          "text": "Choose **Open project zip…** and pick **lbco_simulation.zip**. The project opens with the same calculated pattern.",
+          "page": "project",
+          "target": "project.load.zip",
+          "tab": "basic",
+          "check": "menu-closed:project.load.zip"
+        }
+      ]
+    }
+  ]
+}

@@ -34,6 +34,22 @@
       ]
     },
     {
+      "id": "lesson-1.2",
+      "title": "1.2 Your first calculated pattern",
+      "description": "Read a calculated powder pattern without measured data. Export and reopen a project ZIP.",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/1.2.json",
+      "tags": [
+        "tutorial:Lesson"
+      ]
+    },
+    {
       "id": "lesson-3.3",
       "title": "3.3 Your first fit",
       "description": "Free parameters in stages. Run a fit. Read the residual.",
