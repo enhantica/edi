@@ -44,6 +44,9 @@ steps:
   - reveal:examples.open.pd-neut-cwl_lbco_simulation
   - examples.open.pd-neut-cwl_lbco_simulation
   - appBar.tab.experiment
+  python: 'path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''data'')
+
+    project = edi.Project.load(path)'
 - id: step-02
   action: Calculate the pattern.
   interfaces:
@@ -53,6 +56,7 @@ steps:
   page: experiment
   app:
   - wait-settled
+  python: project.calculate()
 - id: step-03
   action: Inspect the calculated curve.
   interfaces:
@@ -62,6 +66,7 @@ steps:
   page: experiment
   app:
   - mainArea.tab.pattern
+  python: project.display.pattern('hrpt')
 - id: step-04
   action: Identify a reflection on the curve.
   interfaces:
@@ -74,12 +79,16 @@ steps:
   - app
   - python
   - cli
+  python: project.export_zip('lbco_simulation.zip')
 - id: step-06
   action: Reopen the ZIP.
   interfaces:
   - app
   - python
   - cli
+  python: 'project = edi.Project.load(''lbco_simulation.zip'')
+
+    project.display.pattern(''hrpt'')'
 results:
 - The calculated project is the starting case for this lesson.
 - The calculation machine record gives `n_points=3001` and `checksum=306349.4362`. These are calculation regression checks.

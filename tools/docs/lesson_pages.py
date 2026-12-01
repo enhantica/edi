@@ -6,6 +6,7 @@
     python tools/docs/lesson_pages.py OUTPUT            # write OUTPUT/<interface>/<id>.md
     python tools/docs/lesson_pages.py --words           # each lesson's App page words
     python tools/docs/lesson_pages.py --plan ID OUT.js  # a lesson's App plan
+    python tools/docs/lesson_pages.py --notebooks OUT   # OUT/<id>.py, percent-format notebooks
 
 The records are `docs/user/lessons/records/<id>.yml`, the order `docs/user/lessons/sections.yml`
 (edi ADR-0119). The three pages of a lesson have the same headings and step anchors; a step an
@@ -155,6 +156,35 @@ def page(record: dict, interface: str, records: dict[str, dict]) -> str:
     return '\n'.join(lines)
 
 
+def notebook(record: dict) -> str:
+    """A lesson's notebook in the percent format: the page's frame and steps, each one's code."""
+
+    def markdown(lines: list[str]) -> list[str]:
+        return ['# %% [markdown]', *[f'# {line}'.rstrip() for line in lines], '']
+
+    out = [f'"""{record["id"]} {record["title"]}."""']
+    head = [f'# {record["id"]} {record["title"]}', '']
+    head += [
+        f'Level {record["level"]}, about {record["minutes"]} minutes.',
+        '',
+        '## What you will learn',
+        '',
+    ]
+    head += [f'- {item}' for item in record['learn']]
+    out += markdown(head)
+    out += ['# %%', 'import easydiffraction as edi', '']
+    for number, step in enumerate(record['steps'], start=1):
+        text = f'<a id="{step["id"]}"></a>{number}. {step["action"]}'
+        if 'python' not in step.get('interfaces', record['interfaces']):
+            text += ' *Not available in the Python version.*'
+        out += markdown([text])
+        if step.get('python'):
+            out += ['# %%', step['python'], '']
+    if record.get('results'):
+        out += markdown(['## Result', '', *[f'- {item}' for item in record['results']]])
+    return '\n'.join(out)
+
+
 def words(text: str) -> int:
     """The words a learner reads: the page without anchors, link targets and Markdown marks."""
     text = re.sub(r'<a id="[^"]*"></a>', '', text)
@@ -191,12 +221,30 @@ def app_plan(record: dict) -> str:
     )
 
 
+def write_notebooks(records: dict[str, dict], folder: Path) -> None:
+    """Sections 1 to 5 have Python versions; a record with no Python code yet has no notebook."""
+    for record in records.values():
+        if record['section'] <= 5 and any(step.get('python') for step in record['steps']):
+            path = folder / f'lesson-{record["id"]}.py'
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(notebook(record), encoding='utf-8')
+
+
+def write_pages(records: dict[str, dict], folder: Path) -> None:
+    for record in records.values():
+        for interface in record['interfaces']:
+            path = folder / interface / f'{record["id"]}.md'
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(page(record, interface, records), encoding='utf-8')
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('output', nargs='?', type=Path)
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--words', action='store_true')
     parser.add_argument('--plan', nargs=2, metavar=('ID', 'OUT'))
+    parser.add_argument('--notebooks', type=Path)
     args = parser.parse_args(argv)
     try:
         sections, records = load()
@@ -215,12 +263,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.plan:
         lesson, out = args.plan
         Path(out).write_text(app_plan(records[lesson]), encoding='utf-8')
+    if args.notebooks:
+        write_notebooks(records, args.notebooks)
     if args.output:
-        for record in records.values():
-            for interface in record['interfaces']:
-                path = args.output / interface / f'{record["id"]}.md'
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(page(record, interface, records), encoding='utf-8')
+        write_pages(records, args.output)
     if args.check and not (args.words or args.plan or args.output):
         print(f'lesson_pages: {len(records)} records in {len(sections)} sections')
     return 0

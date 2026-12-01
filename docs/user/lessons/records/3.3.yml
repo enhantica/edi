@@ -51,6 +51,13 @@ steps:
   - parameters.clearFilters
   - parameters.freeHeader
   - parameters.freeHeader.fixed
+  python: 'path = edi.download_data(''pd-neut-cwl_lbco-hrpt'', destination=''data'')
+
+    project = edi.Project.load(path)
+
+    structure = project.structures[''lbco'']
+
+    experiment = project.experiments[''hrpt'']'
 - id: step-02
   action: Free the scale.
   interfaces:
@@ -65,6 +72,7 @@ steps:
   - parameters.freeHeader
   - parameters.freeHeader.free
   - parameters.clearFilters
+  python: experiment.linked_structures['lbco'].scale.free = True
 - id: step-03
   action: Free the zero shift.
   interfaces:
@@ -79,6 +87,7 @@ steps:
   - parameters.freeHeader
   - parameters.freeHeader.free
   - parameters.clearFilters
+  python: experiment.instrument.calib_twotheta_offset.free = True
 - id: step-04
   action: Free the cell length.
   interfaces:
@@ -93,6 +102,7 @@ steps:
   - parameters.freeHeader
   - parameters.freeHeader.free
   - parameters.clearFilters
+  python: structure.cell.length_a.free = True
 - id: step-05
   action: Fit the first stage.
   interfaces:
@@ -104,6 +114,9 @@ steps:
   - statusBar.fit.button
   - wait-fit
   - close-fit-results
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
 - id: step-06
   action: Free the background intensities.
   interfaces:
@@ -118,6 +131,7 @@ steps:
   - parameters.freeHeader
   - parameters.freeHeader.free
   - parameters.clearFilters
+  python: "for point in experiment.background:\n    point.intensity.free = True"
 - id: step-07
   action: Fit the background stage.
   interfaces:
@@ -126,6 +140,9 @@ steps:
   - cli
   page: analysis
   app: *id001
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
 - id: step-08
   action: Free the listed peak-width terms.
   interfaces:
@@ -140,6 +157,8 @@ steps:
   - parameters.freeHeader
   - parameters.freeHeader.free
   - parameters.clearFilters
+  python: "for parameter in (\n    experiment.peak.broad_gauss_u,\n    experiment.peak.broad_gauss_v,\n    experiment.peak.broad_gauss_w,\n\
+    ):\n    parameter.free = True"
 - id: step-09
   action: Fit the peak-width stage.
   interfaces:
@@ -148,6 +167,9 @@ steps:
   - cli
   page: analysis
   app: *id001
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
 - id: step-10
   action: Free the isotropic displacements.
   interfaces:
@@ -162,6 +184,7 @@ steps:
   - parameters.freeHeader
   - parameters.freeHeader.free
   - parameters.clearFilters
+  python: "for site in structure.atom_sites:\n    site.adp_iso.free = True"
 - id: step-11
   action: Fit the displacement stage.
   interfaces:
@@ -170,6 +193,9 @@ steps:
   - cli
   page: analysis
   app: *id001
+  python: 'project.analysis.fit()
+
+    project.display.fit.results()'
 - id: step-12
   action: Inspect the residual.
   interfaces:
@@ -180,12 +206,14 @@ steps:
   app:
   - appBar.tab.experiment
   - mainArea.tab.pattern
+  python: project.display.pattern('hrpt')
 - id: step-13
   action: Save the pre-tie project.
   interfaces:
   - app
   - python
   - cli
+  python: project.save_as('lbco_hrpt_pre-tie')
 results:
 - Read the final fit of the staged pre-tie project. Intermediate stage checks are unverified.
 - '`_fit_result.reduced_chi_square 1.70066` from saved `lbco-pre-tie/analysis/analysis.edi:40`.'
