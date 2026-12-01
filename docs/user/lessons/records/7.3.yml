@@ -13,7 +13,8 @@ interfaces:
 - app
 - python
 - cli
-interfaces_note: Python or CLI for authoring. App for reopening and checking the output. Provider-specific actions are unverified.
+interfaces_note: App, Python and CLI. Steps 1 to 5 happen with your own assistant and Python or the command line; the App
+  page opens an example in their place. Python and the command line show the prompt and one worked answer.
 learn:
 - Give an outside assistant the published instructions and case data.
 - Verify the resulting project independently.
@@ -29,6 +30,11 @@ start:
 steps:
 - id: step-01
   action: Give the assistant the published interface instructions.
+  python: '# Give your assistant https://easydiffraction.org/llms.txt and the Fit with your own
+
+    # AI assistant page. On your machine it can also read the package''s built-in help:
+
+    help(edi.download_data)'
   cli: '# the published instructions are web pages: give the assistant
 
     # https://easydiffraction.org/llms.txt and the Fit with your own AI assistant page.
@@ -40,7 +46,6 @@ steps:
   - app
   - python
   - cli
-  note: Python or CLI route. This action is separate from the App steps.
   page: project
   app:
   - platform:light
@@ -76,6 +81,11 @@ steps:
       and the short index for assistants, `https://easydiffraction.org/llms.txt`.'
 - id: step-02
   action: Provide the structure file.
+  python: '# The structure file tutorial-lbco.cif from the data collection
+
+    cif = edi.download_data(''tutorial-lbco'', destination=''inputs'')
+
+    print(open(cif, encoding=''utf-8'').read())'
   cli: '# the structure file tutorial-lbco.cif from the data collection
 
     python -m edi download-data tutorial-lbco -d inputs
@@ -85,7 +95,6 @@ steps:
   - app
   - python
   - cli
-  note: Python or CLI route. This action is separate from the App steps.
   callouts:
   - title: Provide the structure file
     text: Give it the structure file `tutorial-lbco.cif`, from EasyDiffraction's data collection on GitHub, enhantica/edi-data,
@@ -94,6 +103,13 @@ steps:
     target: project.structures
 - id: step-03
   action: Provide the data file.
+  python: '# The HRPT data file from the same collection: 2θ, intensity, its s.u.
+
+    data = edi.download_data(''pd-neut-cwl_lbco-hrpt-hrpt-data'', destination=''inputs'')
+
+    lines = open(data, encoding=''utf-8'').read().splitlines()
+
+    print(len(lines), ''lines; the first two:'', lines[:2])'
   cli: '# the HRPT data file from the same collection: 2θ, intensity, its s.u.
 
     python -m edi download-data pd-neut-cwl_lbco-hrpt-hrpt-data -d inputs
@@ -105,7 +121,6 @@ steps:
   - app
   - python
   - cli
-  note: Python or CLI route. This action is separate from the App steps.
   callouts:
   - title: Provide the data file
     text: Give it the data file `pd-neut-cwl_lbco-hrpt-hrpt.xye`, from the same collection, folder `data`. It is the HRPT
@@ -114,7 +129,48 @@ steps:
     target: project.experiments
 - id: step-04
   action: Ask for a notebook or saved project.
-  cli: '# the assistant writes a project folder: the four .edi files, modelled on edi''s case files
+  explain: The lesson gives the prompt and one answer an assistant may give, written out so the lesson runs the same without
+    an assistant. Your own assistant's answer replaces it.
+  python: "# What you ask your assistant, with the instructions and the two files attached\nprompt = '''Use the edi instructions\
+    \ I gave you. Fit the HRPT data in inputs/pd-neut-cwl_lbco-hrpt-hrpt.xye\n(PSI, constant-wavelength neutrons, 1.494 Å)\
+    \ with the structure in inputs/tutorial-lbco.cif.\nFree the cell length a, the scale, the 2θ zero, the peak widths U,\
+    \ V, W and Y, five background\npoints and B iso of La, Co and O, and tie B iso of Ba to that of La.\nWrite a Python script\
+    \ that builds the project, fits it and saves it as lbco_ai.'''\nprint(prompt)\n# Below is one answer an assistant may\
+    \ give: a worked example, written out here so the\n# lesson runs the same without an assistant\nproject = edi.Project(name='lbco_ai')\n\
+    project.metadata.title = 'LBCO HRPT, built by an assistant'\nproject.structures.add_from_cif_path(cif)\nstructure = project.structures['lbco']\n\
+    project.experiments.add_from_data_path(\n    name='hrpt',\n    data_path=data,\n    sample_form='powder',\n    beam_mode='constant\
+    \ wavelength',\n    radiation_probe='neutron',\n    scattering_type='bragg',\n)\nexperiment = project.experiments['hrpt']\n\
+    experiment.instrument.setup_wavelength = 1.494\nexperiment.instrument.calib_twotheta_offset = 0.3\nexperiment.peak.broad_gauss_u\
+    \ = 0.08\nexperiment.peak.broad_gauss_v = -0.1\nexperiment.peak.broad_gauss_w = 0.1\nexperiment.peak.broad_lorentz_y =\
+    \ 0.08\nexperiment.linked_structures.create(structure_id='lbco', scale=9)\nfor position in (10, 30, 50, 110, 165):\n \
+    \   experiment.background.create(position=position, intensity=160)\n# The free parameters the prompt names\nstructure.cell.length_a.free\
+    \ = True\nfor site in ('La', 'Co', 'O'):\n    structure.atom_sites[site].adp_iso.free = True\nexperiment.linked_structures['lbco'].scale.free\
+    \ = True\nexperiment.instrument.calib_twotheta_offset.free = True\nfor name in ('broad_gauss_u', 'broad_gauss_v', 'broad_gauss_w',\
+    \ 'broad_lorentz_y'):\n    getattr(experiment.peak, name).free = True\nfor point in experiment.background:\n    point.intensity.free\
+    \ = True\n# La and Ba share one site: tie B iso of Ba to that of La\nproject.analysis.aliases.create(id='biso_La', param=structure.atom_sites['La'].adp_iso)\n\
+    project.analysis.aliases.create(id='biso_Ba', param=structure.atom_sites['Ba'].adp_iso)\nproject.analysis.constraints.create(id='biso_Ba',\
+    \ expression='biso_Ba = biso_La')"
+  cli: '# what you ask your assistant, with the instructions and the two files attached
+
+    cat > prompt.txt <<''END''
+
+    Use the edi instructions I gave you. Fit the HRPT data in inputs/pd-neut-cwl_lbco-hrpt-hrpt.xye
+
+    (PSI, constant-wavelength neutrons, 1.494 Å) with the structure in inputs/tutorial-lbco.cif.
+
+    Free the cell length a, the scale, the 2θ zero, the peak widths U, V, W and Y, five background
+
+    points and B iso of La, Co and O, and tie B iso of Ba to that of La.
+
+    Write an edi project folder named lbco_ai that python -m edi fit lbco_ai can fit.
+
+    END
+
+    cat prompt.txt
+
+    # below is one answer an assistant may give: a worked example, written out here so the
+
+    # lesson runs the same without an assistant. It is the four .edi files of a project folder
 
     mkdir -p lbco_ai/structures lbco_ai/experiments lbco_ai/analysis
 
@@ -312,28 +368,42 @@ steps:
   - app
   - python
   - cli
-  note: Python or CLI route. This action is separate from the App steps.
   callouts:
   - title: Ask for a notebook or saved project
     text: Ask it for a notebook, or for a project saved to a fresh folder.
 - id: step-05
   action: Run the produced analysis.
+  python: 'result = project.analysis.fit()
+
+    project.display.fit.results()
+
+    project.save_as(''lbco_ai'')'
   cli: python -m edi fit lbco_ai
   interfaces:
   - app
   - python
   - cli
-  note: Python or CLI route. This action is separate from the App steps.
   callouts:
   - title: Run the produced analysis
     text: Run the notebook or script it gave you in Python, so the fitted project is written to its folder.
 - id: step-06
   action: Open the resulting project.
+  python: '# Load the folder the assistant saved: the one holding its project.edi
+
+    reopened = edi.Project.load(''lbco_ai'')
+
+    print(reopened.location, reopened.metadata.title)
+
+    print(reopened.structures.names, reopened.experiments.names)'
   cli: '# the folder the assistant saved: the one holding its project.edi
 
     ls lbco_ai
 
-    cat lbco_ai/project.edi'
+    cat lbco_ai/project.edi
+
+    # load every file of it, as opening it does: a calculation without saving
+
+    python -m edi calc lbco_ai --dry --report human'
   interfaces:
   - app
   - python
@@ -346,6 +416,22 @@ steps:
     target: project.load
 - id: step-07
   action: Inspect its fitted result.
+  explain: Matching fit numbers and free parameters alone do not prove the same model, so the step also compares the structure,
+    the measured data and the constraint with the manual control.
+  python: "# The fitted result: reduced χ² about 1.30, 15 free parameters, Rwp about 7.2 %\nprint('assistant: reduced χ²',\
+    \ round(result.reduced_chi_square, 2), 'free', len(reopened.free_parameters), 'Rwp', round(result.rwp * 100, 2), '%')\n\
+    # The manual control: the catalogue project, fitted as it comes\ncontrol = edi.Project.load(edi.download_data('pd-neut-cwl_lbco-hrpt',\
+    \ destination='data'))\nchecked = control.analysis.fit()\nprint('control:   reduced χ²', round(checked.reduced_chi_square,\
+    \ 2), 'free', len(control.free_parameters), 'Rwp', round(checked.rwp * 100, 2), '%')\n# The parameters each fit varied\n\
+    same_free = sorted(str(p.name) for p in reopened.free_parameters) == sorted(str(p.name) for p in control.free_parameters)\n\
+    print('same free parameters' if same_free else 'different free parameters')\n# The same structure: cell length a and the\
+    \ atom sites\ndef sites(project):\n    return [(s.id, s.type_symbol, s.fract_x.value, s.fract_y.value, s.fract_z.value,\
+    \ s.occupancy.value)\n            for s in project.structures['lbco'].atom_sites]\nprint('cell a', reopened.structures['lbco'].cell.length_a,\
+    \ control.structures['lbco'].cell.length_a)\nprint('same atom sites' if sites(reopened) == sites(control) else 'different\
+    \ atom sites')\n# The same measured data: every 2θ and intensity\nmine, theirs = reopened.experiments['hrpt'].data, control.experiments['hrpt'].data\n\
+    same_data = list(mine.two_theta) == list(theirs.two_theta) and list(mine.intensity_meas) == list(theirs.intensity_meas)\n\
+    print(len(mine.two_theta), 'points,', 'same measured data' if same_data else 'different measured data')\n# And the same\
+    \ constraint\nfor project in (reopened, control):\n    print([c.expression for c in project.analysis.constraints.values()])"
   cli: '# the fitted result: reduced χ², free parameters and Rwp
 
     grep ''_fit_result.reduced_chi_square\|_fit_result.n_free_parameters\|^_fit_result.prof_wr_factor'' lbco_ai/analysis/analysis.edi
@@ -365,6 +451,23 @@ steps:
     free() { sed -n ''/^_fit_parameter.id/,/^$/p'' "$1/analysis/analysis.edi" | awk ''NR > 4 && NF {print $1}'' | sort; }
 
     diff <(free lbco_ai) <(free control) && echo ''same free parameters''
+
+    # the same structure: cell length a, space group and the atom sites (id to occupancy)
+
+    grep -H ''^_cell.length_a\|^_space_group.name_h_m'' lbco_ai/structures/lbco.edi control/structures/lbco.edi
+
+    sites() { grep -E ''^(La|Ba|Co|O) '' "$1/structures/lbco.edi" | cut -d '' '' -f 1-7; }
+
+    diff <(sites lbco_ai) <(sites control) && echo ''same atom sites''
+
+    # the same measured data: 2θ, intensity and its s.u. of every point
+
+    meas() { awk ''/^_data\./ {on = 1; next} /^(_|loop_)/ {on = 0} on && NF {print $1, $2, $3}'' "$1/experiments/hrpt.edi";
+    }
+
+    meas lbco_ai | wc -l
+
+    diff <(meas lbco_ai) <(meas control) > /dev/null && echo ''same measured data''
 
     # and the same constraint
 
@@ -403,11 +506,13 @@ steps:
     target: parameters.freeHeader
     tab: basic
 results:
-- Compare the produced project to the manual control after checking the chosen model and free set. A live outside assistant
-  result is unverified.
-- '`_fit_result.reduced_chi_square 1.29685` from saved `lbco-post-tie/analysis/analysis.edi:45`.'
-- '`_fit_result.n_free_parameters 15` from saved `lbco-post-tie/analysis/analysis.edi:50`.'
-- '`_fit_result.prof_wr_factor 0.0722914` from saved `lbco-post-tie/analysis/analysis.edi:55`.'
+- 'The produced project and the manual control give the same fit: reduced χ² about 1.30, 15 free parameters and Rwp about
+  7.2 %.'
+- '`_fit_result.reduced_chi_square 1.29685`, `_fit_result.n_free_parameters 15` and `_fit_result.prof_wr_factor 0.0722913`
+  from saved `lbco_ai/analysis/analysis.edi` and `control/analysis/analysis.edi`.'
+- Both have the same free parameters, the same structure and atom sites, the same 3098 measured points and the same constraint,
+  `biso_Ba = biso_La`.
+- This lesson runs a worked answer. Check your own assistant's project against the manual control the same way.
 data:
 - Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue input `tutorial-lbco` → `structures/tutorial-lbco.cif`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
