@@ -241,3 +241,17 @@ Managed desktop installations offer **Open Maintenance Tool** under
 Preferences → Updates. Launching it uses the same unsaved-project flow as
 starting an update. The missing-assistant dialog links to that tab so users
 can add the component from the Maintenance Tool.
+
+## Amendment: one notes file for releases from dev (2026-12-01)
+
+Since [ADR-0115](0115-long-lived-dev-and-stable-main.md) a release reaches `main` as one pull request from `dev`, so
+notes taken from merged PR titles shrink to a single line such as "Release 26.18". For 26.18 the GitHub release text
+was replaced by hand with the approved notes, while the installers bundled the generated ones, so the website and the
+app showed different notes.
+
+From 26.19 a release from `dev` takes its notes from one committed file, `docs/release-notes/next.md`, written in the
+same Added, Fixed and Changed groups and interface tags as today's notes. The release plan reads that file instead of
+the PR titles when the merged PR comes from `dev`, refuses an empty or malformed file, and records its notes in the
+versioned history. Every reader then shows the same text: the GitHub release, the website's release page, and the
+application's What's new popup, which reads the history bundled into the installers. After a release the file is
+emptied on `dev` for the next one. Single pull requests into `main` still use their titles.
