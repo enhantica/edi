@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Open the supplied two-probe project",
-          "text": "Click **Start** to begin on the Project page.",
+          "text": "Click **Start** to begin on the Project page. This lesson builds on lessons 3.3 and 3.10.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -48,7 +48,7 @@
         },
         {
           "title": "Check the joint fitting mode",
-          "text": "**Mode** in **Fitting mode** reads **Joint: all patterns as one fit**: both experiments are fitted at once, against one structure. A project with several experiments always fits them jointly.",
+          "text": "**Mode** in **Fitting mode** reads **Joint: all patterns as one fit**: both experiments are fitted at once, against one structure. The selector offers no other mode here: a project with several separate experiments fits them all at once. A scan of many files can also fit them one by one, as lesson 6.5 shows.",
           "page": "analysis",
           "target": "fittingMode.type",
           "tab": "extras"
@@ -96,7 +96,7 @@
         },
         {
           "title": "Read the X-ray result",
-          "text": "The **lab** pattern, with the R values of the X-ray data: Rwp about 8.7 %, higher than the neutron one.",
+          "text": "The **lab** pattern, with the R values of the X-ray data: Rwp about 8.7 %, higher than the neutron one. Next: lesson 6.3, Several detector banks.",
           "page": "report",
           "target": "report.pattern.1"
         }
