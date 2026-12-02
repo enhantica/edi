@@ -563,3 +563,61 @@ already in use still list the Pages site and skip it once its `Updates.xml` is g
 Rollback: releases no longer attach the complete `repository-stable-<platform>.tar.gz`, which would upload every
 reused archive again ([ADR-0111](0111-updates-carry-only-changed-components.md)). The complete repositories are in
 the publish run's `offsite` artifact (kept 90 days), the tree to serve when the redirects cannot be used.
+
+
+## Test builds through the Maintenance Tool and the app
+
+**Amended 2026-12-02 (the owner, 2026-11-29: "Include test builds").** A desktop installation can take test builds,
+unsigned builds of `dev` made between releases, through the same update route as releases.
+
+**One choice, two switches.** The Maintenance Tool's first page shows **Include test builds** under its three
+choices, unticked by default and enabled only while **Update** is selected (the owner chose this layout, option A,
+2026-12-02). Qt Installer Framework 4.11 lets a controller script place no widget of its own on that page, so the
+box is drawn in the page's information label: the check box images the installer already uses, and a link that
+toggles it, reachable by mouse, Tab and Enter. Screen readers announce it as a link, not a check box.
+The app's Preferences, Updates, has the same switch with the same label. Both read and write one value, the existing
+`update-channel.txt` in the installation folder (beside the Maintenance Tool; at the `.app`'s parent on macOS):
+`testing` when ticked, `stable` otherwise. Opening either shows the stored value. A per-user installation can always
+write the file. An installation made as administrator cannot be written by the app, so there the app's switch shows
+the stored value disabled, with a line saying the Maintenance Tool (which runs as administrator there) changes it;
+the value is never stored anywhere else.
+
+**What ticked means.** Ticked, the Maintenance Tool reads the testing repository as well as the stable one: its
+controller script adds `repository/testing/<platform>/` on the download host as a temporary repository at start
+(`installer.setTemporaryRepositories(..., false)`), so Qt Installer Framework's own repository settings never hold
+it and the stored value stays the only switch. The framework offers the highest component version across both. The
+app reads `releases/testing-v2.json` instead of `releases/stable-v2.json`; that feed holds the stable releases and the
+test builds together, so the newest of either is offered, and the update notice marks a test build as one.
+
+**No downgrade.** Unticking only stops reading the testing repository and feed. Test builds take their version from
+the same counter as releases ([ADR-0106](0106-versions-and-checksum-updates.md)), so the installed test build stays
+until a stable release numbered above it exists, which the next release always is. The framework never installs a
+lower version.
+
+**Where test builds live.** A test build's changed component archives are assets of a **pre-release** in the public
+repository `enhantica/edi-test-builds` (tag `v<version>`), named as stable assets are
+(`component-<platform>-<component>-<version><archive>.7z`). The download host serves the testing `Updates.xml`,
+every `.sha1` and `meta.7z` under `repository/testing/<platform>/` itself, and redirects an archive request to the
+pre-release asset with the rules of the stable repositories (`.htaccess`, `.sha1` never redirected). With that route
+the testing repositories list voice input, Claude and GitHub Copilot too; `TESTING_WITHHELD` goes. The changed-
+components rule of [ADR-0111](0111-updates-carry-only-changed-components.md) holds: a component whose input identity
+equals that of the latest test build or stable release keeps that build's version and archives (and their redirect
+to `enhantica/edi` or `enhantica/edi-test-builds`) and is not uploaded again.
+
+**Publishing and pruning.** `installers.yml`'s existing testing path publishes a test build: `publish_components` (and
+`preview_run` to reuse a qualified run) on `dev`, all three platforms from one successful attempt, `channel =
+'testing'` in its delivery step and `repository_paths.testing`; no parallel path is added. It uploads the changed
+archives to the pre-release, then has the download site rebuilt with the testing index and feed. A test-build
+pre-release is deleted, with its tag, once no testing `Updates.xml` names one of its archives and two newer test
+builds exist; a release never deletes a stable release's assets.
+
+**Unsigned on each system.** Test builds are not signed with the release identities. Archives the Maintenance Tool
+downloads carry no quarantine attribute (macOS) or mark of the web (Windows), so neither Gatekeeper nor SmartScreen
+assesses the installed files on launch. On macOS on Apple Silicon every executable must still carry a signature, so a
+test build's `.app` is signed ad hoc (`codesign --sign -`) as one bundle, replacing the signed one whole. This is to be
+measured on the owner's M2 before the first test build is offered: a signed release updated to a test build must
+launch. If it does not, the checkbox is shown on macOS only in installations made from a test-build installer. On
+Linux nothing changes.
+
+**Docs.** The user page on installing and updating gains a short section on test builds: what they are, the
+checkbox and the switch, that they are unsigned, and that unticking keeps the installed build until the next release.

@@ -22,5 +22,5 @@ FitStatusItem {
     frameColor: EaStyle.Colors.isDarkPalette ? "#492c2c" : "#fde9e9"
     frameHoverColor: EaStyle.Colors.isDarkPalette ? "#633333" : "#fbd6d6"
     frameBorderColor: EaStyle.Colors.isDarkPalette ? "#684747" : "#e9cbcb"
-    ToolTip.text: qsTr("Update to EasyDiffraction %1").arg(updates.availableVersion)
+    ToolTip.text: (updates.availableTestBuild ? qsTr("Update to test build %1") : qsTr("Update to EasyDiffraction %1")).arg(updates.availableVersion)
 }

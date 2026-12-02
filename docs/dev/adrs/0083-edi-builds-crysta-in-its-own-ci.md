@@ -131,6 +131,13 @@ qualification, binary hash and ABI checks; archive transfer does not substitute 
 original producer/action/publish paths together. Consumer workflows call the shared producer before their
 builds. The diagnostic entry produces SDK artifacts; it does not itself publish or dispatch products.
 
+**Across branches (2026-12-02).** A cache is read only from its own branch and the base branch, so a pull request into
+`main` rebuilt the SDK a `dev` run had built for the same commit an hour earlier (about 25 minutes per platform, release
+26.18). Each SDK build therefore also uploads `edi-crysta-sdk-index-<platform>-<commit>-<recipe>`, the producer record
+alone; on a cache miss the build job looks that name up across the repository's runs (`tools/ci/crysta_sdk_reuse.py`),
+downloads that run's SDK artifact and checks its record as it does a restored one, building only when none is found or
+the download fails. The index artifact is kept and deleted with its SDK (`tools/ci/branch_artifacts.py`).
+
 The owner chose one native SDK variant per platform for desktop, CLI and Python. The existing standalone
 builder's separate lean engine compilation is retired: native consumers align link/CRT settings and package
 the required accelerated-runtime closure from that SDK. The existing protection against a Python process's

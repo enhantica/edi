@@ -16,6 +16,11 @@ TESTING = re.compile(r'0\.0\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))?')
 # Any release version, without anchors, for building other patterns (tags, file names).
 PATTERN = r'(?:[0-9]{4}\.(?:0[1-9]|1[0-2])\.(?:0|[1-9][0-9]*)|[1-9][0-9]\.[1-9][0-9]*)'
 
+# Test builds offered through the testing channel are pre-releases of this repository (edi
+# ADR-0071). They take their numbers from the same counter as releases, so the release after a
+# test build is numbered above it and nobody who took one is left on it.
+TEST_BUILDS = 'enhantica/edi-test-builds'
+
 # Stable releases a year already had under the old form, so its counter carries on from them:
 # 2026 had v2026.11.0, .8 to .14, .20, .22, .24 and .27 to .31, so its first YY.N is 26.17.
 OLD_RELEASES = {2026: 16}

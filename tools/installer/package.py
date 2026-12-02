@@ -397,6 +397,15 @@ def write_controller(config: Path, tool_bytes: int = 0) -> None:
             f'"@{theme.upper()}_STYLESHEET@"', json.dumps(installer_stylesheet(theme))
         )
     controller = controller.replace('"@TOOL_BYTES@"', str(tool_bytes))
+    # The testing repositories the tool adds for an installation taking test builds (ADR-0071).
+    controller = controller.replace(
+        '"@TESTING_REPOSITORIES@"', json.dumps(list(repository_urls('testing')))
+    )
+    colours = {
+        theme: [values['FOREGROUND'], values['FOREGROUND_DISABLED']]
+        for theme, values in INSTALLER_THEMES.items()
+    }
+    controller = controller.replace('"@TEXT_COLOURS@"', json.dumps(colours))
     (config / 'Installer.qs').write_text(controller, encoding='utf-8')
 
 

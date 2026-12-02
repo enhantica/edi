@@ -92,7 +92,9 @@ Once the tool was replaced, it still showed the old release's pages, which the f
    release must come from a commit whose app reads the `-v2` feed, since an app reading the legacy feed would rank
    26.18's alias 2026.11.33 below its own 26.17; the publish workflow refuses one that does not. The testing channel
    has no feed at the feed bases, which serve the stable repositories only, so testing-channel apps of either form
-   find no update there. The alias is only a name in the feed: the Maintenance Tool still updates by content checksum
+   find no update there. **Amended 2026-12-02:** test builds add `releases/testing-v2.json` at the feed bases, the
+   stable releases and the test builds in one history ([ADR-0071](0071-desktop-installers.md), "Test builds through
+   the Maintenance Tool and the app"); no legacy `testing.json` is written, since no 2026.11.x app takes test builds. The alias is only a name in the feed: the Maintenance Tool still updates by content checksum
    (point 4).
 
 ## Consequences

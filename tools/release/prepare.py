@@ -16,6 +16,7 @@ from operator import itemgetter
 from pathlib import Path
 
 from plan import (
+    NEXT_NOTES,
     PATTERN,
     is_version,
     markdown_notes,
@@ -27,6 +28,7 @@ from plan import (
     validate_history,
     version_key,
 )
+from versions import TEST_BUILDS
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -69,7 +71,10 @@ def merged_requests(repo: str) -> list[dict]:
         '--paginate',
         f'repos/{repo}/pulls?state=closed&per_page=100',
         '--jq',
-        '.[] | {number,title,merged_at,merge_commit_sha,labels:[.labels[].name]}',
+        (
+            '.[] | {number,title,merged_at,merge_commit_sha,head:{ref:.head.ref},'
+            'labels:[.labels[].name]}'
+        ),
     ])
     return [json.loads(line) for line in content.splitlines()]
 
@@ -99,6 +104,15 @@ def calendar_tags(repo: str) -> list[str]:
         if item['draft'] and item['tag_name'].startswith('v')
     )
     return [tag for tag in tags if is_version(tag)]
+
+
+def counter_tags(repo: str) -> list[str]:
+    """The versions the next number must pass: this repository's and the test builds' (ADR-0071).
+
+    A test build's pre-release holds its number once its reservation draft here is withdrawn.
+    """
+    tags = calendar_tags(repo)
+    return tags if repo == TEST_BUILDS else [*tags, *calendar_tags(TEST_BUILDS)]
 
 
 # A release tag in either form, old YYYY.MM.N or YY.N (versions.py).
@@ -189,7 +203,7 @@ def reserve_identity(
                 raise ValueError('The draft for this source records no release date')
             date = datetime.date.fromisoformat(recorded)
         else:
-            date, version = today, next_calendar_version(calendar_tags(repo), today)
+            date, version = today, next_calendar_version(counter_tags(repo), today)
             payload = {
                 'tag_name': 'v' + version,
                 'target_commitish': commit,
@@ -256,6 +270,19 @@ def withdraw_drafts(
     return deleted
 
 
+def next_notes(commit: str) -> str | None:
+    """The release notes file at the release commit, or None when that commit has none."""
+    shown = subprocess.run(
+        ['git', 'show', f'{commit}:{NEXT_NOTES}'], cwd=ROOT, capture_output=True, check=False
+    )
+    if shown.returncode:
+        listed = git('ls-tree', '--name-only', commit, NEXT_NOTES)
+        if listed:
+            raise RuntimeError(f'{NEXT_NOTES} at {commit} could not be read')
+        return None
+    return shown.stdout.decode('utf-8')
+
+
 def prepare(repo: str, source: str, output: Path, today: datetime.date) -> dict:
     """Choose one identity from published history and the exact included source commits."""
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo):
@@ -281,6 +308,7 @@ def prepare(repo: str, source: str, output: Path, today: datetime.date) -> dict:
         included,
         today,
         identity=None if published else reserve_identity(repo, commit, today, prerelease=False),
+        next_notes=next_notes(commit),
     )
     reused = any(item['version'] == release['version'] for item in releases)
     if not reused:

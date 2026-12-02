@@ -228,7 +228,8 @@
         "icon": "grip-lines",
         "category": "geom",
         "components": [
-          "GeomGroup"
+          "GeomGroup",
+          "BondsGroup"
         ]
       },
       {
@@ -436,7 +437,8 @@
         "icon": "layer-group",
         "category": "linked_structure",
         "components": [
-          "LinkedStructureGroup"
+          "LinkedStructureGroup",
+          "PhaseRatiosGroup"
         ]
       },
       {

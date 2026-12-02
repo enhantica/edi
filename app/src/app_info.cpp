@@ -148,6 +148,11 @@ EM_JS(void, edi_store_intro_animation, (int on), {
         else localStorage.setItem("edi.introAnimation", "off");
     } catch (e) {}
 });
+EM_JS(void, edi_store_home_wordmark, (double x, double y, double mark), {
+    try { localStorage.setItem("edi.homeWordmark", JSON.stringify({x, y, mark})); } catch (e) {}
+    // A start page still showing hears it at once (intro.js).
+    if (globalThis.ediIntro && globalThis.ediIntro.homeWordmark) globalThis.ediIntro.homeWordmark(x, y, mark);
+});
 EM_JS(int, edi_copenhagen_calendar_day, (), {
     return globalThis.homeSeasons ? globalThis.homeSeasons.browserDay() : 0;
 });
@@ -13301,6 +13306,16 @@ void ApplicationInfo::storeIntroAnimation(bool on) const {
     edi_store_intro_animation(on ? 1 : 0);
 #else
     Q_UNUSED(on);
+#endif
+}
+
+void ApplicationInfo::storeHomeWordmark(qreal x, qreal y, qreal markDiameter) const {
+#ifdef Q_OS_WASM
+    edi_store_home_wordmark(x, y, markDiameter);
+#else
+    Q_UNUSED(x);
+    Q_UNUSED(y);
+    Q_UNUSED(markDiameter);
 #endif
 }
 

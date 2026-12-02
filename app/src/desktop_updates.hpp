@@ -45,8 +45,11 @@ class DesktopUpdates : public QObject {
     Q_PROPERTY(bool checking READ checking NOTIFY checkingChanged)
     Q_PROPERTY(bool available READ available NOTIFY availableChanged)
     Q_PROPERTY(QString availableVersion READ availableVersion NOTIFY availableVersionChanged)
+    Q_PROPERTY(bool availableTestBuild READ availableTestBuild NOTIFY availableTestBuildChanged)
     Q_PROPERTY(QList<ChangeDay> availableChanges READ availableChanges NOTIFY availableChangesChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    Q_PROPERTY(bool testBuilds READ testBuilds WRITE setTestBuilds NOTIFY testBuildsChanged)
+    Q_PROPERTY(bool testBuildsWritable READ testBuildsWritable NOTIFY testBuildsWritableChanged)
 
 public:
     /// Use the installed maintenance tool and bundled distribution policy.
@@ -62,9 +65,19 @@ public:
     bool available() const { return !available_version_.isEmpty(); }
     /// The validated available release version, or an empty string.
     QString availableVersion() const { return available_version_; }
+    /// Whether the available version is a test build, read from the testing feed (ADR-0071).
+    bool availableTestBuild() const { return available_test_build_; }
     /// The latest human-readable check or launch result.
     QList<ChangeDay> availableChanges() const { return available_changes_; }
     QString status() const { return status_; }
+    /// Whether the installation takes test builds: its update-channel.txt says testing (ADR-0071).
+    bool testBuilds() const { return test_builds_; }
+    /// Store the choice for the app and the Maintenance Tool alike, then check again on the matching feed.
+    void setTestBuilds(bool on);
+    /// Whether this user can change the stored choice; not in an installation made as administrator.
+    bool testBuildsWritable() const { return test_builds_writable_; }
+    /// Read the stored choice from `path`; the default constructor uses the installation's file.
+    void setChannelFile(const QString& path);
     /// Check metadata independently of optional notification preferences; ignore overlapping requests.
     Q_INVOKABLE void checkNow(bool manual = false);
     /// Launch the fixed installed updater; call only after the existing unsaved-work guard succeeds.
@@ -80,8 +93,11 @@ signals:
     void checkingChanged();
     void availableChanged();
     void availableVersionChanged();
+    void availableTestBuildChanged();
     void availableChangesChanged();
     void statusChanged();
+    void testBuildsChanged();
+    void testBuildsWritableChanged();
     void changed();
     void checkFinished(bool manual);
 
@@ -97,7 +113,11 @@ private:
     bool manual_ = false;
     QList<ChangeDay> available_changes_;
     QString available_version_;
+    bool available_test_build_ = false;
     QString status_;
+    QString channel_path_;
+    bool test_builds_ = false;
+    bool test_builds_writable_ = false;
 };
 
 /// Read validated notes through current, or all releases when current is empty; invalid input sets validity false.

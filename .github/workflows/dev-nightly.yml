@@ -1,0 +1,29 @@
+# The night's full matrix on dev (ci.yml's release dispatch), so a platform-only red shows within hours,
+# not on release day. A dev head that already has that run is not run again.
+name: Dev nightly
+
+on:
+  schedule:
+    - cron: '15 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run the full matrix at the dev head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          head=$(gh api "repos/$REPO/git/ref/heads/dev" --jq .object.sha)
+          done=$(gh run list --repo "$REPO" --workflow ci.yml --branch dev --event workflow_dispatch --commit "$head" \
+            --json displayTitle --jq '[.[] | select(.displayTitle == "Tests release")] | length')
+          if [ "$done" != 0 ]; then echo "dev $head already has its full run"; exit 0; fi
+          gh workflow run ci.yml --repo "$REPO" --ref dev -f release=true
+          echo "dispatched the full matrix at dev $head"
