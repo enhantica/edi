@@ -86,7 +86,9 @@ and skip the number. A retry of the same commit in the same channel finds it and
 and recorded date. A reserved or reused draft must be the first release with its tag, otherwise it
 is deleted and the next number taken; this also settles a creation whose response was lost.
 GitHub's release list can lag a moment behind a draft just created, so the check reads the list
-again until the draft is in it; if it never appears the run stops and the next run reuses it. A
+again with `Cache-Control: no-cache` until the draft is in it. The installer workflow uses its edi
+Contents write token to reserve, attach and withdraw preview drafts. The release API exposes drafts
+to credentials with push access. If the draft never appears the run stops and the next run can reuse it. A
 source already published in the channel is refused rather than rebuilt under a new number.
 Publication fills in the reserved draft's notes; a reservation made for another commit or date refuses. An
 abandoned reservation leaves a gap in the month's sequence, which is harmless.

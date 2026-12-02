@@ -478,12 +478,12 @@ IDENTITY = re.compile(r'[0-9a-f]{64}')
 Fetch = Callable[[str, str, Path], None]
 
 
-def component_identities(metadata: dict, platform: str) -> dict[str, str]:
+def component_identities(metadata: dict, platform: str, channel: str = 'stable') -> dict[str, str]:
     """The input identity installer.json names for each component of the platform."""
     identities = metadata.get('component_identities')
     if (
         not isinstance(identities, dict)
-        or set(identities) != component_names(platform)
+        or set(identities) != component_names(platform, channel)
         or not all(isinstance(v, str) and IDENTITY.fullmatch(v) for v in identities.values())
     ):
         raise ValueError(f"{platform}: the installer does not name each component's identity")
@@ -786,7 +786,7 @@ def publish_components(  # noqa: PLR0913 - a test build names its channel and in
     compared with: the latest release's, or for a test build (`channel` testing) the newer of that
     and the latest test build's, whose index is of `index_channel` (previous_testing_record).
     """
-    identities = component_identities(metadata, platform)
+    identities = component_identities(metadata, platform, channel)
     entries = reuse_unchanged(
         repository, platform, version, identities, previous, fetch, index_channel
     )

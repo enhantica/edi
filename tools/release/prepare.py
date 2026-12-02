@@ -90,17 +90,9 @@ def calendar_tags(repo: str) -> list[str]:
     tags = [
         item['ref'].removeprefix('refs/tags/v') for page in json.loads(content) for item in page
     ]
-    releases = subprocess.check_output([
-        'gh',
-        'api',
-        '--paginate',
-        '--slurp',
-        f'repos/{repo}/releases?per_page=100',
-    ])
     tags.extend(
         item['tag_name'].removeprefix('v')
-        for page in json.loads(releases)
-        for item in page
+        for item in list_releases(repo)
         if item['draft'] and item['tag_name'].startswith('v')
     )
     return [tag for tag in tags if is_version(tag)]
@@ -120,12 +112,14 @@ CALENDAR_TAG = re.compile('v' + PATTERN)
 
 
 def list_releases(repo: str) -> list[dict]:
-    """Every release the token can see, drafts included."""
+    """Read every page, revalidating the list after draft writes."""
     content = subprocess.check_output([
         'gh',
         'api',
         '--paginate',
         '--slurp',
+        '-H',
+        'Cache-Control: no-cache',
         f'repos/{repo}/releases?per_page=100',
     ])
     return [item for page in json.loads(content) for item in page]

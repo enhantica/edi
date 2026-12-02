@@ -99,8 +99,8 @@ jobs:
       - name: Reserve this source's calendar version
         id: select
         env:
-          # Reserving creates an empty draft, which needs the release token used for drafts.
-          GH_TOKEN: ${{ secrets.GH_API_PERSONAL_ACCESS_TOKEN }}
+          # This job's contents: write token lists and creates drafts in edi.
+          GH_TOKEN: ${{ github.token }}
           PYTHONPATH: tools/release
         run: |
           python - <<'PYTHON'
@@ -589,7 +589,7 @@ jobs:
     environment: crysta-sdk
     runs-on: ubuntu-24.04
     permissions:
-      contents: read
+      contents: write
       actions: read
     defaults:
       run:
@@ -637,13 +637,9 @@ jobs:
       - name: Attach qualified online installers to the draft
         if: github.event.pull_request.head.repo.fork == false
         env:
-          GH_TOKEN: ${{ secrets.GH_API_PERSONAL_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           PREVIEW_RUN: ${{ inputs.preview_run }}
         run: |
-          if [[ -z "$GH_TOKEN" ]]; then
-            echo "::error::Draft creation needs the release token with permission to modify workflows."
-            exit 1
-          fi
           # A retry of this job can reuse the last complete set from this run.
           selected=0
           for linux in preview-delivery/installer-Linux-*; do
@@ -676,6 +672,8 @@ jobs:
       && (needs.installers.result != 'success' || needs.draft-preview-release.result != 'success')
     environment: crysta-sdk
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -685,7 +683,7 @@ jobs:
           python-version: '3.14'
       - name: Delete this source's preview draft
         env:
-          GH_TOKEN: ${{ secrets.GH_API_PERSONAL_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: python tools/release/prepare.py --repo "$GITHUB_REPOSITORY" --withdraw preview
 
   publish-installers:

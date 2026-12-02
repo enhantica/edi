@@ -197,6 +197,28 @@ def identity(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def test_first_test_build_publishes_only_the_testing_components(tmp_path):
+    platform, version = 'linux-x86_64', '26.19'
+    names = {APP, *TESTING_ASSISTANTS, MAINTENANCE}
+    candidate = repository(tmp_path / 'candidate', dict.fromkeys(names, version))
+    identities = {name: identity(name) for name in names}
+
+    def fetch(*_args):
+        pytest.fail('A first build without a predecessor must only use its qualified repository')
+
+    entries = PROMOTE.publish_components(
+        candidate,
+        platform,
+        version,
+        {'component_identities': identities},
+        None,
+        fetch,
+        channel='testing',
+    )
+    assert set(entries) == names
+    assert {entry['version'] for entry in entries.values()} == {version}
+
+
 def first_stable_release_with_both_providers(tmp_path, identities):
     """Publish 26.18's Linux repository after 26.17, whose record and index lack both providers."""
     platform, earlier, version = 'linux-x86_64', '26.17', '26.18'
