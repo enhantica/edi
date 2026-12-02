@@ -851,6 +851,8 @@ struct SequenceAdoption {
         const auto source_entries = parameter_entries(source);
         const auto image_entries = parameter_entries(image);
         for (std::size_t i = 0; i < image.experiments.size(); ++i) {
+            if (source.experiments[i]->calculation_only) clear_fit_share(*image.experiments[i]);
+            else copy_fit_share(*image.experiments[i], *source.experiments[i]);
             if (live.experiments[i]->background.size() != image.experiments[i]->background.size())
                 background_points.push_back(i);
             if (live.experiments[i]->background_terms.size() != image.experiments[i]->background_terms.size())
@@ -900,6 +902,18 @@ struct SequenceAdoption {
         if (relations) {
             std::swap(live.aliases, image.aliases);
             std::swap(live.constraints, image.constraints);
+        }
+        const auto exchange_columns = [](auto& lhs, auto& rhs, const auto& columns) noexcept {
+            std::apply([&](auto... field) noexcept { (std::swap(lhs.*field, rhs.*field), ...); }, columns);
+        };
+        for (std::size_t i = 0; i < image.experiments.size(); ++i) {
+            auto& target = *live.experiments[i];
+            auto& staged = *image.experiments[i];
+            exchange_columns(target, staged, FitResultBankCategory::columns);
+            // The prepared image keeps the live phase links in the same order.
+            for (std::size_t phase = 0; phase < staged.linked_structures.size(); ++phase)
+                exchange_columns(*target.linked_structures[phase], *staged.linked_structures[phase],
+                                 FitResultPhaseCategory::columns);
         }
         std::swap(live.fit_result, image.fit_result);
     }

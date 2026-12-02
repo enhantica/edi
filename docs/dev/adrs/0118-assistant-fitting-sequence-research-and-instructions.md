@@ -96,8 +96,10 @@ sequence.
   R(F²) and wR(F²) for single crystal, pooled and per dataset for joint fits), the free parameters with s.u. or the
   reason one is missing, the relations, and every stage. The desktop panel shows it as its own card, the same for every
   provider; numbers come from the fit records, never from model text.
-- **Effect on the project.** A completed sequence or a hand-back publishes the last accepted state as one Undo step;
-  a cancellation, an early refusal or an error restores the project as it was before.
+- **Effect on the project.** A completed sequence or a hand-back publishes the last accepted state as one Undo step.
+  The values, relations, pooled fit record, dataset and phase shares, and computed curves belong to that same fit.
+  A dataset outside the accepted fit has no share. A cancellation, an early refusal or an error restores the project
+  as it was before.
 
 ### 2. Research
 
