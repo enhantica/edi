@@ -15,6 +15,7 @@ EaElements.Dialog {
     // Enter presses the dialog's OK, as a standard dialog's default button. Opted into by dialogs with no text field
     // of their own, where Enter has nothing else to do.
     property bool enterAccepts: false
+    property real tutorialX: NaN
 
     // Keep a modal dialog's contents above any running tutorial card.
     z: modal ? 2000 : 0
@@ -22,8 +23,15 @@ EaElements.Dialog {
     // During a tutorial a press outside, such as the status bar's Next, keeps every dialog open: the tutorial's next
     // step may be inside it. Escape still closes it.
     closePolicy: AppState.tutorialRunning ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    x: parent ? Math.round((parent.width - width) / 2) : 0
+    x: Number.isFinite(tutorialX) ? tutorialX : parent ? Math.round((parent.width - width) / 2) : 0
     y: parent ? Math.round((parent.height - height) / 2) : 0
+
+    // TutorialPanel finds the owning Dialog from the visual popup item.
+    Item {
+        objectName: "tutorial.dialogOwner"
+        visible: false
+        readonly property Popup owner: dialog
+    }
 
     Shortcut {
         sequences: ["Return", "Enter"]

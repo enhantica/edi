@@ -2058,7 +2058,8 @@ Popup {
             if (item !== target && ((item as T.AbstractButton) !== null || item instanceof TextInput || item instanceof TextEdit || (item as T.ComboBox) !== null) && ItemLocator.shown(item)) {
                 found.push({
                     name: item.objectName || qsTr("a dialog control"),
-                    rect: ItemLocator.visibleRect(item)
+                    rect: ItemLocator.visibleRect(item),
+                    popup
                 });
                 return;
             }
@@ -2314,7 +2315,8 @@ Popup {
         if (dialog)
             controls.push({
                 name: qsTr("the open dialog"),
-                rect: ItemLocator.visibleRect(dialog)
+                rect: ItemLocator.visibleRect(dialog),
+                popup: dialog
             });
         const disclosure = ItemLocator.find(window, "assistant.contextDisclosureScroll");
         const connectionDialog = disclosure ? panel.popupOf(disclosure) : null;
@@ -2376,7 +2378,8 @@ Popup {
             if (control && control !== item && panel.onCurrentTabs(control) && ItemLocator.shown(control))
                 controls.push({
                     name,
-                    rect: ItemLocator.visibleRect(panel.visualTarget(control))
+                    rect: ItemLocator.visibleRect(panel.visualTarget(control)),
+                    popup: panel.popupOf(control)
                 });
         }
         return controls;
@@ -2546,6 +2549,13 @@ Popup {
     }
 
     property Item placedTarget: null
+    property AppDialog dockedDialog: null
+
+    function releaseDockedDialog() {
+        if (dockedDialog)
+            dockedDialog.tutorialX = NaN;
+        dockedDialog = null;
+    }
     property rect placedTargetRect
     property string targetHelp: ""
     property string inspectedControls: ""
@@ -2618,6 +2628,53 @@ Popup {
         if (panel.intersects(r, outer))
             problems.push(`the card covers ${panel.current.target}`);
         return [...new Set(problems)].join("; ");
+    }
+
+    function makeSpaceBesideDialog(popup, rect, dialogRect, controls) {
+        const owner = ItemLocator.findUnder(popup, "tutorial.dialogOwner")?.owner ?? null;
+        if (!owner || panel.dockedDialog === owner)
+            return false;
+        const gap = panel.arrowReach - 0.5;
+        const margin = 1;
+        const width = Overlay.overlay.width;
+        const leftInset = rect.x - dialogRect.x;
+        const rightInset = dialogRect.x + dialogRect.width - rect.x - rect.width;
+        const move = (r, dx) => Qt.rect(r.x + dx, r.y, r.width, r.height);
+        let bestDistance = Infinity;
+        let bestX = NaN;
+        for (const cardWidth of [26, 20, 16, 12].map(size => size * panel.instructionSize)) {
+            const cardHeight = panel.heightAtWidth(cardWidth);
+            const left = Math.ceil(cardWidth + gap + margin - leftInset);
+            const right = Math.floor(width - cardWidth - gap - margin - dialogRect.width + rightInset);
+            const trials = [];
+            if (leftInset <= gap && dialogRect.x < left)
+                trials.push(["left", left], ["left", width - dialogRect.width - margin]);
+            if (rightInset <= gap && dialogRect.x > right)
+                trials.push(["right", right], ["right", margin]);
+            for (const [side, x] of trials) {
+                if (x < margin || x + dialogRect.width > width - margin)
+                    continue;
+                const dx = x - dialogRect.x;
+                if (Math.abs(dx) >= bestDistance)
+                    continue;
+                const moved = controls.map(entry => entry.popup === popup ? {
+                        name: entry.name,
+                        rect: move(entry.rect, dx)
+                    } : entry);
+                if (panel.choosePlacement({
+                    rect: move(rect, dx)
+                }, [side], moved, [], [], cardWidth, cardHeight, false)?.side) {
+                    bestDistance = Math.abs(dx);
+                    bestX = x;
+                }
+            }
+        }
+        if (!Number.isFinite(bestX))
+            return false;
+        panel.releaseDockedDialog();
+        panel.dockedDialog = owner;
+        owner.tutorialX = bestX;
+        return true;
     }
 
     function makeSpaceForTarget(target, item, rect, keepClear, cardWidth, window) {
@@ -2723,7 +2780,8 @@ Popup {
         if (item)
             keepClear.push({
                 name: target,
-                rect: r
+                rect: r,
+                popup
             });
         let cardWidth = preferredWidth;
         let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, panel.heightAtWidth(cardWidth));
@@ -2743,9 +2801,12 @@ Popup {
                 }
             }
         }
-        // Keep the readable fallback visible while the view makes room for the centred arrow.
-        if (!panel.settling && item && !popup && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0) && panel.makeSpaceForTarget(target, item, r, keepClear, preferredWidth, window))
-            Qt.callLater(panel.place);
+        // Keep the fallback visible while the dialog or page makes room for the centred arrow.
+        if (!panel.settling && item && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
+            const room = popup ? panel.makeSpaceBesideDialog(popup, r, dialogRect, keepClear) : panel.makeSpaceForTarget(target, item, r, keepClear, preferredWidth, window);
+            if (room)
+                Qt.callLater(panel.place);
+        }
         panel.placedWidth = cardWidth;
         const margin = EaStyle.Sizes.fontPixelSize;
         const moved = panel.draggedStep === panel.step && (panel.dragOffset.x !== 0 || panel.dragOffset.y !== 0);
@@ -2843,6 +2904,7 @@ Popup {
     onHeightChanged: Qt.callLater(panel.place)
     onWidthChanged: Qt.callLater(panel.place)
     onStepChanged: {
+        panel.releaseDockedDialog();
         // A retry belongs to the step that asked for it. Completion can advance while a retry is still queued.
         readyAgain.stop();
         readyAgain.tries = 0;
@@ -2863,6 +2925,7 @@ Popup {
         }
     }
     onClosed: {
+        panel.releaseDockedDialog();
         readyAgain.stop();
         readyAgain.tries = 0;
         fitAgain.stop();

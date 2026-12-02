@@ -43,6 +43,8 @@ same class kept coming back in lessons not yet looked at.
    leave the card clear and keep the target outline.
    The walk records the missing arrow as a placement failure.
    Beside a dialog, the card wraps to fit the free side of the window when at least 12 em are available.
+   If a control near the dialog's edge lacks room for the card, shift the dialog sideways when both fit in the
+   window and the card stays clear of the controls the step names.
    A card dragged away loses its arrow. The outline pulses once on release, and Next places the card by the new target.
    The walk also fails a card that points at a group in place of the control its step names, and
    `tools/docs/card_targets.py --check` refuses a card whose target is a group while its step asks for an action.

@@ -10,6 +10,24 @@ TestCase {
 
     property var window: null
 
+    Component {
+        id: resultsDialog
+
+        AppDialog {
+            width: 810
+            height: 474
+            leftPadding: 14
+            rightPadding: 14
+
+            Item {
+                objectName: "test.resultsList"
+                y: 30
+                width: parent.width
+                height: 290
+            }
+        }
+    }
+
     function initTestCase() {
         const component = Qt.createComponent("qrc:/qt/qml/edi/app/qml/Main.qml");
         verify(component.status === Component.Ready, component.errorString());
@@ -121,5 +139,45 @@ TestCase {
         const card = Qt.rect(position.x, position.y, panel.width, panel.height);
         verify(!panel.intersects(card, target));
         verify(!panel.intersects(card, controls));
+
+        window.width = 1024;
+        window.height = 700;
+        const dialog = resultsDialog.createObject(window);
+        dialog.open();
+        tryVerify(() => dialog.opened);
+        const list = findChild(dialog, "test.resultsList");
+        const popup = panel.popupOf(list);
+        verify(popup);
+        const centred = dialog.x;
+        const targetRect = ItemLocator.visibleRect(list);
+        const dialogRect = ItemLocator.visibleRect(popup);
+        verify(panel.makeSpaceBesideDialog(popup, targetRect, dialogRect, [
+            {
+                rect: dialogRect,
+                popup
+            },
+            {
+                rect: targetRect,
+                popup
+            }
+        ]));
+        tryVerify(() => dialog.x > centred);
+        const shiftedTarget = ItemLocator.visibleRect(list);
+        const shiftedDialog = ItemLocator.visibleRect(popup);
+        const placement = panel.choosePlacement({
+            rect: shiftedTarget
+        }, ["left"], [
+            {
+                rect: shiftedDialog
+            },
+            {
+                rect: shiftedTarget
+            }
+        ], [], [], 12 * panel.instructionSize, panel.heightAtWidth(12 * panel.instructionSize), false);
+        verify(placement);
+        panel.releaseDockedDialog();
+        tryCompare(dialog, "x", centred);
+        dialog.close();
+        dialog.destroy();
     }
 }
