@@ -48,7 +48,8 @@ AppDialog {
     property bool showsLocation: true
 
     title: qsTr("Create project")
-    contentWidth: form.implicitWidth
+    contentWidth: inputFieldWidth
+    implicitWidth: contentWidth + leftPadding + rightPadding
     contentHeight: form.implicitHeight
     leftPadding: EaStyle.Sizes.fontPixelSize * (AppState.tutorialRunning ? 1.5 : 2)
     rightPadding: leftPadding

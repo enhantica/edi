@@ -63,6 +63,24 @@ AppDialog {
     width: Math.min(implicitWidth, parent ? Math.floor(parent.width * 0.95) : implicitWidth)
     contentHeight: column.implicitHeight
 
+    property real tutorialSpaceAfterRows: 0
+
+    function makeTutorialSpace(target, space) {
+        if (!parent || height + space + spacing > parent.height - 2 * EaStyle.Sizes.fontPixelSize)
+            return false;
+        for (let item = target; item; item = item.parent) {
+            if (item === results) {
+                tutorialSpaceAfterRows = space;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function clearTutorialSpace() {
+        tutorialSpaceAfterRows = 0;
+    }
+
     // Moves whenever the fields are rebuilt (a source change, the collection's values arriving), so each field reads
     // its options again.
     property int fieldsRevision: 0
@@ -649,6 +667,12 @@ AppDialog {
                 text: qsTr("Retry")
                 onClicked: dialog.search.loadMore()
             }
+        }
+
+        Item {
+            width: column.width
+            height: dialog.tutorialSpaceAfterRows
+            visible: height > 0
         }
 
         // Close and Load, as the app's dialogs place their actions.

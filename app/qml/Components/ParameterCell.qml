@@ -86,7 +86,12 @@ EaComponents.ListViewParameter {
     onRoomChanged: refit()
     onValueTextChanged: refit()
     onNarrowTextChanged: refit()
-    onFontChanged: refit()
+    Connections {
+        target: cell.fullMetrics
+        function onFontChanged() {
+            Qt.callLater(cell.refit);
+        }
+    }
     Component.onCompleted: refit()
     readonly property FontMetrics shownMetrics: FontMetrics {
         font: cell.font

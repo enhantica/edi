@@ -948,6 +948,9 @@ Popup {
             id: accountDialog
             objectName: "assistant.accountDialog"
             title: qsTr("Account")
+            // Keep the full-width account table within tutorial arrow reach from the dialog's side.
+            leftPadding: EaStyle.Sizes.fontPixelSize * (AppState.tutorialRunning ? 1.5 : 2)
+            rightPadding: leftPadding
             // Add account on the left, Close on the right, as the connection dialog's buttons sit (its box's padding
             // and its buttons' own), so Close ends at the content's right edge as Connect does there.
             footer: Item {

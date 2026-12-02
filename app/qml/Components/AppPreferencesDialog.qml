@@ -182,6 +182,10 @@ AppDialog {
     readonly property real onlineLineHeight: Math.round(EaStyle.Sizes.fontPixelSize * 1.6)
 
     objectName: "preferences"
+    tutorialAllowsEmptyArea: true
+    // Keep the outside controls within arrow reach while a card points into Preferences.
+    leftPadding: EaStyle.Sizes.fontPixelSize * (AppState.tutorialRunning ? 1 : 2)
+    rightPadding: leftPadding
     visible: Preferences.dialogShown
     onClosed: ApplicationInfo.preferencesClosed()
     onOpened: {
@@ -344,6 +348,7 @@ AppDialog {
                         }
                         PaletteStrip {
                             objectName: "preferences.momentColourStrip"
+                            readonly property bool tutorialKeepClear: true
                             width: dialog.columnWidth
                             colours: ApplicationInfo.momentColourSamples(Preferences.momentColours, EaStyle.Colors.isDarkPalette)
                         }
@@ -395,6 +400,7 @@ AppDialog {
                     }
                     PaletteStrip {
                         objectName: "preferences.colourOrder"
+                        readonly property bool tutorialKeepClear: true
                         width: dialog.columnWidth
                         colours: ApplicationInfo.paletteColours(Preferences.colourScheme, EaStyle.Colors.isDarkPalette)
                     }
@@ -415,6 +421,7 @@ AppDialog {
                     }
                     ColourMapBar {
                         objectName: "preferences.mapColourStrip"
+                        readonly property bool tutorialKeepClear: true
                         map: mapBox.choices[mapBox.currentIndex] ?? "blue-red"
                         dark: EaStyle.Colors.isDarkPalette
                         barWidth: dialog.columnWidth

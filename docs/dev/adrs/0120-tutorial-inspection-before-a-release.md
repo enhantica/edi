@@ -36,7 +36,7 @@ same class kept coming back in lessons not yet looked at.
    space, then empty plot area, then unused controls. Placement reads the view and sidebar on screen. When
    the sidebar sits below the chart, controls above it are outside the sidebar. A chart tab can use either side
    when a card below it would hide the toolbar. When a preferred side has no room, try the other facing edges.
-   The same midpoint positions the card and its arrow after text reflows. The learner can move the card by its header grip.
+   The card stays anchored to the same midpoint as its rendered height changes when text reflows. The learner can move the card by its header grip.
    Try a wider or narrower card with the same font. If a target in the app bar, main tabs or sidebar tabs still has
    no clear facing edge, make room for the card below the bar and keep the page's controls visible. Make room above the
    parameter pickers or below the chart's datablock, point and bank selectors if the card cannot fit around them.
@@ -45,14 +45,17 @@ same class kept coming back in lessons not yet looked at.
    The walk records the missing arrow as a placement failure.
    Beside a dialog, the card wraps to fit the free side of the window when at least 12 em are available.
    If a control near the dialog's edge lacks room for the card, shift the dialog sideways when both fit in the
-   window and the card stays clear of the controls the step names. Keep the project form's full-width fields
-   within arrow reach from the outside by using narrower side padding during a tutorial.
+   window and the card stays clear of the controls the step names. Narrower side padding during a tutorial keeps
+   full-width project fields, propagation-vector results and the account table within arrow reach from outside.
    In magnetic symmetry analysis, blank space can hold the card. The group boxes and list rows stay clear.
    If a toolbar or footer control still has no clear facing edge, leave space beside its row until the step ends.
+   A card pointing at a magnetic result row can use a gap beneath the list. Keep the pointed row in view.
    Fit results keep the entire summary visible and let the agreement table scroll horizontally if the card needs the space.
    The workflow can also reserve a gap beside a chart toolbar, Text viewport or assistant header.
    The modeless online search can place the card in blank space inside its window or reserve a gap above the
-   first filter row or below Search. Its title, controls, labels and populated results stay clear.
+   first filter row, below Search or between the results and the footer. Its title, controls, labels and populated
+   results stay clear. Keep the pointed result row in view if the gap changes the table height.
+   Preferences can use its blank space between fields. Its labels, buttons, colour strips and footer stay clear.
    A card dragged away loses its arrow. The outline pulses once on release, and Next places the card by the new target.
    The walk also fails a card that points at a group in place of the control its step names, and
    `tools/docs/card_targets.py --check` refuses a card whose target is a group while its step asks for an action.
