@@ -249,8 +249,9 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit result
-    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **4.45**, down
-      from 464.20 before the fit: the closer to 1, the better the model matches the data.'
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **4.45**, down from
+      464.20 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they
+      agree.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -258,7 +259,11 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: 'The fit ends with reduced χ² 4.45, down from 464.20: the closer to 1, the better the model matches the data.'
+  explain: The fit ends with reduced χ² 4.45, down from 464.20. Reduced χ² is the sum of the squared residuals, each divided
+    by the squared uncertainty of its observation, divided by the degrees of freedom (observations minus free parameters).
+    A value near 1 means the misfit is as large as the uncertainties predict. A value above 1, as here, means the model still
+    misses features larger than the noise. A value below 1 can mean the uncertainties are overestimated, so reduced χ² alone
+    does not rank models.
 - id: step-08
   action: Compare the fitted oxygen occupancies.
   interfaces:
