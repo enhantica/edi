@@ -371,7 +371,7 @@ def _assert_nightly_inclusion(switch, active):
 
 
 LICENCE_ROUTES = {
-    'app': ('desktop,python,cli', 'desktop or python or cli', 'pixi run -e app app-build'),
+    'test-linux': ('desktop,python,cli', 'desktop or python or cli', 'pixi run -e app app-build'),
     'app-wasm': ('web', 'web', 'pixi run -e app --skip-deps wasm-build'),
 }
 
@@ -406,7 +406,7 @@ def _assert_licence_delivery(jobs, active):
         for event in ('push', 'schedule', 'workflow_dispatch'):
             for core_state in ('success', 'failure'):
                 context = {
-                    'states': {'changes': 'success', 'core': core_state},
+                    'states': {'changes': 'success', 'build-linux': 'success', 'core': core_state},
                     'outputs': {
                         ('inputs', 'run'): 'true',
                         ('apphost', 'outcome'): 'success',
@@ -436,7 +436,11 @@ def _assert_licence_steps(job, positions, name, event, context, active):
                 expected = name == 'app-wasm' or platform == 'Linux'
                 selected = {
                     **context,
-                    'bindings': {'runner.os': platform, 'env.APP_PLATFORM': platform},
+                    'bindings': {
+                        'runner.os': platform,
+                        'env.APP_PLATFORM': platform,
+                        'steps.shard.outputs.surfaces': 'true',
+                    },
                     'outputs': {
                         **context['outputs'],
                         ('surfaces', 'outcome'): 'success' if expected else 'skipped',
@@ -511,7 +515,9 @@ def _assert_platform_nightly_partition(groups, tasks, jobs, active):
     )
     nightly_paths = groups['nightly-only']['paths']
     core_step = next(
-        step for step in jobs['core']['steps'] if 'pixi run core-tests' in step.get('run', '')
+        step
+        for step in jobs['test-linux']['steps']
+        if step.get('run') == 'pixi run --skip-deps core-tests'
     )
     for name in ('system', 'system-macos'):
         parts = [
@@ -593,7 +599,7 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
     )
     from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415
         APP_JOBS,
-        SDK_JOBS,
+        TEST_JOBS,
         public_build_boundary,
         public_system_app_route,
         require_public_steps,
@@ -601,18 +607,18 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
     )
 
     public_build_boundary(jobs, 'core')
-    for sdk, name in APP_JOBS.items():
+    for sdk, name in TEST_JOBS.items():
         core = jobs[name]
         assert_core_failure_reporting(core)
-        assert set(core['needs']) == {'changes', SDK_JOBS[sdk]}, (
+        assert set(core['needs']) == {'changes', APP_JOBS[sdk]}, (
             'Core waits for source selection and only its platform native build'
         )
     assert triggers['workflow_dispatch']['inputs']['release']['type'] == 'boolean' and (
         triggers['workflow_dispatch']['inputs']['release']['default'] is False
     ), 'The full release matrix requires an explicit Boolean dispatch input'
     for name, app, platform, sdk in (
-        ('system', 'linux', 'Linux', 'linux-64'),
-        ('system-macos', 'macos', 'macOS', 'osx-arm64'),
+        ('system', 'build-linux', 'Linux', 'linux-64'),
+        ('system-macos', 'build-macos', 'macOS', 'osx-arm64'),
     ):
         job = jobs[name]
         assert_core_failure_reporting(job)
@@ -646,7 +652,7 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
         ):
             bindings = {'inputs.release': release}
             states = {'changes': 'success', app: 'success'}
-            assert active(jobs['core'], event, states=states, bindings=bindings), (
+            assert active(jobs[TEST_JOBS[sdk]], event, states=states, bindings=bindings), (
                 'Core executes on both dispatch routes and every regular event'
             )
             assert active(job, event, states=states, bindings=bindings) is (
@@ -655,11 +661,18 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
             assert not active(job, event, states=states, bindings=bindings, cancelled=True), (
                 f'{platform} system shards stop when the run is cancelled'
             )
-        for node in (job, jobs['core']):
+        assert not active(
+            jobs[app],
+            'pull_request',
+            states={'changes': 'success'},
+            bindings={'needs.changes.outputs.full': 'true'},
+            fork=True,
+        ), 'The private SDK build is absent for fork pull requests'
+        for node in (job, jobs[TEST_JOBS[sdk]]):
             assert not active(
                 node,
                 'pull_request',
-                states={'changes': 'success', app: 'success'},
+                states={'changes': 'success', app: 'skipped'},
                 bindings={'inputs.release': False},
                 fork=True,
             ), 'Private SDK consumers exclude forked pull requests'
@@ -673,13 +686,14 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
 
 def test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces() -> None:
     workflow = (ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8')
-    assert re.search(r'(?m)^\s*pull_request:\s*$', workflow)
-    assert re.search(r'(?ms)^\s*push:\s*\n\s*branches:\s*\[main\]', workflow)
     import yaml  # noqa: PLC0415 - defer cross-module test wiring
 
     from tests.integration.py.ci_runner_contract import (  # noqa: PLC0415 - avoid test-module import cycles
-        platform_job,
         self_hosted_runners,
+    )
+    from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415
+        APP_JOBS,
+        TEST_JOBS,
     )
 
     declared = yaml.safe_load(workflow)
@@ -688,11 +702,14 @@ def test_c11_t41_edi_ci_tiers_name_pr_merge_and_local_surfaces() -> None:
     assert {'pull_request', 'push', 'schedule', 'workflow_dispatch'} <= set(triggers), (
         'complete system selections retain PR, main, nightly and on-demand workflow triggers'
     )
-    for name in ('native', 'core', 'cli-python', 'app'):
+    assert set(triggers['push']['branches']) == {'main', 'dev'}, (
+        'The protected push route covers main and dev'
+    )
+    for jobs_by_sdk in (APP_JOBS, TEST_JOBS):
         runners = [
             runner
             for platform in ('linux-64', 'osx-arm64')
-            for runner in self_hosted_runners(platform_job(jobs, name, platform))
+            for runner in self_hosted_runners(jobs[jobs_by_sdk[platform]])
             if runner[1] == ('Linux' if platform == 'linux-64' else 'macOS')
         ]
         assert {tuple(r[1:]) for r in runners} == {('Linux', 'X64'), ('macOS', 'ARM64')}, (

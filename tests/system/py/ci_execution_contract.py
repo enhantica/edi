@@ -266,6 +266,12 @@ def contexts(workflow, event, branch='main', cron=None, *, names=True, release=F
 def job_contexts(workflow, event, branch, scheduled, *, names=True, release=False):
     base = 'main' if event == 'pull_request' else ''
     bindings = ci_route(workflow['jobs'], event, base)['bindings']
+    if 'static_linux' in workflow['jobs'].get('changes', {}).get('outputs', {}):
+        counts = json.loads((ROOT / 'tools/ci/ci-shards.json').read_text(encoding='utf-8'))
+        bindings.update({
+            f'needs.changes.outputs.static_{platform.lower()}': str(counts['shards'][platform])
+            for platform in counts['static']
+        })
     for key, declared_job in workflow['jobs'].items():
         job = declared_job
         include = job.get('strategy', {}).get('matrix', {}).get('include')
@@ -280,7 +286,7 @@ def job_contexts(workflow, event, branch, scheduled, *, names=True, release=Fals
         if not axes:
             rows = []
         rows += matrix.get('include', [])
-        for row in rows or [{}]:
+        for index, row in enumerate(rows or [{}]):
             if any(
                 all(row.get(k) == v for k, v in item.items()) for item in matrix.get('exclude', [])
             ):
@@ -314,6 +320,7 @@ def job_contexts(workflow, event, branch, scheduled, *, names=True, release=Fals
                 'github.run_attempt': 2,
                 'github.event.schedule': scheduled,
                 'runner.temp': '/tmp/ci-selection-probe',
+                'strategy.job-index': index,
                 'inputs.core_only': False,
                 'inputs.static_capture': False,
                 'inputs.release': release,

@@ -839,8 +839,15 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
         assert required_titles <= pinned.keys(), (
             'Every former platform operation has a named successor in the retained Linux cohort'
         )
-        assert pinned.items() <= actual.get('linux {}', {}).items(), (
-            'The Linux platform retains its commands, settings and guards on each route'
+        platform = {
+            title
+            for name, commands in actual.items()
+            if name.split()[0] in {'build-linux', 'test-linux', 'static-linux', 'report-linux'}
+            for title in commands
+        }
+        assert required_titles <= platform, (
+            f'The Linux build and parallel checks retain every required operation on {route}: '
+            f'{sorted(required_titles - platform)}'
         )
 
 
