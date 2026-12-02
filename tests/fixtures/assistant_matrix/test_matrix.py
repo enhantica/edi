@@ -76,6 +76,19 @@ def test_standard_fit_requires_order_and_a_real_correlation_retry(fit):
     assert any('stage plan' in p for p in matrix.sequence_problems(CASE, fit))
 
 
+def test_joint_opening_requires_each_released_cell_to_have_one_seed_bank():
+    paths = ['structure.pbso4.cell.length_a', 'structure.pbso4.cell.length_b']
+    stage = {'name': 'scale', 'tried': paths, 'cell_anchors': [{'bank': 'd1a', 'paths': paths}]}
+    bank_names = {'d1a', 'lab'}
+    assert matrix.stage_cell_seeds_match(stage, 'powder_joint', bank_names)
+    stage['cell_anchors'].append({'bank': 'lab', 'paths': paths[:1]})
+    assert not matrix.stage_cell_seeds_match(stage, 'powder_joint', bank_names)
+    stage['cell_anchors'] = [{'bank': 'unknown', 'paths': paths}]
+    assert not matrix.stage_cell_seeds_match(stage, 'powder_joint', bank_names)
+    stage['cell_anchors'] = [{'bank': 'd1a', 'paths': paths[:1]}]
+    assert not matrix.stage_cell_seeds_match(stage, 'powder_joint', bank_names)
+
+
 def test_hand_back_requires_a_matching_terminal_reason(fit):
     fit.update(status='handed_back', reason='missing_covariance')
     fit['stages'] = fit['stages'][:2]

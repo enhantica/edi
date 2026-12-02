@@ -35,12 +35,18 @@ FitSequenceOptions fit_sequence_options(const std::string& scope, const std::str
 enum class FitSequenceFamily { PowderCw, PowderTof, PowderJoint, SingleCrystalCw, SingleCrystalTof };
 const char* family_token(FitSequenceFamily family);
 
+struct FitSequenceCellAnchor {
+    std::string bank;
+    std::vector<std::string> paths;
+};
+
 /// One planned stage: its name, the experiment it belongs to (empty: shared), and the parameters it frees.
 struct FitSequenceStage {
     std::string name;
     std::string scope;
     std::vector<std::string> paths;
     std::string skipped;  ///< why the stage frees nothing, empty otherwise
+    std::vector<FitSequenceCellAnchor> cell_anchors{};
 };
 
 struct FitSequencePlan {
@@ -70,6 +76,7 @@ struct FitSequenceStageOutcome {
     double chi_square_trial = std::numeric_limits<double>::quiet_NaN();
     std::vector<std::string> retry_removed;
     std::vector<std::string> residual_windows;  ///< one structured powder residual summary per bank
+    std::vector<FitSequenceCellAnchor> cell_anchors;
 };
 
 struct FitSequenceParameter {

@@ -325,6 +325,10 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         if (!options.subset.empty()) return contains(options.subset, walk.path);
         return !declared || walk.parameter->free || generated_backgrounds.contains(walk.path);
     };
+    const auto fixed_as_anchor = [&](const ParameterEntry& walk) {
+        return !fittable(walk) || contains(options.fixed, walk.path) ||
+               (declared && !walk.parameter->free && !contains(options.subset, walk.path));
+    };
     const auto tof = [](const BraggPdExperiment& experiment) {
         return experiment.experiment_type.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
     };
@@ -342,14 +346,14 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
                           entry.walk.parameter->value.get() > 0;
                }) &&
                (hold_calibration || std::none_of(entries.begin(), entries.end(), [&](const Entry& entry) {
-                   return coefficient(entry) && requested(entry.walk);
+                   return coefficient(entry) && !fixed_as_anchor(entry.walk);
                }));
     };
     const auto calibration_anchor = [&](const BraggPdExperiment& bank) {
         for (const auto& link : bank.linked_structures) {
             const std::string structure(link->structure_id.value());
             const bool fixed_cell = std::none_of(entries.begin(), entries.end(), [&](const Entry& entry) {
-                return entry.walk.block_name == structure && entry.walk.category == "cell" && requested(entry.walk);
+                return entry.walk.block_name == structure && entry.walk.category == "cell" && !fixed_as_anchor(entry.walk);
             });
             if (fixed_cell) return true;
             for (const auto* other : experiments)
@@ -392,25 +396,29 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
                 std::map<int, std::vector<std::string>> ordered;
                 for (const auto& path : planned.paths) ordered[fit_sequence_rules::term_order(path)].push_back(path);
                 for (auto& term : ordered) add_stage({stage, scope, std::move(term.second), {}});
-            } else {
-                add_stage(std::move(planned));
+                continue;
             }
-        }
-        if (joint && stage == "scale") {
-            for (const auto& structure : project.structures) {
-                std::vector<std::string> cell;
-                for (const auto& entry : entries)
-                    if (entry.walk.category == "cell" && entry.walk.block_name == structure->name.value() &&
-                        in_scope(project, entry.walk, experiments) && requested(entry.walk) &&
-                        stage_of(plan.family, xray, entry.walk) == "scale")
-                        cell.push_back(entry.walk.path);
-                if (cell.empty()) continue;
-                const auto anchor = std::find_if(experiments.begin(), experiments.end(), [&](const auto* bank) {
-                    return links(project, *bank, structure->name.value()) && anchored_axis(*bank, true);
-                });
-                if (anchor == experiments.end()) add_stage({"cell", {}, {}, "no_anchor"});
-                else add_stage({"cell", std::string((*anchor)->name.value()), std::move(cell), {}});
+            std::vector<FitSequenceStage> unanchored;
+            if (plan.family == FitSequenceFamily::PowderJoint && stage == "scale") {
+                for (const auto& structure : project.structures) {
+                    std::vector<std::string> cell;
+                    for (const auto& entry : entries)
+                        if (entry.walk.category == "cell" && entry.walk.block_name == structure->name.value() &&
+                            in_scope(project, entry.walk, experiments) && requested(entry.walk))
+                            cell.push_back(entry.walk.path);
+                    if (cell.empty()) continue;
+                    const auto anchor = std::find_if(experiments.begin(), experiments.end(), [&](const auto* linked) {
+                        return links(project, *linked, structure->name.value()) && anchored_axis(*linked, true);
+                    });
+                    if (anchor == experiments.end()) unanchored.push_back({"cell", {}, {}, "no_anchor"});
+                    else {
+                        planned.paths.insert(planned.paths.end(), cell.begin(), cell.end());
+                        planned.cell_anchors.push_back({std::string((*anchor)->name.value()), std::move(cell)});
+                    }
+                }
             }
+            add_stage(std::move(planned));
+            for (auto& missing : unanchored) add_stage(std::move(missing));
         }
     }
     return plan;
@@ -1006,23 +1014,38 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
                 return "mixed_site_relation_refused";
             }
         }
+        std::optional<FitResultBase> pre_seed;
         try {
-            if (stage.name == "cell") {
+            if (!accepted_result && !stage.cell_anchors.empty()) {
+                Project baseline(*candidate);
+                // Ask the native provider for its exact starting mask and WSS without taking a descent step.
+                pre_seed = fit_once(baseline, {{}, [] { return true; }, {}}, joint).result;
+                if (cancelled()) return "cancelled";
+            }
+            for (const auto& anchor : stage.cell_anchors) {
+                if (std::none_of(anchor.paths.begin(), anchor.paths.end(), [&](const auto& path) {
+                        return contains(group, path);
+                    })) continue;
                 Project seed(*candidate);
-                FitSequenceOptions anchor;
-                anchor.experiments = {stage.scope};
-                select_scope(seed, anchor);
+                FitSequenceOptions anchor_scope_options;
+                anchor_scope_options.experiments = {anchor.bank};
+                select_scope(seed, anchor_scope_options);
                 const auto anchor_scope = fitted_experiments(seed);
                 for (auto& entry : parameter_entries(seed))
-                    if (entry.parameter && !in_scope(seed, entry, anchor_scope)) entry.parameter->free = false;
+                    if (entry.parameter && (!in_scope(seed, entry, anchor_scope) ||
+                        (entry.category == "cell" && !contains(anchor.paths, entry.path))))
+                        entry.parameter->free = false;
                 const auto seeded = fit_once(seed, callbacks, false);
                 if (seeded.result.status == FitStatus::CANCELLED || cancelled()) return "cancelled";
                 if (seeded.result.status == FitStatus::ERROR)
                     return "engine_refusal: the anchored cell fit failed";
                 for (auto& entry : parameter_entries(*candidate))
-                    if (contains(group, entry.path)) {
-                        const auto value = seeded.result.values.find(entry.path);
-                        if (value != seeded.result.values.end()) entry.parameter->value = value->second;
+                    if (contains(anchor.paths, entry.path) && contains(group, entry.path)) {
+                        auto value = seeded.result.values.find(entry.path);
+                        if (value == seeded.result.values.end()) value = seeded.result.values.find(edi_name_of(entry));
+                        if (value == seeded.result.values.end() || !std::isfinite(value->second))
+                            return "check_unavailable:cell_anchor:" + anchor.bank;
+                        entry.parameter->value = value->second;
                     }
             }
             fitted = fit_once(*candidate, callbacks, joint);
@@ -1030,6 +1053,8 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             return std::string("engine_refusal: ") + error.what();
         }
         const auto& result = fitted.result;
+        const auto& starting = pre_seed ? *pre_seed : result;
+        if (!accepted_result) outcome.chi_square_before = starting.pre_fit.reduced_chi_square;
         outcome.chi_square_after = result.reduced_chi_square;
         outcome.stopping_rule = result.stopping_rule;
         outcome.residual_windows.clear();
@@ -1045,14 +1070,14 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             return "not_converged:" + result.stopping_rule;
         if (!std::isfinite(fitted.wss)) return "non_finite_objective";
         const double dof = static_cast<double>(result.n_points_fitted) - static_cast<double>(fitted.free_count);
-        const double baseline_wss = accepted_result ? accepted_wss : result.pre_fit.objective_value.value_or(
-            result.pre_fit.reduced_chi_square * dof);
+        const double baseline_wss = accepted_result ? accepted_wss : starting.pre_fit.objective_value.value_or(
+            starting.pre_fit.reduced_chi_square * dof);
         if (!std::isfinite(baseline_wss)) return "check_unavailable:objective";
         if (fitted.wss > baseline_wss + 1e-12 * std::max(1.0, baseline_wss)) return "objective_rose";
         if (const auto check = physical_check(*accepted, *candidate); !check.empty())
             return check.starts_with("check_unavailable:") ? check : "check_failed:" + check;
         if (joint) {
-            const auto& baseline = accepted_result ? accepted_result->banks : result.pre_fit_banks;
+            const auto& baseline = accepted_result ? accepted_result->banks : starting.pre_fit_banks;
             if (const auto check = component_check(bank_names, baseline, result.banks); !check.empty()) return check;
         }
         covariance = covariance_of(fitted, path_of);
@@ -1078,6 +1103,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
         outcome.name = stage.name;
         outcome.scope = stage.scope;
         outcome.tried = stage.paths;
+        outcome.cell_anchors = stage.cell_anchors;
         outcome.chi_square_before = prior_chi_square();
         if (!stage.skipped.empty()) {
             outcome.status = "skipped";
@@ -1231,8 +1257,10 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         parameters.emplace_back(std::move(item));
     }
     for (const auto& stage : report.stages) {
-        json::Array windows;
+        json::Array windows, anchors;
         for (const auto& window : stage.residual_windows) windows.push_back(json::parse(window));
+        for (const auto& anchor : stage.cell_anchors)
+            anchors.emplace_back(json::Object{{"bank", anchor.bank}, {"paths", strings(anchor.paths)}});
         stages.emplace_back(json::Object{
             {"name", stage.name}, {"scope", stage.scope}, {"tried", strings(stage.tried)},
             {"accepted", strings(stage.accepted)}, {"status", stage.status},
@@ -1244,7 +1272,8 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
                                                                          {"r", number_or_null(stage.pair_correlation)}})},
             {"undone", stage.undone}, {"reason", stage.reason}, {"stopping_rule", stage.stopping_rule},
             {"first_stopping_rule", stage.first_stopping_rule}, {"chi_square_trial", number_or_null(stage.chi_square_trial)},
-            {"retry_removed", strings(stage.retry_removed)}, {"residual_windows", std::move(windows)}});
+            {"retry_removed", strings(stage.retry_removed)}, {"residual_windows", std::move(windows)},
+            {"cell_anchors", std::move(anchors)}});
     }
     const double dof = static_cast<double>(report.n_points) - static_cast<double>(report.n_free);
     json::Object result{
@@ -1344,6 +1373,9 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
         out << "\n";
         if (!stage.tried.empty()) {
             out << "  Tried "; list(stage.tried); out << "\n";
+        }
+        for (const auto& anchor : stage.cell_anchors) {
+            out << "  Cell seeded on " << anchor.bank << " for "; list(anchor.paths); out << "\n";
         }
         if (!stage.accepted.empty()) {
             out << "  Accepted "; list(stage.accepted); out << "\n";

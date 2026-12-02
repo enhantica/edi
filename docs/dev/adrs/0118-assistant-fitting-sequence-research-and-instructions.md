@@ -40,7 +40,8 @@ sequence.
   - powder, time of flight: scale, offset and cell with the calibration held; background; calibration terms only when
     a given, a standard or another dataset anchors the cell, lower order first; symmetric profile; asymmetric rise and
     decay; ADPs; coordinates;
-  - joint, multi-bank and multi-phase powder: links, scales, each shared cell against one anchored dataset first, then
+  - joint, multi-bank and multi-phase powder: links and scales, seeding each shared cell against one anchored dataset
+    before accepting the joint opening against the original bank sums, then
     background, calibration (time of flight only), profile, asymmetry, and for X-rays the Kα ratio and absorption when
     anchored, per dataset in stable order, then shared ADPs and coordinates;
   - single crystal, constant wavelength and time of flight: scale (per dataset), extinction when present, coordinates,

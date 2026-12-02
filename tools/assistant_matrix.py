@@ -347,17 +347,32 @@ def accepted_stage_problem(stage: dict) -> str | None:
     return None if reduced else f'stage {name} kept a pair above {LIMIT}'
 
 
+def stage_cell_seeds_match(stage: dict, family: str, dataset_names: set[str]) -> bool:
+    anchors = stage.get('cell_anchors', [])
+    if stage.get('name') != 'scale' or family != 'powder_joint':
+        return not anchors
+    cells = {path for path in stage.get('tried', []) if '.cell.' in path}
+    seeded = set()
+    for anchor in anchors:
+        paths = set(anchor.get('paths', []))
+        if anchor.get('bank') not in dataset_names or not paths or paths & seeded:
+            return False
+        seeded.update(paths)
+    return seeded == cells
+
+
 def stage_schedule_matches(
     case: str, report: dict, stages: list[dict], *, completed: bool
 ) -> bool:
     family = report.get('family', '')
     expected = planned_stages(case, family)
-    if not expected:
+    dataset_names = experiment_names(case)
+    if not expected or any(
+        not stage_cell_seeds_match(stage, family, dataset_names) for stage in stages
+    ):
         return False
     actual = []
-    cells: set[str] = set()
     last_calibration = {}
-    dataset_names = experiment_names(case)
     calibration_terms = {
         'calib_d_to_tof_linear': 1,
         'calib_d_to_tof_quadratic': 2,
@@ -366,20 +381,14 @@ def stage_schedule_matches(
     for stage in stages:
         name, scope = stage.get('name'), stage.get('scope')
         if name == 'cell':
-            paths = set(stage.get('tried', []))
-            skipped_without_bank = (
-                not scope and scope is not None and stage.get('status') == 'skipped'
+            missing_anchor = (
+                family == 'powder_joint'
+                and stage.get('status') == 'skipped'
+                and stage.get('reason') == 'no_anchor'
+                and not stage.get('tried')
             )
-            valid_anchor = scope in dataset_names or skipped_without_bank
-            if (
-                family != 'powder_joint'
-                or actual != [('scale', '')]
-                or paths & cells
-                or any('.cell.' not in path for path in paths)
-                or not valid_anchor
-            ):
+            if actual != [('scale', '')] or scope or scope is None or not missing_anchor:
                 return False
-            cells.update(paths)
             continue
         if name == 'calibration':
             orders = {
