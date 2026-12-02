@@ -43,6 +43,13 @@ def fit():
                 'chi_square_after': 3.2,
             },
             *[{'name': name, 'scope': '', 'status': 'skipped'} for name in SCHEDULE[1:]],
+            {
+                'name': 'plateau',
+                'scope': '',
+                'status': 'accepted',
+                'stopping_rule': 'chi_square_change',
+                'chi_square_after': 2.97257,
+            },
         ],
     }
 
@@ -55,7 +62,15 @@ def test_standard_fit_requires_order_and_a_real_correlation_retry(fit):
     assert any('pair above' in p for p in matrix.sequence_problems(CASE, fit))
     stage['status'] = 'reduced'
     assert any('pair above' in p for p in matrix.sequence_problems(CASE, fit))
-    stage['accepted'] = ['a']
+    stage.update(
+        accepted=['a'],
+        retry_removed=['c'],
+        first_stopping_rule='chi_square_change',
+        chi_square_trial=3.1,
+    )
+    fit['stages'].insert(
+        -1, {'name': 'reintroduction', 'scope': '', 'status': 'rejected', 'tried': ['c']}
+    )
     assert matrix.sequence_problems(CASE, fit) == []
     fit['stages'][1:3] = fit['stages'][1:3][::-1]
     assert any('stage plan' in p for p in matrix.sequence_problems(CASE, fit))

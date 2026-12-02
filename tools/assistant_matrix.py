@@ -288,26 +288,37 @@ def planned_stages(case: str, family: str) -> list[tuple[str, str]]:
         names += ['adp', 'coordinates']
     else:
         return []
-    magnetic_tags = ('_atom_site_moment.', '_magnetic_form_factor.')
+    magnetic_tag = '_atom_site_moment.'
     if any(
-        line.startswith(magnetic_tags)
+        line.startswith(magnetic_tag)
         for path in (project / 'structures').glob('*.edi')
         for line in path.read_text(encoding='utf-8').splitlines()
     ):
         names.append('magnetic')
     local = {'background', 'calibration', 'profile', 'asymmetry', 'wavelength_ratio', 'absorption'}
     scopes = sorted(experiment_names(case)) if family == 'powder_joint' else []
+    tof_scopes = set()
+    for path in (project / 'experiments').glob('*.edi'):
+        text = path.read_text(encoding='utf-8')
+        first = text.split('\n', 1)[0]
+        if first.startswith('data_') and re.search(
+            r'^_experiment_type\.beam_mode\s+["\x27]?time-of-flight', text, re.MULTILINE
+        ):
+            tof_scopes.add(first.removeprefix('data_').strip())
     return [
-        (name, scope) for name in names for scope in (scopes if name in local and scopes else [''])
+        (name, scope)
+        for name in names
+        for scope in (scopes if name in local and scopes else [''])
+        if name != 'calibration' or not scopes or scope in tof_scopes
     ]
 
 
-def accepted_stage_problem(stage: dict, *, completed: bool) -> str | None:
+def accepted_stage_problem(stage: dict) -> str | None:
     tried = set(stage.get('tried', []))
     accepted = set(stage.get('accepted', []))
     name = stage['name']
     if (
-        not accepted
+        (not accepted and name != 'plateau')
         or not accepted <= tried
         or not stage.get('stopping_rule')
         or not finite(stage.get('chi_square_after'))
@@ -322,25 +333,90 @@ def accepted_stage_problem(stage: dict, *, completed: bool) -> str | None:
     if abs(coefficient) <= LIMIT:
         return None
     members = {pair.get('first'), pair.get('second')}
-    # The report's pair comes from the rejected trial. Its accepted subset or the successful
-    # whole-model retry explains why that trial's correlation can still appear in the report.
+    removed = set(stage.get('retry_removed', []))
     reduced = (
         stage['status'] == 'reduced'
         and stage.get('undone') is True
         and len(members) == 2
         and all(members)
-        and bool(members & tried)
-        and (
-            bool(members & (tried - accepted))
-            or (
-                completed
-                and stage.get('reason') == 'released again with the whole model'
-                and accepted == tried
-                and len(tried) > 1
-            )
-        )
+        and bool(members & removed)
+        and removed <= tried - accepted
+        and bool(stage.get('first_stopping_rule'))
+        and finite(stage.get('chi_square_trial'))
     )
     return None if reduced else f'stage {name} kept a pair above {LIMIT}'
+
+
+def stage_schedule_matches(
+    case: str, report: dict, stages: list[dict], *, completed: bool
+) -> bool:
+    family = report.get('family', '')
+    expected = planned_stages(case, family)
+    if not expected:
+        return False
+    actual = []
+    cells: set[str] = set()
+    last_calibration = {}
+    dataset_names = experiment_names(case)
+    calibration_terms = {
+        'calib_d_to_tof_linear': 1,
+        'calib_d_to_tof_quadratic': 2,
+        'calib_d_to_tof_reciprocal': 3,
+    }
+    for stage in stages:
+        name, scope = stage.get('name'), stage.get('scope')
+        if name == 'cell':
+            paths = set(stage.get('tried', []))
+            skipped_without_bank = (
+                not scope and scope is not None and stage.get('status') == 'skipped'
+            )
+            valid_anchor = scope in dataset_names or skipped_without_bank
+            if (
+                family != 'powder_joint'
+                or actual != [('scale', '')]
+                or paths & cells
+                or any('.cell.' not in path for path in paths)
+                or not valid_anchor
+            ):
+                return False
+            cells.update(paths)
+            continue
+        if name == 'calibration':
+            orders = {
+                calibration_terms.get(path.rsplit('.', 1)[-1]) for path in stage.get('tried', [])
+            }
+            if None in orders or len(orders) > 1:
+                return False
+            if orders:
+                order = next(iter(orders))
+                if order <= last_calibration.get(scope, 0):
+                    return False
+                last_calibration[scope] = order
+            if actual and actual[-1] == (name, scope):
+                if not orders:
+                    return False
+                continue
+        actual.append((name, scope))
+    return actual == (expected if completed else expected[: len(actual)])
+
+
+def terminal_trials_match(stages: list[dict], terminal: list[dict], *, completed: bool) -> bool:
+    if not completed:
+        return not terminal
+    removed = {path for stage in stages for path in stage.get('retry_removed', [])}
+    names = [stage.get('name') for stage in terminal]
+    if names != (['reintroduction', 'plateau'] if removed else ['plateau']):
+        return False
+    if any(
+        stage.get('scope') is None
+        or stage.get('scope')
+        or stage.get('status') not in {'accepted', 'rejected'}
+        for stage in terminal
+    ):
+        return False
+    if removed and set(terminal[0].get('tried', [])) != removed:
+        return False
+    return not terminal[-1].get('tried') and not terminal[-1].get('accepted')
 
 
 def sequence_problems(case: str, report: dict) -> list[str]:
@@ -348,9 +424,16 @@ def sequence_problems(case: str, report: dict) -> list[str]:
     status = report.get('status')
     reason = report.get('reason')
     stages = report.get('stages', [])
-    expected = planned_stages(case, report.get('family', ''))
-    actual = [(stage.get('name'), stage.get('scope')) for stage in stages]
-    states = [stage.get('status') for stage in stages]
+    split = next(
+        (
+            i
+            for i, stage in enumerate(stages)
+            if stage.get('name') in {'reintroduction', 'plateau'}
+        ),
+        len(stages),
+    )
+    planned, terminal = stages[:split], stages[split:]
+    states = [stage.get('status') for stage in planned]
     completed = status == 'completed' and reason in {'plateau', 'pass_limit'}
     hand_back_reasons = {
         'missing_covariance',
@@ -362,6 +445,7 @@ def sequence_problems(case: str, report: dict) -> list[str]:
         'not_converged',
         'non_finite_objective',
         'objective_rose',
+        'mixed_site_relation_refused',
         'check_failed',
         'check_unavailable',
     }
@@ -369,14 +453,18 @@ def sequence_problems(case: str, report: dict) -> list[str]:
         status == 'handed_back'
         and isinstance(reason, str)
         and reason.split(':', 1)[0] in hand_back_reasons
-        and bool(stages)
+        and bool(planned)
         and states[-1] == 'handed_back'
-        and reason == stages[-1].get('reason')
+        and reason == planned[-1].get('reason')
     )
     if report.get('project_restored') is not False or not (completed or handed_back):
         problems.append('no completed fit or validated hand-back')
-    if not expected or actual != expected[: len(actual)] or (completed and actual != expected):
+    if not stage_schedule_matches(case, report, planned, completed=completed):
         problems.append('the standard fit did not follow its stage plan')
+    if not terminal_trials_match(planned, terminal, completed=completed) or (
+        completed and reason == 'plateau' and terminal and terminal[-1].get('status') != 'accepted'
+    ):
+        problems.append('the standard fit did not report its final trials')
     accepted_states = {'accepted', 'reduced'}
     if not accepted_states.intersection(states):
         problems.append('the standard fit has no accepted stage')
@@ -388,9 +476,7 @@ def sequence_problems(case: str, report: dict) -> list[str]:
     if not finite(report.get('reduced_chi_square')):
         problems.append('the standard fit has no finite reduced chi-square')
     stage_problems = [
-        accepted_stage_problem(stage, completed=completed)
-        for stage in stages
-        if stage.get('status') in accepted_states
+        accepted_stage_problem(stage) for stage in stages if stage.get('status') in accepted_states
     ]
     problems.extend(problem for problem in stage_problems if problem)
     return problems
