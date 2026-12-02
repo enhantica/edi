@@ -295,7 +295,7 @@ def test_capture_rejects_runtime_or_model_drift(monkeypatch):
         'instructions_sha256': matrix.hashlib.sha256(
             data.replace(b'{{build_commit}}', revision.encode())
         ).hexdigest(),
-        'runtime': {'version': 'codex-cli 0.162.1', 'sha256': 'b' * 64},
+        'runtime': {'version': 'codex-app-server 0.162.1', 'sha256': 'b' * 64},
         'model': record['model'],
         'effort': record['effort'],
         'submitted_prompt': record['submitted_prompt'],

@@ -750,7 +750,7 @@ def provenance_problems(record: dict, exchange: dict) -> list[str]:
         if exchange['instructions_sha256'] != digest.hexdigest():
             problems.append('the running app did not attest the rendered instruction bytes')
     runtime = exchange['runtime']
-    version = re.fullmatch(r'codex(?:-cli)? ([0-9.]+)', runtime.get('version', ''))
+    version = re.fullmatch(r'codex(?:-cli|-app-server)? ([0-9.]+)', runtime.get('version', ''))
     if (
         not version
         or f'codex {version[1]}' != runtime_pin()
