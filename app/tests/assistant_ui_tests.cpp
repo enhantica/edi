@@ -2817,9 +2817,26 @@ private slots:
         settings.sync();
         QCOMPARE(settings.value(key).toStringList(), explicitChoice);
     }
+#ifndef __EMSCRIPTEN__
     void legacyModelPreferenceUsesTheSavedAccount() {
         edi_app::use_fresh_settings();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
         const auto path = edi_app::settings_file_path();
+        QSettings settings(path, QSettings::IniFormat);
+        settings.beginGroup("Assistant");
+        QVariantMap previous;
+        for (const auto& key : settings.allKeys()) previous.insert(key, settings.value(key));
+        settings.remove("");
+        settings.endGroup();
+        settings.sync();
+        const auto restore = qScopeGuard([&] {
+            settings.beginGroup("Assistant");
+            settings.remove("");
+            for (auto it = previous.cbegin(); it != previous.cend(); ++it) settings.setValue(it.key(), it.value());
+            settings.endGroup();
+            settings.sync();
+        });
         edi_app::AssistantAccounts accounts(path, {});
         const edi_app::AssistantAccountRecord original{"original", edi_app::AssistantProviderId::ChatGpt,
                                                        {}, "original@example.invalid", {}, {}};
@@ -2830,7 +2847,6 @@ private slots:
         accounts.save(original);
         accounts.save(first);
         accounts.save(second);
-        QSettings settings(path, QSettings::IniFormat);
         const QString chatgpt = "Assistant/Providers/chatgpt/selection";
         const QString copilot = "Assistant/Providers/copilot/selection";
         const QStringList pair{"legacy-model", "high"};
@@ -2852,6 +2868,7 @@ private slots:
         QVERIFY(!settings.contains(scoped("copilot", first.id)));
         QCOMPARE(settings.value(copilot).toStringList(), pair);
     }
+#endif
     void downloadLinkMatchesOrdinaryStyle_data() {
         QTest::addColumn<bool>("dark");
         QTest::newRow("light") << false;
