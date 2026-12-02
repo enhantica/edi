@@ -235,9 +235,9 @@ steps:
     tab: basic
   cli: "# Candidate B: a copy of candidate A in group 62.448, Pn'ma'. Its 4 operations that move an atom by half a\n# cell\
     \ along a carry time reversal (-1); the other 4 keep +1. The group's name lines follow from its number.\ncp -r cosio_candidate_a\
-    \ cosio_candidate_b\nsed -i -E -e 's/^_space_group_magn.number_BNS .*/_space_group_magn.number_BNS 62.448/' \\\n  -e '/^_space_group_magn.(name_|number_OG|point_group)/d'\
-    \ \\\n  -e '/^[0-9]+ -?x\\+1\\/2,/ s/,\\+1$/,-1/' cosio_candidate_b/structures/cosio.edi\ngrep -A 9 _space_group_symop_magn_operation.xyz\
-    \ cosio_candidate_b/structures/cosio.edi\n"
+    \ cosio_candidate_b\nperl -ni -e 'next if /^_space_group_magn.(name_|number_OG|point_group)/;' \\\n  -e 's/^_space_group_magn.number_BNS\
+    \ .*/_space_group_magn.number_BNS 62.448/;' \\\n  -e 's/,\\+1$/,-1/ if /^[0-9]+ -?x\\+1\\/2,/;' -e 'print' cosio_candidate_b/structures/cosio.edi\n\
+    grep -A 9 _space_group_symop_magn_operation.xyz cosio_candidate_b/structures/cosio.edi\n"
   explain: 'Candidate B is the fitted candidate A with its group changed to 62.448, Pn''ma''. It keeps the values A fitted
     and the same 47 free parameters. On the command line, change the group in a copy of candidate A: its number, and the time
     reversal (-1) of the 4 operations that move an atom by half a cell along a.'
