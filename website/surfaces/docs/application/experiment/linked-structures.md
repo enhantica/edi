@@ -19,6 +19,8 @@ For several phases, fit their scales deliberately. Weight fractions are calculat
 
 For a structure whose **Calculation** is Le Bail or Pawley ([Structures](../structure/structures.md)), the scale cannot be fitted: its free box is disabled with the reason, because the extracted intensities take its place. That experiment shows every weight fraction as "—": weight fractions come from the scales, and such a scale has no meaning. A single crystal cannot link such a structure.
 
+With several experiments and several linked structures, **Phase ratios** on **Experiment → Extra** shares this experiment's ratios between the phases with the set: the other experiments keep their own overall scale and take these ratios.
+
 <!-- gui-guide:choose-the-contributing-phases -->
 <div class="gui-viewer" markdown="1">
 
