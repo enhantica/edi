@@ -252,13 +252,13 @@ def sidebar(layout: dict, words: Words) -> list[dict]:
 
 
 def preferences(words: Words) -> list[dict]:
-    # The tour opens Preferences first, as its title says, and shows a setting on each tab it
-    # names; the app bar's tooltip switch and assistant stay in view beside the dialog. A card
-    # over the dialog's dense tab bar would cover it at the usual window size, so the card
-    # before a tab opens it on Next. Next cannot close the dialog (its OK has no name to
-    # press), so the ending asks for OK and names the help on Home.
+    # The tour opens Preferences as its first card shows, so a setting is in view from the start,
+    # and shows a setting on each tab it names; the app bar's tooltip switch and assistant stay
+    # in view beside the dialog. A card over the dialog's dense tab bar would cover it at the
+    # usual window size, so the card before a tab opens it on Next. Next cannot close the dialog
+    # (its OK has no name to press), so the ending asks for OK and names the help on Home.
     steps = [
-        card(words, 'home', 'appBar.button.preferences', check='shown:preferences.theme'),
+        card(words, 'home', 'appBar.button.preferences', open=True),
         card(words, 'home', 'preferences.colours', check='open:preferences.tab.interface'),
         card(
             words,

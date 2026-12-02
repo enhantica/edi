@@ -25,7 +25,7 @@
   },
   "home|appBar.button.preferences": {
     "title": "Preferences",
-    "text": "The cog opens **Preferences**, the settings for the whole app. Click the cog, or press Next."
+    "text": "The cog opens **Preferences**, the settings for the whole app. It is open now on its first tab, **Appearance**, where **Theme** chooses Light, Dark or the system's colours."
   },
   "home|appBar.tab.home": {
     "title": "Home",
@@ -473,7 +473,7 @@
   },
   "home|preferences.colours": {
     "title": "Appearance",
-    "text": "**Appearance**, the first tab, holds the **Theme**, Light, Dark or the system's choice, and the colours of the charts: **Palette** colours their curves. Press Next to open the **Interface** tab."
+    "text": "**Appearance** also holds the colours of the charts: **Palette** colours their curves. Press Next to open the **Interface** tab."
   },
   "home|preferences.checkUpdateNow": {
     "title": "Updates",
