@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
 
+import EasyApplication.Gui.Style as EaStyle
+
 import edi.app
 
 // A read-only table cell that shows a number (an s.u., a range end, a fit result). When the number's text does not
@@ -38,12 +40,16 @@ CellLabel {
     Component.onCompleted: refit()
 
     text: shown
+    implicitWidth: Math.ceil(Math.max(NumberText.renderedWidth(number, metrics), NumberText.renderedWidth(narrow, metrics))) + leftPadding + rightPadding
+    font.pixelSize: shown.includes("×10") ? NumberText.fittedPixelSize(shown, width - leftPadding - rightPadding, metrics) : EaStyle.Sizes.fontPixelSize
     // The base's tooltip shows the number in full while the cell shows it shorter or elided.
     fullText: full
     shortened: shown !== number || truncated
 
     FontMetrics {
         id: metrics
-        font: label.font
+        font.family: label.font.family
+        font.bold: label.font.bold
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
     }
 }

@@ -105,6 +105,8 @@ built from it was accepted on 2026-11-21.
      kind are equal to the pixel (ADP 11 = 22 = 33 = 12 = 13 = 23).
    - **T6** Column positions and widths do not change (± 0 px) across an edit, a type change (Biso to Uani), a fit, a
      load of the same project, a page switch and back, and every frame of a fast scroll.
+     Numeric cells measure the complete decimal or scientific form, including the leading sign and the exponent.
+     At a narrow reserved width they reduce the font if the compact form still needs more room.
    - **T7** A sidebar table takes the room that keeps the whole sidebar in view (the owner, 2026-11-24): the sidebar's
      height less everything else in it (group titles, the rest of its group, the open groups after it), each group
      counted at the height it rests at, so a group still opening already counts as open. A table whose rows fit shows

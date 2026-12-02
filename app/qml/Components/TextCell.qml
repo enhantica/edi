@@ -96,7 +96,8 @@ EaComponents.ListViewTextInput {
     }
     // As wide as the whole number, not the shown text: a cell no table has sized (DataTable's measuring rows) takes this
     // width, and a width that followed `shown` would feed back into it.
-    implicitWidth: Math.ceil(metrics.advanceWidth(written)) + leftPadding + rightPadding
+    implicitWidth: Math.ceil(Math.max(NumberText.renderedWidth(written, metrics), numeric ? NumberText.renderedWidth(NumberText.compact(written), metrics) : 0)) + leftPadding + rightPadding
+    font.pixelSize: !activeFocus && numeric && shown.includes("×10") ? NumberText.fittedPixelSize(shown, room, metrics) : EaStyle.Sizes.fontPixelSize
     // "text", "number" or "integer": what the cell accepts before anything reaches the model.
     property string accepts: "text"
     // Why the last commit was refused; empty once a commit takes or the value changes.
@@ -163,9 +164,12 @@ EaComponents.ListViewTextInput {
             }
         }
     }
+    readonly property alias fullMetrics: metrics
     FontMetrics {
         id: metrics
-        font: cell.font
+        font.family: cell.font.family
+        font.bold: cell.font.bold
+        font.pixelSize: EaStyle.Sizes.fontPixelSize
         onFontChanged: cell.refit()
     }
     // The base owns the ordinary popup (edi ADR-0076 point 6): the number as the file writes it, or in full, while the

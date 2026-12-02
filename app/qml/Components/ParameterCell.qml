@@ -90,14 +90,14 @@ EaComponents.ListViewParameter {
     readonly property FontMetrics shownMetrics: FontMetrics {
         font: cell.font
     }
-    readonly property string fullText: fitDigits ? valueText : ""
+    readonly property string fullText: fitDigits ? valueText : shownValue
     readonly property FontMetrics fullMetrics: FontMetrics {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize
         font.bold: cell.fit && cell.enabled
     }
     // Width scales about linearly with the size; the size found is checked once more, as hinting can differ a pixel.
-    readonly property int scaledPixelSize: ApplicationInfo.parameterCellScaledPixelSize()
+    readonly property int scaledPixelSize: fitDigits || fullText.includes("×10") ? NumberText.fittedPixelSize(fullText, room, fullMetrics) : EaStyle.Sizes.fontPixelSize
     readonly property FontMetrics scaledMetrics: FontMetrics {
         font.family: EaStyle.Fonts.fontFamily
         font.pixelSize: cell.scaledPixelSize
@@ -106,8 +106,8 @@ EaComponents.ListViewParameter {
     // The value as written, at the full size, and its padding: the column fits its content, never the field's
     // background (the owner, 2026-11-23). A width that followed a shortened text would change the room it is
     // shortened for.
-    implicitWidth: Math.ceil(fullMetrics.advanceWidth(valueText)) + leftPadding + rightPadding
-    font.pixelSize: fitDigits && scaledPixelSize > 1 && scaledPixelSize < EaStyle.Sizes.fontPixelSize && scaledMetrics.advanceWidth(fullText) > room ? scaledPixelSize - 1 : scaledPixelSize
+    implicitWidth: Math.ceil(Math.max(NumberText.renderedWidth(valueText, fullMetrics), NumberText.renderedWidth(narrowText, fullMetrics))) + leftPadding + rightPadding
+    font.pixelSize: activeFocus ? EaStyle.Sizes.fontPixelSize : scaledPixelSize > 1 && scaledPixelSize < EaStyle.Sizes.fontPixelSize && NumberText.renderedWidth(fullText, scaledMetrics) > room ? scaledPixelSize - 1 : scaledPixelSize
     readonly property bool overflows: contentWidth > width - leftPadding - rightPadding
     horizontalAlignment: overflows ? Text.AlignLeft : columnAlignment
     clip: true

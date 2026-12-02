@@ -4755,7 +4755,6 @@ void parameterTextRefit(const PanelUsageFrame& f, bool scalable, bool textCell =
         return data && !data->isQueuedForDeletion;
     };
     if (!current()) return;
-    (void)scalable;
     // The text never depends on the cell's width (owner record 2026-11-11, item 6). A number in a text cell shows by
     // the rule for numbers while it is not being edited, and as written while it is.
     QJSValue shown = panelUsageContextRead(f, textCell ? "written" : "valueText");
@@ -4774,7 +4773,11 @@ void parameterTextRefit(const PanelUsageFrame& f, bool scalable, bool textCell =
         const double implicit = panelUsageContextRead(f, "implicitWidth").toNumber();
         const double room = panelUsageContextRead(f, "room").toNumber();
         if (std::abs(width - implicit) >= 0.5 && room > 0) {
-            const QFontMetricsF metrics(panelUsageContextRead(f, "font").toVariant().value<QFont>());
+            // Choose the spelling at the unscaled font. The cell may then reduce its font to fit the full exponent.
+            const auto font = (scalable || (textCell && numeric))
+                ? panelUsageRead(f, panelUsageContextRead(f, "fullMetrics"), "font")
+                : panelUsageContextRead(f, "font");
+            const QFontMetricsF metrics(font.toVariant().value<QFont>());
             shown = QJSValue(fittedNumberText(shown.toString(), room, metrics));
         }
     }
@@ -4789,24 +4792,6 @@ void ApplicationInfo::parameterFieldRefit() const {
 }
 void ApplicationInfo::textCellRefit() const {
     parameterTextRefit(panelUsageEngine(this), false, true);
-}
-QJSValue ApplicationInfo::parameterCellScaledPixelSize() const {
-    const auto f = panelUsageEngine(this);
-    const auto sizes = assistantContextField(f, "EaStyle", "Sizes");
-    auto full = panelUsageRead(f, sizes, "fontPixelSize");
-    if (!panelUsageTruth(panelUsageContextRead(f, "fitDigits")) || assistantRelation(f, panelUsageContextRead(f, "room"), QJSValue(0), 3)) return full;
-    const auto metrics = panelUsageContextRead(f, "fullMetrics");
-    const auto text = panelUsageContextRead(f, "fullText");
-    const auto needed = panelUsageMemberCall(f, metrics, "advanceWidth", {text});
-    if (!assistantRelation(f, needed, panelUsageContextRead(f, "room"), 1)) return full;
-    const auto math = panelUsageContextRead(f, "Math");
-    const auto floorMath = panelUsageContextRead(f, "Math");
-    const auto a = panelUsageNumber(f, full);
-    const auto b = panelUsageNumber(f, panelUsageContextRead(f, "room"));
-    const auto c = panelUsageNumber(f, needed);
-    if (!a || !b || !c) return {};
-    const auto rounded = panelUsageMemberCall(f, floorMath, "floor", {QJSValue(*a * *b / *c)});
-    return panelUsageMemberCall(f, math, "max", {QJSValue(1), rounded});
 }
 
 namespace {
