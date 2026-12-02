@@ -5,69 +5,56 @@
       "steps": [
         {
           "title": "Preferences",
-          "text": "The cog opens **Preferences**: the choices for the whole app, such as tooltips, colours and the logging level.",
+          "text": "The cog opens **Preferences**, the settings for the whole app. Click the cog, or press Next.",
           "page": "home",
-          "target": "appBar.button.preferences"
+          "target": "appBar.button.preferences",
+          "check": "shown:preferences.theme"
+        },
+        {
+          "title": "Appearance",
+          "text": "**Appearance**, the first tab, holds the **Theme**, Light, Dark or the system's choice, and the colours of the charts: **Palette** colours their curves. Press Next to open the **Interface** tab.",
+          "page": "home",
+          "target": "preferences.colours",
+          "check": "open:preferences.tab.interface"
         },
         {
           "title": "Tooltips",
-          "text": "This switch turns help tooltips on or off; right-click it for their level and delay.",
+          "text": "On **Interface**, **Show tooltips for** chooses which controls have a tooltip and **Tooltip delay (ms)** how soon it opens. This switch in the app bar turns tooltips off and on; right-click it to come back here. Press Next to open **Updates**.",
           "page": "home",
-          "target": "appBar.button.toolTips"
+          "target": "appBar.button.toolTips",
+          "check": "open:preferences.tab.updates",
+          "reads": [
+            "preferences.toolTipLevel",
+            "preferences.toolTipDelay"
+          ]
+        },
+        {
+          "title": "Updates",
+          "text": "**Updates** looks for a new version with **Check now**. In an installed desktop release, **Open Maintenance Tool** shows here too: it adds the optional components, the AI assistants and voice input.",
+          "page": "home",
+          "target": "preferences.checkUpdateNow",
+          "reads": [
+            "preferences.updateStatus"
+          ]
+        },
+        {
+          "title": "AI assistance",
+          "text": "**AI assistance** holds the assistant's sources and support details. It is grey where the assistant is not available; lesson 7.1 sets up an account.",
+          "page": "home",
+          "target": "preferences.tab.aiAssistance"
         },
         {
           "title": "AI assistant",
-          "text": "The robot opens the AI assistant panel. It answers questions and can work in the app for you. It needs an account with an AI service.",
+          "text": "The robot opens the AI assistant panel. It works on the project pages, Project to Report, and is grey on Home. The panel answers questions and can work in the app for you; its microphone button gives voice input where it is installed. Lesson 7.1 connects an AI account.",
           "page": "home",
           "target": "assistant.toggle"
         },
         {
-          "title": "Tutorials",
-          "text": "The lessons of the learning path and the tours, each run here in the app.",
-          "page": "home",
-          "target": "home.tutorials"
-        },
-        {
-          "title": "Documentation",
-          "text": "The user guide and reference on the web.",
-          "page": "home",
-          "target": "home.documentation"
-        },
-        {
-          "title": "What's new",
-          "text": "What changed in this version.",
-          "page": "home",
-          "target": "home.changes"
-        },
-        {
-          "title": "How to cite",
-          "text": "How to cite EasyDiffraction in a publication.",
-          "page": "home",
-          "target": "home.cite"
-        },
-        {
-          "title": "Help and feedback",
-          "text": "Ask for help, report a problem or suggest an improvement.",
-          "page": "home",
-          "target": "home.feedback"
-        },
-        {
-          "title": "User survey",
-          "text": "A short survey on how you use the app.",
-          "page": "home",
-          "target": "home.survey"
-        },
-        {
-          "title": "About",
-          "text": "The version, the licence and the components.",
-          "page": "home",
-          "target": "home.about"
-        },
-        {
           "title": "End of the tour",
-          "text": "That was the last tour. The lessons in **Home → Tutorials** start the learning path with **1.1. Open, save and find your way**.",
+          "text": "Close **Preferences** with **OK**; the cog opens it again. On **Home**, **Help and feedback** asks for help or reports a problem, and **Documentation** opens the user guide. That was the last tour: the lessons in **Home → Tutorials** start the learning path with **1.1. Open, save and find your way**.",
           "page": "home",
-          "target": "home.tutorials"
+          "target": "preferences.ok",
+          "check": "menu-closed:preferences.ok"
         }
       ]
     }

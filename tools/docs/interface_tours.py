@@ -5,7 +5,7 @@
     python tools/docs/interface_tours.py           # write app/tutorials/tour*.json
     python tools/docs/interface_tours.py --check   # refuse tours that differ or leave a group out
 
-The order comes from app/tutorials/tour-layout.json, which the demo driver's `layout:<page>` action
+The order comes from tools/docs/tour-layout.json, which the demo driver's `layout:<page>` action
 records from the running app (each page's main-view tabs left to right, its sidebar tabs left to
 right, and each tab's groups top to bottom), never from a hand-kept list. The words come
 from app/tutorials/tour-texts.json, keyed `<page>|<objectName>`.
@@ -13,9 +13,9 @@ from app/tutorials/tour-texts.json, keyed `<page>|<objectName>`.
 - Getting around (tour.json): the workflow tabs, the main view and its charts, the status
   bar, the sidebar's Main and Extra tabs on every page, and the report's Save report button.
 - Sidebar in depth (tour-sidebar.json): the Info, Text, Tools and Settings tabs on every
-  page, each group in turn.
-- Preferences and the assistant (tour-preferences.json): preferences, tooltips, the AI
-  assistant, and help and feedback.
+  page, each group in turn, and each empty tab with where its kind of control is instead.
+- Preferences and the assistant (tour-preferences.json): the Preferences dialog opened on
+  its tabs, the tooltip switch, the AI assistant, and where help is.
 
 Each ends by naming the next.
 """
@@ -29,7 +29,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TUTORIALS = ROOT / 'app/tutorials'
-LAYOUT = TUTORIALS / 'tour-layout.json'
+LAYOUT = ROOT / 'tools/docs/tour-layout.json'
 TEXTS = TUTORIALS / 'tour-texts.json'
 TOURS = {
     'getting-around': TUTORIALS / 'tour.json',
@@ -61,16 +61,17 @@ TAB_NAMES = {
 # A control off the Main and Extra tabs that the first tour still points at, after a page's tabs:
 # the report's Save report button, on its Tools tab.
 CONTROLS = {'report': [('report.save', 'tools')]}
-HOME_BAR = ['appBar.workflow', 'appBar.button.save', 'appBar.button.undo', 'appBar.button.reset']
-HOME_HELP = [
-    'home.tutorials',
-    'home.documentation',
-    'home.changes',
-    'home.cite',
-    'home.feedback',
-    'home.survey',
-    'home.about',
+# The status bar's items, left to right after the project, that its card names.
+STATUS_ITEMS = [
+    'statusBar.warnings',
+    'statusBar.structures',
+    'statusBar.experiments',
+    'statusBar.calculator',
+    'statusBar.minimizer',
+    'statusBar.parameters',
+    'statusBar.fit.button',
 ]
+HOME_BAR = ['appBar.workflow', 'appBar.button.save', 'appBar.button.undo', 'appBar.button.reset']
 
 
 class Words:
@@ -86,6 +87,10 @@ class Words:
                 return dict(self.texts[key])
         self.missing.append(keys[0])
         return {'title': keys[0], 'text': keys[0]}
+
+    def optional(self, key: str) -> str:
+        """A text a card may add, or nothing."""
+        return self.texts.get(key, {}).get('text', '')
 
 
 def card(words: Words, page: str, target: str, *keys: str, **extra: object) -> dict:
@@ -108,22 +113,42 @@ def group_key(page: str, tab: str, group: str) -> list[str]:
     return [f'{page}|{group}#{TAB_NAMES[tab][0]}', f'{page}|{group}']
 
 
-def fit_steps(words: Words) -> list[dict]:
+def fit_steps(words: Words, tour: str = '') -> list[dict]:
+    # A tour with its own reason to fit says so in its own words (`<tour>|<target>`).
+    def keys(target: str) -> list[str]:
+        return [f'{tour}|{target}', f'analysis|{target}'] if tour else [f'analysis|{target}']
+
     return [
-        card(words, 'analysis', 'statusBar.fit.button', check='fit-done'),
-        card(words, 'analysis', 'fit.results.ok', check='results-closed'),
+        card(
+            words,
+            'analysis',
+            'statusBar.fit.button',
+            *keys('statusBar.fit.button'),
+            check='fit-done',
+        ),
+        card(words, 'analysis', 'fit.results.ok', *keys('fit.results.ok'), check='results-closed'),
     ]
 
 
-def open_page(words: Words, page: str, coming_from: str) -> dict:
+def open_page(words: Words, page: str, coming_from: str, tour: str = '') -> dict:
     # Shown on the page the learner is leaving, so opening the next one is still to do.
-    found = card(words, page, f'appBar.tab.{page}', check=f'page:{page}')
+    keys = [f'{tour}|appBar.tab.{page}'] if tour else []
+    found = card(
+        words, page, f'appBar.tab.{page}', *keys, f'{page}|appBar.tab.{page}', check=f'page:{page}'
+    )
     found['page'] = coming_from
     return found
 
 
-def ending(page: str, text: str) -> dict:
-    return {'title': 'End of the tour', 'text': text, 'page': page}
+def tab_text(label: str, text: str) -> str:
+    # "On the **Info** tab: The symmetry operators...": one capital after the colon, whatever
+    # the text starts with.
+    return f'On the **{label}** tab: {text[:1].upper()}{text[1:]}'
+
+
+def ending(page: str, text: str, target: str = 'appBar.tab.home') -> dict:
+    # The next tour is in Home → Tutorials, so the last card points at Home.
+    return {'title': 'End of the tour', 'text': text, 'page': page, 'target': target}
 
 
 def getting_around(layout: dict, words: Words) -> list[dict]:
@@ -133,19 +158,31 @@ def getting_around(layout: dict, words: Words) -> list[dict]:
     home.append(card(words, 'home', 'home.start', check='page:project'))
     pages = [{'page': 'home', 'steps': home}]
     previous = 'home'
-    for entry in layout['pages']:
+    for entry in layout['layout']:
         page = entry['page']
         steps = [] if page == 'project' else [open_page(words, page, previous)]
         previous = page
         if page == 'analysis':
+            # The status bar as a whole, then the fit it starts; the card leaves every item clear.
+            steps.append(
+                card(words, page, 'statusBar.project', 'analysis|statusBar', reads=STATUS_ITEMS)
+            )
             steps += fit_steps(words)
-            steps += [
-                card(words, page, PLOTS[CHARTS[tab]], f'{page}|{CHARTS[tab]}', mainTab=tab)
-                for tab in entry['mainTabs']
-                if tab in CHARTS
-            ]
-        else:
-            steps += [card(words, page, tab, open=True) for tab in entry['mainTabs']]
+        # A main-view tab with a chart: its card points at the plot, the tab opened first; any
+        # other tab at itself.
+        steps += [
+            card(
+                words,
+                page,
+                PLOTS[CHARTS[tab]],
+                f'{page}|{CHARTS[tab]}',
+                f'{page}|{tab}',
+                mainTab=tab,
+            )
+            if tab in CHARTS
+            else card(words, page, tab, open=True)
+            for tab in entry['mainTabs']
+        ]
         if page == 'project':
             steps += [card(words, page, t, f'home|{t}') for t in HOME_BAR[1:]]
         for side in entry['sideTabs']:
@@ -153,9 +190,12 @@ def getting_around(layout: dict, words: Words) -> list[dict]:
             if name not in {'basic', 'extras'} or not side['groups']:
                 continue
             titles = [words.get(*group_key(page, side['tab'], g))['title'] for g in side['groups']]
+            # A tab's groups by name, then where to learn more about the choices they hold, when
+            # there is a text for it.
+            more = words.optional(f'{page}|{side["tab"]}#more')
             steps.append({
                 'title': f'{label} tab',
-                'text': f'{label} holds {join(titles)}.',
+                'text': f'{label} holds {join(titles)}.' + (f' {more}' if more else ''),
                 'page': page,
                 'target': side['tab'],
                 'open': True,
@@ -175,12 +215,12 @@ def getting_around(layout: dict, words: Words) -> list[dict]:
 def sidebar(layout: dict, words: Words) -> list[dict]:
     pages = []
     previous = 'home'
-    for entry in layout['pages']:
+    for entry in layout['layout']:
         page = entry['page']
-        steps = [open_page(words, page, previous)]
+        steps = [open_page(words, page, previous, 'sidebar')]
         previous = page
         if page == 'analysis':
-            steps += fit_steps(words)
+            steps += fit_steps(words, 'sidebar')
         for side in entry['sideTabs']:
             name, label = TAB_NAMES[side['tab']]
             if name in {'basic', 'extras'}:
@@ -188,10 +228,17 @@ def sidebar(layout: dict, words: Words) -> list[dict]:
             if name == 'text':
                 steps.append(card(words, page, side['tab'], 'tabs|sideBar.tab.text', open=True))
                 continue
+            if not side['groups']:
+                # An empty tab says so and where its kind of control is instead, so every tab of
+                # every page is shown.
+                steps.append(
+                    card(words, page, side['tab'], f'{page}|{side["tab"]}#empty', open=True)
+                )
+                continue
             for index, group in enumerate(side['groups']):
                 found = card(words, page, group, *group_key(page, side['tab'], group), tab=name)
                 if index == 0:
-                    found['text'] = f'On the **{label}** tab: {found["text"]}'
+                    found['text'] = tab_text(label, found['text'])
                 steps.append(found)
         pages.append({'page': page, 'steps': steps})
     pages[-1]['steps'].append(
@@ -205,20 +252,37 @@ def sidebar(layout: dict, words: Words) -> list[dict]:
 
 
 def preferences(words: Words) -> list[dict]:
-    # The tour starts at the preferences, as its title says; the help links follow on Home.
+    # The tour opens Preferences first, as its title says, and shows a setting on each tab it
+    # names; the app bar's tooltip switch and assistant stay in view beside the dialog. A card
+    # over the dialog's dense tab bar would cover it at the usual window size, so the card
+    # before a tab opens it on Next. Next cannot close the dialog (its OK has no name to
+    # press), so the ending asks for OK and names the help on Home.
     steps = [
-        card(words, 'home', target)
-        for target in ('appBar.button.preferences', 'appBar.button.toolTips', 'assistant.toggle')
+        card(words, 'home', 'appBar.button.preferences', check='shown:preferences.theme'),
+        card(words, 'home', 'preferences.colours', check='open:preferences.tab.interface'),
+        card(
+            words,
+            'home',
+            'appBar.button.toolTips',
+            check='open:preferences.tab.updates',
+            reads=['preferences.toolTipLevel', 'preferences.toolTipDelay'],
+        ),
+        card(words, 'home', 'preferences.checkUpdateNow', reads=['preferences.updateStatus']),
+        card(words, 'home', 'preferences.tab.aiAssistance'),
+        card(words, 'home', 'assistant.toggle'),
     ]
-    steps += [card(words, 'home', target) for target in HOME_HELP]
     steps.append(
         dict(
             ending(
                 'home',
-                'That was the last tour. The lessons in **Home → Tutorials** start the learning '
-                'path with **1.1. Open, save and find your way**.',
+                'Close **Preferences** with **OK**; the cog opens it again. On **Home**, '
+                '**Help and feedback** asks for help or reports a problem, and **Documentation** '
+                'opens the user guide. That was the last tour: the lessons in '
+                '**Home → Tutorials** start the learning path with **1.1. Open, save and find '
+                'your way**.',
             ),
-            target='home.tutorials',
+            target='preferences.ok',
+            check='menu-closed:preferences.ok',
         )
     )
     return [{'page': 'home', 'steps': steps}]
@@ -235,7 +299,7 @@ def build() -> tuple[dict[str, str], list[str]]:
     problems = [f'no text for {key} in {TEXTS.name}' for key in words.missing]
     # Every group the app shows is in a tour: on Main or Extra by its tab, the others one by one.
     toured = {s.get('target') for t in tours.values() for p in t for s in p['steps']}
-    for entry in layout['pages']:
+    for entry in layout['layout']:
         for side in entry['sideTabs']:
             if TAB_NAMES[side['tab']][0] in {'basic', 'extras'}:
                 continue

@@ -5,7 +5,7 @@
       "steps": [
         {
           "title": "Workflow tabs",
-          "text": "The tabs at the top lead through the work, left to right, from the project to the report. This tour uses the LBCO example, so every page is filled in.",
+          "text": "The tabs at the top lead through the work, left to right, from the project to the report. This tour uses the LBCO example: La₀.₅Ba₀.₅CoO₃, a cubic perovskite measured with neutrons on HRPT at PSI. With it open, every page is filled in.",
           "page": "home",
           "target": "appBar.workflow"
         },
@@ -80,21 +80,21 @@
         },
         {
           "title": "Structure view",
-          "text": "The structure view draws the cell and its atoms. Drag to turn it.",
+          "text": "The structure view draws the cell and its atoms. Drag to turn it, use the wheel to zoom, and drag with the right mouse button to pan. The toolbar above it switches labels, bonds, polyhedra, the cell and the axes, views along a, b or c, and the atom view, which can draw displacement ellipsoids (ADP).",
           "page": "structure",
-          "target": "mainArea.tab.structure",
-          "open": true
+          "target": "structure.view.plot",
+          "mainTab": "mainArea.tab.structure"
         },
         {
           "title": "Pattern",
-          "text": "The pattern the structure gives in the current experiment.",
+          "text": "The pattern this structure gives in the current experiment, calculated from the model.",
           "page": "structure",
-          "target": "mainArea.tab.pattern",
-          "open": true
+          "target": "chart.view.main",
+          "mainTab": "mainArea.tab.pattern"
         },
         {
           "title": "Main tab",
-          "text": "Main holds Structures, Space group, Cell, Atom sites and Atomic displacements.",
+          "text": "Main holds Structures, Space group, Cell, Atom sites and Atomic displacements. **Load** in **Structures** adds a structure from a CIF, magnetic CIF (.mcif) or .edi file, or from the web: the Crystallography Open Database or EasyDiffraction's collection (lessons 2.2 and 5.2).",
           "page": "structure",
           "target": "sideBar.tab.basic",
           "open": true
@@ -120,28 +120,28 @@
         },
         {
           "title": "Pattern",
-          "text": "Pattern shows the measured pattern and the one the model calculates.",
+          "text": "The measured pattern and the one the model calculates, before the fit.",
           "page": "experiment",
-          "target": "mainArea.tab.pattern",
-          "open": true
+          "target": "chart.view.main",
+          "mainTab": "mainArea.tab.pattern"
         },
         {
           "title": "Meas vs calc",
           "text": "Meas vs calc plots each measured intensity against the calculated one. Before the fit the points spread away from the diagonal; look at this plot again on the Analysis page after the fit.",
           "page": "experiment",
-          "target": "mainArea.tab.measCalc",
-          "open": true
+          "target": "measCalc.points",
+          "mainTab": "mainArea.tab.measCalc"
         },
         {
           "title": "Main tab",
-          "text": "Main holds Experiments, Instrument, Excluded regions, Background, Linked structures and Peak profile.",
+          "text": "Main holds Experiments, Instrument, Excluded regions, Background, Linked structures and Peak profile. **Load** in **Experiments** adds an experiment, or its measured data, from a file, a folder or the web (lesson 3.1). **Profile** in **Peak profile** sets the peak shape: Gaussian, pseudo-Voigt or Thompson-Cox-Hastings for constant wavelength, Jorgensen, Jorgensen-Von Dreele or pseudo-Voigt for time of flight (lessons 3.6 and 3.8).",
           "page": "experiment",
           "target": "sideBar.tab.basic",
           "open": true
         },
         {
           "title": "Extra tab",
-          "text": "Extra holds Peak cutoff, Absorption, Preferred orientation and Scattering source.",
+          "text": "Extra holds Peak cutoff, Absorption, Preferred orientation and Scattering source. **Absorption** has the cylinder models Hewat and Lobanov. **Preferred orientations** adds a March–Dollase correction for a linked structure.",
           "page": "experiment",
           "target": "sideBar.tab.extras",
           "open": true
@@ -157,6 +157,21 @@
           "page": "experiment",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
+        },
+        {
+          "title": "Status bar",
+          "text": "The status bar along the bottom sums up the project, left to right: warnings, the project, its structures and experiments, the calculation engine, the minimizer and the parameters in the fit, free and fixed. **Fit**, at its right end, starts a fit.",
+          "page": "analysis",
+          "target": "statusBar.project",
+          "reads": [
+            "statusBar.warnings",
+            "statusBar.structures",
+            "statusBar.experiments",
+            "statusBar.calculator",
+            "statusBar.minimizer",
+            "statusBar.parameters",
+            "statusBar.fit.button"
+          ]
         },
         {
           "title": "Fit",
@@ -209,7 +224,7 @@
         },
         {
           "title": "Extra tab",
-          "text": "Extra holds Minimizer, Fitting mode, Aliases and Constraints.",
+          "text": "Extra holds Minimizer, Fitting mode, Aliases and Constraints. **Mode**, in **Fitting mode**, fits one experiment, several jointly, or a scan sequentially, each pattern from the previous, or independently, each from the same start (lessons 6.2 and 6.5). A scan adds the **Stacked** and **Map** tabs to the main view, which draw all its patterns together.",
           "page": "analysis",
           "target": "sideBar.tab.extras",
           "open": true
@@ -242,7 +257,7 @@
         },
         {
           "title": "Save the report",
-          "text": "On the **Tools** tab, **Save report** saves the report as HTML, PDF or CIF; see lesson 3.4.",
+          "text": "On the **Tools** tab, **Save report** saves the report as HTML, PDF or CIF (lesson 3.4). A saved file's name turns red when the project has changed since or the file is gone; save again to bring it up to date.",
           "page": "report",
           "target": "report.save",
           "tab": "tools"
@@ -250,7 +265,8 @@
         {
           "title": "End of the tour",
           "text": "Next, the tour **Sidebar in depth** in **Home → Tutorials** shows the Info, Text, Tools and Settings tabs of every page.",
-          "page": "report"
+          "page": "report",
+          "target": "appBar.tab.home"
         }
       ]
     }

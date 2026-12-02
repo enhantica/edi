@@ -1,6 +1,5 @@
 {
-  "note": "The pages as the app lays them out with the LBCO HRPT example open (Analysis after a fit): main-area tabs left to right, sidebar tabs left to right, groups top to bottom. Written by the demo driver's layout: action (tools/docs/interface_tours.py --layout).",
-  "pages": [
+  "layout": [
     {
       "page": "project",
       "mainTabs": [

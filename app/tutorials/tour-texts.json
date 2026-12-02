@@ -1,7 +1,7 @@
 {
   "home|appBar.workflow": {
     "title": "Workflow tabs",
-    "text": "The tabs at the top lead through the work, left to right, from the project to the report. This tour uses the LBCO example, so every page is filled in."
+    "text": "The tabs at the top lead through the work, left to right, from the project to the report. This tour uses the LBCO example: La₀.₅Ba₀.₅CoO₃, a cubic perovskite measured with neutrons on HRPT at PSI. With it open, every page is filled in."
   },
   "home|appBar.button.save": {
     "title": "Save",
@@ -17,15 +17,15 @@
   },
   "home|assistant.toggle": {
     "title": "AI assistant",
-    "text": "The robot opens the AI assistant panel. It answers questions and can work in the app for you. It needs an account with an AI service."
+    "text": "The robot opens the AI assistant panel. It works on the project pages, Project to Report, and is grey on Home. The panel answers questions and can work in the app for you; its microphone button gives voice input where it is installed. Lesson 7.1 connects an AI account."
   },
   "home|appBar.button.toolTips": {
     "title": "Tooltips",
-    "text": "This switch turns help tooltips on or off; right-click it for their level and delay."
+    "text": "On **Interface**, **Show tooltips for** chooses which controls have a tooltip and **Tooltip delay (ms)** how soon it opens. This switch in the app bar turns tooltips off and on; right-click it to come back here. Press Next to open **Updates**."
   },
   "home|appBar.button.preferences": {
     "title": "Preferences",
-    "text": "The cog opens **Preferences**: the choices for the whole app, such as tooltips, colours and the logging level."
+    "text": "The cog opens **Preferences**, the settings for the whole app. Click the cog, or press Next."
   },
   "home|appBar.tab.home": {
     "title": "Home",
@@ -81,7 +81,7 @@
   },
   "structure|mainArea.tab.structure": {
     "title": "Structure view",
-    "text": "The structure view draws the cell and its atoms. Drag to turn it."
+    "text": "The structure view draws the cell and its atoms. Drag to turn it, use the wheel to zoom, and drag with the right mouse button to pan. The toolbar above it switches labels, bonds, polyhedra, the cell and the axes, views along a, b or c, and the atom view, which can draw displacement ellipsoids (ADP)."
   },
   "structure|sideBar.tab.basic": {
     "title": "Main tab",
@@ -141,7 +141,7 @@
   },
   "experiment|mainArea.tab.pattern": {
     "title": "Pattern",
-    "text": "Pattern shows the measured pattern and the one the model calculates."
+    "text": "The measured pattern and the one the model calculates, before the fit."
   },
   "experiment|sideBar.tab.basic": {
     "title": "Main tab",
@@ -204,8 +204,8 @@
     "text": "Tools: what acts on the experiment, such as background estimation and the k-vector search."
   },
   "experiment|group.background_estimate": {
-    "title": "Background estimate",
-    "text": "How the background is estimated from the measured pattern."
+    "title": "Background estimation",
+    "text": "Estimates the background from the measured pattern. **Baseline method** chooses the algorithm, arPLS, SNIP or FABC; lesson 3.7 compares the results."
   },
   "analysis|appBar.tab.analysis": {
     "title": "Open Analysis",
@@ -301,11 +301,11 @@
   },
   "report|group.reportExport": {
     "title": "Export",
-    "text": "Save the report as HTML, PDF or CIF."
+    "text": "Save the report as HTML, PDF or CIF. A file name in red is out of date or gone: save again."
   },
   "report|report.save": {
     "title": "Save the report",
-    "text": "On the **Tools** tab, **Save report** saves the report as HTML, PDF or CIF; see lesson 3.4."
+    "text": "On the **Tools** tab, **Save report** saves the report as HTML, PDF or CIF (lesson 3.4). A saved file's name turns red when the project has changed since or the file is gone; save again to bring it up to date."
   },
   "report|group.reportContents": {
     "title": "Contents",
@@ -325,7 +325,7 @@
   },
   "project|group.metadata": {
     "title": "Project details",
-    "text": "when the project was created and last modified."
+    "text": "When the project was created and last modified."
   },
   "project|group.save_data": {
     "title": "Saving data",
@@ -341,7 +341,7 @@
   },
   "structure|mainArea.tab.pattern": {
     "title": "Pattern",
-    "text": "The pattern the structure gives in the current experiment."
+    "text": "The pattern this structure gives in the current experiment, calculated from the model."
   },
   "experiment|mainArea.tab.measCalc": {
     "title": "Meas vs calc",
@@ -403,32 +403,80 @@
     "title": "Text tab",
     "text": "Text: this page's part of the project as text. Edit it and apply it with the check mark."
   },
-  "home|home.tutorials": {
-    "title": "Tutorials",
-    "text": "The lessons of the learning path and the tours, each run here in the app."
+  "analysis|statusBar": {
+    "title": "Status bar",
+    "text": "The status bar along the bottom sums up the project, left to right: warnings, the project, its structures and experiments, the calculation engine, the minimizer and the parameters in the fit, free and fixed. **Fit**, at its right end, starts a fit."
   },
-  "home|home.documentation": {
-    "title": "Documentation",
-    "text": "The user guide and reference on the web."
+  "structure|sideBar.tab.basic#more": {
+    "title": "",
+    "text": "**Load** in **Structures** adds a structure from a CIF, magnetic CIF (.mcif) or .edi file, or from the web: the Crystallography Open Database or EasyDiffraction's collection (lessons 2.2 and 5.2)."
   },
-  "home|home.changes": {
-    "title": "What's new",
-    "text": "What changed in this version."
+  "experiment|sideBar.tab.basic#more": {
+    "title": "",
+    "text": "**Load** in **Experiments** adds an experiment, or its measured data, from a file, a folder or the web (lesson 3.1). **Profile** in **Peak profile** sets the peak shape: Gaussian, pseudo-Voigt or Thompson-Cox-Hastings for constant wavelength, Jorgensen, Jorgensen-Von Dreele or pseudo-Voigt for time of flight (lessons 3.6 and 3.8)."
   },
-  "home|home.cite": {
-    "title": "How to cite",
-    "text": "How to cite EasyDiffraction in a publication."
+  "experiment|sideBar.tab.extras#more": {
+    "title": "",
+    "text": "**Absorption** has the cylinder models Hewat and Lobanov. **Preferred orientations** adds a March–Dollase correction for a linked structure."
   },
-  "home|home.feedback": {
-    "title": "Help and feedback",
-    "text": "Ask for help, report a problem or suggest an improvement."
+  "analysis|sideBar.tab.extras#more": {
+    "title": "",
+    "text": "**Mode**, in **Fitting mode**, fits one experiment, several jointly, or a scan sequentially, each pattern from the previous, or independently, each from the same start (lessons 6.2 and 6.5). A scan adds the **Stacked** and **Map** tabs to the main view, which draw all its patterns together."
   },
-  "home|home.survey": {
-    "title": "User survey",
-    "text": "A short survey on how you use the app."
+  "sidebar|appBar.tab.project": {
+    "title": "Open Project",
+    "text": "This tour shows the sidebar tabs after Main and Extra on every page: **Info** to read, **Text** to edit the page as text, **Tools** to act on its data and **Settings** for how it is shown and calculated. Open the Project page with its tab, or press Next."
   },
-  "home|home.about": {
-    "title": "About",
-    "text": "The version, the licence and the components."
+  "sidebar|appBar.tab.structure": {
+    "title": "Open Structure",
+    "text": "Next, the same tabs for the structure. Open the Structure page with its tab, or press Next."
+  },
+  "sidebar|appBar.tab.experiment": {
+    "title": "Open Experiment",
+    "text": "Next, the same tabs for the experiment. Open the Experiment page with its tab, or press Next."
+  },
+  "sidebar|appBar.tab.analysis": {
+    "title": "Open Analysis",
+    "text": "Next, the same tabs for the analysis. Its Info tab reads the last fit. Open the Analysis page with its tab, or press Next."
+  },
+  "sidebar|appBar.tab.report": {
+    "title": "Open Report",
+    "text": "Last, the same tabs for the report. Open the Report page with its tab, or press Next."
+  },
+  "sidebar|statusBar.fit.button": {
+    "title": "Fit",
+    "text": "The Info tab of this page shows the results of the last fit, so run one first: click **Fit**, or press Next."
+  },
+  "sidebar|fit.results.ok": {
+    "title": "Fit results",
+    "text": "Find the status, Success, and the reduced χ², close to 1 for a good fit. Close the results with **OK**: the Info tab keeps them, with each fitted parameter and the R values."
+  },
+  "project|sideBar.tab.tools#empty": {
+    "title": "Tools tab",
+    "text": "The Project page has no tools: they act on a structure or an experiment, on their own pages."
+  },
+  "analysis|sideBar.tab.tools#empty": {
+    "title": "Tools tab",
+    "text": "The Analysis page has no tools. **Fit** in the status bar runs the fit."
+  },
+  "report|sideBar.tab.info#empty": {
+    "title": "Info tab",
+    "text": "The Report page has nothing more to read: the report in the main view shows it all."
+  },
+  "report|sideBar.tab.settings#empty": {
+    "title": "Settings tab",
+    "text": "The Report page has no settings. **Contents** on the Main tab chooses the parts the report shows."
+  },
+  "home|preferences.tab.aiAssistance": {
+    "title": "AI assistance",
+    "text": "**AI assistance** holds the assistant's sources and support details. It is grey where the assistant is not available; lesson 7.1 sets up an account."
+  },
+  "home|preferences.colours": {
+    "title": "Appearance",
+    "text": "**Appearance**, the first tab, holds the **Theme**, Light, Dark or the system's choice, and the colours of the charts: **Palette** colours their curves. Press Next to open the **Interface** tab."
+  },
+  "home|preferences.checkUpdateNow": {
+    "title": "Updates",
+    "text": "**Updates** looks for a new version with **Check now**. In an installed desktop release, **Open Maintenance Tool** shows here too: it adds the optional components, the AI assistants and voice input."
   }
 }

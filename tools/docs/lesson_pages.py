@@ -258,6 +258,7 @@ TAGS = ROOT / 'app/examples/tags.json'
 # The facet that says what a lesson is for. A lesson takes it from its record's `purpose`, by what
 # it teaches, never from its start cases: opening and saving a fitted example is not fitting.
 PURPOSE = 'purpose'
+FITTING_MODE = 'fittingMode'
 
 
 def lesson_tags(record: dict) -> list[str]:
@@ -265,11 +266,21 @@ def lesson_tags(record: dict) -> list[str]:
     catalogue = ROOT / 'app/examples/metadata.json'
     metadata = json.loads(catalogue.read_text(encoding='utf-8'))['examples']
     facets = json.loads(TAGS.read_text(encoding='utf-8'))['tags']
-    cases = [c['case'] for c in record['start'].get('cases', []) if c['case'] in metadata]
+    # A case the record marks optional (a reuse case the learner may try) does not describe
+    # the lesson.
+    cases = [
+        c['case']
+        for c in record['start'].get('cases', [])
+        if c['case'] in metadata and not c.get('optional')
+    ]
+    purpose = record.get(PURPOSE) or []
     tags = ['tutorial:Lesson', *time_tag(minutes_by_id().get(record['id']))]
     for facet in facets:
         if facet == PURPOSE:
-            values = record.get(PURPOSE) or []
+            values = purpose
+        elif facet == FITTING_MODE and 'refinement' not in purpose:
+            # How a fit runs says nothing about a lesson that fits nothing.
+            values = []
         else:
             values = [v for case in cases for v in metadata[case]['values'].get(facet, [])]
         for value in values:
