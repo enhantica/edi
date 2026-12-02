@@ -39,8 +39,9 @@ same class kept coming back in lessons not yet looked at.
    The same midpoint positions the card and its arrow after text reflows. The learner can move the card by its header grip.
    Try a wider or narrower card with the same font. If a target in the app bar, main tabs or sidebar tabs still has
    no clear facing edge, make room for the card below the bar and keep the page's controls visible. Make room above the
-   parameter pickers if the card cannot fit around them. Release the space at the next step or when the tutorial ends. If the fixed arrow still cannot reach without covering a protected control,
-   leave the card clear and keep the target outline.
+   parameter pickers or below the chart's datablock, point and bank selectors if the card cannot fit around them.
+   Release the space at the next step or when the tutorial ends. If the fixed arrow still cannot reach without covering a
+   protected control, leave the card clear and keep the target outline.
    The walk records the missing arrow as a placement failure.
    Beside a dialog, the card wraps to fit the free side of the window when at least 12 em are available.
    If a control near the dialog's edge lacks room for the card, shift the dialog sideways when both fit in the

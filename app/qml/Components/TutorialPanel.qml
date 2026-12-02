@@ -2700,6 +2700,8 @@ Popup {
         } else if (target.startsWith("sideBar.tab.")) {
             bar = "sidebarTabs";
             edge = ItemLocator.visibleRect(item.TabBar.tabBar);
+        } else if (panel.isWithin(item, ItemLocator.find(window, "mainArea.blockSelectorRow"))) {
+            bar = "blockSelectors";
         } else {
             const pickers = ItemLocator.find(window, "parameters.pickers");
             if (!pickers || !panel.isWithin(item, pickers))
