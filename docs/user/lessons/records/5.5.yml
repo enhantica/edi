@@ -139,8 +139,9 @@ steps:
     page: structure
     target: propagationVector.vector.0
     tab: basic
-  - title: Read the magnetic cell
-    text: '**a**, **b** and **c** are 8.35 Å: the magnetic cell is twice the parent cubic cell, 4.175 Å, along each axis.'
+  - title: Read the cubic-axis supercell
+    text: '**a**, **b** and **c** are 8.35 Å, double the parent cubic cell along each axis. This file uses a cubic-axis supercell
+      for the magnetic model. The conventional setting of C_c2/c is monoclinic.'
     page: structure
     target: cell.length_a
     tab: basic
@@ -151,15 +152,14 @@ steps:
     target: parentSpaceGroup.name
     tab: extras
   - title: Read the cell transform
-    text: 'On the **Text** tab, the structure block has the line `_parent_space_group.child_transform_Pp_abc 2a,2b,2c;0,0,0`:
-      the transform from the parent cell to the magnetic cell, twice as long along each axis.'
+    text: On the **Text** tab, find `_parent_space_group.child_transform_Pp_abc 2a,2b,2c;0,0,0`. It gives the change from
+      the parent cell to this file’s cubic-axis supercell.
     page: structure
     target: text.view
     tab: text
-  explain: 'The parent group is the symmetry of the crystal without its magnetic order. It is Fm-3m, number 225, the cubic
-    group of NiO above its ordering temperature. The transform 2a,2b,2c;0,0,0 doubles the parent cell along each axis: the
-    magnetic cell is 8.35 Å, twice the cubic 4.175 Å. k = 1/2,1/2,1/2 means neighbouring Ni planes along the cube diagonal
-    have opposite moments.'
+  explain: The parent group Fm-3m (number 225) describes NiO above its ordering temperature. The transform `2a,2b,2c;0,0,0`
+    gives the supplied 8.35 Å cubic-axis supercell from the 4.175 Å parent cell. The conventional setting of the magnetic
+    group C_c2/c is monoclinic. With k = 1/2,1/2,1/2, neighboring Ni planes along the cube diagonal have opposite moments.
 - id: step-03
   action: Locate the time-reversing translation.
   interfaces:
@@ -230,7 +230,9 @@ steps:
     \ moment.crystalaxis_z):\n    print(value, 'tied by symmetry' if value.symmetry_constrained else 'free to fit')"
   cli: '# Moment: site, Mx, My, Mz in μB, then the symmetry form; My and Mz carry brackets, so they are free
 
-    grep -A 1 _atom_site_moment.spherical_azimuthal nio/structures/nio.edi | cut -d '' '' -f 1-5
+    echo ''Site Mx (μB) My (μB) Mz (μB) Symmetry''
+
+    awk ''/^_atom_site_moment.spherical_azimuthal/ {getline; print $1, $2, $3, $4, $5; exit}'' nio/structures/nio.edi
 
     '
   callouts:
@@ -250,16 +252,28 @@ steps:
   - cli
   python: 'project.analysis.fit()
 
-    # The results show in a notebook front end that renders HTML, such as JupyterLab or VS Code.
+    print(''Scale:'', experiment.linked_structures[''nio''].scale)
 
-    # Its charts load their libraries from the web, so they need an internet connection.
+    print(''W:'', experiment.peak.broad_gauss_w, ''degrees squared'')
+
+    print(''Moment (μB):'', moment.crystalaxis_x, moment.crystalaxis_y, moment.crystalaxis_z)
+
 
     project.display.fit.results()'
   cli: 'python -m edi fit nio
 
+
+    # The NiO scale and the Gaussian width term W (degrees squared)
+
+    awk ''/^_linked_structure.scale/ {getline; print "Scale:", $2; exit}'' nio/experiments/d20.edi
+
+    grep ''^_peak.broad_gauss_w '' nio/experiments/d20.edi
+
     # Fitted moment: Mx, My, Mz, symmetry form, then its size in μB
 
-    grep -A 1 _atom_site_moment.spherical_azimuthal nio/structures/nio.edi | cut -d '' '' -f 1-6
+    echo ''Site Mx (μB) My (μB) Mz (μB) Symmetry |M| (μB)''
+
+    awk ''/^_atom_site_moment.spherical_azimuthal/ {getline; print $1, $2, $3, $4, $5, $6; exit}'' nio/structures/nio.edi
 
     '
   callouts:
@@ -279,6 +293,28 @@ steps:
     page: analysis
     target: fit.results.list
     check: results-closed
+  - title: Show the Linked structures parameters
+    text: Choose **Linked structures** as the category filter above **Parameters**.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Linked structures
+    tab: basic
+  - title: Read the fitted scale
+    text: The NiO **Scale** is 0.0999(3). The simulated pattern used 0.1000.
+    page: analysis
+    target: parameters.value@experiment.linked_structures.nio.scale
+    tab: basic
+  - title: Show the Peak profile parameters
+    text: Choose **Peak profile** as the category filter above **Parameters**.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Peak profile
+    tab: basic
+  - title: Read the fitted width term
+    text: The fitted **W** is 0.4093(7) degrees squared. The simulated pattern used 0.4100 degrees squared.
+    page: analysis
+    target: parameters.value@experiment.peak.broad_gauss_w
+    tab: basic
   - title: Show the Magnetic moments parameters
     text: Choose **Magnetic moments** as the category filter above the **Parameters** table.
     page: analysis
@@ -302,10 +338,10 @@ steps:
     page: structure
     target: atomSiteMoments.list
     tab: basic
-  explain: 'The fit frees 4 values: the scale, W, and My and Mz of Ni. It converges after 4 iterations at reduced χ² 1.05
-    and Rwp 5.04 %, with My 0.72(12) μB and Mz −1.60(6) μB; Mx follows My. The time at the end of the summary, about 2 s,
-    is the solver alone. On the command line the whole command takes longer, about 45 s here, because it also reads and saves
-    the project.'
+  explain: The fit converges after 4 iterations at reduced χ² 1.05 and Rwp 5.04 %. Compare the fitted scale 0.0999(3) and
+    W 0.4093(7) degrees squared with the simulation’s 0.1000 and 0.4100. The fitted moment is (0.72(12), 0.72(12), −1.60(6))
+    μB, compared with (0.78, 0.78, −1.56) μB in the simulation. Mx follows My. Parentheses give the standard uncertainty in
+    the last digits.
 - id: step-07
   action: Save the result.
   interfaces:
@@ -420,8 +456,8 @@ steps:
     tab: info
     check: open:group.space_group_symop_magn_centering
   - title: Check the anti-translations
-    text: 'Scroll the table down: rows 17 to 32 still end in `-1`, with time reversal. Next: lesson 6.1, Two phases in one
-      pattern, starts the lessons on several phases and experiments.'
+    text: Scroll the table down. Rows 17 to 32 still end in `-1`, with time reversal. Next is lesson 5.6, Fit a magnetic single
+      crystal.
     page: structure
     target: generated.space_group_symop_magn_centering.list
     tab: info
@@ -440,4 +476,4 @@ data:
 - Catalogue project `pd-neut-cwl_nio-d20_synthetic` → `projects/pd-neut-cwl_nio-d20_synthetic.zip`. [Published collection
   index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - 'The pattern is simulated; how it was made, with the generating values: [`PROVENANCE.md`](docs/user/cli/pd-neut-cwl_nio-d20_synthetic/PROVENANCE.md).'
-next: '6.1'
+next: '5.6'

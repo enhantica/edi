@@ -219,8 +219,8 @@ steps:
     page: project
     target: project.location
     tab: basic
-  explain: Candidate B is made from this saved copy, so it starts from the values candidate A fitted. Its scale, profile and
-    cell are already fitted, so a poor start for them cannot explain a worse fit of B.
+  explain: Candidate B starts from the saved copy of A. Both fits use the same measured pattern and free the same kinds of
+    parameters. The scale, profile and cell values were optimized for A. The comparison tests B from this particular start.
 - id: step-04
   action: Open candidate B.
   interfaces:
@@ -381,9 +381,9 @@ steps:
 
     # Open both reports and zoom each pattern chart to 10-40° to see where the residual peaks
 
-    python -m edi report cosio_candidate_a --output candidate-a-report.html
+    python -m edi report cosio_candidate_a --offline --output candidate-a-report.html
 
-    python -m edi report cosio_candidate_b --output candidate-b-report.html
+    python -m edi report cosio_candidate_b --offline --output candidate-b-report.html
 
     '
   explain: From 2θ 10 to 40°, candidate A's residual runs from −129 to +172 counts, largest at the first magnetic peak near
@@ -405,19 +405,22 @@ steps:
     target: appBar.tab.structure
     check: page:structure
   - title: Compare the moment sizes
-    text: 'Candidate B''s moments: **|M|** of Co1 about 1.5 μB and **My** of Co2 about 0.5 μB. A Co²⁺ ion with three unpaired
-      electrons gives 3 μB from spin alone, and its orbital moment can add more. Candidate A''s 3.15 and 2.59 μB are of that
-      size, candidate B''s are far below it. This is a plausibility check: the fit statistics decide.'
+    text: For candidate B, Co1 has **|M|** about 1.45(16) μB and Co2 has **My** about 0.53(40) μB. Single-crystal measurements
+      on Co₂SiO₄ at 2.5 K give 3.87(3) and 3.35(2) μB.
     page: structure
-    target: atomSiteMoments.list
+    target: atomSiteMoment.modulus.0
     tab: basic
+    reads:
+    - atomSiteMoment.my.1
   - title: Compare the allowed components
     page: structure
     tab: basic
-    target: atomSiteMoments.list
+    target: atomSiteMoment.symmform.0
     text: 'The **Symmetry** column is the same as for candidate A: **Mx,My,Mz** on Co1 and **0,My,0** on Co2. Both groups
       allow these components on each site. They differ in how the moments of the 4 equivalent Co atoms of a site are related:
       in 62.448 they add up to a net moment, in 62.441 they cancel.'
+    reads:
+    - atomSiteMoment.symmform.1
   cli: 'echo ''Candidate A''
 
     awk ''/^_atom_site_moment.spherical_azimuthal/ {print "site Mx My Mz symmetry |M|"; on = 1; next} on && NF {m = $6; sub(/\(.*/,
@@ -429,12 +432,13 @@ steps:
     "", m); printf "%s %s %s %s %s %.2f\n", $1, $2, $3, $4, $5, m; next} on {exit}'' cosio_candidate_b/structures/cosio.edi
 
     '
-  explain: 'Both groups allow Mx, My and Mz on Co1 and only My on Co2. They differ in how the moments of the 4 equivalent
-    Co atoms of a site are related: in 62.441 they cancel, in 62.448 they add up to a net moment. Candidate A gives 3.15 μB
-    on Co1 and 2.59 μB on Co2. Candidate B gives 1.45 and 0.53(40) μB: much smaller, and the Co2 value is poorly determined.
-    3 μB is the spin-only moment of Co²⁺, with three unpaired electrons. The ordered moment of a real Co²⁺ ion also has an
-    orbital part and depends on the material, so 3 μB is only the expected size, not a value the fit must reach. The moments
-    check that a candidate is plausible; the reduced χ² and the residual at the magnetic peaks choose between the candidates.'
+  explain: Both groups allow Mx, My and Mz on Co1 and only My on Co2. In 62.441 the moments of equivalent Co atoms cancel.
+    In 62.448 they add up to a net moment. Candidate A gives 3.15(3) μB for Co1 and 2.588(40) μB for Co2. Candidate B gives
+    1.45(16) and 0.53(40) μB. A fully ordered high-spin Co²⁺ ion has a spin-only reference of about 3 μB. Orbital contributions
+    and the material affect the measured moment. For comparison, Sazonov et al. measured 3.87(3) and 3.35(2) μB in Co₂SiO₄
+    at 2.5 K by single-crystal diffraction. The values from this powder fit differ, but candidate A is closer for both sites.
+    The residual and reduced χ² give the direct comparison for this pattern. [Sazonov et al., Acta Cryst. B 65 (2009), Table
+    4](https://doi.org/10.1107/S0108768109042499).
 - id: step-09
   action: Choose a candidate.
   interfaces:
@@ -445,9 +449,8 @@ steps:
     \    low, high = residual_range(project)\n    print(f'{label}: reduced χ² {result.reduced_chi_square:.2f}, residual {low:.0f}\
     \ to {high:.0f} counts')\nby_chi_square = min(candidates, key=lambda label: candidates[label][1].reduced_chi_square)\n\
     by_residual = min(candidates, key=lambda label: max(map(abs, residual_range(candidates[label][0]))))\nprint('Lowest reduced\
-    \ χ²:', by_chi_square, '· smallest residual from 10 to 40°:', by_residual)\n# This code checks the two criteria that choose.\
-    \ Then check that the moments are plausible:\n# of the size of the 3 μB spin-only moment of Co2+, which an orbital part\
-    \ can raise (step 8).\nfor label in sorted({by_chi_square, by_residual}):\n    print('Moments of candidate', label)\n\
+    \ χ²:', by_chi_square, '· smallest residual from 10 to 40°:', by_residual)\n# Compare the fitted moments with the single-crystal\
+    \ reference from step 8.\nfor label in sorted({by_chi_square, by_residual}):\n    print('Moments of candidate', label)\n\
     \    print_moments(candidates[label][0])\n# Both statistics favour candidate A, and its moments are plausible. The report\
     \ below shows it.\nproject = project_a"
   callouts:
@@ -457,18 +460,16 @@ steps:
     target: appBar.tab.analysis
     check: page:analysis
   - title: Choose the candidate
-    text: 'Candidate B ends at a reduced χ² of about 57.0, candidate A at about 6.25. Keep the candidate with the lower value
-      only if its residual is also smaller at the magnetic peaks: here candidate A, saved in `cosio_candidate_a`. Its moments,
-      about 3 μB, are also plausible for Co²⁺. Next: lesson 5.5, Type IV.'
+    text: Candidate A gives reduced χ² 6.25 rather than 57.03 and leaves smaller residuals at the magnetic peaks. Keep candidate
+      A in `cosio_candidate_a`. Next is lesson 5.5, Type IV.
     page: analysis
     target: statusBar.fit.values
   cli: 'grep -H _fit_result.reduced_chi_square cosio_candidate_a/analysis/analysis.edi cosio_candidate_b/analysis/analysis.edi
 
     '
-  explain: 'Keep the candidate with the lower reduced χ² only when its residual at the magnetic peaks is also smaller. Candidate
-    A wins on both: reduced χ² 6.25 against 57.03, and a residual within 172 against 1451 counts. Its moments, 3.15 and 2.59
-    μB, are also of the size expected for Co²⁺; candidate B''s are not. Candidate A is the known D20 model of lesson 5.1,
-    with the same 47 free parameters.'
+  explain: Candidate A gives reduced χ² 6.25 versus 57.03 for candidate B. The largest absolute residual from 10 to 40° is
+    172 counts for A and 1451 for B. These results favor candidate A for the starts used here. It is the known D20 model of
+    lesson 5.1.
 results:
 - 'Candidate A, 62.441: reduced χ² 6.25, residual from 10 to 40° between −129 and +172 counts, Co1 3.15 μB and Co2 2.588(40)
   μB.'

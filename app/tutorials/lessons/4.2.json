@@ -19,7 +19,7 @@
         },
         {
           "title": "Open the HEiDi fitting example",
-          "text": "Click **Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)** (the **Fitting** one) to open it: the structure with its measured reflections already set up.",
+          "text": "Click **Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)** (the **Fitting** one). This copy uses all 220 reflections. The exclusions from lesson 4.1 stay in that exercise.",
           "page": "project",
           "target": "examples.open.sc-neut-cwl_tb2ti2o7-heidi",
           "check": "example:sc-neut-cwl_tb2ti2o7-heidi"
@@ -185,7 +185,7 @@
         },
         {
           "title": "Read the Pattern chart",
-          "text": "The **Pattern** chart shows each reflection at its Q: measured F² as a point, calculated F² as a bar, and their difference below. Use it to see which reflections, and at which Q, the model still misses.",
+          "text": "Read the differences in the lower part of **Pattern** against Q (Å⁻¹), the magnitude of the scattering vector. The largest difference relative to its standard uncertainty is 2 2 0 at Q about 1.75 Å⁻¹.",
           "page": "analysis",
           "target": "chart.view.main"
         },

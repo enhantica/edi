@@ -175,7 +175,7 @@
     {
       "id": "lesson-2.5",
       "title": "2.5. Your own ties and equations",
-      "description": "Name parameters with aliases and tie them with your own equations",
+      "description": "Tie complementary occupancies and check a site shared by seven cations",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -188,6 +188,10 @@
         "tutorial:Lesson",
         "purpose:refinement",
         "fittingMode:single",
+        "sampleForm:powder",
+        "probe:neutron",
+        "probe:x-ray",
+        "beamMode:constant wavelength",
         "structure:crystal"
       ]
     },
@@ -318,7 +322,7 @@
     {
       "id": "lesson-3.7",
       "title": "3.7. Automatic background estimate",
-      "description": "Estimate the background from the data and from a calculated model",
+      "description": "Estimate background points and fit a Chebyshev background",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -333,7 +337,8 @@
         "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
-        "beamMode:constant wavelength"
+        "beamMode:constant wavelength",
+        "beamMode:time-of-flight"
       ]
     },
     {
@@ -590,6 +595,28 @@
         "purpose:refinement",
         "fittingMode:single",
         "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "structure:magnetic"
+      ]
+    },
+    {
+      "id": "lesson-5.6",
+      "title": "5.6. Fit a magnetic single crystal",
+      "description": "Fit three temperatures separately and compare cobalt moments",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/5.6.json",
+      "tags": [
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:independent",
+        "sampleForm:single crystal",
         "probe:neutron",
         "beamMode:constant wavelength",
         "structure:magnetic"

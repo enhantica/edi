@@ -79,6 +79,5 @@ successors:
     lesson: '4.3'
     covered: by 4.3 and 6.4, on the same data
   sc-neut-cwl_cosio-heidi:
-    lesson: '4.2'
-    not covered: independent fits of several datasets (three temperatures), a magnetic structure from single-crystal
-      data
+    lesson: '5.6'
+    covered: by 5.6 (independent fits at three temperatures and magnetic moments), on the same data

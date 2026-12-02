@@ -31,7 +31,8 @@ learn:
 - Fit scale, an independent coordinate, ADPs and extinction.
 - Read intensity-based fit statistics.
 start:
-  note: Open the HEiDi example, fix every parameter, then free them again in four stages.
+  note: Open a fresh HEiDi example with all 220 reflections available to the fit. The exclusions from lesson 4.1 stay in that
+    exercise. Fix every parameter, then free them again in four stages.
   cases:
   - case: sc-neut-cwl_tb2ti2o7-heidi
     files:
@@ -85,8 +86,8 @@ steps:
     target: examples.search
     check: examples-search:sc-neut-cwl_tb2ti2o7-heidi
   - title: Open the HEiDi fitting example
-    text: 'Click **Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)** (the **Fitting** one) to open it: the structure with its measured
-      reflections already set up.'
+    text: Click **Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)** (the **Fitting** one). This copy uses all 220 reflections. The
+      exclusions from lesson 4.1 stay in that exercise.
     page: project
     target: examples.open.sc-neut-cwl_tb2ti2o7-heidi
     check: example:sc-neut-cwl_tb2ti2o7-heidi
@@ -109,7 +110,7 @@ steps:
     check: free-choice:fixed:All categories
     tab: basic
   explain: 'The example comes with 12 parameters free. The lesson frees them again in four stages, each adding to the one
-    before: 1, 2, 10 and then 12 free parameters.'
+    before: 1, 2, 10 and then 12 free parameters. This copy starts with all 220 reflections available to the fit.'
 - id: step-02
   action: Free the scale.
   interfaces:
@@ -356,20 +357,22 @@ steps:
     \ (F² meas − F² calc) / s.u., at its Q = 4π sinθ/λ, largest first\nreflections = experiment.refln\nrows = []\nfor row\
     \ in range(len(reflections.index_h)):\n    misfit = (reflections.intensity_meas[row] - reflections.intensity_calc[row])\
     \ / reflections.intensity_meas_su[row]\n    q = 4 * math.pi * reflections.sin_theta_over_lambda[row]\n    hkl = reflections.index_h[row],\
-    \ reflections.index_k[row], reflections.index_l[row]\n    rows.append((abs(misfit), q, misfit, hkl))\nprint('Q (1/Å) \
-    \ misfit  h k l')\nfor _, q, misfit, hkl in sorted(rows, reverse=True)[:5]:\n    print(f'{q:7.2f} {misfit:7.2f}  ', *hkl)\n\
-    \n# The measured-against-calculated chart\nproject.display.pattern('heidi')"
+    \ reflections.index_k[row], reflections.index_l[row]\n    measured = reflections.intensity_meas[row]\n    calculated =\
+    \ reflections.intensity_calc[row]\n    rows.append((abs(misfit), q, misfit, hkl, measured, calculated))\nprint('Q (1/Å)\
+    \  misfit  h k l  F² measured  F² calculated')\nfor _, q, misfit, hkl, measured, calculated in sorted(rows, reverse=True)[:5]:\n\
+    \    print(f'{q:7.2f} {misfit:7.2f}  ', *hkl, f'{measured:10.2f} {calculated:13.2f}')\n\n# The measured-against-calculated\
+    \ chart\nproject.display.pattern('heidi')"
   cli: "# The Pattern view along Q is in the app only. The same reading from the saved reflections:\n# the misfit, (F² meas\
     \ − F² calc) / s.u., at Q = 4π sinθ/λ, the five largest first\necho 'Q (1/Å)  misfit  h k l'\nawk '/^_refln.include_status/\
     \ {on = 1; next} on && NF == 10 {\n       m = ($5 - $9) / $6; printf \"%6.2f %7.2f %7.2f   %s %s %s\\n\", (m < 0 ? -m\
     \ : m), 4 * 3.14159265 * $8, m, $2, $3, $4 }' \\\n  tb/experiments/heidi.edi | sort -gr | awk 'NR <= 5 {print substr($0,\
     \ 8)}'\n# Reduced chi-square, R(F²) and wR(F²) of the last fit, then the report with the measured-against-calculated chart\n\
     grep -E '_fit_result.(reduced_chi_square|prof_r_factor|prof_wr_factor) ' tb/analysis/analysis.edi\npython -m edi report\
-    \ tb --output tb-report.html\n"
+    \ tb --offline --output tb-report.html\n"
   callouts:
   - title: Read the Pattern chart
-    text: 'The **Pattern** chart shows each reflection at its Q: measured F² as a point, calculated F² as a bar, and their
-      difference below. Use it to see which reflections, and at which Q, the model still misses.'
+    text: Read the differences in the lower part of **Pattern** against Q (Å⁻¹), the magnitude of the scattering vector. The
+      largest difference relative to its standard uncertainty is 2 2 0 at Q about 1.75 Å⁻¹.
     page: analysis
     target: chart.view.main
   - title: Open the Meas vs calc view
