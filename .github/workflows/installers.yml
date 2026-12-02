@@ -763,7 +763,6 @@ jobs:
           PYTHONPATH: tools/release
         shell: bash
         run: |
-          python3 -m pip install --quiet pyyaml
           version=$(python3 tools/release/test_build.py --repo "$GITHUB_REPOSITORY" --components components \
             --deliveries preview-delivery --output test-build | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')
           # The shared counter gives each number to one repository: a release holding it is a fault.
