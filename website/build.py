@@ -32,12 +32,13 @@ from checks.gui_capture import validate_bundle
 from checks.gui_topics import validate_topics
 from contributors import load as load_contributors
 from contributors import with_contributors
+from prepare_notebooks import PACKAGE_VERSION
 from render_downloads import render as render_downloads
 from render_experiments import render as render_experiments
 from render_interfaces import render as render_interfaces
 from render_learning import render as render_learning
 from render_lessons import render_lessons, write_lesson_lists
-from render_package_index import write_package_index
+from render_package_index import listed_wheels, write_package_index
 from render_parameter_reference import anchor
 from render_parameter_reference import render as render_parameter_reference
 from render_release_notes import latest_release
@@ -1164,6 +1165,45 @@ def _local_releases() -> list[list[dict]] | None:
     return pages
 
 
+def _stable_release(pages: list[list[dict]], tag: str) -> list[list[dict]]:
+    current = [
+        release
+        for page in pages
+        for release in page
+        if release['tag_name'] == tag and not release['draft'] and not release['prerelease']
+    ]
+    if len(current) != 1:
+        raise SystemExit(f'Expected one published stable release for {tag}')
+    selected = [current]
+    if not listed_wheels(selected):
+        raise SystemExit(f'{tag} has no verified Python wheels')
+    return selected
+
+
+def _render_release_pages(originals: dict[Path, str], pages: list[list[dict]]) -> None:
+    docs = ROOT / 'surfaces/docs'
+    tag = os.environ.get('EDI_DOCS_TAG')
+    current = _stable_release(pages, tag) if tag else pages
+    (docs / 'changelog.md').write_text(render_release_notes(pages), encoding='utf-8')
+    home = docs / 'index.md'
+    home.write_text(_with_latest_release(originals[home], current), encoding='utf-8')
+    for kind, path in (('online', 'application/desktop.md'), ('cli', 'cli/standalone.md')):
+        page = docs / path
+        content = render_downloads(originals[page], current, kind=kind)
+        if tag and content == originals[page]:
+            raise SystemExit(f'{tag} has no {kind} downloads')
+        page.write_text(content, encoding='utf-8')
+    if tag:
+        setup = docs / 'python/setup.md'
+        setup.write_text(originals[setup].replace(PACKAGE_VERSION, tag[1:]), encoding='utf-8')
+
+
+def _publish_package_index(output: Path, pages: list[list[dict]]) -> None:
+    if os.environ.get('EDI_DOCS_TAG'):
+        pages = [[release for release in page if not release['prerelease']] for page in pages]
+    write_package_index(output, pages)
+
+
 def main() -> None:  # noqa: PLR0915 - the build, step by step
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('concept', choices=[*CONCEPTS, 'all'], nargs='?', default='all')
@@ -1208,7 +1248,15 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
     ]
     originals = {
         path: path.read_text(encoding='utf-8')
-        for path in (changelog, desktop, cli, home, about, *overviews)
+        for path in (
+            changelog,
+            desktop,
+            cli,
+            ROOT / 'surfaces/docs/python/setup.md',
+            home,
+            about,
+            *overviews,
+        )
     }
     try:
         about.write_text(
@@ -1227,12 +1275,7 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
             render_tutorials(ROOT / 'surfaces/docs/assets/tutorials', ROOT / '.tutorials')
         if args.github_releases:
             releases = json.loads(args.github_releases.read_bytes())
-            changelog.write_text(render_release_notes(releases), encoding='utf-8')
-            home.write_text(_with_latest_release(originals[home], releases), encoding='utf-8')
-            desktop.write_text(render_downloads(originals[desktop], releases), encoding='utf-8')
-            cli.write_text(
-                render_downloads(originals[cli], releases, kind='cli'), encoding='utf-8'
-            )
+            _render_release_pages(originals, releases)
         elif 'surfaces' in names and (releases := _local_releases()) is not None:
             changelog.write_text(render_release_notes(releases), encoding='utf-8')
             home.write_text(_with_latest_release(originals[home], releases), encoding='utf-8')
@@ -1242,7 +1285,7 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
         for path, original in originals.items():
             path.write_text(original, encoding='utf-8')
     if 'surfaces' in names:
-        write_package_index(output, releases if args.github_releases else [])
+        _publish_package_index(output, releases if args.github_releases else [])
         # What list_tutorials and download_tutorial read, at the site's tutorials/ (ADR-0075).
         shutil.copytree(ROOT / '.tutorials', output / 'tutorials', dirs_exist_ok=True)
     _check_links(output.resolve(), args.base_url)

@@ -30,6 +30,7 @@ nav:
       - dev/local-crysta.md
       - dev/public-site.md
       - dev/installers.md
+      - release-notes/next.md
       - dev/assistant-protocol.md
       - dev/assistant-prompt-trials.md
       - Adrs:
@@ -151,6 +152,7 @@ nav:
           - "ADR-0114 Le Bail and Pawley fits": dev/adrs/0114-le-bail-and-pawley.md
           - "ADR-0115 Long-lived dev and stable main": dev/adrs/0115-long-lived-dev-and-stable-main.md
           - "ADR-0116 Shared parameters and the joint fit of a scan": dev/adrs/0116-shared-parameters-and-the-parametric-mode.md
+          - "ADR-0117 Seasonal home decorations": dev/adrs/0117-seasonal-home-decorations.md
           - "ADR-0118 The Info tab": dev/adrs/0118-the-info-tab.md
           - "ADR-0119 Lesson records and the learning path": dev/adrs/0119-lesson-records.md
           - "ADR-0120 Tutorial inspection before every release": dev/adrs/0120-tutorial-inspection-before-a-release.md
