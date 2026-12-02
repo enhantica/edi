@@ -2559,10 +2559,8 @@ Popup {
     closePolicy: Popup.NoAutoClose
     width: EaStyle.Sizes.fontPixelSize * 26
     padding: EaStyle.Sizes.fontPixelSize
-    // The same space on every side, measured from what shows (the owner, 2026-11-02): from the top of the heading's
-    // letters and from the bottom of the icons' glyphs, not from the line boxes and buttons around them.
+    // Measure the top padding from the heading's ink.
     topPadding: Math.max(0, padding - headingInk.inkTop)
-    bottomPadding: Math.max(0, padding - calloutControls.inkBottomInset)
 
     // The dialogs' dimmed background (EaElements.Dialog).
     T.Overlay.modal: Rectangle {
@@ -2578,6 +2576,7 @@ Popup {
     onOpened: Qt.callLater(panel.reveal)
     onHeightChanged: Qt.callLater(panel.place)
     onStepChanged: {
+        panel.outlineBox?.endPulse();
         panel.draggedStep = -1;
         panel.dragOffset = Qt.point(0, 0);
     }
@@ -2935,11 +2934,37 @@ Popup {
         id: outlineComponent
 
         Rectangle {
+            id: outline
+
             visible: false
             z: 1000
             color: "transparent"
             border.width: 2
             border.color: AppColors.calloutBorder
+
+            function pulse() {
+                pulseOpacity.restart();
+            }
+            function endPulse() {
+                pulseOpacity.stop();
+                outline.opacity = 1;
+            }
+            SequentialAnimation {
+                id: pulseOpacity
+                NumberAnimation {
+                    target: outline
+                    property: "opacity"
+                    from: 1
+                    to: 0.45
+                    duration: 110
+                }
+                NumberAnimation {
+                    target: outline
+                    property: "opacity"
+                    to: 1
+                    duration: 180
+                }
+            }
         }
     }
     function hideOutline() {
@@ -3019,14 +3044,21 @@ Popup {
             EaElements.Label {
                 id: grip
                 objectName: "tutorial.grip"
+                anchors.verticalCenter: parent.verticalCenter
                 visible: !panel.introShown
                 font.family: EaStyle.Fonts.iconsFamily
                 font.pixelSize: panel.headerSize
                 color: panel.progressColor
                 text: "grip-vertical"
                 Accessible.name: qsTr("Drag tutorial card")
+                ToolTip.visible: gripArea.containsMouse && !gripArea.pressed
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Drag to move")
                 MouseArea {
+                    id: gripArea
+
                     anchors.fill: parent
+                    hoverEnabled: true
                     cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                     property point origin
                     property point offset
@@ -3041,6 +3073,10 @@ Popup {
                         const at = mapToItem(Overlay.overlay, mouse.x, mouse.y);
                         panel.dragOffset = Qt.point(offset.x + at.x - origin.x, offset.y + at.y - origin.y);
                         panel.place();
+                    }
+                    onReleased: {
+                        if (panel.side === "" && panel.outlineBox?.visible && (panel.dragOffset.x !== 0 || panel.dragOffset.y !== 0))
+                            panel.outlineBox.pulse();
                     }
                 }
             }
@@ -3077,7 +3113,7 @@ Popup {
             objectName: "tutorial.rule"
             width: parent.width
             height: 1
-            color: Qt.alpha(AppColors.calloutBorder, 0.45)
+            color: AppColors.calloutBorder
         }
         EaElements.Label {
             objectName: "tutorial.text"
@@ -3147,9 +3183,7 @@ Popup {
             readonly property Item focused: Window.activeFocusItem
             readonly property bool keysFree: focused === null || (focused.cursorPosition === undefined && focused.currentIndex === undefined && focused.value === undefined)
             width: parent.width
-            // The buttons' own space above their icons is left out, as below them (bottomPadding): the card ends at
-            // its text and buttons, with no empty band between them (the owner, 2026-12-02).
-            height: actions.height - calloutControls.inkBottomInset
+            height: calloutControls.height
 
             Shortcut {
                 sequence: "Left"
@@ -3166,21 +3200,12 @@ Popup {
                 enabled: panel.opened && !panel.starting && (controls.keysFree || panel.introducing)
                 onActivated: panel.stop()
             }
-            Row {
-                id: actions
-
-                y: -calloutControls.inkBottomInset
+            TutorialControls {
+                id: calloutControls
                 anchors.right: parent.right
-                spacing: EaStyle.Sizes.fontPixelSize * 0.5
-
-                TutorialControls {
-                    id: calloutControls
-
-                    anchors.verticalCenter: parent.verticalCenter
-                    // Off while the introduction fades out after Start: a hidden button still takes clicks.
-                    enabled: !panel.starting
-                    tutorial: panel
-                }
+                // A hidden button still takes clicks during setup.
+                enabled: !panel.starting
+                tutorial: panel
             }
         }
     }

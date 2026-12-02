@@ -32,6 +32,7 @@ Control {
     property color frameColor: AppColors.statusButtonBackground
     property color frameHoverColor: frameColor
     property color frameBorderColor: AppColors.statusButtonBorder
+    property color focusBorderColor: EaStyle.Colors.themeAccent
     property bool tintsOnHover: true
     property bool outlined: true
     readonly property bool hoverTinted: framed && tintsOnHover && clickable && hover.hovered
@@ -195,7 +196,7 @@ Control {
             }
             // The keyboard focus: an accent border, inside a frame that has none of its own.
             border.width: control.visualFocus && control.clickable ? Math.max(outline, 1) : outline
-            border.color: control.visualFocus && control.clickable ? EaStyle.Colors.themeAccent : control.frameBorderColor
+            border.color: control.visualFocus && control.clickable ? control.focusBorderColor : control.frameBorderColor
         }
     }
     readonly property Item tutorialFrame: framed ? frame : null

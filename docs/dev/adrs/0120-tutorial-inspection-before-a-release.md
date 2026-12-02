@@ -31,6 +31,7 @@ same class kept coming back in lessons not yet looked at.
    The walk checks the arrow size and tip, that the rounded outline fits inside the target, and that the
    card leaves the target and the controls used by this and the next step visible. The app first tries empty
    space, then empty plot area, then unused controls. The learner can move the card by its header grip.
+   A card dragged away loses its arrow. The outline pulses once on release, and Next places the card by the new target.
    The walk also fails a card that points at a group in place of the control its step names, and
    `tools/docs/card_targets.py --check` refuses a card whose target is a group while its step asks for an action.
 3. **Every card points at exactly the control its text names**, outlined and with the pointer on it: a button, field,
