@@ -169,13 +169,13 @@
         },
         {
           "title": "Read the ranked vectors",
-          "text": "**Possible propagation vectors** lists the vectors that index the marked peaks, best first, with how many peaks each indexes and its worst misfit. The first row, **Γ** with k (0,0,0), is already selected.",
+          "text": "**Possible propagation vectors** lists the vectors that index the marked peaks, best first, with how many peaks each indexes and its worst misfit. The first row, **Γ** with k (0,0,0), is already selected. The **Magnetic cell** column gives the size of the magnetic cell each vector needs, counted in parent cells: cells of the crystal.",
           "page": "experiment",
           "target": "chart.kVector.0"
         },
         {
           "title": "Take Γ to symmetry analysis",
-          "text": "Γ indexes 6 of the 7 peaks with the same cell as the crystal. The rows that index all 7 need a cell 22 to 24 times longer, so Γ is the candidate to try first. Click **Analyse** to take k (0,0,0) to the magnetic symmetry analysis.",
+          "text": "Γ indexes 6 of the 7 peaks with the same cell as the crystal. The rows that index all 7 need a magnetic cell of 22 to 24 parent cells, so Γ, with the smallest cell, is the candidate to try first. Click **Analyse** to take k (0,0,0) to the magnetic symmetry analysis.",
           "page": "experiment",
           "target": "chart.kVectorPopup.analyse",
           "check": "shown:magnetic.toolbar"
@@ -198,7 +198,7 @@
           "text": "Row 1 is the first unexplained peak: 2θ 10.70°, d 10.32 Å, with the role **forbidden reflection**. With k (0,0,0) a magnetic peak sits at an h k l of the crystal cell. Reflection 1 0 0 has d = a = 10.3 Å, the cell length a on **Structure**, and Pnma forbids it for nuclear scattering. So 1 0 0 falls at 2θ 10.71°, under this peak. Next: lesson 5.3, Choose a magnetic group.",
           "page": "experiment",
           "tab": "tools",
-          "target": "kSearch.list"
+          "target": "kSearch.x.0"
         }
       ]
     }
