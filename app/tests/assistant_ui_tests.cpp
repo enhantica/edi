@@ -207,6 +207,12 @@ static int assistantToolPeer() {
             policy["turnId"] = "load-turn";
             result = {{"turn", Object{{"id", "load-turn"}, {"status", "inProgress"}}}, {"ediPolicy", policy}};
         } else if (method == "thread/list") result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
+        // A reopened conversation's history: this peer keeps none, so one empty page.
+        else if (method == "thread/items/list") {
+            result = {{"data", QJsonArray{}}, {"nextCursor", QJsonValue::Null}};
+            QFile asked(qEnvironmentVariable("EDI_UI_POLICY_RECEIPT") + ".history");
+            if (!asked.open(QIODevice::WriteOnly)) qWarning("The history marker could not be written");
+        }
         else if (method == "account/rateLimits/read") {
             result = {{"rateLimits", QJsonValue::Null}};
             if (held) {
@@ -2071,8 +2077,10 @@ private slots:
         // automatic reopen succeeds and the notice ends with it.
         cardSending("typed before the reopen");
         QVERIFY2(endPeer(), "The local ChatGPT peer must be found and ended");
-        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() && assistant->connected() &&
-                                      assistant->draftAdmissionReady() && assistant->lastError().isEmpty(),
+        // The reopen also reads the conversation's history; the peer answers with a valid empty page, so no error
+        // can follow the reopen's success.
+        QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(path + ".history") && assistant->pendingQuestion().question_id.isEmpty() &&
+                                      assistant->connected() && assistant->draftAdmissionReady() && assistant->lastError().isEmpty(),
                                   qPrintable(seen()), 10000);
         // 2. New session, then a failure that has nothing to do with any card: its message says nothing about card text.
         QQuickItem* clear = nullptr;
