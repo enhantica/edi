@@ -9,9 +9,9 @@ report with every tool call and reply, the run log and a record. The checks per 
 * the run ended, with no error and no refused tool call;
 * the standard fit's reduced chi-square and parameters against the example's ``expected.json``
   (``reference`` quantities gate; regression pins are reported);
-* the instructions followed, read from the tool calls: ``run_fit_sequence`` called, no manual fit
-  tool (``run_fit``, ``set_free``, ``undo_fit``) without being asked, no strong pair (above 0.99)
-  left in an accepted stage, and a closing message that reports the result;
+* the instructions followed, read from the tool calls: one ``run_fit_sequence``, only inspection
+  and support tools around it and at most one save afterward, no strong pair (above 0.99) left in
+  an accepted stage, and a closing message that reports the result;
 * a judge, ChatGPT through the Codex command line, reading each release transcript;
 * Show actions on and off reach the same result.
 
@@ -56,11 +56,20 @@ PREP_CASES = [
     'sc-neut-cwl_pr2nio4-5c2',
     'sc-neut-tof_taurine-senju',
 ]
-MANUAL_TOOLS = {'run_fit', 'set_free', 'undo_fit'}
+FIT_SUPPORT_TOOLS = {
+    'inspect_project',
+    'inspect_data',
+    'list_parameters',
+    'diagnostics',
+    'research',
+    'request_user_input',
+    'show_report',
+}
 LIMIT = 0.99
 PARITY_ABS = 1e-10
 PARITY_REL = 1e-8
 POWDER_REFERENCES = frozenset(PREP_CASES[:3])
+BEER_CASE = 'pd-neut-tof_ferrite-austenite-beer_joint'
 RELEASE_MODEL = 'gpt-6.2-sol'
 RELEASE_EFFORT = 'medium'
 RELEASE_JUDGE_EFFORT = 'high'
@@ -174,7 +183,7 @@ def finite(value: object) -> bool:
 def lower_objective_limit(
     case: str, report: dict, n_free: int | None, failed: list[str]
 ) -> float | None:
-    if case not in POWDER_REFERENCES:
+    if case not in POWDER_REFERENCES and case != BEER_CASE:
         return None
     spec = importlib.util.spec_from_file_location('oracles', CAPTURES / 'oracles.py')
     if (
@@ -189,9 +198,12 @@ def lower_objective_limit(
     oracles = importlib.util.module_from_spec(spec)
     try:
         spec.loader.exec_module(oracles)
-        reference = oracles.reduced_reference(
-            oracles.powder_rows(case, oracles.POWDER_PROFILES[case]), int(n_free)
+        banks = (
+            oracles.beer_banks()
+            if case == BEER_CASE
+            else oracles.powder_rows(case, oracles.POWDER_PROFILES[case])
         )
+        reference = oracles.reduced_reference(banks, int(n_free))
     except (ImportError, OSError, ValueError, KeyError) as error:
         failed.append(f'independent reduced chi-square unavailable: {error}')
         return None
@@ -325,26 +337,42 @@ def accepted_stage_problem(stage: dict) -> str | None:
     ):
         return f'stage {name} has no valid accepted fit'
     pair = stage.get('pair')
-    if pair is None:
-        return None
-    coefficient = pair.get('r')
-    if not finite(coefficient) or abs(coefficient) > 1:
+    coefficient = pair.get('r') if isinstance(pair, dict) else None
+    if pair is not None and (not finite(coefficient) or abs(coefficient) > 1):
         return f'stage {name} has an invalid correlation'
-    if abs(coefficient) <= LIMIT:
-        return None
+    if stage['status'] == 'reduced':
+        if coefficient is None or abs(coefficient) <= LIMIT:
+            return f'stage {name} reduced without a strong pair'
+        return retry_problem(stage, tried, accepted, pair)
+    if coefficient is not None and abs(coefficient) > LIMIT:
+        return f'stage {name} kept a pair above {LIMIT}'
+    return None
+
+
+def retry_problem(stage: dict, tried: set, accepted: set, pair: dict) -> str | None:
+    name = stage['name']
     members = {pair.get('first'), pair.get('second')}
     removed = set(stage.get('retry_removed', []))
-    reduced = (
-        stage['status'] == 'reduced'
-        and stage.get('undone') is True
+    if not (
+        stage.get('undone') is True
         and len(members) == 2
         and all(members)
         and bool(members & removed)
         and removed <= tried - accepted
         and bool(stage.get('first_stopping_rule'))
         and finite(stage.get('chi_square_trial'))
-    )
-    return None if reduced else f'stage {name} kept a pair above {LIMIT}'
+    ):
+        return f'stage {name} kept a pair above {LIMIT}'
+    count = stage.get('retry_n_free')
+    maximum = stage.get('retry_max_abs_correlation')
+    if not finite(count) or count < len(accepted) or int(count) != count:
+        return f'stage {name} has no valid retry population'
+    if count > 1:
+        if not finite(maximum) or not 0 <= maximum <= LIMIT:
+            return f'stage {name} has no valid retry correlation at or below {LIMIT}'
+    elif 'retry_max_abs_correlation' not in stage or maximum is not None:
+        return f'stage {name} has invalid covariance for a single-parameter retry'
+    return None
 
 
 def stage_cell_seeds_match(stage: dict, family: str, dataset_names: set[str]) -> bool:
@@ -516,9 +544,14 @@ def compliance(case: str, calls: list[dict], transcript: list[dict], report: dic
         problems.append(
             'the standard fit must adopt an unscoped result using the example defaults'
         )
-    manual = sorted(set(tools) & MANUAL_TOOLS)
-    if manual:
-        problems.append('manual fit tools used without being asked: ' + ', '.join(manual))
+    unexpected = sorted(set(tools) - FIT_SUPPORT_TOOLS - {'run_fit_sequence', 'save_project'})
+    if unexpected:
+        problems.append('tools outside the standard fit request: ' + ', '.join(unexpected))
+    saves = [index for index, tool in enumerate(tools) if tool == 'save_project']
+    if saves and (
+        len(saves) != 1 or len(standard) != 1 or saves[0] < tools.index('run_fit_sequence')
+    ):
+        problems.append('the project may be saved once after the standard fit')
     problems.extend(sequence_problems(case, report))
     failures = {
         'refused',

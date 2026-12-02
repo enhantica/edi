@@ -73,6 +73,12 @@ def test_standard_fit_requires_order_and_a_real_correlation_retry(fit):
     fit['terminal_trials'].insert(
         0, {'name': 'reintroduction', 'scope': '', 'status': 'rejected', 'tried': ['c']}
     )
+    assert any('retry population' in p for p in matrix.sequence_problems(CASE, fit))
+    stage.update(retry_n_free=2, retry_max_abs_correlation=0.991)
+    assert any('retry correlation' in p for p in matrix.sequence_problems(CASE, fit))
+    stage['retry_max_abs_correlation'] = 0.99
+    assert matrix.sequence_problems(CASE, fit) == []
+    stage.update(retry_n_free=1, retry_max_abs_correlation=None)
     assert matrix.sequence_problems(CASE, fit) == []
     fit['stages'][1:3] = fit['stages'][1:3][::-1]
     assert any('stage plan' in p for p in matrix.sequence_problems(CASE, fit))
@@ -120,6 +126,29 @@ def test_closing_message_must_give_the_result_and_tools_must_complete(fit):
     assert matrix.compliance(
         CASE, [call, {**failed_call, 'reply': {}, 'success': False}], transcript, fit
     )
+    for tool in ('set_parameters', 'edit_relation', 'estimate_background'):
+        assert any(
+            tool in problem
+            for problem in matrix.compliance(CASE, [{**call, 'tool': tool}, call], transcript, fit)
+        )
+    save = {**call, 'tool': 'save_project'}
+    assert matrix.compliance(CASE, [call, save], transcript, fit) == []
+    assert matrix.compliance(CASE, [save, call], transcript, fit)
+    assert matrix.compliance(CASE, [call, save, save], transcript, fit)
+
+
+def test_beer_requires_the_weighted_fullprof_objective():
+    # FullProf's two profiles and edi's observation masks, pooled with the written 0.5 weights.
+    report = {'n_points': 5641, 'n_free': 75, 'reduced_chi_square': 7.15}
+    failed = []
+    assert matrix.lower_objective_limit(matrix.BEER_CASE, report, 75, failed) is not None
+    assert failed == []
+    pin = matrix.load(matrix.CASES / matrix.BEER_CASE / 'expected.json', {})['quantities'][
+        'reduced_chi_square'
+    ]['value']
+    for objective in (pin, 2 * report['reduced_chi_square']):
+        numbers = matrix.compare(matrix.BEER_CASE, {**report, 'reduced_chi_square': objective})
+        assert any('independent reduced chi-square' in problem for problem in numbers['failed'])
 
 
 def test_lower_comparable_objective_waives_only_present_fitted_values(monkeypatch, tmp_path):
