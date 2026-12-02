@@ -5,27 +5,32 @@
       "steps": [
         {
           "title": "Give the published instructions",
-          "text": "This lesson builds on lessons 1.1 and 3.4. This step and the next four happen outside the app, with your own assistant and Python or the command line. Give it the published instructions: the **Fit with your own AI assistant** page of the Python documentation at `https://easydiffraction.org/`, and the short index for assistants, `https://easydiffraction.org/llms.txt`.",
-          "target": "workflow.home.mainContent"
+          "text": "This lesson builds on lessons 1.1 and 3.4. This step and the next four happen outside the app, with your own assistant and Python or the command line. Give it the published instructions. **Documentation** opens the documentation site, `https://easydiffraction.org/`: give it the **Fit with your own AI assistant** page of the Python documentation there, and the short index for assistants, `https://easydiffraction.org/llms.txt`.",
+          "target": "home.documentation",
+          "page": "home"
         },
         {
           "title": "Provide the structure file",
           "text": "Give it the structure file `tutorial-lbco.cif`, from EasyDiffraction's data collection on GitHub, enhantica/edi-data, folder `structures`: La₀.₅Ba₀.₅CoO₃, the structure of lessons 3.3 and 3.4.",
+          "page": "home",
           "target": "workflow.home.mainContent"
         },
         {
           "title": "Provide the data file",
           "text": "Give it the data file `pd-neut-cwl_lbco-hrpt-hrpt.xye`, from the same collection, folder `data`: the HRPT pattern of lessons 3.3 and 3.4.",
+          "page": "home",
           "target": "workflow.home.mainContent"
         },
         {
           "title": "Ask for a notebook or saved project",
           "text": "Ask it for a notebook, or for a project saved to a fresh folder. The Python and command-line pages of this lesson give a prompt you can use.",
+          "page": "home",
           "target": "workflow.home.mainContent"
         },
         {
           "title": "Run the produced analysis",
-          "text": "Run the notebook or script it gave you in Python, so the fitted project is written to its folder.",
+          "text": "Run the notebook or script it gave you in Python, so the fitted project is written to its folder. The next step opens that folder in the app.",
+          "page": "home",
           "target": "workflow.home.mainContent"
         },
         {

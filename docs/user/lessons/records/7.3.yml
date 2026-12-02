@@ -50,9 +50,11 @@ steps:
   callouts:
   - title: Give the published instructions
     text: 'This lesson builds on lessons 1.1 and 3.4. This step and the next four happen outside the app, with your own assistant
-      and Python or the command line. Give it the published instructions: the **Fit with your own AI assistant** page of the
-      Python documentation at `https://easydiffraction.org/`, and the short index for assistants, `https://easydiffraction.org/llms.txt`.'
-    target: workflow.home.mainContent
+      and Python or the command line. Give it the published instructions. **Documentation** opens the documentation site,
+      `https://easydiffraction.org/`: give it the **Fit with your own AI assistant** page of the Python documentation there,
+      and the short index for assistants, `https://easydiffraction.org/llms.txt`.'
+    target: home.documentation
+    page: home
 - id: step-02
   action: Provide the structure file.
   python: '# The structure file tutorial-lbco.cif from the data collection
@@ -73,6 +75,7 @@ steps:
   - title: Provide the structure file
     text: 'Give it the structure file `tutorial-lbco.cif`, from EasyDiffraction''s data collection on GitHub, enhantica/edi-data,
       folder `structures`: La₀.₅Ba₀.₅CoO₃, the structure of lessons 3.3 and 3.4.'
+    page: home
     target: workflow.home.mainContent
 - id: step-03
   action: Provide the data file.
@@ -98,6 +101,7 @@ steps:
   - title: Provide the data file
     text: 'Give it the data file `pd-neut-cwl_lbco-hrpt-hrpt.xye`, from the same collection, folder `data`: the HRPT pattern
       of lessons 3.3 and 3.4.'
+    page: home
     target: workflow.home.mainContent
 - id: step-04
   action: Ask for a notebook or saved project.
@@ -344,6 +348,7 @@ steps:
   - title: Ask for a notebook or saved project
     text: Ask it for a notebook, or for a project saved to a fresh folder. The Python and command-line pages of this lesson
       give a prompt you can use.
+    page: home
     target: workflow.home.mainContent
 - id: step-05
   action: Run the produced analysis.
@@ -363,7 +368,9 @@ steps:
   - cli
   callouts:
   - title: Run the produced analysis
-    text: Run the notebook or script it gave you in Python, so the fitted project is written to its folder.
+    text: Run the notebook or script it gave you in Python, so the fitted project is written to its folder. The next step
+      opens that folder in the app.
+    page: home
     target: workflow.home.mainContent
 - id: step-06
   action: Open the resulting project.
@@ -419,24 +426,39 @@ steps:
 - id: step-07
   action: Inspect its fitted result.
   explain: Matching fit numbers and free parameters alone do not prove the same model, so the step also compares the structure,
-    the measured data with its s.u., and the constraint with the manual control. Every number comes from the reopened folder,
-    so the check holds for a project another script or notebook wrote.
-  python: "# Refit the reopened project: a fitted project ends at the same result. This reads the numbers\n# from the folder\
-    \ on disk, not from a variable an earlier cell or another script left behind\nrechecked = reopened.analysis.fit()\n# The\
-    \ fitted result: reduced χ² about 1.30, 15 free parameters, Rwp about 7.2 %\nprint('assistant: reduced χ²', round(rechecked.reduced_chi_square,\
-    \ 2), 'free', len(reopened.free_parameters), 'Rwp', round(rechecked.rwp * 100, 2), '%')\n# The manual control: the catalogue\
-    \ project, fitted as it comes\ncontrol = edi.Project.load(edi.download_data('pd-neut-cwl_lbco-hrpt', destination='data'))\n\
-    checked = control.analysis.fit()\nprint('control:   reduced χ²', round(checked.reduced_chi_square, 2), 'free', len(control.free_parameters),\
-    \ 'Rwp', round(checked.rwp * 100, 2), '%')\n# The parameters each fit varied\nsame_free = sorted(str(p.name) for p in\
-    \ reopened.free_parameters) == sorted(str(p.name) for p in control.free_parameters)\nprint('same free parameters' if same_free\
-    \ else 'different free parameters')\n# The same structure: cell length a and the atom sites, occupancy included\ndef sites(project):\n\
-    \    return [(s.id, s.type_symbol, s.fract_x.value, s.fract_y.value, s.fract_z.value, s.occupancy.value)\n           \
-    \ for s in project.structures['lbco'].atom_sites]\nprint('cell a', reopened.structures['lbco'].cell.length_a, control.structures['lbco'].cell.length_a)\n\
-    print('same atom sites' if sites(reopened) == sites(control) else 'different atom sites')\n# The same measured data: every\
-    \ 2θ, intensity and its s.u., which weights the fit\nmine, theirs = reopened.experiments['hrpt'].data, control.experiments['hrpt'].data\n\
-    same_data = all(list(getattr(mine, name)) == list(getattr(theirs, name))\n                for name in ('two_theta', 'intensity_meas',\
-    \ 'intensity_meas_su'))\nprint(len(mine.two_theta), 'points,', 'same measured data' if same_data else 'different measured\
-    \ data')\n# And the same constraint\nfor project in (reopened, control):\n    print([c.expression for c in project.analysis.constraints.values()])"
+    the measured data with its s.u., and the constraint with the manual control. The fit statistics come from the `_fit_result`
+    rows the folder saved, without fitting it again, and the free parameters from its `_fit_parameter` ids. Reduced χ² must
+    agree within 0.01, Rwp within 0.001 (0.1 %) and the cell length a within 0.0001 Å; the other checks must match exactly.
+    The step ends with an error if any check differs.
+  python: "from pathlib import Path\n\n\ndef saved(folder):\n    \"\"\"The _fit_result values and the _fit_parameter ids that\
+    \ a project folder's analysis.edi holds.\"\"\"\n    stats, ids, in_ids = {}, [], False\n    for line in Path(folder, 'analysis',\
+    \ 'analysis.edi').read_text(encoding='utf-8').splitlines():\n        fields = line.split()\n        if line.startswith('_fit_parameter.'):\n\
+    \            in_ids = True\n        elif in_ids and fields:\n            ids.append(fields[0])\n        else:\n      \
+    \      in_ids = False\n        if len(fields) == 2 and fields[0].startswith('_fit_result.'):\n            try:\n     \
+    \           stats[fields[0].removeprefix('_fit_result.')] = float(fields[1])\n            except ValueError:\n       \
+    \         pass\n    return stats, sorted(ids)\n\n\n# The manual control: the catalogue project, fitted as it comes and\
+    \ saved to control\ncontrol = edi.Project.load(edi.download_data('pd-neut-cwl_lbco-hrpt', destination='data'))\ncontrol.analysis.fit()\n\
+    control.save_as('control')\n# The fitted result each folder saved; opening a project does not fit it again\n(mine, mine_free),\
+    \ (theirs, theirs_free) = saved('lbco_ai'), saved('control')\nfor name, stats in (('assistant', mine), ('control', theirs)):\n\
+    \    print(f'{name}: reduced χ² {stats.get(\"reduced_chi_square\")}, free {stats.get(\"n_free_parameters\", 0):.0f},',\n\
+    \          f'Rwp {stats.get(\"prof_wr_factor\")}')\n# Each check prints \"same ...\" or \"different ...\"; the cell ends\
+    \ with an error if any check differs\ndifferent = []\n\n\ndef check(what, same):\n    print(('same ' if same else 'different\
+    \ ') + what)\n    if not same:\n        different.append(what)\n\n\ndef near(what, a, b, tolerance):\n    check(f'{what}:\
+    \ {a} and {b}', a is not None and b is not None and abs(a - b) <= tolerance)\n\n\n# Reduced χ² within 0.01, Rwp within\
+    \ 0.001 (0.1 %), the same number of free parameters\nnear('reduced χ²', mine.get('reduced_chi_square'), theirs.get('reduced_chi_square'),\
+    \ 0.01)\nnear('Rwp', mine.get('prof_wr_factor'), theirs.get('prof_wr_factor'), 0.001)\nnear('free parameter count', mine.get('n_free_parameters'),\
+    \ theirs.get('n_free_parameters'), 0)\n# The parameters each fit varied, by their full ids\ncheck('free parameters', mine_free\
+    \ == theirs_free)\n# The same structure: cell length a within 0.0001 Å, the space group and the atom sites, occupancy\
+    \ included\na, b = reopened.structures['lbco'], control.structures['lbco']\nnear('cell length a in Å', a.cell.length_a.value,\
+    \ b.cell.length_a.value, 0.0001)\ncheck(f'space group: {a.space_group.name_h_m}', a.space_group.name_h_m == b.space_group.name_h_m)\n\
+    \n\ndef sites(structure):\n    return [(s.id, s.type_symbol, s.fract_x.value, s.fract_y.value, s.fract_z.value, s.occupancy.value)\n\
+    \            for s in structure.atom_sites]\n\n\ncheck('atom sites', sites(a) == sites(b))\n# The same measured data:\
+    \ every 2θ, intensity and its s.u., which weights the fit\ndata, control_data = reopened.experiments['hrpt'].data, control.experiments['hrpt'].data\n\
+    print(len(data.two_theta), 'points')\ncheck('measured data', all(list(getattr(data, name)) == list(getattr(control_data,\
+    \ name))\n                           for name in ('two_theta', 'intensity_meas', 'intensity_meas_su')))\n# And the same\
+    \ constraint\nexpressions = [[c.expression for c in project.analysis.constraints.values()] for project in (reopened, control)]\n\
+    print(expressions[0])\ncheck('constraints', expressions[0] == expressions[1])\nassert not different, f'the project differs\
+    \ from the manual control: {different}'\n"
   cli: "# the fitted result: reduced χ², free parameters and Rwp\ngrep '_fit_result.reduced_chi_square\\|_fit_result.n_free_parameters\\\
     |^_fit_result.prof_wr_factor' lbco_ai/analysis/analysis.edi\n# the manual control: the catalogue project, fitted as it\
     \ comes\npython -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads\nmv downloads/*/pd-neut-cwl_lbco-hrpt control\n\
@@ -444,15 +466,22 @@ steps:
     \ control/analysis/analysis.edi\n# compare: each check prints \"same ...\" or \"different ...\" with the first differing\
     \ lines,\n# and the step ends with an error if any check differs\nfailed=0\nsame() {\n  if diff <(\"$2\" lbco_ai) <(\"\
     $2\" control) > /dev/null; then echo \"same $1\"\n  else echo \"different $1:\"; diff <(\"$2\" lbco_ai) <(\"$2\" control)\
-    \ | head -6 || true; failed=1; fi\n}\n# the parameters each fit varied\nfree() { sed -n '/^_fit_parameter.id/,/^$/p' \"\
-    $1/analysis/analysis.edi\" | awk 'NR > 4 && NF {print $1}' | sort; }\nsame 'free parameters' free\n# the structure: cell\
-    \ length a, space group and the atom sites, from id to occupancy\n# (field 8 of a site row, after the wyckoff letter and\
-    \ the multiplicity)\ngrep -H '^_cell.length_a\\|^_space_group.name_h_m' lbco_ai/structures/lbco.edi control/structures/lbco.edi\n\
-    sites() { grep -E '^(La|Ba|Co|O) ' \"$1/structures/lbco.edi\" | cut -d ' ' -f 1-8; }\nsame 'atom sites' sites\n# the measured\
-    \ data: 2θ, intensity and its s.u. of every point\nmeas() { awk '/^_data\\./ {on = 1; next} /^(_|loop_)/ {on = 0} on &&\
-    \ NF {print $1, $2, $3}' \"$1/experiments/hrpt.edi\"; }\nmeas lbco_ai | wc -l\nsame 'measured data' meas\n# and the constraint\n\
-    constraints() { sed -n '/^_constraint.id/,/^$/p' \"$1/analysis/analysis.edi\"; }\nsame 'constraints' constraints\ngrep\
-    \ -h '\"biso_Ba' lbco_ai/analysis/analysis.edi control/analysis/analysis.edi\ntest \"$failed\" -eq 0"
+    \ | head -6 || true; failed=1; fi\n}\n# the fit statistics: reduced χ² within 0.01, Rwp within 0.001 (0.1 %), the same\
+    \ number of free parameters\nvalue() { awk -v k=\"$2\" '$1 == k {sub(/\\(.*/, \"\", $2); print $2}' \"$1\"; }\nnear()\
+    \ {\n  a=$(value \"lbco_ai/$2\" \"$3\"); b=$(value \"control/$2\" \"$3\")\n  if [ -n \"$a\" ] && [ -n \"$b\" ] && awk\
+    \ -v a=\"$a\" -v b=\"$b\" -v t=\"$4\" 'BEGIN {d = a - b; if (d < 0) d = -d; exit !(d <= t)}'\n  then echo \"same $1: $a\
+    \ and $b\"; else echo \"different $1: $a and $b\"; failed=1; fi\n}\nnear 'reduced χ²' analysis/analysis.edi _fit_result.reduced_chi_square\
+    \ 0.01\nnear 'Rwp' analysis/analysis.edi _fit_result.prof_wr_factor 0.001\nnear 'free parameter count' analysis/analysis.edi\
+    \ _fit_result.n_free_parameters 0\n# the parameters each fit varied\nfree() { sed -n '/^_fit_parameter.id/,/^$/p' \"$1/analysis/analysis.edi\"\
+    \ | awk 'NR > 4 && NF {print $1}' | sort; }\nsame 'free parameters' free\n# the structure: cell length a within 0.0001\
+    \ Å, the space group and the atom sites, from id to occupancy\n# (field 8 of a site row, after the wyckoff letter and\
+    \ the multiplicity)\nnear 'cell length a in Å' structures/lbco.edi _cell.length_a 0.0001\ngroup() { grep '^_space_group.name_h_m'\
+    \ \"$1/structures/lbco.edi\"; }\nsame 'space group' group\nsites() { grep -E '^(La|Ba|Co|O) ' \"$1/structures/lbco.edi\"\
+    \ | cut -d ' ' -f 1-8; }\nsame 'atom sites' sites\n# the measured data: 2θ, intensity and its s.u. of every point\nmeas()\
+    \ { awk '/^_data\\./ {on = 1; next} /^(_|loop_)/ {on = 0} on && NF {print $1, $2, $3}' \"$1/experiments/hrpt.edi\"; }\n\
+    meas lbco_ai | wc -l\nsame 'measured data' meas\n# and the constraint\nconstraints() { sed -n '/^_constraint.id/,/^$/p'\
+    \ \"$1/analysis/analysis.edi\"; }\nsame 'constraints' constraints\ngrep -h '\"biso_Ba' lbco_ai/analysis/analysis.edi control/analysis/analysis.edi\n\
+    test \"$failed\" -eq 0"
   interfaces:
   - app
   - python
@@ -492,7 +521,7 @@ results:
 - '`_fit_result.reduced_chi_square 1.29685`, `_fit_result.n_free_parameters 15` and `_fit_result.prof_wr_factor 0.0722913`
   from saved `lbco_ai/analysis/analysis.edi` and `control/analysis/analysis.edi`.'
 - Both have the same free parameters, the same structure and atom sites, the same 3098 measured points and the same constraint,
-  `biso_Ba = biso_La`.
+  `biso_Ba = biso_La`. Reduced χ² agrees within 0.01, Rwp within 0.001 and the cell length a within 0.0001 Å.
 - This lesson runs a worked answer. Check your own assistant's project against the manual control the same way.
 data:
 - Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
