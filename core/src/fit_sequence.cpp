@@ -448,15 +448,17 @@ std::string physical_check(Project& accepted, Project& candidate) {
     return {};
 }
 
-// A joint stage may not raise any dataset's weighted sum of squares (ADR-0118).
+// A joint stage is judged by the pooled objective; no dataset's weighted sum of squares may rise by more than 2 % of
+// its value before the stage (ADR-0118, owner decision of 2026-12-02).
+constexpr double kBankAllowance = 0.02;
+
 std::string component_check(const FitResultBase& accepted, const FitResultBase& candidate) {
     std::map<std::string, double> before;
     for (const auto& bank : accepted.banks) before[bank.name] = bank.chi_square;
     for (const auto& bank : candidate.banks) {
         const auto old = before.find(bank.name);
         if (old == before.end()) continue;
-        // A rise below one unit of chi-square is within one standard deviation of no change.
-        if (bank.chi_square > old->second + 1.0) return "component_degraded:" + bank.name;
+        if (bank.chi_square > old->second * (1.0 + kBankAllowance)) return "component_degraded:" + bank.name;
     }
     return {};
 }
