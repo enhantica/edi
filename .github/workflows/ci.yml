@@ -1647,6 +1647,10 @@ jobs:
           platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
       # The pinned crysta SDK and its source: the wasm builds compile that source.
       - *crysta-source
+      # The site is built before the native code, which used to unpack these: the SDK and crysta's source at its commit.
+      - name: Unpack the crysta SDK and its source
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: pixi run --skip-deps crysta-sdk
       - name: Reset browser compiler-cache statistics
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: pixi run --skip-deps ccache --zero-stats
