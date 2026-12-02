@@ -4,6 +4,17 @@ title: Your first calculated pattern
 level: Beginner
 purpose:
 - simulation
+tags:
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  scatteringType:
+  - bragg
+  structure:
+  - crystal
 minutes: 15
 prerequisites:
 - '1.1'

@@ -4,6 +4,19 @@ title: Your first single-crystal fit
 level: Intermediate
 purpose:
 - refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - single crystal
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  scatteringType:
+  - bragg
+  structure:
+  - crystal
 minutes: 20
 prerequisites:
 - '4.1'

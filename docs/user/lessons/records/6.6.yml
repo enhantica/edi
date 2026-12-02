@@ -4,6 +4,19 @@ title: Series of joint fits
 level: Advanced
 purpose:
 - refinement
+tags:
+  fittingMode:
+  - sequential
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - time-of-flight
+  scatteringType:
+  - bragg
+  structure:
+  - crystal
 minutes: 25
 prerequisites:
 - '6.3'

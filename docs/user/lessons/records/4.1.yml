@@ -3,6 +3,17 @@ section: 4
 title: Load reflections and set the experiment
 level: Intermediate
 purpose: []
+tags:
+  sampleForm:
+  - single crystal
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  scatteringType:
+  - bragg
+  structure:
+  - crystal
 minutes: 15
 prerequisites:
 - '2.2'

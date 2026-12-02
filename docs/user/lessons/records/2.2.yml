@@ -4,6 +4,7 @@ title: Load from CIF and check it against the hand-built model
 level: Beginner
 purpose:
 - simulation
+tags: {}
 minutes: 10
 prerequisites:
 - '1.2'

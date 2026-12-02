@@ -3,6 +3,17 @@ section: 3
 title: Load powder data and set the experiment
 level: Beginner
 purpose: []
+tags:
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  scatteringType:
+  - bragg
+  structure:
+  - crystal
 minutes: 15
 prerequisites:
 - '1.1'

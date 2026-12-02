@@ -4,6 +4,19 @@ title: Several detector banks
 level: Advanced
 purpose:
 - refinement
+tags:
+  fittingMode:
+  - joint
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - time-of-flight
+  scatteringType:
+  - bragg
+  structure:
+  - crystal
 minutes: 20
 prerequisites:
 - '3.8'

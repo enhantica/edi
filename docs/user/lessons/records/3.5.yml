@@ -4,6 +4,19 @@ title: Correlations and ties
 level: Intermediate
 purpose:
 - refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  scatteringType:
+  - bragg
+  structure:
+  - crystal
 minutes: 15
 prerequisites:
 - '2.5'

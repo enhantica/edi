@@ -4,6 +4,19 @@ title: Two phases in one pattern
 level: Intermediate
 purpose:
 - refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  scatteringType:
+  - bragg
+  structure:
+  - crystal
 minutes: 20
 prerequisites:
 - '2.1'

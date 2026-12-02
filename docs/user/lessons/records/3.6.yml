@@ -4,6 +4,19 @@ title: Peak profile and asymmetry
 level: Intermediate
 purpose:
 - refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  scatteringType:
+  - bragg
+  structure:
+  - crystal
 minutes: 20
 prerequisites:
 - '3.3'

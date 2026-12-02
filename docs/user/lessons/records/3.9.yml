@@ -4,6 +4,19 @@ title: Calibrate with a standard
 level: Intermediate
 purpose:
 - refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - time-of-flight
+  scatteringType:
+  - bragg
+  structure:
+  - crystal
 minutes: 20
 prerequisites:
 - '3.8'

@@ -4,6 +4,19 @@ title: Sequential fits
 level: Advanced
 purpose:
 - refinement
+tags:
+  fittingMode:
+  - sequential
+  sampleForm:
+  - powder
+  probe:
+  - xray
+  beamMode:
+  - constant wavelength
+  scatteringType:
+  - bragg
+  structure:
+  - crystal
 minutes: 25
 prerequisites:
 - '3.3'

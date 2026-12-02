@@ -4,6 +4,19 @@ title: Shared parameters
 level: Advanced
 purpose:
 - refinement
+tags:
+  fittingMode:
+  - joint
+  sampleForm:
+  - single crystal
+  probe:
+  - neutron
+  beamMode:
+  - time-of-flight
+  scatteringType:
+  - bragg
+  structure:
+  - crystal
 minutes: 20
 prerequisites:
 - '2.5'

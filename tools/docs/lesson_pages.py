@@ -100,6 +100,7 @@ def check_record(lesson: str, record: dict, sections: list[dict], records: dict)
         problems.append(f'{where}: unknown interfaces {sorted(unknown)}')
     problems.extend(check_steps(where, record))
     problems.extend(check_purpose(where, record))
+    problems.extend(check_tags(where, record))
     if not record['start'].get('cases') and not record['start'].get('note'):
         problems.append(f'{where}: no starting state')
     return problems
@@ -262,31 +263,37 @@ FITTING_MODE = 'fittingMode'
 
 
 def lesson_tags(record: dict) -> list[str]:
-    """The tag Lesson, its own purpose, then its start cases' other descriptive tags."""
-    catalogue = ROOT / 'app/examples/metadata.json'
-    metadata = json.loads(catalogue.read_text(encoding='utf-8'))['examples']
+    """The tag Lesson, its purpose, then its own tags: what it teaches, never its start case."""
     facets = json.loads(TAGS.read_text(encoding='utf-8'))['tags']
-    # A case the record marks optional (a reuse case the learner may try) does not describe
-    # the lesson.
-    cases = [
-        c['case']
-        for c in record['start'].get('cases', [])
-        if c['case'] in metadata and not c.get('optional')
-    ]
     purpose = record.get(PURPOSE) or []
+    own = record.get('tags') or {}
     tags = ['tutorial:Lesson', *time_tag(minutes_by_id().get(record['id']))]
     for facet in facets:
-        if facet == PURPOSE:
-            values = purpose
-        elif facet == FITTING_MODE and 'refinement' not in purpose:
-            # How a fit runs says nothing about a lesson that fits nothing.
-            values = []
-        else:
-            values = [v for case in cases for v in metadata[case]['values'].get(facet, [])]
+        values = purpose if facet == PURPOSE else own.get(facet, [])
         for value in values:
             if value and f'{facet}:{value}' not in tags:
                 tags.append(f'{facet}:{value}')
     return tags
+
+
+def check_tags(where: str, record: dict) -> list[str]:
+    """A lesson's own `tags`: each facet one of the catalogue's, each value from its vocabulary."""
+    facets = json.loads(TAGS.read_text(encoding='utf-8'))['tags']
+    own = record.get('tags')
+    if not isinstance(own, dict):
+        return [f'{where}: no tags (a map of facet to values, from what the lesson teaches)']
+    problems = []
+    for facet, values in own.items():
+        if facet == PURPOSE or facet not in facets:
+            problems.append(f'{where}: tags has facet {facet!r}, not a descriptive one')
+            continue
+        vocabulary = facets[facet].get('values', facets[facet])
+        problems += [
+            f'{where}: tag {facet}:{value} is not in its vocabulary'
+            for value in values
+            if value not in vocabulary
+        ]
+    return problems
 
 
 def check_purpose(where: str, record: dict) -> list[str]:

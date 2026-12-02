@@ -4,6 +4,19 @@ title: Fit quality and the report
 level: Beginner
 purpose:
 - refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  scatteringType:
+  - bragg
+  structure:
+  - crystal
 minutes: 15
 prerequisites:
 - '3.3'

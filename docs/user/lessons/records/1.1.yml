@@ -3,6 +3,17 @@ section: 1
 title: Open, save and find your way
 level: Beginner
 purpose: []
+tags:
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  scatteringType:
+  - bragg
+  structure:
+  - crystal
 minutes: 15
 prerequisites: []
 before: None.

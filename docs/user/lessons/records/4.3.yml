@@ -4,6 +4,19 @@ title: Time-of-flight single crystal
 level: Intermediate
 purpose:
 - refinement
+tags:
+  fittingMode:
+  - joint
+  sampleForm:
+  - single crystal
+  probe:
+  - neutron
+  beamMode:
+  - time-of-flight
+  scatteringType:
+  - bragg
+  structure:
+  - crystal
 minutes: 20
 prerequisites:
 - '4.1'

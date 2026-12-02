@@ -4,6 +4,20 @@ title: Type IV
 level: Advanced
 purpose:
 - refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  scatteringType:
+  - bragg
+  structure:
+  - crystal
+  - magnetic
 minutes: 25
 prerequisites:
 - '5.3'

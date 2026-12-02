@@ -3,6 +3,17 @@ section: 1
 title: The project file
 level: Beginner
 purpose: []
+tags:
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  scatteringType:
+  - bragg
+  structure:
+  - crystal
 minutes: 10
 prerequisites:
 - '1.2'

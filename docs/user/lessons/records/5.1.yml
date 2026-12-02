@@ -4,6 +4,20 @@ title: Fit a known structure
 level: Intermediate
 purpose:
 - refinement
+tags:
+  fittingMode:
+  - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  scatteringType:
+  - bragg
+  structure:
+  - crystal
+  - magnetic
 minutes: 25
 prerequisites:
 - '2.2'
