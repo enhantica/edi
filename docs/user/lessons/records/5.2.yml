@@ -9,6 +9,8 @@ tags:
   - powder
   probe:
   - neutron
+  beamMode:
+  - constant wavelength
   structure:
   - magnetic
 minutes: 20

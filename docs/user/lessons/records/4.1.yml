@@ -2,10 +2,13 @@ id: '4.1'
 section: 4
 title: Load reflections and set the experiment
 level: Intermediate
-purpose: []
+purpose:
+- refinement
 tags:
   sampleForm:
   - single crystal
+  probe:
+  - neutron
   beamMode:
   - constant wavelength
 minutes: 15

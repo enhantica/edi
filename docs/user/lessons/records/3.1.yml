@@ -2,7 +2,8 @@ id: '3.1'
 section: 3
 title: Load powder data and set the experiment
 level: Beginner
-purpose: []
+purpose:
+- refinement
 tags:
   sampleForm:
   - powder
@@ -10,8 +11,6 @@ tags:
   - neutron
   beamMode:
   - constant wavelength
-  scatteringType:
-  - bragg
 minutes: 15
 prerequisites:
 - '1.1'

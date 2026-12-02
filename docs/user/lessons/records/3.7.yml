@@ -7,6 +7,10 @@ purpose:
 tags:
   sampleForm:
   - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
 minutes: 10
 prerequisites:
 - '3.2'

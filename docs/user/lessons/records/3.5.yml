@@ -7,6 +7,12 @@ purpose:
 tags:
   fittingMode:
   - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
 minutes: 15
 prerequisites:
 - '2.5'

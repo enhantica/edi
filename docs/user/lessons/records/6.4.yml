@@ -7,6 +7,12 @@ purpose:
 tags:
   fittingMode:
   - joint
+  sampleForm:
+  - single crystal
+  probe:
+  - neutron
+  beamMode:
+  - time-of-flight
 minutes: 20
 prerequisites:
 - '2.5'

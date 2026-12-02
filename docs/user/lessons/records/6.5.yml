@@ -9,6 +9,10 @@ tags:
   - sequential
   sampleForm:
   - powder
+  probe:
+  - xray
+  beamMode:
+  - constant wavelength
 minutes: 25
 prerequisites:
 - '3.3'

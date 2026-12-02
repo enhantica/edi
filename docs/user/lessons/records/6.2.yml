@@ -12,6 +12,8 @@ tags:
   probe:
   - neutron
   - xray
+  beamMode:
+  - constant wavelength
 minutes: 20
 prerequisites:
 - '3.3'

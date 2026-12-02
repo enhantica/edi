@@ -9,6 +9,10 @@ tags:
   - single
   sampleForm:
   - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
 minutes: 20
 prerequisites:
 - '3.1'

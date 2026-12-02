@@ -5,10 +5,16 @@ level: Intermediate
 purpose:
 - refinement
 tags:
-  interface:
-  - assistant
   fittingMode:
   - single
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  beamMode:
+  - constant wavelength
+  interface:
+  - assistant
 minutes: 20
 prerequisites:
 - '7.1'
