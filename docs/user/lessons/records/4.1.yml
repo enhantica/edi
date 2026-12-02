@@ -250,7 +250,7 @@ steps:
 
     python -m edi calc tb --report human
 
-    # number_total: reflections used; number_gt: those with F² above 2 s.u. (the threshold line)
+    # number_total: the unique count, here the rows kept; number_gt: those with F² above 2 s.u. (the threshold line)
 
     grep -E ''_reflns.(threshold_expression|number)'' tb/experiments/heidi.edi
 
@@ -268,13 +268,18 @@ steps:
     target: reflns.absences
     tab: extras
   - title: Read the reflection counts
-    text: The summary counts the reflections measured, used and left out.
+    text: The summary counts the reflections measured, used and left out. Without merging, its unique count is the number
+      of rows kept, not of symmetry-unique reflections.
     page: experiment
     target: reflns.admissionSummary
     tab: extras
-  explain: 'Merge none keeps every measured reflection as its own row, so all 220 are unique. Absences include keeps the reflections
-    the space group Fd-3m forbids; this data has none, so 0 are absent and all 220 are used. `_reflns.number_gt` on the command
-    line is a different count: the 183 reflections with F² above twice its s.u.'
+  explain: 'Merge none keeps every measured row as its own observation, repeats and symmetry equivalents included. edi''s
+    unique count is then the number of rows left after exclusions and absences: 220 here. It does not test the indices against
+    the space group, so two rows of equivalent reflections would count twice. In this data the 220 rows happen to be 220 different
+    reflections under Fd-3m. A merge by point group or Laue class averages the equivalents, and unique then counts the merged
+    reflections. Absences include keeps the reflections the space group Fd-3m forbids; this data has none, so 0 are absent
+    and all 220 are used. `_reflns.number_gt` on the command line is a different count: the 183 reflections with F² above
+    twice its s.u.'
 - id: step-06
   action: Leave reflections 1 1 1 and 4 0 0 out of the fit.
   interfaces:

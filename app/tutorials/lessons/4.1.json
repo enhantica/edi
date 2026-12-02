@@ -110,7 +110,7 @@
         },
         {
           "title": "Read the reflection counts",
-          "text": "The summary counts the reflections measured, used and left out.",
+          "text": "The summary counts the reflections measured, used and left out. Without merging, its unique count is the number of rows kept, not of symmetry-unique reflections.",
           "page": "experiment",
           "target": "reflns.admissionSummary",
           "tab": "extras"
