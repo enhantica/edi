@@ -25,11 +25,10 @@ interfaces:
 - app
 - python
 - cli
-interfaces_note: App routes are marked where the controls exist. The target-build capability and published data are open where
-  called out. Python and CLI can use prepared projects for ordinary save and fit actions.
+interfaces_note: The data download needs an internet connection. The notebook chart also needs one to load its libraries.
 learn:
 - Find the measured peaks that a model without magnetic moments leaves unexplained.
-- Mark them and read the ranked propagation vectors (App only).
+- Mark the peaks and compare the ranked propagation vectors.
 - Check that a propagation vector puts a reflection under an unexplained peak.
 start:
   note: Build a project from the Co₂SiO₄ crystal structure, with no magnetic model, and the D20 pattern measured at 2.3 K.
@@ -238,6 +237,8 @@ steps:
   action: Mark the unexplained peaks.
   interfaces:
   - app
+  - python
+  - cli
   callouts:
   - title: Mark the unexplained peaks
     text: Under **k-vector search**, click **Mark peaks**.
@@ -259,11 +260,18 @@ steps:
     page: experiment
     target: kSearch.list
     tab: tools
-  explain: Python and the command line have no peak marking or k search. Do this step in the [App version of this lesson](../app/5.2.md#step-03).
+  explain: Keep the suggested marks for this example. There are 7, starting at 2θ about 10.70° and d about 10.32 Å.
+  python: "peaks = edi.magnetic_mark_candidates(project, 'd20', 'cosio')\nmarks = [peak for peak in peaks if peak['suggested']]\n\
+    for peak in marks:\n    print(f\"{peak['index']:3}  2θ {peak['x']:.2f}°  d {peak['d']:.2f} Å\")\n"
+  cli: 'python -m edi magnetic peaks cosio --experiment d20 --parent cosio
+
+    '
 - id: step-04
   action: Run Find k.
   interfaces:
   - app
+  - python
+  - cli
   callouts:
   - title: Find the propagation vectors
     text: Click **Find k**. It looks for propagation vectors k, which say how the magnetic order repeats from one crystal
@@ -272,12 +280,26 @@ steps:
     target: kSearch.findK
     check: shown:chart.kVectors
     tab: tools
-  explain: A propagation vector k says how the magnetic order repeats from one crystal cell to the next. Python and the command
-    line have no peak marking or k search. Do this step in the [App version of this lesson](../app/5.2.md#step-04).
+  explain: A propagation vector k says how the magnetic order repeats from one crystal cell to the next. Search using the
+    7 marks from the previous step. The full results include vectors that need cells too large for the App to build.
+  python: 'ranked = edi.magnetic_k_search(project, ''d20'', ''cosio'', [peak[''index''] for peak in marks])
+
+    print(f''{len(ranked)} ranked vectors'')
+
+    '
+  cli: '# With no --peak options, Find k uses the suggested marks from the previous step.
+
+    python -m edi magnetic find-k cosio --experiment d20 --parent cosio > vectors.tsv
+
+    wc -l vectors.tsv
+
+    '
 - id: step-05
   action: Inspect the ranked vectors.
   interfaces:
   - app
+  - python
+  - cli
   callouts:
   - title: Read the ranked vectors
     text: '**Possible propagation vectors** lists the vectors that index the marked peaks, best first, with how many peaks
@@ -285,10 +307,26 @@ steps:
       gives the size of the magnetic cell each vector needs, counted in parent cells: cells of the crystal.'
     page: experiment
     target: chart.kVector.0
-  explain: Γ, k = (0,0,0), indexes 6 of the 7 marked peaks with the same cell as the crystal. The vectors that index all 7
-    need a magnetic cell of 22 to 24 parent cells, the cells of the crystal, in the **Magnetic cell** column, so Γ, the smallest
-    magnetic cell, is the candidate to try first. Python and the command line have no peak marking or k search. Do this step
-    in the [App version of this lesson](../app/5.2.md#step-05).
+  explain: Γ, k = (0,0,0), indexes 6 of the 7 marks in a single parent cell. The first 3 vectors that index all 7 need 22
+    to 24 parent cells. Try Γ first and keep the unmatched peak as a check when you calculate a magnetic pattern.
+  python: |
+    gamma = next(row for row in ranked if row['k'] == '0,0,0')
+    full_matches = [
+        row for row in ranked
+        if row['explained'] == len(marks) and row['verdict'] == 'buildable'
+    ]
+    print('k          indexed  parent cells  worst misfit')
+    for row in [gamma, *full_matches[:3]]:
+        print(row['k'], row['explained'], row['parent_cells'], f"{row['worst_misfit']:.2f}", sep='  ')
+    print('First mark with Γ:', gamma['roles'][0])
+  cli: |
+    # Show Γ first, then the first three buildable vectors that index all seven marks.
+    awk -F '\t' '
+      NR == 1 {print; next}
+      $2 == "0,0,0" {gamma = $0}
+      $4 == 7 && $7 == "buildable" && count < 3 {matches[++count] = $0}
+      END {print gamma; for (i = 1; i <= count; i++) print matches[i]}
+    ' vectors.tsv
 - id: step-06
   action: Take k = (0,0,0) as the candidate vector.
   interfaces:
@@ -298,7 +336,7 @@ steps:
   python: 'import math
 
 
-    structure.parent_propagation_vector = {''1'': ''0,0,0''}
+    structure.parent_propagation_vector = {''1'': gamma[''k'']}
 
     print(''k ='', structure.parent_propagation_vector[''1''].kxkykz)
 
@@ -340,9 +378,8 @@ steps:
     '
   callouts:
   - title: Take Γ to symmetry analysis
-    text: Γ indexes 6 of the 7 peaks with the same cell as the crystal. The rows that index all 7 need a magnetic cell of
-      22 to 24 parent cells, so Γ, with the smallest cell, is the candidate to try first. Click **Analyse** to take k (0,0,0)
-      to the magnetic symmetry analysis.
+    text: Γ indexes 6 of the 7 peaks with the same cell as the crystal. The first 3 rows indexing every peak need 22 to 24
+      parent cells. Try Γ first. Click **Analyse** to take k (0,0,0) to the magnetic symmetry analysis.
     page: experiment
     target: chart.kVectorPopup.analyse
     check: shown:magnetic.toolbar
@@ -364,20 +401,20 @@ steps:
     page: experiment
     tab: tools
     target: kSearch.x.0
-  explain: 'In Python and on the command line, enter the vector the App search ranks first (step 5). With k = 0,0,0 a magnetic
+  explain: 'In Python and on the command line, enter the Γ vector inspected in step 5. With k = 0,0,0 a magnetic
     peak sits at an h k l of the crystal cell. 1 0 0, which Pnma forbids for nuclear scattering, has d = a = 10.3 Å and falls
     at 2θ 10.71° with the 2θ offset: under the unexplained peak. The calculated pattern does not change yet; the next lesson
     adds the magnetic group. In the App you read the same pair in the **k-vector search** table, and nothing is applied in
     this step.'
 results:
 - The model without magnetic moments leaves the first measured peak, at 2θ about 10.7°, unexplained.
-- 'In the App: 7 marked peaks, the first at 2θ about 10.70° and d about 10.32 Å; Γ, k = (0,0,0), indexes 6 of them with the
-  crystal cell.'
+- Seven marked peaks, the first at 2θ about 10.70° and d about 10.32 Å; Γ, k = (0,0,0), indexes 6 of them with the crystal
+  cell.
 - With k = 0,0,0, reflection 1 0 0 (d = 10.3 Å) falls at 2θ 10.71°, under the unexplained peak.
 - Whole numbers, such as numbers of parameters, points and rows, match exactly. Fitted values and fit statistics match within
   1 in the last digit shown.
 data:
-- Catalogue project `pd-neut-cwl_cosio-d20_2k` → `projects/pd-neut-cwl_cosio-d20_2k.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- Catalogue project `pd-neut-cwl_cosio-d20` → `projects/pd-neut-cwl_cosio-d20.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+- '[Co₂SiO₄ crystal structure without the magnetic model](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json)
+  · structure ID `pd-neut-cwl_cosio-d20-cosio`.'
+- '[D20 pattern measured at 2.3 K](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json) · experiment ID `pd-neut-cwl_cosio-d20_2k-d20`.'
 next: '5.3'
