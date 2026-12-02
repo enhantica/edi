@@ -6138,9 +6138,10 @@ void ProjectViewModel::viewDataset(int index, bool refresh) {
     }
     // The dataset already shown, with nothing pending: only its results row changed (a new row, Reset, Undo, a
     // run's end), so it is shown again at once from its row, with no file to read.
-    // A running parametric fit's iterate is drawn by a read, which calculates the pattern at its values (ADR-0116).
+    // While an edit publishes a new declaration, read the dataset asynchronously: applying its view immediately
+    // would reenter the editor before that edit finishes. A parametric fit also reads to calculate its live pattern.
     const bool live = live_iterate_.has_value() && fit_ != nullptr && fit_->running();
-    if (!live && index == current_dataset_ && view_applied_ == view_request_ && projected_dataset_ == index) {
+    if (!editing_ && !live && index == current_dataset_ && view_applied_ == view_request_ && projected_dataset_ == index) {
         viewDatasetNow(index, false);
         return;
     }
@@ -6310,7 +6311,7 @@ void ProjectViewModel::startViewRead() {
     // A file a followed scan has just fitted, its pattern sent with it, is read here, about a millisecond: the file is
     // applied in this event, with the current dataset it moves, so one frame draws both (edi ADR-0029). The browser
     // reads its files off the page's thread (edi ADR-0030).
-    if (follow_frame_ && follow_frame_->first == index && !shown_from) {
+    if (!editing_ && follow_frame_ && follow_frame_->first == index && !shown_from) {
         const edi::ScanDatasets& datasets = scan_session_->datasets();
         DatasetView view;
         view.values = std::move(values);
