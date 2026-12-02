@@ -7,7 +7,8 @@
 # the macOS SDK build they waited for from ever starting.
 #
 # A pull request into `dev` is a task's round and runs the Linux jobs only; a pull request into
-# `main` (the release from `dev`), a push and a dispatch run every platform (ADR-0115).
+# `main` (the release from `dev`), a push to `main` or `dev` and a dispatch run every platform (ADR-0115), and
+# dev-nightly.yml dispatches the night's full matrix on `dev`.
 #
 # A job that builds against crysta needs a read token for crysta's prebuilt SDK, so it runs only for
 # events from this repository (never a fork's pull request) and in the reviewed `crysta-sdk`
@@ -22,8 +23,9 @@ name: Tests
 run-name: ${{ github.event_name == 'schedule' && format('Tests at {0}', github.event.schedule) || inputs.release == true && 'Tests release' || ' ' }}
 
 on:
+  # A merge into dev runs every platform too, so a platform-only red shows within hours of the merge.
   push:
-    branches: [main]
+    branches: [main, dev]
   # Every night the declared group runs on main on both platforms, with the nightly-only group's files that
   # pull requests and main pushes leave out (tests/test-groups.json). The Sunday run also takes the
   # weekly-only group, the CIF import matrix, which alone adds about two hours to the core job.
@@ -52,12 +54,12 @@ on:
         default: false
 
 # The schedule is part of the key, so a nightly run and a main push never cancel each other.
-# A main push shares one group with the installers' release builds, so the two queue rather than compete for
-# runners; neither cancels the other.
+# A push (to main or dev) shares one group with the installers' release builds, so they queue rather than compete for
+# runners; none cancels another, and every merge into dev gets its full run.
 concurrency:
   group: ${{ github.event_name == 'push' && 'edi-main-push-and-release' || format('{0}-{1}-{2}', github.workflow, github.event.pull_request.number || github.ref, github.event.schedule) }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
-  # Main pushes and release builds keep every waiting run (a single pending slot would drop one); PRs and nights keep
+  # Pushes and release builds keep every waiting run (a single pending slot would drop one); PRs and nights keep
   # only the newest, which GitHub allows only with `single`.
   queue: ${{ github.event_name == 'push' && 'max' || 'single' }}
 
