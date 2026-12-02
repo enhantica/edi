@@ -5,12 +5,12 @@
  "model": "gpt-6.2-sol",
  "effort": "medium",
  "show_actions": false,
- "edi_revision": "136cad78669730a03a52885003a234b651833563",
+ "edi_revision": "dabd10cf49bc61c5cd684630633f7b2ab887c653",
  "crysta_revision": "529a7f3c82dffac07bfd57a11b08dc0cadff924f",
  "runtime_pin": "codex 0.162.1",
  "instruction_digest": "53d3483d23639bf936ade263213fecd0f943ac4b7a0d610c190bdc22c5febd28",
- "fixture_digest": "a01bbcf37e67c0d8915c338c35b42ded727a4965ca7e86050cc6083942e74b99",
- "sequence_version": "edi.fit-sequence-report/1",
+ "fixture_digest": "995d3e4542931d12f643b9854207cd7b71534ef3721748eafef4c465cf94a1d7",
+ "sequence_version": 1,
  "tool_calls": [
   {
    "tool": "inspect_project",
@@ -196,7 +196,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261202-082657",
+     "creation_timestamp_utc": "20261202-110657",
      "fit_result_current": false,
      "fit_undo_available": false,
      "fitting": false,
@@ -1107,7 +1107,7 @@
     ],
     "project": {
      "fitting_mode": "single",
-     "id": "bfd96a01-2141-4819-a377-21ec4d63df58",
+     "id": "fd7fed0e-8019-45af-b850-f28d5a87a0e5",
      "revision": "0"
     },
     "relations": {
@@ -5275,7 +5275,7 @@
     "active": true,
     "committed": true,
     "message": "Project saved.",
-    "path": "/tmp/EasyDiffraction-eqkpMt/pd-xray-cwl_pbso4-lab/project",
+    "path": "/tmp/EasyDiffraction-AxChTH/pd-xray-cwl_pbso4-lab/project",
     "presentation_complete": true,
     "reopened": false,
     "saved": true,
@@ -5468,7 +5468,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261202-082715",
+     "creation_timestamp_utc": "20261202-110718",
      "fit_result_current": true,
      "fit_undo_available": false,
      "fitting": false,
@@ -6379,7 +6379,7 @@
     ],
     "project": {
      "fitting_mode": "single",
-     "id": "bfd96a01-2141-4819-a377-21ec4d63df58",
+     "id": "fd7fed0e-8019-45af-b850-f28d5a87a0e5",
      "revision": "2"
     },
     "relations": {
@@ -6453,6 +6453,2826 @@
       }
      }
     ]
+   }
+  },
+  {
+   "tool": "inspect_data",
+   "arguments": {
+    "count": 6001,
+    "dataset_id": "lab",
+    "partitions": 8,
+    "start": 0,
+    "view": "summary"
+   },
+   "reply": {
+    "data": {
+     "available": true,
+     "axis_kind": "data.two_theta",
+     "axis_unit": "deg",
+     "calculating": false,
+     "calculation_error": "",
+     "calculation_error_complete": true,
+     "calculation_error_present": false,
+     "captured_revision": "1",
+     "columns": [
+      {
+       "available": true,
+       "current": true,
+       "item": "data.two_theta",
+       "length": 6001,
+       "name": "x",
+       "quantity": "",
+       "unit": "deg"
+      },
+      {
+       "available": true,
+       "current": true,
+       "item": "data.intensity_meas",
+       "length": 6001,
+       "name": "measured",
+       "quantity": "",
+       "unit": ""
+      },
+      {
+       "available": true,
+       "current": true,
+       "item": "data.intensity_meas_su",
+       "length": 6001,
+       "name": "sigma",
+       "quantity": "",
+       "unit": ""
+      },
+      {
+       "available": true,
+       "current": true,
+       "item": "data.intensity_calc",
+       "length": 6001,
+       "name": "calculated",
+       "quantity": "",
+       "unit": ""
+      },
+      {
+       "available": true,
+       "current": true,
+       "item": "data.intensity_bkg",
+       "length": 6001,
+       "name": "background",
+       "quantity": "",
+       "unit": ""
+      },
+      {
+       "available": true,
+       "current": true,
+       "item": "data.residual",
+       "length": 6001,
+       "name": "residual",
+       "quantity": "",
+       "unit": ""
+      }
+     ],
+     "count": 6001,
+     "current": true,
+     "dataset_id": "lab",
+     "end": 6001,
+     "eof": true,
+     "fitting": false,
+     "publication": "native",
+     "publication_generation": "4",
+     "row_space": "native_data",
+     "sample_form": "powder",
+     "source": "data",
+     "start": 0,
+     "summary": {
+      "bins": [
+       {
+        "axis_order": "strictly_increasing",
+        "columns": [
+         {
+          "all_finite": null,
+          "available": true,
+          "current": true,
+          "finite": 751,
+          "first": {
+           "row": 0,
+           "source_row": 0,
+           "value": 10
+          },
+          "included_finite": null,
+          "item": "data.two_theta",
+          "last": {
+           "row": 750,
+           "source_row": 750,
+           "value": 28.75
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 750,
+           "source_row": 750,
+           "value": 28.75
+          },
+          "minimum": {
+           "row": 0,
+           "source_row": 0,
+           "value": 10
+          },
+          "missing": 0,
+          "name": "x",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": "deg"
+         },
+         {
+          "all_finite": {
+           "count": 751,
+           "mean": 615.4860186418109,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 1835.8643523165115,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 751,
+          "first": {
+           "row": 0,
+           "source_row": 0,
+           "value": 179
+          },
+          "included_finite": {
+           "count": 550,
+           "mean": 797.9381818181818,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 2144.0638999975554,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas",
+          "last": {
+           "row": 750,
+           "source_row": 750,
+           "value": 137
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 667,
+           "source_row": 667,
+           "value": 13494
+          },
+          "minimum": {
+           "row": 306,
+           "source_row": 306,
+           "value": 67
+          },
+          "missing": 0,
+          "name": "measured",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 751,
+           "mean": 17.509910450323964,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 24.80899068164223,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 751,
+          "first": {
+           "row": 0,
+           "source_row": 0,
+           "value": 13.379088160259652
+          },
+          "included_finite": {
+           "count": 550,
+           "mean": 19.98625897659187,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 28.247799592502453,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas_su",
+          "last": {
+           "row": 750,
+           "source_row": 750,
+           "value": 11.704699910719626
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 667,
+           "source_row": 667,
+           "value": 116.16367762773353
+          },
+          "minimum": {
+           "row": 306,
+           "source_row": 306,
+           "value": 8.18535277187245
+          },
+          "missing": 0,
+          "name": "sigma",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "sigma_quality": {
+           "negative": 0,
+           "positive": 751,
+           "zero": 0
+          },
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 550,
+           "mean": 796.9246951068944,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 2139.6539939332933,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 550,
+          "first": null,
+          "included_finite": {
+           "count": 550,
+           "mean": 796.9246951068944,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 2139.6539939332933,
+           "state": "ok"
+          },
+          "item": "data.intensity_calc",
+          "last": {
+           "row": 750,
+           "source_row": 750,
+           "value": 151.03556374098534
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 431,
+           "source_row": 431,
+           "value": 13368.495714445426
+          },
+          "minimum": {
+           "row": 304,
+           "source_row": 304,
+           "value": 83.86043070377228
+          },
+          "missing": 0,
+          "name": "calculated",
+          "nan": 201,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 550,
+           "mean": 79.49599912539422,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 79.51236651525838,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 550,
+          "first": null,
+          "included_finite": {
+           "count": 550,
+           "mean": 79.49599912539422,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 79.51236651525838,
+           "state": "ok"
+          },
+          "item": "data.intensity_bkg",
+          "last": {
+           "row": 750,
+           "source_row": 750,
+           "value": 82.3656416183706
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 201,
+           "source_row": 201,
+           "value": 83.7604405786384
+          },
+          "minimum": {
+           "row": 467,
+           "source_row": 467,
+           "value": 77.71170718427571
+          },
+          "missing": 0,
+          "name": "background",
+          "nan": 201,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 550,
+           "mean": 1.0134867112873724,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 119.10348646030887,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 550,
+          "first": null,
+          "included_finite": {
+           "count": 550,
+           "mean": 1.0134867112873724,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 119.10348646030887,
+           "state": "ok"
+          },
+          "item": "data.residual",
+          "last": {
+           "row": 750,
+           "source_row": 750,
+           "value": -14.035563740985339
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 529,
+           "source_row": 529,
+           "value": 1000.5730937860267
+          },
+          "minimum": {
+           "row": 533,
+           "source_row": 533,
+           "value": -592.9854015473557
+          },
+          "missing": 0,
+          "name": "residual",
+          "nan": 201,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         }
+        ],
+        "count": 751,
+        "end": 751,
+        "mask": {
+         "applicable": true,
+         "current": true,
+         "excluded": 201,
+         "included": 550,
+         "source": "native_calc_status",
+         "unknown": 0
+        },
+        "start": 0
+       },
+       {
+        "axis_order": "strictly_increasing",
+        "columns": [
+         {
+          "all_finite": null,
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 751,
+           "source_row": 751,
+           "value": 28.775
+          },
+          "included_finite": null,
+          "item": "data.two_theta",
+          "last": {
+           "row": 1500,
+           "source_row": 1500,
+           "value": 47.5
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 1500,
+           "source_row": 1500,
+           "value": 47.5
+          },
+          "minimum": {
+           "row": 751,
+           "source_row": 751,
+           "value": 28.775
+          },
+          "missing": 0,
+          "name": "x",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": "deg"
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 818.108,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 1973.5000275314583,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 751,
+           "source_row": 751,
+           "value": 134
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 818.108,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 1973.5000275314583,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas",
+          "last": {
+           "row": 1500,
+           "source_row": 1500,
+           "value": 175
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 786,
+           "source_row": 786,
+           "value": 15702
+          },
+          "minimum": {
+           "row": 1011,
+           "source_row": 1011,
+           "value": 76
+          },
+          "missing": 0,
+          "name": "measured",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 21.86122175115673,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 28.602587295557722,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 751,
+           "source_row": 751,
+           "value": 11.575836902790225
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 21.86122175115673,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 28.602587295557722,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas_su",
+          "last": {
+           "row": 1500,
+           "source_row": 1500,
+           "value": 13.228756555322953
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 786,
+           "source_row": 786,
+           "value": 125.30762147610974
+          },
+          "minimum": {
+           "row": 1011,
+           "source_row": 1011,
+           "value": 8.717797887081348
+          },
+          "missing": 0,
+          "name": "sigma",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "sigma_quality": {
+           "negative": 0,
+           "positive": 750,
+           "zero": 0
+          },
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 802.1442957772251,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 1959.5412100620476,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 751,
+           "source_row": 751,
+           "value": 152.33743465823449
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 802.1442957772251,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 1959.5412100620476,
+           "state": "ok"
+          },
+          "item": "data.intensity_calc",
+          "last": {
+           "row": 1500,
+           "source_row": 1500,
+           "value": 174.90528600444807
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 786,
+           "source_row": 786,
+           "value": 15763.893524910703
+          },
+          "minimum": {
+           "row": 1026,
+           "source_row": 1026,
+           "value": 100.65750673122199
+          },
+          "missing": 0,
+          "name": "calculated",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 96.76021121979015,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 97.15757362721388,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 751,
+           "source_row": 751,
+           "value": 82.39515338112002
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 96.76021121979015,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 97.15757362721388,
+           "state": "ok"
+          },
+          "item": "data.intensity_bkg",
+          "last": {
+           "row": 1500,
+           "source_row": 1500,
+           "value": 111.83997204593464
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 1500,
+           "source_row": 1500,
+           "value": 111.83997204593464
+          },
+          "minimum": {
+           "row": 751,
+           "source_row": 751,
+           "value": 82.39515338112002
+          },
+          "missing": 0,
+          "name": "background",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 15.963704222774924,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 121.23156168966746,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 751,
+           "source_row": 751,
+           "value": -18.337434658234486
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 15.963704222774924,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 121.23156168966746,
+           "state": "ok"
+          },
+          "item": "data.residual",
+          "last": {
+           "row": 1500,
+           "source_row": 1500,
+           "value": 0.09471399555192761
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 924,
+           "source_row": 924,
+           "value": 913.5747169317301
+          },
+          "minimum": {
+           "row": 784,
+           "source_row": 784,
+           "value": -961.2863027021685
+          },
+          "missing": 0,
+          "name": "residual",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         }
+        ],
+        "count": 750,
+        "end": 1501,
+        "mask": {
+         "applicable": true,
+         "current": true,
+         "excluded": 0,
+         "included": 750,
+         "source": "native_calc_status",
+         "unknown": 0
+        },
+        "start": 751
+       },
+       {
+        "axis_order": "strictly_increasing",
+        "columns": [
+         {
+          "all_finite": null,
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 1501,
+           "source_row": 1501,
+           "value": 47.525
+          },
+          "included_finite": null,
+          "item": "data.two_theta",
+          "last": {
+           "row": 2250,
+           "source_row": 2250,
+           "value": 66.25
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 2250,
+           "source_row": 2250,
+           "value": 66.25
+          },
+          "minimum": {
+           "row": 1501,
+           "source_row": 1501,
+           "value": 47.525
+          },
+          "missing": 0,
+          "name": "x",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": "deg"
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 390.9066666666667,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 578.035025467027,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 1501,
+           "source_row": 1501,
+           "value": 183
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 390.9066666666667,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 578.035025467027,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas",
+          "last": {
+           "row": 2250,
+           "source_row": 2250,
+           "value": 280
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 1868,
+           "source_row": 1868,
+           "value": 2875
+          },
+          "minimum": {
+           "row": 1587,
+           "source_row": 1587,
+           "value": 101
+          },
+          "missing": 0,
+          "name": "measured",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 17.921509231850468,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 19.77135975765619,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 1501,
+           "source_row": 1501,
+           "value": 13.527749258468683
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 17.921509231850468,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 19.77135975765619,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas_su",
+          "last": {
+           "row": 2250,
+           "source_row": 2250,
+           "value": 16.73320053068151
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 1868,
+           "source_row": 1868,
+           "value": 53.61902647381804
+          },
+          "minimum": {
+           "row": 1587,
+           "source_row": 1587,
+           "value": 10.04987562112089
+          },
+          "missing": 0,
+          "name": "sigma",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "sigma_quality": {
+           "negative": 0,
+           "positive": 750,
+           "zero": 0
+          },
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 390.2705773849894,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 582.0778796884468,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 1501,
+           "source_row": 1501,
+           "value": 196.87659462846906
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 390.2705773849894,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 582.0778796884468,
+           "state": "ok"
+          },
+          "item": "data.intensity_calc",
+          "last": {
+           "row": 2250,
+           "source_row": 2250,
+           "value": 264.40167994097385
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 1868,
+           "source_row": 1868,
+           "value": 2718.3711289831617
+          },
+          "minimum": {
+           "row": 1578,
+           "source_row": 1578,
+           "value": 122.46406614689774
+          },
+          "missing": 0,
+          "name": "calculated",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 122.26398559442525,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 122.36779123106076,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 1501,
+           "source_row": 1501,
+           "value": 111.87675131992714
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 122.26398559442525,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 122.36779123106076,
+           "state": "ok"
+          },
+          "item": "data.intensity_bkg",
+          "last": {
+           "row": 2250,
+           "source_row": 2250,
+           "value": 129.0653935386555
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 2250,
+           "source_row": 2250,
+           "value": 129.0653935386555
+          },
+          "minimum": {
+           "row": 1501,
+           "source_row": 1501,
+           "value": 111.87675131992714
+          },
+          "missing": 0,
+          "name": "background",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 0.6360892816773234,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 44.17513296165646,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 1501,
+           "source_row": 1501,
+           "value": -13.876594628469064
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 0.6360892816773234,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 44.17513296165646,
+           "state": "ok"
+          },
+          "item": "data.residual",
+          "last": {
+           "row": 2250,
+           "source_row": 2250,
+           "value": 15.59832005902615
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 1633,
+           "source_row": 1633,
+           "value": 251.0872081800403
+          },
+          "minimum": {
+           "row": 1636,
+           "source_row": 1636,
+           "value": -269.6464710836042
+          },
+          "missing": 0,
+          "name": "residual",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         }
+        ],
+        "count": 750,
+        "end": 2251,
+        "mask": {
+         "applicable": true,
+         "current": true,
+         "excluded": 0,
+         "included": 750,
+         "source": "native_calc_status",
+         "unknown": 0
+        },
+        "start": 1501
+       },
+       {
+        "axis_order": "strictly_increasing",
+        "columns": [
+         {
+          "all_finite": null,
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 2251,
+           "source_row": 2251,
+           "value": 66.275
+          },
+          "included_finite": null,
+          "item": "data.two_theta",
+          "last": {
+           "row": 3000,
+           "source_row": 3000,
+           "value": 85
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 3000,
+           "source_row": 3000,
+           "value": 85
+          },
+          "minimum": {
+           "row": 2251,
+           "source_row": 2251,
+           "value": 66.275
+          },
+          "missing": 0,
+          "name": "x",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": "deg"
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 334.548,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 403.97158480929494,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 2251,
+           "source_row": 2251,
+           "value": 326
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 334.548,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 403.97158480929494,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas",
+          "last": {
+           "row": 3000,
+           "source_row": 3000,
+           "value": 197
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 2263,
+           "source_row": 2263,
+           "value": 1468
+          },
+          "minimum": {
+           "row": 2886,
+           "source_row": 2886,
+           "value": 112
+          },
+          "missing": 0,
+          "name": "measured",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 17.4956243653498,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 18.29065335082375,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 2251,
+           "source_row": 2251,
+           "value": 18.05547008526779
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 17.4956243653498,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 18.29065335082375,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas_su",
+          "last": {
+           "row": 3000,
+           "source_row": 3000,
+           "value": 14.035668847618199
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 2263,
+           "source_row": 2263,
+           "value": 38.31448812133603
+          },
+          "minimum": {
+           "row": 2886,
+           "source_row": 2886,
+           "value": 10.583005244258363
+          },
+          "missing": 0,
+          "name": "sigma",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "sigma_quality": {
+           "negative": 0,
+           "positive": 750,
+           "zero": 0
+          },
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 338.8268424313781,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 409.5570298937485,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 2251,
+           "source_row": 2251,
+           "value": 299.1055734141198
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 338.8268424313781,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 409.5570298937485,
+           "state": "ok"
+          },
+          "item": "data.intensity_calc",
+          "last": {
+           "row": 3000,
+           "source_row": 3000,
+           "value": 193.104187622165
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 2264,
+           "source_row": 2264,
+           "value": 1642.6032702289729
+          },
+          "minimum": {
+           "row": 2520,
+           "source_row": 2520,
+           "value": 143.35706674789867
+          },
+          "missing": 0,
+          "name": "calculated",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 130.1918886885485,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 130.19232176314827,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 2251,
+           "source_row": 2251,
+           "value": 129.07426861800562
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 130.1918886885485,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 130.19232176314827,
+           "state": "ok"
+          },
+          "item": "data.intensity_bkg",
+          "last": {
+           "row": 3000,
+           "source_row": 3000,
+           "value": 130.10092002598196
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 2623,
+           "source_row": 2623,
+           "value": 130.50151968160944
+          },
+          "minimum": {
+           "row": 2251,
+           "source_row": 2251,
+           "value": 129.07426861800562
+          },
+          "missing": 0,
+          "name": "background",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": -4.278842431378169,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 33.52698250890735,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 2251,
+           "source_row": 2251,
+           "value": 26.894426585880183
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": -4.278842431378169,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 33.52698250890735,
+           "state": "ok"
+          },
+          "item": "data.residual",
+          "last": {
+           "row": 3000,
+           "source_row": 3000,
+           "value": 3.895812377835
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 2401,
+           "source_row": 2401,
+           "value": 183.0144802973498
+          },
+          "minimum": {
+           "row": 2264,
+           "source_row": 2264,
+           "value": -258.60327022897286
+          },
+          "missing": 0,
+          "name": "residual",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         }
+        ],
+        "count": 750,
+        "end": 3001,
+        "mask": {
+         "applicable": true,
+         "current": true,
+         "excluded": 0,
+         "included": 750,
+         "source": "native_calc_status",
+         "unknown": 0
+        },
+        "start": 2251
+       },
+       {
+        "axis_order": "strictly_increasing",
+        "columns": [
+         {
+          "all_finite": null,
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 3001,
+           "source_row": 3001,
+           "value": 85.025
+          },
+          "included_finite": null,
+          "item": "data.two_theta",
+          "last": {
+           "row": 3750,
+           "source_row": 3750,
+           "value": 103.75
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 3750,
+           "source_row": 3750,
+           "value": 103.75
+          },
+          "minimum": {
+           "row": 3001,
+           "source_row": 3001,
+           "value": 85.025
+          },
+          "missing": 0,
+          "name": "x",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": "deg"
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 264.3186666666667,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 291.17119591974296,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 3001,
+           "source_row": 3001,
+           "value": 195
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 264.3186666666667,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 291.17119591974296,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas",
+          "last": {
+           "row": 3750,
+           "source_row": 3750,
+           "value": 168
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 3357,
+           "source_row": 3357,
+           "value": 875
+          },
+          "minimum": {
+           "row": 3007,
+           "source_row": 3007,
+           "value": 120
+          },
+          "missing": 0,
+          "name": "measured",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 15.90026274481742,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 16.25788014061694,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 3001,
+           "source_row": 3001,
+           "value": 13.96424004376894
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 15.90026274481742,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 16.25788014061694,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas_su",
+          "last": {
+           "row": 3750,
+           "source_row": 3750,
+           "value": 12.96148139681572
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 3357,
+           "source_row": 3357,
+           "value": 29.58039891549808
+          },
+          "minimum": {
+           "row": 3007,
+           "source_row": 3007,
+           "value": 10.954451150103322
+          },
+          "missing": 0,
+          "name": "sigma",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "sigma_quality": {
+           "negative": 0,
+           "positive": 750,
+           "zero": 0
+          },
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 260.991155074359,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 288.9676916612386,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 3001,
+           "source_row": 3001,
+           "value": 177.14978387633835
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 260.991155074359,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 288.9676916612386,
+           "state": "ok"
+          },
+          "item": "data.intensity_calc",
+          "last": {
+           "row": 3750,
+           "source_row": 3750,
+           "value": 176.42436128480404
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 3301,
+           "source_row": 3301,
+           "value": 841.0907026936222
+          },
+          "minimum": {
+           "row": 3531,
+           "source_row": 3531,
+           "value": 143.59276661234895
+          },
+          "missing": 0,
+          "name": "calculated",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 132.0415813950235,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 132.05758111493455,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 3001,
+           "source_row": 3001,
+           "value": 130.1003556953783
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 132.0415813950235,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 132.05758111493455,
+           "state": "ok"
+          },
+          "item": "data.intensity_bkg",
+          "last": {
+           "row": 3750,
+           "source_row": 3750,
+           "value": 137.146150004322
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 3750,
+           "source_row": 3750,
+           "value": 137.146150004322
+          },
+          "minimum": {
+           "row": 3046,
+           "source_row": 3046,
+           "value": 130.08741927901835
+          },
+          "missing": 0,
+          "name": "background",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 3.327511592307627,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 23.989325350774195,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 3001,
+           "source_row": 3001,
+           "value": 17.850216123661653
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 3.327511592307627,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 23.989325350774195,
+           "state": "ok"
+          },
+          "item": "data.residual",
+          "last": {
+           "row": 3750,
+           "source_row": 3750,
+           "value": -8.424361284804036
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 3357,
+           "source_row": 3357,
+           "value": 104.74302759100124
+          },
+          "minimum": {
+           "row": 3245,
+           "source_row": 3245,
+           "value": -126.00995863637775
+          },
+          "missing": 0,
+          "name": "residual",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         }
+        ],
+        "count": 750,
+        "end": 3751,
+        "mask": {
+         "applicable": true,
+         "current": true,
+         "excluded": 0,
+         "included": 750,
+         "source": "native_calc_status",
+         "unknown": 0
+        },
+        "start": 3001
+       },
+       {
+        "axis_order": "strictly_increasing",
+        "columns": [
+         {
+          "all_finite": null,
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 3751,
+           "source_row": 3751,
+           "value": 103.775
+          },
+          "included_finite": null,
+          "item": "data.two_theta",
+          "last": {
+           "row": 4500,
+           "source_row": 4500,
+           "value": 122.5
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 4500,
+           "source_row": 4500,
+           "value": 122.5
+          },
+          "minimum": {
+           "row": 3751,
+           "source_row": 3751,
+           "value": 103.775
+          },
+          "missing": 0,
+          "name": "x",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": "deg"
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 237.72400000000002,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 247.84823044220695,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 3751,
+           "source_row": 3751,
+           "value": 195
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 237.72400000000002,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 247.84823044220695,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas",
+          "last": {
+           "row": 4500,
+           "source_row": 4500,
+           "value": 293
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 4471,
+           "source_row": 4471,
+           "value": 493
+          },
+          "minimum": {
+           "row": 3989,
+           "source_row": 3989,
+           "value": 139
+          },
+          "missing": 0,
+          "name": "measured",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 15.2629458702268,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 15.418300814292087,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 3751,
+           "source_row": 3751,
+           "value": 13.96424004376894
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 15.2629458702268,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 15.418300814292087,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas_su",
+          "last": {
+           "row": 4500,
+           "source_row": 4500,
+           "value": 17.11724276862369
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 4471,
+           "source_row": 4471,
+           "value": 22.20360331117452
+          },
+          "minimum": {
+           "row": 3989,
+           "source_row": 3989,
+           "value": 11.789826122551595
+          },
+          "missing": 0,
+          "name": "sigma",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "sigma_quality": {
+           "negative": 0,
+           "positive": 750,
+           "zero": 0
+          },
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 238.995780062286,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 248.6970697673823,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 3751,
+           "source_row": 3751,
+           "value": 187.52472831638693
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 238.995780062286,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 248.6970697673823,
+           "state": "ok"
+          },
+          "item": "data.intensity_calc",
+          "last": {
+           "row": 4500,
+           "source_row": 4500,
+           "value": 280.78795231018944
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 4473,
+           "source_row": 4473,
+           "value": 512.4327716984455
+          },
+          "minimum": {
+           "row": 3995,
+           "source_row": 3995,
+           "value": 156.1936156122605
+          },
+          "missing": 0,
+          "name": "calculated",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 151.32691090129944,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 151.63632480536833,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 3751,
+           "source_row": 3751,
+           "value": 137.17063263017926
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 151.32691090129944,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 151.63632480536833,
+           "state": "ok"
+          },
+          "item": "data.intensity_bkg",
+          "last": {
+           "row": 4500,
+           "source_row": 4500,
+           "value": 170.3300849011433
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 4500,
+           "source_row": 4500,
+           "value": 170.3300849011433
+          },
+          "minimum": {
+           "row": 3751,
+           "source_row": 3751,
+           "value": 137.17063263017926
+          },
+          "missing": 0,
+          "name": "background",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": -1.271780062285995,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 18.53739916652056,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 3751,
+           "source_row": 3751,
+           "value": 7.475271683613073
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": -1.271780062285995,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 18.53739916652056,
+           "state": "ok"
+          },
+          "item": "data.residual",
+          "last": {
+           "row": 4500,
+           "source_row": 4500,
+           "value": 12.21204768981056
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 4227,
+           "source_row": 4227,
+           "value": 65.07267536612719
+          },
+          "minimum": {
+           "row": 3789,
+           "source_row": 3789,
+           "value": -75.71406167171335
+          },
+          "missing": 0,
+          "name": "residual",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         }
+        ],
+        "count": 750,
+        "end": 4501,
+        "mask": {
+         "applicable": true,
+         "current": true,
+         "excluded": 0,
+         "included": 750,
+         "source": "native_calc_status",
+         "unknown": 0
+        },
+        "start": 3751
+       },
+       {
+        "axis_order": "strictly_increasing",
+        "columns": [
+         {
+          "all_finite": null,
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 4501,
+           "source_row": 4501,
+           "value": 122.525
+          },
+          "included_finite": null,
+          "item": "data.two_theta",
+          "last": {
+           "row": 5250,
+           "source_row": 5250,
+           "value": 141.25
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 5250,
+           "source_row": 5250,
+           "value": 141.25
+          },
+          "minimum": {
+           "row": 4501,
+           "source_row": 4501,
+           "value": 122.525
+          },
+          "missing": 0,
+          "name": "x",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": "deg"
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 307.0853333333333,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 315.29784860244973,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 4501,
+           "source_row": 4501,
+           "value": 291
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 307.0853333333333,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 315.29784860244973,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas",
+          "last": {
+           "row": 5250,
+           "source_row": 5250,
+           "value": 273
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 4667,
+           "source_row": 4667,
+           "value": 601
+          },
+          "minimum": {
+           "row": 4532,
+           "source_row": 4532,
+           "value": 160
+          },
+          "missing": 0,
+          "name": "measured",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 17.413268972793084,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 17.523850414030967,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 4501,
+           "source_row": 4501,
+           "value": 17.05872210923198
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 17.413268972793084,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 17.523850414030967,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas_su",
+          "last": {
+           "row": 5250,
+           "source_row": 5250,
+           "value": 16.522711641858304
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 4667,
+           "source_row": 4667,
+           "value": 24.515301344262525
+          },
+          "minimum": {
+           "row": 4532,
+           "source_row": 4532,
+           "value": 12.649110640673518
+          },
+          "missing": 0,
+          "name": "sigma",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "sigma_quality": {
+           "negative": 0,
+           "positive": 750,
+           "zero": 0
+          },
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 298.4240122594801,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 304.94109787999724,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 4501,
+           "source_row": 4501,
+           "value": 272.27463168486935
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 298.4240122594801,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 304.94109787999724,
+           "state": "ok"
+          },
+          "item": "data.intensity_calc",
+          "last": {
+           "row": 5250,
+           "source_row": 5250,
+           "value": 253.4898404283209
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 4666,
+           "source_row": 4666,
+           "value": 518.8294199558745
+          },
+          "minimum": {
+           "row": 4525,
+           "source_row": 4525,
+           "value": 194.46208411139477
+          },
+          "missing": 0,
+          "name": "calculated",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 195.36672905351136,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 195.90491971245274,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 4501,
+           "source_row": 4501,
+           "value": 170.39250752275427
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 195.36672905351136,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 195.90491971245274,
+           "state": "ok"
+          },
+          "item": "data.intensity_bkg",
+          "last": {
+           "row": 5250,
+           "source_row": 5250,
+           "value": 219.49994743907328
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 5250,
+           "source_row": 5250,
+           "value": 219.49994743907328
+          },
+          "minimum": {
+           "row": 4501,
+           "source_row": 4501,
+           "value": 170.39250752275427
+          },
+          "missing": 0,
+          "name": "background",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 8.661321073853252,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 24.256332499406827,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 4501,
+           "source_row": 4501,
+           "value": 18.725368315130652
+          },
+          "included_finite": {
+           "count": 750,
+           "mean": 8.661321073853252,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 24.256332499406827,
+           "state": "ok"
+          },
+          "item": "data.residual",
+          "last": {
+           "row": 5250,
+           "source_row": 5250,
+           "value": 19.51015957167911
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 4664,
+           "source_row": 4664,
+           "value": 87.50727111940353
+          },
+          "minimum": {
+           "row": 5129,
+           "source_row": 5129,
+           "value": -59.54616524667631
+          },
+          "missing": 0,
+          "name": "residual",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         }
+        ],
+        "count": 750,
+        "end": 5251,
+        "mask": {
+         "applicable": true,
+         "current": true,
+         "excluded": 0,
+         "included": 750,
+         "source": "native_calc_status",
+         "unknown": 0
+        },
+        "start": 4501
+       },
+       {
+        "axis_order": "strictly_increasing",
+        "columns": [
+         {
+          "all_finite": null,
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 5251,
+           "source_row": 5251,
+           "value": 141.275
+          },
+          "included_finite": null,
+          "item": "data.two_theta",
+          "last": {
+           "row": 6000,
+           "source_row": 6000,
+           "value": 160
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 6000,
+           "source_row": 6000,
+           "value": 160
+          },
+          "minimum": {
+           "row": 5251,
+           "source_row": 5251,
+           "value": 141.275
+          },
+          "missing": 0,
+          "name": "x",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": "deg"
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 303.528,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 307.9240252616436,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 5251,
+           "source_row": 5251,
+           "value": 272
+          },
+          "included_finite": {
+           "count": 749,
+           "mean": 303.44192256341785,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 307.8359801163691,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas",
+          "last": {
+           "row": 6000,
+           "source_row": 6000,
+           "value": 368
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 5463,
+           "source_row": 5463,
+           "value": 511
+          },
+          "minimum": {
+           "row": 5261,
+           "source_row": 5261,
+           "value": 207
+          },
+          "missing": 0,
+          "name": "measured",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 750,
+           "mean": 17.362316192090084,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 17.422054987859497,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 750,
+          "first": {
+           "row": 5251,
+           "source_row": 5251,
+           "value": 16.492422502470642
+          },
+          "included_finite": {
+           "count": 749,
+           "mean": 17.359884937215373,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 17.419584454384037,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas_su",
+          "last": {
+           "row": 6000,
+           "source_row": 6000,
+           "value": 19.183326093250876
+          },
+          "length": 6001,
+          "maximum": {
+           "row": 5463,
+           "source_row": 5463,
+           "value": 22.60530911091463
+          },
+          "minimum": {
+           "row": 5261,
+           "source_row": 5261,
+           "value": 14.38749456993816
+          },
+          "missing": 0,
+          "name": "sigma",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "sigma_quality": {
+           "negative": 0,
+           "positive": 750,
+           "zero": 0
+          },
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 749,
+           "mean": 304.5609418886427,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 307.37473855808156,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 749,
+          "first": {
+           "row": 5251,
+           "source_row": 5251,
+           "value": 251.27262850096668
+          },
+          "included_finite": {
+           "count": 749,
+           "mean": 304.5609418886427,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 307.37473855808156,
+           "state": "ok"
+          },
+          "item": "data.intensity_calc",
+          "last": null,
+          "length": 6001,
+          "maximum": {
+           "row": 5462,
+           "source_row": 5462,
+           "value": 475.5513387528474
+          },
+          "minimum": {
+           "row": 5256,
+           "source_row": 5256,
+           "value": 246.05936232137472
+          },
+          "missing": 0,
+          "name": "calculated",
+          "nan": 1,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 749,
+           "mean": 227.0884820299537,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 227.1267074623444,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 749,
+          "first": {
+           "row": 5251,
+           "source_row": 5251,
+           "value": 219.5539948597613
+          },
+          "included_finite": {
+           "count": 749,
+           "mean": 227.0884820299537,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 227.1267074623444,
+           "state": "ok"
+          },
+          "item": "data.intensity_bkg",
+          "last": null,
+          "length": 6001,
+          "maximum": {
+           "row": 5644,
+           "source_row": 5644,
+           "value": 231.72081088918551
+          },
+          "minimum": {
+           "row": 5999,
+           "source_row": 5999,
+           "value": 216.10711335118748
+          },
+          "missing": 0,
+          "name": "background",
+          "nan": 1,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 749,
+           "mean": -1.1190193252247662,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 27.197555572374952,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 749,
+          "first": {
+           "row": 5251,
+           "source_row": 5251,
+           "value": 20.727371499033325
+          },
+          "included_finite": {
+           "count": 749,
+           "mean": -1.1190193252247662,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 27.197555572374952,
+           "state": "ok"
+          },
+          "item": "data.residual",
+          "last": null,
+          "length": 6001,
+          "maximum": {
+           "row": 5996,
+           "source_row": 5996,
+           "value": 120.61805499772998
+          },
+          "minimum": {
+           "row": 5452,
+           "source_row": 5452,
+           "value": -79.90783278930292
+          },
+          "missing": 0,
+          "name": "residual",
+          "nan": 1,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         }
+        ],
+        "count": 750,
+        "end": 6001,
+        "mask": {
+         "applicable": true,
+         "current": true,
+         "excluded": 1,
+         "included": 749,
+         "source": "native_calc_status",
+         "unknown": 0
+        },
+        "start": 5251
+       }
+      ],
+      "overall": {
+       "axis_order": "strictly_increasing",
+       "columns": [
+        {
+         "all_finite": null,
+         "available": true,
+         "current": true,
+         "finite": 6001,
+         "first": {
+          "row": 0,
+          "source_row": 0,
+          "value": 10
+         },
+         "included_finite": null,
+         "item": "data.two_theta",
+         "last": {
+          "row": 6000,
+          "source_row": 6000,
+          "value": 160
+         },
+         "length": 6001,
+         "maximum": {
+          "row": 6000,
+          "source_row": 6000,
+          "value": 160
+         },
+         "minimum": {
+          "row": 0,
+          "source_row": 0,
+          "value": 10
+         },
+         "missing": 0,
+         "name": "x",
+         "nan": 0,
+         "negative_infinity": 0,
+         "positive_infinity": 0,
+         "quantity": "",
+         "unit": "deg"
+        },
+        {
+         "all_finite": {
+          "count": 6001,
+          "mean": 408.99750041659723,
+          "population": "all_finite",
+          "population_complete": true,
+          "rms": 1006.6032003721725,
+          "state": "ok"
+         },
+         "available": true,
+         "current": true,
+         "finite": 6001,
+         "first": {
+          "row": 0,
+          "source_row": 0,
+          "value": 179
+         },
+         "included_finite": {
+          "count": 5799,
+          "mean": 419.1519227453009,
+          "population": "known_included_finite",
+          "population_complete": true,
+          "rms": 1023.7366096674689,
+          "state": "ok"
+         },
+         "item": "data.intensity_meas",
+         "last": {
+          "row": 6000,
+          "source_row": 6000,
+          "value": 368
+         },
+         "length": 6001,
+         "maximum": {
+          "row": 786,
+          "source_row": 786,
+          "value": 15702
+         },
+         "minimum": {
+          "row": 306,
+          "source_row": 306,
+          "value": 67
+         },
+         "missing": 0,
+         "name": "measured",
+         "nan": 0,
+         "negative_infinity": 0,
+         "positive_infinity": 0,
+         "quantity": "",
+         "unit": ""
+        },
+        {
+         "all_finite": {
+          "count": 6001,
+          "mean": 17.590868954242058,
+          "population": "all_finite",
+          "population_complete": true,
+          "rms": 20.223686617839917,
+          "state": "ok"
+         },
+         "available": true,
+         "current": true,
+         "finite": 6001,
+         "first": {
+          "row": 0,
+          "source_row": 0,
+          "value": 13.379088160259652
+         },
+         "included_finite": {
+          "count": 5799,
+          "mean": 17.828267107647104,
+          "population": "known_included_finite",
+          "population_complete": true,
+          "rms": 20.473200110029232,
+          "state": "ok"
+         },
+         "item": "data.intensity_meas_su",
+         "last": {
+          "row": 6000,
+          "source_row": 6000,
+          "value": 19.183326093250876
+         },
+         "length": 6001,
+         "maximum": {
+          "row": 786,
+          "source_row": 786,
+          "value": 125.30762147610974
+         },
+         "minimum": {
+          "row": 306,
+          "source_row": 306,
+          "value": 8.18535277187245
+         },
+         "missing": 0,
+         "name": "sigma",
+         "nan": 0,
+         "negative_infinity": 0,
+         "positive_infinity": 0,
+         "quantity": "",
+         "sigma_quality": {
+          "negative": 0,
+          "positive": 6001,
+          "zero": 0
+         },
+         "unit": ""
+        },
+        {
+         "all_finite": {
+          "count": 5799,
+          "mean": 416.22076651589475,
+          "population": "all_finite",
+          "population_complete": true,
+          "rms": 1019.4903328761693,
+          "state": "ok"
+         },
+         "available": true,
+         "current": true,
+         "finite": 5799,
+         "first": null,
+         "included_finite": {
+          "count": 5799,
+          "mean": 416.22076651589475,
+          "population": "known_included_finite",
+          "population_complete": true,
+          "rms": 1019.4903328761693,
+          "state": "ok"
+         },
+         "item": "data.intensity_calc",
+         "last": null,
+         "length": 6001,
+         "maximum": {
+          "row": 786,
+          "source_row": 786,
+          "value": 15763.893524910703
+         },
+         "minimum": {
+          "row": 304,
+          "source_row": 304,
+          "value": 83.86043070377228
+         },
+         "missing": 0,
+         "name": "calculated",
+         "nan": 202,
+         "negative_infinity": 0,
+         "positive_infinity": 0,
+         "quantity": "",
+         "unit": ""
+        },
+        {
+         "all_finite": {
+          "count": 5799,
+          "mean": 143.95163867888442,
+          "population": "all_finite",
+          "population_complete": true,
+          "rms": 151.01359542791909,
+          "state": "ok"
+         },
+         "available": true,
+         "current": true,
+         "finite": 5799,
+         "first": null,
+         "included_finite": {
+          "count": 5799,
+          "mean": 143.95163867888442,
+          "population": "known_included_finite",
+          "population_complete": true,
+          "rms": 151.01359542791909,
+          "state": "ok"
+         },
+         "item": "data.intensity_bkg",
+         "last": null,
+         "length": 6001,
+         "maximum": {
+          "row": 5644,
+          "source_row": 5644,
+          "value": 231.72081088918551
+         },
+         "minimum": {
+          "row": 467,
+          "source_row": 467,
+          "value": 77.71170718427571
+         },
+         "missing": 0,
+         "name": "background",
+         "nan": 202,
+         "negative_infinity": 0,
+         "positive_infinity": 0,
+         "quantity": "",
+         "unit": ""
+        },
+        {
+         "all_finite": {
+          "count": 5799,
+          "mean": 2.931156229406178,
+          "population": "all_finite",
+          "population_complete": true,
+          "rms": 62.72564937887139,
+          "state": "ok"
+         },
+         "available": true,
+         "current": true,
+         "finite": 5799,
+         "first": null,
+         "included_finite": {
+          "count": 5799,
+          "mean": 2.931156229406178,
+          "population": "known_included_finite",
+          "population_complete": true,
+          "rms": 62.72564937887139,
+          "state": "ok"
+         },
+         "item": "data.residual",
+         "last": null,
+         "length": 6001,
+         "maximum": {
+          "row": 529,
+          "source_row": 529,
+          "value": 1000.5730937860267
+         },
+         "minimum": {
+          "row": 784,
+          "source_row": 784,
+          "value": -961.2863027021685
+         },
+         "missing": 0,
+         "name": "residual",
+         "nan": 202,
+         "negative_infinity": 0,
+         "positive_infinity": 0,
+         "quantity": "",
+         "unit": ""
+        }
+       ],
+       "count": 6001,
+       "end": 6001,
+       "mask": {
+        "applicable": true,
+        "current": true,
+        "excluded": 202,
+        "included": 5799,
+        "source": "native_calc_status",
+        "unknown": 0
+       },
+       "start": 0
+      },
+      "partitioning": "contiguous_native_rows",
+      "partitions": 8,
+      "physical_components": {
+       "available": false,
+       "reason": "not_exposed_by_this_inspection"
+      },
+      "requested_partitions": 8,
+      "schema": "edi.assistant.data-summary/1"
+     },
+     "total": 6001,
+     "view": "summary"
+    },
+    "schema": "edi.assistant.outgoing/1"
    }
   },
   {
@@ -7217,1044 +10037,6 @@
       "value": 0.0009811
      }
     ],
-    "schema": "edi.assistant.outgoing/1"
-   }
-  },
-  {
-   "tool": "diagnostics",
-   "arguments": {},
-   "reply": {
-    "diagnostics": [
-     {
-      "code": "edi.assistant.diagnostics_unavailable",
-      "message": "A general engine diagnostic/action catalog is not available",
-      "path": "",
-      "severity": "info"
-     }
-    ],
-    "misfit": [
-     {
-      "available": true,
-      "axis_kind": "data.two_theta",
-      "axis_unit": "deg",
-      "background": {
-       "quiet_points": 79,
-       "weighted_mean": 0.8825752220014907,
-       "weighted_rms": 1.3143011721636326
-      },
-      "coverage": "calculation",
-      "current": true,
-      "dataset_id": "lab",
-      "points": 5799,
-      "regions": [
-       {
-        "points": 724,
-        "weighted_mean": -0.21335648993649692,
-        "weighted_rms": 2.6717770869756845,
-        "x_from": 15.025,
-        "x_to": 33.1
-       },
-       {
-        "points": 725,
-        "weighted_mean": 0.5571986047689169,
-        "weighted_rms": 2.1575589466395066,
-        "x_from": 33.125,
-        "x_to": 51.225
-       },
-       {
-        "points": 725,
-        "weighted_mean": 0.13529296610800506,
-        "weighted_rms": 1.5790677710533594,
-        "x_from": 51.25,
-        "x_to": 69.35
-       },
-       {
-        "points": 725,
-        "weighted_mean": -0.3647688425681455,
-        "weighted_rms": 1.469822887774017,
-        "x_from": 69.375,
-        "x_to": 87.475
-       },
-       {
-        "points": 725,
-        "weighted_mean": 0.21265703182003073,
-        "weighted_rms": 1.346104137183926,
-        "x_from": 87.5,
-        "x_to": 105.6
-       },
-       {
-        "points": 725,
-        "weighted_mean": -0.09451992838151174,
-        "weighted_rms": 1.1319043893914942,
-        "x_from": 105.625,
-        "x_to": 123.725
-       },
-       {
-        "points": 725,
-        "weighted_mean": 0.3887776077824398,
-        "weighted_rms": 1.3477292726345818,
-        "x_from": 123.75,
-        "x_to": 141.85
-       },
-       {
-        "points": 725,
-        "weighted_mean": -0.10550179987181442,
-        "weighted_rms": 1.5147364419632887,
-        "x_from": 141.875,
-        "x_to": 159.975
-       }
-      ],
-      "weighted_rms": 1.719212141098325,
-      "worst_peaks": [
-       {
-        "centroid_shift": 0.12277622019907852,
-        "combined": true,
-        "intensity_ratio": 1.0111195477923294,
-        "phase_ids": [
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4",
-         "pbso4"
-        ],
-        "positions": [
-         119.21203351619268,
-         120.11399008676511,
-         98.34850398197638,
-         120.29059401613075,
-         110.04693427561527,
-         131.90067681403286,
-         95.51372471678658,
-         120.40563811241613,
-         114.94963825370061,
-         72.70458218132686,
-         90.73238299364503,
-         80.35115045993864,
-         85.20881730929005,
-         123.31040244277773,
-         50.32223725242909,
-         54.9966161605943,
-         85.11311682274018,
-         109.53722243145795,
-         131.31609540473258,
-         116.02157152028602,
-         79.5240331056763,
-         107.07964272462614,
-         114.85170738485057,
-         98.51963525187232,
-         110.37378724247428,
-         88.089211098106,
-         156.321320946853,
-         79.272098738073,
-         155.56942803701105,
-         118.93576110439183,
-         16.43058736310187,
-         103.74989678834709,
-         155.61563989012444,
-         72.02547604156604,
-         99.28107187612392,
-         145.81664654842243,
-         107.6793212443247,
-         117.16672613778907,
-         72.05211475564481,
-         156.53771633414223,
-         97.77326624554236,
-         110.59333355176717,
-         94.58083730180861,
-         130.76306576074268,
-         140.81723355674262,
-         151.47848971070027,
-         79.32760781931677,
-         142.54103267925214,
-         112.27202389357225,
-         112.2855499211955,
-         141.100845181852,
-         158.05300921608486,
-         61.59603844475717,
-         137.00518479140038,
-         143.1722356843816,
-         115.19319843609152,
-         132.83209572825797,
-         61.61771286773526,
-         112.88377893095041,
-         150.2007624099055,
-         65.56504674291168,
-         150.46345317228705,
-         142.82391325918758,
-         140.2327247959666,
-         142.75684815760025,
-         153.36005236011192,
-         111.12346871763678,
-         134.599501849518,
-         144.4779037063724,
-         144.33082445318362,
-         142.0194137731023,
-         132.93913889528767,
-         115.37319690806136,
-         117.08098404029059,
-         136.93090533473952,
-         141.89023972914615,
-         77.94433293488927,
-         114.31150860235421,
-         136.88946323447158,
-         100.38456080947044,
-         106.01153525887264,
-         107.94229703874534,
-         112.99771132925848,
-         20.90061657737444,
-         20.773457456672475,
-         23.290253275874115,
-         24.53063557717122,
-         25.542807372059013,
-         26.67848314082223,
-         27.652006580003007,
-         29.64903746408163,
-         32.316254584134256,
-         33.24514799080512,
-         33.12764693970185,
-         34.17497031723718,
-         42.57510761750929,
-         47.83853452240617,
-         38.126880611941196,
-         37.20330934868235,
-         37.28302290193522,
-         39.51037939371708,
-         40.23371263619578,
-         41.07078138765812,
-         42.3067737544059,
-         42.33508473595035,
-         41.6660901776702,
-         44.44281317388317,
-         43.71968060575531,
-         43.69209300887004,
-         44.503182453196835,
-         44.60931014091881,
-         45.916745904075434,
-         47.65503401313681,
-         47.68082114406147,
-         48.349636406355515,
-         104.04740019941556,
-         132.5141625738975,
-         81.3891142533553,
-         135.99667775905212,
-         109.21936124613951,
-         102.48195288423541,
-         69.31380142424987,
-         104.01515929946683,
-         101.19010781268565,
-         117.01672056544058,
-         112.71822467553237,
-         91.70177438074035,
-         98.82111201020369,
-         84.12894757177794,
-         81.61809388646498,
-         81.63737053893064,
-         84.10498014296286,
-         115.71379643385374,
-         117.45121467136673,
-         66.01192918758862,
-         118.37421762252696,
-         100.44002926681284,
-         118.37118365719974,
-         83.55616682521253,
-         53.08311383146818,
-         60.65701778985519,
-         88.66430498631325,
-         91.62334802113574,
-         89.72654230984216,
-         97.56817481998027,
-         78.68648819697316,
-         58.480105891168655,
-         50.83932865260205,
-         53.2892476117901,
-         52.51576782691707,
-         52.443656492210835,
-         53.62629897579909,
-         53.78596290815984,
-         53.76232927007722,
-         53.697301905466034,
-         55.70241356089825,
-         55.385211012191014,
-         56.53993885826875,
-         56.552078123737815,
-         57.14099020655459,
-         57.072871835088115,
-         56.69191987255778,
-         58.9322951161162,
-         58.694800065948584,
-         59.87579371758504,
-         62.60603810918555,
-         62.54159275616233,
-         70.67194958095918,
-         67.68019962661627,
-         67.5387224156057,
-         71.20440056122581,
-         68.18078891042762,
-         61.95817840075671,
-         62.04927780541769,
-         63.52838586149278,
-         63.29882635852694,
-         65.2029054175652,
-         64.5793894959935,
-         66.37828927488201,
-         67.1920329112183,
-         66.5989195756664,
-         68.27639340028782,
-         68.54042513028189,
-         68.43217957849114,
-         69.83999497159816,
-         70.91930679530165,
-         70.89912784162192,
-         69.77904272764019,
-         69.65452694684882,
-         69.66723832957098,
-         69.56552479843481,
-         70.0404579166329,
-         72.30562324847784,
-         78.62813650748798,
-         74.20627629569121,
-         75.45265407992613,
-         75.00921748045306,
-         75.89303776082122,
-         76.95339750589046,
-         76.13042159000221,
-         78.52113065806635,
-         77.3354356186618,
-         74.46126925167309,
-         73.55151777385232,
-         74.62111325256672,
-         73.65090946009163,
-         76.42703440678122,
-         78.18310522166578,
-         79.84842326864909,
-         79.85266033138137,
-         80.8296206399083,
-         81.05592763712978,
-         89.69526733475325,
-         82.70941805884404,
-         95.03665567845405,
-         86.40316600712205,
-         85.5906006667371,
-         83.17785812653409,
-         82.8941504718548,
-         82.86352087081441,
-         84.61973332172278,
-         84.59846652897195,
-         87.6964618945021,
-         86.97361047799704,
-         86.93748513110643,
-         86.46945115263169,
-         86.52020341479111,
-         94.77403104968607,
-         88.74986929866807,
-         89.9289048151467,
-         89.15760705321098,
-         89.10038264462902,
-         89.30753277849522,
-         91.49038625035848,
-         91.244755132668,
-         93.17417128351185,
-         93.72474462372521,
-         94.03750244777083,
-         92.3912509300313,
-         93.47152732674951,
-         91.38962722771458,
-         93.3123890439001,
-         92.21258347601007,
-         93.39509660734836,
-         93.33777758113438,
-         92.44852159924304,
-         91.13208252522723,
-         92.52488635829434,
-         92.53204498623849,
-         93.93979720782848,
-         93.95891608721719,
-         97.27753224623191,
-         96.92551256226547,
-         96.3182562930212,
-         96.24150008071072,
-         96.18394034570491,
-         118.3332122313234,
-         116.57187325963287,
-         101.87333217368476,
-         108.45434392832371,
-         100.96568967618303,
-         105.40468766461606,
-         101.5248198425581,
-         101.4664237666304,
-         101.10172796602669,
-         101.02398406836727,
-         99.80059632651448,
-         101.02184328352342,
-         102.6049832831994,
-         100.78388669016122,
-         100.7141143859534,
-         107.80199360247896,
-         106.24116108623213,
-         104.8831513631704,
-         107.83956652128175,
-         107.8621100588225,
-         108.43423471127711,
-         103.91655613540226,
-         103.9070545866207,
-         105.80016986779667,
-         104.17003519243727,
-         106.33369345421798,
-         105.62244723160781,
-         105.31505007116337,
-         104.2684266478946,
-         105.29032741388356,
-         106.48469949134947,
-         104.72530746874904,
-         108.27817400931649,
-         116.50789782487217,
-         113.64691250743269,
-         113.33718935838628,
-         111.63052987939551,
-         111.26383065650809,
-         117.72871011941263,
-         117.7176132247862,
-         113.25181981199081,
-         117.62369224416278,
-         154.4652896122326,
-         133.614051081244,
-         133.64492266965235,
-         143.6048104674846,
-         136.81969237714446,
-         130.56182442262352,
-         130.50059097989487,
-         146.12362778724926,
-         136.6282613959017,
-         149.02369501583624,
-         149.00460281109008,
-         150.69061850104117,
-         129.9663319488038,
-         136.7116941382472,
-         132.31788590986233,
-         128.6343879145296,
-         146.17982253426564,
-         135.3714214249689,
-         134.08376554417623,
-         138.7354015723197,
-         132.3662960128818,
-         132.37351535798018,
-         145.2678852788957,
-         159.63321570730315,
-         127.7489777744467,
-         138.3726819030649,
-         121.32038571875962,
-         146.226500942228,
-         121.55168122537178,
-         148.51225829586545,
-         157.5147546134809,
-         150.89420527143125,
-         127.60544000600726,
-         130.25484748879765,
-         127.68339635679206,
-         138.2919949668418,
-         125.70559698820836,
-         129.02668973413031,
-         124.90625024812958,
-         125.63513684795886,
-         125.67364160529485,
-         124.27179831987237,
-         128.9867863708196,
-         120.73247608073194,
-         121.06111925900429,
-         129.20806834530765,
-         122.08182889376225,
-         120.77479514057373,
-         123.7542432305173,
-         129.2819841116279,
-         125.42412814177044,
-         124.54932147638135,
-         128.79716203258116,
-         122.1860352369005,
-         121.85375313246404,
-         121.81796325031574,
-         126.7761154080664,
-         124.49104593242434,
-         129.65468698598067,
-         123.80585678374264,
-         129.6527346555955,
-         124.4798541397757,
-         129.47946771331178,
-         129.55367191545096,
-         123.8715551133204,
-         123.89707005756006,
-         126.66301008024449,
-         126.63922735041707,
-         157.37236011600723,
-         157.40969445513105,
-         152.9845193239846,
-         146.81526464598724,
-         146.29093009926106,
-         148.25734549891396,
-         148.3663680959516,
-         147.33221385592287,
-         135.1794551991809,
-         139.14854324444443,
-         135.61643477191143,
-         135.6180939906279,
-         135.69834417258184,
-         134.98391863700897,
-         135.11897879359552,
-         138.9129478382134,
-         146.567090273914,
-         146.53518691966983
-        ],
-        "weighted_square_sum": 17120.565859968803,
-        "width_ratio": 1.004720483586312
-       }
-      ],
-      "x_max": 159.975,
-      "x_min": 15.025
-     }
-    ],
-    "native_state": {
-     "calculating": false,
-     "calculations": [
-      {
-       "calculated_available": true,
-       "calculated_points": 6001,
-       "calculation_error": "",
-       "calculation_error_complete": true,
-       "calculation_error_present": false,
-       "dataset_id": "lab",
-       "pattern_available": true,
-       "stale": false
-      }
-     ],
-     "creation_timestamp_utc": "20261202-082716",
-     "fit_result_current": true,
-     "fit_undo_available": false,
-     "fitting": false,
-     "interface_groups": [
-      {
-       "admitted": true,
-       "category_id": "space_group",
-       "member_id": "pbso4",
-       "page": "structure",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "cell",
-       "member_id": "pbso4",
-       "page": "structure",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "atom_site",
-       "member_id": "pbso4",
-       "page": "structure",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "atom_site_aniso",
-       "member_id": "pbso4",
-       "page": "structure",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "scattering_length",
-       "member_id": "pbso4",
-       "page": "structure",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "geom",
-       "member_id": "pbso4",
-       "page": "structure",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "space_group_symop",
-       "member_id": "pbso4",
-       "page": "structure",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "expanded_atom_site",
-       "member_id": "pbso4",
-       "page": "structure",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "instrument",
-       "member_id": "lab",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "excluded_region",
-       "member_id": "lab",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "background",
-       "member_id": "lab",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "linked_structure",
-       "member_id": "lab",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "peak",
-       "member_id": "lab",
-       "page": "experiment",
-       "tier": "Basic"
-      },
-      {
-       "admitted": true,
-       "category_id": "background_estimate",
-       "member_id": "lab",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "peak",
-       "member_id": "lab",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "absorption",
-       "member_id": "lab",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "preferred_orientation",
-       "member_id": "lab",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "scattering_source",
-       "member_id": "lab",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "data",
-       "member_id": "lab",
-       "page": "experiment",
-       "tier": "Extras"
-      },
-      {
-       "admitted": true,
-       "category_id": "refln",
-       "member_id": "lab",
-       "page": "experiment",
-       "tier": "Extras"
-      }
-     ],
-     "project_modified": false,
-     "selected_experiment_id": "lab",
-     "selected_structure_id": "pbso4",
-     "show_actions": false
-    },
     "schema": "edi.assistant.outgoing/1"
    }
   }

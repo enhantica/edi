@@ -5,13 +5,3436 @@
  "model": "gpt-6.2-sol",
  "effort": "medium",
  "show_actions": false,
- "edi_revision": "136cad78669730a03a52885003a234b651833563",
+ "edi_revision": "dabd10cf49bc61c5cd684630633f7b2ab887c653",
  "crysta_revision": "529a7f3c82dffac07bfd57a11b08dc0cadff924f",
  "runtime_pin": "codex 0.162.1",
  "instruction_digest": "53d3483d23639bf936ade263213fecd0f943ac4b7a0d610c190bdc22c5febd28",
- "fixture_digest": "9ed5dd42c2ec1fe6b339b4e356410c31464fce255b50e47d1ece8c5d48856070",
- "sequence_version": "edi.fit-sequence-report/1",
+ "fixture_digest": "474db9864ac7c61b3f74a28ab3fdeb3508f50ada5f04d478f5450e2bc2b783b4",
+ "sequence_version": 1,
  "tool_calls": [
+  {
+   "tool": "list_parameters",
+   "arguments": {},
+   "reply": {
+    "parameters": [
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "3.88",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "structure.cell.length_a",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "lbco.cell.length_a",
+      "unit": "angstroms",
+      "value": 3.88
+     },
+     {
+      "dependence": "symmetry_tied",
+      "file_su": null,
+      "file_value": "3.88",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.length_b",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.cell.length_b",
+      "unit": "angstroms",
+      "value": 3.88
+     },
+     {
+      "dependence": "symmetry_tied",
+      "file_su": null,
+      "file_value": "3.88",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.length_c",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.cell.length_c",
+      "unit": "angstroms",
+      "value": 3.88
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.angle_alpha",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.cell.angle_alpha",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.angle_beta",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.cell.angle_beta",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.angle_gamma",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.cell.angle_gamma",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[La].fract_x",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.La.fract_x",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[La].fract_y",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.La.fract_y",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[La].fract_z",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.La.fract_z",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "structure.atom_sites[La].occupancy",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.La.occupancy",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "structure.atom_sites[La].adp_iso",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "lbco.atom_site.La.adp_iso",
+      "unit": "angstrom_squared",
+      "value": 0.5
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Ba].fract_x",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Ba.fract_x",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Ba].fract_y",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Ba.fract_y",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Ba].fract_z",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Ba.fract_z",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "structure.atom_sites[Ba].occupancy",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Ba.occupancy",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "constrained",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "set by a constraint",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Ba].adp_iso",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Ba.adp_iso",
+      "unit": "angstrom_squared",
+      "value": 0.5
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Co].fract_x",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Co.fract_x",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Co].fract_y",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Co.fract_y",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Co].fract_z",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Co.fract_z",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "1",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "structure.atom_sites[Co].occupancy",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Co.occupancy",
+      "unit": "dimensionless",
+      "value": 1
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "structure.atom_sites[Co].adp_iso",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "lbco.atom_site.Co.adp_iso",
+      "unit": "angstrom_squared",
+      "value": 0.5
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[O].fract_x",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.O.fract_x",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[O].fract_y",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.O.fract_y",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[O].fract_z",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.O.fract_z",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "1",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "structure.atom_sites[O].occupancy",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.O.occupancy",
+      "unit": "dimensionless",
+      "value": 1
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "structure.atom_sites[O].adp_iso",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "lbco.atom_site.O.adp_iso",
+      "unit": "angstrom_squared",
+      "value": 0.5
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "1.494",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.instrument.setup_wavelength",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "hrpt.instrument.setup_wavelength",
+      "unit": "angstroms",
+      "value": 1.494
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.3",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.instrument.calib_twotheta_offset",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.instrument.calib_twotheta_offset",
+      "unit": "degrees",
+      "value": 0.3
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.08",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.peak.broad_gauss_u",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.peak.broad_gauss_u",
+      "unit": "degrees_squared",
+      "value": 0.08
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "-0.1",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.peak.broad_gauss_v",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.peak.broad_gauss_v",
+      "unit": "degrees_squared",
+      "value": -0.1
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.1",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.peak.broad_gauss_w",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.peak.broad_gauss_w",
+      "unit": "degrees_squared",
+      "value": 0.1
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.broad_lorentz_x",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "hrpt.peak.broad_lorentz_x",
+      "unit": "degrees",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.08",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.peak.broad_lorentz_y",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.peak.broad_lorentz_y",
+      "unit": "degrees",
+      "value": 0.08
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "160",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[1].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.background.1.intensity",
+      "unit": "arbitrary",
+      "value": 160
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "160",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[2].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.background.2.intensity",
+      "unit": "arbitrary",
+      "value": 160
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "160",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[3].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.background.3.intensity",
+      "unit": "arbitrary",
+      "value": 160
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "160",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[4].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.background.4.intensity",
+      "unit": "arbitrary",
+      "value": 160
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "160",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[5].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.background.5.intensity",
+      "unit": "arbitrary",
+      "value": 160
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "9",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.linked_structures[lbco].scale",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "hrpt.linked_structure.lbco.scale",
+      "unit": "dimensionless",
+      "value": 9
+     }
+    ],
+    "schema": "edi.assistant.outgoing/1"
+   }
+  },
+  {
+   "tool": "inspect_data",
+   "arguments": {
+    "count": 3098,
+    "dataset_id": "hrpt",
+    "partitions": 8,
+    "start": 0,
+    "view": "summary"
+   },
+   "reply": {
+    "data": {
+     "available": true,
+     "axis_kind": "data.two_theta",
+     "axis_unit": "deg",
+     "calculating": false,
+     "calculation_error": "",
+     "calculation_error_complete": true,
+     "calculation_error_present": false,
+     "captured_revision": "0",
+     "columns": [
+      {
+       "available": true,
+       "current": true,
+       "item": "data.two_theta",
+       "length": 3098,
+       "name": "x",
+       "quantity": "",
+       "unit": "deg"
+      },
+      {
+       "available": true,
+       "current": true,
+       "item": "data.intensity_meas",
+       "length": 3098,
+       "name": "measured",
+       "quantity": "",
+       "unit": ""
+      },
+      {
+       "available": true,
+       "current": true,
+       "item": "data.intensity_meas_su",
+       "length": 3098,
+       "name": "sigma",
+       "quantity": "",
+       "unit": ""
+      },
+      {
+       "available": true,
+       "current": true,
+       "item": "data.intensity_calc",
+       "length": 3098,
+       "name": "calculated",
+       "quantity": "",
+       "unit": ""
+      },
+      {
+       "available": true,
+       "current": true,
+       "item": "data.intensity_bkg",
+       "length": 3098,
+       "name": "background",
+       "quantity": "",
+       "unit": ""
+      },
+      {
+       "available": true,
+       "current": true,
+       "item": "data.residual",
+       "length": 3098,
+       "name": "residual",
+       "quantity": "",
+       "unit": ""
+      }
+     ],
+     "count": 3098,
+     "current": true,
+     "dataset_id": "hrpt",
+     "end": 3098,
+     "eof": true,
+     "fitting": false,
+     "publication": "native",
+     "publication_generation": "2",
+     "row_space": "native_data",
+     "sample_form": "powder",
+     "source": "data",
+     "start": 0,
+     "summary": {
+      "bins": [
+       {
+        "axis_order": "strictly_increasing",
+        "columns": [
+         {
+          "all_finite": null,
+          "available": true,
+          "current": true,
+          "finite": 388,
+          "first": {
+           "row": 0,
+           "source_row": 0,
+           "value": 10
+          },
+          "included_finite": null,
+          "item": "data.two_theta",
+          "last": {
+           "row": 387,
+           "source_row": 387,
+           "value": 29.35
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 387,
+           "source_row": 387,
+           "value": 29.35
+          },
+          "minimum": {
+           "row": 0,
+           "source_row": 0,
+           "value": 10
+          },
+          "missing": 0,
+          "name": "x",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": "deg"
+         },
+         {
+          "all_finite": {
+           "count": 388,
+           "mean": 167.659793814433,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 168.2302668380823,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 388,
+          "first": {
+           "row": 0,
+           "source_row": 0,
+           "value": 167
+          },
+          "included_finite": {
+           "count": 388,
+           "mean": 167.659793814433,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 168.2302668380823,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas",
+          "last": {
+           "row": 387,
+           "source_row": 387,
+           "value": 141
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 252,
+           "source_row": 252,
+           "value": 211
+          },
+          "minimum": {
+           "row": 351,
+           "source_row": 351,
+           "value": 131
+          },
+          "missing": 0,
+          "name": "measured",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 388,
+           "mean": 12.81520618556701,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 12.830335147610135,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 388,
+          "first": {
+           "row": 0,
+           "source_row": 0,
+           "value": 12.6
+          },
+          "included_finite": {
+           "count": 388,
+           "mean": 12.81520618556701,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 12.830335147610135,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas_su",
+          "last": {
+           "row": 387,
+           "source_row": 387,
+           "value": 11.8
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 33,
+           "source_row": 33,
+           "value": 14.6
+          },
+          "minimum": {
+           "row": 351,
+           "source_row": 351,
+           "value": 11.2
+          },
+          "missing": 0,
+          "name": "sigma",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "sigma_quality": {
+           "negative": 0,
+           "positive": 388,
+           "zero": 0
+          },
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 388,
+           "mean": 161.0260015494467,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 161.12230962045444,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 388,
+          "first": {
+           "row": 0,
+           "source_row": 0,
+           "value": 160
+          },
+          "included_finite": {
+           "count": 388,
+           "mean": 161.0260015494467,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 161.12230962045444,
+           "state": "ok"
+          },
+          "item": "data.intensity_calc",
+          "last": {
+           "row": 387,
+           "source_row": 387,
+           "value": 160.2142947824944
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 250,
+           "source_row": 250,
+           "value": 209.73591831425202
+          },
+          "minimum": {
+           "row": 0,
+           "source_row": 0,
+           "value": 160
+          },
+          "missing": 0,
+          "name": "calculated",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 388,
+           "mean": 160,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 160,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 388,
+          "first": {
+           "row": 0,
+           "source_row": 0,
+           "value": 160
+          },
+          "included_finite": {
+           "count": 388,
+           "mean": 160,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 160,
+           "state": "ok"
+          },
+          "item": "data.intensity_bkg",
+          "last": {
+           "row": 387,
+           "source_row": 387,
+           "value": 160
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 0,
+           "source_row": 0,
+           "value": 160
+          },
+          "minimum": {
+           "row": 0,
+           "source_row": 0,
+           "value": 160
+          },
+          "missing": 0,
+          "name": "background",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 388,
+           "mean": 6.633792264986279,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 15.888571970571288,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 388,
+          "first": {
+           "row": 0,
+           "source_row": 0,
+           "value": 7
+          },
+          "included_finite": {
+           "count": 388,
+           "mean": 6.633792264986279,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 15.888571970571288,
+           "state": "ok"
+          },
+          "item": "data.residual",
+          "last": {
+           "row": 387,
+           "source_row": 387,
+           "value": -19.21429478249439
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 9,
+           "source_row": 9,
+           "value": 43
+          },
+          "minimum": {
+           "row": 249,
+           "source_row": 249,
+           "value": -66.42570806369321
+          },
+          "missing": 0,
+          "name": "residual",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         }
+        ],
+        "count": 388,
+        "end": 388,
+        "mask": {
+         "applicable": true,
+         "current": true,
+         "excluded": 0,
+         "included": 388,
+         "source": "native_calc_status",
+         "unknown": 0
+        },
+        "start": 0
+       },
+       {
+        "axis_order": "strictly_increasing",
+        "columns": [
+         {
+          "all_finite": null,
+          "available": true,
+          "current": true,
+          "finite": 388,
+          "first": {
+           "row": 388,
+           "source_row": 388,
+           "value": 29.4
+          },
+          "included_finite": null,
+          "item": "data.two_theta",
+          "last": {
+           "row": 775,
+           "source_row": 775,
+           "value": 48.75
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 775,
+           "source_row": 775,
+           "value": 48.75
+          },
+          "minimum": {
+           "row": 388,
+           "source_row": 388,
+           "value": 29.4
+          },
+          "missing": 0,
+          "name": "x",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": "deg"
+         },
+         {
+          "all_finite": {
+           "count": 388,
+           "mean": 312.319587628866,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 600.4919761346207,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 388,
+          "first": {
+           "row": 388,
+           "source_row": 388,
+           "value": 169
+          },
+          "included_finite": {
+           "count": 388,
+           "mean": 312.319587628866,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 600.4919761346207,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas",
+          "last": {
+           "row": 775,
+           "source_row": 775,
+           "value": 177
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 590,
+           "source_row": 590,
+           "value": 3532
+          },
+          "minimum": {
+           "row": 412,
+           "source_row": 412,
+           "value": 144
+          },
+          "missing": 0,
+          "name": "measured",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 388,
+           "mean": 15.456701030927835,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 17.27157249629707,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 388,
+          "first": {
+           "row": 388,
+           "source_row": 388,
+           "value": 12.5
+          },
+          "included_finite": {
+           "count": 388,
+           "mean": 15.456701030927835,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 17.27157249629707,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas_su",
+          "last": {
+           "row": 775,
+           "source_row": 775,
+           "value": 13.3
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 589,
+           "source_row": 589,
+           "value": 57.5
+          },
+          "minimum": {
+           "row": 456,
+           "source_row": 456,
+           "value": 11.5
+          },
+          "missing": 0,
+          "name": "sigma",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "sigma_quality": {
+           "negative": 0,
+           "positive": 388,
+           "zero": 0
+          },
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 388,
+           "mean": 308.8994714002735,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 646.101458963955,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 388,
+          "first": {
+           "row": 388,
+           "source_row": 388,
+           "value": 160.22254680285795
+          },
+          "included_finite": {
+           "count": 388,
+           "mean": 308.8994714002735,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 646.101458963955,
+           "state": "ok"
+          },
+          "item": "data.intensity_calc",
+          "last": {
+           "row": 775,
+           "source_row": 775,
+           "value": 162.29790891429292
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 585,
+           "source_row": 585,
+           "value": 4140.064049999883
+          },
+          "minimum": {
+           "row": 388,
+           "source_row": 388,
+           "value": 160.22254680285795
+          },
+          "missing": 0,
+          "name": "calculated",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 388,
+           "mean": 160,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 160,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 388,
+          "first": {
+           "row": 388,
+           "source_row": 388,
+           "value": 160
+          },
+          "included_finite": {
+           "count": 388,
+           "mean": 160,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 160,
+           "state": "ok"
+          },
+          "item": "data.intensity_bkg",
+          "last": {
+           "row": 775,
+           "source_row": 775,
+           "value": 160
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 388,
+           "source_row": 388,
+           "value": 160
+          },
+          "minimum": {
+           "row": 388,
+           "source_row": 388,
+           "value": 160
+          },
+          "missing": 0,
+          "name": "background",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 388,
+           "mean": 3.4201162285924793,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 477.8723430278702,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 388,
+          "first": {
+           "row": 388,
+           "source_row": 388,
+           "value": 8.777453197142052
+          },
+          "included_finite": {
+           "count": 388,
+           "mean": 3.4201162285924793,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 477.8723430278702,
+           "state": "ok"
+          },
+          "item": "data.residual",
+          "last": {
+           "row": 775,
+           "source_row": 775,
+           "value": 14.702091085707082
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 591,
+           "source_row": 591,
+           "value": 2645.6585841380156
+          },
+          "minimum": {
+           "row": 584,
+           "source_row": 584,
+           "value": -2805.864167582694
+          },
+          "missing": 0,
+          "name": "residual",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         }
+        ],
+        "count": 388,
+        "end": 776,
+        "mask": {
+         "applicable": true,
+         "current": true,
+         "excluded": 0,
+         "included": 388,
+         "source": "native_calc_status",
+         "unknown": 0
+        },
+        "start": 388
+       },
+       {
+        "axis_order": "strictly_increasing",
+        "columns": [
+         {
+          "all_finite": null,
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 776,
+           "source_row": 776,
+           "value": 48.8
+          },
+          "included_finite": null,
+          "item": "data.two_theta",
+          "last": {
+           "row": 1162,
+           "source_row": 1162,
+           "value": 68.1
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 1162,
+           "source_row": 1162,
+           "value": 68.1
+          },
+          "minimum": {
+           "row": 776,
+           "source_row": 776,
+           "value": 48.8
+          },
+          "missing": 0,
+          "name": "x",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": "deg"
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 232.63565891472865,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 405.3361128015677,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 776,
+           "source_row": 776,
+           "value": 200
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 232.63565891472865,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 405.3361128015677,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas",
+          "last": {
+           "row": 1162,
+           "source_row": 1162,
+           "value": 171
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 1128,
+           "source_row": 1128,
+           "value": 3051
+          },
+          "minimum": {
+           "row": 852,
+           "source_row": 852,
+           "value": 129
+          },
+          "missing": 0,
+          "name": "measured",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 13.8671834625323,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 14.825315314023063,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 776,
+           "source_row": 776,
+           "value": 13.8
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 13.8671834625323,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 14.825315314023063,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas_su",
+          "last": {
+           "row": 1162,
+           "source_row": 1162,
+           "value": 12.7
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 1129,
+           "source_row": 1129,
+           "value": 53.1
+          },
+          "minimum": {
+           "row": 852,
+           "source_row": 852,
+           "value": 10.7
+          },
+          "missing": 0,
+          "name": "sigma",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "sigma_quality": {
+           "negative": 0,
+           "positive": 387,
+           "zero": 0
+          },
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 232.34322254115332,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 448.14762503200734,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 776,
+           "source_row": 776,
+           "value": 162.2294040620258
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 232.34322254115332,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 448.14762503200734,
+           "state": "ok"
+          },
+          "item": "data.intensity_calc",
+          "last": {
+           "row": 1162,
+           "source_row": 1162,
+           "value": 167.61425267012666
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 1126,
+           "source_row": 1126,
+           "value": 3653.5860890057565
+          },
+          "minimum": {
+           "row": 890,
+           "source_row": 890,
+           "value": 160.31979641219152
+          },
+          "missing": 0,
+          "name": "calculated",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 160,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 160,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 776,
+           "source_row": 776,
+           "value": 160
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 160,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 160,
+           "state": "ok"
+          },
+          "item": "data.intensity_bkg",
+          "last": {
+           "row": 1162,
+           "source_row": 1162,
+           "value": 160
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 776,
+           "source_row": 776,
+           "value": 160
+          },
+          "minimum": {
+           "row": 776,
+           "source_row": 776,
+           "value": 160
+          },
+          "missing": 0,
+          "name": "background",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 0.2924363735753635,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 210.3654317652259,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 776,
+           "source_row": 776,
+           "value": 37.77059593797421
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 0.2924363735753635,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 210.3654317652259,
+           "state": "ok"
+          },
+          "item": "data.residual",
+          "last": {
+           "row": 1162,
+           "source_row": 1162,
+           "value": 3.3857473298733396
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 1130,
+           "source_row": 1130,
+           "value": 1344.8103314276452
+          },
+          "minimum": {
+           "row": 1125,
+           "source_row": 1125,
+           "value": -1748.2569448254048
+          },
+          "missing": 0,
+          "name": "residual",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         }
+        ],
+        "count": 387,
+        "end": 1163,
+        "mask": {
+         "applicable": true,
+         "current": true,
+         "excluded": 0,
+         "included": 387,
+         "source": "native_calc_status",
+         "unknown": 0
+        },
+        "start": 776
+       },
+       {
+        "axis_order": "strictly_increasing",
+        "columns": [
+         {
+          "all_finite": null,
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 1163,
+           "source_row": 1163,
+           "value": 68.15
+          },
+          "included_finite": null,
+          "item": "data.two_theta",
+          "last": {
+           "row": 1549,
+           "source_row": 1549,
+           "value": 87.45
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 1549,
+           "source_row": 1549,
+           "value": 87.45
+          },
+          "minimum": {
+           "row": 1163,
+           "source_row": 1163,
+           "value": 68.15
+          },
+          "missing": 0,
+          "name": "x",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": "deg"
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 259.32299741602066,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 402.1729094501608,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 1163,
+           "source_row": 1163,
+           "value": 174
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 259.32299741602066,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 402.1729094501608,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas",
+          "last": {
+           "row": 1549,
+           "source_row": 1549,
+           "value": 165
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 1394,
+           "source_row": 1394,
+           "value": 2552
+          },
+          "minimum": {
+           "row": 1243,
+           "source_row": 1243,
+           "value": 147
+          },
+          "missing": 0,
+          "name": "measured",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 14.728165374677003,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 15.67092965256722,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 1163,
+           "source_row": 1163,
+           "value": 13.3
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 14.728165374677003,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 15.67092965256722,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas_su",
+          "last": {
+           "row": 1549,
+           "source_row": 1549,
+           "value": 12.9
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 1395,
+           "source_row": 1395,
+           "value": 49
+          },
+          "minimum": {
+           "row": 1243,
+           "source_row": 1243,
+           "value": 11.8
+          },
+          "missing": 0,
+          "name": "sigma",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "sigma_quality": {
+           "negative": 0,
+           "positive": 387,
+           "zero": 0
+          },
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 263.74806507781045,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 483.2899517499152,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 1163,
+           "source_row": 1163,
+           "value": 167.21732079188672
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 263.74806507781045,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 483.2899517499152,
+           "state": "ok"
+          },
+          "item": "data.intensity_calc",
+          "last": {
+           "row": 1549,
+           "source_row": 1549,
+           "value": 161.80314676633188
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 1393,
+           "source_row": 1393,
+           "value": 3490.8925540150963
+          },
+          "minimum": {
+           "row": 1255,
+           "source_row": 1255,
+           "value": 161.33081822017837
+          },
+          "missing": 0,
+          "name": "calculated",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 160,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 160,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 1163,
+           "source_row": 1163,
+           "value": 160
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 160,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 160,
+           "state": "ok"
+          },
+          "item": "data.intensity_bkg",
+          "last": {
+           "row": 1549,
+           "source_row": 1549,
+           "value": 160
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 1163,
+           "source_row": 1163,
+           "value": 160
+          },
+          "minimum": {
+           "row": 1163,
+           "source_row": 1163,
+           "value": 160
+          },
+          "missing": 0,
+          "name": "background",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": -4.425067661789742,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 130.57124562458898,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 1163,
+           "source_row": 1163,
+           "value": 6.782679208113279
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": -4.425067661789742,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 130.57124562458898,
+           "state": "ok"
+          },
+          "item": "data.residual",
+          "last": {
+           "row": 1549,
+           "source_row": 1549,
+           "value": 3.196853233668122
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 1398,
+           "source_row": 1398,
+           "value": 274.22735818097044
+          },
+          "minimum": {
+           "row": 1393,
+           "source_row": 1393,
+           "value": -1175.8925540150963
+          },
+          "missing": 0,
+          "name": "residual",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         }
+        ],
+        "count": 387,
+        "end": 1550,
+        "mask": {
+         "applicable": true,
+         "current": true,
+         "excluded": 0,
+         "included": 387,
+         "source": "native_calc_status",
+         "unknown": 0
+        },
+        "start": 1163
+       },
+       {
+        "axis_order": "strictly_increasing",
+        "columns": [
+         {
+          "all_finite": null,
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 1550,
+           "source_row": 1550,
+           "value": 87.5
+          },
+          "included_finite": null,
+          "item": "data.two_theta",
+          "last": {
+           "row": 1936,
+           "source_row": 1936,
+           "value": 106.8
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 1936,
+           "source_row": 1936,
+           "value": 106.8
+          },
+          "minimum": {
+           "row": 1550,
+           "source_row": 1550,
+           "value": 87.5
+          },
+          "missing": 0,
+          "name": "x",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": "deg"
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 190.05684754521963,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 205.43661200084955,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 1550,
+           "source_row": 1550,
+           "value": 185
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 190.05684754521963,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 205.43661200084955,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas",
+          "last": {
+           "row": 1936,
+           "source_row": 1936,
+           "value": 156
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 1820,
+           "source_row": 1820,
+           "value": 783
+          },
+          "minimum": {
+           "row": 1731,
+           "source_row": 1731,
+           "value": 139
+          },
+          "missing": 0,
+          "name": "measured",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 13.1968992248062,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 13.382859568588403,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 1550,
+           "source_row": 1550,
+           "value": 13.3
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 13.1968992248062,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 13.382859568588403,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas_su",
+          "last": {
+           "row": 1936,
+           "source_row": 1936,
+           "value": 12
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 1820,
+           "source_row": 1820,
+           "value": 27.9
+          },
+          "minimum": {
+           "row": 1772,
+           "source_row": 1772,
+           "value": 11.2
+          },
+          "missing": 0,
+          "name": "sigma",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "sigma_quality": {
+           "negative": 0,
+           "positive": 387,
+           "zero": 0
+          },
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 183.68289708242781,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 208.84268975548858,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 1550,
+           "source_row": 1550,
+           "value": 161.80010712781197
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 183.68289708242781,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 208.84268975548858,
+           "state": "ok"
+          },
+          "item": "data.intensity_calc",
+          "last": {
+           "row": 1936,
+           "source_row": 1936,
+           "value": 161.25700641425814
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 1821,
+           "source_row": 1821,
+           "value": 979.2820957625361
+          },
+          "minimum": {
+           "row": 1706,
+           "source_row": 1706,
+           "value": 160.43994158286648
+          },
+          "missing": 0,
+          "name": "calculated",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 160,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 160,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 1550,
+           "source_row": 1550,
+           "value": 160
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 160,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 160,
+           "state": "ok"
+          },
+          "item": "data.intensity_bkg",
+          "last": {
+           "row": 1936,
+           "source_row": 1936,
+           "value": 160
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 1550,
+           "source_row": 1550,
+           "value": 160
+          },
+          "minimum": {
+           "row": 1550,
+           "source_row": 1550,
+           "value": 160
+          },
+          "missing": 0,
+          "name": "background",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 6.373950462791817,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 40.02627357395304,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 1550,
+           "source_row": 1550,
+           "value": 23.19989287218803
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 6.373950462791817,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 40.02627357395304,
+           "state": "ok"
+          },
+          "item": "data.residual",
+          "last": {
+           "row": 1936,
+           "source_row": 1936,
+           "value": -5.257006414258143
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 1651,
+           "source_row": 1651,
+           "value": 109.5039607890593
+          },
+          "minimum": {
+           "row": 1822,
+           "source_row": 1822,
+           "value": -314.13553093937685
+          },
+          "missing": 0,
+          "name": "residual",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         }
+        ],
+        "count": 387,
+        "end": 1937,
+        "mask": {
+         "applicable": true,
+         "current": true,
+         "excluded": 0,
+         "included": 387,
+         "source": "native_calc_status",
+         "unknown": 0
+        },
+        "start": 1550
+       },
+       {
+        "axis_order": "strictly_increasing",
+        "columns": [
+         {
+          "all_finite": null,
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 1937,
+           "source_row": 1937,
+           "value": 106.85
+          },
+          "included_finite": null,
+          "item": "data.two_theta",
+          "last": {
+           "row": 2323,
+           "source_row": 2323,
+           "value": 126.15
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 2323,
+           "source_row": 2323,
+           "value": 126.15
+          },
+          "minimum": {
+           "row": 1937,
+           "source_row": 1937,
+           "value": 106.85
+          },
+          "missing": 0,
+          "name": "x",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": "deg"
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 267.51937984496124,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 377.5334062943531,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 1937,
+           "source_row": 1937,
+           "value": 182
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 267.51937984496124,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 377.5334062943531,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas",
+          "last": {
+           "row": 2323,
+           "source_row": 2323,
+           "value": 184
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 2180,
+           "source_row": 2180,
+           "value": 1866
+          },
+          "minimum": {
+           "row": 2050,
+           "source_row": 2050,
+           "value": 137
+          },
+          "missing": 0,
+          "name": "measured",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 14.98036175710594,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 15.905039586172872,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 1937,
+           "source_row": 1937,
+           "value": 13.4
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 14.98036175710594,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 15.905039586172872,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas_su",
+          "last": {
+           "row": 2323,
+           "source_row": 2323,
+           "value": 13.4
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 2179,
+           "source_row": 2179,
+           "value": 42.3
+          },
+          "minimum": {
+           "row": 2050,
+           "source_row": 2050,
+           "value": 11.1
+          },
+          "missing": 0,
+          "name": "sigma",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "sigma_quality": {
+           "negative": 0,
+           "positive": 387,
+           "zero": 0
+          },
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 286.0475603219292,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 482.01204953466043,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 1937,
+           "source_row": 1937,
+           "value": 161.2593350630591
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 286.0475603219292,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 482.01204953466043,
+           "state": "ok"
+          },
+          "item": "data.intensity_calc",
+          "last": {
+           "row": 2323,
+           "source_row": 2323,
+           "value": 161.58680191251517
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 2183,
+           "source_row": 2183,
+           "value": 2591.920054450602
+          },
+          "minimum": {
+           "row": 1937,
+           "source_row": 1937,
+           "value": 161.2593350630591
+          },
+          "missing": 0,
+          "name": "calculated",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 160,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 160,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 1937,
+           "source_row": 1937,
+           "value": 160
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 160,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 160,
+           "state": "ok"
+          },
+          "item": "data.intensity_bkg",
+          "last": {
+           "row": 2323,
+           "source_row": 2323,
+           "value": 160
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 1937,
+           "source_row": 1937,
+           "value": 160
+          },
+          "minimum": {
+           "row": 1937,
+           "source_row": 1937,
+           "value": 160
+          },
+          "missing": 0,
+          "name": "background",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": -18.528180476967982,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 246.96955629461516,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 1937,
+           "source_row": 1937,
+           "value": 20.740664936940902
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": -18.528180476967982,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 246.96955629461516,
+           "state": "ok"
+          },
+          "item": "data.residual",
+          "last": {
+           "row": 2323,
+           "source_row": 2323,
+           "value": 22.41319808748483
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 2176,
+           "source_row": 2176,
+           "value": 705.8707614465076
+          },
+          "minimum": {
+           "row": 2185,
+           "source_row": 2185,
+           "value": -1592.645543216201
+          },
+          "missing": 0,
+          "name": "residual",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         }
+        ],
+        "count": 387,
+        "end": 2324,
+        "mask": {
+         "applicable": true,
+         "current": true,
+         "excluded": 0,
+         "included": 387,
+         "source": "native_calc_status",
+         "unknown": 0
+        },
+        "start": 1937
+       },
+       {
+        "axis_order": "strictly_increasing",
+        "columns": [
+         {
+          "all_finite": null,
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 2324,
+           "source_row": 2324,
+           "value": 126.2
+          },
+          "included_finite": null,
+          "item": "data.two_theta",
+          "last": {
+           "row": 2710,
+           "source_row": 2710,
+           "value": 145.5
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 2710,
+           "source_row": 2710,
+           "value": 145.5
+          },
+          "minimum": {
+           "row": 2324,
+           "source_row": 2324,
+           "value": 126.2
+          },
+          "missing": 0,
+          "name": "x",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": "deg"
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 241.59689922480618,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 314.31486542211616,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 2324,
+           "source_row": 2324,
+           "value": 203
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 241.59689922480618,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 314.31486542211616,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas",
+          "last": {
+           "row": 2710,
+           "source_row": 2710,
+           "value": 184
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 2618,
+           "source_row": 2618,
+           "value": 1419
+          },
+          "minimum": {
+           "row": 2535,
+           "source_row": 2535,
+           "value": 150
+          },
+          "missing": 0,
+          "name": "measured",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 14.263824289405683,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 14.843027926813846,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 2324,
+           "source_row": 2324,
+           "value": 13.8
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 14.263824289405683,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 14.843027926813846,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas_su",
+          "last": {
+           "row": 2710,
+           "source_row": 2710,
+           "value": 13.2
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 2619,
+           "source_row": 2619,
+           "value": 35.6
+          },
+          "minimum": {
+           "row": 2406,
+           "source_row": 2406,
+           "value": 11.4
+          },
+          "missing": 0,
+          "name": "sigma",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "sigma_quality": {
+           "negative": 0,
+           "positive": 387,
+           "zero": 0
+          },
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 249.48602966578446,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 390.91942727690235,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 2324,
+           "source_row": 2324,
+           "value": 161.56833557161977
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 249.48602966578446,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 390.91942727690235,
+           "state": "ok"
+          },
+          "item": "data.intensity_calc",
+          "last": {
+           "row": 2710,
+           "source_row": 2710,
+           "value": 165.1383430833864
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 2630,
+           "source_row": 2630,
+           "value": 1921.1840252183858
+          },
+          "minimum": {
+           "row": 2448,
+           "source_row": 2448,
+           "value": 161.22883782749298
+          },
+          "missing": 0,
+          "name": "calculated",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 160,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 160,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 2324,
+           "source_row": 2324,
+           "value": 160
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 160,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 160,
+           "state": "ok"
+          },
+          "item": "data.intensity_bkg",
+          "last": {
+           "row": 2710,
+           "source_row": 2710,
+           "value": 160
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 2324,
+           "source_row": 2324,
+           "value": 160
+          },
+          "minimum": {
+           "row": 2324,
+           "source_row": 2324,
+           "value": 160
+          },
+          "missing": 0,
+          "name": "background",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": -7.889130440978255,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 264.64943494757426,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 2324,
+           "source_row": 2324,
+           "value": 41.43166442838023
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": -7.889130440978255,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 264.64943494757426,
+           "state": "ok"
+          },
+          "item": "data.residual",
+          "last": {
+           "row": 2710,
+           "source_row": 2710,
+           "value": 18.86165691661361
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 2616,
+           "source_row": 2616,
+           "value": 812.0663185952678
+          },
+          "minimum": {
+           "row": 2631,
+           "source_row": 2631,
+           "value": -1479.625596791815
+          },
+          "missing": 0,
+          "name": "residual",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         }
+        ],
+        "count": 387,
+        "end": 2711,
+        "mask": {
+         "applicable": true,
+         "current": true,
+         "excluded": 0,
+         "included": 387,
+         "source": "native_calc_status",
+         "unknown": 0
+        },
+        "start": 2324
+       },
+       {
+        "axis_order": "strictly_increasing",
+        "columns": [
+         {
+          "all_finite": null,
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 2711,
+           "source_row": 2711,
+           "value": 145.55
+          },
+          "included_finite": null,
+          "item": "data.two_theta",
+          "last": {
+           "row": 3097,
+           "source_row": 3097,
+           "value": 164.85
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 3097,
+           "source_row": 3097,
+           "value": 164.85
+          },
+          "minimum": {
+           "row": 2711,
+           "source_row": 2711,
+           "value": 145.55
+          },
+          "missing": 0,
+          "name": "x",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": "deg"
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 190.4857881136951,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 195.67323655491563,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 2711,
+           "source_row": 2711,
+           "value": 162
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 190.4857881136951,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 195.67323655491563,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas",
+          "last": {
+           "row": 3097,
+           "source_row": 3097,
+           "value": 109
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 2944,
+           "source_row": 2944,
+           "value": 404
+          },
+          "minimum": {
+           "row": 3097,
+           "source_row": 3097,
+           "value": 109
+          },
+          "missing": 0,
+          "name": "measured",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 13.53643410852713,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 13.844895700253737,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 2711,
+           "source_row": 2711,
+           "value": 12.7
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 13.53643410852713,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 13.844895700253737,
+           "state": "ok"
+          },
+          "item": "data.intensity_meas_su",
+          "last": {
+           "row": 3097,
+           "source_row": 3097,
+           "value": 41.2
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 3097,
+           "source_row": 3097,
+           "value": 41.2
+          },
+          "minimum": {
+           "row": 3018,
+           "source_row": 3018,
+           "value": 11.3
+          },
+          "missing": 0,
+          "name": "sigma",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "sigma_quality": {
+           "negative": 0,
+           "positive": 387,
+           "zero": 0
+          },
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 167.8188796979442,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 168.52820077705397,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 2711,
+           "source_row": 2711,
+           "value": 165.0185376065918
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 167.8188796979442,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 168.52820077705397,
+           "state": "ok"
+          },
+          "item": "data.intensity_calc",
+          "last": {
+           "row": 3097,
+           "source_row": 3097,
+           "value": 160.26561896914544
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 2967,
+           "source_row": 2967,
+           "value": 229.79574193746384
+          },
+          "minimum": {
+           "row": 3097,
+           "source_row": 3097,
+           "value": 160.26561896914544
+          },
+          "missing": 0,
+          "name": "calculated",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 160,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 160,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 2711,
+           "source_row": 2711,
+           "value": 160
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 160,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 160,
+           "state": "ok"
+          },
+          "item": "data.intensity_bkg",
+          "last": {
+           "row": 3097,
+           "source_row": 3097,
+           "value": 160
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 2711,
+           "source_row": 2711,
+           "value": 160
+          },
+          "minimum": {
+           "row": 2711,
+           "source_row": 2711,
+           "value": 160
+          },
+          "missing": 0,
+          "name": "background",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         },
+         {
+          "all_finite": {
+           "count": 387,
+           "mean": 22.66690841575091,
+           "population": "all_finite",
+           "population_complete": true,
+           "rms": 47.85405149645316,
+           "state": "ok"
+          },
+          "available": true,
+          "current": true,
+          "finite": 387,
+          "first": {
+           "row": 2711,
+           "source_row": 2711,
+           "value": -3.018537606591792
+          },
+          "included_finite": {
+           "count": 387,
+           "mean": 22.66690841575091,
+           "population": "known_included_finite",
+           "population_complete": true,
+           "rms": 47.85405149645316,
+           "state": "ok"
+          },
+          "item": "data.residual",
+          "last": {
+           "row": 3097,
+           "source_row": 3097,
+           "value": -51.265618969145436
+          },
+          "length": 3098,
+          "maximum": {
+           "row": 2944,
+           "source_row": 2944,
+           "value": 226.72329715627865
+          },
+          "minimum": {
+           "row": 3097,
+           "source_row": 3097,
+           "value": -51.265618969145436
+          },
+          "missing": 0,
+          "name": "residual",
+          "nan": 0,
+          "negative_infinity": 0,
+          "positive_infinity": 0,
+          "quantity": "",
+          "unit": ""
+         }
+        ],
+        "count": 387,
+        "end": 3098,
+        "mask": {
+         "applicable": true,
+         "current": true,
+         "excluded": 0,
+         "included": 387,
+         "source": "native_calc_status",
+         "unknown": 0
+        },
+        "start": 2711
+       }
+      ],
+      "overall": {
+       "axis_order": "strictly_increasing",
+       "columns": [
+        {
+         "all_finite": null,
+         "available": true,
+         "current": true,
+         "finite": 3098,
+         "first": {
+          "row": 0,
+          "source_row": 0,
+          "value": 10
+         },
+         "included_finite": null,
+         "item": "data.two_theta",
+         "last": {
+          "row": 3097,
+          "source_row": 3097,
+          "value": 164.85
+         },
+         "length": 3098,
+         "maximum": {
+          "row": 3097,
+          "source_row": 3097,
+          "value": 164.85
+         },
+         "minimum": {
+          "row": 0,
+          "source_row": 0,
+          "value": 10
+         },
+         "missing": 0,
+         "name": "x",
+         "nan": 0,
+         "negative_infinity": 0,
+         "positive_infinity": 0,
+         "quantity": "",
+         "unit": "deg"
+        },
+        {
+         "all_finite": {
+          "count": 3098,
+          "mean": 232.70432537120723,
+          "population": "all_finite",
+          "population_complete": true,
+          "rms": 360.0494604140941,
+          "state": "ok"
+         },
+         "available": true,
+         "current": true,
+         "finite": 3098,
+         "first": {
+          "row": 0,
+          "source_row": 0,
+          "value": 167
+         },
+         "included_finite": {
+          "count": 3098,
+          "mean": 232.70432537120723,
+          "population": "known_included_finite",
+          "population_complete": true,
+          "rms": 360.0494604140941,
+          "state": "ok"
+         },
+         "item": "data.intensity_meas",
+         "last": {
+          "row": 3097,
+          "source_row": 3097,
+          "value": 109
+         },
+         "length": 3098,
+         "maximum": {
+          "row": 590,
+          "source_row": 590,
+          "value": 3532
+         },
+         "minimum": {
+          "row": 3097,
+          "source_row": 3097,
+          "value": 109
+         },
+         "missing": 0,
+         "name": "measured",
+         "nan": 0,
+         "negative_infinity": 0,
+         "positive_infinity": 0,
+         "quantity": "",
+         "unit": ""
+        },
+        {
+         "all_finite": {
+          "count": 3098,
+          "mean": 14.105616526791477,
+          "population": "all_finite",
+          "population_complete": true,
+          "rms": 14.884605198572316,
+          "state": "ok"
+         },
+         "available": true,
+         "current": true,
+         "finite": 3098,
+         "first": {
+          "row": 0,
+          "source_row": 0,
+          "value": 12.6
+         },
+         "included_finite": {
+          "count": 3098,
+          "mean": 14.105616526791477,
+          "population": "known_included_finite",
+          "population_complete": true,
+          "rms": 14.884605198572316,
+          "state": "ok"
+         },
+         "item": "data.intensity_meas_su",
+         "last": {
+          "row": 3097,
+          "source_row": 3097,
+          "value": 41.2
+         },
+         "length": 3098,
+         "maximum": {
+          "row": 589,
+          "source_row": 589,
+          "value": 57.5
+         },
+         "minimum": {
+          "row": 852,
+          "source_row": 852,
+          "value": 10.7
+         },
+         "missing": 0,
+         "name": "sigma",
+         "nan": 0,
+         "negative_infinity": 0,
+         "positive_infinity": 0,
+         "quantity": "",
+         "sigma_quality": {
+          "negative": 0,
+          "positive": 3098,
+          "zero": 0
+         },
+         "unit": ""
+        },
+        {
+         "all_finite": {
+          "count": 3098,
+          "mean": 231.63366647910897,
+          "population": "all_finite",
+          "population_complete": true,
+          "rms": 408.5441811503183,
+          "state": "ok"
+         },
+         "available": true,
+         "current": true,
+         "finite": 3098,
+         "first": {
+          "row": 0,
+          "source_row": 0,
+          "value": 160
+         },
+         "included_finite": {
+          "count": 3098,
+          "mean": 231.63366647910897,
+          "population": "known_included_finite",
+          "population_complete": true,
+          "rms": 408.5441811503183,
+          "state": "ok"
+         },
+         "item": "data.intensity_calc",
+         "last": {
+          "row": 3097,
+          "source_row": 3097,
+          "value": 160.26561896914544
+         },
+         "length": 3098,
+         "maximum": {
+          "row": 585,
+          "source_row": 585,
+          "value": 4140.064049999883
+         },
+         "minimum": {
+          "row": 0,
+          "source_row": 0,
+          "value": 160
+         },
+         "missing": 0,
+         "name": "calculated",
+         "nan": 0,
+         "negative_infinity": 0,
+         "positive_infinity": 0,
+         "quantity": "",
+         "unit": ""
+        },
+        {
+         "all_finite": {
+          "count": 3098,
+          "mean": 160,
+          "population": "all_finite",
+          "population_complete": true,
+          "rms": 160,
+          "state": "ok"
+         },
+         "available": true,
+         "current": true,
+         "finite": 3098,
+         "first": {
+          "row": 0,
+          "source_row": 0,
+          "value": 160
+         },
+         "included_finite": {
+          "count": 3098,
+          "mean": 160,
+          "population": "known_included_finite",
+          "population_complete": true,
+          "rms": 160,
+          "state": "ok"
+         },
+         "item": "data.intensity_bkg",
+         "last": {
+          "row": 3097,
+          "source_row": 3097,
+          "value": 160
+         },
+         "length": 3098,
+         "maximum": {
+          "row": 0,
+          "source_row": 0,
+          "value": 160
+         },
+         "minimum": {
+          "row": 0,
+          "source_row": 0,
+          "value": 160
+         },
+         "missing": 0,
+         "name": "background",
+         "nan": 0,
+         "negative_infinity": 0,
+         "positive_infinity": 0,
+         "quantity": "",
+         "unit": ""
+        },
+        {
+         "all_finite": {
+          "count": 3098,
+          "mean": 1.070658892098268,
+          "population": "all_finite",
+          "population_complete": true,
+          "rms": 230.53155175156638,
+          "state": "ok"
+         },
+         "available": true,
+         "current": true,
+         "finite": 3098,
+         "first": {
+          "row": 0,
+          "source_row": 0,
+          "value": 7
+         },
+         "included_finite": {
+          "count": 3098,
+          "mean": 1.070658892098268,
+          "population": "known_included_finite",
+          "population_complete": true,
+          "rms": 230.53155175156638,
+          "state": "ok"
+         },
+         "item": "data.residual",
+         "last": {
+          "row": 3097,
+          "source_row": 3097,
+          "value": -51.265618969145436
+         },
+         "length": 3098,
+         "maximum": {
+          "row": 591,
+          "source_row": 591,
+          "value": 2645.6585841380156
+         },
+         "minimum": {
+          "row": 584,
+          "source_row": 584,
+          "value": -2805.864167582694
+         },
+         "missing": 0,
+         "name": "residual",
+         "nan": 0,
+         "negative_infinity": 0,
+         "positive_infinity": 0,
+         "quantity": "",
+         "unit": ""
+        }
+       ],
+       "count": 3098,
+       "end": 3098,
+       "mask": {
+        "applicable": true,
+        "current": true,
+        "excluded": 0,
+        "included": 3098,
+        "source": "native_calc_status",
+        "unknown": 0
+       },
+       "start": 0
+      },
+      "partitioning": "contiguous_native_rows",
+      "partitions": 8,
+      "physical_components": {
+       "available": false,
+       "reason": "not_exposed_by_this_inspection"
+      },
+      "requested_partitions": 8,
+      "schema": "edi.assistant.data-summary/1"
+     },
+     "total": 3098,
+     "view": "summary"
+    },
+    "schema": "edi.assistant.outgoing/1"
+   }
+  },
   {
    "tool": "inspect_project",
    "arguments": {},
@@ -188,7 +3611,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261202-082600",
+     "creation_timestamp_utc": "20261202-110511",
      "fit_result_current": false,
      "fit_undo_available": false,
      "fitting": false,
@@ -889,7 +4312,7 @@
     ],
     "project": {
      "fitting_mode": "single",
-     "id": "fcd8841f-693a-43e4-bc65-35c3e10cd87c",
+     "id": "902d48b3-7ef2-4c7d-8518-d0ff09cfbe57",
      "revision": "0"
     },
     "relations": {
@@ -976,13 +4399,7 @@
   },
   {
    "tool": "run_fit_sequence",
-   "arguments": {
-    "scope": {
-     "experiments": [
-      "hrpt"
-     ]
-    }
-   },
+   "arguments": {},
    "reply": {
     "adopted": true,
     "converged": true,
@@ -1997,7 +5414,7 @@
     "active": true,
     "committed": true,
     "message": "Project saved.",
-    "path": "/tmp/EasyDiffraction-TTpgqq/pd-neut-cwl_lbco-hrpt/project",
+    "path": "/tmp/EasyDiffraction-AhjDfQ/pd-neut-cwl_lbco-hrpt/project",
     "presentation_complete": true,
     "reopened": false,
     "saved": true,
@@ -2182,7 +5599,7 @@
        "stale": false
       }
      ],
-     "creation_timestamp_utc": "20261202-082612",
+     "creation_timestamp_utc": "20261202-110523",
      "fit_result_current": true,
      "fit_undo_available": false,
      "fitting": false,
@@ -2883,7 +6300,7 @@
     ],
     "project": {
      "fitting_mode": "single",
-     "id": "fcd8841f-693a-43e4-bc65-35c3e10cd87c",
+     "id": "902d48b3-7ef2-4c7d-8518-d0ff09cfbe57",
      "revision": "2"
     },
     "relations": {
@@ -2966,6 +6383,893 @@
       }
      }
     ]
+   }
+  },
+  {
+   "tool": "list_parameters",
+   "arguments": {},
+   "reply": {
+    "parameters": [
+     {
+      "dependence": "independent",
+      "file_su": "0.000039",
+      "file_value": "3.890791",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "structure.cell.length_a",
+      "refinable": true,
+      "uncertainty": 3.9e-05,
+      "unique_name": "lbco.cell.length_a",
+      "unit": "angstroms",
+      "value": 3.890791
+     },
+     {
+      "dependence": "symmetry_tied",
+      "file_su": null,
+      "file_value": "3.89079",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.length_b",
+      "refinable": false,
+      "uncertainty": 3.9e-05,
+      "unique_name": "lbco.cell.length_b",
+      "unit": "angstroms",
+      "value": 3.890791
+     },
+     {
+      "dependence": "symmetry_tied",
+      "file_su": null,
+      "file_value": "3.89079",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.length_c",
+      "refinable": false,
+      "uncertainty": 3.9e-05,
+      "unique_name": "lbco.cell.length_c",
+      "unit": "angstroms",
+      "value": 3.890791
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.angle_alpha",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.cell.angle_alpha",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.angle_beta",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.cell.angle_beta",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.angle_gamma",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.cell.angle_gamma",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[La].fract_x",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.La.fract_x",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[La].fract_y",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.La.fract_y",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[La].fract_z",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.La.fract_z",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "structure.atom_sites[La].occupancy",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.La.occupancy",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.028",
+      "file_value": "0.515",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "structure.atom_sites[La].adp_iso",
+      "refinable": true,
+      "uncertainty": 0.028,
+      "unique_name": "lbco.atom_site.La.adp_iso",
+      "unit": "angstrom_squared",
+      "value": 0.515
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Ba].fract_x",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Ba.fract_x",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Ba].fract_y",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Ba.fract_y",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Ba].fract_z",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Ba.fract_z",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "structure.atom_sites[Ba].occupancy",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Ba.occupancy",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "constrained",
+      "file_su": "0.028",
+      "file_value": "0.515",
+      "fit_reason": "set by a constraint",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Ba].adp_iso",
+      "refinable": false,
+      "uncertainty": 0.028,
+      "unique_name": "lbco.atom_site.Ba.adp_iso",
+      "unit": "angstrom_squared",
+      "value": 0.515
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Co].fract_x",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Co.fract_x",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Co].fract_y",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Co.fract_y",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Co].fract_z",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Co.fract_z",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "1",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "structure.atom_sites[Co].occupancy",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.Co.occupancy",
+      "unit": "dimensionless",
+      "value": 1
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.056",
+      "file_value": "0.211",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "structure.atom_sites[Co].adp_iso",
+      "refinable": true,
+      "uncertainty": 0.056,
+      "unique_name": "lbco.atom_site.Co.adp_iso",
+      "unit": "angstrom_squared",
+      "value": 0.211
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[O].fract_x",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.O.fract_x",
+      "unit": "dimensionless",
+      "value": 0
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[O].fract_y",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.O.fract_y",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[O].fract_z",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.O.fract_z",
+      "unit": "dimensionless",
+      "value": 0.5
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "1",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "structure.atom_sites[O].occupancy",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "lbco.atom_site.O.occupancy",
+      "unit": "dimensionless",
+      "value": 1
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.017",
+      "file_value": "1.392",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "structure.atom_sites[O].adp_iso",
+      "refinable": true,
+      "uncertainty": 0.017,
+      "unique_name": "lbco.atom_site.O.adp_iso",
+      "unit": "angstrom_squared",
+      "value": 1.392
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "1.494",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.instrument.setup_wavelength",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "hrpt.instrument.setup_wavelength",
+      "unit": "angstroms",
+      "value": 1.494
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0011",
+      "file_value": "0.6204",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.instrument.calib_twotheta_offset",
+      "refinable": true,
+      "uncertainty": 0.0011,
+      "unique_name": "hrpt.instrument.calib_twotheta_offset",
+      "unit": "degrees",
+      "value": 0.6204
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0032",
+      "file_value": "0.0826",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.peak.broad_gauss_u",
+      "refinable": true,
+      "uncertainty": 0.0032,
+      "unique_name": "hrpt.peak.broad_gauss_u",
+      "unit": "degrees_squared",
+      "value": 0.0826
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0067",
+      "file_value": "-0.1176",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.peak.broad_gauss_v",
+      "refinable": true,
+      "uncertainty": 0.0067,
+      "unique_name": "hrpt.peak.broad_gauss_v",
+      "unit": "degrees_squared",
+      "value": -0.1176
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0033",
+      "file_value": "0.1213",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.peak.broad_gauss_w",
+      "refinable": true,
+      "uncertainty": 0.0033,
+      "unique_name": "hrpt.peak.broad_gauss_w",
+      "unit": "degrees_squared",
+      "value": 0.1213
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.broad_lorentz_x",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "hrpt.peak.broad_lorentz_x",
+      "unit": "degrees",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0022",
+      "file_value": "0.0839",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.peak.broad_lorentz_y",
+      "refinable": true,
+      "uncertainty": 0.0022,
+      "unique_name": "hrpt.peak.broad_lorentz_y",
+      "unit": "degrees",
+      "value": 0.0839
+     },
+     {
+      "dependence": "independent",
+      "file_su": "1.4",
+      "file_value": "169.6",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[1].intensity",
+      "refinable": true,
+      "uncertainty": 1.4,
+      "unique_name": "hrpt.background.1.intensity",
+      "unit": "arbitrary",
+      "value": 169.6
+     },
+     {
+      "dependence": "independent",
+      "file_su": "1.0",
+      "file_value": "165.0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[2].intensity",
+      "refinable": true,
+      "uncertainty": 1,
+      "unique_name": "hrpt.background.2.intensity",
+      "unit": "arbitrary",
+      "value": 165
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.74",
+      "file_value": "166.99",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[3].intensity",
+      "refinable": true,
+      "uncertainty": 0.74,
+      "unique_name": "hrpt.background.3.intensity",
+      "unit": "arbitrary",
+      "value": 166.99
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.65",
+      "file_value": "175.89",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[4].intensity",
+      "refinable": true,
+      "uncertainty": 0.65,
+      "unique_name": "hrpt.background.4.intensity",
+      "unit": "arbitrary",
+      "value": 175.89
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.92",
+      "file_value": "171.24",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[5].intensity",
+      "refinable": true,
+      "uncertainty": 0.92,
+      "unique_name": "hrpt.background.5.intensity",
+      "unit": "arbitrary",
+      "value": 171.24
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.054",
+      "file_value": "9.132",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.linked_structures[lbco].scale",
+      "refinable": true,
+      "uncertainty": 0.054,
+      "unique_name": "hrpt.linked_structure.lbco.scale",
+      "unit": "dimensionless",
+      "value": 9.132
+     }
+    ],
+    "schema": "edi.assistant.outgoing/1"
+   }
+  },
+  {
+   "tool": "diagnostics",
+   "arguments": {},
+   "reply": {
+    "diagnostics": [
+     {
+      "code": "edi.assistant.diagnostics_unavailable",
+      "message": "A general engine diagnostic/action catalog is not available",
+      "path": "",
+      "severity": "info"
+     }
+    ],
+    "misfit": [
+     {
+      "available": true,
+      "axis_kind": "data.two_theta",
+      "axis_unit": "deg",
+      "background": {
+       "quiet_points": 1991,
+       "weighted_mean": 0.15547479193890248,
+       "weighted_rms": 1.0982994486333297
+      },
+      "coverage": "calculation",
+      "current": true,
+      "dataset_id": "hrpt",
+      "points": 3098,
+      "regions": [
+       {
+        "points": 387,
+        "weighted_mean": -0.0879606160854,
+        "weighted_rms": 1.0315117541623204,
+        "x_from": 10,
+        "x_to": 29.3
+       },
+       {
+        "points": 387,
+        "weighted_mean": 0.30021095410202187,
+        "weighted_rms": 1.2062826510368003,
+        "x_from": 29.35,
+        "x_to": 48.65
+       },
+       {
+        "points": 387,
+        "weighted_mean": -0.1356867998011928,
+        "weighted_rms": 1.1651160574072976,
+        "x_from": 48.7,
+        "x_to": 68
+       },
+       {
+        "points": 388,
+        "weighted_mean": 0.3123869972624381,
+        "weighted_rms": 1.1483041594725392,
+        "x_from": 68.05,
+        "x_to": 87.4
+       },
+       {
+        "points": 387,
+        "weighted_mean": -0.40320908714290177,
+        "weighted_rms": 1.1336974303560694,
+        "x_from": 87.45,
+        "x_to": 106.75
+       },
+       {
+        "points": 387,
+        "weighted_mean": 0.18770838536017662,
+        "weighted_rms": 1.1736233267582952,
+        "x_from": 106.8,
+        "x_to": 126.1
+       },
+       {
+        "points": 387,
+        "weighted_mean": 0.386640783530636,
+        "weighted_rms": 1.122150053026394,
+        "x_from": 126.15,
+        "x_to": 145.45
+       },
+       {
+        "points": 388,
+        "weighted_mean": -0.202045388222437,
+        "weighted_rms": 1.0989094627316995,
+        "x_from": 145.5,
+        "x_to": 164.85
+       }
+      ],
+      "weighted_rms": 1.1360333713637905,
+      "worst_peaks": [
+       {
+        "centroid_shift": 0.32139700989149844,
+        "combined": true,
+        "intensity_ratio": 1.0622802523140709,
+        "phase_ids": [
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco",
+         "lbco"
+        ],
+        "positions": [
+         148.08323239176,
+         148.08323239176,
+         123.86099093260714,
+         105.29144253641613,
+         105.29144253641613,
+         88.23518775631742,
+         32.12956420727286,
+         39.46637906993229,
+         45.78171285989315,
+         51.46754364733832,
+         56.72560212855403,
+         70.95634092357574,
+         70.95634092357574,
+         66.40134680916145,
+         75.3851454963592,
+         79.72239792644484,
+         83.99719315501041,
+         92.46013553938174,
+         100.96379494153508,
+         109.70662835192327,
+         109.70662835192327,
+         114.24312597419208,
+         118.94291586837672,
+         129.07377655567922,
+         140.91335566243296,
+         157.07795573763147,
+         157.07795573763147
+        ],
+        "weighted_square_sum": 3581.06786472064,
+        "width_ratio": 1.0004027606501777
+       },
+       {
+        "centroid_shift": 0.018849536016052326,
+        "intensity_ratio": 0.7569369192617605,
+        "phase_id": "lbco",
+        "position": 22.75849345796727,
+        "weighted_square_sum": 27.22771404076853,
+        "width_ratio": 1.0392603170772554
+       }
+      ],
+      "x_max": 164.85,
+      "x_min": 10
+     }
+    ],
+    "native_state": {
+     "calculating": false,
+     "calculations": [
+      {
+       "calculated_available": true,
+       "calculated_points": 3098,
+       "calculation_error": "",
+       "calculation_error_complete": true,
+       "calculation_error_present": false,
+       "dataset_id": "hrpt",
+       "pattern_available": true,
+       "stale": false
+      }
+     ],
+     "creation_timestamp_utc": "20261202-110523",
+     "fit_result_current": true,
+     "fit_undo_available": false,
+     "fitting": false,
+     "interface_groups": [
+      {
+       "admitted": true,
+       "category_id": "space_group",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "cell",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "atom_site",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "atom_site_aniso",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "scattering_length",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "geom",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "space_group_symop",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "expanded_atom_site",
+       "member_id": "lbco",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "instrument",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "excluded_region",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "background",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "linked_structure",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "peak",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "background_estimate",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "peak",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "absorption",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "preferred_orientation",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "scattering_source",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "data",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "refln",
+       "member_id": "hrpt",
+       "page": "experiment",
+       "tier": "Extras"
+      }
+     ],
+     "project_modified": false,
+     "selected_experiment_id": "hrpt",
+     "selected_structure_id": "lbco",
+     "show_actions": false
+    },
+    "schema": "edi.assistant.outgoing/1"
    }
   }
  ],
