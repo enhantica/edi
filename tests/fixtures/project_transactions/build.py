@@ -189,10 +189,17 @@ def observe_file_writes(prefix, observed, observer):
     if not actual or set(names) != actual:
         missing = sorted(actual - set(names))
         extra = sorted(set(names) - actual)
+        # When nothing matched, show the file-call imports as this platform's nm spells them.
+        seen = sorted({
+            line.strip()
+            for line in undefined.splitlines()
+            if any(word in line for word in ('5QFile', '9QIODevice', '4QDir6rename'))
+        })[:20]
         raise RuntimeError(
             'Every app file-call overload requires a complete typed observer; '
             f'imported without one: {missing or "none"}; '
-            f'observer without an import: {extra or "none"}'
+            f'observer without an import: {extra or "none"}; '
+            f'nm lines naming QFile, QIODevice or QDir::rename: {seen or "none"}'
         )
     subprocess.run(
         [
