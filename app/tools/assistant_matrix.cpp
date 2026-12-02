@@ -112,8 +112,11 @@ class MatrixRun : public QObject {
         waited_ += step_.interval();
         const qint64 limit = 1000LL * setting("EDI_MATRIX_LIMIT", QStringLiteral("1800")).toLongLong();
         if (stage_ < 3 && waited_ > 120000) return finish(QStringLiteral("error"), QStringLiteral("could not connect: ") + assistant_->lastError());
-        if (stage_ == 3 && waited_ > 15000)
+        if (stage_ == 3 && waited_ > 15000) {
+            if (assistant_->state() == QLatin1String("connecting"))
+                return finish(QStringLiteral("error"), QStringLiteral("the selected ChatGPT model settings did not settle"));
             return finish(QStringLiteral("refused"), QStringLiteral("the requested ChatGPT model or effort is unavailable"));
+        }
         switch (stage_) {
         case 0:  // the project open and calculated
             if (auto* project = session_->project(); !project || project->calculating() || !project->viewSettled()) break;
@@ -149,7 +152,10 @@ class MatrixRun : public QObject {
         }
     }
     bool approve_selection() {
-        if (!assistant_->draftAdmissionReady()) return false;
+        // Changing a model or effort restarts thread policy negotiation. Wait for its
+        // acknowledgement before changing another setting or submitting the prompt.
+        if (!assistant_->connected() || assistant_->state() != QLatin1String("idle") ||
+            !assistant_->draftAdmissionReady()) return false;
         const auto requested = setting("EDI_MATRIX_MODEL", QStringLiteral("gpt-6.2-sol"));
         const auto effort = setting("EDI_MATRIX_EFFORT", QStringLiteral("medium"));
         const auto* models = assistant_->models();
@@ -158,11 +164,16 @@ class MatrixRun : public QObject {
             const auto id = models->text(i, QStringLiteral("id"));
             const auto title = models->text(i, QStringLiteral("displayName"));
             if (id != requested && title.compare(requested, Qt::CaseInsensitive) != 0) continue;
-            if (assistant_->selectedModel() != id) assistant_->setSelectedModel(id);
+            if (assistant_->selectedModel() != id) {
+                assistant_->setSelectedModel(id);
+                return false;
+            }
             if (!assistant_->availableEfforts().contains(effort)) return false;
-            if (assistant_->selectedEffort() != effort) assistant_->setSelectedEffort(effort);
-            return assistant_->selectedModel() == id && assistant_->selectedEffort() == effort &&
-                   assistant_->draftAdmissionReady();
+            if (assistant_->selectedEffort() != effort) {
+                assistant_->setSelectedEffort(effort);
+                return false;
+            }
+            return true;
         }
         return false;
     }
