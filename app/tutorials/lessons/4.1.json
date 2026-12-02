@@ -76,7 +76,7 @@
         },
         {
           "title": "Read the Reflections table",
-          "text": "Each row of the **Reflections** table is now one measured reflection, with its measured F² and its s.u. (standard uncertainty), the uncertainty of the measured F².",
+          "text": "Each row of **Reflections** gives Miller indices h, k and l, which identify a reflection. F² is the squared magnitude of the structure factor, the quantity obtained from its intensity. The s.u. is its standard uncertainty.",
           "page": "experiment",
           "target": "singleCrystal.reflections",
           "tab": "extras"
@@ -90,7 +90,7 @@
         },
         {
           "title": "Read the Pattern chart",
-          "text": "The **Pattern** chart shows each reflection at its Q: the measured F² as a point with its s.u., the calculated F² as a bar, and their difference below. It shows where in Q the model misses; **Meas vs calc**, used in lesson 4.2, shows how well all reflections agree at once.",
+          "text": "The **Pattern** chart shows measured F² as points and calculated F² as bars, with their difference below. Q (Å⁻¹) is the magnitude of the scattering vector. **Meas vs calc** in lesson 4.2 shows the same agreement without the Q axis.",
           "page": "experiment",
           "target": "chart.view.main"
         },
@@ -110,7 +110,7 @@
         },
         {
           "title": "Read the reflection counts",
-          "text": "The summary counts the reflections measured, used and left out. Without merging, its unique count is the number of rows kept, not of symmetry-unique reflections.",
+          "text": "Without merging, **unique** counts the rows kept after exclusions and absences. To count distinct reflections under crystal symmetry, merge the equivalent rows first.",
           "page": "experiment",
           "target": "reflns.admissionSummary",
           "tab": "extras"
@@ -185,7 +185,7 @@
         },
         {
           "title": "Find the excluded marks",
-          "text": "In the **Reflections** table, 1 1 1 has an eraser in the **Fit** column instead of a tick, and so does 4 0 0. Next: lesson 4.2, Your first single-crystal fit, fits this structure to these reflections.",
+          "text": "In **Reflections**, 1 1 1 and 4 0 0 show an eraser in **Fit**. Lesson 4.2 opens a fresh copy and fits all 220 reflections.",
           "page": "experiment",
           "target": "singleCrystal.reflections.fitUse.0",
           "tab": "extras"
