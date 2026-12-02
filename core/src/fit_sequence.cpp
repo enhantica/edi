@@ -203,6 +203,12 @@ FitSequenceFamily family_of(const Project& project, bool& xray) {
     return beam == BeamModeEnum::CONSTANT_WAVELENGTH ? FitSequenceFamily::PowderCw : FitSequenceFamily::PowderTof;
 }
 
+// A parameter's unit as the machine report writes it: empty for a pure number such as a scale.
+std::string unit_of(const Parameter& parameter) {
+    const std::string units = parameter.spec ? std::string(parameter.spec->units) : std::string();
+    return units == "dimensionless" ? std::string() : units;
+}
+
 std::vector<Entry> entries_of(Project& project) {
     std::vector<Entry> out;
     for (auto& entry : parameter_entries(project)) out.push_back({entry, edi_name_of(entry)});
@@ -602,7 +608,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             FitSequenceParameter row{entry.path,
                                      edi_name_of(entry),
                                      label_of(edi_name_of(entry)),
-                                     entry.parameter->spec ? entry.parameter->spec->units : std::string("dimensionless"),
+                                     unit_of(*entry.parameter),
                                      released_in[entry.path],
                                      0.0,
                                      entry.parameter->value,
