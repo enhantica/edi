@@ -369,6 +369,10 @@ sites:
     tutorial_stages: true
     why: The published fit cases retain their measured data when a named model variant is staged.
     assertion_feed: The FullProf archives supply the independent population, values and residuals.
+  - file: tests/system/py/test_assistant_sequence_asymmetry_off.py
+    tutorial_stages: true
+    why: The named asymmetry-off variant fixes the coefficients on a copy of the measured project.
+    assertion_feed: FullProf's independent mixed PbSO4 parameter table and replayed profiles.
   - file: tests/system/py/test_assistant_sequence_transactions.py
     tutorial_stages: true
     why: The LBCO controls vary only the fit range and constraints on disposable project copies.

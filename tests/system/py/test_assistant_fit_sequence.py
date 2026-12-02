@@ -15,13 +15,11 @@ from tests.fixtures.assistant_sequence.oracles import (
     ROOT,
     beer_banks,
     excluded_regions,
-    pbso4_asymmetry_off_banks,
     powder_rows,
     reduced_interval,
     reflection_rows,
     selected_beer_observations,
 )
-from tools.checks.cli_projects import fix_asymmetry_off
 
 
 def load_case(tmp_path, case):
@@ -145,16 +143,14 @@ def test_sequence_reaches_matched_fullprof_values(tmp_path, case):
     if case == 'sc-neut-tof_taurine-senju':
         points, lower, upper = 947, 24676 / 812, 24676 / 812
         archived_su = reference['fullprof_parameters']['1']['uncertainty']
-        scales = [
-            row
-            for row in report['parameters']
-            if row['name'] == 'senju_1.linked_structure.taurine.scale'
-        ]
+        scales = [row for row in report['parameters'] if row['label'] == 'senju_1.scale']
         assert len(scales) == 1, 'The report must identify the first SENJU scale parameter'
         assert round(scales[0]['su'], 2) == round(archived_su / 0.20, 2), (
             'The first scale uncertainty must undo the FullProf codeword factor of 0.20'
         )
-        assert scales[0]['unit'] in {'', '1'}, 'Dataset scale is dimensionless'
+        assert scales[0].get('unit') in {'', '1'}, (
+            'The SENJU report must declare the first dataset scale dimensionless'
+        )
     else:
         rows = (
             powder_rows(case, POWDER_PROFILES[case])
@@ -169,9 +165,9 @@ def test_sequence_reaches_matched_fullprof_values(tmp_path, case):
 
 
 def check_reference_values(report, quantities, names, case):
-    parameters = {row['name']: row['value'] for row in report['parameters']}
+    parameters = report['parameters']
     if names:
-        assert parameters.keys() == names.keys(), (
+        assert {row['name'] for row in parameters} == names.keys(), (
             'The staged fit must retain every independently matched direction'
         )
     for label, limit in quantities.items():
@@ -181,12 +177,16 @@ def check_reference_values(report, quantities, names, case):
             actual = report['rwp']
         elif label.startswith('param.') and label.endswith('.value'):
             suffix = label.removeprefix('param.').removesuffix('.value')
-            suffix = suffix.replace('cell_length_', 'cell.length_')
-            matches = [
-                value
-                for path, value in parameters.items()
-                if path == suffix or path.endswith('.' + suffix)
-            ]
+            if names:
+                suffix = suffix.replace('cell_length_', 'cell.length_')
+                matches = [
+                    row['value']
+                    for row in parameters
+                    if row['name'] == suffix or row['name'].endswith('.' + suffix)
+                ]
+            else:
+                # The single-crystal catalogue uses machine report labels.
+                matches = [row['value'] for row in parameters if row['label'] == suffix]
             assert len(matches) == 1, 'A fitted FullProf value must resolve to one report identity'
             actual = matches[0]
         else:
@@ -209,13 +209,17 @@ def match_beer_observations(tmp_path, case):
     )
     project = edi.Project.load(destination)
     raw = ROOT / 'tests/fixtures/multiphase/beer/data'
+    observations = {}
     for bank in ('s2', 'n2'):
         name = f'expt_{bank}'
         regions = excluded_regions(case, f'{name}.edi')
         selected = selected_beer_observations(
             raw / f'Duplex_in_HR_for_IRF_{bank.upper()}.dat', regions
         )
-        expected = {float(coordinate) for coordinate, _, _ in selected.values()}
+        observations[name] = {
+            float(coordinate): (observed, sigma)
+            for coordinate, observed, sigma in selected.values()
+        }
         data = project.experiments[name].data
         masks = [(float(lo), float(hi)) for lo, hi in regions]
         if bank == 'n2':
@@ -225,16 +229,16 @@ def match_beer_observations(tmp_path, case):
             for x, sigma in zip(data.time_of_flight, data.intensity_meas_su, strict=True)
             if sigma > 0 and not any(lo <= x <= hi for lo, hi in masks)
         }
-        assert admitted == expected, (
+        assert admitted == observations[name].keys(), (
             f'{name} must fit the exact FullProf observation coordinates after exclusions'
         )
-    return project
+    return project, observations
 
 
 def test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_written(tmp_path):
     require_entry_point()
     case = 'pd-neut-tof_ferrite-austenite-beer_joint'
-    project = match_beer_observations(tmp_path, case)
+    project, observations = match_beer_observations(tmp_path, case)
     reference = json.loads(
         (ROOT / 'tests/fixtures/cwl_family/beer-fullprof.json').read_text(encoding='utf-8')
     )
@@ -252,7 +256,10 @@ def test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_writt
         'The joint reference counts the two related Biso values as one fitted direction'
     )
     values = {row['name']: row['value'] for row in report['parameters']}
-    assert keys - tied_pair <= values.keys() and len(tied_pair & values.keys()) == 1, (
+    assert len(values) == len(report['parameters']), (
+        'Each fitted BEER direction must appear once in the report'
+    )
+    assert values.keys() - tied_pair == keys - tied_pair and len(tied_pair & values.keys()) == 1, (
         'BEER must preserve its 75 independent fit directions and the shared displacement'
     )
     for key, actual in values.items():
@@ -266,12 +273,34 @@ def test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_writt
         assert banks[bank]['rwp'] == pytest.approx(rwp, rel=0.05, abs=0), (
             'Each BEER bank must reach its own independent FullProf Rwp'
         )
-    points, low, high = reduced_interval(beer_banks(), reference['n_free'])
+    check_beer_objective(project, observations, summary, banks)
+
+
+def check_beer_objective(project, observations, summary, banks):
+    profiles = beer_banks()
+    points, _, high = reduced_interval(profiles, summary['n_free'])
     assert summary['n_points'] == points, (
         'The weighted objective must cover the matched FullProf points'
     )
-    assert low * 0.99 <= summary['reduced_chi_square'] <= high * 1.01, (
-        'The BEER comparison must pool the independent residuals using weights as written'
+    project.analysis.calculate()
+    weighted_squares = []
+    for (name, selected), (weight, _, _) in zip(observations.items(), profiles, strict=True):
+        data = project.experiments[name].data
+        calculated = dict(zip(data.time_of_flight, data.intensity_calc, strict=True))
+        wss = math.fsum(
+            ((observed - calculated[x]) / sigma) ** 2 for x, (observed, sigma) in selected.items()
+        )
+        assert banks[name]['chi_square'] == pytest.approx(wss, rel=1e-10, abs=1e-12), (
+            f'{name} must report the residual sum of the accepted profile on the FullProf points'
+        )
+        weighted_squares.append(weight * wss)
+    reduced = math.fsum(weighted_squares) / (points - summary['n_free'])
+    assert summary['reduced_chi_square'] == pytest.approx(reduced, rel=1e-10, abs=1e-12), (
+        'The BEER objective must retain the archived weights and independent free count'
+    )
+    # A deeper minimum is admissible once every parameter meets the archive limits above.
+    assert 0 < reduced <= high * 1.01, (
+        'The BEER objective must reach or improve the independent FullProf result'
     )
 
 
@@ -329,43 +358,4 @@ def test_stage_population_survives_each_later_release(tmp_path):
     assert accepted == published, 'Every accepted direction must reach the final population'
     assert all(row['stopping_rule'] for row in report['stages'] if row['accepted']), (
         'Every accepted native fit must record its own stopping rule'
-    )
-
-
-def test_joint_powder_asymmetry_off_matches_mapped_fullprof_values(tmp_path):
-    case = 'pd-neut-xray-cwl_pbso4-d1a-lab'
-    home = tmp_path / 'project'
-    shutil.copytree(CASES / case / 'project', home)
-    fix_asymmetry_off(home)
-    project = edi.Project.load(home)
-    archive = FULLPROF / case / 'asymmetry-off'
-    reference = json.loads((archive / 'reference.json').read_text(encoding='utf-8'))
-    mapping = reference['parameter_codes']
-    report = project.fit_sequence(
-        givens={'subset': [archived_path(project, name) for name in mapping]}
-    )
-    actual = {row['name']: row for row in report['parameters']}
-    assert actual.keys() == mapping.keys() and report['n_free'] == reference['n_free'], (
-        'The asymmetry-off fit must reproduce the archived independent directions'
-    )
-    for name, code in mapping.items():
-        expected = reference['fullprof_parameters'][str(code)]
-        assert actual[name]['value'] == pytest.approx(
-            expected['value'], rel=0, abs=max(5e-9, expected['uncertainty'])
-        ), f'{name} must agree with the archived asymmetry-off parameter and uncertainty'
-    assert report['rwp'] == pytest.approx(reference['r_wp'], rel=0.05, abs=0), (
-        'The asymmetry-off pooled Rwp must match the independent FullProf result'
-    )
-    banks = {row['name']: row['rwp'] for row in report['banks']}
-    assert banks == pytest.approx(reference['r_wp_by_bank'], rel=0.05, abs=0), (
-        'Both asymmetry-off bank factors must match their independent FullProf results'
-    )
-
-    profiles = pbso4_asymmetry_off_banks(home / 'analysis/analysis.edi')
-    points, low, high = reduced_interval(profiles, reference['n_free'])
-    assert report['n_points'] == points, (
-        'The asymmetry-off fit must use the selected FullProf observation population'
-    )
-    assert low * 0.99 <= report['reduced_chi_square'] <= high * 1.01, (
-        'The asymmetry-off objective must reach the independently replayed profile result'
     )

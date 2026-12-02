@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-01T20:03:08Z
+# measured_utc = 2026-12-02T02:23:33Z
 #
-# Recorded from: scoped correlation boundary, rollback and end-retry runs
-# Collected tests: 273202; with a reported duration: 90747
-# Module-scoped fixture costs recorded: 231
+# Recorded from: scoped FullProf assistant sequence replays
+# Collected tests: 273203; with a reported duration: 90748
+# Module-scoped fixture costs recorded: 232
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 273185
+# inventory_python = 273186
 # inventory_cpp = 17
-# inventory_measured = 192752
-# inventory_unmeasured = 80450
+# inventory_measured = 192755
+# inventory_unmeasured = 80448
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94397
+# inventory_pr_python = 94398
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -191708,12 +191708,11 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_app_collection_referen
 0.000	tests/system/py/test_approved_palettes.py::test_independent_oklab_observer_reaches_neutral_and_nonidentity_controls
 0.700	tests/system/py/test_assistant_fit_sequence.py::test_held_cell_stays_fixed_and_reuses_the_mixed_site_relation
 0.270	tests/system/py/test_assistant_fit_sequence.py::test_invalid_scope_leaves_the_project_untouched
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_written
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::test_joint_powder_asymmetry_off_matches_mapped_fullprof_values
+3.960	tests/system/py/test_assistant_fit_sequence.py::test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_written
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::test_joint_powder_matches_fullprof_for_the_shared_factors
-1.130	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reaches_matched_fullprof_values[pd-neut-cwl_lbco-hrpt]
+1.120	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reaches_matched_fullprof_values[pd-neut-cwl_lbco-hrpt]
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reaches_matched_fullprof_values[pd-xray-cwl_pbso4-lab]
-0.780	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reaches_matched_fullprof_values[sc-neut-cwl_pr2nio4-5c2]
+0.820	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reaches_matched_fullprof_values[sc-neut-cwl_pr2nio4-5c2]
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reaches_matched_fullprof_values[sc-neut-tof_taurine-senju]
 1.150	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reports_stages_and_the_accepted_fit[pd-neut-cwl_lbco-hrpt]
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reports_stages_and_the_accepted_fit[pd-neut-tof_ferrite-austenite-beer_joint]
@@ -191750,6 +191749,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_reference.py::test_unusable_skill_steps_fail_the_same_running_app_replay[disabled]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_reference.py::test_unusable_skill_steps_fail_the_same_running_app_replay[missing]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_reference.py::test_unusable_skill_steps_fail_the_same_running_app_replay[reordered]
+0.170	tests/system/py/test_assistant_sequence_asymmetry_off.py::test_joint_powder_asymmetry_off_matches_fullprof_objective
+0.002	tests/system/py/test_assistant_sequence_asymmetry_off.py::test_joint_powder_asymmetry_off_matches_mapped_fullprof_values
 1.080	tests/system/py/test_assistant_sequence_component.py::test_pooled_gain_cannot_publish_a_stage_that_degrades_a_bank
 0.130	tests/system/py/test_assistant_sequence_family_trials.py::test_absent_parameter_groups_have_a_model_specific_stage_skip[no-5c2-extinction]
 0.130	tests/system/py/test_assistant_sequence_family_trials.py::test_absent_parameter_groups_have_a_model_specific_stage_skip[no-absorption-model]
@@ -273323,6 +273324,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 1.849	tests/system/py/test_app_receipt_current_inputs.py
 # module-cost: 0.705	tests/system/py/test_app_version_rebuild.py
 # module-cost: 1.669	tests/system/py/test_approved_palettes.py
+# module-cost: 12.858	tests/system/py/test_assistant_sequence_asymmetry_off.py
 # module-cost: 12.376	tests/system/py/test_assistant_sequence_sepd.py
 # module-cost: 2.937	tests/system/py/test_atom_position_contract.py
 # module-cost: 8.499	tests/system/py/test_atomic_displacement_count.py
