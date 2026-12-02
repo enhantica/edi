@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-01T23:33:11Z
+# measured_utc = 2026-12-02T00:34:10Z
 #
-# Recorded from: merged runtime banks at b360fb4ea and 16112d4be; existing timings only
-# Collected tests: 273359; with a reported duration: 90671
+# Recorded from: measured test run (5 node(s) measured once, 192662 banked, 0 stale row(s) dropped)
+# Collected tests: 273364; with a reported duration: 90671
 # Module-scoped fixture costs recorded: 229
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 273359
+# inventory_python = 273364
 # inventory_cpp = 13
 # inventory_measured = 192662
-# inventory_unmeasured = 80710
+# inventory_unmeasured = 80715
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94571
+# inventory_pr_python = 94576
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -3481,6 +3481,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::t
 0.010	tests/integration/py/test_ci_source_boundary.py::test_sdk_archive_handoff_carries_no_source_archive[pages]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_unavailable_source_list_prevents_the_runner_shell_executing_a_step
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_runtime.py::test_filtered_shell_preserves_public_output_and_child_exit
+UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_runtime.py::test_publication_opens_each_distinct_archive_once
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_runtime.py::test_storage_check_reads_members_of_the_bytes_it_will_publish[.tar.gz]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_runtime.py::test_storage_check_reads_members_of_the_bytes_it_will_publish[.tar]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_runtime.py::test_storage_check_reads_members_of_the_bytes_it_will_publish[.whl]
@@ -183541,6 +183542,10 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_datablock_rename.py::tes
 0.240	tests/integration/py/test_desk_build.py::test_unusable_login_is_irrelevant_to_a_qualified_local_sdk[failed]
 0.200	tests/integration/py/test_desk_build.py::test_unusable_login_is_irrelevant_to_a_qualified_local_sdk[missing]
 0.210	tests/integration/py/test_desk_build.py::test_unusable_login_is_irrelevant_to_a_qualified_local_sdk[timeout]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_dev_release_notes.py::test_dev_release_uses_only_valid_notes_from_the_landed_commit[approved-notes]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_dev_release_notes.py::test_dev_release_uses_only_valid_notes_from_the_landed_commit[empty]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_dev_release_notes.py::test_dev_release_uses_only_valid_notes_from_the_landed_commit[unknown-group]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_dev_release_notes.py::test_dev_release_uses_only_valid_notes_from_the_landed_commit[unknown-interface]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_dictionary_cif_contract.py::test_cif_export_marks_a_constrained_occupancy_and_keeps_its_uncertainty[False]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_dictionary_cif_contract.py::test_cif_export_marks_a_constrained_occupancy_and_keeps_its_uncertainty[True]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_dictionary_cif_contract.py::test_cif_export_preserves_each_native_anisotropic_tensor[Bani-B]
