@@ -124,8 +124,8 @@ sign-in opens on the default without that notice.
 
 ### 5. Comparison across providers
 
-Each experiment type has committed cases run through ChatGPT, Claude and Copilot once on a maintainer's machine. The
-recordings are replayed with no network. The same case must call `run_fit_sequence` with identical inputs and give the
+Each experiment type has committed cases, each recorded once per provider on a capture machine (only ChatGPT's so
+far, below). The recordings are replayed with no network. The same case must call `run_fit_sequence` with identical inputs and give the
 same stages, and the numbers must agree within `|a − b| ≤ 1e-10 + 1e-8 × max(|a|, |b|)`. Separately, the sequence alone
 is compared with FullProf or published values on matched models, with χ²ᵣ recomputed from the reference's own
 profiles or reflection lists; a quantity without such a reference is a labelled regression pin.
@@ -139,12 +139,16 @@ writes a summary table and the logs; CI replays the recorded exchanges only.
 
 The recordings are ChatGPT's for now (owner, 2026-12-02): `tools/assistant_matrix.py --capture --approve` runs the
 seven comparison cases with Show actions off and writes each normalized exchange to
-`tests/fixtures/assistant_sequence/<case>/chatgpt.json` (model, effort, runtime pin, instruction digest, tool calls,
-report). Claude's and Copilot's recordings, Copilot's signed-in trial of the headless route and both providers'
-signed-in web-tool checks are a later extension: the matrix runner selects ChatGPT only, Copilot's headless route is
-not built and Copilot keeps its default route, and capturing them later means signing in each account on the capture
-machine, running the runner with that provider selected, and committing `claude.json` and `copilot.json` beside
-`chatgpt.json`.
+`tests/fixtures/assistant_sequence/<case>/chatgpt.json`: model and effort; `edi_revision`, the edi commit the app
+was built from; `crysta_revision`, edi's crysta SDK pin; the runtime pin; the instruction digest; `fixture_digest`,
+SHA-256 over the example project's tracked files (each path, a zero byte and its bytes, in path order);
+`sequence_version`, the report's format id; the tool calls without their per-run call ids or the model's free-text `purpose`; and the report.
+
+Claude is not yet captured, and GitHub Copilot is not yet captured: their recordings, Copilot's signed-in trial of the
+headless route and both providers' signed-in web-tool checks are a later extension. Their offline adapter checks still
+run. The matrix runner selects ChatGPT only; Copilot's headless route is not built, so Copilot keeps its default
+route. Capturing them later means signing in each account on the capture machine, running the runner with that
+provider selected, and committing `claude.json` and `copilot.json` beside `chatgpt.json`.
 
 ### 6. What remains of earlier assistant plans
 

@@ -21,7 +21,7 @@ example's project to the provider.
 
 Usage, in the app environment after app-build:
     cmake --build build/app --target edi_app_assistant_matrix -j 4
-    python tools/assistant_matrix.py --approve --output ~/runs/matrix [--examples a,b] [--judge]
+    python tools/assistant_matrix.py --approve --output matrix-runs [--examples a,b] [--judge]
 """
 
 from __future__ import annotations
@@ -312,6 +312,47 @@ def instruction_digest() -> str:
     return hashlib.sha256((ROOT / 'data/assistant/instructions.md').read_bytes()).hexdigest()
 
 
+def edi_revision() -> str:
+    """The edi commit the run's app was built from: the checkout's HEAD."""
+    found = subprocess.run(
+        ['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True, text=True, check=False
+    )
+    return found.stdout.strip() or 'unknown'
+
+
+def crysta_revision() -> str:
+    """The crysta commit edi builds against: its SDK pin in pixi.toml."""
+    text = (ROOT / 'pixi.toml').read_text(encoding='utf-8')
+    found = re.search(r'^CRYSTA_COMMIT = "([0-9a-f]+)"', text, re.MULTILINE)
+    return found[1] if found else 'unknown'
+
+
+def fixture_digest(case: str) -> str:
+    """SHA-256 over the example project's tracked files, each its path and bytes in path order."""
+    project = CASES / case / 'project'
+    listed = subprocess.run(
+        ['git', 'ls-files', '-z', '--', str(project)],
+        cwd=ROOT,
+        capture_output=True,
+        check=True,
+    ).stdout
+    digest = hashlib.sha256()
+    for name in sorted(n for n in listed.decode().split('\0') if n):
+        path = ROOT / name
+        digest.update(path.relative_to(project).as_posix().encode() + b'\0')
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def without_ids(value: object) -> object:
+    """The value without its per-run call ids, so two captures of one exchange compare equal."""
+    if isinstance(value, dict):
+        return {k: without_ids(v) for k, v in value.items() if k != 'call_id'}
+    if isinstance(value, list):
+        return [without_ids(v) for v in value]
+    return value
+
+
 def recording(case: str, record: dict, calls: list[dict], report: dict, *, show: bool) -> dict:
     """The normalized exchange CI replays: no paths, accounts or ids."""
     return {
@@ -321,10 +362,21 @@ def recording(case: str, record: dict, calls: list[dict], report: dict, *, show:
         'model': record.get('model'),
         'effort': record.get('effort'),
         'show_actions': show,
+        'edi_revision': record.get('edi_revision') or edi_revision(),
+        'crysta_revision': crysta_revision(),
         'runtime_pin': runtime_pin(),
         'instruction_digest': instruction_digest(),
+        'fixture_digest': fixture_digest(case),
+        # The standard fit's report format, which names the sequence's rules (ADR-0118).
+        'sequence_version': report.get('schema', 'none'),
         'tool_calls': [
-            {'tool': c['tool'], 'arguments': c['arguments'], 'reply': c['reply']} for c in calls
+            {
+                'tool': c['tool'],
+                # The purpose is the model's own words, different in every run: not an input.
+                'arguments': {k: v for k, v in c['arguments'].items() if k != 'purpose'},
+                'reply': without_ids(c['reply']),
+            }
+            for c in calls
         ],
         'report': report,
     }
