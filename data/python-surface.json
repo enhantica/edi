@@ -5129,6 +5129,15 @@
      "reason": "C",
      "verdict": "public"
     },
+    "fit_sequence": {
+     "need": {
+      "by": "deviation",
+      "ref": "D104",
+      "verdict": "keep"
+     },
+     "reason": "C",
+     "verdict": "public"
+    },
     "fit_sequential": {
      "need": {
       "by": "deviation",
@@ -8926,6 +8935,7 @@
     "fit_independent",
     "fit_joint",
     "fit_joint_scan",
+    "fit_sequence",
     "fit_sequential",
     "fitting_mode",
     "free_parameters",
