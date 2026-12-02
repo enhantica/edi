@@ -76,6 +76,17 @@ AppDialog {
     width: Math.round(Math.min(Math.max(gridWidth + barExtra, footerWidth, toolbar.rowWidth) + leftPadding + rightPadding, parent ? parent.width - 2 * EaStyle.Sizes.fontPixelSize : AppSizes.unit * 71))
     contentHeight: content.implicitHeight
     height: Math.round(Math.min(maximumHeight, implicitHeight))
+    // Measure the list's room from fixed content. The list's fitted height helps size the dialog itself.
+    readonly property real groupRoom: {
+        const header = implicitHeaderHeight > 0 ? implicitHeaderHeight + spacing : 0;
+        const footer = implicitFooterHeight > 0 ? implicitFooterHeight + spacing : 0;
+        let room = maximumHeight - topPadding - bottomPadding - header - footer;
+        for (const child of content.children) {
+            if (child !== groupViews && child.visible)
+                room -= child.implicitHeight + content.spacing;
+        }
+        return Math.max(groupViews.Layout.minimumHeight, room);
+    }
     // Centred on whole pixels by AppDialog, as the app's other dialogs are, so its text is sharp (owner, Retina).
     onClosed: destroy()
 
@@ -292,7 +303,7 @@ AppDialog {
 
         Item {
             visible: popup.tutorialSpaceAboveToolbar > 0
-            Layout.preferredHeight: popup.tutorialSpaceAboveToolbar
+            implicitHeight: popup.tutorialSpaceAboveToolbar
         }
 
         // One toolbar row of the charts' own boxes and buttons (owner, 2026-11-28, header design B), in groups the
@@ -546,7 +557,7 @@ AppDialog {
 
         Item {
             visible: popup.tutorialSpaceBelowToolbar > 0
-            Layout.preferredHeight: popup.tutorialSpaceBelowToolbar
+            implicitHeight: popup.tutorialSpaceBelowToolbar
         }
 
         EaElements.Label {
@@ -563,6 +574,7 @@ AppDialog {
 
         // The groups, as a graph or a list; the only part that scrolls.
         StackLayout {
+            id: groupViews
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: EaStyle.Sizes.fontPixelSize * 8
@@ -609,7 +621,7 @@ AppDialog {
                         clip: true
                         // All its rows, or whole rows and half the next where the dialog's height runs out (the app's
                         // tables, DataTable.roomHeight): the tallest the dialog may be less what it holds besides the list.
-                        roomHeight: popup.maximumHeight - (popup.height - (listLoader.height))
+                        roomHeight: popup.groupRoom
                         // Each site's name, from the first group's moments (`Co1 0,0,0 · Co2 Mx,0,Mz`).
                         readonly property var sites: popup.nodes.length > 0 ? String(popup.nodes[0].moments).split(" · ").map(m => m.split(" ")[0]) : []
                         function siteColumns(n) {
@@ -732,7 +744,7 @@ AppDialog {
         }
         Item {
             visible: popup.tutorialSpaceAboveFooter > 0
-            Layout.preferredHeight: popup.tutorialSpaceAboveFooter
+            implicitHeight: popup.tutorialSpaceAboveFooter
         }
     }
 
