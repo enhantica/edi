@@ -120,7 +120,7 @@
         },
         {
           "title": "Send the fit request",
-          "text": "Keep `lbco_assistant` open: the assistant works on the open project. The two files are the same structure and data as its **lbco** and **hrpt**, so ask it not to add them again. Type `Fit the open project to the attached data. Do not add the files again.` and press **Send**. If **Approve project information** opens, read what the app will share, then click **Share project information** to send the request and attachments.",
+          "text": "Keep `lbco_assistant` open. Type `Fit the open project once with its current model, free flags and constraints. Use the attached files as reference. Do not add them again, change the settings or save the project.` Press **Send**. If **Approve project information** opens, read what the app will share, then click **Share project information**.",
           "page": "project",
           "target": "assistant.send"
         },
