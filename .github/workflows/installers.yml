@@ -67,10 +67,35 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.pin.outputs.sha }}
+      linux_signing: ${{ steps.signing.outputs.linux }}
+      macos_signing: ${{ steps.signing.outputs.macos }}
+      windows_signing: ${{ steps.signing.outputs.windows }}
+      notarise_app: ${{ steps.signing.outputs.notarise_app }}
     steps:
       - uses: actions/checkout@v5
       - id: pin
         run: bash tools/ci/crysta-source.sh
+      - name: Choose signing for this installer run
+        id: signing
+        shell: bash
+        env:
+          RELEASE: >-
+            ${{ github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch'
+            && github.ref == 'refs/heads/main' && (inputs.release_plan_run != '' || inputs.prepare_preview_release) }}
+          TEST_BUILD: >-
+            ${{ github.repository == 'enhantica/edi' && github.event_name == 'workflow_dispatch'
+            && github.ref == 'refs/heads/dev' && inputs.prepare_preview_release && inputs.publish_components
+            && inputs.preview_run == '' && inputs.release_plan_run == '' && !inputs.windows_only && !inputs.capture_pages }}
+          WINDOWS_TEST_SIGNING: ${{ vars.CODESIGN_WIN_TEST_BUILDS }}
+        run: |
+          if [[ "$RELEASE" == true ]]; then
+            printf 'linux=1\nmacos=1\nwindows=1\n' >> "$GITHUB_OUTPUT"
+          elif [[ "$TEST_BUILD" == true ]]; then
+            printf 'macos=1\nnotarise_app=1\n' >> "$GITHUB_OUTPUT"
+            if [[ "$WINDOWS_TEST_SIGNING" == true ]]; then
+              printf 'windows=1\n' >> "$GITHUB_OUTPUT"
+            fi
+          fi
 
   # The crysta SDK, built once per crysta commit (edi ADR-0083).
   crysta-sdk:
@@ -120,19 +145,14 @@ jobs:
     # After the SDK call, so no installer holds a runner while an SDK builds: the hosted macOS runners are few,
     # and jobs waiting in them can keep the macOS SDK build from starting. A Windows diagnostic builds the
     # Windows SDK alone.
-    needs: [preview-version, crysta-sdk]
+    needs: [pin, preview-version, crysta-sdk]
     if: >-
       github.event.pull_request.head.repo.fork == false && !cancelled() && inputs.preview_run == '' && !inputs.capture_pages
       && (needs.preview-version.result == 'success' || needs.preview-version.result == 'skipped')
       && (github.event_name != 'pull_request' || github.base_ref == 'main')
     name: installer · ${{ matrix.runner == 'windows-2022' && 'Windows' || matrix.runner == 'macos-15' && 'macOS' || 'Linux' }}
-    # A signing run takes the codesign environment (main only); every other run, pull requests included, keeps
-    # crysta-sdk. The condition is EDI_CODESIGN's below (edi ADR-0091).
-    environment: >-
-      ${{ github.repository == 'enhantica/edi' && github.ref == 'refs/heads/main'
-      && github.event_name == 'workflow_dispatch'
-      && (inputs.release_plan_run != '' || inputs.prepare_preview_release)
-      && 'codesign' || 'crysta-sdk' }}
+    # Select the environment and signing flag from the same route (edi ADR-0091).
+    environment: ${{ needs.pin.outputs[matrix.signing] == '1' && 'codesign' || 'crysta-sdk' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
@@ -140,6 +160,13 @@ jobs:
       # Every platform is written out; a Windows diagnostic (windows_only) drops Linux and macOS.
       matrix:
         runner: [ubuntu-24.04, macos-15, windows-2022]
+        include:
+          - runner: ubuntu-24.04
+            signing: linux_signing
+          - runner: macos-15
+            signing: macos_signing
+          - runner: windows-2022
+            signing: windows_signing
         exclude:
           - runner: ${{ inputs.windows_only && 'ubuntu-24.04' || 'none' }}
           - runner: ${{ inputs.windows_only && 'macos-15' || 'none' }}
@@ -148,13 +175,8 @@ jobs:
       EDI_INSTALLER_PREVIEW_DATE: ${{ needs.preview-version.outputs.date }}
       EDI_RELEASE_PLAN: ${{ inputs.release_plan_run && format('{0}/build/release-plan', github.workspace) || '' }}
       EDI_INSTALLER_VERSION: 0.0.${{ github.run_number }}.${{ github.run_attempt }}
-      # Signing runs only for release builds started on main (a release plan or a preview-release preparation),
-      # never for a push, a pull request, a fork or another branch (edi ADR-0091); build.py and package.py read it.
-      EDI_CODESIGN: >-
-        ${{ github.repository == 'enhantica/edi' && github.ref == 'refs/heads/main'
-        && github.event_name == 'workflow_dispatch'
-        && (inputs.release_plan_run != '' || inputs.prepare_preview_release)
-        && '1' || '' }}
+      EDI_CODESIGN: ${{ needs.pin.outputs[matrix.signing] }}
+      EDI_NOTARISE_APP: ${{ matrix.runner == 'macos-15' && needs.pin.outputs.notarise_app || '' }}
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -795,7 +817,7 @@ jobs:
           VERSION: ${{ steps.stage.outputs.version }}
         run: >-
           gh release create "v$VERSION" --repo enhantica/edi-test-builds --prerelease --latest=false
-          --title "Test build $VERSION" --notes "Unsigned test build of edi $GITHUB_SHA, offered to installations
+          --title "Test build $VERSION" --notes "Test build of edi $GITHUB_SHA, offered to installations
           that include test builds." test-build/release/*
       # Kept: every test build the new index still names, and the newest two (edi ADR-0071).
       - name: Prune old test builds

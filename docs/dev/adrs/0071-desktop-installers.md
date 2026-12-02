@@ -568,7 +568,7 @@ the publish run's `offsite` artifact (kept 90 days), the tree to serve when the 
 ## Test builds through the Maintenance Tool and the app
 
 **Amended 2026-12-02 (the owner, 2026-11-29: "Include test builds").** A desktop installation can take test builds,
-unsigned builds of `dev` made between releases, through the same update route as releases.
+builds of `dev` made between releases, through the same update route as releases.
 
 **One choice, two switches.** The Maintenance Tool's first page shows **Include test builds** under its three
 choices, unticked by default and enabled only while **Update** is selected (the owner chose this layout, option A,
@@ -613,13 +613,10 @@ archives to the pre-release, then has the download site rebuilt with the testing
 pre-release is deleted, with its tag, once no testing `Updates.xml` names one of its archives and two newer test
 builds exist; a release never deletes a stable release's assets.
 
-**Unsigned on each system.** Test builds are not signed with the release identities. Archives the Maintenance Tool
-downloads carry no quarantine attribute (macOS) or mark of the web (Windows), so neither Gatekeeper nor SmartScreen
-assesses the installed files on launch. On macOS on Apple Silicon every executable must still carry a signature, so a
-test build's `.app` is signed ad hoc (`codesign --sign -`) as one bundle, replacing the signed one whole. This is to be
-measured on the owner's M2 before the first test build is offered: a signed release updated to a test build must
-launch. If it does not, the checkbox is shown on macOS only in installations made from a test-build installer. On
-Linux nothing changes.
+**Signing during qualification.** Test builds on macOS use the release Developer ID and are notarised while the update
+route is being qualified. Windows signing uses the release signer when sufficient capacity is confirmed. See
+[ADR-0091](0091-code-signing.md) for the temporary signing policy. The installed macOS app is assessed and launched
+after a Maintenance Tool update from a signed release.
 
 **Docs.** The user page on installing and updating gains a short section on test builds: what they are, the
-checkbox and the switch, that they are unsigned, and that unticking keeps the installed build until the next release.
+checkbox and the switch, and how unticking keeps the installed build until the next release.

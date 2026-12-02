@@ -25,7 +25,7 @@ Untick **Include test builds** in either place. The test build you have stays in
 taken back. The next release has a higher version than any test build before it, so you are
 offered that release as soon as it is out.
 
-## Unsigned builds
+## Build signatures
 
-Releases are signed; test builds are not. Take test builds only through **Include test builds**,
+The signing status can vary by platform and test build. Take test builds only through **Include test builds**,
 never from a download elsewhere.
