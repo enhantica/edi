@@ -346,19 +346,25 @@ steps:
   explain: 'The fit starts at 5.98 and converges after 3 iterations: reduced χ² 1.33 and wR(F²) 2.88 %. The results table
     also gives R(F²) 2.42 %.'
 - id: step-10
-  action: Inspect the intensity agreement on both charts.
+  action: Inspect the misfit along Q and the agreement of measured and calculated F².
   interfaces:
   - app
   - python
   - cli
-  python: project.display.pattern('heidi')
-  cli: '# Reduced chi-square, R(F²) and wR(F²) of the last fit, then the report with the measured-against-calculated chart
-
-    grep -E ''_fit_result.(reduced_chi_square|prof_r_factor|prof_wr_factor) '' tb/analysis/analysis.edi
-
-    python -m edi report tb --output tb-report.html
-
-    '
+  python: "import math\n\n# The Pattern view along Q is in the app only. The same reading here: the misfit of each\n# reflection,\
+    \ (F² meas − F² calc) / s.u., at its Q = 4π sinθ/λ, largest first\nreflections = experiment.refln\nrows = []\nfor row\
+    \ in range(len(reflections.index_h)):\n    misfit = (reflections.intensity_meas[row] - reflections.intensity_calc[row])\
+    \ / reflections.intensity_meas_su[row]\n    q = 4 * math.pi * reflections.sin_theta_over_lambda[row]\n    hkl = reflections.index_h[row],\
+    \ reflections.index_k[row], reflections.index_l[row]\n    rows.append((abs(misfit), q, misfit, hkl))\nprint('Q (1/Å) \
+    \ misfit  h k l')\nfor _, q, misfit, hkl in sorted(rows, reverse=True)[:5]:\n    print(f'{q:7.2f} {misfit:7.2f}  ', *hkl)\n\
+    \n# The measured-against-calculated chart\nproject.display.pattern('heidi')"
+  cli: "# The Pattern view along Q is in the app only. The same reading from the saved reflections:\n# the misfit, (F² meas\
+    \ − F² calc) / s.u., at Q = 4π sinθ/λ, the five largest first\necho 'Q (1/Å)  misfit  h k l'\nawk '/^_refln.include_status/\
+    \ {on = 1; next} on && NF == 10 {\n       m = ($5 - $9) / $6; printf \"%6.2f %7.2f %7.2f   %s %s %s\\n\", (m < 0 ? -m\
+    \ : m), 4 * 3.14159265 * $8, m, $2, $3, $4 }' \\\n  tb/experiments/heidi.edi | sort -gr | awk 'NR <= 5 {print substr($0,\
+    \ 8)}'\n# Reduced chi-square, R(F²) and wR(F²) of the last fit, then the report with the measured-against-calculated chart\n\
+    grep -E '_fit_result.(reduced_chi_square|prof_r_factor|prof_wr_factor) ' tb/analysis/analysis.edi\npython -m edi report\
+    \ tb --output tb-report.html\n"
   callouts:
   - title: Read the Pattern chart
     text: 'The **Pattern** chart shows each reflection at its Q: measured F² as a point, calculated F² as a bar, and their
@@ -376,10 +382,13 @@ steps:
       and R(F²) about 2.4 %. Next: lesson 4.3, Time-of-flight single crystal, fits reflections measured at many wavelengths.'
     page: analysis
     target: singleCrystal.points
-  explain: The Pattern chart shows the misfit reflection by reflection along Q; Meas vs calc shows all reflections against
-    the diagonal at once. The **Meas vs calc** chart plots the measured F² of each reflection against its calculated F². Points
-    on the diagonal line agree; after the four stages they lie close to it. R(F²) is 2.42 % and wR(F²) 2.88 %. The command
-    line prints them as fractions, 0.0242 and 0.0288, and the report it writes holds the same chart.
+  explain: 'The Pattern chart shows the misfit reflection by reflection along Q; Meas vs calc shows all reflections against
+    the diagonal at once. The app shows both charts. The notebook and the command line give the Pattern reading as a list
+    instead: the misfit of each reflection, (F² meas − F² calc) divided by its s.u., at its Q. The largest is 2 2 0 at Q 1.75
+    1/Å, about 8.6 s.u. above the calculated F²; the next four lie between 3 and 4.3 s.u. The **Meas vs calc** chart plots
+    the measured F² of each reflection against its calculated F². Points on the diagonal line agree; after the four stages
+    they lie close to it. R(F²) is 2.42 % and wR(F²) 2.88 %. The command line prints them as fractions, 0.0242 and 0.0288,
+    and the report it writes holds the Meas vs calc chart.'
 results:
 - 'After the four stages: 12 free parameters, reduced χ² 1.33, R(F²) 2.42 % and wR(F²) 2.88 %.'
 - The extinction model is `becker-coppens-mixed`, with the domain radius and the mosaic spread fitted.
