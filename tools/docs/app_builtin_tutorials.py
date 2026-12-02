@@ -283,6 +283,7 @@ WORDS = {
     'cell.length_a': 'the cell length a',
     'background_estimate.n_points': '**Anchor points** in **Background estimation**',
     'refine_ls.thresholdSigma': 'the s.u. cutoff of **Fitted reflections**',
+    'peak.cutoff_fwhm': '**Cutoff (FWHM)** under **Peak cutoff** on **Experiment → Extra**',
     'background_estimate.use_model': '**Calculated peaks** in **Background estimation**',
 }
 APPEND_WORDS = {
@@ -1149,6 +1150,7 @@ def with_reasons(case: str, steps: list[dict]) -> list[dict]:
             ('field:background_estimate.', 'background-estimate'),
             ('field:jointFit.weight.', 'joint-weights'),
             ('field:refine_ls.thresholdSigma', 'reflection-cutoff'),
+            ('field:peak.cutoff_fwhm', 'peak-cutoff'),
             ('token:background_estimate.', 'background-estimate'),
         ):
             if check.startswith(prefix):

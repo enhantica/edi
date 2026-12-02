@@ -477,11 +477,11 @@ steps:
     \ Å, the space group and the atom sites, from id to occupancy\n# (field 8 of a site row, after the wyckoff letter and\
     \ the multiplicity)\nnear 'cell length a in Å' structures/lbco.edi _cell.length_a 0.0001\ngroup() { grep '^_space_group.name_h_m'\
     \ \"$1/structures/lbco.edi\"; }\nsame 'space group' group\nsites() { grep -E '^(La|Ba|Co|O) ' \"$1/structures/lbco.edi\"\
-    \ | cut -d ' ' -f 1-8; }\nsame 'atom sites' sites\n# the measured data: 2θ, intensity and its s.u. of every point\nmeas()\
-    \ { awk '/^_data\\./ {on = 1; next} /^(_|loop_)/ {on = 0} on && NF {print $1, $2, $3}' \"$1/experiments/hrpt.edi\"; }\n\
-    meas lbco_ai | wc -l\nsame 'measured data' meas\n# and the constraint\nconstraints() { sed -n '/^_constraint.id/,/^$/p'\
-    \ \"$1/analysis/analysis.edi\"; }\nsame 'constraints' constraints\ngrep -h '\"biso_Ba' lbco_ai/analysis/analysis.edi control/analysis/analysis.edi\n\
-    test \"$failed\" -eq 0"
+    \ | cut -d ' ' -f 1-8; }\nsame 'atom sites' sites\n# the measured data: 2θ, intensity and its s.u. of every point,\n#\
+    \ fields 1, 4 and 5 of a _data row (after the point id and the d spacing)\nmeas() { awk '/^_data\\./ {on = 1; next} /^(_|loop_)/\
+    \ {on = 0} on && NF {print $1, $4, $5}' \"$1/experiments/hrpt.edi\"; }\nmeas lbco_ai | wc -l\nsame 'measured data' meas\n\
+    # and the constraint\nconstraints() { sed -n '/^_constraint.id/,/^$/p' \"$1/analysis/analysis.edi\"; }\nsame 'constraints'\
+    \ constraints\ngrep -h '\"biso_Ba' lbco_ai/analysis/analysis.edi control/analysis/analysis.edi\ntest \"$failed\" -eq 0"
   interfaces:
   - app
   - python
@@ -509,12 +509,41 @@ steps:
     target: fit.results.ok
     check: results-closed
   - title: Inspect its fitted result
-    text: 'The **Free** column shows which parameters the fit varied; check that they are the ones the manual control frees.
-      Then compare the structure, the data file and any constraints with the manual control too: matching Free boxes alone
-      do not prove the same model. This is the last lesson of the path.'
+    text: 'The **Free** column ticks the parameters the fit varied: 15 of them, the same 15 the manual control frees. Matching
+      Free boxes alone do not prove the same model, so the next cards compare the structure, the constraint and the data.'
     page: analysis
     target: parameters.freeHeader
     tab: basic
+  - title: Inspect its fitted result
+    text: '**a** of **lbco** reads 3.89079 Å, as in the manual control. With your own project, the two must agree within 0.0001
+      Å.'
+    page: analysis
+    target: parameters.value@structure.cell.length_a
+    tab: basic
+  - title: Inspect its fitted result
+    text: '**Constraints** has one row, `biso_Ba = biso_La`, the manual control''s constraint. A missing or different row
+      means a different model.'
+    page: analysis
+    target: constraints.list
+    tab: extras
+  - title: Inspect its fitted result
+    text: Open the **Experiment** page.
+    page: analysis
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Inspect its fitted result
+    text: Open the **Info** tab of the sidebar.
+    page: experiment
+    target: sideBar.tab.info
+    check: open:sideBar.tab.info
+  - title: Inspect its fitted result
+    text: '**Measured data** lists 3098 points, as the manual control has, each with its 2θ, intensity and s.u. The first
+      row is 10° with 167 and an s.u. of 12.6. The Python and command-line pages compare every point. On the **Structure**
+      page, the space group is `P m -3 m` with the sites La, Ba, Co and O, as in the manual control. This is the last lesson
+      of the path.'
+    page: experiment
+    target: data.list
+    tab: info
 results:
 - 'The produced project and the manual control give the same fit: reduced χ² about 1.30, 15 free parameters and Rwp about
   7.2 %.'

@@ -225,9 +225,11 @@ steps:
     tab: basic
 - id: step-08
   action: Inspect each phase's curve.
-  explain: The fit converges, but it leaves the B iso of Al in **Al2O3** at −0.39(25) Å², below 0 and about 1.6 s.u. from
-    0. A negative B iso has no physical meaning. Here **Al2O3** is 0.78 % of the sample and has few, weak peaks, so this pattern
-    does not settle its displacements. Read its curve, not its B iso.
+  explain: 'At 25.70°, under the first **Al2O3** tick, the **Al2O3** curve is about 247 to 248 counts and the **YAlO3** curve
+    about 7, from the tail of a nearby **YAlO3** peak: the reflection is **Al2O3**''s, but the other phase''s curve is not
+    zero there. The fit converges, but it leaves the B iso of Al in **Al2O3** at −0.39(25) Å², below 0 and about 1.6 s.u.
+    from 0. A negative B iso has no physical meaning. Here **Al2O3** is 0.78 % of the sample and has few, weak peaks, so this
+    pattern does not settle its displacements. Read its curve, not its B iso.'
   python: "# Bragg ticks: reflections of each phase\nphases = experiment.refln.structure_id\nfor name in ('YAlO3', 'Al2O3'):\n\
     \    print(name, phases.count(name), 'reflections')\n# The first Al2O3 reflection, at about 25.7°\nfirst = phases.index('Al2O3')\n\
     print('First Al2O3 reflection at 2θ', round(experiment.refln.two_theta[first], 2))\n# Near 25.7°: 2θ in degrees, then\
@@ -271,7 +273,8 @@ steps:
   - title: Inspect each phase's curve
     text: 'Under the total calculated curve, each phase''s own curve is shaded in the colour of its tick row. The large area
       under almost every peak is **YAlO3**. At about 25.7°, under the first **Al2O3** tick, a small peak has no **YAlO3**
-      tick below it: that peak and its shaded area are **Al2O3** alone.'
+      tick below it: the reflection is **Al2O3**''s, and almost all of the shaded area there is **Al2O3**: about 247 to 248
+      counts at 25.70°. **YAlO3** still adds about 7 counts there, from the tail of a nearby **YAlO3** peak.'
     page: experiment
     target: chart.view.main
   - title: Inspect each phase's curve

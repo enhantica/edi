@@ -109,7 +109,7 @@
         },
         {
           "title": "Inspect each phase's curve",
-          "text": "Under the total calculated curve, each phase's own curve is shaded in the colour of its tick row. The large area under almost every peak is **YAlO3**. At about 25.7°, under the first **Al2O3** tick, a small peak has no **YAlO3** tick below it: that peak and its shaded area are **Al2O3** alone.",
+          "text": "Under the total calculated curve, each phase's own curve is shaded in the colour of its tick row. The large area under almost every peak is **YAlO3**. At about 25.7°, under the first **Al2O3** tick, a small peak has no **YAlO3** tick below it: the reflection is **Al2O3**'s, and almost all of the shaded area there is **Al2O3**: about 247 to 248 counts at 25.70°. **YAlO3** still adds about 7 counts there, from the tail of a nearby **YAlO3** peak.",
           "page": "experiment",
           "target": "chart.view.main"
         },

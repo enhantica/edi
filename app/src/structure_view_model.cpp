@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "structure_view_model.hpp"
 
+#include <charconv>
 #include <QRegularExpression>
 #include <QSet>
 #include <algorithm>
@@ -218,7 +219,8 @@ void SpaceGroupViewModel::sync() {
         // A magnetic structure without `_space_group` (one the symmetry analysis added) is in its BNS number's family.
         if (edi::structure_magnetic(structure_) && !structure_.magnetic->space_group_declared) {
             const std::string& bns = structure_.magnetic->group.number_bns;
-            const int family = bns.empty() ? 0 : std::atoi(bns.c_str());
+            int family = 0;  // the number before the point: 62 of 62.441
+            std::from_chars(bns.data(), bns.data() + bns.size(), family);
             if (const auto setting = family > 0 ? edi::space_group_setting_for_number(family) : std::nullopt) {
                 edi::SpaceGroup table;
                 table.name_h_m = setting->name_h_m;

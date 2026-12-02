@@ -415,8 +415,16 @@ def by_hand_steps(source: str) -> list[dict]:  # noqa: PLR0915 - one setup, step
         if number is not None:
             actions += value('instrument.' + item, number)
     actions += ['reveal:group.peak', 'expand:group.peak']
-    for item in re.findall(r'^\w+\.peak\.(\w+) = ', source, flags=re.MULTILINE):
-        actions += value('peak.' + item, _assigned(source, 'peak.' + item))
+    peak = re.findall(r'^\w+\.peak\.(\w+) = ', source, flags=re.MULTILINE)
+    for item in peak:
+        if item != 'cutoff_fwhm':
+            actions += value('peak.' + item, _assigned(source, 'peak.' + item))
+    # The peak window is on Experiment Extra; the tutorial sets it as the case's project does,
+    # since a new experiment's own window gives another reduced chi2.
+    if 'cutoff_fwhm' in peak:
+        actions += ['sideBar.tab.extras', 'reveal:group.peak', 'expand:group.peak']
+        actions += value('peak.cutoff_fwhm', _assigned(source, 'peak.cutoff_fwhm'))
+        actions += ['sideBar.tab.basic']
     steps.append(
         step(
             'experiment-instrument',
@@ -912,9 +920,11 @@ def plan(case: str) -> dict:  # noqa: PLR0912, PLR0914, PLR0915 - one plan, step
         ]
         # An estimate replaces the background's points: the new ones start fixed and the old ones
         # are gone, so neither counts as already free.
+        estimated = set()
         for var in re.findall(r'^(\w+)\.background\.auto_estimate\(', edits, flags=re.MULTILINE):
             points = re.escape(exp_root[named[var]]) + r'background\['
             previous = {path for path in previous if not re.match(points, path)}
+            estimated.add(exp_root[named[var]])
         # A stage that changes the sites' displacement type changes what the table offers: the
         # categories are judged on the project as the stage leaves it.
         for _var, kind in re.findall(
@@ -935,7 +945,8 @@ def plan(case: str) -> dict:  # noqa: PLR0912, PLR0914, PLR0915 - one plan, step
             f'{root}background[{point.id}].intensity'
             for item in project.experiments
             for root in [exp_root[item.name]]
-            if root + 'background[' in filters
+            # The loaded project still holds the points an estimate in this stage replaced.
+            if root + 'background[' in filters and root not in estimated
             for point in item.background
         }
         fix_filters, fix_rest = grouped(previous - paths, list(exp_root.values()))

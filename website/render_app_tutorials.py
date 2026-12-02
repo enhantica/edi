@@ -353,6 +353,31 @@ def stage_sentence(
     return joined[0].upper() + joined[1:] + ', then press **Fit** in the status bar.'
 
 
+# The minimizer's choices as its selectors show them.
+MINIMIZER_WORDS = {
+    'chi_square_change': 'χ² change',
+    'shift_su': 'Shift/s.u.',
+    'fast_descent': 'Fast descent',
+}
+
+
+def minimizer_words(actions: list[str]) -> str:
+    """What the plan's minimizer step sets, in the app's words."""
+    said = []
+    for action in actions:
+        if action.startswith('choose-token:minimizer.descent='):
+            token = action.split('=', 1)[1]
+            said.append(f'**{MINIMIZER_WORDS.get(token, token)}** as the descent')
+        elif action.startswith('fill:minimizer.chiSquareTolerance='):
+            said.append(f'a χ² change tolerance of **{action.split("=", 1)[1]}**')
+        elif action.startswith('choose-token:minimizer.stopRule='):
+            token = action.split('=', 1)[1]
+            said.append(f'**{MINIMIZER_WORDS.get(token, token)}** as the stop rule')
+        elif action.startswith('fill:minimizer.maxIterations='):
+            said.append(f'at most **{action.split("=", 1)[1]}** iterations')
+    return ', '.join(said[:-1]) + (' and ' if len(said) > 1 else '') + said[-1]
+
+
 def render(case: str) -> Path:  # noqa: PLR0912, PLR0914, PLR0915 - one page, section by section
     folder = DOCS / 'assets/gui/cases' / case
     steps = plan(case)['steps']
@@ -489,8 +514,18 @@ def render(case: str) -> Path:  # noqa: PLR0912, PLR0914, PLR0915 - one page, se
             (
                 'On **Experiment**, choose **Create experiment** and its type, load the measured '
                 "data with **Load ▾ Measured data From web…** from EasyDiffraction's collection, "
-                'then set the instrument, the peak widths, the background points and the excluded '
-                'regions, and link the structure.\n'
+                'then set the instrument, the peak widths'
+                + (
+                    ', the peak window on **Extra**'
+                    if any(
+                        a.startswith('fill:peak.cutoff_fwhm=')
+                        for s in steps
+                        if s['id'] == 'experiment-instrument'
+                        for a in s['actions']
+                    )
+                    else ''
+                )
+                + ', the background points and the excluded regions, and link the structure.\n'
             ),
             viewer([(label, shown(by_id[key])) for key, label in made]),
         ]
@@ -591,8 +626,9 @@ def render(case: str) -> Path:  # noqa: PLR0912, PLR0914, PLR0915 - one page, se
         body += [
             '## Set the minimizer\n',
             (
-                "On **Analysis → Extra**, set the **Minimizer** as the case's project does: the "
-                '**Shift/s.u.** stop rule and room for more iterations.\n'
+                "On **Analysis → Extra**, set the **Minimizer** as the case's project does: "
+                + minimizer_words(next(s['actions'] for s in steps if s['id'] == 'minimizer'))
+                + '.\n'
             ),
             shown(by_id['minimizer']),
         ]

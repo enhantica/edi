@@ -500,7 +500,7 @@ header.min	Min
 header.name	Name		
 header.name_description	Name / description		
 header.net_moment	Net moment		
-header.resid	Resid		
+header.residual	Residual		
 header.role	Role		
 header.s_u	s.u.		
 header.session	Session		
@@ -549,7 +549,7 @@ likes.unsure	Not sure		question
 likes.yes	Yes		thumbs-up
 linkedStructure.append	Add linked structure		plus-circle
 linkedStructure.estimate	Estimate		magic
-linkedStructure.phaseRatiosShared	Phase ratios shared		
+linkedStructure.phaseRatiosShared	Share these phase ratios with the set		
 linked_structure	Linked structures		layer-group
 linked_structure.enabled	Enabled		
 linked_structure.scale	Scale		weight
@@ -572,15 +572,15 @@ magnetic_form_factor.j2_coefficient	C₂
 magnetic_form_factor.j4_coefficient	C₄		
 magnetic_form_factor.j6_coefficient	C₆		
 magnetic_form_factor.type_symbol	Type		
-mainArea.project.tab.description	Project		
-mainArea.report.tab.report	Report		
-mainArea.tab.correlations	Correlations		
-mainArea.tab.evolution	Evolution		
-mainArea.tab.map	Map		
-mainArea.tab.measCalc	Meas vs calc		
-mainArea.tab.pattern	Pattern		
-mainArea.tab.stacked	Stacked		
-mainArea.tab.structure	Structure		
+mainArea.project.tab.description	Project		archive
+mainArea.report.tab.report	Report		clipboard-list
+mainArea.tab.correlations	Correlations		th
+mainArea.tab.evolution	Evolution		chart-line
+mainArea.tab.map	Map		th-large
+mainArea.tab.measCalc	Meas vs calc		braille
+mainArea.tab.pattern	Pattern		chart-area
+mainArea.tab.stacked	Stacked		grip-lines
+mainArea.tab.structure	Structure		cube
 metadata	Project		archive
 metadata.authors	Authors		
 metadata.created	Created		
@@ -810,11 +810,12 @@ sequential_fit_extract.required	Required
 sequential_fit_extract.target	Target		
 sideBar.note.invite	Nothing here yet. What would you like this tab to hold? <a href="idea">Share your idea</a>		
 sideBar.note.waiting	Nothing to show yet: start in the Main tab		
-sideBar.tab.basic	Main		
-sideBar.tab.extras	Extra		
-sideBar.tab.settings	Settings		
-sideBar.tab.text	Text		
-sideBar.tab.tools	Tools		
+sideBar.tab.basic	Main		sliders-h
+sideBar.tab.extras	Extra		plus-square
+sideBar.tab.info	Info		info-circle
+sideBar.tab.settings	Settings		cog
+sideBar.tab.text	Text		file-alt
+sideBar.tab.tools	Tools		wrench
 sideBar.width.auto	Auto		
 sideBar.width.bounds	No change		
 sideBar.width.compact	Compact		
@@ -913,6 +914,8 @@ su_format.rule=iucr_99	Always 2 digits, 10 to 99
 survey.later	Not now		
 survey.never	Don't ask again		
 survey.take	Take the survey		external-link-alt
+table.copyRow	Copy row		
+table.copyValue	Copy value		
 text.discard	Discard changes?		
 tutorials	Tutorials		
 warnings	Messages		
