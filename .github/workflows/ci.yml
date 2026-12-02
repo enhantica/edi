@@ -54,14 +54,14 @@ on:
         type: boolean
         default: false
 
-# The schedule is part of the key, so a nightly run and a main push never cancel each other.
-# A push (to main or dev) shares one group with the installers' release builds, so they queue rather than compete for
-# runners; none cancels another, and every merge into dev gets its full run.
+# Only main pushes queue with installer release builds. Pushes to dev queue separately from releases and dispatches.
 concurrency:
-  group: ${{ github.event_name == 'push' && 'edi-main-push-and-release' || format('{0}-{1}-{2}', github.workflow, github.event.pull_request.number || github.ref, github.event.schedule) }}
+  group: >-
+    ${{ github.event_name == 'push' &&
+        (github.ref == 'refs/heads/main' && 'edi-main-push-and-release' || format('edi-push-{0}', github.ref)) ||
+        format('{0}-{1}-{2}', github.workflow, github.event.pull_request.number || github.ref, github.event.schedule) }}
   cancel-in-progress: ${{ github.event_name != 'push' }}
-  # Pushes and release builds keep every waiting run (a single pending slot would drop one); PRs and nights keep
-  # only the newest, which GitHub allows only with `single`.
+  # Keep every waiting push. PRs, dispatches and scheduled runs keep only the newest in their group.
   queue: ${{ github.event_name == 'push' && 'max' || 'single' }}
 
 permissions:

@@ -323,7 +323,9 @@ function testBuildsStored() {
 }
 
 function useTestingRepositories(on) {
-    installer.setTemporaryRepositories(on ? testingRepositories : [], false);
+    // Command-line runs use the repositories set by the Framework's options.
+    if (!installer.isCommandLineInstance())
+        installer.setTemporaryRepositories(on ? testingRepositories : [], false);
 }
 
 function includeTestBuilds(on) {
