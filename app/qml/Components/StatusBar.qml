@@ -45,7 +45,8 @@ EaElements.StatusBar {
     // On Home only when it has something to show (owner, 2026-12-02): the running tutorial's controls and the
     // Update button, nothing else.
     readonly property bool onHome: EaGlobals.Vars.appBarCurrentIndex === 0
-    visible: !onHome || tutorialShown || DesktopUpdates.available
+    readonly property bool homeContentsShown: tutorialShown || DesktopUpdates.available
+    visible: !onHome || homeContentsShown
     // Appearing on Home, it comes in as the likes bar does (owner, 2026-12-02); moving to Home with it shown does not.
     onVisibleChanged: {
         if (visible && onHome)

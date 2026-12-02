@@ -13,6 +13,13 @@ TestCase {
     when: windowShown
 
     property var window: null
+    property bool sampling: false
+    property var samples: []
+
+    FrameAnimation {
+        running: sampling
+        onTriggered: samples.push(sampleLogo())
+    }
 
     function initTestCase() {
         failOnWarning(/qml|QML|\.js:/);
@@ -83,8 +90,9 @@ TestCase {
         EaStyle.Colors.theme = data.dark ? 1 : 0;
         // Shown on Home for a tutorial or an update; here set directly, so the cases with it run last.
         const statusBar = findChild(window, "statusBar");
-        if (data.statusBar)
-            statusBar.visible = true;
+        const home = findChild(window, "workflow.home.mainContent");
+        statusBar.visible = data.statusBar;
+        home.statusBarShown = data.statusBar;
         compare(statusBar.visible, data.statusBar);
         // The bar slides in, so the measure settles within a short time.
         let m = null;
@@ -93,5 +101,44 @@ TestCase {
             return Math.abs(m.block - m.page) <= 1;
         }, 3000, "the block is centred in the page area");
         verify(m.text !== "", m.text);
+        statusBar.visible = Qt.binding(() => !statusBar.onHome || statusBar.homeContentsShown);
+        home.statusBarShown = Qt.binding(() => statusBar.homeContentsShown);
+    }
+
+    function sampleLogo() {
+        const home = findChild(window, "workflow.home.mainContent");
+        const mark = home.wordmark.markItem;
+        const decoration = home.wordmark.children.find(child => child instanceof Loader);
+        const position = mark.mapToItem(null, 0, 0);
+        return {
+            x: position.x,
+            y: position.y,
+            right: position.x + mark.width,
+            decorated: !!decoration?.item?.visible
+        };
+    }
+
+    function test_start_preserves_the_logo_and_decoration() {
+        const home = findChild(window, "workflow.home.mainContent");
+        const start = findChild(home, "home.start");
+        const statusBar = findChild(window, "statusBar");
+        tryVerify(() => home.onHome && !statusBar.visible && start.visible);
+        home.idleEffect = "cuff-flex";
+        tryVerify(() => sampleLogo().decorated);
+        const initial = sampleLogo();
+        samples = [];
+        sampling = true;
+        mouseClick(start);
+        const first = sampleLogo();
+        tryVerify(() => statusBar.visible && samples.length >= 3);
+        sampling = false;
+
+        verify(Math.abs(first.y - initial.y) <= 1, "Start moved the logo vertically before the slide");
+        verify(first.decorated, "Start removed the hat before the slide");
+        for (const frame of samples.filter(frame => frame.right > 0)) {
+            verify(Math.abs(frame.y - initial.y) <= 1, "the logo moved vertically during the slide");
+            verify(frame.decorated, "the logo lost its hat during the slide");
+        }
+        tryVerify(() => sampleLogo().x < initial.x - 1, 1500, "Home slid left");
     }
 }

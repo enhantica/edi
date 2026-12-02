@@ -470,7 +470,8 @@ EaComponents.ApplicationWindow {
             id: homePage
             objectName: "workflow.home.mainContent"
             introRunning: homeIntro.running
-            statusBarShown: appStatusBar.visible
+            // The outgoing Home page keeps the layout it had before the workflow status bar appeared.
+            statusBarShown: appStatusBar.homeContentsShown
         },
         Loader {
             id: projectLoader

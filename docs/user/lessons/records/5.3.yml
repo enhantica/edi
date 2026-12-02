@@ -302,7 +302,7 @@ steps:
       of magnetic space groups. The **Pnma** box, **62.441 · type I**, keeps every symmetry of the crystal structure: type
       I means none of its operations includes time reversal. Its operations are those of Pnma alone.'
     page: structure
-    target: magnetic.node.15
+    target: magnetic.node.15.card
   - title: Show the allowed moment components
     text: 'Click the list button beside the graph button: the same groups show as a table, the alternative to the graph. Its
       last columns give the moment components each group allows on Co1 and Co2.'

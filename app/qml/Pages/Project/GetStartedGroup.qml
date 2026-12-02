@@ -493,9 +493,6 @@ SideBarGroup {
         id: createDialog
         objectName: "createProject.dialog"
         readonly property string assistantIntentId: group.createIntent !== null && group.createIntent.assistant !== null ? group.createIntent.assistant.id : ""
-        // Leave the full-width form fields within reach of the arrow from outside the dialog.
-        leftPadding: EaStyle.Sizes.fontPixelSize * (AppState.tutorialRunning ? 1.5 : 2)
-        rightPadding: leftPadding
         visible: EaGlobals.Vars.showProjectDescriptionDialog
         // A tutorial's project, made by the user in a tutorial that set theirs aside, is not saved until they keep
         // it (edi ADR-0064).

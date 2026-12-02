@@ -520,8 +520,7 @@ steps:
     target: onlineLoad.search
     check: web-search:experiment:pd-neut-cwl_lbco_simulation-hrpt
   - title: Load the result row
-    text: Click the one result row, **La₀.₅Ba₀.₅CoO₃ [Pm-3m]** with the instrument **HRPT**, to load it as the experiment
-      **hrpt**.
+    text: Click the **HRPT** result row to load the **hrpt** experiment.
     page: experiment
     target: onlineLoad.row.0
     check: web-row:experiment:pd-neut-cwl_lbco_simulation-hrpt=hrpt

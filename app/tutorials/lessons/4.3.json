@@ -82,9 +82,12 @@
         },
         {
           "title": "Read the fit results",
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (6.57×10³ before this fit). The fit used all six banks. Then close the results with **OK** in the dialog.",
+          "text": "Find reduced χ² of **30.27** (was 6.57×10³). Check **Success** for the six-bank fit. Close with **OK**.",
           "page": "analysis",
-          "target": "fit.results.list",
+          "target": "fit.results.value.3",
+          "reads": [
+            "fit.results.value.0"
+          ],
           "check": "results-closed"
         },
         {
