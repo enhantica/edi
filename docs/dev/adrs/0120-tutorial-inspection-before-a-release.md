@@ -45,7 +45,8 @@ same class kept coming back in lessons not yet looked at.
    Beside a dialog, the card wraps to fit the free side of the window when at least 12 em are available.
    If a control near the dialog's edge lacks room for the card, shift the dialog sideways when both fit in the
    window and the card stays clear of the controls the step names.
-   Fit results keep the entire summary visible and let the agreement table scroll horizontally if the card needs the space.
+   The workflow can also reserve a gap beside a block selector, chart toolbar, Text viewport or assistant header.
+   Fit results keep the entire summary visible and let the agreement table scroll if the card needs the space.
    The modeless online search can also place a card in blank space inside its window. Its title, controls, labels
    and populated results stay clear.
    A card dragged away loses its arrow. The outline pulses once on release, and Next places the card by the new target.
