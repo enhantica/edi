@@ -17,6 +17,7 @@
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
+#include "edi/presentation.hpp"
 #include "edi/su_text.hpp"
 #include "json.hpp"
 
@@ -459,84 +460,126 @@ std::map<std::string, double> values_of(Project& project) {
 // The physical checks on every value the candidate changed (ADR-0118). Empty when all hold, else the failed check.
 std::string physical_check(Project& accepted, Project& candidate) {
     const auto before = values_of(accepted);
-    std::map<std::string, double> changed;
-    std::map<std::string, std::map<std::string, double>> tensors;  // site path prefix -> component -> value
-    for (auto& entry : parameter_entries(candidate)) {
-        if (!entry.parameter) continue;
+    const auto experiments = fitted_experiments(candidate);
+    const auto entries = parameter_entries(candidate);
+    std::set<std::string> changed_cells, changed_profiles, changed_tensors;
+    std::map<std::string, std::map<std::string, double>> tensors;
+    for (const auto& entry : entries) {
+        if (!entry.parameter || !in_scope(candidate, entry, experiments)) continue;
         const double value = entry.parameter->value;
-        if (!std::isfinite(value)) return "non_finite:" + entry.path;
         const auto old = before.find(entry.path);
-        const bool moved = old == before.end() || old->second != value;
+        const bool moved = old == before.end() ||
+                           (old->second != value && !(std::isnan(old->second) && std::isnan(value)));
         if (entry.category == "atom_site_aniso") {
             const auto prefix = entry.path.substr(0, entry.path.find_last_of('.'));
             tensors[prefix][entry.name] = value;
-            if (moved) tensors[prefix]["changed"] = 1.0;
+            if (moved) changed_tensors.insert(prefix);
         }
         if (!moved) continue;
-        const auto& name = entry.name;
-        if ((entry.category == "linked_structure" && name == "scale") && !(value > 0.0)) return "scale:" + entry.path;
-        if (entry.category == "atom_site" && name == "adp_iso" && value < 0.0) return "adp_iso:" + entry.path;
-        if (entry.category == "atom_site" && name == "occupancy" && (value < 0.0 || value > 1.0))
+        if (!std::isfinite(value)) return "non_finite:" + entry.path;
+        if (entry.category == "cell") changed_cells.insert(entry.block_name);
+        if (entry.category == "peak" || (entry.category == "instrument" &&
+            (entry.name.starts_with("calib_") || entry.name.starts_with("setup_wavelength"))))
+            changed_profiles.insert(entry.block_name);
+        if (entry.category == "linked_structure" && entry.name == "scale" && value <= 0) return "scale:" + entry.path;
+        if (entry.category == "atom_site" && entry.name == "adp_iso" && value < 0) return "adp_iso:" + entry.path;
+        if (entry.category == "atom_site" && entry.name == "occupancy" && (value < 0 || value > 1))
             return "occupancy:" + entry.path;
-        if (entry.category == "cell" && name.starts_with("length_") && !(value > 0.0)) return "cell:" + entry.path;
-        if (entry.category == "extinction" && value < 0.0 && name.find('_') == std::string::npos)
-            return "extinction:" + entry.path;
+        if (entry.category == "extinction" && value < 0) return "extinction:" + entry.path;
     }
-    for (const auto& [prefix, t] : tensors) {
-        if (!t.count("changed")) continue;
-        const auto get = [&](const char* key) { const auto it = t.find(key); return it == t.end() ? 0.0 : it->second; };
+    for (const auto& structure : candidate.structures) {
+        if (!changed_cells.contains(structure->name.value())) continue;
+        const auto& cell = structure->cell;
+        const double a = cell.length_a.value, b = cell.length_b.value, c = cell.length_c.value;
+        const double deg = std::numbers::pi / 180.0;
+        const double alpha = cell.angle_alpha.value, beta = cell.angle_beta.value, gamma = cell.angle_gamma.value;
+        if (!(a > 0 && b > 0 && c > 0 && alpha > 0 && alpha < 180 && beta > 0 && beta < 180 &&
+              gamma > 0 && gamma < 180 &&
+              fit_sequence_rules::positive_definite(1, 1, 1, std::cos(gamma * deg),
+                                                     std::cos(beta * deg), std::cos(alpha * deg))))
+            return "cell:" + structure->name.value();
+    }
+    for (const auto& prefix : changed_tensors) {
+        const auto& tensor = tensors.at(prefix);
+        const auto get = [&](const char* key) {
+            const auto it = tensor.find(key);
+            return it == tensor.end() ? std::numeric_limits<double>::quiet_NaN() : it->second;
+        };
         if (!fit_sequence_rules::positive_definite(get("adp_11"), get("adp_22"), get("adp_33"), get("adp_12"),
                                                    get("adp_13"), get("adp_23")))
             return "adp_tensor:" + prefix;
     }
-    // Peak widths over each pattern's measured range, from the family's closed form.
-    for (const auto& experiment : candidate.experiments) {
-        if (!experiment->data) continue;
+
+    for (const auto index : fit_context(candidate)) {
+        const auto& bank = *candidate.experiments[index];
+        const std::string name(bank.name.value());
+        if (!bank.data || bank.calculation_only || !changed_profiles.contains(name)) continue;
+        const std::string unavailable = "check_unavailable:width:" + name;
+        const auto source = capture_pattern(candidate, index);
+        const auto& refln = bank.refln;
+        if (!source.current || !source.x || source.x->empty() || refln.position.empty() ||
+            refln.position.size() != refln.d_spacing.size()) return unavailable;
+        const auto included = [&](double x) {
+            return std::isfinite(x) && std::none_of(source.excluded.begin(), source.excluded.end(),
+                [&](const auto& band) { return x >= band.x_min && x <= band.x_max; });
+        };
+        double low = std::numeric_limits<double>::infinity(), high = -low;
+        for (const double x : *source.x)
+            if (included(x)) { low = std::min(low, x); high = std::max(high, x); }
+
         std::map<std::string, double> peak;
-        for (auto& entry : parameter_entries(candidate))
-            if (entry.parameter && entry.category == "peak" &&
-                (entry.block_name == experiment->name.value() || candidate.experiments.size() == 1))
+        for (const auto& entry : entries)
+            if (entry.parameter && entry.category == "peak" && entry.block_name == name)
                 peak[entry.name] = entry.parameter->value;
-        const auto& axis = experiment->data->axis();
-        if (axis.empty()) continue;
-        const bool tof = experiment->experiment_type.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
-        const bool caglioti = peak.count("broad_gauss_u") && peak.count("broad_gauss_v") && peak.count("broad_gauss_w");
-        const bool sigma = peak.count("broad_gauss_sigma_0");
-        const auto term = [&](const char* key) { const auto it = peak.find(key); return it == peak.end() ? 0.0 : it->second; };
-        double offset = 0.0, linear = 0.0;
-        if (tof)
-            for (auto& entry : parameter_entries(candidate))
-                if (entry.parameter && entry.category == "instrument" &&
-                    (entry.block_name == experiment->name.value() || candidate.experiments.size() == 1)) {
-                    if (entry.name == "calib_d_to_tof_offset") offset = entry.parameter->value;
-                    if (entry.name == "calib_d_to_tof_linear") linear = entry.parameter->value;
-                }
-        // The width at each measured point from the physics reference's closed forms: the Gaussian variance may not be
-        // negative, and the peak's combined (Thompson-Cox-Hastings) width must stay positive. A Lorentzian term below
-        // zero is allowed while the combined width holds.
-        for (const double x : axis) {
-            double gauss2 = 0.0, lorentz = 0.0;
-            if (!tof && caglioti) {
-                const double theta = x * std::numbers::pi / 360.0;
-                const double t = std::tan(theta);
-                gauss2 = term("broad_gauss_u") * t * t + term("broad_gauss_v") * t + term("broad_gauss_w");
-                lorentz = term("broad_lorentz_x") * t + term("broad_lorentz_y") / std::cos(theta);
-            } else if (tof && sigma) {
-                if (!(linear > 0.0)) break;
-                const double d = (x - offset) / linear;
+        const auto term = [&](const char* key) {
+            const auto it = peak.find(key);
+            return it == peak.end() ? 0.0 : it->second;
+        };
+        const bool tof = bank.experiment_type.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+        const std::string profile = effective_peak_type(bank);
+        const bool tch = !tof && cwl_profile_slots(profile).lorentz_xy;
+        if (tof) {
+            if (!(profile == "tof-jorgensen" || profile == "tof-jorgensen-von-dreele" ||
+                  profile == "tof-pseudo-voigt") || !peak.contains("broad_gauss_sigma_0")) return unavailable;
+        } else if (!(profile == "cwl-gaussian" || profile == "cwl-lorentzian" ||
+                     profile == "cwl-pseudo-voigt" || profile == "cwl-pseudo-voigt-berar-baldinozzi" ||
+                     profile == "cwl-tch-pseudo-voigt" || profile == "cwl-tch-pseudo-voigt-fcj") ||
+                   !peak.contains("broad_gauss_u") || !peak.contains("broad_gauss_v") ||
+                   !peak.contains("broad_gauss_w") || (tch &&
+                       (!peak.contains("broad_lorentz_x") || !peak.contains("broad_lorentz_y")))) {
+            return unavailable;
+        }
+        bool checked = false;
+        for (std::size_t row = 0; row < refln.position.size(); ++row) {
+            const double x = refln.position[row], d = refln.d_spacing[row];
+            if (!std::isfinite(x)) return unavailable;
+            if (x < low || x > high || !included(x)) continue;
+            if (!std::isfinite(d) || d <= 0) return unavailable;
+            checked = true;
+            double gauss2 = 0, lorentz = 0;
+            if (tof) {
                 gauss2 = term("broad_gauss_sigma_0") + (term("broad_gauss_sigma_1") + term("broad_gauss_strain")) * d * d +
                          (term("broad_gauss_sigma_2") + term("broad_gauss_size")) * d * d * d * d;
                 lorentz = term("broad_lorentz_gamma_0") + (term("broad_lorentz_gamma_1") + term("broad_lorentz_strain")) * d +
                           (term("broad_lorentz_gamma_2") + term("broad_lorentz_size")) * d * d;
             } else {
-                break;
+                if (!bank.instrument.setup_wavelength) return unavailable;
+                const double sine = bank.instrument.setup_wavelength->value.get() / (2 * d);
+                if (!(sine > 0 && sine < 1)) return unavailable;
+                const double cosine = std::sqrt(1 - sine * sine), tangent = sine / cosine;
+                gauss2 = term("broad_gauss_u") * tangent * tangent + term("broad_gauss_v") * tangent +
+                         term("broad_gauss_w");
+                lorentz = term("broad_lorentz_x") * tangent + term("broad_lorentz_y") / cosine;
             }
-            if (gauss2 < 0.0) return "width:" + experiment->name.value();
-            const double hg = std::sqrt((tof ? 8.0 * std::numbers::ln2 : 1.0) * gauss2), hl = lorentz;
+            if (!std::isfinite(gauss2) || !std::isfinite(lorentz)) return unavailable;
+            if (gauss2 < 0 || (!tof && !tch && gauss2 == 0)) return "width:" + name;
+            if (!tof && !tch) continue;
+            const double hg = std::sqrt((tof ? 8 * std::numbers::ln2 : 1) * gauss2), hl = lorentz;
             const double h5 = std::pow(hg, 5) + 2.69269 * std::pow(hg, 4) * hl + 2.42843 * std::pow(hg, 3) * hl * hl +
                               4.47163 * hg * hg * std::pow(hl, 3) + 0.07842 * hg * std::pow(hl, 4) + std::pow(hl, 5);
-            if (!(h5 > 0.0)) return "width:" + experiment->name.value();
+            if (!(h5 > 0)) return "width:" + name;
         }
+        if (!checked) return unavailable;
     }
     return {};
 }
@@ -854,6 +897,13 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
         const auto& result = fitted.result;
         outcome.chi_square_after = result.reduced_chi_square;
         outcome.stopping_rule = result.stopping_rule;
+        outcome.residual_windows.clear();
+        for (const auto index : fit_context(*candidate)) {
+            const auto& bank = *candidate->experiments[index];
+            if (!bank.data || bank.calculation_only) continue;
+            outcome.residual_windows.push_back(pattern_misfit_json(capture_pattern(*candidate, index),
+                std::string(bank.name.value()), 8, 3, "stage_fit"));
+        }
         if (result.status == FitStatus::CANCELLED || cancelled()) return "cancelled";
         if (result.status == FitStatus::ERROR) return "engine_refusal";
         if (!result.converged && result.stopping_rule != "no_accepted_step")
@@ -1000,7 +1050,9 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         if (!row.su) item.emplace_back("su_reason", row.su_reason);
         parameters.emplace_back(std::move(item));
     }
-    for (const auto& stage : report.stages)
+    for (const auto& stage : report.stages) {
+        json::Array windows;
+        for (const auto& window : stage.residual_windows) windows.push_back(json::parse(window));
         stages.emplace_back(json::Object{
             {"name", stage.name}, {"scope", stage.scope}, {"tried", strings(stage.tried)},
             {"accepted", strings(stage.accepted)}, {"status", stage.status},
@@ -1010,7 +1062,9 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
                                               : json::Value(json::Object{{"first", stage.pair_first},
                                                                          {"second", stage.pair_second},
                                                                          {"r", number_or_null(stage.pair_correlation)}})},
-            {"undone", stage.undone}, {"reason", stage.reason}, {"stopping_rule", stage.stopping_rule}});
+            {"undone", stage.undone}, {"reason", stage.reason}, {"stopping_rule", stage.stopping_rule},
+            {"residual_windows", std::move(windows)}});
+    }
     const double dof = static_cast<double>(report.n_points) - static_cast<double>(report.n_free);
     return json::write(json::Object{
         {"schema", "edi.fit-sequence-report/1"},

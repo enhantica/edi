@@ -66,6 +66,7 @@ struct FitSequenceStageOutcome {
     bool undone = false;  ///< the stage's first fit was undone for a correlation
     std::string reason;   ///< a skip or hand-back reason
     std::string stopping_rule;
+    std::vector<std::string> residual_windows;  ///< one structured powder residual summary per bank
 };
 
 struct FitSequenceParameter {
