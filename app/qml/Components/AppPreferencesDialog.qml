@@ -830,8 +830,9 @@ AppDialog {
                 FieldButton {
                     objectName: "preferences.openMaintenanceTool"
                     visible: DesktopUpdates.managed
+                    enabled: !DesktopUpdates.toolOpen
                     fontIcon: "cogs"
-                    text: qsTr("Open Maintenance Tool")
+                    text: DesktopUpdates.toolOpen ? qsTr("Maintenance Tool open") : qsTr("Open Maintenance Tool")
                     onClicked: dialog.maintenanceRequested()
                 }
             }

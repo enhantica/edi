@@ -13,6 +13,8 @@
 
 #include "app_info.hpp"
 
+class QTimer;
+
 namespace edi_app {
 
 /// A release's place in the order (edi ADR-0106): year, form, then the numbers. Old YYYY.MM.N releases come before
@@ -47,6 +49,7 @@ class DesktopUpdates : public QObject {
     Q_PROPERTY(QString availableVersion READ availableVersion NOTIFY availableVersionChanged)
     Q_PROPERTY(QList<ChangeDay> availableChanges READ availableChanges NOTIFY availableChangesChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    Q_PROPERTY(bool toolOpen READ toolOpen NOTIFY toolOpenChanged)
 
 public:
     /// Use the installed maintenance tool and bundled distribution policy.
@@ -65,6 +68,8 @@ public:
     /// The latest human-readable check or launch result.
     QList<ChangeDay> availableChanges() const { return available_changes_; }
     QString status() const { return status_; }
+    /// Whether the Maintenance Tool this app started is still running: a second start would find its cache locked.
+    bool toolOpen() const { return tool_pid_ != 0; }
     /// Check metadata independently of optional notification preferences; ignore overlapping requests.
     Q_INVOKABLE void checkNow(bool manual = false);
     /// Launch the fixed installed updater; call only after the existing unsaved-work guard succeeds.
@@ -82,11 +87,14 @@ signals:
     void availableVersionChanged();
     void availableChangesChanged();
     void statusChanged();
+    void toolOpenChanged();
     void changed();
     void checkFinished(bool manual);
 
 private:
     void fetchNext();
+    bool startTool(const QStringList& arguments);
+    void watchTool();
     QNetworkAccessManager network_;
     QString version_;
     QString maintenance_;
@@ -98,6 +106,8 @@ private:
     QList<ChangeDay> available_changes_;
     QString available_version_;
     QString status_;
+    qint64 tool_pid_ = 0;
+    QTimer* tool_watch_ = nullptr;
 };
 
 /// Read validated notes through current, or all releases when current is empty; invalid input sets validity false.
