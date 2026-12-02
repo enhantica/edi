@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-02T17:04:10Z
+# measured_utc = 2026-12-02T19:35:36Z
 #
-# Recorded from: scoped single-crystal report percentage checks
-# Collected tests: 273208; with a reported duration: 90755
+# Recorded from: scoped joint trials, runtime package controls and FullProf matrix comparison
+# Collected tests: 273228; with a reported duration: 90759
 # Module-scoped fixture costs recorded: 235
 #
 # Breaches are decided PER TIER against the table
@@ -29,13 +29,33 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 273191
+# inventory_python = 273211
 # inventory_cpp = 17
-# inventory_measured = 192778
-# inventory_unmeasured = 80430
+# inventory_measured = 192807
+# inventory_unmeasured = 80421
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94403
+# inventory_pr_python = 94423
 
+0.490	tests/fixtures/assistant_matrix/test_matrix.py::test_beer_requires_the_weighted_fullprof_objective
+0.000	tests/fixtures/assistant_matrix/test_matrix.py::test_capture_rejects_runtime_or_model_drift
+0.020	tests/fixtures/assistant_matrix/test_matrix.py::test_closing_message_must_give_the_result_and_tools_must_complete
+0.000	tests/fixtures/assistant_matrix/test_matrix.py::test_hand_back_requires_a_matching_terminal_reason
+0.000	tests/fixtures/assistant_matrix/test_matrix.py::test_joint_opening_requires_each_released_cell_to_have_one_seed_bank
+0.000	tests/fixtures/assistant_matrix/test_matrix.py::test_judge_requires_a_successful_process_and_boolean[0-{"pass": "false"}-unavailable]
+0.000	tests/fixtures/assistant_matrix/test_matrix.py::test_judge_requires_a_successful_process_and_boolean[0-{"pass": false}-fail]
+0.000	tests/fixtures/assistant_matrix/test_matrix.py::test_judge_requires_a_successful_process_and_boolean[0-{"pass": true}-pass]
+0.000	tests/fixtures/assistant_matrix/test_matrix.py::test_judge_requires_a_successful_process_and_boolean[1-{"pass": true}-unavailable]
+0.300	tests/fixtures/assistant_matrix/test_matrix.py::test_lower_comparable_objective_waives_only_present_fitted_values
+0.000	tests/fixtures/assistant_matrix/test_matrix.py::test_main_enforces_release_pair_and_judge[extra0-pass-False-0]
+0.000	tests/fixtures/assistant_matrix/test_matrix.py::test_main_enforces_release_pair_and_judge[extra1-not run-False-1]
+0.000	tests/fixtures/assistant_matrix/test_matrix.py::test_main_enforces_release_pair_and_judge[extra2-pass-True-1]
+0.000	tests/fixtures/assistant_matrix/test_matrix.py::test_main_enforces_release_pair_and_judge[extra3-not run-False-0]
+0.000	tests/fixtures/assistant_matrix/test_matrix.py::test_pair_requires_both_modes_and_canonical_parity
+0.000	tests/fixtures/assistant_matrix/test_matrix.py::test_process_exit_is_part_of_each_row_verdict
+0.000	tests/fixtures/assistant_matrix/test_matrix.py::test_recordings_require_the_approved_model
+0.000	tests/fixtures/assistant_matrix/test_matrix.py::test_release_cannot_request_only_one_mode
+0.000	tests/fixtures/assistant_matrix/test_matrix.py::test_stale_app_is_refused_before_capture
+0.010	tests/fixtures/assistant_matrix/test_matrix.py::test_standard_fit_requires_order_and_a_real_correlation_retry
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[columns_fit_content:dark]
@@ -191697,7 +191717,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_app_collection_referen
 0.000	tests/system/py/test_approved_palettes.py::test_independent_oklab_observer_reaches_neutral_and_nonidentity_controls
 0.700	tests/system/py/test_assistant_fit_sequence.py::test_held_cell_stays_fixed_and_reuses_the_mixed_site_relation
 0.270	tests/system/py/test_assistant_fit_sequence.py::test_invalid_scope_leaves_the_project_untouched
-4.450	tests/system/py/test_assistant_fit_sequence.py::test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_written
+4.750	tests/system/py/test_assistant_fit_sequence.py::test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_written
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::test_joint_powder_matches_fullprof_for_the_shared_factors
 1.090	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reaches_matched_fullprof_values[pd-neut-cwl_lbco-hrpt]
 0.920	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reaches_matched_fullprof_values[sc-neut-cwl_pr2nio4-5c2]
@@ -191748,8 +191768,8 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_
 0.260	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_ferrite-austenite-beer_joint-adp-ferrite]
 0.280	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_ferrite-austenite-beer_joint-background-expt_n2]
 0.300	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_ferrite-austenite-beer_joint-background-expt_s2]
-0.260	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_ferrite-austenite-beer_joint-calibration-expt_n2]
-0.250	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_ferrite-austenite-beer_joint-calibration-expt_s2]
+0.270	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_ferrite-austenite-beer_joint-calibration-expt_n2]
+0.350	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_ferrite-austenite-beer_joint-calibration-expt_s2]
 0.250	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_ferrite-austenite-beer_joint-profile-expt_n2]
 0.250	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_ferrite-austenite-beer_joint-profile-expt_s2]
 0.260	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-tof_ferrite-austenite-beer_joint-scale-expt_n2]
@@ -191768,7 +191788,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_
 1.200	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-xray-cwl_pbso4-d1a-lab-profile-d1a]
 1.930	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-xray-cwl_pbso4-d1a-lab-profile-lab]
 1.440	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-xray-cwl_pbso4-d1a-lab-scale-d1a]
-1.060	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-xray-cwl_pbso4-d1a-lab-wavelength_ratio-lab]
+1.680	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-neut-xray-cwl_pbso4-d1a-lab-wavelength_ratio-lab]
 1.590	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-xray-cwl_pbso4-lab-adp-pbso4]
 0.950	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-xray-cwl_pbso4-lab-asymmetry-lab]
 1.450	tests/system/py/test_assistant_sequence_family_trials.py::test_each_eligible_group_reaches_a_measured_native_trial[pd-xray-cwl_pbso4-lab-background-lab]
@@ -191820,7 +191840,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_recordings
 0.000	tests/system/py/test_assistant_sequence_references.py::test_parameter_miss_at_higher_objective_fails_inside_the_objective_band
 0.000	tests/system/py/test_assistant_sequence_references.py::test_parameter_miss_at_no_higher_objective_reports_a_reference_question[equal]
 0.000	tests/system/py/test_assistant_sequence_references.py::test_parameter_miss_at_no_higher_objective_reports_a_reference_question[lower]
-0.050	tests/system/py/test_assistant_sequence_references.py::test_replayed_asymmetry_off_profiles_retain_the_archived_fit
+0.130	tests/system/py/test_assistant_sequence_references.py::test_replayed_asymmetry_off_profiles_retain_the_archived_fit
 0.000	tests/system/py/test_assistant_sequence_sepd.py::test_sepd_sequence_matches_the_independent_free_values
 0.000	tests/system/py/test_assistant_sequence_sepd.py::test_sepd_sequence_matches_the_independent_reduced_objective
 0.210	tests/system/py/test_assistant_sequence_transactions.py::test_cancel_during_profile_trial_restores_original_values_and_flags[original]
@@ -262744,10 +262764,10 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_required_tutorial_replays.py:
 0.000	tests/system/py/test_required_tutorial_replays.py::test_the_actual_sequential_replay_refuses_a_missing_or_renamed_element[late-missing-step]
 0.000	tests/system/py/test_required_tutorial_replays.py::test_the_actual_sequential_replay_refuses_a_missing_or_renamed_element[missing-step]
 0.000	tests/system/py/test_required_tutorial_replays.py::test_the_actual_sequential_replay_refuses_a_missing_or_renamed_element[renamed-element]
-0.060	tests/system/py/test_runtime_publication_reuse.py::test_cache_denial_reaches_actual_cmake_file_and_directory_creation_then_restores
-0.680	tests/system/py/test_runtime_publication_reuse.py::test_real_runtime_configure_reuses_verified_publication_without_stage_copy[Darwin-False]
-0.720	tests/system/py/test_runtime_publication_reuse.py::test_real_runtime_configure_reuses_verified_publication_without_stage_copy[Linux-False]
-0.490	tests/system/py/test_runtime_publication_reuse.py::test_real_runtime_configure_reuses_verified_publication_without_stage_copy[Linux-True]
+0.070	tests/system/py/test_runtime_publication_reuse.py::test_cache_denial_reaches_actual_cmake_file_and_directory_creation_then_restores
+1.310	tests/system/py/test_runtime_publication_reuse.py::test_real_runtime_configure_reuses_verified_publication_without_stage_copy[Darwin-False]
+1.340	tests/system/py/test_runtime_publication_reuse.py::test_real_runtime_configure_reuses_verified_publication_without_stage_copy[Linux-False]
+1.250	tests/system/py/test_runtime_publication_reuse.py::test_real_runtime_configure_reuses_verified_publication_without_stage_copy[Linux-True]
 0.010	tests/system/py/test_save_exact_values.py::test_an_ordinary_fixed_coordinate_keeps_the_six_digit_rule[adopted-save-as]
 0.020	tests/system/py/test_save_exact_values.py::test_an_ordinary_fixed_coordinate_keeps_the_six_digit_rule[adopted-save]
 0.010	tests/system/py/test_save_exact_values.py::test_an_ordinary_fixed_coordinate_keeps_the_six_digit_rule[file-save-as]
@@ -272232,7 +272252,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publicati
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_changed_verified_identity_publishes_new_complete_tree_and_retains_old_readers[dedicated_legal]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_changed_verified_identity_publishes_new_complete_tree_and_retains_old_readers[verified_payload]
 0.000	tests/unit/py/test_e11_t5_runtime_publication.py::test_copy_trace_keeps_windows_source_identity_across_separator_transport
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_copy_trace_observes_each_supported_ordinary_operation_for_both_source_owners
+0.000	tests/unit/py/test_e11_t5_runtime_publication.py::test_copy_trace_observes_each_supported_ordinary_operation_for_both_source_owners
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_corrupt_or_foreign_immutable_publication_refuses_without_replacement[changed_byte]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_corrupt_or_foreign_immutable_publication_refuses_without_replacement[corrupt_verifier]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_corrupt_or_foreign_immutable_publication_refuses_without_replacement[directory_verifier]
@@ -272264,14 +272284,14 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publicati
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_explicit_dedicated_direct_reads_and_hashes_check_kind_before_io[missing-manifest]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_explicit_dedicated_direct_reads_and_hashes_check_kind_before_io[symlink-dedicated_patch]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_explicit_dedicated_direct_reads_and_hashes_check_kind_before_io[symlink-manifest]
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_configure_disposition_keeps_return_and_entered_failure_distinct[complete-execution0-expected0]
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_configure_disposition_keeps_return_and_entered_failure_distinct[contradictory-success-error-execution5-expected5]
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_configure_disposition_keeps_return_and_entered_failure_distinct[fatal-owner-error-execution2-expected2]
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_configure_disposition_keeps_return_and_entered_failure_distinct[missing-positive-marker-execution7-expected7]
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_configure_disposition_keeps_return_and_entered_failure_distinct[ordinary-reader-error-returned-execution1-expected1]
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_configure_disposition_keeps_return_and_entered_failure_distinct[outer-caller-error-execution4-expected4]
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_configure_disposition_keeps_return_and_entered_failure_distinct[setup-before-owner-execution3-expected3]
-UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_configure_disposition_keeps_return_and_entered_failure_distinct[signal-termination-execution6-expected6]
+0.000	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_configure_disposition_keeps_return_and_entered_failure_distinct[complete-execution0-expected0]
+0.000	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_configure_disposition_keeps_return_and_entered_failure_distinct[contradictory-success-error-execution5-expected5]
+0.000	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_configure_disposition_keeps_return_and_entered_failure_distinct[fatal-owner-error-execution2-expected2]
+0.000	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_configure_disposition_keeps_return_and_entered_failure_distinct[missing-positive-marker-execution7-expected7]
+0.000	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_configure_disposition_keeps_return_and_entered_failure_distinct[ordinary-reader-error-returned-execution1-expected1]
+0.000	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_configure_disposition_keeps_return_and_entered_failure_distinct[outer-caller-error-execution4-expected4]
+0.000	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_configure_disposition_keeps_return_and_entered_failure_distinct[setup-before-owner-execution3-expected3]
+0.000	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_configure_disposition_keeps_return_and_entered_failure_distinct[signal-termination-execution6-expected6]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_direct_sidecar_io_refuses_unsafe_kind_before_touching_target[config_header-dangling]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_direct_sidecar_io_refuses_unsafe_kind_before_touching_target[config_header-directory]
 UNMEASURED:not-completed-in-this-run	tests/unit/py/test_e11_t5_runtime_publication.py::test_original_direct_sidecar_io_refuses_unsafe_kind_before_touching_target[config_header-fifo]

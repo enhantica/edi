@@ -287,6 +287,7 @@ Project.fit_independent	model-operation
 Project.fit_joint	model-operation
 Project.fit_joint_scan	model-operation
 Project.fit_sequential	model-operation
+Project.fit_sequence	model-operation
 Project.save	other-public
 Project.save_as	other-public
 Project.structure	other-public

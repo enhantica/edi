@@ -141,14 +141,28 @@ def test_beer_requires_the_weighted_fullprof_objective():
     # FullProf's two profiles and edi's observation masks, pooled with the written 0.5 weights.
     report = {'n_points': 5641, 'n_free': 75, 'reduced_chi_square': 7.15}
     failed = []
-    assert matrix.lower_objective_limit(matrix.BEER_CASE, report, 75, failed) is not None
-    assert failed == []
+    assert matrix.lower_objective_limit(matrix.BEER_CASE, report, 75, failed) is not None, (
+        'The matched FullProf BEER objective must pass'
+    )
+    assert not failed, 'A comparable BEER objective inside the interval must leave no failure'
     pin = matrix.load(matrix.CASES / matrix.BEER_CASE / 'expected.json', {})['quantities'][
         'reduced_chi_square'
     ]['value']
-    for objective in (pin, 2 * report['reduced_chi_square']):
-        numbers = matrix.compare(matrix.BEER_CASE, {**report, 'reduced_chi_square': objective})
-        assert any('independent reduced chi-square' in problem for problem in numbers['failed'])
+    lower = {**report, 'reduced_chi_square': pin}
+    assert not matrix.compare(matrix.BEER_CASE, lower)['failed'], (
+        'A lower positive BEER objective must pass on the matched population'
+    )
+    for changed in (
+        {'n_points': report['n_points'] + 1},
+        {'n_free': report['n_free'] - 1},
+        {'reduced_chi_square': 0},
+        {'reduced_chi_square': float('nan')},
+        {'reduced_chi_square': 2 * report['reduced_chi_square']},
+    ):
+        numbers = matrix.compare(matrix.BEER_CASE, {**lower, **changed})
+        assert any('independent reduced chi-square' in problem for problem in numbers['failed']), (
+            'BEER must reject an unmatched population or invalid or higher objective'
+        )
 
 
 def test_lower_comparable_objective_waives_only_present_fitted_values(monkeypatch, tmp_path):
@@ -177,7 +191,19 @@ def test_lower_comparable_objective_waives_only_present_fitted_values(monkeypatc
     }
     numbers = matrix.compare(CASE, report)
     assert not numbers['failed']
-    assert numbers['reference_questions'][0].startswith('param.cell_length_c.value')
+    (question,) = numbers['reference_questions']
+    assert all(
+        field in question for field in (CASE, 'param.cell_length_c.value', '6.9605', '6.96026')
+    ), 'An out-of-limit fitted value must identify its case, parameter and both values'
+    reference = matrix.lower_objective_limit(CASE, report, 33, [])
+    assert reference is not None, 'The PbSO4 run must have a comparable FullProf objective'
+    assert f'reduced chi-square edi 2.97257, FullProf {reference:.6g}' in question, (
+        'The reference question must include both objectives'
+    )
+    higher = matrix.compare(CASE, {**report, 'reduced_chi_square': reference + 0.0001})
+    assert higher['failed'] == ['param.cell_length_c.value 6.9605 vs 6.96026'], (
+        'An out-of-limit parameter must fail at a higher objective within the interval'
+    )
     assert matrix.compare(CASE, {**report, 'parameters': []})['failed'] == [
         'param.cell_length_c.value: missing reference quantity',
     ]

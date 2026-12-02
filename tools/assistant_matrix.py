@@ -208,13 +208,20 @@ def lower_objective_limit(
         failed.append(f'independent reduced chi-square unavailable: {error}')
         return None
     objective = report.get('reduced_chi_square')
-    if (
-        report.get('n_points') == reference.points
-        and report.get('n_free') == n_free
-        and finite(objective)
-        and reference.lower * 0.99 <= objective <= reference.upper * 1.01
-    ):
-        return reference.upper
+    points, free = report.get('n_points'), report.get('n_free')
+    if points != reference.points or free != n_free:
+        failed.append(
+            f'independent reduced chi-square requires matching populations: '
+            f'edi N={points}, P={free}; FullProf N={reference.points}, P={n_free}'
+        )
+        return None
+    matches = finite(objective) and (
+        oracles.beer_objective_matches(objective, reference)
+        if case == BEER_CASE
+        else reference.lower * 0.99 <= objective <= reference.upper * 1.01
+    )
+    if matches:
+        return reference.value
     failed.append(
         f'independent reduced chi-square {objective} vs '
         f'[{reference.lower:.6g}, {reference.upper:.6g}] at N={reference.points}, P={n_free}'
@@ -271,7 +278,10 @@ def compare(case: str, report: dict) -> dict:
             and limit is not None
             and objective <= limit
         ):
-            questions.append(f'{key} {value} vs {spec["value"]} at {objective:.6g} <= {limit:.6g}')
+            questions.append(
+                f'{case} {key}: edi {value}, FullProf {spec["value"]}; '
+                f'reduced chi-square edi {objective:.6g}, FullProf {limit:.6g}'
+            )
         elif required:
             failed.append(f'{key} {value} vs {spec["value"]}')
         else:

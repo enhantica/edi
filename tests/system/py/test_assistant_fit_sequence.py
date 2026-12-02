@@ -16,6 +16,7 @@ from tests.fixtures.assistant_sequence.oracles import (
     ROOT,
     ReducedReference,
     beer_banks,
+    beer_objective_matches,
     excluded_regions,
     powder_rows,
     reduced_reference,
@@ -292,7 +293,7 @@ def test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_writt
     report = project.fit_sequence(
         givens={
             'subset': sorted(archived_path(project, key) for key in keys),
-            'anchors': ['calibration'],
+            'anchors': ['expt_n2.calibration', 'expt_s2.calibration'],
         }
     )
     summary = report
@@ -345,7 +346,7 @@ def check_beer_objective(project, observations, summary, banks):
     assert summary['reduced_chi_square'] == pytest.approx(reduced, rel=1e-10, abs=1e-12), (
         'The BEER objective must retain the archived weights and independent free count'
     )
-    assert 0 < reduced <= reference.upper * 1.01, (
+    assert beer_objective_matches(reduced, reference), (
         'The BEER objective must reach or improve the independent FullProf result'
     )
     return reference.value

@@ -100,12 +100,13 @@ def test_each_eligible_group_reaches_a_measured_native_trial(tmp_path, case, sta
     project = load_case(tmp_path, case)
     path = direction(project, name)
     scope = name.split('.')[0] if case in JOINT_POWDER and stage in PER_BANK else ''
+    anchor = f'{scope}.{stage}' if scope else stage
     visits = []
     # A full BEER settlement includes a second expensive calculation. Stop the
     # isolated measured control at its first live iteration and check the exact
     # set of preceding stage skips. The full sequence has a separate science gate.
     report = project.fit_sequence(
-        givens={'subset': [path], 'anchors': [stage] if stage in ANCHORED else []},
+        givens={'subset': [path], 'anchors': [anchor] if stage in ANCHORED else []},
         on_iteration=lambda record: visits.append(record.iteration),
         should_cancel=lambda: case == BEER and bool(visits),
     )

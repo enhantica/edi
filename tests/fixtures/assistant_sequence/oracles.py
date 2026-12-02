@@ -85,6 +85,11 @@ def reduced_interval(banks, free_count):
     return reference.points, reference.lower, reference.upper
 
 
+def beer_objective_matches(value, reference):
+    """Keep the FullProf upper limit for a fit on the same BEER observations."""
+    return 0 < value <= reference.upper * 1.01
+
+
 def powder_rows(case, digits):
     folder = FULLPROF / case
     return [(1.0, 0.5 * 10**-digits, igor_rows(folder / 'fit.prf', folder / 'fit.dat'))]
