@@ -61,11 +61,16 @@ def test_crysta_job_group_receives_subject_and_reports_it_in_each_job():
     assert subject.get('required') == 'true' and subject.get('type') == 'string', (
         'The reusable crysta gate cannot choose a different implicit pin'
     )
+    jobs = workflow['jobs']
     tests = [
         job
-        for job in workflow['jobs'].values()
-        if 'runs-on' in job and not job.get('name', '').startswith('crysta SDK')
+        for key, job in jobs.items()
+        if key != 'plan' and 'runs-on' in job and not job.get('name', '').startswith('crysta SDK')
     ]
+    planner = next(step for step in jobs['plan']['steps'] if step.get('id') == 'plan')
+    assert planner['env'].get('SHA') == '${{ inputs.crysta-sha }}', (
+        'The planner validates the same explicit crysta commit that its jobs receive'
+    )
     assert tests, 'The reusable workflow must execute the migrated crysta gates'
     for job in tests:
         steps = job.get('steps', [])
@@ -75,6 +80,43 @@ def test_crysta_job_group_receives_subject_and_reports_it_in_each_job():
         assert not gates or named[0] < min(gates), (
             f'{job.get("name")} emits the subject before executing a pixi gate'
         )
+
+    for platform, runner in (('Linux', 'ubuntu-'), ('macOS', 'macos-')):
+        qualifiers = [
+            job
+            for job in tests
+            if isinstance(job['runs-on'], str)
+            and job['runs-on'].startswith(runner)
+            and any(step.get('name') == 'warnings-as-errors build' for step in job['steps'])
+        ]
+        assert len(qualifiers) == 1, (
+            f'Crysta executes the warnings-as-errors build in one fixed {platform} job'
+        )
+        qualification = qualifiers[0]
+        assert 'strategy' not in qualification and qualification.get('continue-on-error') in {
+            None,
+            'false',
+        }, f'The crysta {platform} qualification runs once and retains red conclusions'
+        titles = {'warnings-as-errors build'}
+        if platform == 'Linux':
+            titles |= {
+                'clang-tidy',
+                'Hidden numerical suite (Python tiers)',
+                'Runtime-manifest equality audit',
+            }
+        for title in titles:
+            steps = [step for step in qualification['steps'] if step.get('name') == title]
+            assert len(steps) == 1 and steps[0].get('continue-on-error') in {None, 'false'}, (
+                f'Crysta {platform} retains one required {title} operation'
+            )
+            assert not any(
+                other is not qualification
+                and any(step.get('name') == title for step in other['steps'])
+                and (
+                    title != 'warnings-as-errors build' or str(other['runs-on']).startswith(runner)
+                )
+                for other in tests
+            ), f'Crysta {platform} owns each ordinary {title} operation in its platform job'
 
 
 def test_skip_input_covers_files_the_edi_verification_reads():

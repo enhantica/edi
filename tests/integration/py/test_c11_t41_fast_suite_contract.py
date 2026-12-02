@@ -592,7 +592,8 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
         assert_core_failure_reporting,
     )
     from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415
-        SUFFIX,
+        APP_JOBS,
+        SDK_JOBS,
         public_build_boundary,
         public_system_app_route,
         require_public_steps,
@@ -600,18 +601,18 @@ def _assert_core_and_system_scopes(jobs, triggers, active):
     )
 
     public_build_boundary(jobs, 'core')
-    for suffix in SUFFIX.values():
-        core = jobs['core' + suffix]
+    for sdk, name in APP_JOBS.items():
+        core = jobs[name]
         assert_core_failure_reporting(core)
-        assert set(core['needs']) == {'changes', 'native' + suffix}, (
+        assert set(core['needs']) == {'changes', SDK_JOBS[sdk]}, (
             'Core waits for source selection and only its platform native build'
         )
     assert triggers['workflow_dispatch']['inputs']['release']['type'] == 'boolean' and (
         triggers['workflow_dispatch']['inputs']['release']['default'] is False
     ), 'The full release matrix requires an explicit Boolean dispatch input'
     for name, app, platform, sdk in (
-        ('system', 'app', 'Linux', 'linux-64'),
-        ('system-macos', 'app-macos', 'macOS', 'osx-arm64'),
+        ('system', 'linux', 'Linux', 'linux-64'),
+        ('system-macos', 'macos', 'macOS', 'osx-arm64'),
     ):
         job = jobs[name]
         assert_core_failure_reporting(job)

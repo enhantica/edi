@@ -12,7 +12,7 @@ import yaml
 from tests.fixtures.e09_t75_workflow import expanded_jobs, load_workflow, local_action_steps
 
 ROOT = Path(__file__).resolve().parents[3]
-CONSUMERS = {'audit', 'core', 'notebooks', 'cli-python', 'cli-native', 'docs', 'app'}
+CONSUMERS = {'audit', 'linux', 'macos', 'windows', 'notebooks', 'cli-native', 'docs'}
 
 
 def source_edges(document):

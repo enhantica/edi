@@ -9,10 +9,13 @@ CRYSTA_SDK_ARTIFACT = (
 # Calendar routes are the published v2026.11.14 contract (ADRs 0071/0072).
 # Native and SDK transport extend those routes under ADR 0083.
 ROUTES = {
-    ('ci.yml', 'native', 'edi-native-${{ matrix.sdk }}'): (
-        {'build/edi-native-artifact'},
-        ('pixi run core-build', 'tools/ci/edi_native.py pack --out build/edi-native-artifact'),
-    ),
+    **{
+        ('ci.yml', platform, 'edi-native-${{ env.PLATFORM_SDK }}'): (
+            {'build/edi-native-artifact'},
+            ('pixi run core-build', 'tools/ci/edi_native.py pack --out build/edi-native-artifact'),
+        )
+        for platform in ('linux', 'macos')
+    },
     ('crysta-sdk.yml', 'build', CRYSTA_SDK_ARTIFACT): (
         {'crysta-sdk-archives'},
         ('cpp-ci sdk-pack', 'SDK checksum does not bind the requested archive'),
@@ -150,7 +153,7 @@ def reviewed_delivery(filename, name, job, upload):
 
 
 def job_admission(filename, name, job):
-    if name == 'native':
+    if filename == 'ci.yml' and name in {'linux', 'macos'}:
         from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415 - avoid import cycle
             producer_boundary,
         )

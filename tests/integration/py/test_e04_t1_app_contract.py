@@ -548,7 +548,7 @@ APP_OUTPUTS = {
     ('apphost', 'outcome'): 'success',
     ('onboarding', 'outcome'): 'success',
 }
-APP_JOB_PLATFORMS = {'app': 'Linux', 'app-macos': 'macOS', 'app-windows': 'Windows'}
+APP_JOB_PLATFORMS = {'linux': 'Linux', 'macos': 'macOS', 'windows': 'Windows'}
 APP_GROUP_TITLE = "The app group's Python tests (tests/integration/app)"
 APP_TIER_STEPS = (
     ("The app's Qt Quick Test tier", 'app-test'),
@@ -556,7 +556,7 @@ APP_TIER_STEPS = (
 )
 APP_IMAGE_UPLOAD_TITLE = "Upload the UI test's images and similarity maps"
 
-WINDOWS_APP_TITLE = 'app · Windows'
+WINDOWS_APP_TITLE = 'Windows'
 WINDOWS_BUILD_TITLE = 'Build the app with MSVC, warnings as errors'
 WINDOWS_BUILD_COMMAND = (
     'pixi run --manifest-path tools/installer/pixi.toml python '
@@ -566,10 +566,10 @@ WINDOWS_BUILD_COMMAND = (
 
 def assert_windows_app_build(job):
     assert job.get('name') == WINDOWS_APP_TITLE, (
-        'gate 7: Windows build-only app job retains its independent display identity'
+        'gate 7: Windows app work belongs to the single Windows job'
     )
     assert [runner[1] for runner in self_hosted_runners(job)] == ['Windows'], (
-        'gate 7: the separate app builder executes exactly once on Windows'
+        'gate 7: the app builder executes exactly once on Windows'
     )
     steps = job.get('steps', [])
     builds = [step for step in steps if step.get('name') == WINDOWS_BUILD_TITLE]
@@ -579,13 +579,13 @@ def assert_windows_app_build(job):
     )
     forbidden = {APP_GROUP_TITLE, APP_IMAGE_UPLOAD_TITLE, *(title for title, _ in APP_TIER_STEPS)}
     for event in APP_EVENTS:
-        assert active(builds[0], event, bindings={'runner.os': 'Windows'}), (
-            'gate 7: the Windows MSVC app build step executes in every governed full event'
-        )
-        assert all(
-            not active(builds[0], event, bindings={'runner.os': platform})
-            for platform in ('Linux', 'macOS')
-        ), 'gate 7: the MSVC build stays inactive on Linux and macOS'
+        for outcome in ('success', 'failure', 'skipped', 'cancelled'):
+            assert active(builds[0], event, outputs={('app-source', 'outcome'): outcome}) == (
+                outcome == 'success'
+            ), 'gate 7: the Windows MSVC build needs its own successful source export'
+        assert not active(
+            builds[0], event, outputs={('app-source', 'outcome'): 'success'}, cancelled=True
+        ), 'gate 7: cancellation stops the MSVC build'
         assert not any(
             active(step, event, outputs=APP_OUTPUTS, bindings={'runner.os': 'Windows'})
             for step in steps
@@ -779,15 +779,19 @@ def test_local_and_ci_gates_reach_app_tests():
         name: job
         for name, job in workflow['jobs'].items()
         if name in APP_JOB_PLATFORMS
-        or (job.get('name', '').startswith('app · ') and name != 'app-wasm')
+        or job.get('name') in APP_JOB_PLATFORMS.values()
+        or any(
+            step.get('name') in {WINDOWS_BUILD_TITLE, APP_GROUP_TITLE}
+            for step in job.get('steps', [])
+        )
     }
     assert jobs.keys() == APP_JOB_PLATFORMS.keys(), (
         'gate 7: the desktop app has exactly one static job per platform'
     )
-    assert_windows_app_build(jobs['app-windows'])
+    assert_windows_app_build(jobs['windows'])
     for name, platform in APP_JOB_PLATFORMS.items():
         job = jobs[name]
-        assert job.get('name') == f'app · {platform}' and 'strategy' not in job, (
+        assert job.get('name') == platform and 'strategy' not in job, (
             f'gate 7: {platform} has its stable display name without matrix expansion'
         )
         assert [runner[1] for runner in self_hosted_runners(job)] == [platform], (
@@ -804,6 +808,9 @@ def test_local_and_ci_gates_reach_app_tests():
             )
         if platform == 'Windows':
             continue
+        assert not any(
+            'tools/ci/app-windows-build.py' in step.get('run', '') for step in job['steps']
+        ), 'gate 7: the MSVC build is exclusive to the Windows job'
         assert_nightly_app_steps(job)
         for script in ('app-build', 'app-lint', 'app-format-check', 'group-app'):
             assert any(
@@ -811,8 +818,8 @@ def test_local_and_ci_gates_reach_app_tests():
                 and active(step, 'schedule', outputs=APP_OUTPUTS, bindings={'runner.os': platform})
                 for step in job['steps']
             ), f'gate 6/7: {name} invokes the shared {script} task'
-    assert jobs['app']['steps'] == jobs['app-macos']['steps'] == jobs['app-windows']['steps'], (
-        'gate 7: all three desktop jobs share the same step list'
+    assert jobs['linux']['steps'] == jobs['macos']['steps'], (
+        'gate 7: Linux and macOS share the same desktop qualification steps'
     )
 
 

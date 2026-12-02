@@ -197,7 +197,8 @@ def test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs() -> None:
                 assert active(jobs[name], event, core_only=True) == (name in {'native', 'core'}), (
                     f'only explicit core-only repair skips downstream {name}'
                 )
-    assert 'pixi run core-build' in job_body('native'), (
+    native = 'linux' if public else 'native'
+    assert 'pixi run core-build' in job_body(native), (
         'E01/ the native jobs produce the core once per platform'
     )
     if not public:
@@ -207,7 +208,8 @@ def test_ci_routes_surfaces_and_uses_strict_self_hosted_jobs() -> None:
     assert 'pixi run crysta-pin-check' not in workflow, (
         'E01/ the retired source-pin policing remains absent'
     )
-    assert 'pixi run crysta-consumer' in job_body('core'), (
+    core = 'linux' if public else 'core'
+    assert 'pixi run crysta-consumer' in job_body(core), (
         'E01/ the installed crysta consumer proof remains required'
     )
 

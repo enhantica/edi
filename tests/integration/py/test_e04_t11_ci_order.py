@@ -1,6 +1,7 @@
 """Owner 2026-10-04: each core starts early; repair runs cannot count as full CI."""
 
 import copy
+import os
 import subprocess
 from pathlib import Path
 
@@ -19,7 +20,7 @@ from tests.fixtures.e09_t75_workflow import (
 from tests.fixtures.native_process import environment_bash
 from tests.integration.py.test_e09_t75_native_workflow import (
     APP_JOBS,
-    SUFFIX,
+    SDK_JOBS,
     SYSTEM_JOBS,
     public_build_boundary,
     public_profile,
@@ -32,7 +33,7 @@ def test_platform_cores_wait_only_for_their_own_native_build():
     jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
     if public_profile(jobs):
         public_build_boundary(jobs, 'core')
-        cores = [jobs['core' + suffix] for suffix in SUFFIX.values()]
+        cores = [jobs[name] for name in APP_JOBS.values()]
         cores.extend(jobs[name] for name in SYSTEM_JOBS.values())
         for sdk in ('linux-64', 'osx-arm64'):
             public_build_boundary(jobs, 'system', sdk)
@@ -53,7 +54,7 @@ def test_platform_cores_wait_only_for_their_own_native_build():
         assert_core_failure_reporting(core)
 
 
-def test_full_ci_consumers_run_on_every_event_and_only_skip_core_only_repairs():
+def test_full_ci_consumers_run_on_every_event_and_only_skip_core_only_repairs(tmp_path):
     jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
     public = public_profile(jobs)
     for event, base in CI_ROUTES:
@@ -61,23 +62,64 @@ def test_full_ci_consumers_run_on_every_event_and_only_skip_core_only_repairs():
             route = ci_route(jobs, event, base)
             route['bindings']['inputs.release'] = release
             states = {'changes': 'success'}
-            for key in ['lint', 'audit', 'notebooks', 'cli-python', 'docs', 'app', 'app-wasm']:
+            downstream = ['lint', 'audit', 'notebooks', 'docs', 'app-wasm']
+            if not public:
+                downstream.extend(('cli-python', 'app'))
+            for key in downstream:
                 assert active(jobs[key], event, **route, states=states) == (
                     not public or key != 'app-wasm' or event != 'pull_request'
                 ), 'Round consumers report on every event and unchanged PRs skip WebAssembly'
-                assert not active(
-                    jobs[key],
-                    event,
-                    **route,
-                    states=states,
-                    core_only=True,
-                ), 'Explicitly requested core-only repair skips downstream consumers'
-            keys = ['changes', 'crysta-sdk' if public else 'pin-currency', 'native', 'core']
-            keys.extend(SYSTEM_JOBS.values() if public else ['native-macos', 'core-macos'])
+                assert not active(jobs[key], event, **route, states=states, core_only=True), (
+                    'Explicitly requested core-only repair skips downstream consumers'
+                )
+            keys = (
+                ['changes', 'crysta-sdk', 'linux', *SYSTEM_JOBS.values()]
+                if public
+                else ['changes', 'pin-currency', 'native', 'core', 'native-macos', 'core-macos']
+            )
             for key in keys:
                 assert active(jobs[key], event, **route, states=states, core_only=True) == (
                     key not in SYSTEM_JOBS.values() or event == 'schedule' or release
                 ), 'Core-only keeps the core jobs and includes system on nightly or release'
+
+    if public:
+        assert_combined_jobs_skip_app_in_core_only_repair(jobs, tmp_path)
+
+
+def assert_combined_jobs_skip_app_in_core_only_repair(jobs, tmp_path):
+    for name in ('linux', 'macos'):
+        steps = jobs[name]['steps']
+        inputs = next(step for step in steps if step.get('id') == 'inputs')
+        output = tmp_path / name
+        replay = subprocess.run(
+            [environment_bash(), '-eu', '-c', inputs['run']],
+            env={
+                **os.environ,
+                'CORE_ONLY': 'true',
+                'GITHUB_EVENT_NAME': 'workflow_dispatch',
+                'GITHUB_OUTPUT': str(output),
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=2,
+        )
+        assert replay.returncode == 0 and output.read_text() == 'run=false\n', (
+            'A core-only repair selects no app work in the real Unix input step'
+        )
+        build = next(step for step in steps if step.get('id') == 'apphost')
+        assert not active(
+            build,
+            'workflow_dispatch',
+            outputs={('inputs', 'run'): 'false'},
+            bindings={'runner.os': jobs[name]['name']},
+        ), 'The Unix platform cannot build the app during a core-only repair'
+    windows = jobs['windows']['steps']
+    packaging = next(step for step in windows if step.get('id') == 'app-ccache')
+    assert all(
+        active(packaging, 'workflow_dispatch', core_only=repair) == (not repair)
+        for repair in (False, True)
+    ), 'Windows starts app packaging only on a full route'
 
 
 def test_pages_visibility_and_webapp_default_retention_follow_the_public_profile():
@@ -191,33 +233,27 @@ def assert_core_failure_reporting(core):
         'a core failure must leave the remaining jobs available to report failures'
     )
     commands = [s.get('run', '').strip() for s in core['steps']]
-    split = 'pixi run core-tests' in '\n'.join(commands)
-    if split or system:
-        expected = 'pixi run system-tests-part ${{ matrix.part }} 3' if system else None
+    split = any('core-tests' in cmd.split() for cmd in commands)
+    if system:
         required = [
-            s
-            for s in core['steps']
-            if (
-                s.get('run', '').strip() == expected
-                if system
-                else all(
-                    task in s.get('run', '')
-                    for task in ('pixi run cpp-test', 'pixi run core-tests')
-                )
-            )
+            step
+            for step in core['steps']
+            if step.get('run', '').strip() == 'pixi run system-tests-part ${{ matrix.part }} 3'
         ]
-        assert len(required) == 1, (
-            'both CI cadences execute the required core selection or actual system part'
+        assert len(required) == 1 and 'if' not in required[0], (
+            'The system tier retains its full event-selected scope'
         )
+    elif split:
+        for task in ('cpp-test', 'core-tests'):
+            steps = [step for step in core['steps'] if task in step.get('run', '').split()]
+            assert len(steps) == 1, 'The platform runs each required core tier exactly once'
+            require_reporting_step(steps[0], 'build')
     else:
         required = [s for s in core['steps'] if 'pixi run group-quick' in s.get('run', '')]
         assert len(required) == 1 and 'pixi run group-full' in required[0]['run'], (
             'the red-run control must reach both real event-selected core test groups'
         )
-    if split:
-        require_reporting_step(required[0], 'build')
-    else:
-        assert 'if' not in required[0], 'The system tier retains its full event-selected scope'
+        assert 'if' not in required[0], 'The core tier retains its full event-selected scope'
     assert not any(step.get('continue-on-error') for step in core['steps']), (
         'core commands must propagate failures rather than convert or skip a red result'
     )
@@ -235,15 +271,14 @@ def test_later_jobs_report_after_core_and_native_results(event, upstream):
             route['bindings']['inputs.release'] = release
             states = {
                 'changes': 'success',
-                'core': upstream,
-                'native': upstream,
-                'app': upstream,
-                'app-macos': 'success',
+                'linux': upstream,
+                'macos': upstream,
+                'windows': upstream,
+                **dict.fromkeys(SDK_JOBS.values(), 'success'),
             }
             for name in (
                 'audit',
                 'notebooks',
-                'cli-python',
                 'docs',
                 'app-wasm',
                 *SYSTEM_JOBS.values(),
@@ -251,7 +286,7 @@ def test_later_jobs_report_after_core_and_native_results(event, upstream):
             ):
                 expected = not (
                     (name in SYSTEM_JOBS.values() and event != 'schedule' and not release)
-                    or (base == 'dev' and name in desktop - {'app'})
+                    or (base == 'dev' and name in desktop - {'linux'})
                     or (name == 'app-wasm' and event == 'pull_request')
                 )
                 assert active(jobs[name], event, states=states, **route) == expected, (
@@ -268,12 +303,13 @@ def test_reporting_keeps_source_cancellation_and_repair_boundaries(event, block)
     jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
     states = {
         'changes': 'success',
-        'core': 'failure',
-        'native': 'failure',
+        'linux': 'failure',
+        'macos': 'failure',
+        'windows': 'failure',
     }
     if block.startswith('changes-'):
         states['changes'] = 'failure' if block == 'changes-failed' else 'skipped'
-    for name in ['audit', 'notebooks', 'cli-python', 'docs', 'app', 'app-wasm']:
+    for name in ['audit', 'notebooks', 'docs', 'app-wasm']:
         assert not active(
             jobs[name],
             event,
@@ -285,8 +321,14 @@ def test_reporting_keeps_source_cancellation_and_repair_boundaries(event, block)
             'and core-only repair'
         )
     assert all(
-        not active(jobs[name], 'pull_request', states=states, fork=True)
-        for name in ['audit', 'notebooks', 'cli-python', 'docs', 'app']
+        not active(
+            jobs[name],
+            'pull_request',
+            **ci_route(jobs, 'pull_request', 'main'),
+            states=states,
+            fork=True,
+        )
+        for name in ['audit', 'notebooks', 'docs', *APP_JOBS.values()]
     ), 'later reporting must retain the private SDK fork credential boundary'
 
 
@@ -327,7 +369,7 @@ def test_newer_heads_still_cancel_superseded_runs():
 )
 def test_red_core_reporting_refuses_success_conversion_and_run_cancel_escapes(escape):
     jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
-    names = [*('core' + suffix for suffix in SUFFIX.values()), *SYSTEM_JOBS.values()]
+    names = [*APP_JOBS.values(), *SYSTEM_JOBS.values()]
     for name in names if public_profile(jobs) else ('core',):
         core = jobs[name]
         assert_core_failure_reporting(core)
@@ -349,39 +391,52 @@ def test_red_core_reporting_refuses_success_conversion_and_run_cancel_escapes(es
 @pytest.mark.parametrize('failed_task', ['cpp-test', 'core-tests', 'system-tests-part'])
 def test_split_test_step_propagates_each_real_command_failure(tmp_path, failed_task):
     jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
-    job = jobs['system' if failed_task == 'system-tests-part' else 'core']
+    job = jobs['system' if failed_task == 'system-tests-part' else 'linux']
     assert_core_failure_reporting(job)
-    command = next(
-        step['run'] for step in job['steps'] if f'pixi run {failed_task}' in step.get('run', '')
-    ).replace('${{ matrix.part }}', '2')
-    # Exercise Actions' actual bash -e semantics. Only the test executable is
-    # doubled: its exit and receipt prove that this required step stays red.
+    tasks = (
+        ('system-tests-part',)
+        if failed_task == 'system-tests-part'
+        else ('cpp-test', 'core-tests')
+    )
+    commands = [
+        next(step['run'] for step in job['steps'] if task in step.get('run', '').split())
+        for task in tasks
+    ]
     executable = tmp_path / 'pixi'
     executable.write_text(
         f'#!/bin/sh\necho "$*" >> "{tmp_path / "calls"}"\n'
-        f'[ "$2" != "{failed_task}" ] || exit 37\n',
+        f'[ "${{2#--skip-deps}}" != "{failed_task}" ] && '
+        f'[ "${{3:-}}" != "{failed_task}" ] || exit 37\n',
         newline='\n',
     )
     executable.chmod(0o755)
-    import os  # noqa: PLC0415 - scoped runner environment
-
-    result = subprocess.run(
-        [environment_bash(), '-e', '-o', 'pipefail', '-c', command],
-        env={**os.environ, 'PATH': str(tmp_path) + os.pathsep + os.environ['PATH']},
-        capture_output=True,
-        text=True,
-        timeout=2,
-        check=False,
-    )
-    assert result.returncode == (37 if failed_task == 'system-tests-part' else 1), (
-        'Each real command failure keeps its Actions step red, including aggregated core exits'
+    receipts = [
+        subprocess.run(
+            [
+                environment_bash(),
+                '-e',
+                '-o',
+                'pipefail',
+                '-c',
+                cmd.replace('${{ matrix.part }}', '2'),
+            ],
+            env={**os.environ, 'PATH': str(tmp_path) + os.pathsep + os.environ['PATH']},
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=False,
+        ).returncode
+        for cmd in commands
+    ]
+    assert receipts == [37 if task == failed_task else 0 for task in tasks], (
+        'Each real command failure keeps its individual Actions step red'
     )
     if failed_task != 'system-tests-part':
         assert (tmp_path / 'calls').read_text().splitlines() == [
-            'run cpp-test',
-            'run core-tests',
+            'run --skip-deps cpp-test',
+            'run --skip-deps core-tests',
         ], 'Both independent core tiers execute even when the first command fails'
-    assert f'run {failed_task}' in (tmp_path / 'calls').read_text(), (
+    assert f' {failed_task}' in (tmp_path / 'calls').read_text(), (
         'the red control must reach its actual workflow-selected test task'
     )
 
