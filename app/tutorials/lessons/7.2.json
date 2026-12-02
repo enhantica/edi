@@ -112,8 +112,35 @@
         },
         {
           "title": "Check the restored state",
-          "text": "After **Undo**, each **Value** in the **Parameters** table on the Analysis page is back at its **Start**, the value before the assistant's fit. The status bar still reads 21 in this fit, 15 free and 6 fixed, as before your request. If the assistant also freed or fixed a parameter, these counts differ: press **Undo** again until they read 15 free and 6 fixed. Next: lesson 7.3, Use your own assistant.",
+          "text": "Open the **Analysis** page.",
           "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Check the restored state",
+          "text": "Click the columns button at the top right: the sidebar with the **Parameters** table comes back in place of the assistant.",
+          "page": "analysis",
+          "target": "assistant.toggle"
+        },
+        {
+          "title": "Check the restored state",
+          "text": "Find **a** of **lbco** in the **Parameters** table. After **Undo**, its **Value** is 3.88 Å again, the value the example opens with, not the fitted 3.8908 Å of lessons 3.3 and 3.4. Each B iso reads 0.5 Å² again. If a value still shows the fit, press **Undo** again.",
+          "page": "analysis",
+          "target": "parameters.value@structure.cell.length_a",
+          "tab": "basic"
+        },
+        {
+          "title": "Check the restored state",
+          "text": "**Constraints** has one row, `biso_Ba = biso_La`, as the example opens with. If the assistant changed or removed it, press **Undo** again.",
+          "page": "analysis",
+          "target": "constraints.list",
+          "tab": "extras"
+        },
+        {
+          "title": "Check the restored state",
+          "text": "The status bar reads 21 in this fit, 15 free and 6 fixed, as before your request. Matching counts alone do not prove the same model: the values and the constraint above do. If the assistant freed or fixed a parameter, these counts differ: press **Undo** again until they read 15 free and 6 fixed. Next: lesson 7.3, Use your own assistant.",
+          "page": "analysis",
           "target": "statusBar.parameters"
         }
       ]
