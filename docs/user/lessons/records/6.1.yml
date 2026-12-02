@@ -1,7 +1,7 @@
 id: '6.1'
 section: 6
 title: Two phases in one pattern
-summary: Link two phases to one pattern and fit their fractions
+summary: Fit two phases in one pattern and compare a cylinder absorption correction
 level: Intermediate
 purpose:
 - refinement
@@ -14,7 +14,7 @@ tags:
   - neutron
   beamMode:
   - constant wavelength
-minutes: 20
+minutes: 24
 prerequisites:
 - '2.1'
 - '3.3'
@@ -28,6 +28,7 @@ interfaces_note: App, Python and CLI. Use the Python package for `python -m edi`
 learn:
 - Read how two structures are linked to one experiment, and where a link is added.
 - Fit both phases with one shared peak profile and read their phase fractions.
+- Check how turning off a cylinder absorption correction changes the scales and phase fractions.
 start:
   note: Use the SPODI YAlO₃ and Al₂O₃ case. Both structures come linked to the experiment already.
   cases:
@@ -170,12 +171,43 @@ steps:
   - cli
   callouts:
   - title: Read the shared peak profile
-    text: '**Peak profile** holds one set of peak widths for the experiment. Both phases are measured on the same instrument,
-      so they share it.'
+    text: This model uses one **Peak profile** for both phases. They share the instrument contribution. Different crystallite
+      sizes or strain could give the phases different widths.
     page: experiment
     target: group.peak
     tab: basic
 - id: step-06
+  action: Read the cylinder absorption correction.
+  explain: Absorption reduces the intensity that reaches the detector. The Hewat model estimates the loss in a cylindrical
+    sample. μR is the absorption coefficient μ times the sample radius R, so it has no unit. Here μR is fixed at 0.0221.
+  python: |-
+    absorption = experiment.absorption
+    print(absorption.type, 'μR', absorption.mu_r.value, 'free:', absorption.mu_r.free)
+  cli: |-
+    # The missing brackets after 0.0221 mean the value is fixed.
+    grep '^_absorption\.' yap/experiments/spodi.edi
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Open Extra
+    text: Open the **Extra** tab of the Experiment sidebar.
+    page: experiment
+    target: sideBar.tab.extras
+    check: open:sideBar.tab.extras
+  - title: Read the absorption model
+    text: Under **Absorption**, read the Hewat cylinder model in **Type**. It accounts for neutrons absorbed in the cylindrical
+      sample.
+    page: experiment
+    target: absorption.type
+    tab: extras
+  - title: Read μR
+    text: '**μR** is fixed at 0.0221. It is the absorption coefficient times the radius of the sample.'
+    page: experiment
+    target: absorption.mu_r
+    tab: extras
+- id: step-07
   action: Run the prepared fit.
   python: 'project.analysis.fit()
 
@@ -206,7 +238,7 @@ steps:
     page: analysis
     target: fit.results.list
     check: results-closed
-- id: step-07
+- id: step-08
   action: Inspect the phase fractions.
   explain: A scale multiplies a phase's calculated pattern. The weight fraction is the share of the sample's mass, worked
     out from the scales and the cells.
@@ -234,7 +266,7 @@ steps:
     page: experiment
     target: linkedStructure.list
     tab: basic
-- id: step-08
+- id: step-09
   action: Inspect each phase's curve.
   explain: 'At 25.70°, under the first **Al2O3** tick, the **Al2O3** curve is about 247 to 248 counts and the **YAlO3** curve
     about 7, from the tail of a nearby **YAlO3** peak: the reflection is **Al2O3**''s, but the other phase''s curve is not
@@ -289,12 +321,120 @@ steps:
       counts at 25.70°. **YAlO3** still adds about 7 counts there, from the tail of a nearby **YAlO3** peak.'
     page: experiment
     target: chart.view.main
+  - title: Interpret the minor phase
+    text: The negative B iso of Al in Al₂O₃, −0.39(25) Å², has no physical meaning. This pattern has too few strong Al₂O₃
+      peaks to determine that displacement.
+    page: experiment
+    target: chart.view.main
   - title: Find the curve setting
     text: '**Show each structure''s curve**, under **⋯** in the chart toolbar, turns this shading off and on. With it off,
       the peak at about 25.7° shows only the measured and total curves. It is an app setting, kept for every project, and
-      on at first. Next: lesson 6.2, Joint fit of neutron and X-ray data.'
+      on at first.'
     page: experiment
     target: chart.toolbar.more
+- id: step-10
+  action: Turn off the absorption correction.
+  explain: Keep the fitted structure and the same pattern. Removing the correction lets you see how the two free scales respond.
+  python: |-
+    experiment.absorption.type = 'none'
+    print(experiment.absorption.type)
+  cli: |-
+    # Keep the fit with the correction for comparison.
+    cp -R yap yap-hewat
+    # The none model has no μR field.
+    sed -i -e 's/^_absorption.type cylinder-hewat$/_absorption.type none/'   -e '/^_absorption.mu_r /d' yap/experiments/spodi.edi
+    grep '^_absorption\.' yap/experiments/spodi.edi
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Open Extra
+    text: Open the **Extra** tab of the Experiment sidebar.
+    page: experiment
+    target: sideBar.tab.extras
+    check: open:sideBar.tab.extras
+  - title: Turn off the correction
+    text: Choose **None** as the **Type** under **Absorption**. The **μR** field disappears.
+    page: experiment
+    target: absorption.type
+    tab: extras
+    check: token:absorption.type=none
+- id: step-11
+  action: Refit with the correction off.
+  explain: Refit the same pattern with the same free parameters. Compare the reduced χ² with the value from the first fit.
+  python: |-
+    without_absorption = project.analysis.fit()
+    print(f'No correction: reduced χ² {without_absorption.reduced_chi_square:.4f}')
+  cli: |-
+    python -m edi fit yap
+    grep -H '^_fit_result.reduced_chi_square ' {yap-hewat,yap}/analysis/analysis.edi
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Open Analysis
+    text: Open the **Analysis** page.
+    page: experiment
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Refit the pattern
+    text: Press **Fit** in the status bar.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Compare the fit
+    text: The reduced χ² is still about 9.73. The correction changes the intensity by almost the same factor at every angle.
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Press **OK** to close the fit results.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+- id: step-12
+  action: Compare the fitted scales and weight fractions.
+  explain: With μR at 0.0221, the Hewat model transmits about 96.3 % of the intensity across this pattern. With the correction
+    off, the fit absorbs that nearly uniform change into both scales. Their ratio hardly changes, so the Al₂O₃ fraction remains
+    about 0.78 %.
+  python: |-
+    print('Phase       Scale    Weight %')
+    for link in experiment.linked_structures:
+        print(f'{link.structure_id:<10s} {link.scale.value:7.3f} {100 * link.weight_fraction.value:9.2f}')
+  cli: |-
+    # Compare each structure, its scale, then its weight fraction.
+    for folder in yap-hewat yap; do
+      echo "$folder"
+      sed -n '/^_linked_structure.structure_id/,/^$/p' "$folder/experiments/spodi.edi"
+    done
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Open Experiment
+    text: Open the **Experiment** page.
+    page: analysis
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Open Main
+    text: Open the **Main** tab of the Experiment sidebar.
+    page: experiment
+    target: sideBar.tab.basic
+    check: open:sideBar.tab.basic
+  - title: Compare the phase scales
+    text: Both **Scale** values fall by about 3.7 %. For YAlO3 the scale goes from about 27.92 to 26.88. For Al2O3 it goes
+      from 0.187 to 0.180.
+    page: experiment
+    target: linkedStructure.list
+    tab: basic
+  - title: Compare the weight fractions
+    text: '**Weight fraction** stays about 0.9922 for YAlO3 and 0.0078 for Al2O3. The similar change in both scales leaves
+      the phase fractions nearly the same. Next: lesson 6.2, Joint fit of neutron and X-ray data.'
+    page: experiment
+    target: linkedStructure.list
+    tab: basic
 results:
 - 'Check the saved structure link rows: the structure, its scale, then its weight fraction.'
 - '`YAlO3 27.919(77) 0.9922244185235997(0.00049528990293157835)` from saved `yap/experiments/spodi.edi`: scale about 27.92,
@@ -303,6 +443,8 @@ results:
   weight fraction about 0.0078, or 0.78 %.'
 - 'Python prints the weight fractions straight after the fit, from the unrounded scales: 0.9922 and 0.0078, the same to 4
   decimals.'
+- Without the correction, reduced χ² stays near 9.73 (within 0.01). Both scales fall by about 3.7 % (about 27.92 to 26.88
+  and 0.187 to 0.180). The phase fractions agree to four decimal places.
 data:
 - Catalogue project `pd-neut-cwl_yalo3-al2o3-spodi` → `projects/pd-neut-cwl_yalo3-al2o3-spodi.zip`. [Published collection
   index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
