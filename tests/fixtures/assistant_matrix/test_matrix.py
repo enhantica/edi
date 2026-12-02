@@ -201,6 +201,7 @@ def test_main_enforces_release_pair_and_judge(
         sys, 'argv', ['matrix', '--approve', '--app', str(app), '--output', str(tmp_path), *extra]
     )
     monkeypatch.setattr(matrix, 'examples', lambda chosen: [CASE] if chosen else [CASE, 'other'])
+    monkeypatch.setattr(matrix, 'require_current_app', lambda _app: None)
     monkeypatch.setattr(matrix, 'run_app', lambda *_args, **_kwargs: 0)
 
     def checked(case, _out, _code, args, *, show):
@@ -212,6 +213,19 @@ def test_main_enforces_release_pair_and_judge(
 
     monkeypatch.setattr(matrix, 'check_run', checked)
     assert matrix.main() == exit_code
+
+
+def test_stale_app_is_refused_before_capture(monkeypatch, tmp_path):
+    monkeypatch.setattr(matrix, 'edi_revision', lambda: 'a' * 40)
+    monkeypatch.setattr(
+        subprocess,
+        'run',
+        lambda *_args, **_kwargs: subprocess.CompletedProcess(
+            'app', 0, stdout='b' * 40 + '\n', stderr=''
+        ),
+    )
+    with pytest.raises(SystemExit, match='does not match this checkout'):
+        matrix.require_current_app(tmp_path / 'app')
 
 
 def test_release_cannot_request_only_one_mode(monkeypatch, tmp_path, capsys):

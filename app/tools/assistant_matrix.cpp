@@ -38,6 +38,7 @@
 #include <QtQml/qqmlextensionplugin.h>
 #include <cstdio>
 #include <exception>
+#include <string_view>
 
 #include "app_info.hpp"
 #include "assistant_view_model.hpp"
@@ -293,6 +294,10 @@ int run(int argc, char** argv) {
 }  // namespace edi_app
 
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string_view(argv[1]) == "--build-revision") {
+        std::puts(edi::build_commit());
+        return 0;
+    }
     try {
         return edi_app::run(argc, argv);
     } catch (const std::exception& error) {

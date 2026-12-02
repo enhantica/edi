@@ -629,11 +629,30 @@ def instruction_digest() -> str:
 
 
 def edi_revision() -> str:
-    """The edi commit the run's app was built from: the checkout's HEAD."""
+    """The checkout revision the running app must attest."""
     found = subprocess.run(
         ['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True, text=True, check=False
     )
     return found.stdout.strip() or 'unknown'
+
+
+def require_current_app(app: Path) -> None:
+    try:
+        result = subprocess.run(
+            [str(app.resolve()), '--build-revision'],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise SystemExit('Cannot read the assistant app build revision.') from error
+    revision = edi_revision()
+    if result.returncode or revision == 'unknown' or result.stdout.strip() != revision:
+        raise SystemExit(
+            'The assistant app build does not match this checkout. Rebuild before sending.'
+        )
 
 
 def crysta_revision() -> str:
@@ -1007,6 +1026,7 @@ def matrix_options() -> tuple[argparse.Namespace, list[str], list[str], bool]:
 
 def main() -> int:
     args, cases, modes, release = matrix_options()
+    require_current_app(args.app)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     rows = []
