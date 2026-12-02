@@ -12,12 +12,6 @@ tags:
   probe:
   - neutron
   - xray
-  beamMode:
-  - constant wavelength
-  scatteringType:
-  - bragg
-  structure:
-  - crystal
 minutes: 20
 prerequisites:
 - '3.3'
@@ -77,17 +71,17 @@ steps:
   - reveal:examples.open.pd-neut-xray-cwl_pbso4-d1a-lab
   - examples.open.pd-neut-xray-cwl_pbso4-d1a-lab
   callouts:
-  - title: Open the supplied two-probe project
+  - title: Begin on the Project page
     text: Click **Start** to begin on the Project page. This lesson builds on lessons 3.3 and 3.10.
     page: home
     target: home.start
     check: page:project
-  - title: Open the supplied two-probe project
+  - title: Search the examples
     text: In **Examples** on the Project page, replace any text in the search with **pd-neut-xray-cwl_pbso4-d1a-lab**.
     page: project
     target: examples.search
     check: examples-search:pd-neut-xray-cwl_pbso4-d1a-lab
-  - title: Open the supplied two-probe project
+  - title: Open the PbSO₄ example
     text: 'Click **PbSO₄ [Pnma] · D1A @ ILL and laboratory X-ray** to open it: one PbSO₄ structure with a neutron and an X-ray
       experiment.'
     page: project
@@ -107,18 +101,18 @@ steps:
   - python
   - cli
   callouts:
-  - title: Inspect the common structure link
+  - title: Open the Analysis page
     text: Open the **Analysis** page.
     page: project
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Inspect the common structure link
+  - title: Show the Linked structures parameters
     text: Choose **Linked structures** as the category filter above the **Parameters** table.
     page: analysis
     target: parameters.category
     check: pick:parameters.category=Linked structures
     tab: basic
-  - title: Inspect the common structure link
+  - title: Read the two scales
     text: '**pbso4** is linked to both experiments, so its **Scale** shows twice: 1.5 in the first row, for **d1a**, and 0.001
       in the second, for **lab**. One structure, one scale per experiment.'
     page: analysis
@@ -143,7 +137,7 @@ steps:
   - cli
   note: CLI uses the exact case file edit or a supplied stage snapshot.
   callouts:
-  - title: Check the joint fitting mode
+  - title: Read the fitting mode
     text: '**Mode** in **Fitting mode** reads **Joint: all patterns as one fit**: both experiments are fitted at once, against
       one structure. The selector offers no other mode here: a project with several separate experiments fits them all at
       once. A scan of many files can also fit them one by one, as lesson 6.5 shows.'
@@ -169,7 +163,7 @@ steps:
   - python
   - cli
   callouts:
-  - title: Inspect the two experiment weights
+  - title: Read the joint-fit weights
     text: '**Joint-fit weights** gives **d1a** and **lab** the same weight, 0.5 each. Each pattern''s points are multiplied
       by its weight in the joint χ², so equal weights scale neither pattern against the other.'
     page: analysis
@@ -190,12 +184,12 @@ steps:
   - python
   - cli
   callouts:
-  - title: Run the prepared fit
+  - title: Run the fit
     text: Press **Fit** in the status bar. The example comes with its parameters already free.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
-  - title: Run the prepared fit
+  - title: Read the fit results
     text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.96 (it was 242.73 before
       this fit). Then close the results with **OK** in the dialog.
     page: analysis
@@ -228,19 +222,20 @@ steps:
   - python
   - cli
   callouts:
-  - title: Read the neutron result
+  - title: Open the Report page
     text: Open the **Report** page.
     page: analysis
     target: appBar.tab.report
     check: page:report
-  - title: Read the neutron result
+  - title: Read the report contents
     text: '**Contents** chooses what the report shows. With **Charts** ticked, each experiment has its pattern with its R
       values.'
     page: report
     target: group.reportContents
     tab: basic
-  - title: Read the neutron result
-    text: 'The **d1a** pattern, with the R values of the neutron data alone above it: Rwp about 4.5 %.'
+  - title: Read the neutron R values
+    text: 'The **d1a** pattern, with the R values of the neutron data alone above it: Rwp, the weighted misfit between the
+      measured and calculated patterns, is about 4.5 %.'
     page: report
     target: report.pattern.0
 - id: step-07
@@ -256,7 +251,7 @@ steps:
   - python
   - cli
   callouts:
-  - title: Read the X-ray result
+  - title: Read the X-ray R values
     text: 'The **lab** pattern, with the R values of the X-ray data: Rwp about 8.7 %, higher than the neutron one. Next: lesson
       6.3, Several detector banks.'
     page: report

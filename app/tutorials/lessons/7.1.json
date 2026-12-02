@@ -4,21 +4,21 @@
       "page": "project",
       "steps": [
         {
-          "title": "Open the supplied LBCO project",
+          "title": "Begin on the Project page",
           "text": "Click **Start** to begin on the Project page. This lesson builds on lesson 1.1 and needs the desktop App. Signing in needs an account with ChatGPT, Claude or GitHub Copilot; without one, the cards show each step without connecting.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
-          "title": "Open the supplied LBCO project",
+          "title": "Search the examples",
           "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_lbco-hrpt"
         },
         {
-          "title": "Open the supplied LBCO project",
+          "title": "Open the LBCO example",
           "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the example with its structures and measured data already set up.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_lbco-hrpt",
@@ -32,27 +32,33 @@
           "check": "shown:assistant.signedOut"
         },
         {
-          "title": "Select a provider",
+          "title": "Open the account table",
           "text": "Click **Connect**: the account table opens.",
           "page": "project",
           "target": "assistant.connection",
           "check": "shown:assistant.addAccount"
         },
         {
-          "title": "Pick or add an account",
-          "text": "This table holds both ways to connect: pick a saved account in the list, or press **Add account**, choose ChatGPT, Claude or GitHub Copilot and sign in in your system browser. A sign-in closes the table. Signing in needs an online account, so the tutorial does not do it: without one, press **Close**.",
+          "title": "Read the account table",
+          "text": "This table holds both ways to connect: pick a saved account in the list, or press **Add account**, choose ChatGPT, Claude or GitHub Copilot and sign in in your system browser. A sign-in closes the table.",
           "page": "project",
-          "target": "assistant.accountList",
+          "target": "assistant.accountList"
+        },
+        {
+          "title": "Close the account table",
+          "text": "Signing in needs an online account, so the tutorial does not do it: press **Close**.",
+          "page": "project",
+          "target": "assistant.closeAccounts",
           "check": "menu-closed:assistant.closeAccounts"
         },
         {
-          "title": "See the connected account",
+          "title": "Read the connection button",
           "text": "After a sign-in this button shows the provider's name in place of **Connect**. Here it still reads **Connect**, because the tutorial connects no account.",
           "page": "project",
           "target": "assistant.connection"
         },
         {
-          "title": "Check the connection state",
+          "title": "Read the connection state",
           "text": "Without a sign-in, as in this tutorial, the pane reads **No assistant connected**. After a sign-in, a message box with **+** and **Send** appears at the bottom of the pane in its place. Next: lesson 7.2, Fit a project by asking.",
           "page": "project",
           "target": "assistant.signInPrompt"

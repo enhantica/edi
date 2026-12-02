@@ -5,18 +5,11 @@ level: Advanced
 purpose:
 - refinement
 tags:
-  fittingMode:
-  - single
   sampleForm:
   - powder
   probe:
   - neutron
-  beamMode:
-  - constant wavelength
-  scatteringType:
-  - bragg
   structure:
-  - crystal
   - magnetic
 minutes: 20
 prerequisites:
@@ -34,9 +27,10 @@ learn:
 - Find the moment components each magnetic group allows on each site (App and Python).
 - Add a candidate magnetic group and calculate its pattern.
 start:
-  note: 'Build the nuclear-only project of lesson 5.2 again and enter k = (0,0,0), the vector lesson 5.2 ranked first. On
-    the command line, step 6 has no route: it cannot list the components a group allows. Step 7 gives them for 62.441, and
-    the [App](../app/5.3.md#step-06) and [Python](../python/5.3.md#step-06) versions list them for every group.'
+  note: 'Build the project of lesson 5.2 again, the Co₂SiO₄ structure without its magnetic model and the 2.3 K pattern, and
+    enter k = (0,0,0), the vector lesson 5.2 ranked first. On the command line, step 6 has no route: it cannot list the components
+    a group allows. Step 7 gives them for 62.441, and the [App](../app/5.3.md#step-06) and [Python](../python/5.3.md#step-06)
+    versions list them for every group.'
   cases:
   - case: pd-neut-cwl_cosio-d20_2k
     files:
@@ -52,7 +46,7 @@ start:
     - structures/cosio.edi
 steps:
 - id: step-01
-  action: Build the nuclear-only project again.
+  action: Build the project of lesson 5.2 again, without the magnetic model.
   interfaces:
   - app
   - python
@@ -71,7 +65,7 @@ steps:
   - examples.open.pd-neut-cwl_cosio-d20_2k
   python: '# The Co2SiO4 crystal structure, with no magnetic model, and the pattern measured at 2.3 K.
 
-    project = edi.Project(name=''cosio_2k_nuclear'')
+    project = edi.Project(name=''cosio_2k_no_moments'')
 
     path = edi.download_data(''pd-neut-cwl_cosio-d20-cosio'', destination=''data'')
 
@@ -103,7 +97,7 @@ steps:
     _edi.schema_version 3
 
 
-    _metadata.name cosio_2k_nuclear
+    _metadata.name cosio_2k_no_moments
 
     END
 
@@ -118,92 +112,93 @@ steps:
 
     '
   callouts:
-  - title: Open the nuclear project
-    text: 'This lesson follows lessons 5.1 and 5.2. The tutorial starts empty, so it builds the nuclear project of lesson
-      5.2 again: the structure **cosio** and the 2.3 K D20 data. Click **Start** to begin on the Project page.'
+  - title: Begin on the Project page
+    text: 'This lesson follows lessons 5.1 and 5.2. The tutorial starts empty, so it builds the project of lesson 5.2 again:
+      the Co₂SiO₄ structure **cosio** without its magnetic model, and the 2.3 K D20 pattern. Click **Start** to begin on the
+      Project page.'
     page: home
     target: home.start
     check: page:project
-  - title: Open the nuclear project
+  - title: Create a new project
     text: Create a new project with **Create a new project**.
     page: project
     target: project.create
     check: creating
-  - title: Open the nuclear project
-    text: Name the project, for example `cosio_2k_nuclear`.
+  - title: Name the project
+    text: Name the project, for example `cosio_2k_no_moments`.
     page: project
     target: createProject.name
-    check: text:createProject.name=cosio_2k_nuclear
-  - title: Open the nuclear project
+    check: text:createProject.name=cosio_2k_no_moments
+  - title: Confirm the new project
     text: Click **OK** to create the project.
     page: project
     target: createProject.accept
     check: project
-  - title: Open the nuclear project
+  - title: Open the Structure page
     text: Open the **Structure** page.
     page: project
     target: appBar.tab.structure
     check: page:structure
-  - title: Open the nuclear project
-    text: Click **Load ▾**.
+  - title: Open the Load menu
+    text: Click the **Load** button in **Structures**. The whole button opens its menu.
     page: structure
     target: structures.load
     check: menu:structures.load.web
-  - title: Open the nuclear project
+  - title: Load from the web
     text: Choose **From web…**.
     page: structure
     target: structures.load.web
     check: web-dialog:structure
-  - title: Open the nuclear project
+  - title: Choose the source
     text: Choose **EasyDiffraction Database** as the source.
     page: structure
     target: onlineLoad.source
     check: pick:onlineLoad.source=EasyDiffraction Database
-  - title: Open the nuclear project
+  - title: Enter the structure ID
     text: 'Enter `pd-neut-cwl_cosio-d20-cosio` in **ID**: the Co₂SiO₄ crystal structure, with no magnetic model.'
     page: structure
     target: onlineLoad.field.id
     check: field:onlineLoad.field.id=pd-neut-cwl_cosio-d20-cosio
-  - title: Open the nuclear project
+  - title: Search the database
     text: Click **Search**.
     page: structure
     target: onlineLoad.search
     check: web-search:structure:pd-neut-cwl_cosio-d20-cosio
-  - title: Open the nuclear project
+  - title: Load the Co₂SiO₄ structure
     text: Click the one result row, **Co₂SiO₄ [Pnma]**, to load it as the structure **cosio** of your project.
     page: structure
     target: onlineLoad.row.0
     check: web-row:structure:pd-neut-cwl_cosio-d20-cosio=cosio
-  - title: Open the nuclear project
+  - title: Open the Experiment page
     text: Open the **Experiment** page.
     page: structure
     target: appBar.tab.experiment
     check: page:experiment
-  - title: Open the nuclear project
-    text: Click **Load ▾**.
+  - title: Open the Load menu
+    text: Click the **Load** button in **Experiments**. The whole button opens its menu.
     page: experiment
     target: experiments.load
     check: menu:experiments.load.experimentWeb
-  - title: Open the nuclear project
+  - title: Load from the web
     text: Choose **From web…**.
     page: experiment
     target: experiments.load.experimentWeb
     check: web-dialog:experiment
-  - title: Open the nuclear project
+  - title: Keep the database source
     text: Keep **EasyDiffraction Database** as the source.
     page: experiment
     target: onlineLoad.source
-  - title: Open the nuclear project
+  - title: Enter the pattern ID
     text: 'Enter `pd-neut-cwl_cosio-d20_2k-d20` in **ID**: the D20 pattern measured at 2.3 K.'
     page: experiment
     target: onlineLoad.field.id
     check: field:onlineLoad.field.id=pd-neut-cwl_cosio-d20_2k-d20
-  - title: Open the nuclear project
+  - title: Search the database
     text: Click **Search**.
     page: experiment
     target: onlineLoad.search
     check: web-search:experiment:pd-neut-cwl_cosio-d20_2k-d20
-  - title: Open the nuclear project
+  - title: Load the 2.3 K pattern
     text: Click the one result row, **Co₂SiO₄ [Pnma.1]** with the instrument **D20**, to load it as the experiment **d20**.
     page: experiment
     target: onlineLoad.row.0
@@ -215,12 +210,12 @@ steps:
   interfaces:
   - app
   callouts:
-  - title: Open magnetic symmetry analysis
+  - title: Open the Structure page
     text: Open the **Structure** page.
     page: experiment
     target: appBar.tab.structure
     check: page:structure
-  - title: Open magnetic symmetry analysis
+  - title: Open the Tools tab
     text: Open the **Tools** tab of the sidebar.
     page: structure
     target: sideBar.tab.tools
@@ -254,9 +249,9 @@ steps:
 
     '
   callouts:
-  - title: Enter the supplied k
+  - title: Open magnetic symmetry analysis
     text: 'Under **Magnetic symmetry analysis**, click **Magnetic symmetry analysis…**. The dialog opens on **k: Γ (0, 0,
-      0)**, the k this lesson supplies, and finds the magnetic groups of cosio for it.'
+      0)**, the k this lesson supplies, and shows the magnetic groups of cosio for it as a graph of boxes.'
     page: structure
     target: spaceGroup.magneticAnalysis
     check: shown:magnetic.toolbar
@@ -267,13 +262,13 @@ steps:
   interfaces:
   - app
   callouts:
-  - title: Inspect the group–subgroup graph
-    text: 'Choose **levels: All**. The graph then shows every magnetic subgroup of Pnma for this k, each card linked to the
+  - title: Show every subgroup
+    text: 'Choose **levels: All**. The graph then shows every magnetic subgroup of Pnma for this k, each box linked to the
       groups above it.'
     page: structure
     target: magnetic.levels
     check: pick:magnetic.levels=All
-  explain: Each card is a magnetic subgroup of Pnma for this k, linked to the groups above it. Python and the command line
+  explain: Each box is a magnetic subgroup of Pnma for this k, linked to the groups above it. Python and the command line
     have no magnetic symmetry analysis view. Do this step in the [App version of this lesson](../app/5.3.md#step-04).
 - id: step-05
   action: Keep the maximal groups.
@@ -282,7 +277,7 @@ steps:
   callouts:
   - title: Keep the maximal groups
     text: 'Choose **levels: Maximal only**. For k = 0, each of these 8 groups comes from one irrep (irreducible representation)
-      of Pnma: one of the independent ways moments can change under its symmetry operations. The cards name the groups. The
+      of Pnma: one of the independent ways moments can change under its symmetry operations. The boxes name the groups. The
       app does not show irrep labels.'
     page: structure
     target: magnetic.levels
@@ -303,9 +298,15 @@ steps:
     \ = ''.join(free)\n    structure.atom_site_moment.clear()\n    print(f'62.{number}', structure.space_group_magn['name_uni'],\
     \ allowed)"
   callouts:
-  - title: Inspect admitted sites
-    text: Click the list button to show the groups as a table. Its last columns give, for Co1 and Co2, the moment components
-      each group allows.
+  - title: Read the Pnma box
+    text: 'Each box gives a group''s name, then its BNS number and its type. BNS is the Belov–Neronova–Smirnova numbering
+      of magnetic space groups. The **Pnma** box, **62.441 · type I**, keeps every symmetry of the crystal structure: type
+      I means none of its operations reverses the moments.'
+    page: structure
+    target: magnetic.node.15
+  - title: Show the allowed moment components
+    text: 'Click the list button beside the graph button: the same groups show as a table, the alternative to the graph. Its
+      last columns give the moment components each group allows on Co1 and Co2.'
     page: structure
     target: magnetic.listView
     check: checked:magnetic.listView=true
@@ -315,7 +316,7 @@ steps:
     atoms. The loop leaves the last group set, and the next step replaces it. Not on the command line: it cannot list the
     components a group allows. Read them in the [Python](../python/5.3.md#step-06) or [App](../app/5.3.md#step-06) version.'
 - id: step-07
-  action: Add group 62.441 and calculate the pattern.
+  action: Choose group 62.441, add it and calculate the pattern.
   interfaces:
   - app
   - python
@@ -330,32 +331,31 @@ steps:
     \    if 10.5 <= data.two_theta[row] <= 10.9:\n        print(f'{data.two_theta[row]:.4f}', f'{data.intensity_meas[row]:.1f}',\
     \ f'{data.intensity_calc[row]:.1f}')"
   callouts:
-  - title: Add the chosen candidate
-    text: Row 8, **Pnma** (BNS **62.441**, type I), keeps every symmetry of the nuclear structure. BNS is the Belov–Neronova–Smirnova
-      numbering of magnetic space groups. It allows **Mx,My,Mz** on Co1 and **0,My,0** on Co2, with no net moment. The D20
-      2.3 K example, which lesson 5.4 fits, uses this group.
+  - title: Read the components of Pnma
+    text: Row 8, **Pnma**, allows **Mx,My,Mz** on Co1 and **0,My,0** on Co2, with no net moment. The D20 2.3 K example, which
+      lesson 5.4 fits, uses this group.
     page: structure
     target: magnetic.listRow.7
-  - title: Add the chosen candidate
+  - title: Choose Pnma
     text: Tick the row of **Pnma**, BNS **62.441**, to choose it.
     page: structure
     target: magnetic.row.15
     check: checked:magnetic.row.15=true
-  - title: Add the chosen candidate
+  - title: Add the chosen group
     text: Click **Add**. The app adds a magnetic structure in that group, with a start moment on every allowed component,
       and makes it the current structure.
     page: structure
     target: magnetic.add
     check: shown:group.space_group_magn
     tab: basic
-  - title: Add the chosen candidate
+  - title: Open the Experiment page
     text: Open the **Experiment** page.
     page: structure
     target: appBar.tab.experiment
     check: page:experiment
-  - title: Add the chosen candidate
-    text: 'The calculated pattern now has magnetic peaks. Compare them with the measured peaks the nuclear model missed. Next:
-      lesson 5.4, Compare candidates, fits this group against another one.'
+  - title: Compare the new magnetic peaks
+    text: 'The calculated pattern now has magnetic peaks. Compare them with the measured peaks that the model without moments
+      missed. Next: lesson 5.4, Compare candidates, fits this group against another one.'
     page: experiment
     target: chart.view.main
   explain: 'This lesson takes 62.441, Pnma.1: the group that keeps every operation of Pnma, which the known D20 model of lessons

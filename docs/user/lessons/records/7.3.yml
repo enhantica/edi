@@ -5,18 +5,8 @@ level: Intermediate
 purpose:
 - refinement
 tags:
-  fittingMode:
-  - single
-  sampleForm:
-  - powder
-  probe:
-  - neutron
-  beamMode:
-  - constant wavelength
-  scatteringType:
-  - bragg
-  structure:
-  - crystal
+  interface:
+  - assistant
 minutes: 15
 prerequisites:
 - '1.1'
@@ -85,7 +75,7 @@ steps:
   - python
   - cli
   callouts:
-  - title: Provide the structure file
+  - title: Give the structure file
     text: 'Give it the structure file `tutorial-lbco.cif`, from EasyDiffraction''s data collection on GitHub, enhantica/edi-data,
       folder `structures`: La₀.₅Ba₀.₅CoO₃, the structure of lessons 3.3 and 3.4.'
     page: home
@@ -111,7 +101,7 @@ steps:
   - python
   - cli
   callouts:
-  - title: Provide the data file
+  - title: Give the data file
     text: 'Give it the data file `pd-neut-cwl_lbco-hrpt-hrpt.xye`, from the same collection, folder `data`: the HRPT pattern
       of lessons 3.3 and 3.4.'
     page: home
@@ -358,7 +348,7 @@ steps:
   - python
   - cli
   callouts:
-  - title: Ask for a notebook or saved project
+  - title: Ask for a notebook or project
     text: Ask it for a notebook, or for a project saved to a fresh folder. The Python and command-line pages of this lesson
       give a prompt you can use.
     page: home
@@ -380,7 +370,7 @@ steps:
   - python
   - cli
   callouts:
-  - title: Run the produced analysis
+  - title: Run the analysis
     text: Run the notebook or script it gave you in Python, so the fitted project is written to its folder. The next step
       opens that folder in the app.
     page: home
@@ -419,27 +409,27 @@ steps:
   - reveal:examples.open.pd-neut-cwl_lbco-hrpt
   - examples.open.pd-neut-cwl_lbco-hrpt
   callouts:
-  - title: Open the resulting project
-    text: 'Back in the app, **Load project ▾** opens the folder your assistant saved: the one holding its `project.edi`. **Location**
-      then shows that folder. This tutorial has no assistant''s folder, so it opens the example with the same structure and
-      data in its place.'
+  - title: Open your assistant's project
+    text: 'Back in the app, **Load project** opens the folder your assistant saved, the one holding its `project.edi`: the
+      button opens a menu. **Location** then shows that folder. This tutorial has no assistant''s folder, so it opens the
+      example with the same structure and data in its place.'
     page: project
     target: project.load
-  - title: Open the resulting project
+  - title: Search the examples
     text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.
     page: project
     target: examples.search
     check: examples-search:pd-neut-cwl_lbco-hrpt
-  - title: Open the resulting project
+  - title: Open the stand-in example
     text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: it stands in for the project your own assistant produced.
-      With your own project, use **Load project ▾** in its place.'
+      With your own project, use **Load project** in its place.'
     page: project
     target: examples.open.pd-neut-cwl_lbco-hrpt
     check: example:pd-neut-cwl_lbco-hrpt
 - id: step-07
   action: Inspect its fitted result.
   explain: Matching fit numbers and free parameters alone do not prove the same model, so the step also compares the structure,
-    the measured data with its s.u., and the constraint with the manual control. The fit statistics come from the `_fit_result`
+    the measured data with its s.u., and the constraint with the reference fit. The fit statistics come from the `_fit_result`
     rows the folder saved, without fitting it again, and the free parameters from its `_fit_parameter` ids. Reduced χ² must
     agree within 0.01, Rwp within 0.001 (0.1 %) and the cell length a within 0.0001 Å; the other checks must match exactly.
     The step ends with an error if any check differs.
@@ -449,7 +439,7 @@ steps:
     \            in_ids = True\n        elif in_ids and fields:\n            ids.append(fields[0])\n        else:\n      \
     \      in_ids = False\n        if len(fields) == 2 and fields[0].startswith('_fit_result.'):\n            try:\n     \
     \           stats[fields[0].removeprefix('_fit_result.')] = float(fields[1])\n            except ValueError:\n       \
-    \         pass\n    return stats, sorted(ids)\n\n\n# The manual control: the catalogue project, fitted as it comes and\
+    \         pass\n    return stats, sorted(ids)\n\n\n# The reference fit: the catalogue project, fitted as it comes and\
     \ saved to control\ncontrol = edi.Project.load(edi.download_data('pd-neut-cwl_lbco-hrpt', destination='data'))\ncontrol.analysis.fit()\n\
     control.save_as('control')\n# The fitted result each folder saved; opening a project does not fit it again\n(mine, mine_free),\
     \ (theirs, theirs_free) = saved('lbco_ai'), saved('control')\nfor name, stats in (('assistant', mine), ('control', theirs)):\n\
@@ -471,9 +461,9 @@ steps:
     \ name))\n                           for name in ('two_theta', 'intensity_meas', 'intensity_meas_su')))\n# And the same\
     \ constraint\nexpressions = [[c.expression for c in project.analysis.constraints.values()] for project in (reopened, control)]\n\
     print(expressions[0])\ncheck('constraints', expressions[0] == expressions[1])\nassert not different, f'the project differs\
-    \ from the manual control: {different}'\n"
+    \ from the reference fit: {different}'\n"
   cli: "# the fitted result: reduced χ², free parameters and Rwp\ngrep '_fit_result.reduced_chi_square\\|_fit_result.n_free_parameters\\\
-    |^_fit_result.prof_wr_factor' lbco_ai/analysis/analysis.edi\n# the manual control: the catalogue project, fitted as it\
+    |^_fit_result.prof_wr_factor' lbco_ai/analysis/analysis.edi\n# the reference fit: the catalogue project, fitted as it\
     \ comes\npython -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads\nmv downloads/*/pd-neut-cwl_lbco-hrpt control\n\
     python -m edi fit control --verbosity off\ngrep '_fit_result.reduced_chi_square\\|_fit_result.n_free_parameters\\|^_fit_result.prof_wr_factor'\
     \ control/analysis/analysis.edi\n# compare: each check prints \"same ...\" or \"different ...\" with the first differing\
@@ -500,71 +490,71 @@ steps:
   - python
   - cli
   callouts:
-  - title: Inspect its fitted result
+  - title: Open the Analysis page
     text: Open the **Analysis** page. A fitted project from your assistant already shows its fitted values there.
     page: project
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Inspect its fitted result
+  - title: Run the fit
     text: The example standing in for your project is not fitted yet, so press **Fit** in the status bar. With your own fitted
       project, press it only to check that it ends at the same result.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
-  - title: Inspect its fitted result
-    text: 'The fit results open. Find **Success** in **Overall status**, the reduced χ², about 1.30, and Rwp, about 7.2 %:
-      the manual control''s values.'
+  - title: Read the fit results
+    text: 'The fit results open. Find **Success** in **Overall status**, the reduced χ², about 1.30, and Rwp, the weighted
+      misfit, about 7.2 %: the reference fit''s values.'
     page: analysis
     target: fit.results.list
-  - title: Inspect its fitted result
+  - title: Close the fit results
     text: Close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.ok
     check: results-closed
-  - title: Inspect its fitted result
-    text: 'The **Free** column ticks the parameters the fit varied: 15 of them, the same 15 the manual control frees. Matching
+  - title: Count the free parameters
+    text: 'The **Free** column ticks the parameters the fit varied: 15 of them, the same 15 the reference fit frees. Matching
       Free boxes alone do not prove the same model, so the next cards compare the structure, the constraint and the data.'
     page: analysis
     target: parameters.freeHeader
     tab: basic
-  - title: Inspect its fitted result
-    text: '**a** of **lbco** reads 3.89079 Å, as in the manual control. With your own project, the two must agree within 0.0001
+  - title: Compare the cell length
+    text: '**a** of **lbco** reads 3.89079 Å, as in the reference fit. With your own project, the two must agree within 0.0001
       Å.'
     page: analysis
     target: parameters.value@structure.cell.length_a
     tab: basic
-  - title: Inspect its fitted result
-    text: '**Constraints** has one row, `biso_Ba = biso_La`, the manual control''s constraint. A missing or different row
-      means a different model.'
+  - title: Compare the constraint
+    text: '**Constraints** has one row, `biso_Ba = biso_La`, the reference fit''s constraint. A missing or different row means
+      a different model.'
     page: analysis
     target: constraints.list
     tab: extras
-  - title: Inspect its fitted result
+  - title: Open the Experiment page
     text: Open the **Experiment** page.
     page: analysis
     target: appBar.tab.experiment
     check: page:experiment
-  - title: Inspect its fitted result
+  - title: Open the Info tab
     text: Open the **Info** tab of the sidebar.
     page: experiment
     target: sideBar.tab.info
     check: open:sideBar.tab.info
-  - title: Inspect its fitted result
-    text: '**Measured data** lists 3098 points, as the manual control has, each with its 2θ, intensity and s.u. The first
-      row is 10° with 167 and an s.u. of 12.6. The Python and command-line pages compare every point. On the **Structure**
-      page, the space group is `P m -3 m` with the sites La, Ba, Co and O, as in the manual control. This is the last lesson
-      of the path.'
+  - title: Compare the measured data
+    text: '**Measured data** lists 3098 points, as the reference fit has, each with its 2θ, intensity and s.u. The first row
+      is 10° with 167 and an s.u. of 12.6. The Python and command-line pages compare every point. On the **Structure** page,
+      the space group is `P m -3 m` with the sites La, Ba, Co and O, as in the reference fit. This is the last lesson of the
+      path.'
     page: experiment
     target: data.list
     tab: info
 results:
-- 'The produced project and the manual control give the same fit: reduced χ² about 1.30, 15 free parameters and Rwp about
-  7.2 %.'
+- 'The produced project and the reference fit give the same fit: reduced χ² about 1.30, 15 free parameters and Rwp about 7.2
+  %.'
 - '`_fit_result.reduced_chi_square 1.29685`, `_fit_result.n_free_parameters 15` and `_fit_result.prof_wr_factor 0.0722913`
   from saved `lbco_ai/analysis/analysis.edi` and `control/analysis/analysis.edi`.'
 - Both have the same free parameters, the same structure and atom sites, the same 3098 measured points and the same constraint,
   `biso_Ba = biso_La`. Reduced χ² agrees within 0.01, Rwp within 0.001 and the cell length a within 0.0001 Å.
-- This lesson runs a worked answer. Check your own assistant's project against the manual control the same way.
+- This lesson runs a worked answer. Check your own assistant's project against the reference fit the same way.
 data:
 - Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - Catalogue input `tutorial-lbco` → `structures/tutorial-lbco.cif`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).

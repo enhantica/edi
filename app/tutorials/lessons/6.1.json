@@ -4,117 +4,117 @@
       "page": "project",
       "steps": [
         {
-          "title": "Open the supplied two-phase start",
+          "title": "Begin on the Project page",
           "text": "Click **Start** to begin on the Project page. This lesson builds on lessons 2.1 and 3.3.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
-          "title": "Open the supplied two-phase start",
+          "title": "Search the examples",
           "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_yalo3-al2o3-spodi**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_yalo3-al2o3-spodi"
         },
         {
-          "title": "Open the supplied two-phase start",
+          "title": "Open the two-phase example",
           "text": "Click **YAlO₃ [Pbnm] / Al₂O₃ [R-3c] · SPODI @ FRM II** to open it: one SPODI pattern with two structures already set up.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_yalo3-al2o3-spodi",
           "check": "example:pd-neut-cwl_yalo3-al2o3-spodi"
         },
         {
-          "title": "Identify the two structures",
+          "title": "Open the Structure page",
           "text": "Open the **Structure** page.",
           "page": "project",
           "target": "appBar.tab.structure",
           "check": "page:structure"
         },
         {
-          "title": "Identify the two structures",
-          "text": "The **Structures** table lists the two phases: **YAlO3**, the main phase, and **Al2O3**, a small impurity.",
+          "title": "Read the two structures",
+          "text": "The **Structures** table lists the two phases, the two crystalline compounds in the sample: **YAlO3**, the main phase, and **Al2O3**, a small impurity.",
           "page": "structure",
           "target": "structures.list",
           "tab": "basic"
         },
         {
-          "title": "Find the link of the second structure",
+          "title": "Open the Experiment page",
           "text": "Open the **Experiment** page.",
           "page": "structure",
           "target": "appBar.tab.experiment",
           "check": "page:experiment"
         },
         {
-          "title": "Find the link of the second structure",
+          "title": "Read the link of Al2O3",
           "text": "**Linked structures** says which structures add to the pattern. In this example **Al2O3** is linked already, in the second row, so **Add linked structure** is unavailable: every structure of the project is linked. In your own project, press **Add linked structure** and choose the structure in the new row.",
           "page": "experiment",
           "target": "linkedStructure.structureId.1",
           "tab": "basic"
         },
         {
-          "title": "Inspect the two linked scales",
+          "title": "Read the two scales",
           "text": "**Scale** gives each phase its own factor: 30 for **YAlO3** and 0.2 for **Al2O3**. A scale multiplies the phase's calculated pattern; it also depends on the cell and its contents, so it is not the share of the sample.",
           "page": "experiment",
           "target": "linkedStructure.list",
           "tab": "basic"
         },
         {
-          "title": "Inspect the common peak profile",
+          "title": "Read the shared peak profile",
           "text": "**Peak profile** holds one set of peak widths for the experiment. Both phases are measured on the same instrument, so they share it.",
           "page": "experiment",
           "target": "group.peak",
           "tab": "basic"
         },
         {
-          "title": "Run the prepared fit",
+          "title": "Open the Analysis page",
           "text": "Open the **Analysis** page.",
           "page": "experiment",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
         {
-          "title": "Run the prepared fit",
+          "title": "Run the fit",
           "text": "Press **Fit** in the status bar. The example comes with its parameters already free, both scales among them.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
-          "title": "Run the prepared fit",
+          "title": "Read the fit results",
           "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 9.73 (it was 204.85 before this fit). Then close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed"
         },
         {
-          "title": "Inspect the phase fractions",
+          "title": "Open the Experiment page",
           "text": "Open the **Experiment** page.",
           "page": "analysis",
           "target": "appBar.tab.experiment",
           "check": "page:experiment"
         },
         {
-          "title": "Inspect the phase fractions",
+          "title": "Read the weight fractions",
           "text": "**Weight fraction**, worked out from the scales and the cells: about 0.992 for **YAlO3** and 0.0078 for **Al2O3**, under 1 %. A scale is not a share of the sample; the weight fraction is. The main phase dominates the sample.",
           "page": "experiment",
           "target": "linkedStructure.list",
           "tab": "basic"
         },
         {
-          "title": "Inspect each phase's curve",
-          "text": "Below the pattern, each phase has its own row of Bragg ticks in its colour: many for **YAlO3**, few for **Al2O3**.",
+          "title": "Read the tick rows",
+          "text": "Below the pattern, each phase has its own row of Bragg ticks in its colour, one tick at the position of each of its reflections: many for **YAlO3**, few for **Al2O3**.",
           "page": "experiment",
           "target": "chart.view.bragg"
         },
         {
-          "title": "Inspect each phase's curve",
+          "title": "Read each phase's curve",
           "text": "Under the total calculated curve, each phase's own curve is shaded in the colour of its tick row. The large area under almost every peak is **YAlO3**. At about 25.7°, under the first **Al2O3** tick, a small peak has no **YAlO3** tick below it: the reflection is **Al2O3**'s, and almost all of the shaded area there is **Al2O3**: about 247 to 248 counts at 25.70°. **YAlO3** still adds about 7 counts there, from the tail of a nearby **YAlO3** peak.",
           "page": "experiment",
           "target": "chart.view.main"
         },
         {
-          "title": "Inspect each phase's curve",
+          "title": "Find the curve setting",
           "text": "**Show each structure's curve**, under **⋯** in the chart toolbar, turns this shading off and on. With it off, the peak at about 25.7° shows only the measured and total curves. It is an app setting, kept for every project, and on at first. Next: lesson 6.2, Joint fit of neutron and X-ray data.",
           "page": "experiment",
           "target": "chart.toolbar.more"

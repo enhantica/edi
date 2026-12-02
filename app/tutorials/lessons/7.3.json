@@ -10,114 +10,114 @@
           "page": "home"
         },
         {
-          "title": "Provide the structure file",
+          "title": "Give the structure file",
           "text": "Give it the structure file `tutorial-lbco.cif`, from EasyDiffraction's data collection on GitHub, enhantica/edi-data, folder `structures`: La₀.₅Ba₀.₅CoO₃, the structure of lessons 3.3 and 3.4.",
           "page": "home",
           "target": "workflow.home.mainContent"
         },
         {
-          "title": "Provide the data file",
+          "title": "Give the data file",
           "text": "Give it the data file `pd-neut-cwl_lbco-hrpt-hrpt.xye`, from the same collection, folder `data`: the HRPT pattern of lessons 3.3 and 3.4.",
           "page": "home",
           "target": "workflow.home.mainContent"
         },
         {
-          "title": "Ask for a notebook or saved project",
+          "title": "Ask for a notebook or project",
           "text": "Ask it for a notebook, or for a project saved to a fresh folder. The Python and command-line pages of this lesson give a prompt you can use.",
           "page": "home",
           "target": "workflow.home.mainContent"
         },
         {
-          "title": "Run the produced analysis",
+          "title": "Run the analysis",
           "text": "Run the notebook or script it gave you in Python, so the fitted project is written to its folder. The next step opens that folder in the app.",
           "page": "home",
           "target": "workflow.home.mainContent"
         },
         {
-          "title": "Open the resulting project",
-          "text": "Back in the app, **Load project ▾** opens the folder your assistant saved: the one holding its `project.edi`. **Location** then shows that folder. This tutorial has no assistant's folder, so it opens the example with the same structure and data in its place.",
+          "title": "Open your assistant's project",
+          "text": "Back in the app, **Load project** opens the folder your assistant saved, the one holding its `project.edi`: the button opens a menu. **Location** then shows that folder. This tutorial has no assistant's folder, so it opens the example with the same structure and data in its place.",
           "page": "project",
           "target": "project.load"
         },
         {
-          "title": "Open the resulting project",
+          "title": "Search the examples",
           "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_lbco-hrpt"
         },
         {
-          "title": "Open the resulting project",
-          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: it stands in for the project your own assistant produced. With your own project, use **Load project ▾** in its place.",
+          "title": "Open the stand-in example",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: it stands in for the project your own assistant produced. With your own project, use **Load project** in its place.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_lbco-hrpt",
           "check": "example:pd-neut-cwl_lbco-hrpt"
         },
         {
-          "title": "Inspect its fitted result",
+          "title": "Open the Analysis page",
           "text": "Open the **Analysis** page. A fitted project from your assistant already shows its fitted values there.",
           "page": "project",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
         {
-          "title": "Inspect its fitted result",
+          "title": "Run the fit",
           "text": "The example standing in for your project is not fitted yet, so press **Fit** in the status bar. With your own fitted project, press it only to check that it ends at the same result.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
-          "title": "Inspect its fitted result",
-          "text": "The fit results open. Find **Success** in **Overall status**, the reduced χ², about 1.30, and Rwp, about 7.2 %: the manual control's values.",
+          "title": "Read the fit results",
+          "text": "The fit results open. Find **Success** in **Overall status**, the reduced χ², about 1.30, and Rwp, the weighted misfit, about 7.2 %: the reference fit's values.",
           "page": "analysis",
           "target": "fit.results.list"
         },
         {
-          "title": "Inspect its fitted result",
+          "title": "Close the fit results",
           "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
         },
         {
-          "title": "Inspect its fitted result",
-          "text": "The **Free** column ticks the parameters the fit varied: 15 of them, the same 15 the manual control frees. Matching Free boxes alone do not prove the same model, so the next cards compare the structure, the constraint and the data.",
+          "title": "Count the free parameters",
+          "text": "The **Free** column ticks the parameters the fit varied: 15 of them, the same 15 the reference fit frees. Matching Free boxes alone do not prove the same model, so the next cards compare the structure, the constraint and the data.",
           "page": "analysis",
           "target": "parameters.freeHeader",
           "tab": "basic"
         },
         {
-          "title": "Inspect its fitted result",
-          "text": "**a** of **lbco** reads 3.89079 Å, as in the manual control. With your own project, the two must agree within 0.0001 Å.",
+          "title": "Compare the cell length",
+          "text": "**a** of **lbco** reads 3.89079 Å, as in the reference fit. With your own project, the two must agree within 0.0001 Å.",
           "page": "analysis",
           "target": "parameters.value@structure.cell.length_a",
           "tab": "basic"
         },
         {
-          "title": "Inspect its fitted result",
-          "text": "**Constraints** has one row, `biso_Ba = biso_La`, the manual control's constraint. A missing or different row means a different model.",
+          "title": "Compare the constraint",
+          "text": "**Constraints** has one row, `biso_Ba = biso_La`, the reference fit's constraint. A missing or different row means a different model.",
           "page": "analysis",
           "target": "constraints.list",
           "tab": "extras"
         },
         {
-          "title": "Inspect its fitted result",
+          "title": "Open the Experiment page",
           "text": "Open the **Experiment** page.",
           "page": "analysis",
           "target": "appBar.tab.experiment",
           "check": "page:experiment"
         },
         {
-          "title": "Inspect its fitted result",
+          "title": "Open the Info tab",
           "text": "Open the **Info** tab of the sidebar.",
           "page": "experiment",
           "target": "sideBar.tab.info",
           "check": "open:sideBar.tab.info"
         },
         {
-          "title": "Inspect its fitted result",
-          "text": "**Measured data** lists 3098 points, as the manual control has, each with its 2θ, intensity and s.u. The first row is 10° with 167 and an s.u. of 12.6. The Python and command-line pages compare every point. On the **Structure** page, the space group is `P m -3 m` with the sites La, Ba, Co and O, as in the manual control. This is the last lesson of the path.",
+          "title": "Compare the measured data",
+          "text": "**Measured data** lists 3098 points, as the reference fit has, each with its 2θ, intensity and s.u. The first row is 10° with 167 and an s.u. of 12.6. The Python and command-line pages compare every point. On the **Structure** page, the space group is `P m -3 m` with the sites La, Ba, Co and O, as in the reference fit. This is the last lesson of the path.",
           "page": "experiment",
           "target": "data.list",
           "tab": "info"
