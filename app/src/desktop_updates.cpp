@@ -27,7 +27,7 @@
 #if !defined(__EMSCRIPTEN__) && !defined(Q_OS_WIN)
 #include <csignal>
 #elif defined(Q_OS_WIN)
-#include <windows.h>
+#include "../../core/src/windows_sdk.hpp"
 #endif
 #include <algorithm>
 #include <array>
