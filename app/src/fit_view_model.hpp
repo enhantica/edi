@@ -458,7 +458,14 @@ class FitViewModel : public QObject {
     void syncBehind();
     // The counts from the files on disk once the driver returned, before the running presentation ends.
     void settleScanCounts();
-    void scanEnded(const edi::FitReport& report, bool automatic_results);
+    struct ScanEnding {
+        edi::FitStatus status;
+        QString refusal;
+        double seconds;
+        bool automatic_results;
+    };
+    void finishScanProjection() noexcept;
+    void scanEnded(const ScanEnding& ending);
     void setScanning(bool scanning);
     void setScanRefused(bool refused);
     void setContinuable(bool continuable);
@@ -482,6 +489,7 @@ class FitViewModel : public QObject {
     std::unique_ptr<edi::FitJob> job_;
     FitResultListModel* results_;
     ScanSummary scan_;
+    std::optional<ScanEnding> scan_ending_;
     // Frames wait here for the next frame tick, at most one at a time (the job calculates the next only
     // once this one is shown).
     std::optional<edi::FitFrame> pending_frame_;

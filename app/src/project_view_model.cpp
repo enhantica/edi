@@ -6282,6 +6282,7 @@ void ProjectViewModel::startViewRead() {
         setLastError(error);
         announceRefused(error);
         publishCalculating();
+        if (fit_ != nullptr) fit_->finishScanProjection();
         return;
     }
     // While a scan runs the worker is its own: a dataset shown gets its pattern calculated beside it, on a copy of
@@ -6290,7 +6291,7 @@ void ProjectViewModel::startViewRead() {
     // The template is shared with the worker, which makes its own copy: a run's template does not change, so one
     // snapshot serves every point (no copy of the whole project on the GUI thread per point).
     std::shared_ptr<const edi::Project> shown_from;
-    if (fit_ != nullptr && fit_->scanning() && !(follow_frame_ && follow_frame_->first == index)) {
+    if (fit_ != nullptr && fit_->scanning() && !fit_->scan_ending_ && !(follow_frame_ && follow_frame_->first == index)) {
         shown_from = templateSnapshot();
     }
     const std::vector<edi::BeamModeEnum> modes = beamModes();
@@ -6447,6 +6448,10 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     if (request != view_request_) {
         return;
     }
+    const PublicationScope publication(*this);
+    const auto finish_scan = qScopeGuard([this] {
+        if (fit_ != nullptr) fit_->finishScanProjection();
+    });
     view_applied_ = request;
     // The fit's pattern of a followed file goes with that file's view, and only while the scan runs or its patterns
     // are drawn after it.
@@ -6458,7 +6463,7 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     // A followed file is counted and the next one asked for once the chart is drawn with it, or released undrawn
     // when this read ends without it; any other view lets a followed scan move to its newest finished file.
     const bool followed = index == follow_index_ && !follow_file_.empty();
-    if (followed && fit_ != nullptr && fit_->running() && fit_->scanning() && !patternShown()) {
+    if (followed && fit_ != nullptr && fit_->running() && fit_->scanning() && !fit_->scan_ending_ && !patternShown()) {
         // No pattern chart is shown: the file is not applied, and the next one is asked for when a chart is.
         followRendered(false);
         return;
@@ -7265,7 +7270,6 @@ void ProjectViewModel::scanEnded(edi::FitStatus status, double seconds) {
         return;
     }
     showScanResults();
-    // The final dataset is refreshed after FitViewModel releases its publication fence.
 }
 
 void ProjectViewModel::setAdjusting(bool adjusting) {
