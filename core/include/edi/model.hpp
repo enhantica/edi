@@ -4858,6 +4858,7 @@ struct FitResultBase {
     // refinement only — empty for a single-bank fit**, mirroring crysta exactly: its
     // single-file result carries no per-bank block, and its `full` per-bank line is joint-only.
     std::vector<BankMetric> banks;
+    std::vector<BankMetric> pre_fit_banks;  // the same joint bank metrics before refinement
     // `independent` for experiments fitted alone (ADR-0081), a scan's declared mode (sequential, independent, joint);
     // empty for every other fit, whose mode `banks` tells.
     std::string mode;

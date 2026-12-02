@@ -5973,6 +5973,11 @@
       "not_storage": "a fit report"
     },
     {
+      "member": "FitResultBase::pre_fit_banks",
+      "type": "std::vector<BankMetric>",
+      "not_storage": "a fit report"
+    },
+    {
       "member": "FitResultBase::mode",
       "type": "std::string",
       "not_storage": "a fit report"

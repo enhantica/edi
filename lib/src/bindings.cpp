@@ -5762,7 +5762,7 @@ NB_MODULE(_edi, m) {
             "scope"_a = nb::none(), "givens"_a = nb::none(), "on_iteration"_a = nb::none(),
             "should_cancel"_a = nb::none(),
             "Runs edi's standard fitting sequence (ADR-0118), the one the assistant runs: fixed stages for the "
-            "project's experiment type, each adding a group of parameters; a correlation above 0.95 undoes the stage "
+            "project's experiment type, each adding a group of parameters; an absolute correlation above 0.99 undoes the stage "
             "and refits a smaller set once; physical checks; a hand-back when it cannot go on. `scope` is "
             "{'experiments': [...]}; `givens` is {'fixed': [...], 'subset': [...], 'anchors': [...], "
             "'keep_distinct_adp': bool}, parameter paths as fit results name them. Returns the report as a dict, "

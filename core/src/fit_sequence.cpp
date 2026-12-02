@@ -544,26 +544,57 @@ std::string physical_check(Project& accepted, Project& candidate) {
 // ADR-0118 limits how much a joint stage may raise an individual dataset's weighted sum of squares.
 constexpr double kBankAllowance = 0.02;
 
-std::string component_check(const FitResultBase& accepted, const FitResultBase& candidate) {
-    std::map<std::string, double> before;
-    for (const auto& bank : accepted.banks) before[bank.name] = bank.chi_square;
-    for (const auto& bank : candidate.banks) {
-        const auto old = before.find(bank.name);
-        if (old == before.end()) continue;
-        if (bank.chi_square > old->second * (1.0 + kBankAllowance)) return "component_degraded:" + bank.name;
+std::string component_check(const std::vector<std::string>& names, const std::vector<BankMetric>& baseline,
+                            const std::vector<BankMetric>& trial) {
+    for (const auto& name : names) {
+        const auto find = [&](const std::vector<BankMetric>& banks) -> const BankMetric* {
+            const BankMetric* found = nullptr;
+            for (const auto& bank : banks) {
+                if (bank.name != name) continue;
+                if (found || !bank.n_points || !std::isfinite(bank.chi_square) || bank.chi_square < 0) return nullptr;
+                found = &bank;
+            }
+            return found;
+        };
+        const auto* before = find(baseline);
+        const auto* after = find(trial);
+        if (!before || !after || before->n_points != after->n_points) return "check_unavailable:component_metric:" + name;
+        if (after->chi_square > before->chi_square * (1.0 + kBankAllowance))
+            return "check_failed:component_degraded:" + name;
     }
     return {};
 }
 
-std::vector<Pair> pairs_of(const FitResultBase& result, const std::map<std::string, std::string>& path_of) {
+struct Covariance {
+    std::set<std::string> population;
     std::vector<Pair> pairs;
-    for (const auto& row : result.correlations) {
-        const auto a = path_of.find(std::string(std::string_view(row.parameter_unique_name_i)));
-        const auto b = path_of.find(std::string(std::string_view(row.parameter_unique_name_j)));
-        if (a == path_of.end() || b == path_of.end()) continue;
-        pairs.push_back({a->second, b->second, row.correlation});
+    bool available = false;
+};
+
+Covariance covariance_of(const FitOutcome& fit, const std::map<std::string, std::string>& path_of) {
+    Covariance covariance;
+    const auto path = [&](const std::string& name) -> const std::string& {
+        const auto mapped = path_of.find(name);
+        return mapped == path_of.end() ? name : mapped->second;
+    };
+    for (const auto& [key, value] : fit.result.values) {
+        if (!std::isfinite(value)) return covariance;
+        covariance.population.insert(path(key));
     }
-    return pairs;
+    if (covariance.population.size() != fit.free_count) return covariance;
+    std::set<std::pair<std::string, std::string>> seen;
+    for (const auto& row : fit.result.correlations) {
+        const auto& a = path(row.parameter_unique_name_i.value());
+        const auto& b = path(row.parameter_unique_name_j.value());
+        const double r = row.correlation.get();
+        if (a == b || !covariance.population.contains(a) || !covariance.population.contains(b) ||
+            !std::isfinite(r) || std::abs(r) > 1 || !seen.emplace(std::min(a, b), std::max(a, b)).second)
+            continue;
+        covariance.pairs.push_back({std::min(a, b), std::max(a, b), r});
+    }
+    const auto n = covariance.population.size();
+    covariance.available = n < 2 || covariance.pairs.size() == n * (n - 1) / 2;
+    return covariance;
 }
 
 // A mixed site: atoms of one structure on the same coordinates with isotropic displacements; ties the later atom's
@@ -691,10 +722,13 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
         return restore("refused", error.what());
     }
     report.family = plan.family;
-    const bool joint = fitted_experiments(*accepted).size() > 1;
+    std::vector<std::string> bank_names;
+    for (const auto* experiment : fitted_experiments(*accepted)) bank_names.emplace_back(experiment->name.value());
+    const bool joint = bank_names.size() > 1;
     const auto starts = values_of(*accepted);  // the report's Start column: the values before the sequence
     std::set<std::string> accepted_free;
     std::optional<FitResultBase> accepted_result;
+    std::set<std::string> accepted_population;
     double accepted_wss = std::numeric_limits<double>::infinity();
     std::map<std::string, std::string> released_in;
     bool any_accepted = false;
@@ -765,16 +799,102 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
     std::map<std::string, std::string> path_of;
     for (auto& entry : parameter_entries(*accepted)) path_of[edi_name_of(entry)] = entry.path;
 
+    const auto record = [&](const FitSequenceStageOutcome& outcome) {
+        report.stages.push_back(outcome);
+        if (callbacks.on_stage) callbacks.on_stage(outcome);
+    };
+    const auto adopt = [&](std::unique_ptr<Project> candidate, FitOutcome fit, Covariance covariance,
+                           const std::vector<std::string>& released, const std::string& stage) {
+        for (const auto& path : released) released_in.emplace(path, stage);
+        accepted_free.insert(released.begin(), released.end());
+        accepted_population = std::move(covariance.population);
+        accepted_wss = fit.wss;
+        accepted_result = std::move(fit.result);
+        accepted = std::move(candidate);
+        any_accepted = true;
+    };
+    const auto fell_back = [&](const std::string& reason, FitSequenceStageOutcome& outcome) {
+        outcome.status = "handed_back";
+        outcome.reason = reason;
+        record(outcome);
+        return finish("handed_back", outcome.reason);
+    };
+    const auto cancelled = [&] { return callbacks.should_cancel && callbacks.should_cancel(); };
+    const auto attempt = [&](const FitSequenceStage& stage, const std::vector<std::string>& group,
+                             FitOutcome& fitted, Covariance& covariance, std::unique_ptr<Project>& candidate,
+                             FitSequenceStageOutcome& outcome) -> std::string {
+        if (cancelled()) return "cancelled";
+        auto free = accepted_free;
+        free.insert(group.begin(), group.end());
+        candidate = std::make_unique<Project>(*accepted);
+        set_free(*candidate, free);
+        try {
+            if (stage.name == "cell") {
+                Project seed(*candidate);
+                FitSequenceOptions anchor;
+                anchor.experiments = {stage.scope};
+                select_scope(seed, anchor);
+                const auto anchor_scope = fitted_experiments(seed);
+                for (auto& entry : parameter_entries(seed))
+                    if (entry.parameter && !in_scope(seed, entry, anchor_scope)) entry.parameter->free = false;
+                const auto seeded = fit_once(seed, callbacks, false);
+                if (seeded.result.status == FitStatus::CANCELLED || cancelled()) return "cancelled";
+                if (seeded.result.status == FitStatus::ERROR)
+                    return "engine_refusal: the anchored cell fit failed";
+                for (auto& entry : parameter_entries(*candidate))
+                    if (contains(group, entry.path)) {
+                        const auto value = seeded.result.values.find(entry.path);
+                        if (value != seeded.result.values.end()) entry.parameter->value = value->second;
+                    }
+            }
+            fitted = fit_once(*candidate, callbacks, joint);
+        } catch (const std::exception& error) {
+            return std::string("engine_refusal: ") + error.what();
+        }
+        const auto& result = fitted.result;
+        outcome.chi_square_after = result.reduced_chi_square;
+        outcome.stopping_rule = result.stopping_rule;
+        if (result.status == FitStatus::CANCELLED || cancelled()) return "cancelled";
+        if (result.status == FitStatus::ERROR) return "engine_refusal";
+        if (!result.converged && result.stopping_rule != "no_accepted_step")
+            return "not_converged:" + result.stopping_rule;
+        if (!std::isfinite(fitted.wss)) return "non_finite_objective";
+        if (std::isfinite(accepted_wss) && fitted.wss > accepted_wss + 1e-12 * std::max(1.0, accepted_wss))
+            return "objective_rose";
+        if (const auto check = physical_check(*accepted, *candidate); !check.empty())
+            return check.starts_with("check_unavailable:") ? check : "check_failed:" + check;
+        if (joint) {
+            const auto& baseline = accepted_result ? accepted_result->banks : result.pre_fit_banks;
+            if (const auto check = component_check(bank_names, baseline, result.banks); !check.empty()) return check;
+        }
+        covariance = covariance_of(fitted, path_of);
+        if (!covariance.available) return "missing_covariance";
+        for (const auto& pair : covariance.pairs)
+            if (!std::isfinite(outcome.pair_correlation) || std::abs(pair.correlation) > std::abs(outcome.pair_correlation)) {
+                outcome.pair_first = pair.first;
+                outcome.pair_second = pair.second;
+                outcome.pair_correlation = pair.correlation;
+            }
+        return {};
+    };
+    const auto prior_chi_square = [&] {
+        return accepted_result ? accepted_result->reduced_chi_square : std::numeric_limits<double>::quiet_NaN();
+    };
+    const auto strong_pair = [](const Covariance& covariance) {
+        return std::any_of(covariance.pairs.begin(), covariance.pairs.end(),
+                           [](const Pair& pair) { return std::abs(pair.correlation) > 0.99; });
+    };
+
     for (const auto& stage : plan.stages) {
         FitSequenceStageOutcome outcome;
         outcome.name = stage.name;
         outcome.scope = stage.scope;
         outcome.tried = stage.paths;
-        outcome.status = "skipped";
+        outcome.chi_square_before = prior_chi_square();
         if (!stage.skipped.empty()) {
+            outcome.status = "skipped";
             outcome.reason = stage.skipped;
-            report.stages.push_back(outcome);
-            if (callbacks.on_stage) callbacks.on_stage(outcome);
+            record(outcome);
             continue;
         }
         if (stage.name == "adp" && !options.keep_distinct_adp) {
@@ -782,208 +902,69 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
                 const auto ties = tie_mixed_sites(*accepted);
                 report.relations_added.insert(report.relations_added.end(), ties.begin(), ties.end());
             } catch (const std::exception&) {
-                return finish("handed_back", "mixed_site_relation_refused");
+                return fell_back("mixed_site_relation_refused", outcome);
             }
         }
-        outcome.chi_square_before = accepted_result ? accepted_result->reduced_chi_square
-                                                    : std::numeric_limits<double>::quiet_NaN();
-        const auto attempt = [&](const std::vector<std::string>& group, FitOutcome& fitted,
-                                 std::unique_ptr<Project>& candidate, std::string& failure) {
-            auto free = accepted_free;
-            free.insert(group.begin(), group.end());
-            candidate = std::make_unique<Project>(*accepted);
-            set_free(*candidate, free);
-            try {
-                if (stage.name == "cell") {
-                    Project seed(*candidate);
-                    FitSequenceOptions anchor;
-                    anchor.experiments = {stage.scope};
-                    select_scope(seed, anchor);
-                    // Fit this cell with the anchor's own scales/offsets before admitting the full joint trial.
-                    const auto anchor_scope = fitted_experiments(seed);
-                    for (auto& entry : parameter_entries(seed))
-                        if (entry.parameter && !in_scope(seed, entry, anchor_scope)) entry.parameter->free = false;
-                    const auto seeded = fit_once(seed, callbacks, false);
-                    if (seeded.result.status == FitStatus::CANCELLED) { failure = "cancelled"; return false; }
-                    if (seeded.result.status == FitStatus::ERROR)
-                        throw std::runtime_error("the anchored cell fit failed");
-                    for (auto& entry : parameter_entries(*candidate))
-                        if (contains(group, entry.path)) {
-                            const auto value = seeded.result.values.find(entry.path);
-                            if (value != seeded.result.values.end()) entry.parameter->value = value->second;
-                        }
-                }
-                fitted = fit_once(*candidate, callbacks, joint);
-            } catch (const std::exception& error) {
-                failure = std::string("engine_refusal: ") + error.what();
-                return false;
-            }
-            if (callbacks.should_cancel && callbacks.should_cancel()) { failure = "cancelled"; return false; }
-            const auto& r = fitted.result;
-            // A fit that finds no step that lowers the objective leaves the values where they were: the group stays free
-            // for the stages after it.
-            if (!r.converged && r.stopping_rule != "no_accepted_step") { failure = "not_converged:" + r.stopping_rule; return false; }
-            if (!std::isfinite(fitted.wss)) { failure = "non_finite_objective"; return false; }
-            if (fitted.wss > accepted_wss + 1e-12 * std::max(1.0, accepted_wss) && std::isfinite(accepted_wss)) {
-                failure = "objective_rose";
-                return false;
-            }
-            if (const auto check = physical_check(*accepted, *candidate); !check.empty()) {
-                failure = "check_failed:" + check;
-                return false;
-            }
-            if (accepted_result && joint)
-                if (const auto check = component_check(*accepted_result, r); !check.empty()) {
-                    failure = "check_failed:" + check;
-                    return false;
-                }
-            return true;
-        };
-        std::unique_ptr<Project> candidate;
         FitOutcome fitted;
-        std::string failure;
-        std::vector<std::string> group = stage.paths;
-        bool ok = attempt(group, fitted, candidate, failure);
-        if (failure == "cancelled") return restore("cancelled", "cancelled");
-        if (ok) {
-            const auto free_count = accepted_free.size() + group.size();
-            if (fitted.result.correlations.empty() && free_count > 1) {
-                outcome.status = "handed_back";
-                outcome.reason = "missing_covariance";
-                report.stages.push_back(outcome);
-                return finish("handed_back", outcome.reason);
-            }
-            const auto pairs = pairs_of(fitted.result, path_of);
-            for (const auto& pair : pairs)
-                if (!(std::fabs(pair.correlation) <= std::fabs(outcome.pair_correlation))) {
-                    outcome.pair_first = pair.first;
-                    outcome.pair_second = pair.second;
-                    outcome.pair_correlation = pair.correlation;
-                }
-            std::vector<std::string> drops;
-            try {
-                drops = fit_sequence_rules::correlation_drops(
-                    std::vector<std::string>(accepted_free.begin(), accepted_free.end()), group, pairs, options.fixed);
-            } catch (const std::domain_error& error) {
-                outcome.status = "handed_back";
-                outcome.reason = error.what();
-                report.stages.push_back(outcome);
-                return finish("handed_back", outcome.reason);
-            }
+        Covariance covariance;
+        std::unique_ptr<Project> candidate;
+        auto group = stage.paths;
+        auto failure = attempt(stage, group, fitted, covariance, candidate, outcome);
+        if (failure == "cancelled") return restore("cancelled", failure);
+        if (!failure.empty()) return fell_back(failure, outcome);
+        try {
+            auto drops = fit_sequence_rules::correlation_drops(
+                {accepted_population.begin(), accepted_population.end()}, group, covariance.pairs, options.fixed);
             if (!drops.empty()) {
                 outcome.undone = true;
                 dropped_in[report.stages.size()] = drops;
                 std::erase_if(group, [&](const std::string& path) { return contains(drops, path); });
-                if (group.empty()) {
-                    outcome.status = "handed_back";
-                    outcome.reason = "no_remaining_subset";
-                    report.stages.push_back(outcome);
-                    return finish("handed_back", outcome.reason);
-                }
-                ok = attempt(group, fitted, candidate, failure);
-                if (failure == "cancelled") return restore("cancelled", "cancelled");
-                if (ok) {
-                    try {
-                        if (!fit_sequence_rules::correlation_drops(
-                                 std::vector<std::string>(accepted_free.begin(), accepted_free.end()), group,
-                                 pairs_of(fitted.result, path_of), options.fixed)
-                                 .empty()) {
-                            ok = false;
-                            failure = "correlation_after_retry";
-                        }
-                    } catch (const std::domain_error& error) {
-                        ok = false;
-                        failure = error.what();
-                    }
-                }
-                if (!ok) {
-                    outcome.status = "handed_back";
-                    outcome.reason = "reduced_set_failed:" + failure;
-                    report.stages.push_back(outcome);
-                    return finish("handed_back", outcome.reason);
-                }
-                outcome.status = "reduced";
+                if (group.empty()) return fell_back("no_remaining_subset", outcome);
+                failure = attempt(stage, group, fitted, covariance, candidate, outcome);
+                if (failure == "cancelled") return restore("cancelled", failure);
+                if (failure.empty() && strong_pair(covariance)) failure = "correlation_after_retry";
+                if (!failure.empty()) return fell_back("reduced_set_failed:" + failure, outcome);
             }
+        } catch (const std::domain_error& error) {
+            return fell_back(error.what(), outcome);
         }
-        if (!ok) {
-            outcome.status = "handed_back";
-            outcome.reason = failure;
-            report.stages.push_back(outcome);
-            if (failure.starts_with("engine_refusal") && !any_accepted) return restore("refused", failure);
-            return finish("handed_back", failure);
-        }
-        if (outcome.status == "skipped") outcome.status = "accepted";
-        accepted = std::move(candidate);
-        for (const auto& path : group) {
-            accepted_free.insert(path);
-            released_in.emplace(path, stage.name);
-        }
-        accepted_result = fitted.result;
-        accepted_wss = fitted.wss;
-        any_accepted = true;
+        outcome.status = outcome.undone ? "reduced" : "accepted";
         outcome.accepted = group;
-        outcome.chi_square_after = fitted.result.reduced_chi_square;
-        outcome.stopping_rule = fitted.result.stopping_rule;
-        report.stages.push_back(outcome);
-        if (callbacks.on_stage) callbacks.on_stage(outcome);
+        adopt(std::move(candidate), std::move(fitted), std::move(covariance), group, stage.name);
+        record(outcome);
     }
     if (!any_accepted) return restore("refused", "no_eligible_parameter");
-    // Members undone for a correlation get one fit with the whole model: an early correlation often comes from a model
-    // still far from the data. They stay only when the stage rules pass for them now (ADR-0118).
+    const auto final_attempt = [&](const std::string& name, const std::vector<std::string>& group) {
+        FitSequenceStageOutcome outcome;
+        outcome.name = name;
+        outcome.tried = group;
+        outcome.chi_square_before = prior_chi_square();
+        FitOutcome fitted;
+        Covariance covariance;
+        std::unique_ptr<Project> candidate;
+        auto failure = attempt({name, {}, group, {}}, group, fitted, covariance, candidate, outcome);
+        if (failure.empty() && strong_pair(covariance)) failure = "correlation_after_retry";
+        if (failure.empty() && name == "plateau" && covariance.population != accepted_population)
+            failure = "fitted_population_changed";
+        outcome.reason = failure;
+        outcome.status = failure.empty() ? "accepted" : "rejected";
+        if (failure.empty()) {
+            outcome.accepted = group;
+            adopt(std::move(candidate), std::move(fitted), std::move(covariance), group, name);
+        }
+        record(outcome);
+        return outcome;
+    };
     if (!dropped_in.empty()) {
         std::vector<std::string> again;
         for (const auto& [index, drops] : dropped_in) again.insert(again.end(), drops.begin(), drops.end());
-        auto free = accepted_free;
-        free.insert(again.begin(), again.end());
-        auto candidate = std::make_unique<Project>(*accepted);
-        set_free(*candidate, free);
-        try {
-            const auto fitted = fit_once(*candidate, callbacks, joint);
-            if (callbacks.should_cancel && callbacks.should_cancel()) return restore("cancelled", "cancelled");
-            bool ok = fitted.result.converged && std::isfinite(fitted.wss) &&
-                      fitted.wss <= accepted_wss + 1e-12 * std::max(1.0, accepted_wss) &&
-                      physical_check(*accepted, *candidate).empty() &&
-                      !(joint && !component_check(*accepted_result, fitted.result).empty());
-            if (ok)
-                ok = fit_sequence_rules::correlation_drops(
-                         std::vector<std::string>(accepted_free.begin(), accepted_free.end()), again,
-                         pairs_of(fitted.result, path_of), options.fixed)
-                         .empty();
-            if (ok) {
-                accepted = std::move(candidate);
-                accepted_free = free;
-                accepted_result = fitted.result;
-                accepted_wss = fitted.wss;
-                for (const auto& [index, drops] : dropped_in) {
-                    auto& stage = report.stages[index];
-                    stage.accepted.insert(stage.accepted.end(), drops.begin(), drops.end());
-                    stage.reason = "released again with the whole model";
-                    for (const auto& path : drops) released_in.emplace(path, stage.name);
-                }
-            }
-        } catch (const std::exception&) {
-            // A strong pair remains or the engine refused the wider fit: the reduced sets stand.
-        }
+        if (final_attempt("reintroduction", again).reason == "cancelled") return restore("cancelled", "cancelled");
     }
-    // One more fit of the same free set tests the plateau (ADR-0118).
-    {
-        auto candidate = std::make_unique<Project>(*accepted);
-        FitOutcome again;
-        try {
-            again = fit_once(*candidate, callbacks, joint);
-        } catch (const std::exception&) {
-            return finish("completed", "pass_limit");
-        }
-        if (callbacks.should_cancel && callbacks.should_cancel()) return restore("cancelled", "cancelled");
-        const bool reached = fit_sequence_rules::plateau(accepted_result->reduced_chi_square, again.result.reduced_chi_square);
-        if (again.result.converged && std::isfinite(again.wss) && again.wss <= accepted_wss + 1e-12 * std::max(1.0, accepted_wss) &&
-            physical_check(*accepted, *candidate).empty()) {
-            accepted = std::move(candidate);
-            accepted_result = again.result;
-            accepted_wss = again.wss;
-        }
-        return finish("completed", reached ? "plateau" : "pass_limit");
-    }
+    const auto plateau = final_attempt("plateau", {});
+    if (plateau.reason == "cancelled") return restore("cancelled", "cancelled");
+    const bool reached = plateau.status == "accepted" &&
+                         fit_sequence_rules::plateau(plateau.chi_square_before, plateau.chi_square_after);
+    return finish("completed", reached ? "plateau" : "pass_limit");
 }
 
 namespace {

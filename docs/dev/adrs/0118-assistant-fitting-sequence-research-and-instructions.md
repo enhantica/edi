@@ -72,14 +72,16 @@ sequence.
   positive-definite metric, extinction ≥ 0, and a positive peak width at every listed reflection from the family's
   closed form: the Gaussian variance is not negative and the combined Thompson-Cox-Hastings width is positive, so a
   Lorentzian term below zero is allowed while the peak keeps its width. A held, unchanged value is not checked. In a
-  joint fit a stage is judged by the pooled reduced chi-square, which must fall, and no dataset's chi-square may rise by
+  joint fit a stage is judged by the summed weighted chi-square, which may stay the same or fall, and no dataset's
+  chi-square may rise by
   more than 2 % of its value before the stage; a larger rise hands back (owner, 2026-12-02: freeing the lab asymmetry
   of the PbSO₄ D1A and lab case raises D1A by 1.46 % while the pooled value falls). Residual windows without a measured limit are recorded in the report and gate nothing.
 - **Hand-back.** A strong pair between two accepted parameters, missing covariance, a failed reduced-set fit, no
   remaining subset, a failed or unavailable check, missing prerequisites or an engine refusal stop the sequence at the
   last accepted state with a typed reason.
 - **Stop.** Every stage is completed or skipped. After the last, at most one more same-set fit tests
-  `|χ²ᵣ,new − χ²ᵣ,old| ≤ 0.001 × max(1, |χ²ᵣ,old|)`. The stop reason and each fit's own stopping rule are recorded.
+  `|χ²ᵣ,new − χ²ᵣ,old| ≤ 0.001 × max(1, |χ²ᵣ,old|)`. The final reintroduction and plateau fits each have their own row and stopping rule. A rejected plateau fit leaves
+  the accepted result in place and ends at the pass limit.
 - **Mixed sites.** Before the ADP stage, atoms sharing a site in one phase get one shared isotropic displacement
   relation, reusing a matching one; occupancies stay fixed; a request to keep distinct ADPs wins.
 - **Result.** One structured report: the summary (scope, stop reason, N, P, N − P, χ²ᵣ, Rp, Rwp and Rexp for powder,
