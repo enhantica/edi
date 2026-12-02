@@ -2729,6 +2729,9 @@ Popup {
             if (!header)
                 return false;
             edge = ItemLocator.visibleRect(header);
+        } else if (target === "onlineLoad.source" || target === "onlineLoad.field.id" || target === "onlineLoad.search") {
+            above = target !== "onlineLoad.search";
+            bar = above ? "onlineFields" : "onlineResults";
         } else {
             const pickers = ItemLocator.find(window, "parameters.pickers");
             if (!pickers || !panel.isWithin(item, pickers))

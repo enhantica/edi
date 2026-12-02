@@ -326,6 +326,11 @@ AppDialog {
         // the kind's third field; for experiments and data Technique and Instrument; then Search and Clear, each as wide
         // as a column, and the search's message.
         readonly property real cellWidth: (width - 2 * EaStyle.Sizes.fontPixelSize) / 3
+        Item {
+            width: column.width
+            height: AppState.tutorialSpaceFor("onlineFields")
+            visible: height > 0
+        }
         Row {
             spacing: EaStyle.Sizes.fontPixelSize
             EaElements.ComboBox {
@@ -440,6 +445,12 @@ AppDialog {
                     }
                 }
             }
+        }
+
+        Item {
+            width: column.width
+            height: AppState.tutorialSpaceFor("onlineResults")
+            visible: height > 0
         }
 
         // The count above the table, for every search (the owner, 2026-11-04).
