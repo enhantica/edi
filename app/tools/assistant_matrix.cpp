@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// One run of the assistant example matrix (tools/assistant_matrix.py, edi ADR-0118 §5): the desktop app opens one CLI
+// example, connects the signed-in ChatGPT account with the chosen model, asks the built-in assistant to fit the example
+// with Show actions on or off, waits for the turn to end and writes what happened. A developer tool, never shipped.
+//
+// The run's environment:
+//   EDI_MATRIX_DIR      where the run's record goes (created)
+//   EDI_MATRIX_PROJECT  the CLI example, a folder name under docs/user/cli
+//   EDI_MATRIX_SHOW     1: Show actions on
+//   EDI_MATRIX_MODEL    the model's id or listed name (default gpt-6.2-sol)
+//   EDI_MATRIX_EFFORT   the reasoning effort (default medium)
+//   EDI_MATRIX_PROMPT   the request (default: fit this project)
+//   EDI_MATRIX_APPROVE  1: approve sending the project to ChatGPT; without it the run stops before connecting
+//   EDI_MATRIX_LIMIT    seconds the turn may take (default 1800)
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QPointer>
+#include <QQmlApplicationEngine>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QSettings>
+#include <QSurfaceFormat>
+#include <QTemporaryDir>
+#include <QThreadPool>
+#include <QTimer>
+#include <QUrl>
+#include <QtQml/qqmlextensionplugin.h>
+#include <cstdio>
+#include <exception>
+
+#include "app_info.hpp"
+#include "assistant_view_model.hpp"
+#include "demo_driver.hpp"
+#include "engine_setup.hpp"
+#include "project_view_model.hpp"
+#include "row_table_model.hpp"
+#include "run_log.hpp"
+#include "session.hpp"
+
+Q_IMPORT_QML_PLUGIN(edi_appPlugin)
+
+namespace edi_app {
+namespace {
+
+QString setting(const char* name, const QString& fallback) {
+    const QString value = qEnvironmentVariable(name);
+    return value.isEmpty() ? fallback : value;
+}
+
+class MatrixRun : public QObject {
+   public:
+    explicit MatrixRun(QQuickWindow& window) : QObject(&window), window_(window), dir_(qEnvironmentVariable("EDI_MATRIX_DIR")) {}
+
+    void start() {
+        auto* engine = qmlEngine(window_.contentItem());
+        session_ = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+        assistant_ = session_ ? session_->assistant() : nullptr;
+        if (!assistant_ || dir_.path().isEmpty() || !dir_.mkpath(QStringLiteral(".")))
+            return finish(QStringLiteral("refused"), QStringLiteral("no assistant or no EDI_MATRIX_DIR"));
+        // Sending a project to a provider needs the person running the matrix to say so.
+        if (qEnvironmentVariableIntValue("EDI_MATRIX_APPROVE") != 1)
+            return finish(QStringLiteral("refused"), QStringLiteral("EDI_MATRIX_APPROVE=1 is not set"));
+        QSettings settings(settings_file_path(), QSettings::IniFormat);
+        settings.setValue(QStringLiteral("Assistant/Providers/chatgpt/selection"),
+                          QStringList{setting("EDI_MATRIX_MODEL", QStringLiteral("gpt-6.2-sol")),
+                                      setting("EDI_MATRIX_EFFORT", QStringLiteral("medium"))});
+        settings.sync();
+        window_.requestActivate();
+        assistant_->setActionWindow(&window_);
+        assistant_->setShowActions(qEnvironmentVariableIntValue("EDI_MATRIX_SHOW") != 0);
+        const QString project = qEnvironmentVariable("EDI_MATRIX_PROJECT");
+        const QString copy = copies_.isValid() ? copy_cli_project(project, QDir(copies_.path())) : QString();
+        if (project.isEmpty() || copy.isEmpty() || !session_->openProject(QUrl::fromLocalFile(copy)))
+            return finish(QStringLiteral("refused"), QStringLiteral("cannot open ") + project);
+        clock_.start();
+        step_.setInterval(250);
+        connect(&step_, &QTimer::timeout, this, [this] { advance(); });
+        step_.start();
+    }
+
+   private:
+    void advance() {
+        waited_ += step_.interval();
+        const qint64 limit = 1000LL * setting("EDI_MATRIX_LIMIT", QStringLiteral("1800")).toLongLong();
+        if (stage_ < 3 && waited_ > 120000) return finish(QStringLiteral("error"), QStringLiteral("could not connect: ") + assistant_->lastError());
+        switch (stage_) {
+        case 0:  // the project open and calculated
+            if (auto* project = session_->project(); !project || project->calculating() || !project->viewSettled()) break;
+            if (QQuickItem* tab = find(QStringLiteral("appBar.tab.project"))) QMetaObject::invokeMethod(tab, "click");
+            assistant_->signIn();
+            next();
+            break;
+        case 1:  // the outgoing-context offer, approved by EDI_MATRIX_APPROVE
+            if (!assistant_->contextConsentIdentity().isEmpty() && !assistant_->connected())
+                assistant_->acceptConnectionOffer(assistant_->contextConsentIdentity());
+            if (!assistant_->connected() || !assistant_->draftAdmissionReady()) break;
+            next();
+            break;
+        case 2:
+            if (!assistant_->draftAdmissionReady() || waited_ < 1000) break;
+            assistant_->send(setting("EDI_MATRIX_PROMPT", QStringLiteral("Fit this project.")));
+            next();
+            break;
+        default:
+            if (waited_ > limit) return finish(QStringLiteral("timeout"), QStringLiteral("the turn did not end"));
+            if (waited_ < 3000 || assistant_->state() == QLatin1String("agent_active") ||
+                assistant_->state() == QLatin1String("connecting"))
+                break;
+            finish(assistant_->lastError().isEmpty() ? QStringLiteral("ended") : QStringLiteral("error"), assistant_->lastError());
+        }
+    }
+    void next() {
+        ++stage_;
+        waited_ = 0;
+    }
+    QQuickItem* find(const QString& name) const {
+        QList<QQuickItem*> all{window_.contentItem()};
+        for (int at = 0; at < all.size(); ++at) {
+            if (all[at]->objectName() == name) return all[at];
+            all.append(all[at]->childItems());
+        }
+        return nullptr;
+    }
+    // The conversation as the panel holds it: each row's kind, text, status and payload.
+    QJsonArray transcript() const {
+        QJsonArray rows;
+        auto* model = assistant_ ? assistant_->messages() : nullptr;
+        if (!model) return rows;
+        const auto roles = model->roleNames();
+        for (int row = 0; row < model->rowCount(); ++row) {
+            QJsonObject item;
+            for (auto role = roles.cbegin(); role != roles.cend(); ++role)
+                item.insert(QString::fromUtf8(role.value()), QJsonValue::fromVariant(model->index(row, 0).data(role.key())));
+            rows.append(item);
+        }
+        return rows;
+    }
+    void write(const QString& name, const QByteArray& bytes) const {
+        QFile file(dir_.filePath(name));
+        if (file.open(QIODevice::WriteOnly)) file.write(bytes);
+    }
+    void finish(const QString& outcome, const QString& message) {
+        step_.stop();
+        QJsonObject record{{"outcome", outcome},
+                           {"message", message},
+                           {"project", qEnvironmentVariable("EDI_MATRIX_PROJECT")},
+                           {"show_actions", qEnvironmentVariableIntValue("EDI_MATRIX_SHOW") != 0},
+                           {"model", setting("EDI_MATRIX_MODEL", QStringLiteral("gpt-6.2-sol"))},
+                           {"effort", setting("EDI_MATRIX_EFFORT", QStringLiteral("medium"))},
+                           {"seconds", clock_.isValid() ? clock_.elapsed() / 1000.0 : 0.0},
+                           {"state", assistant_ ? assistant_->state() : QString()}};
+        if (assistant_) {
+            write(QStringLiteral("transcript.json"), QJsonDocument(transcript()).toJson(QJsonDocument::Indented));
+            write(QStringLiteral("work-report.json"), assistant_->workReportDocument().toUtf8());
+        }
+        write(QStringLiteral("record.json"), QJsonDocument(record).toJson(QJsonDocument::Indented));
+        std::fprintf(stdout, "assistant-matrix: %s %s\n", qPrintable(outcome), qPrintable(message));
+        const int code = outcome == QLatin1String("ended") ? 0 : 1;
+        QTimer::singleShot(0, this, [code] { QCoreApplication::exit(code); });
+    }
+
+    QQuickWindow& window_;
+    QDir dir_;
+    QPointer<Session> session_;
+    QPointer<AssistantViewModel> assistant_;
+    QTemporaryDir copies_;
+    QTimer step_;
+    QElapsedTimer clock_;
+    int stage_ = 0, waited_ = 0;
+};
+
+int run(int argc, char** argv) {
+    select_freetype_engine(argc, argv);
+    QGuiApplication app(argc, argv);
+    QGuiApplication::setOrganizationName(settings_organisation());
+    QGuiApplication::setApplicationName(QStringLiteral("EasyDiffraction"));
+    use_design_font();
+    require_freetype_engine();
+    QSurfaceFormat format = QSurfaceFormat::defaultFormat();
+    format.setRedBufferSize(8);
+    format.setGreenBufferSize(8);
+    format.setBlueBufferSize(8);
+    QSurfaceFormat::setDefaultFormat(format);
+    // The person's own settings and accounts stay untouched: the run keeps its settings in its own folder.
+    use_fresh_settings();
+    RunLog run_log({run_log_directory()});
+    RunLog::install(&run_log);
+    run_log.start(run_log_header());
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &run_log, &RunLog::finish);
+    QQmlApplicationEngine engine;
+    configure_engine(engine);
+    engine.loadFromModule("edi.app", "Main");
+    auto* window = engine.rootObjects().isEmpty() ? nullptr : qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+    if (window == nullptr) return 1;
+    window->resize(1280, 768);
+    auto* matrix = new MatrixRun(*window);
+    QTimer::singleShot(1000, matrix, [matrix] { matrix->start(); });
+    const int code = QGuiApplication::exec();
+    QThreadPool::globalInstance()->clear();
+    QThreadPool::globalInstance()->waitForDone();
+    return code;
+}
+
+}  // namespace
+}  // namespace edi_app
+
+int main(int argc, char** argv) {
+    try {
+        return edi_app::run(argc, argv);
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "edi_app_assistant_matrix: %s\n", error.what());
+        return 1;
+    }
+}

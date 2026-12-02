@@ -128,6 +128,13 @@ same stages, and the numbers must agree within `|a − b| ≤ 1e-10 + 1e-8 × ma
 is compared with FullProf or published values on matched models, with χ²ᵣ recomputed from the reference's own
 profiles or reflection lists; a quantity without such a reference is a labelled regression pin.
 
+Before each release the assistant also runs on every example in both Show actions modes:
+`tools/assistant_matrix.py` starts the desktop app headless for each example and mode (`edi_app_assistant_matrix`),
+asks the signed-in ChatGPT account (GPT-6.2 Sol at medium effort) to fit it, and checks each run: it ended without an
+error or a refused call, the standard fit's numbers meet the example's references, the tool calls follow the
+instructions, a judge (the same model at high effort) reads the transcript, and both modes reach the same result. It
+writes a summary table and the logs; CI replays the recorded exchanges only.
+
 ### 6. What remains of earlier assistant plans
 
 The read surface (`inspect_project`, `inspect_data`) and the sequence report cover the planned state snapshot and

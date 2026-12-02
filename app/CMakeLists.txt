@@ -897,6 +897,12 @@ if(TARGET edi_assistant_native AND EDI_APP_ASSISTANT AND NOT EMSCRIPTEN)
                                                          edi_assistant_native Qt6::Svg)
     add_dependencies(edi_app_assistant_demo edi_app_build_commit)
     set_target_properties(edi_app_assistant_demo PROPERTIES WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE)
+    # One run of the assistant example matrix with a real, signed-in provider (tools/assistant_matrix.py).
+    qt_add_executable(edi_app_assistant_matrix EXCLUDE_FROM_ALL tools/assistant_matrix.cpp "${EDI_APP_BUILD_COMMIT_CPP}")
+    target_link_libraries(edi_app_assistant_matrix PRIVATE edi_app_module edi_app_moduleplugin ${EDI_GUI_BASE_TARGETS}
+                                                           edi_assistant_native Qt6::Svg)
+    add_dependencies(edi_app_assistant_matrix edi_app_build_commit)
+    set_target_properties(edi_app_assistant_matrix PROPERTIES WIN32_EXECUTABLE FALSE MACOSX_BUNDLE FALSE)
 endif()
 
 if(NOT EMSCRIPTEN)
