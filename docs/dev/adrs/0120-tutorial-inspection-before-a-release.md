@@ -38,6 +38,8 @@ same class kept coming back in lessons not yet looked at.
    A card dragged away loses its arrow. The outline pulses once on release, and Next places the card by the new target.
    The walk also fails a card that points at a group in place of the control its step names, and
    `tools/docs/card_targets.py --check` refuses a card whose target is a group while its step asks for an action.
+   A tutorial starts with the workflow sidebar visible. A connected assistant stays signed in and opens when the
+   learner reaches the step that uses it.
 3. **Every card points at exactly the control its text names**, outlined and with the pointer on it: a button, field,
    table cell or column, tab, menu, dialog, status-bar item or chart plot. A sidebar group is the target only when the
    step is about the group itself; when the control is folded or scrolled away, the tutorial unfolds or scrolls first.

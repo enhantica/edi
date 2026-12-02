@@ -216,6 +216,9 @@ Popup {
         panel.backgroundEstimates = 0;
         panel.loadedEntries = [];
         AppState.tutorialRunning = true;
+        // Start on the workflow sidebar. A connected account stays connected for any later assistant step.
+        Session.assistant?.dismissChatReveal();
+        Preferences.assistantShown = false;
         // Each tutorial starts Examples clean, without an earlier tutorial's search: the catalogue itself, so it holds
         // whether or not the Examples group is built yet.
         if (Session.examples) {
