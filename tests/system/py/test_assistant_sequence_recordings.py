@@ -10,12 +10,16 @@ import edi
 import pytest
 
 from tests.fixtures.assistant_sequence.oracles import CASES, FAMILIES, ROOT
+from tools.assistant_matrix import crysta_revision, runtime_pin
 
 CAPTURES = ROOT / 'tests/fixtures/assistant_sequence'
 PROVIDERS = ('chatgpt', 'claude', 'copilot')
 ADR = ROOT / 'docs/dev/adrs/0118-assistant-fitting-sequence-research-and-instructions.md'
 INPUT_FIELDS = {'case', 'fixture_digest', 'scope', 'givens', 'anchors', 'sequence_version'}
 FIT_OUTPUTS = {'analysis/results.csv', 'analysis/results_experiments.csv'}
+# Measured from the verified Linux 0.172.0 package's bin/codex-app-server.
+# Its input.json archive SHA-256 matches tools/deps/assistant-runtime/recipe.yaml.
+CAPTURE_RUNTIME_SHA256 = '655bd2929df7731b065db1b9c2e6ecbf9acff22fac882f4239fab303757ac8c7'
 
 
 def compare(expected, received):
@@ -86,6 +90,45 @@ def assert_canonical_call(call, case, digest):
     )
 
 
+def assert_capture_exchange(record):
+    revision = record.get('edi_revision')
+    assert isinstance(revision, str) and re.fullmatch(r'[0-9a-f]{40}', revision), (
+        'The capture must retain the running app revision'
+    )
+    assert record.get('crysta_revision') == crysta_revision(), (
+        'The capture must identify the pinned crysta source'
+    )
+    assert record.get('sdk_source_kind') in {'manifest', 'local_without_manifest'}, (
+        'The capture must record how the SDK source was identified'
+    )
+    pin = runtime_pin()
+    assert record.get('runtime_pin') == pin and record.get('runtime') == {
+        'version': pin.replace('codex ', 'codex-app-server ', 1),
+        'sha256': CAPTURE_RUNTIME_SHA256,
+    }, 'The capture must retain the verified VM Codex executable and version'
+    instructions = (ROOT / 'data/assistant/instructions.md').read_bytes()
+    assert record.get('instruction_digest') == hashlib.sha256(instructions).hexdigest(), (
+        'The capture must bind the canonical instruction bytes'
+    )
+    rendered = instructions.replace(b'{{build_commit}}', revision.encode())
+    assert record.get('instructions_sha256') == hashlib.sha256(rendered).hexdigest(), (
+        'The capture must bind the instructions rendered for the recorded app revision'
+    )
+    prompt = record.get('submitted_prompt')
+    assert isinstance(prompt, str) and prompt.strip(), (
+        'The capture must retain the submitted prompt'
+    )
+    terminal = record.get('assistant_terminal')
+    assert (
+        isinstance(terminal, dict)
+        and terminal.get('status') == 'completed'
+        and terminal.get('native_settlement') == 'settled'
+        and terminal.get('message_status') == 'completed'
+        and isinstance(terminal.get('text'), str)
+        and terminal['text'].strip()
+    ), 'The capture must retain the completed assistant message and native terminal'
+
+
 def load_chatgpt_recording(case):
     source = CASES / case / 'project'
     path = CAPTURES / case / 'chatgpt.json'
@@ -100,10 +143,7 @@ def load_chatgpt_recording(case):
     assert (record.get('model'), record.get('effort')) == ('gpt-6.2-sol', 'medium'), (
         'The VM recording must use GPT-6.2 Sol at medium effort'
     )
-    assert all(
-        isinstance(record.get(name), str) and record[name].strip()
-        for name in ('edi_revision', 'crysta_revision', 'runtime_pin', 'instruction_digest')
-    ), 'The capture must retain both revisions, the runtime pin and the instruction digest'
+    assert_capture_exchange(record)
     calls = [
         call for call in record['tool_calls'] if call['tool'] in {'run_fit_sequence', 'run_fit'}
     ]
@@ -136,7 +176,7 @@ def load_chatgpt_recording(case):
     assert isinstance(table, str) and table.strip(), (
         'The capture must retain the complete native report table for the panel replay'
     )
-    return arguments, report, table
+    return record, arguments, table
 
 
 def test_capture_manifest_accounts_for_every_prep_case_and_provider():
@@ -173,18 +213,73 @@ def test_adr_records_provider_as_not_yet_captured(provider):
     )
 
 
+@pytest.fixture(scope='module')
+def captured_engine_fits(tmp_path_factory):
+    results = {}
+    for case in FAMILIES:
+        record, _, table = load_chatgpt_recording(case)
+        target = tmp_path_factory.mktemp(case) / 'project'
+        shutil.copytree(CASES / case / 'project', target)
+        observed = edi.Project.load(target).fit_sequence()
+        results[case] = record['report'], table, observed.pop('table'), observed
+    return results
+
+
 @pytest.mark.parametrize('case', tuple(FAMILIES))
-def test_chatgpt_recording_matches_inputs_and_engine_report(case, tmp_path):
-    _, report, table = load_chatgpt_recording(case)
-    source = CASES / case / 'project'
-    target = tmp_path / 'project'
-    shutil.copytree(source, target)
-    observed = edi.Project.load(target).fit_sequence()
+def test_chatgpt_recording_matches_inputs_and_engine_report(case, captured_engine_fits):
+    expected, _, _, observed = captured_engine_fits[case]
     assert observed['stages'] and observed['parameters'], (
         'The fresh engine witness must execute and return a scientific fit for this case'
     )
-    assert observed.pop('table') == table, 'The captured table must match the fresh engine table'
-    compare(observed, report)
+    compare(expected, observed)
+
+
+@pytest.mark.parametrize('case', tuple(FAMILIES))
+def test_chatgpt_recording_matches_engine_table(case, captured_engine_fits):
+    _, captured, observed, _ = captured_engine_fits[case]
+    assert observed == captured, 'The captured table must match the fresh engine table'
+
+
+@pytest.mark.parametrize(
+    ('field', 'value', 'requirement'),
+    [
+        ('edi_revision', '', 'running app revision'),
+        ('crysta_revision', '', 'pinned crysta source'),
+        ('sdk_source_kind', '', 'how the SDK source was identified'),
+        ('runtime_pin', 'codex 0.162.1', 'verified VM Codex executable and version'),
+        ('runtime.sha256', '0' * 64, 'verified VM Codex executable and version'),
+        ('instruction_digest', '0' * 64, 'canonical instruction bytes'),
+        ('instructions_sha256', '0' * 64, 'instructions rendered for the recorded app revision'),
+        ('submitted_prompt', '', 'submitted prompt'),
+        ('assistant_terminal.status', 'interrupted', 'completed assistant message'),
+        ('assistant_terminal.native_settlement', 'pending', 'completed assistant message'),
+        ('assistant_terminal.message_status', 'in_progress', 'completed assistant message'),
+        ('assistant_terminal.text', '', 'completed assistant message'),
+    ],
+    ids=[
+        'app-revision',
+        'crysta-revision',
+        'sdk-source',
+        'runtime-pin',
+        'runtime-hash',
+        'canonical-hash',
+        'rendered-hash',
+        'prompt',
+        'turn-status',
+        'settlement',
+        'message-status',
+        'terminal-text',
+    ],
+)
+def test_capture_exchange_refuses_missing_or_changed_evidence(field, value, requirement):
+    record, _, _ = load_chatgpt_recording('pd-neut-cwl_lbco-hrpt')
+    key, _, nested = field.partition('.')
+    if nested:
+        record[key][nested] = value
+    else:
+        record[key] = value
+    with pytest.raises(AssertionError, match=requirement):
+        assert_capture_exchange(record)
 
 
 @pytest.mark.parametrize('wrong', [2.4, '2.0', float('nan')], ids=['value', 'unit-type', 'nan'])

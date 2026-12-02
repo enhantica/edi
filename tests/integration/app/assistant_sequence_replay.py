@@ -20,10 +20,15 @@ def rows(path):
     return [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
 
 
-def start_actor(folder, provider, monkeypatch, *, calls=None, scenario=''):
+def start_actor(folder, provider, monkeypatch, *, calls=None, scenario='', terminal=None):
     folder.mkdir()
     wire = folder / 'provider.jsonl'
     config = {'turns': [list(calls or ())]}
+    if terminal is not None:
+        config.update(
+            final_text=terminal['text'],
+            fixture_provider_terminal={'status': terminal['status'], 'error_presence': 'null'},
+        )
     binary = Path(os.environ.get('EDI_ASSISTANT_UI_PROBE', BINARY))
     with monkeypatch.context() as environment:
         if provider != 'chatgpt':
@@ -87,9 +92,61 @@ def open_replay_panel(actor):
     actor.until(lambda _row: native._original_toolbar_pane_state(actor)['opened'])
 
 
-def replay_turn(tmp_path, monkeypatch, provider, source, arguments):
+def assert_captured_turn(actor, project, emitted, capture):
+    starts = native._session_wire(actor, 'turn/start')
+    assert len(starts) == 1, 'The captured prompt must cross exactly one native turn boundary'
+    request = starts[0]['params']
+    assert request['input'] and request['input'][0] == {
+        'type': 'text',
+        'text': capture['submitted_prompt'],
+    }, 'The first Codex input must be the captured user prompt verbatim'
+
+    started = [row['params'] for row in emitted if row.get('method') == 'turn/started']
+    ended = [row['params'] for row in emitted if row.get('method') == 'turn/completed']
+    assert len(started) == len(ended) == 1, (
+        'The captured turn must emit exactly one terminal event'
+    )
+    turn = ended[0]['turn']
+    expected = capture['assistant_terminal']
+    assert (ended[0]['threadId'], turn['id']) == (request['threadId'], started[0]['turn']['id']), (
+        'The terminal event must settle the replayed request'
+    )
+    assert turn['status'] == expected['status'] and [
+        item['text'] for item in turn['items'] if item['type'] == 'agentMessage'
+    ] == [expected['text']], 'The replayed terminal event must carry the captured status and text'
+
+    work, _ = native._provider_actual_report(actor, project, status=expected['status'])
+    (receipt,) = work['scope_coverage']['turns']
+    assert (
+        receipt['thread_id']['value'],
+        receipt['turn_id']['value'],
+        receipt['terminal']['value'],
+        receipt['native_settlement'],
+    ) == (request['threadId'], turn['id'], expected['status'], expected['native_settlement']), (
+        'The native work report must attest settlement of the replayed request'
+    )
+    messages = [
+        (row['kind'], row['status'], row['text'])
+        for item in work['history_evidence']
+        if item['attempt_id']['value'] == receipt['attempt_id']
+        and (row := item['row'])['kind'] in {'user', 'assistant'}
+    ]
+    assert messages == [
+        ('user', 'completed', capture['submitted_prompt']),
+        ('assistant', expected['message_status'], expected['text']),
+    ], 'The native work report must retain the captured request and closing message'
+    assert actor.last['ui']['state'] == 'idle', (
+        'The desktop must reach idle on the settled captured turn'
+    )
+
+
+def replay_turn(tmp_path, monkeypatch, provider, source, arguments, *, capture=None):
     call = native.tool_call('run_fit_sequence', 'recorded-fit', **arguments)
-    actor, wire = start_actor(tmp_path / provider, provider, monkeypatch, calls=[call])
+    prompt = capture['submitted_prompt'] if capture is not None else PROMPT
+    terminal = capture['assistant_terminal'] if capture is not None else None
+    actor, wire = start_actor(
+        tmp_path / provider, provider, monkeypatch, calls=[call], terminal=terminal
+    )
     try:
         project = tmp_path / 'project'
         shutil.copytree(source, project)
@@ -104,16 +161,15 @@ def replay_turn(tmp_path, monkeypatch, provider, source, arguments):
             open_replay_panel(actor)
         actor.until(lambda _row: native.qml(actor, 'Session.assistant.draftAdmissionReady'))
         fit_starts = actor.last['ui']['fit_starts']
-        assert native.qml(actor, f'Session.assistant.submitDraft({json.dumps(PROMPT)})'), (
+        assert native.qml(actor, f'Session.assistant.submitDraft({json.dumps(prompt)})'), (
             'The desktop must submit the recorded user turn to the selected adapter'
         )
         if provider == 'chatgpt':
             native._session_completed(actor, 1, seconds=REPLAY_TERMINAL_SECONDS)
-            calls = [
-                row['params']
-                for row in rows(actor.trace.with_suffix('.sent.jsonl'))
-                if row.get('method') == 'item/tool/call'
-            ]
+            emitted = rows(actor.trace.with_suffix('.sent.jsonl'))
+            if capture is not None:
+                assert_captured_turn(actor, project, emitted, capture)
+            calls = [row['params'] for row in emitted if row.get('method') == 'item/tool/call']
             assert [(item['tool'], item['arguments']) for item in calls] == [
                 ('run_fit_sequence', call['arguments'])
             ], 'The Codex conversation must dispatch exactly the recorded tool arguments'

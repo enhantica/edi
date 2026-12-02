@@ -46,7 +46,7 @@ class MainActor:
         self.gate = folder / 'release-final'
         config_path = folder / 'peer.json'
         config_path.write_text(
-            json.dumps({**config, 'trace': str(self.trace), 'final_text': FINAL})
+            json.dumps({'final_text': FINAL, **config, 'trace': str(self.trace)})
         )
         executable = folder / 'codex'
         executable.write_text(f'#!{sys.executable}\n' + (SUPPORT / 'codex_peer.py').read_text())

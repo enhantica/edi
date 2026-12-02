@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-02T21:42:57Z
+# measured_utc = 2026-12-02T21:45:45Z
 #
-# Recorded from: scoped BEER comparison with the published observation mask
-# Collected tests: 273228; with a reported duration: 90759
-# Module-scoped fixture costs recorded: 235
+# Recorded from: scoped published BEER mask and recorded desktop exchange verification
+# Collected tests: 273254; with a reported duration: 90770
+# Module-scoped fixture costs recorded: 237
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 273211
+# inventory_python = 273237
 # inventory_cpp = 17
-# inventory_measured = 192807
-# inventory_unmeasured = 80421
+# inventory_measured = 192849
+# inventory_unmeasured = 80405
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94423
+# inventory_pr_python = 94449
 
 0.490	tests/fixtures/assistant_matrix/test_matrix.py::test_beer_requires_the_weighted_fullprof_objective
 0.000	tests/fixtures/assistant_matrix/test_matrix.py::test_capture_rejects_runtime_or_model_drift
@@ -191261,20 +191261,27 @@ UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_cif_attachment.py:
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_cif_attachment.py::test_binary_cif_refusal_explains_why_it_is_unreadable
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_project_replacement.py::test_saved_project_awaits_user_confirmation[quiet]
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_project_replacement.py::test_saved_project_awaits_user_confirmation[shown]
+0.000	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_displays_native_table[pd-neut-cwl_lbco-hrpt]
+0.000	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_displays_native_table[pd-neut-tof_ferrite-austenite-beer_joint]
+0.000	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_displays_native_table[pd-neut-tof_si-sepd]
+0.000	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_displays_native_table[pd-neut-xray-cwl_pbso4-d1a-lab]
+0.000	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_displays_native_table[pd-xray-cwl_pbso4-lab]
+0.000	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_displays_native_table[sc-neut-cwl_pr2nio4-5c2]
+0.000	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_displays_native_table[sc-neut-tof_taurine-senju]
+0.002	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[pd-neut-cwl_lbco-hrpt]
+0.000	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[pd-neut-tof_ferrite-austenite-beer_joint]
+0.010	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[pd-neut-tof_si-sepd]
+0.010	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[pd-neut-xray-cwl_pbso4-d1a-lab]
+0.010	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[pd-xray-cwl_pbso4-lab]
+0.000	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[sc-neut-cwl_pr2nio4-5c2]
+0.000	tests/system/app/test_assistant_sequence_capture_replay.py::test_chatgpt_capture_reaches_the_real_adapter[sc-neut-tof_taurine-senju]
 0.004	tests/system/app/test_assistant_sequence_models.py::test_default_copilot_uses_acp_while_the_headless_trial_is_pending
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_sequence_models.py::test_explicit_copilot_model_survives_catalogue_refresh
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_sequence_models.py::test_fresh_copilot_ignores_the_previous_providers_saved_model
-UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_sequence_replay.py::test_chatgpt_capture_reaches_the_real_adapter_and_panel[pd-neut-cwl_lbco-hrpt]
-UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_sequence_replay.py::test_chatgpt_capture_reaches_the_real_adapter_and_panel[pd-neut-tof_ferrite-austenite-beer_joint]
-UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_sequence_replay.py::test_chatgpt_capture_reaches_the_real_adapter_and_panel[pd-neut-tof_si-sepd]
-UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_sequence_replay.py::test_chatgpt_capture_reaches_the_real_adapter_and_panel[pd-neut-xray-cwl_pbso4-d1a-lab]
-UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_sequence_replay.py::test_chatgpt_capture_reaches_the_real_adapter_and_panel[pd-xray-cwl_pbso4-lab]
-UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_sequence_replay.py::test_chatgpt_capture_reaches_the_real_adapter_and_panel[sc-neut-cwl_pr2nio4-5c2]
-UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_sequence_replay.py::test_chatgpt_capture_reaches_the_real_adapter_and_panel[sc-neut-tof_taurine-senju]
 0.000	tests/system/app/test_assistant_sequence_replay.py::test_offline_fit_card_displays_native_table[chatgpt]
 0.000	tests/system/app/test_assistant_sequence_replay.py::test_offline_fit_card_displays_native_table[claude]
 0.000	tests/system/app/test_assistant_sequence_replay.py::test_offline_fit_card_displays_native_table[copilot]
-0.003	tests/system/app/test_assistant_sequence_replay.py::test_offline_fit_turn_reaches_each_real_adapter[chatgpt]
+0.000	tests/system/app/test_assistant_sequence_replay.py::test_offline_fit_turn_reaches_each_real_adapter[chatgpt]
 0.000	tests/system/app/test_assistant_sequence_replay.py::test_offline_fit_turn_reaches_each_real_adapter[claude]
 0.000	tests/system/app/test_assistant_sequence_replay.py::test_offline_fit_turn_reaches_each_real_adapter[copilot]
 UNMEASURED:failed-in-this-run	tests/system/app/test_assistant_step_folding.py::test_different_finished_steps_share_one_expandable_row
@@ -191717,7 +191724,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_app_collection_referen
 0.000	tests/system/py/test_approved_palettes.py::test_independent_oklab_observer_reaches_neutral_and_nonidentity_controls
 0.700	tests/system/py/test_assistant_fit_sequence.py::test_held_cell_stays_fixed_and_reuses_the_mixed_site_relation
 0.270	tests/system/py/test_assistant_fit_sequence.py::test_invalid_scope_leaves_the_project_untouched
-4.950	tests/system/py/test_assistant_fit_sequence.py::test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_written
+3.710	tests/system/py/test_assistant_fit_sequence.py::test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_written
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::test_joint_powder_matches_fullprof_for_the_shared_factors
 1.090	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reaches_matched_fullprof_values[pd-neut-cwl_lbco-hrpt]
 0.920	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reaches_matched_fullprof_values[sc-neut-cwl_pr2nio4-5c2]
@@ -191817,18 +191824,37 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_magnetic.p
 0.190	tests/system/py/test_assistant_sequence_magnetic.py::test_sequence_plans_a_final_magnetic_stage_only_for_magnetic_cases[nonmagnetic]
 0.000	tests/system/py/test_assistant_sequence_pbso4_lab.py::test_pbso4_lab_matches_reference_objective
 0.005	tests/system/py/test_assistant_sequence_pbso4_lab.py::test_pbso4_lab_matches_reference_parameters
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_adr_records_provider_as_not_yet_captured[Claude]
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_adr_records_provider_as_not_yet_captured[GitHub Copilot]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_adr_records_provider_as_not_yet_captured[Claude]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_adr_records_provider_as_not_yet_captured[GitHub Copilot]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_capture_binding_ignores_fit_output_but_binds_analysis_inputs
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_capture_binding_refuses_a_common_wrong_scope
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_capture_exchange_refuses_missing_or_changed_evidence[app-revision]
+0.010	tests/system/py/test_assistant_sequence_recordings.py::test_capture_exchange_refuses_missing_or_changed_evidence[canonical-hash]
+0.010	tests/system/py/test_assistant_sequence_recordings.py::test_capture_exchange_refuses_missing_or_changed_evidence[crysta-revision]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_capture_exchange_refuses_missing_or_changed_evidence[message-status]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_capture_exchange_refuses_missing_or_changed_evidence[prompt]
+0.010	tests/system/py/test_assistant_sequence_recordings.py::test_capture_exchange_refuses_missing_or_changed_evidence[rendered-hash]
+0.010	tests/system/py/test_assistant_sequence_recordings.py::test_capture_exchange_refuses_missing_or_changed_evidence[runtime-hash]
+0.010	tests/system/py/test_assistant_sequence_recordings.py::test_capture_exchange_refuses_missing_or_changed_evidence[runtime-pin]
+0.010	tests/system/py/test_assistant_sequence_recordings.py::test_capture_exchange_refuses_missing_or_changed_evidence[sdk-source]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_capture_exchange_refuses_missing_or_changed_evidence[settlement]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_capture_exchange_refuses_missing_or_changed_evidence[terminal-text]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_capture_exchange_refuses_missing_or_changed_evidence[turn-status]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_capture_manifest_accounts_for_every_prep_case_and_provider
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-neut-cwl_lbco-hrpt]
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-neut-tof_ferrite-austenite-beer_joint]
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-neut-tof_si-sepd]
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-neut-xray-cwl_pbso4-d1a-lab]
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-xray-cwl_pbso4-lab]
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[sc-neut-cwl_pr2nio4-5c2]
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[sc-neut-tof_taurine-senju]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[pd-neut-cwl_lbco-hrpt]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[pd-neut-tof_ferrite-austenite-beer_joint]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[pd-neut-tof_si-sepd]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[pd-neut-xray-cwl_pbso4-d1a-lab]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[pd-xray-cwl_pbso4-lab]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[sc-neut-cwl_pr2nio4-5c2]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_engine_table[sc-neut-tof_taurine-senju]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-neut-cwl_lbco-hrpt]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-neut-tof_ferrite-austenite-beer_joint]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-neut-tof_si-sepd]
+0.010	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-neut-xray-cwl_pbso4-d1a-lab]
+0.010	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-xray-cwl_pbso4-lab]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[sc-neut-cwl_pr2nio4-5c2]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[sc-neut-tof_taurine-senju]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_report_comparison_refuses_a_bad_numeric_result[nan]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_report_comparison_refuses_a_bad_numeric_result[unit-type]
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_report_comparison_refuses_a_bad_numeric_result[value]
@@ -273332,8 +273358,9 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 6.489	tests/integration/py/test_tutorial_strategy.py
 # module-cost: 2.933	tests/integration/py/test_weight_fraction_app.py
 # module-cost: 4.815	tests/system/app/test_assistant_cif_attachment.py
+# module-cost: 183.858	tests/system/app/test_assistant_sequence_capture_replay.py
 # module-cost: 6.696	tests/system/app/test_assistant_sequence_models.py
-# module-cost: 58.667	tests/system/app/test_assistant_sequence_replay.py
+# module-cost: 59.094	tests/system/app/test_assistant_sequence_replay.py
 # module-cost: 136.195	tests/system/app/test_disabled_phase_projection.py
 # module-cost: 0.951	tests/system/app/test_likes_feedback.py
 # module-cost: 1.390	tests/system/app/test_magnetic_operator_workflow.py
@@ -273353,6 +273380,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 15.510	tests/system/py/test_assistant_sequence_asymmetry_off.py
 # module-cost: 3.165	tests/system/py/test_assistant_sequence_magnetic.py
 # module-cost: 16.575	tests/system/py/test_assistant_sequence_pbso4_lab.py
+# module-cost: 41.310	tests/system/py/test_assistant_sequence_recordings.py
 # module-cost: 2.570	tests/system/py/test_assistant_sequence_sepd.py
 # module-cost: 2.937	tests/system/py/test_atom_position_contract.py
 # module-cost: 8.499	tests/system/py/test_atomic_displacement_count.py

@@ -6,12 +6,11 @@ import shutil
 import edi
 import pytest
 
-from tests.fixtures.assistant_sequence.oracles import CASES, FAMILIES
+from tests.fixtures.assistant_sequence.oracles import CASES
 from tests.integration.app.assistant_sequence_replay import replay_turn
 from tests.system.py.test_assistant_sequence_recordings import (
     PROVIDERS,
     compare,
-    load_chatgpt_recording,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -61,13 +60,4 @@ def test_offline_fit_turn_reaches_each_real_adapter(offline_fit_replays, provide
 def test_offline_fit_card_displays_native_table(offline_fit_replays, provider):
     _, table, replays = offline_fit_replays
     _, rendered = replays[provider]
-    assert_displayed(table, rendered)
-
-
-@pytest.mark.parametrize('case', tuple(FAMILIES))
-def test_chatgpt_capture_reaches_the_real_adapter_and_panel(tmp_path, monkeypatch, case):
-    source = CASES / case / 'project'
-    arguments, expected, table = load_chatgpt_recording(case)
-    report, rendered = replay_turn(tmp_path, monkeypatch, 'chatgpt', source, arguments)
-    compare(expected, report)
     assert_displayed(table, rendered)
