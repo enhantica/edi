@@ -17,7 +17,7 @@ import EasyApplication.Gui.Elements as EaElements
 import edi.app
 import EasyApplication.Gui.Logic as EaLogic
 
-EaElements.Dialog {
+AppDialog {
     id: dialog
 
     property alias projectName: projectNameField.text

@@ -45,7 +45,8 @@ same class kept coming back in lessons not yet looked at.
    The walk records the missing arrow as a placement failure.
    Beside a dialog, the card wraps to fit the free side of the window when at least 12 em are available.
    If a control near the dialog's edge lacks room for the card, shift the dialog sideways when both fit in the
-   window and the card stays clear of the controls the step names.
+   window and the card stays clear of the controls the step names. Keep the project form's full-width fields
+   within arrow reach from the outside by using narrower side padding during a tutorial.
    Fit results keep the entire summary visible and let the agreement table scroll horizontally if the card needs the space.
    The modeless online search can also place a card in blank space inside its window. Its title, controls, labels
    and populated results stay clear.
