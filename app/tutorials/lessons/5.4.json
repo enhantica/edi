@@ -114,7 +114,7 @@
         },
         {
           "title": "Save as a project folder",
-          "text": "Choose **As project folder…** and, in the file dialog that opens, save candidate A as a new folder named `cosio_candidate_a`.",
+          "text": "Choose **As project folder…** and, in the file dialog that opens, save candidate A as a new folder named `cosio_candidate_a`. If that folder is there from an earlier run, go to another folder first and save it there, still named `cosio_candidate_a`.",
           "page": "project",
           "target": "project.saveAs.folder",
           "tab": "basic",
@@ -186,7 +186,7 @@
         },
         {
           "title": "Save as a project folder",
-          "text": "Choose **As project folder…** and, in the file dialog that opens, save candidate B as a new folder named `cosio_candidate_b`.",
+          "text": "Choose **As project folder…** and, in the file dialog that opens, save candidate B as a new folder named `cosio_candidate_b`. If that folder is there from an earlier run, go to another folder first and save it there, still named `cosio_candidate_b`.",
           "page": "project",
           "target": "project.saveAs.folder",
           "tab": "basic",
@@ -233,7 +233,7 @@
         },
         {
           "title": "Compare the moment sizes",
-          "text": "Candidate B's moments: **|M|** of Co1 about 1.5 μB and **My** of Co2 about 0.5 μB. Co²⁺ has three unpaired electrons, so a moment near 3 μB is expected: candidate A's 3.15 and 2.59 μB are close to it, candidate B's are far below it.",
+          "text": "Candidate B's moments: **|M|** of Co1 about 1.5 μB and **My** of Co2 about 0.5 μB. A Co²⁺ ion with three unpaired electrons gives 3 μB from spin alone, and its orbital moment can add more. Candidate A's 3.15 and 2.59 μB are of that size, candidate B's are far below it. This is a plausibility check: the fit statistics decide.",
           "page": "structure",
           "target": "atomSiteMoments.list",
           "tab": "basic"
@@ -254,7 +254,7 @@
         },
         {
           "title": "Choose the candidate",
-          "text": "Candidate B ends at a reduced χ² of about 57.0, candidate A at about 6.25. Keep the candidate with the lower value only if its residual is also smaller at the magnetic peaks and its moments are near the 3 μB expected for Co²⁺: here candidate A, saved in `cosio_candidate_a`. Next: lesson 5.5, Type IV.",
+          "text": "Candidate B ends at a reduced χ² of about 57.0, candidate A at about 6.25. Keep the candidate with the lower value only if its residual is also smaller at the magnetic peaks: here candidate A, saved in `cosio_candidate_a`. Its moments, about 3 μB, are also plausible for Co²⁺. Next: lesson 5.5, Type IV.",
           "page": "analysis",
           "target": "statusBar.fit.values"
         }

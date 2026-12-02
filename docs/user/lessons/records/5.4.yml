@@ -208,6 +208,7 @@ steps:
     check: menu:project.saveAs.folder
   - title: Save as a project folder
     text: Choose **As project folder…** and, in the file dialog that opens, save candidate A as a new folder named `cosio_candidate_a`.
+      If that folder is there from an earlier run, go to another folder first and save it there, still named `cosio_candidate_a`.
     page: project
     target: project.saveAs.folder
     tab: basic
@@ -313,6 +314,7 @@ steps:
     check: menu:project.saveAs.folder
   - title: Save as a project folder
     text: Choose **As project folder…** and, in the file dialog that opens, save candidate B as a new folder named `cosio_candidate_b`.
+      If that folder is there from an earlier run, go to another folder first and save it there, still named `cosio_candidate_b`.
     page: project
     target: project.saveAs.folder
     tab: basic
@@ -402,8 +404,9 @@ steps:
     target: appBar.tab.structure
     check: page:structure
   - title: Compare the moment sizes
-    text: 'Candidate B''s moments: **|M|** of Co1 about 1.5 μB and **My** of Co2 about 0.5 μB. Co²⁺ has three unpaired electrons,
-      so a moment near 3 μB is expected: candidate A''s 3.15 and 2.59 μB are close to it, candidate B''s are far below it.'
+    text: 'Candidate B''s moments: **|M|** of Co1 about 1.5 μB and **My** of Co2 about 0.5 μB. A Co²⁺ ion with three unpaired
+      electrons gives 3 μB from spin alone, and its orbital moment can add more. Candidate A''s 3.15 and 2.59 μB are of that
+      size, candidate B''s are far below it. This is a plausibility check: the fit statistics decide.'
     page: structure
     target: atomSiteMoments.list
     tab: basic
@@ -427,8 +430,10 @@ steps:
     '
   explain: 'Both groups allow Mx, My and Mz on Co1 and only My on Co2. They differ in how the moments of the 4 equivalent
     Co atoms of a site are related: in 62.441 they cancel, in 62.448 they add up to a net moment. Candidate A gives 3.15 μB
-    on Co1 and 2.59 μB on Co2, close to the 3 μB of the three unpaired electrons of Co²⁺. Candidate B gives 1.45 and 0.53(40)
-    μB: much smaller, and the Co2 value is poorly determined.'
+    on Co1 and 2.59 μB on Co2. Candidate B gives 1.45 and 0.53(40) μB: much smaller, and the Co2 value is poorly determined.
+    3 μB is the spin-only moment of Co²⁺, with three unpaired electrons. The ordered moment of a real Co²⁺ ion also has an
+    orbital part and depends on the material, so 3 μB is only the expected size, not a value the fit must reach. The moments
+    check that a candidate is plausible; the reduced χ² and the residual at the magnetic peaks choose between the candidates.'
 - id: step-09
   action: Choose a candidate.
   interfaces:
@@ -439,10 +444,11 @@ steps:
     \    low, high = residual_range(project)\n    print(f'{label}: reduced χ² {result.reduced_chi_square:.2f}, residual {low:.0f}\
     \ to {high:.0f} counts')\nby_chi_square = min(candidates, key=lambda label: candidates[label][1].reduced_chi_square)\n\
     by_residual = min(candidates, key=lambda label: max(map(abs, residual_range(candidates[label][0]))))\nprint('Lowest reduced\
-    \ χ²:', by_chi_square, '· smallest residual from 10 to 40°:', by_residual)\n# This code checks two of the three criteria.\
-    \ The third is yours: are the moments plausible?\n# Compare them with the 3 μB of the three unpaired electrons of Co2+\
-    \ (step 8).\nfor label in sorted({by_chi_square, by_residual}):\n    print('Moments of candidate', label)\n    print_moments(candidates[label][0])\n\
-    # Both statistics and the moments favour candidate A. The report below shows it.\nproject = project_a"
+    \ χ²:', by_chi_square, '· smallest residual from 10 to 40°:', by_residual)\n# This code checks the two criteria that choose.\
+    \ Then check that the moments are plausible:\n# of the size of the 3 μB spin-only moment of Co2+, which an orbital part\
+    \ can raise (step 8).\nfor label in sorted({by_chi_square, by_residual}):\n    print('Moments of candidate', label)\n\
+    \    print_moments(candidates[label][0])\n# Both statistics favour candidate A, and its moments are plausible. The report\
+    \ below shows it.\nproject = project_a"
   callouts:
   - title: Open the Analysis page
     text: Open the **Analysis** page.
@@ -451,16 +457,17 @@ steps:
     check: page:analysis
   - title: Choose the candidate
     text: 'Candidate B ends at a reduced χ² of about 57.0, candidate A at about 6.25. Keep the candidate with the lower value
-      only if its residual is also smaller at the magnetic peaks and its moments are near the 3 μB expected for Co²⁺: here
-      candidate A, saved in `cosio_candidate_a`. Next: lesson 5.5, Type IV.'
+      only if its residual is also smaller at the magnetic peaks: here candidate A, saved in `cosio_candidate_a`. Its moments,
+      about 3 μB, are also plausible for Co²⁺. Next: lesson 5.5, Type IV.'
     page: analysis
     target: statusBar.fit.values
   cli: 'grep -H _fit_result.reduced_chi_square cosio_candidate_a/analysis/analysis.edi cosio_candidate_b/analysis/analysis.edi
 
     '
-  explain: 'Keep the candidate with the lower reduced χ² only when its residual at the magnetic peaks is also smaller and
-    its moments are plausible. Candidate A wins on all three: reduced χ² 6.25 against 57.03, a residual within 172 against
-    1451 counts, and moments near 3 μB. Candidate A is the known D20 model of lesson 5.1, with the same 47 free parameters.'
+  explain: 'Keep the candidate with the lower reduced χ² only when its residual at the magnetic peaks is also smaller. Candidate
+    A wins on both: reduced χ² 6.25 against 57.03, and a residual within 172 against 1451 counts. Its moments, 3.15 and 2.59
+    μB, are also of the size expected for Co²⁺; candidate B''s are not. Candidate A is the known D20 model of lesson 5.1,
+    with the same 47 free parameters.'
 results:
 - 'Candidate A, 62.441: reduced χ² 6.25, residual from 10 to 40° between −129 and +172 counts, Co1 3.15 μB and Co2 2.588(40)
   μB.'
