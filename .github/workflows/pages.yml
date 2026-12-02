@@ -120,7 +120,7 @@ jobs:
         run: |
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/edi-releases.json"
           pixi run site-build --require-outputs --base-url https://easydiffraction.org/ --github-releases "$RUNNER_TEMP/edi-releases.json"
-      - name: Place the public site at the root
+      - name: Check and stamp the public site
         run: |
           for path in dev webapp; do
             [ ! -e "website/_build/$path" ] || { echo "the public site must not own /$path/"; exit 1; }
@@ -128,13 +128,11 @@ jobs:
           if [ -n "$EDI_DOCS_TAG" ]; then
             python3 tools/ci/docs_release.py stamp website/_build
           fi
-          mkdir -p site
-          cp -R website/_build/. site/
       - name: Upload documentation
         uses: ./.github/actions/store
         with:
           artifact: pages-docs-${{ github.run_attempt }}
-          path: site
+          path: website/_build
           include-hidden-files: true
           if-no-files-found: error
 
