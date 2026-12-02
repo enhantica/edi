@@ -105,7 +105,7 @@ Popup {
     readonly property real arrowHalfBase: EaStyle.Sizes.fontPixelSize * 0.6
     readonly property real cardRadius: 4
     readonly property real arrowMargin: panel.cardRadius + 0.5 + panel.arrowHalfBase
-    property real cardWidthLimit: Infinity
+    property real placedWidth: 0
     // The header row's small text and the instruction's larger one.
     readonly property real headerSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.86)
     // The instruction at the app's own text size (the owner, 2026-12-02); only the header row is smaller.
@@ -2364,15 +2364,38 @@ Popup {
             panel.placementItems(child, plots, controls);
     }
 
-    function choosePlacement(geometry, sides, protectedControls, plots, controls) {
+    function heightAtWidth(width) {
+        if (Math.abs(width - panel.width) < 0.01 && panel.height > 0)
+            return panel.height;
+        let height = panel.topPadding + panel.bottomPadding;
+        let visibleCount = 0;
+        for (const child of panel.contentItem.children) {
+            if (!child.visible)
+                continue;
+            const label = child === waitRow ? waitLabel : child;
+            if ([instruction, helpLabel, waitLabel, endLabel].includes(label)) {
+                wrapMeasure.font = label.font;
+                wrapMeasure.textFormat = label.textFormat;
+                wrapMeasure.text = label.text;
+                wrapMeasure.width = Math.max(1, width - panel.leftPadding - panel.rightPadding - (child === waitRow ? label.x : 0));
+                height += Math.ceil(wrapMeasure.implicitHeight);
+            } else {
+                height += child.height;
+            }
+            ++visibleCount;
+        }
+        return height + Math.max(0, visibleCount - 1) * panel.contentItem.spacing;
+    }
+
+    function choosePlacement(geometry, sides, protectedControls, plots, controls, cardWidth = panel.width, cardHeight = panel.height, allowFallback = true) {
         const rect = geometry.rect;
         const margin = EaStyle.Sizes.fontPixelSize;
         const minX = 1;
-        const maxX = Overlay.overlay.width - panel.width - minX;
+        const maxX = Overlay.overlay.width - cardWidth - minX;
         const appBar = protectedControls.find(entry => entry.name === "appBar")?.rect;
         const statusBar = protectedControls.find(entry => entry.name === "statusBar")?.rect;
         const minY = Math.max(margin, appBar ? appBar.y + appBar.height : 0);
-        const maxY = Math.min(Overlay.overlay.height - margin, statusBar ? statusBar.y : Infinity) - panel.height;
+        const maxY = Math.min(Overlay.overlay.height - margin, statusBar ? statusBar.y : Infinity) - cardHeight;
         const keepClear = protectedControls.map(entry => entry.rect);
         const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
         const cx = rect.x + rect.width / 2, cy = rect.y + rect.height / 2;
@@ -2388,7 +2411,7 @@ Popup {
         };
         for (const side of sides) {
             const vertical = side === "above" || side === "below";
-            const size = vertical ? panel.width : panel.height;
+            const size = vertical ? cardWidth : cardHeight;
             const centre = (vertical ? cx : cy) - size / 2;
             const middle = vertical ? cx : cy;
             const minimum = Math.max(vertical ? minX : minY, middle - size + panel.arrowMargin);
@@ -2402,14 +2425,14 @@ Popup {
                 positions.push(clamp(start - size, minimum, maximum), clamp(end, minimum, maximum));
             }
             const gap = panel.arrowReach - 0.5;
-            const x = side === "left" ? rect.x - gap - panel.width : rect.x + rect.width + gap;
-            const y = side === "above" ? rect.y - gap - panel.height : rect.y + rect.height + gap;
+            const x = side === "left" ? rect.x - gap - cardWidth : rect.x + rect.width + gap;
+            const y = side === "above" ? rect.y - gap - cardHeight : rect.y + rect.height + gap;
             for (const pos of positions)
                 add(side, vertical ? pos : x, vertical ? y : pos, Math.abs(pos - centre));
         }
         let best = null, bestScore = Infinity;
         const scoreCandidate = candidate => {
-            const outer = Qt.rect(candidate.x, candidate.y, panel.width, panel.height);
+            const outer = Qt.rect(candidate.x, candidate.y, cardWidth, cardHeight);
             const covered = keepClear.filter(r => panel.intersects(r, outer)).length;
             if (covered * 10000000 > bestScore)
                 return;
@@ -2419,21 +2442,22 @@ Popup {
             const tier = overData ? 3 : overControls > 0 ? 2 : overPlot ? 1 : 0;
             const score = covered * 10000000 + tier * 100000 + overControls * 1000 + Math.max(0, sides.indexOf(candidate.side)) * 300 + candidate.travel;
             if (score < bestScore) {
+                candidate.covered = covered;
                 best = candidate;
                 bestScore = score;
             }
         };
         for (const candidate of candidates)
             scoreCandidate(candidate);
-        if (bestScore >= 10000000) {
+        if (allowFallback && bestScore >= 10000000) {
             // A fixed arrow may leave no clear position next to the target. Find room away from it and
             // leave the outline in place so the card and the named controls both remain readable.
-            const columns = new Set([minX, maxX, clamp(cx - panel.width / 2, minX, maxX)]);
-            const rows = new Set([minY, maxY, clamp(cy - panel.height / 2, minY, maxY)]);
+            const columns = new Set([minX, maxX, clamp(cx - cardWidth / 2, minX, maxX)]);
+            const rows = new Set([minY, maxY, clamp(cy - cardHeight / 2, minY, maxY)]);
             for (const r of keepClear) {
-                columns.add(clamp(r.x - panel.width, minX, maxX));
+                columns.add(clamp(r.x - cardWidth, minX, maxX));
                 columns.add(clamp(r.x + r.width, minX, maxX));
-                rows.add(clamp(r.y - panel.height, minY, maxY));
+                rows.add(clamp(r.y - cardHeight, minY, maxY));
                 rows.add(clamp(r.y + r.height, minY, maxY));
             }
             for (const x of columns) {
@@ -2443,12 +2467,12 @@ Popup {
                             side: "",
                             x,
                             y,
-                            travel: Math.hypot(x + panel.width / 2 - cx, y + panel.height / 2 - cy)
+                            travel: Math.hypot(x + cardWidth / 2 - cx, y + cardHeight / 2 - cy)
                         });
                 }
             }
         }
-        return best;
+        return allowFallback || best?.covered === 0 ? best : null;
     }
 
     property Item placedTarget: null
@@ -2577,8 +2601,9 @@ Popup {
         const leftRail = dialogRect ? Math.min(dialogRect.x, r.x - gap) : Infinity;
         const rightRail = dialogRect ? width - Math.max(dialogRect.x + dialogRect.width, r.x + r.width + gap) : Infinity;
         const railWidth = Math.max(leftRail, rightRail) - 1;
-        // Wrap the same instruction in the available space beside modal controls at narrow window sizes.
-        panel.cardWidthLimit = railWidth >= 12 * panel.instructionSize ? railWidth : Infinity;
+        // Wrap in the available space beside a dialog when the rail can hold the header and controls.
+        const em = panel.instructionSize;
+        const preferredWidth = railWidth >= 12 * em ? Math.min(26 * em, railWidth) : 26 * em;
         const activePage = Object.keys(panel.pages).find(key => panel.pages[key] === EaGlobals.Vars.appBarCurrentIndex);
         const sidebar = ItemLocator.find(window, `workflow.${activePage}.sidebarHost`);
         const view = AppState.mainView as MainView;
@@ -2610,7 +2635,22 @@ Popup {
                 name: target,
                 rect: r
             });
-        const position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls);
+        let cardWidth = preferredWidth;
+        let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, panel.heightAtWidth(cardWidth));
+        if (item && panel.draggedStep !== panel.step && !position?.side) {
+            // Try a taller or shorter card before giving up the fixed arrow. Keep the original font and padding.
+            for (const candidateWidth of [32, 20, 36, 16, 12].map(size => size * em)) {
+                if (Math.abs(candidateWidth - preferredWidth) < 1)
+                    continue;
+                const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, panel.heightAtWidth(candidateWidth), false);
+                if (candidate) {
+                    position = candidate;
+                    cardWidth = candidateWidth;
+                    break;
+                }
+            }
+        }
+        panel.placedWidth = cardWidth;
         const margin = EaStyle.Sizes.fontPixelSize;
         panel.x = position ? position.x : (width - panel.width) / 2;
         panel.y = position ? position.y : (height - panel.height) / 2;
@@ -2647,7 +2687,7 @@ Popup {
     modal: introducing
     dim: introducing
     closePolicy: Popup.NoAutoClose
-    width: Math.min(EaStyle.Sizes.fontPixelSize * 26, panel.cardWidthLimit)
+    width: panel.placedWidth || EaStyle.Sizes.fontPixelSize * 26
     padding: EaStyle.Sizes.fontPixelSize
     // Measure the top padding from the heading's ink.
     topPadding: Math.max(0, padding - headingInk.inkTop)
@@ -3104,6 +3144,12 @@ Popup {
         }
     }
 
+    Text {
+        id: wrapMeasure
+        visible: false
+        wrapMode: Text.WordWrap
+    }
+
     contentItem: Column {
         spacing: EaStyle.Sizes.fontPixelSize * 0.75
 
@@ -3208,6 +3254,7 @@ Popup {
             color: AppColors.calloutBorder
         }
         EaElements.Label {
+            id: instruction
             objectName: "tutorial.text"
             width: parent.width
             font.pixelSize: panel.instructionSize
@@ -3221,6 +3268,7 @@ Popup {
             }
         }
         EaElements.Label {
+            id: helpLabel
             objectName: "tutorial.targetHelp"
             visible: panel.targetHelp !== ""
             width: parent.width
@@ -3229,6 +3277,7 @@ Popup {
         }
         // Why Next stayed here, until the step changes: an icon and the reason in the card's own text colour.
         Row {
+            id: waitRow
             objectName: "tutorial.waiting"
             visible: panel.waiting
             width: parent.width
@@ -3238,6 +3287,7 @@ Popup {
                 text: "hand-point-right"
             }
             EaElements.Label {
+                id: waitLabel
                 width: parent.width - x
                 wrapMode: Text.WordWrap
                 text: panel.waitText
@@ -3253,6 +3303,7 @@ Popup {
         }
         // The last step's two ways on, each in one short sentence; the buttons name no project (the owner, 2026-11-10).
         EaElements.Label {
+            id: endLabel
             objectName: "tutorial.end"
             visible: panel.atEnd && panel.offersKeep
             width: parent.width

@@ -36,6 +36,29 @@ TestCase {
         tryVerify(() => panel.placedTarget?.objectName === "home.start" && panel.opacity === 1);
         compare(panel.coverageProblem(), "");
 
+        const em = panel.instructionSize;
+        verify(panel.heightAtWidth(12 * em) > panel.heightAtWidth(32 * em));
+        const toolbarButton = Qt.rect(13, 21, 35, 35);
+        const projectTitle = Qt.rect(183, 223, 555, 20);
+        const clear = [
+            {
+                name: "appBar",
+                rect: Qt.rect(0, 0, window.width, 77)
+            },
+            {
+                rect: projectTitle
+            }
+        ];
+        compare(panel.choosePlacement({
+            rect: toolbarButton
+        }, ["below"], clear, [], [], 26 * em, 150, false), null);
+        const wrapped = panel.choosePlacement({
+            rect: toolbarButton
+        }, ["below"], clear, [], [], 12 * em, 215, false);
+        verify(wrapped);
+        compare(wrapped.side, "below");
+        verify(!panel.intersects(Qt.rect(wrapped.x, wrapped.y, 12 * em, 215), projectTitle));
+
         const grip = findChild(panel.contentItem, "tutorial.grip");
         const pointer = findChild(panel.background, "tutorial.pointer");
         const oldX = panel.x;

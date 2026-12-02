@@ -35,7 +35,8 @@ same class kept coming back in lessons not yet looked at.
    space, then empty plot area, then unused controls. Placement reads the view and sidebar on screen. When
    the sidebar sits below the chart, controls above it are outside the sidebar. A chart tab can use either side
    when a card below it would hide the toolbar. The learner can move the card by its header grip.
-   If placing the fixed arrow would cover a protected control, leave the card clear and keep the target outline.
+   Try a wider or narrower card with the same font before removing an arrow. If the fixed arrow still cannot
+   reach without covering a protected control, leave the card clear and keep the target outline.
    The walk records the missing arrow as a placement failure.
    Beside a dialog, the card wraps to fit the free side of the window when at least 12 em are available.
    A card dragged away loses its arrow. The outline pulses once on release, and Next places the card by the new target.
