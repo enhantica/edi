@@ -28,6 +28,7 @@ from plan import (
     validate_history,
     version_key,
 )
+from versions import TEST_BUILDS
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -103,6 +104,15 @@ def calendar_tags(repo: str) -> list[str]:
         if item['draft'] and item['tag_name'].startswith('v')
     )
     return [tag for tag in tags if is_version(tag)]
+
+
+def counter_tags(repo: str) -> list[str]:
+    """The versions the next number must pass: this repository's and the test builds' (ADR-0071).
+
+    A test build's pre-release holds its number once its reservation draft here is withdrawn.
+    """
+    tags = calendar_tags(repo)
+    return tags if repo == TEST_BUILDS else [*tags, *calendar_tags(TEST_BUILDS)]
 
 
 # A release tag in either form, old YYYY.MM.N or YY.N (versions.py).
@@ -193,7 +203,7 @@ def reserve_identity(
                 raise ValueError('The draft for this source records no release date')
             date = datetime.date.fromisoformat(recorded)
         else:
-            date, version = today, next_calendar_version(calendar_tags(repo), today)
+            date, version = today, next_calendar_version(counter_tags(repo), today)
             payload = {
                 'tag_name': 'v' + version,
                 'target_commitish': commit,
