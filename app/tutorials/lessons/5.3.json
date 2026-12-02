@@ -166,7 +166,7 @@
         },
         {
           "title": "Read the Pnma box",
-          "text": "Each box gives a group's name, then its BNS number and its type. BNS is the Belov–Neronova–Smirnova numbering of magnetic space groups. The **Pnma** box, **62.441 · type I**, keeps every symmetry of the crystal structure: type I means none of its operations reverses the moments.",
+          "text": "Each box gives a group's name, then its BNS number and its type. BNS is the Belov–Neronova–Smirnova numbering of magnetic space groups. The **Pnma** box, **62.441 · type I**, keeps every symmetry of the crystal structure: type I means none of its operations includes time reversal. Its operations are those of Pnma alone.",
           "page": "structure",
           "target": "magnetic.node.15"
         },
