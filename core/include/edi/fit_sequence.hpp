@@ -70,7 +70,8 @@ struct FitSequenceStageOutcome {
 
 struct FitSequenceParameter {
     std::string path;
-    std::string name;  ///< the .edi name
+    std::string name;   ///< the .edi name
+    std::string label;  ///< the label edi's machine report gives it (cell_length_a, H1.fract_x, senju_1.scale)
     std::string stage;
     double start = 0.0;
     double value = 0.0;
