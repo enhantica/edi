@@ -786,7 +786,9 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             const QJsonArray list = document.isObject() ? document.object().value(QStringLiteral("tutorials")).toArray() : document.array();
             for (const auto& tutorial : list) ids.append(tutorial.toObject().value(QStringLiteral("id")).toString());
         }
-        steps_.push_back({"tutorials-00-start", QStringList{"resize:1280x768", "theme:light"}});
+        // EDI_DEMO_THEME=dark walks the tutorials in the dark theme, for captures of both themes.
+        const QString theme = qEnvironmentVariable("EDI_DEMO_THEME") == QLatin1String("dark") ? QStringLiteral("theme:dark") : QStringLiteral("theme:light");
+        steps_.push_back({"tutorials-00-start", QStringList{"resize:1280x768", theme}});
         for (qsizetype i = 0; i < ids.size(); ++i) {
             const QString name = QStringLiteral("tutorials-%1-%2").arg(i + 1, 2, 10, QLatin1Char('0')).arg(ids[i]);
             steps_.push_back({name, {"appBar.tab.home", "home.tutorials", QStringLiteral("show:tutorials.list:%1").arg(i),
