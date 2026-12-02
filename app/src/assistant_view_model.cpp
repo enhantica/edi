@@ -1429,12 +1429,10 @@ struct AssistantViewModel::State {
     Object core, native, plan, question;
     bool chat_reveal_requested = false;
     QString chat_reveal_question;
-    QString model, effort, error, preference_error, preference_save_error;
-    // Edi preferences, scoped to this provider, never a connection ID or provider profile.
+    QString model, effort, error, preference_error, preference_save_error, saved_choice_warning;
+    // Edi preferences are scoped to the account, independent of the conversation.
     QString choice_store, remembered_model, remembered_effort;
-    bool restore_choice_pending = true, choice_warning_shown = false, choice_read_complete = false;
-    // The remembered pair came from the provider-wide key, not this account's: it is a hint, never a notice (ADR-0118).
-    bool remembered_for_provider = false;
+    bool restore_choice_pending = true, choice_read_complete = false;
 
     bool auth_pending = false;
     unsigned session_attachment_depth = 0;
@@ -3935,6 +3933,7 @@ struct AssistantViewModel::State {
     QMap<QString, qint64> generic_summary_parts;
     quint64 generic_progress_bytes = 2;
     quint64 generic_catalog_bytes = 2; // Complete raw result objects, including array framing.
+    bool generic_catalog_complete = false;
     std::optional<Object> generic_held_row;
     QJsonValue generic_question_rpc;
     QString generic_question_item, generic_question_id, generic_question_public_id, generic_question_thread, generic_question_turn;
@@ -15743,6 +15742,7 @@ struct AssistantViewModel::State {
         generic_prepare_workspace();
         if(!projection.input_current())return;
         generic_catalog_bytes = 2;
+        generic_catalog_complete = false;
         const auto executable = runtime_executable();
         if (executable.isEmpty()) {
             generic_fail(QObject::tr("The assistant that comes with edi is missing. Reinstall edi.")); return;
@@ -16273,6 +16273,7 @@ struct AssistantViewModel::State {
                 if(account.value("hooksRan").isBool())public_account["hooksRan"]=account.value("hooksRan");
                 generic_native["account"]=public_account;generic_native["accountEpoch"]=QString::number(usage_epoch);
                 generic_native["label"]=emailProof?email:QJsonValue(provider_label());generic_native["models"]=QJsonArray{};
+                generic_catalog_complete = false;
                 accountStage("REQUEST_ADMISSION");generic_request("model/list",{{"includeHidden",true}});
             } else if(account_value.isNull() || (account_value.isObject() &&
                 (kind=="apiKey" || (kind=="amazonBedrock" && (!account.contains("usesCodexManagedCredentials") || account.value("usesCodexManagedCredentials").isBool()))))) {
@@ -16318,9 +16319,11 @@ struct AssistantViewModel::State {
             reason_code = "MODEL_CAPACITY";
             generic_size(choices, Limits::http_json_bytes); generic_native["models"] = choices;
             reason_code = "REQUEST_ADMISSION";
-            if (result.value("nextCursor").isString() && !result.value("nextCursor").toString().isEmpty())
-                generic_request("model/list", {{"includeHidden", true}, {"cursor", result.value("nextCursor")}});
+            const auto cursor = result.value("nextCursor");
+            if (cursor.isString() && !cursor.toString().isEmpty())
+                generic_request("model/list", {{"includeHidden", true}, {"cursor", cursor}});
             else {
+                generic_catalog_complete = cursor.isNull() || cursor.isString();
                 native = generic_native; sync();
                 if (!publication.input_current()) return;
                 if (!usage_epoch_exhausted && usage_read_epoch == usage_epoch) usage_account_ready = true;
@@ -16993,6 +16996,8 @@ struct AssistantViewModel::State {
             const char* reason_code = "MODEL_CAPACITY";
             generic_size(params, Limits::http_json_bytes);
             const auto choices = model_choices(params.value("data").toArray(), {}, reason_code);
+            // A runtime update can describe only the currently offered options.
+            generic_catalog_complete = false;
             generic_native["models"] = choices; native["models"] = choices; sync();
             return;
         }
@@ -19051,14 +19056,6 @@ struct AssistantViewModel::State {
         } else if (type == "error") error = bounded_error(value.value("message").toString());
         if (!queue_render()) throw std::runtime_error("Assistant presentation queue is unavailable");
     }
-    // Each provider remembers its last model and effort; ChatGPT's key is the one used before accounts existed.
-    QString provider_choice_key() const {
-#ifndef __EMSCRIPTEN__
-        return QStringLiteral("Assistant/Providers/%1/selection").arg(assistant_provider_key(active_provider_account.provider));
-#else
-        return QStringLiteral("Assistant/Providers/chatgpt/selection");
-#endif
-    }
     std::string provider_key_text() const {
 #ifndef __EMSCRIPTEN__
         return assistant_provider_key(active_provider_account.provider).toStdString();
@@ -19066,41 +19063,35 @@ struct AssistantViewModel::State {
         return "chatgpt";
 #endif
     }
-    // Each account also keeps its own, so a new account never inherits another's choice as its saved one (ADR-0118).
     QString choice_key() const {
 #ifndef __EMSCRIPTEN__
         if (!active_provider_account.id.isEmpty())
             return QStringLiteral("Assistant/Providers/%1/Accounts/%2/selection")
                 .arg(assistant_provider_key(active_provider_account.provider),
                      QString::fromLatin1(active_provider_account.id.toUtf8().toHex()));
+        return QStringLiteral("Assistant/Providers/%1/selection").arg(assistant_provider_key(active_provider_account.provider));
+#else
+        return QStringLiteral("Assistant/Providers/chatgpt/selection");
 #endif
-        return provider_choice_key();
     }
     void load_choice_preference() noexcept {
         try {
             const auto path = settings_file_path();
             const auto key = choice_key();
-            // A new store or another provider's key: the remembered pair and its read state start over.
-            const auto store = path.isEmpty() ? QString() : path + QLatin1Char('\n') + key;
+            // Retire the previous account's pair before accessing the new settings.
+            const auto store = path + QLatin1Char('\n') + key;
             if (store != choice_store) {
-                // Retire the old association before any fallible new-store preparation.
                 remembered_model.clear(); remembered_effort.clear();
                 preference_error.clear(); preference_save_error.clear();
                 choice_read_complete = false;
-                restore_choice_pending = true; choice_warning_shown = false;
+                restore_choice_pending = true; saved_choice_warning.clear();
                 choice_store = store;
             }
             if (path.isEmpty()) return; // Retired store ownership; never use a personal/default store.
             if (choice_read_complete) return;
             QSettings settings(path, QSettings::IniFormat);
             settings.sync(); // Import actual same-path recovery before interpreting absence.
-            auto read_key = key;
-            remembered_for_provider = false;
-            bool present = settings.contains(key);
-            if (!present && key != provider_choice_key() && settings.contains(provider_choice_key())) {
-                read_key = provider_choice_key();
-                remembered_for_provider = present = true;
-            }
+            const bool present = settings.contains(key);
             if (settings.status() != QSettings::NoError) {
                 preference_error = QObject::tr("Assistant preferences could not be read. Restoration will retry when the store is available.");
                 return; // Failure is NOT a completed read, including failed contains().
@@ -19111,7 +19102,7 @@ struct AssistantViewModel::State {
                 preference_error.clear();
                 return;
             }
-            const auto value = settings.value(read_key);
+            const auto value = settings.value(key);
             const auto pair = value.toStringList();
             if (settings.status() != QSettings::NoError) {
                 preference_error = QObject::tr("Assistant preferences could not be read. Restoration will retry when the store is available.");
@@ -19148,14 +19139,12 @@ struct AssistantViewModel::State {
             preference_error.clear(); // A valid explicit choice resolves only selection-owned diagnostics.
             load_choice_preference();
             remembered_model = model; remembered_effort = effort;
-            restore_choice_pending = false; choice_warning_shown = false;
+            restore_choice_pending = false; saved_choice_warning.clear();
             const auto path = settings_file_path();
             if (path.isEmpty()) { preference_error.clear(); preference_save_error.clear(); return; } // No personal/default-store fallback.
             QSettings settings(path, QSettings::IniFormat);
             // A single value binds the effort to its actual model; fallback never writes this value.
             settings.setValue(choice_key(), QStringList{model, effort});
-            if (choice_key() != provider_choice_key()) settings.setValue(provider_choice_key(), QStringList{model, effort});
-            remembered_for_provider = false;
             settings.sync();
             if (settings.status() != QSettings::NoError) {
                 preference_save_error = QObject::tr("The assistant selection changed, but its preference could not be saved.");
@@ -19185,13 +19174,22 @@ struct AssistantViewModel::State {
         if (!current()) return false;
         if ((!starting_thread && native.value("status") != "ready") || choices.isEmpty()) {
             restore_choice_pending = true;
+            saved_choice_warning.clear();
             if (starting_thread) throw std::runtime_error("The selected model has no supported default effort");
             return false; // Sign-out/empty catalogs must neither erase nor persist an automatic fallback.
         }
         const bool busy = owner.canCancel();
         if (!current() || (busy && !starting_thread)) return false;
+        const auto previous_store = choice_store;
         load_choice_preference();
         if (!current()) return false;
+        if (previous_store != choice_store) {
+            model.clear(); effort.clear();
+        }
+        bool complete = true;
+#ifndef __EMSCRIPTEN__
+        if (generic_mode) complete = generic_catalog_complete;
+#endif
         const auto available = [&](const QString& id) {
             for (const auto& value : choices) {
                 const auto row = value.toObject();
@@ -19199,23 +19197,21 @@ struct AssistantViewModel::State {
             }
             return Object{};
         };
-        if (restore_choice_pending && !remembered_model.isEmpty()) {
+        saved_choice_warning.clear();
+        const bool showing_saved_choice = model == remembered_model && effort == remembered_effort;
+        if (!remembered_model.isEmpty() && (restore_choice_pending || showing_saved_choice)) {
             const auto saved = available(remembered_model);
             if (!saved.isEmpty()) {
                 model = remembered_model;
                 const bool supported = remembered_effort.isEmpty() || saved.value("efforts").toArray().contains(remembered_effort);
                 effort = supported ? remembered_effort : QString();
                 restore_choice_pending = !supported;
-                if (supported && choice_read_complete) preference_error.clear();
-                if (!supported && !choice_warning_shown) {
-                    preference_error = QObject::tr("The saved reasoning effort is unavailable, so the provider default is used. Your setting is kept.");
-                    choice_warning_shown = true;
-                }
-            } else if (remembered_for_provider) {
-                restore_choice_pending = false; // Another account's choice: the default below, without a notice.
-            } else if (!choice_warning_shown) {
-                preference_error = QObject::tr("The saved model is unavailable. Check the model and effort before sending; your setting is kept.");
-                choice_warning_shown = true;
+                if (!supported && complete)
+                    saved_choice_warning = QObject::tr("The saved reasoning effort is unavailable, so the provider default is used. Your setting is kept.");
+            } else {
+                restore_choice_pending = true;
+                if (complete)
+                    saved_choice_warning = QObject::tr("The saved model is unavailable. Check the model and effort before sending; your setting is kept.");
             }
         }
 #ifndef __EMSCRIPTEN__
@@ -19224,21 +19220,19 @@ struct AssistantViewModel::State {
             const auto savedModel=association.value("model").toString();const auto savedEffort=association.value("effort").toString();
             const auto offered=available(savedModel);
             if(!savedModel.isEmpty() && !offered.isEmpty()) {
+                restore_choice_pending = false;
                 model=savedModel;effort=savedEffort.isEmpty() || offered.value("efforts").toArray().contains(savedEffort)?savedEffort:QString();
                 if(effort!=savedEffort)preference_error=QObject::tr("The conversation's previous reasoning effort is unavailable, so the provider default is used.");
             } else if(!savedModel.isEmpty())preference_error=QObject::tr("The conversation's previous model is unavailable. Check the selected model before continuing.");
         }
 #endif
         if (available(model).isEmpty()) {
-            // Only this account's own saved choice is a choice being replaced; a model left over from another provider
-            // or account is not (ADR-0118 §4: a fresh sign-in opens on the default without a notice).
-            const bool replacing_explicit = !model.isEmpty() && model == remembered_model && !remembered_for_provider;
             model.clear(); effort.clear();
             // The provider's edi default when its catalogue offers it (ADR-0118), else the first offered model.
             if (const auto fallback = edi::assistant::default_model(provider_key_text())) {
                 const auto named = [&](const QJsonObject& row) {
                     if (row.value("id").toString() == QString::fromStdString(fallback->model)) return true;
-                    const auto shown = row.value("display_name").toString().simplified();
+                    const auto shown = row.value("displayName").toString(row.value("display_name").toString()).simplified();
                     return std::any_of(fallback->names.begin(), fallback->names.end(), [&](const std::string& name) {
                         return shown.compare(QString::fromStdString(name), Qt::CaseInsensitive) == 0;
                     });
@@ -19255,8 +19249,6 @@ struct AssistantViewModel::State {
             if (model.isEmpty()) for (const auto& value : choices) if (value.toObject().value("available").toBool()) {
                 model = value.toObject().value("id").toString(); break;
             }
-            if (replacing_explicit && !choice_warning_shown)
-                preference_error = QObject::tr("The previous model is unavailable. Inspect the new model and Provider default effort before sending.");
         }
         if (!effort.isEmpty() && !available(model).value("efforts").toArray().contains(effort)) {
             effort.clear();
@@ -20574,7 +20566,15 @@ bool AssistantViewModel::canCancel() const {
     if (state_->generic_mode) return state_->native_worker_admitted() || state_->generic_retiring || state_->generic_connecting || state_->generic_busy || state_->generic_clear_pending || state_->generic_context_pending || state_->file_selection.has_value() || state_->file_staging;
 #endif
     return state_->auth_pending || state_->file_selection.has_value() || state_->file_staging || state_->core.value("can_cancel").toBool(); }
-QString AssistantViewModel::lastError() const { return !state_->error.isEmpty() ? state_->error : !state_->alias_cleanup_error.isEmpty() ? state_->alias_cleanup_error : !state_->workflow_error.isEmpty() ? state_->workflow_error : !state_->preference_save_error.isEmpty() ? state_->preference_save_error : !state_->preference_error.isEmpty() ? state_->preference_error : state_->history_error; }
+QString AssistantViewModel::lastError() const {
+    if (!state_->error.isEmpty()) return state_->error;
+    if (!state_->alias_cleanup_error.isEmpty()) return state_->alias_cleanup_error;
+    if (!state_->workflow_error.isEmpty()) return state_->workflow_error;
+    if (!state_->preference_save_error.isEmpty()) return state_->preference_save_error;
+    if (!state_->preference_error.isEmpty()) return state_->preference_error;
+    if (!state_->saved_choice_warning.isEmpty()) return state_->saved_choice_warning;
+    return state_->history_error;
+}
 QVariantMap AssistantViewModel::usage() const {
     QVariantMap result{{"available",false},{"stale",false},{"buckets",QVariantList{}},
         {"state",QStringLiteral("unavailable")},{"loading",false},{"caption",tr("Usage")},

@@ -123,9 +123,9 @@ and every other listed model stay selectable. The first defaults are GPT-6-Luna 
 medium for Copilot; Claude has none until compared. A comparison of two or three models per provider on the LBCO fit
 confirms or replaces them.
 
-A choice is saved per account as well as per provider. An account's own saved choice that its catalogue no longer
-offers shows "The saved model is unavailable"; the provider-wide choice from another account is only a hint, so a fresh
-sign-in opens on the default without that notice.
+A choice is saved for its account and provider. A fresh sign-in opens on the available provider default.
+A completed catalogue that lacks this account's own saved choice shows "The saved model is unavailable".
+Incremental catalogue updates keep an available selection.
 
 ### 5. Comparison across providers
 
