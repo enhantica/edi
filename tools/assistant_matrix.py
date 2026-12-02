@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -155,6 +156,23 @@ def within(value: float, spec: dict) -> bool:
     return math.isfinite(value) and abs(value - expected) <= bound
 
 
+def reference_objective(case: str, free_count: int | None) -> float | None:
+    """The top of FullProf's reduced chi-square interval for a powder case, else None."""
+    # The comparison fixture reads the committed FullProf results; loaded by path, not imported.
+    spec = importlib.util.spec_from_file_location('oracles', CAPTURES / 'oracles.py')
+    if spec is None or spec.loader is None or not free_count:
+        return None
+    oracles = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(oracles)
+        digits = oracles.POWDER_PROFILES.get(case)
+        if digits is None:
+            return None
+        return oracles.reduced_reference(oracles.powder_rows(case, digits), free_count).upper
+    except (ImportError, OSError, ValueError):
+        return None
+
+
 def compare(case: str, report: dict) -> dict:
     """The run's numbers against the example's expected.json."""
     quantities = load(CASES / case / 'expected.json', {}).get('quantities', {})
@@ -167,7 +185,12 @@ def compare(case: str, report: dict) -> dict:
     values['reduced_chi_square'] = report.get('reduced_chi_square')
     values['rwp'] = report.get('rwp')
     values['n_free'] = report.get('n_free')
-    failed, pins, unmatched = [], [], []
+    failed, pins, unmatched, questions = [], [], [], []
+    objective = report.get('reduced_chi_square')
+    reference = reference_objective(case, report.get('n_free'))
+    # Off its reference at an objective no higher than FullProf's: a question about the
+    # reference, not a failure (decision of 2026-12-02). At a higher objective it fails.
+    lower = reference is not None and objective is not None and objective <= reference
     for key, spec in quantities.items():
         if key == 'iterations':
             continue
@@ -177,11 +200,20 @@ def compare(case: str, report: dict) -> dict:
             unmatched.append(key)
             continue
         ok = within(float(value), spec)
-        if spec.get('kind') == 'reference' and not ok:
+        if spec.get('kind') == 'reference' and not ok and lower and key != 'reduced_chi_square':
+            questions.append(
+                f'{key} {value} vs {spec["value"]} at {objective:.6g} <= {reference:.6g}'
+            )
+        elif spec.get('kind') == 'reference' and not ok:
             failed.append(f'{key} {value} vs {spec["value"]}')
         elif spec.get('kind') != 'reference' and not ok:
             pins.append(f'{key} {value} vs {spec["value"]}')
-    return {'failed': failed, 'pins_differ': pins, 'not_compared': unmatched}
+    return {
+        'failed': failed,
+        'pins_differ': pins,
+        'not_compared': unmatched,
+        'reference_questions': questions,
+    }
 
 
 def compliance(calls: list[dict], transcript: list[dict], report: dict) -> list[str]:
@@ -323,7 +355,12 @@ def check_run(case: str, out: Path, code: int, args: argparse.Namespace, *, show
     row['numbers'] = (
         compare(case, report)
         if report
-        else {'failed': ['no standard fit report'], 'pins_differ': [], 'not_compared': []}
+        else {
+            'failed': ['no standard fit report'],
+            'pins_differ': [],
+            'not_compared': [],
+            'reference_questions': [],
+        }
     )
     row['compliance'] = compliance(calls, transcript, report)
     row['judge'] = (
@@ -369,6 +406,9 @@ def summary(rows: list[dict], output: Path) -> None:
         numbers = (
             'ok' if not row['numbers']['failed'] else '; '.join(row['numbers']['failed'])[:120]
         )
+        questions = row['numbers'].get('reference_questions', [])
+        if questions:
+            numbers += f' ({len(questions)} reference question{"s" if len(questions) > 1 else ""})'
         rules = 'ok' if not row['compliance'] else '; '.join(row['compliance'])[:120]
         shown = f'{chi:.4g}' if isinstance(chi, float) else '—'
         cells = [
