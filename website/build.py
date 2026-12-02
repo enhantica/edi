@@ -37,6 +37,7 @@ from render_experiments import render as render_experiments
 from render_experiments import write_tutorial_tables
 from render_interfaces import render as render_interfaces
 from render_learning import render as render_learning
+from render_lessons import render_lessons
 from render_notebook_pages import render_notebook_pages  # puts tools/checks on the path
 from render_package_index import write_package_index
 from render_parameter_reference import anchor
@@ -522,6 +523,8 @@ from case_records import SECTIONS, records  # noqa: E402 - on the path render_no
 
 # The Python tutorial pages this build wrote, as (section, title, page), for the navigation.
 TUTORIAL_PAGES: list[tuple[str, str, str]] = []
+# The learning path's pages this build wrote, per site folder (render_lessons), index first.
+LESSON_PAGES: dict[str, list[tuple[str, str, str]]] = {}
 TUTORIAL_MARKER = '    # python-tutorial-pages\n'
 CLI_TUTORIAL_MARKER = '    # cli-tutorial-pages\n'
 
@@ -561,6 +564,23 @@ def _with_assistant(
     return [*pages, ('Getting started', label, page)]
 
 
+def _lesson_navigation(folder: str) -> str:
+    """The learning path under an interface's Tutorials: its index, then a group per section."""
+    entries = LESSON_PAGES.get(folder, [])
+    if not entries:
+        return ''
+    (_, _, index), *pages = entries
+    lines = ['    - "Learning path":\n', f'      - {index}\n']
+    for section in dict.fromkeys(name for name, _, _ in pages):
+        lines.append(f'      - {json.dumps(section)}:\n')
+        lines.extend(
+            f'        - {json.dumps(title)}: {page}\n'
+            for name, title, page in pages
+            if name == section
+        )
+    return ''.join(lines)
+
+
 def _tutorial_navigation(pages: list[tuple[str, str, str]]) -> str:
     """The Python tutorials' navigation: a collapsible group per section, in section order."""
     lines = []
@@ -575,14 +595,19 @@ def _tutorial_navigation(pages: list[tuple[str, str, str]]) -> str:
 def _config_text(name: str, original: str, base_url: str | None) -> str:
     """Return the concept's MkDocs configuration with its tutorial menus and the site URL."""
     text = original.replace(
-        TUTORIAL_MARKER, _tutorial_navigation(_with_assistant(TUTORIAL_PAGES, 'python'))
+        TUTORIAL_MARKER,
+        _lesson_navigation('python')
+        + _tutorial_navigation(_with_assistant(TUTORIAL_PAGES, 'python')),
     )
     text = text.replace(
-        CLI_TUTORIAL_MARKER, _tutorial_navigation(_with_assistant(_cli_tutorial_pages(), 'cli'))
+        CLI_TUTORIAL_MARKER,
+        _lesson_navigation('cli')
+        + _tutorial_navigation(_with_assistant(_cli_tutorial_pages(), 'cli')),
     )
     text = text.replace(
         APP_TUTORIAL_MARKER,
-        _tutorial_navigation(_with_assistant(_app_tutorial_pages(), 'application')),
+        _lesson_navigation('application')
+        + _tutorial_navigation(_with_assistant(_app_tutorial_pages(), 'application')),
     )
     if base_url:
         text, count = re.subn(
@@ -829,6 +854,10 @@ def _check_cif_highlighting(built: Path) -> None:
             r'<div class="([^"]*)"><pre[^>]*><span></span><code>(.*?)</code>', text, re.DOTALL
         ):
             if re.search(r'language-(edi|cif)', match[1]):
+                continue
+            # Highlighted as code of another language (a lesson's Python names .edi files and their
+            # fields): its tokens are coloured, so it is not CIF or Edi text left plain.
+            if '<span class="' in match[2]:
                 continue
             code = html.unescape(re.sub(r'<[^>]+>', '', match[2]))
             if looks_like_cif(code):
@@ -1268,6 +1297,14 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
                 skip=args.no_notebooks,
             )
             write_tutorial_tables(records(ROOT.parent), {page for _, _, page in TUTORIAL_PAGES})
+            LESSON_PAGES.clear()
+            LESSON_PAGES.update(
+                render_lessons(
+                    ROOT.parent / 'build/lessons',
+                    require_outputs=args.require_outputs,
+                    skip=args.no_notebooks,
+                )
+            )
             render_tutorials(ROOT / 'surfaces/docs/assets/tutorials', ROOT / '.tutorials')
         if args.github_releases:
             releases = json.loads(args.github_releases.read_bytes())
