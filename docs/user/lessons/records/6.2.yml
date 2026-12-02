@@ -70,7 +70,7 @@ steps:
   - reveal:group.examples
   - expand:group.examples
   - reveal:examples.search
-  - fill:examples.search=pd-neut-xray-cwl_pbso4-d1a-lab
+  - fill:examples.search=PbSO4 D1A
   - reveal:examples.open.pd-neut-xray-cwl_pbso4-d1a-lab
   - examples.open.pd-neut-xray-cwl_pbso4-d1a-lab
   callouts:
@@ -80,10 +80,10 @@ steps:
     target: home.start
     check: page:project
   - title: Search the examples
-    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-xray-cwl_pbso4-d1a-lab**.
+    text: In **Examples** on the Project page, type `PbSO4 D1A` in the search box.
     page: project
     target: examples.search
-    check: examples-search:pd-neut-xray-cwl_pbso4-d1a-lab
+    check: examples-search:PbSO4 D1A
   - title: Open the PbSO₄ example
     text: 'Click **PbSO₄ [Pnma] · D1A @ ILL and laboratory X-ray** to open it: one PbSO₄ structure with a neutron and an X-ray
       experiment.'
