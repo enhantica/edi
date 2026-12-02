@@ -10350,7 +10350,7 @@ struct AssistantViewModel::State {
                 result["report_table"] = QString::fromStdString(edi::fit_sequence_report_text(*report.sequence));
             }
             // A stopped fit's partial result is not accepted, so no fit details describe it.
-            if(presented && report.adopted() && report.result && report.status!=edi::FitStatus::CANCELLED)
+            if(!report.sequence && presented && report.adopted() && report.result && report.status!=edi::FitStatus::CANCELLED)
                 native_fit_diagnostics(result,original,completed_fit,*report.result);
 
             native_finish(presented && report.adopted() && report.status != edi::FitStatus::CANCELLED, result);

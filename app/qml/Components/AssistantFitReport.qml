@@ -29,7 +29,7 @@ Column {
         readOnly: true
         selectByMouse: true
         textFormat: TextEdit.PlainText
-        wrapMode: TextEdit.NoWrap
+        wrapMode: TextEdit.Wrap
         color: EaStyle.Colors.themeForeground
         font.family: EaStyle.Fonts.monoFontFamily
         font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9

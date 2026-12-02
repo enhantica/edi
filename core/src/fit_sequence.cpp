@@ -726,6 +726,9 @@ std::vector<std::string> tie_mixed_sites(Project& trial, const FitSequenceOption
     if (!constraints.empty()) {
         prepare_relation_append(trial, aliases, constraints)();
         complete_relations(trial);
+        for (const auto& entry : parameter_entries(trial))
+            if (entry.parameter && entry.parameter->dependence != Dependence::Independent && contains(group, entry.path))
+                entry.parameter->free = false;
     }
     return added;
 }
@@ -829,7 +832,10 @@ struct SequenceAdoption {
             rhs = old;
         };
         for (const auto& [target, source] : parameters) {
-            exchange_written(target->value, source->value);
+            if (target->value.get() != source->value.get()) {
+                exchange_written(target->value, source->value);
+                target->epoch = detail::Epoch();
+            }
             exchange_written(target->uncertainty, source->uncertainty);
             exchange_written(target->start_value, source->start_value);
             exchange_written(target->start_uncertainty, source->start_uncertainty);
@@ -857,6 +863,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
         report.status = status;
         report.reason = reason;
         report.project_restored = true;
+        report.relations_added.clear();
         return report;
     };
     auto accepted = std::make_unique<Project>(project);
@@ -872,6 +879,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
     std::vector<std::string> bank_names;
     for (const auto* experiment : fitted_experiments(*accepted)) bank_names.emplace_back(experiment->name.value());
     const bool joint = bank_names.size() > 1;
+    report.experiments = bank_names;
     const auto starts = values_of(*accepted);  // the report's Start column: the values before the sequence
     std::set<std::string> accepted_free;
     std::optional<FitResultBase> accepted_result;
@@ -891,11 +899,15 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             report.n_points = r.n_points_fitted;
             report.n_free = r.n_free ? r.n_free : r.values.size();
             report.reduced_chi_square = r.reduced_chi_square;
+            report.weighted_sum_of_squares = accepted_wss;
             report.rwp = r.rwp;
             report.banks = r.banks;
             report.rp = accepted->fit_result.prof_r_factor;
             report.rexp = accepted->fit_result.prof_wr_expected;
         }
+        for (const auto& constraint : accepted->constraints)
+            report.relations.push_back({std::string(constraint->id.value()), constraint->expression,
+                                        constraint->enabled.get()});
         // The label the machine report gives a parameter: a structure's cell and site values by themselves, an
         // experiment's by its name only when the project has several (the structure's name likewise).
         const auto structures = accepted->structures.size(), experiments = accepted->experiments.size();
@@ -928,7 +940,8 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
                                      0.0,
                                      entry.parameter->value,
                                      std::nullopt,
-                                     {}};
+                                     {},
+                                     entry.block_name};
             if (const auto start = starts.find(entry.path); start != starts.end()) row.start = start->second;
             const std::optional<double>& su = entry.parameter->uncertainty;
             if (su && std::isfinite(*su) && *su > 0.0) row.su = su;
@@ -946,6 +959,8 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             report.rexp.reset();
             report.banks.clear();
             report.relations_added.clear();
+            report.relations.clear();
+            report.weighted_sum_of_squares = std::numeric_limits<double>::quiet_NaN();
             report.reduced_chi_square = std::numeric_limits<double>::quiet_NaN();
             return restore("refused", std::string("internal_error: ") + error.what());
         }
@@ -1029,8 +1044,11 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
         if (!result.converged && result.stopping_rule != "no_accepted_step")
             return "not_converged:" + result.stopping_rule;
         if (!std::isfinite(fitted.wss)) return "non_finite_objective";
-        if (std::isfinite(accepted_wss) && fitted.wss > accepted_wss + 1e-12 * std::max(1.0, accepted_wss))
-            return "objective_rose";
+        const double dof = static_cast<double>(result.n_points_fitted) - static_cast<double>(fitted.free_count);
+        const double baseline_wss = accepted_result ? accepted_wss : result.pre_fit.objective_value.value_or(
+            result.pre_fit.reduced_chi_square * dof);
+        if (!std::isfinite(baseline_wss)) return "check_unavailable:objective";
+        if (fitted.wss > baseline_wss + 1e-12 * std::max(1.0, baseline_wss)) return "objective_rose";
         if (const auto check = physical_check(*accepted, *candidate); !check.empty())
             return check.starts_with("check_unavailable:") ? check : "check_failed:" + check;
         if (joint) {
@@ -1080,6 +1098,9 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
                 {accepted_population.begin(), accepted_population.end()}, group, covariance.pairs, options.fixed);
             if (!drops.empty()) {
                 outcome.undone = true;
+                outcome.chi_square_trial = outcome.chi_square_after;
+                outcome.first_stopping_rule = outcome.stopping_rule;
+                outcome.retry_removed = drops;
                 dropped_in[report.stages.size()] = drops;
                 std::erase_if(group, [&](const std::string& path) { return contains(drops, path); });
                 if (group.empty()) return fell_back("no_remaining_subset", outcome);
@@ -1092,6 +1113,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             return fell_back(error.what(), outcome);
         }
         outcome.status = outcome.undone ? "reduced" : "accepted";
+        std::erase_if(group, [&](const std::string& path) { return !covariance.population.contains(path); });
         outcome.accepted = group;
         report.relations_added.insert(report.relations_added.end(), ties.begin(), ties.end());
         adopt(std::move(candidate), std::move(fitted), std::move(covariance), group, stage.name);
@@ -1114,8 +1136,10 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
         outcome.reason = failure;
         outcome.status = failure.empty() ? "accepted" : "rejected";
         if (failure.empty()) {
-            outcome.accepted = group;
-            adopt(std::move(candidate), std::move(fitted), std::move(covariance), group, name);
+            auto released = group;
+            std::erase_if(released, [&](const std::string& path) { return !covariance.population.contains(path); });
+            outcome.accepted = released;
+            adopt(std::move(candidate), std::move(fitted), std::move(covariance), released, name);
         }
         record(outcome);
         return outcome;
@@ -1171,15 +1195,38 @@ void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns) {
     }
 }
 
+namespace {
+
+bool single_crystal(const FitSequenceReport& report) {
+    return report.family == FitSequenceFamily::SingleCrystalCw || report.family == FitSequenceFamily::SingleCrystalTof;
+}
+
+std::pair<const char*, const char*> suggested_action(const FitSequenceReport& report) {
+    const auto& reason = report.reason;
+    if (reason.find("correlat") != std::string::npos || reason.find("covariance") != std::string::npos)
+        return {"reduce_free_parameters", "Hold one of the coupled parameters or supply an independent anchor."};
+    if (reason.starts_with("check_failed:") || reason.starts_with("check_unavailable:") ||
+        reason.starts_with("mixed_site_"))
+        return {"inspect_model", "Check the reported model property or dataset before trying another fit."};
+    return {"inspect_inputs", "Check the measured data, fitting mode, and parameters listed in the report."};
+}
+
+}  // namespace
+
 std::string fit_sequence_report_json(const FitSequenceReport& report) {
-    json::Array banks, parameters, stages;
-    for (const auto& bank : report.banks)
-        banks.emplace_back(json::Object{{"name", bank.name}, {"n_points", static_cast<double>(bank.n_points)},
-                                        {"rwp", number_or_null(bank.rwp)}, {"chi_square", number_or_null(bank.chi_square)}});
+    json::Array banks, parameters, stages, relations;
+    for (const auto& bank : report.banks) {
+        json::Object item{{"name", bank.name}, {"n_points", static_cast<double>(bank.n_points)},
+                          {"rwp", number_or_null(bank.rwp)}, {"chi_square", number_or_null(bank.chi_square)}};
+        if (single_crystal(report)) item.emplace_back("wrf_squared", number_or_null(bank.rwp));
+        banks.emplace_back(std::move(item));
+    }
+    for (const auto& rule : report.relations)
+        relations.emplace_back(json::Object{{"id", rule.id}, {"expression", rule.expression}, {"enabled", rule.enabled}});
     for (const auto& row : report.parameters) {
-        json::Object item{{"path", row.path}, {"name", row.name}, {"label", row.label}, {"unit", row.unit}, {"stage", row.stage},
-                          {"start", number_or_null(row.start)}, {"value", number_or_null(row.value)},
-                          {"su", optional_number(row.su)}};
+        json::Object item{{"path", row.path}, {"name", row.name}, {"label", row.label}, {"unit", row.unit},
+                          {"scope", row.scope}, {"stage", row.stage}, {"start", number_or_null(row.start)},
+                          {"value", number_or_null(row.value)}, {"su", optional_number(row.su)}};
         if (!row.su) item.emplace_back("su_reason", row.su_reason);
         parameters.emplace_back(std::move(item));
     }
@@ -1196,30 +1243,44 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
                                                                          {"second", stage.pair_second},
                                                                          {"r", number_or_null(stage.pair_correlation)}})},
             {"undone", stage.undone}, {"reason", stage.reason}, {"stopping_rule", stage.stopping_rule},
-            {"residual_windows", std::move(windows)}});
+            {"first_stopping_rule", stage.first_stopping_rule}, {"chi_square_trial", number_or_null(stage.chi_square_trial)},
+            {"retry_removed", strings(stage.retry_removed)}, {"residual_windows", std::move(windows)}});
     }
     const double dof = static_cast<double>(report.n_points) - static_cast<double>(report.n_free);
-    return json::write(json::Object{
+    json::Object result{
         {"schema", "edi.fit-sequence-report/1"},
         {"status", report.status},
         {"reason", report.reason},
         {"project_restored", report.project_restored},
         {"family", family_token(report.family)},
+        {"scope", strings(report.experiments)},
         {"n_points", static_cast<double>(report.n_points)},
         {"n_free", static_cast<double>(report.n_free)},
         {"degrees_of_freedom", report.n_points ? json::Value(dof) : json::Value(nullptr)},
+        {"weighted_sum_of_squares", number_or_null(report.weighted_sum_of_squares)},
         {"reduced_chi_square", number_or_null(report.reduced_chi_square)},
         {"rp", optional_number(report.rp)},
         {"rwp", optional_number(report.rwp)},
         {"rexp", optional_number(report.rexp)},
-        {"banks", banks},
+        {"banks", std::move(banks)},
+        {"relations", std::move(relations)},
         {"relations_added", strings(report.relations_added)},
-        {"parameters", parameters},
-        {"stages", stages}});
+        {"parameters", std::move(parameters)},
+        {"stages", std::move(stages)}};
+    if (single_crystal(report)) {
+        result.emplace_back("rf_squared", optional_number(report.rp));
+        result.emplace_back("wrf_squared", optional_number(report.rwp));
+    }
+    if (report.status == "handed_back") {
+        const auto [kind, message] = suggested_action(report);
+        result.emplace_back("suggested_action", json::Object{{"kind", kind}, {"message", message}});
+    }
+    return json::write(result);
 }
 
 std::string fit_sequence_report_text(const FitSequenceReport& report) {
     std::ostringstream out;
+    const auto number = [](double value) { return std::isfinite(value) ? std::to_string(value) : std::string("—"); };
     const auto percent = [](const std::optional<double>& value) {
         if (!value || !std::isfinite(*value)) return std::string("—");
         std::ostringstream text;
@@ -1228,9 +1289,17 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
         text << *value * 100.0 << " %";
         return text.str();
     };
+    const auto list = [&](const std::vector<std::string>& values) {
+        for (std::size_t i = 0; i < values.size(); ++i) out << (i == 0 ? "" : ", ") << values[i];
+    };
     out << "Fit: " << report.status;
     if (!report.reason.empty()) out << " (" << report.reason << ")";
     out << "\n";
+    if (!report.experiments.empty()) {
+        out << "Datasets ";
+        list(report.experiments);
+        out << "\n";
+    }
     out << "Reduced chi-square: ";
     if (std::isfinite(report.reduced_chi_square)) {
         std::ostringstream text;
@@ -1240,29 +1309,68 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
     } else {
         out << "—";
     }
-    out << "  N " << report.n_points << "  P " << report.n_free << "\n";
-    out << "Rp " << percent(report.rp) << "  Rwp " << percent(report.rwp) << "  Rexp " << percent(report.rexp) << "\n";
-    for (const auto& bank : report.banks) out << "  " << bank.name << ": Rwp " << percent(bank.rwp) << "\n";
-    out << "\nParameter | Start | Value | Stage\n";
+    const double dof = static_cast<double>(report.n_points) - static_cast<double>(report.n_free);
+    out << "  N " << report.n_points << "  P " << report.n_free << "  N − P " << dof << "\n";
+    out << "Weighted sum of squares " << number(report.weighted_sum_of_squares) << "\n";
+    if (single_crystal(report)) out << "R(F²) " << percent(report.rp) << "  wR(F²) " << percent(report.rwp) << "\n";
+    else out << "Rp " << percent(report.rp) << "  Rwp " << percent(report.rwp) << "  Rexp " << percent(report.rexp) << "\n";
+    for (const auto& bank : report.banks)
+        out << "  " << bank.name << "  " << (single_crystal(report) ? "wR(F²) " : "Rwp ") << percent(bank.rwp)
+            << "  WSS " << number(bank.chi_square) << "  N " << bank.n_points << "\n";
+    if (report.status == "handed_back") out << suggested_action(report).second << "\n";
+    if (!report.relations.empty()) {
+        out << "\nRelations\n";
+        for (const auto& rule : report.relations)
+            out << rule.id << " | " << rule.expression << (rule.enabled ? "" : " (disabled)") << "\n";
+    }
+    out << "\nParameter | Start | Value | Unit | Stage\n";
     for (const auto& row : report.parameters) {
         std::string value;
         try {
-            value = row.su ? value_su_text(row.value, *row.su, kReportSuRule) : std::to_string(row.value) + " (—)";
+            value = row.su ? value_su_text(row.value, *row.su, kReportSuRule) : number(row.value);
         } catch (const std::invalid_argument&) {
-            value = std::to_string(row.value);
+            value = number(row.value);
         }
-        out << row.name << " | " << row.start << " | " << value << " | " << row.stage << "\n";
+        if (!row.su) value += " (s.u. " + row.su_reason + ")";
+        out << row.name << " | " << row.start << " | " << value << " | " << row.unit << " | " << row.stage << "\n";
     }
-    out << "\nStage | Status | Chi-square after | Note\n";
+    out << "\nStage | Status | Chi-square before → after | Note\n";
     for (const auto& stage : report.stages) {
         out << stage.name;
         if (!stage.scope.empty()) out << " (" << stage.scope << ")";
-        out << " | " << stage.status << " | ";
-        if (std::isfinite(stage.chi_square_after)) out << stage.chi_square_after;
-        else out << "—";
-        out << " | ";
-        if (stage.undone) out << "undone for " << stage.pair_first << " / " << stage.pair_second << "; ";
-        out << stage.reason << "\n";
+        out << " | " << stage.status << " | " << number(stage.chi_square_before) << " → "
+            << number(stage.chi_square_after) << " | " << stage.reason;
+        if (!stage.stopping_rule.empty()) out << " " << stage.stopping_rule;
+        out << "\n";
+        if (!stage.tried.empty()) {
+            out << "  Tried "; list(stage.tried); out << "\n";
+        }
+        if (!stage.accepted.empty()) {
+            out << "  Accepted "; list(stage.accepted); out << "\n";
+        }
+        if (!stage.pair_first.empty())
+            out << "  Strongest pair " << stage.pair_first << " / " << stage.pair_second
+                << " (" << number(stage.pair_correlation) << ")\n";
+        if (stage.undone) {
+            out << "  Undid trial " << number(stage.chi_square_trial) << " (" << stage.first_stopping_rule
+                << "), retry held ";
+            list(stage.retry_removed);
+            out << "\n";
+        }
+        for (const auto& window : stage.residual_windows) {
+            const auto summary = json::parse(window);
+            const auto& background = summary.get("background");
+            const auto& peaks = summary.get("worst_peaks");
+            out << "  " << summary.at("dataset_id").string("dataset") << " residual RMS "
+                << number(summary.get("weighted_rms").number("residual RMS"));
+            if (!background.is_null()) out << "  quiet RMS " << number(background.get("weighted_rms").number("quiet RMS"));
+            out << "\n";
+            if (!peaks.is_null())
+                for (const auto& peak : peaks.array("worst peaks"))
+                    out << "    peak shift " << number(peak.get("centroid_shift").number("shift"))
+                        << "  width " << number(peak.get("width_ratio").number("width"))
+                        << "  intensity " << number(peak.get("intensity_ratio").number("intensity")) << "\n";
+        }
     }
     return out.str();
 }

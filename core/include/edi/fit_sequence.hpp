@@ -66,6 +66,9 @@ struct FitSequenceStageOutcome {
     bool undone = false;  ///< the stage's first fit was undone for a correlation
     std::string reason;   ///< a skip or hand-back reason
     std::string stopping_rule;
+    std::string first_stopping_rule;
+    double chi_square_trial = std::numeric_limits<double>::quiet_NaN();
+    std::vector<std::string> retry_removed;
     std::vector<std::string> residual_windows;  ///< one structured powder residual summary per bank
 };
 
@@ -79,6 +82,12 @@ struct FitSequenceParameter {
     double value = 0.0;
     std::optional<double> su;
     std::string su_reason;  ///< not_estimated when su is absent
+    std::string scope;      ///< experiment or structure block
+};
+
+struct FitSequenceRelation {
+    std::string id, expression;
+    bool enabled = false;
 };
 
 struct FitSequenceReport {
@@ -90,7 +99,10 @@ struct FitSequenceReport {
     std::size_t n_free = 0;
     double reduced_chi_square = std::numeric_limits<double>::quiet_NaN();
     std::optional<double> rp, rwp, rexp;  ///< fractions, as the fit record keeps them
+    double weighted_sum_of_squares = std::numeric_limits<double>::quiet_NaN();
+    std::vector<std::string> experiments;
     std::vector<BankMetric> banks;
+    std::vector<FitSequenceRelation> relations;
     std::vector<FitSequenceParameter> parameters;
     std::vector<FitSequenceStageOutcome> stages;
     std::vector<std::string> relations_added;
