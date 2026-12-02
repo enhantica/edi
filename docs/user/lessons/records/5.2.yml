@@ -64,54 +64,38 @@ steps:
   - fill:examples.search=pd-neut-cwl_cosio-d20_2k
   - reveal:examples.open.pd-neut-cwl_cosio-d20_2k
   - examples.open.pd-neut-cwl_cosio-d20_2k
-  python: '# The Co2SiO4 crystal structure, with no magnetic model, and the pattern measured at 2.3 K.
+  python: |-
+    if not all(hasattr(edi, name) for name in ("magnetic_mark_candidates", "magnetic_k_search")):
+        raise RuntimeError('Use an EasyDiffraction build with the magnetic k search. See the setup instructions above.')
 
-    project = edi.Project(name=''cosio_2k_no_moments'')
-
-    path = edi.download_data(''pd-neut-cwl_cosio-d20-cosio'', destination=''data'')
-
+    # The Co2SiO4 crystal structure, with no magnetic model, and the pattern measured at 2.3 K.
+    project = edi.Project(name='cosio_2k_no_moments')
+    path = edi.download_data('pd-neut-cwl_cosio-d20-cosio', destination='data')
     project.structures.add_from_cif_path(path)
-
-    path = edi.download_data(''pd-neut-cwl_cosio-d20_2k-d20'', destination=''data'')
-
+    path = edi.download_data('pd-neut-cwl_cosio-d20_2k-d20', destination='data')
     project.experiments.add_from_edi_path(path)
+    structure = project.structures['cosio']
+    experiment = project.experiments['d20']
+  cli: |
+    python -m edi magnetic find-k --help >/dev/null || { echo 'Use a source build with the magnetic k search (see the setup above).' >&2; exit 1; }
 
-    structure = project.structures[''cosio'']
-
-    experiment = project.experiments[''d20'']'
-  cli: '# In a new empty folder, as in lesson 1.1.
-
+    # In a new empty folder, as in lesson 1.1.
     # The Co2SiO4 crystal structure with no magnetic model, and the D20 pattern measured at 2.3 K
-
     python -m edi download-data pd-neut-cwl_cosio-d20-cosio -d downloads
-
     python -m edi download-data pd-neut-cwl_cosio-d20_2k-d20 -d downloads
-
     mkdir -p cosio/structures cosio/experiments cosio/analysis
-
     cp downloads/pd-neut-cwl_cosio-d20-cosio.edi cosio/structures/cosio.edi
-
     cp downloads/pd-neut-cwl_cosio-d20_2k-d20.edi cosio/experiments/d20.edi
-
-    cat > cosio/project.edi <<''END''
-
+    cat > cosio/project.edi <<'END'
     _edi.schema_version 3
-
 
     _metadata.name cosio_2k_no_moments
-
     END
-
-    cat > cosio/analysis/analysis.edi <<''END''
-
+    cat > cosio/analysis/analysis.edi <<'END'
     _edi.schema_version 3
 
-
     _fitting_mode.type single
-
     END
-
-    '
   callouts:
   - title: Begin on the Project page
     text: This lesson follows lessons 5.1 and 3.3. Click **Start** to begin on the Project page.
@@ -202,9 +186,11 @@ steps:
     page: experiment
     target: onlineLoad.row.0
     check: web-row:experiment:pd-neut-cwl_cosio-d20_2k-d20=d20
-  explain: Neutrons are scattered by the atoms' nuclei, which gives the nuclear peaks, and by the magnetic moments of unpaired
-    electrons, which gives the magnetic peaks. The structure has no magnetic model yet, so every calculated peak is a nuclear
-    one.
+  explain: Use a source build for Python and the command line. In a checkout of the [EasyDiffraction source](https://github.com/enhantica/edi)
+    that includes the magnetic k search, run `pixi run core-build`. Start JupyterLab with `pixi run jupyter lab` from that
+    checkout and use its Python kernel. For the CLI, enter `pixi shell` there and run the commands in a new working directory.
+    Neutrons are scattered by the atoms' nuclei, which gives the nuclear peaks, and by the magnetic moments of unpaired electrons,
+    which gives the magnetic peaks. The structure has no magnetic model yet, so every calculated peak is a nuclear one.
 - id: step-02
   action: Calculate the pattern without the magnetic model.
   interfaces:
@@ -307,8 +293,9 @@ steps:
       gives the size of the magnetic cell each vector needs, counted in parent cells: cells of the crystal.'
     page: experiment
     target: chart.kVector.0
-  explain: Γ, k = (0,0,0), indexes 6 of the 7 marks in a single parent cell. The first 3 vectors that index all 7 need 22
-    to 24 parent cells. Try Γ first and keep the unmatched peak as a check when you calculate a magnetic pattern.
+  explain: Γ, k = (0,0,0), indexes 6 of the 7 marks in a single parent cell. The first 3 buildable vectors that index all
+    7 require 22 to 24 parent cells. Try Γ first for its smaller cell. Keep the unmatched mark near 115.90° for the magnetic
+    pattern check.
   python: |
     gamma = next(row for row in ranked if row['k'] == '0,0,0')
     full_matches = [
@@ -318,7 +305,9 @@ steps:
     print('k          indexed  parent cells  worst misfit')
     for row in [gamma, *full_matches[:3]]:
         print(row['k'], row['explained'], row['parent_cells'], f"{row['worst_misfit']:.2f}", sep='  ')
-    print('First mark with Γ:', gamma['roles'][0])
+    print('Mark and role with Γ')
+    for number, (mark, role) in enumerate(zip(marks, gamma['roles'], strict=True), start=1):
+        print(number, mark['x'], role)
   cli: |
     # Show Γ first, then the first three buildable vectors that index all seven marks.
     awk -F '\t' '

@@ -52,16 +52,15 @@ steps:
   - app
   - python
   - cli
-  python: 'path = edi.download_data(''pd-neut-cwl_lbco-hrpt'', destination=''data'')
+  python: "if not hasattr(edi.Structure, \"calc_method\"):\n    raise RuntimeError('Use an EasyDiffraction build with Le Bail\
+    \ and Pawley extraction. See the setup instructions above.')\n\npath = edi.download_data('pd-neut-cwl_lbco-hrpt', destination='data')\n\
+    project = edi.Project.load(path)\nstructure = project.structures['lbco']\nexperiment = project.experiments['hrpt']\nstructure.calc_method\
+    \ = 'le_bail'"
+  cli: 'python -c ''import easydiffraction as edi; assert hasattr(edi.Structure, "calc_method")'' || { echo ''Use a source
+    build with Le Bail and Pawley extraction (see the setup above).'' >&2; exit 1; }
 
-    project = edi.Project.load(path)
 
-    structure = project.structures[''lbco'']
-
-    experiment = project.experiments[''hrpt'']
-
-    structure.calc_method = ''le_bail'''
-  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+    # Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
     python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
 
@@ -100,8 +99,11 @@ steps:
     target: structures.calcMethod.0
     check: pick:structures.calcMethod.0=Le Bail
     tab: basic
-  explain: 'The example is a Rietveld fit: its peak intensities come from the atoms. With the calculation method `le_bail`,
-    the fit takes each peak intensity from the measured pattern instead.'
+  explain: 'Use a source build for Python and the command line. In a checkout of the [EasyDiffraction source](https://github.com/enhantica/edi)
+    that includes Le Bail and Pawley extraction, run `pixi run core-build`. Start JupyterLab with `pixi run jupyter lab` from
+    that checkout and use its Python kernel. For the CLI, enter `pixi shell` there and run the commands in a new working directory.
+    The example is a Rietveld fit: its peak intensities come from the atoms. With the calculation method `le_bail`, the fit
+    takes each peak intensity from the measured pattern instead.'
 - id: step-02
   action: Check the structure calculation method.
   interfaces:
@@ -274,15 +276,17 @@ steps:
   - app
   - python
   - cli
-  python: 'pawley.analysis.fit()
-
+  python: |-
+    fit = pawley.analysis.fit()
     pawley.display.fit.results()
-
     rows = lab.extracted_intensities
-
-    print(len(rows), ''extracted intensities'')
-
-    print(sum(1 for row in rows if row.f_squared_su is None), ''held at zero'')'
+    print(len(rows), 'extracted intensities')
+    held = [row for row in rows if row.f_squared_su is None]
+    print(len(held), 'held at zero')
+    free_count = len(fit.values) + len(rows) - len(held)
+    print(free_count, 'free parameters including intensities')
+    if len(held) != 52 or any(row.f_squared != 0 for row in held) or free_count != 361:
+        raise ValueError('The Pawley intensity count or lower-bound result differs from the reference.')
   cli: 'python -m edi fit pbso4
 
     echo "$(grep -c ''^pbso4 [0-9-]* [0-9-]* [0-9-]* '' pbso4/experiments/lab.edi) extracted intensities"

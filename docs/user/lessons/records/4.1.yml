@@ -64,13 +64,14 @@ steps:
   - fill:examples.search=sc-neut-cwl_tb2ti2o7-heidi_simulation
   - reveal:examples.open.sc-neut-cwl_tb2ti2o7-heidi_simulation
   - examples.open.sc-neut-cwl_tb2ti2o7-heidi_simulation
-  python: 'project = edi.Project(name=''tb2ti2o7_heidi'')
+  python: |-
+    if not hasattr(edi.Project, "reflection_admission"):
+        raise RuntimeError('Install EasyDiffraction 2026.11.31 as shown above and restart the notebook kernel.')
 
-    path = edi.download_data(''sc-neut-cwl_tb2ti2o7-heidi-tb2ti2o7'', destination=''data'')
-
+    project = edi.Project(name='tb2ti2o7_heidi')
+    path = edi.download_data('sc-neut-cwl_tb2ti2o7-heidi-tb2ti2o7', destination='data')
     project.structures.add_from_cif_path(path)
-
-    structure = project.structures[''tb2ti2o7'']'
+    structure = project.structures['tb2ti2o7']
   cli: '# In a new empty folder, as in lesson 1.1.
 
     # The HEiDi project without measured data: the structure and the experiment settings
@@ -104,8 +105,11 @@ steps:
     page: project
     target: appBar.tab.experiment
     check: page:experiment
-  explain: The App and the command line open the HEiDi project without measured data. Python builds a new project from the
-    structure file. The next steps load the reflections into it.
+  explain: For Python or the command line, install EasyDiffraction with reflection admission. In the environment you will
+    use, run `python -m pip install easydiffraction==2026.11.31 --extra-index-url https://download.easydiffraction.org/pypi/simple/`.
+    If you already opened the notebook, restart its kernel after installing. An existing installation with reflection admission
+    also works. The App and the command line open the HEiDi project without measured data. Python builds a new project from
+    the structure file. The next steps load the reflections into it.
 - id: step-02
   action: Select the single-crystal experiment type.
   interfaces:

@@ -64,54 +64,38 @@ steps:
   - fill:examples.search=pd-neut-cwl_cosio-d20_2k
   - reveal:examples.open.pd-neut-cwl_cosio-d20_2k
   - examples.open.pd-neut-cwl_cosio-d20_2k
-  python: '# The Co2SiO4 crystal structure, with no magnetic model, and the pattern measured at 2.3 K.
+  python: |-
+    if not all(hasattr(edi, name) for name in ("magnetic_candidate_graph", "magnetic_candidate_moments")):
+        raise RuntimeError('Use an EasyDiffraction build with the magnetic symmetry graph. See the setup instructions above.')
 
-    project = edi.Project(name=''cosio_2k_no_moments'')
-
-    path = edi.download_data(''pd-neut-cwl_cosio-d20-cosio'', destination=''data'')
-
+    # The Co2SiO4 crystal structure, with no magnetic model, and the pattern measured at 2.3 K.
+    project = edi.Project(name='cosio_2k_no_moments')
+    path = edi.download_data('pd-neut-cwl_cosio-d20-cosio', destination='data')
     project.structures.add_from_cif_path(path)
-
-    path = edi.download_data(''pd-neut-cwl_cosio-d20_2k-d20'', destination=''data'')
-
+    path = edi.download_data('pd-neut-cwl_cosio-d20_2k-d20', destination='data')
     project.experiments.add_from_edi_path(path)
+    structure = project.structures['cosio']
+    experiment = project.experiments['d20']
+  cli: |
+    python -m edi magnetic groups --help >/dev/null || { echo 'Use a source build with the magnetic symmetry graph (see the setup above).' >&2; exit 1; }
 
-    structure = project.structures[''cosio'']
-
-    experiment = project.experiments[''d20'']'
-  cli: '# In a new empty folder, as in lesson 1.1.
-
+    # In a new empty folder, as in lesson 1.1.
     # The Co2SiO4 crystal structure with no magnetic model, and the D20 pattern measured at 2.3 K
-
     python -m edi download-data pd-neut-cwl_cosio-d20-cosio -d downloads
-
     python -m edi download-data pd-neut-cwl_cosio-d20_2k-d20 -d downloads
-
     mkdir -p cosio/structures cosio/experiments cosio/analysis
-
     cp downloads/pd-neut-cwl_cosio-d20-cosio.edi cosio/structures/cosio.edi
-
     cp downloads/pd-neut-cwl_cosio-d20_2k-d20.edi cosio/experiments/d20.edi
-
-    cat > cosio/project.edi <<''END''
-
+    cat > cosio/project.edi <<'END'
     _edi.schema_version 3
-
 
     _metadata.name cosio_2k_no_moments
-
     END
-
-    cat > cosio/analysis/analysis.edi <<''END''
-
+    cat > cosio/analysis/analysis.edi <<'END'
     _edi.schema_version 3
 
-
     _fitting_mode.type single
-
     END
-
-    '
   callouts:
   - title: Begin on the Project page
     text: 'This lesson follows lessons 5.1 and 5.2. The tutorial starts empty, so it builds the project of lesson 5.2 again:
@@ -204,8 +188,10 @@ steps:
     page: experiment
     target: onlineLoad.row.0
     check: web-row:experiment:pd-neut-cwl_cosio-d20_2k-d20=d20
-  explain: 'It is the project of lesson 5.2: the Co₂SiO₄ structure with no magnetic model and the D20 pattern measured at
-    2.3 K.'
+  explain: 'Use a source build for Python and the command line. In a checkout of the [EasyDiffraction source](https://github.com/enhantica/edi)
+    that includes the magnetic symmetry graph, run `pixi run core-build`. Start JupyterLab with `pixi run jupyter lab` from
+    that checkout and use its Python kernel. For the CLI, enter `pixi shell` there and run the commands in a new working directory.
+    It is the project of lesson 5.2: the Co₂SiO₄ structure with no magnetic model and the D20 pattern measured at 2.3 K.'
 - id: step-02
   action: Open magnetic symmetry analysis.
   interfaces:
@@ -258,7 +244,8 @@ steps:
     target: spaceGroup.magneticAnalysis
     check: shown:magnetic.toolbar
     tab: tools
-  explain: Use k = (0,0,0), the vector lesson 5.2 ranked first.
+  explain: Use Γ, k = (0,0,0), the vector lesson 5.2 chose because it indexes 6 marks in one parent cell. It is rank 705 in
+    the full search. The App highlights buildable special points such as Γ.
 - id: step-04
   action: Inspect the group–subgroup graph.
   interfaces:
