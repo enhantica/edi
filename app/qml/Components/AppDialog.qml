@@ -30,7 +30,7 @@ EaElements.Dialog {
     Item {
         objectName: "tutorial.dialogOwner"
         visible: false
-        readonly property Popup owner: dialog
+        readonly property QtObject owner: dialog
     }
 
     Shortcut {
