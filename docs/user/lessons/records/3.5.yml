@@ -94,7 +94,7 @@ steps:
     # Free Ba's B iso
     perl -pi -e 's/^(Ba .* [0-9.]+) Biso$/${1}() Biso/' lbco/structures/lbco.edi
     grep 'Biso$' lbco/structures/lbco.edi
-    # Save the full-precision fit output separately from the rounded project file.
+    # Keep the fit output from before project-file rounding.
     python -m edi fit lbco --report machine --verbosity full > untied-fit.txt
     grep -E '^(converged|n_free|reduced_chi_square|rwp)=' untied-fit.txt
   callouts:
@@ -421,13 +421,17 @@ steps:
     print(f''Reduced χ²: {chi2_before:.2f} before the tie, {result.reduced_chi_square:.2f} after'')
 
     print(f''La s.u.: {la_su_before:.2f} Å² before the tie, {la.uncertainty:.3f} Å² after'')'
-  cli: 'echo ''Before the tie:''; cat before.txt
+  cli: |-
+    echo 'Untied fit, before project-file rounding:'
+    grep -E '^(n_free|reduced_chi_square)=' untied-fit.txt
+    echo 'Untied project as saved:'
+    cat before.txt
 
-    echo ''After the tie:''
-
-    grep -E ''^(La|Ba) '' lbco/structures/lbco.edi
-
-    grep -E ''^_fit_result.(n_free_parameters|reduced_chi_square) '' lbco/analysis/analysis.edi'
+    echo 'Tied fit:'
+    grep 'done · converged' tied-fit.txt
+    echo 'Tied project as saved:'
+    grep -E '^(La|Ba) ' lbco/structures/lbco.edi
+    grep -E '^_fit_result\.(n_free_parameters|reduced_chi_square) ' lbco/analysis/analysis.edi
   callouts:
   - title: Compare the La uncertainty
     text: 'The **s.u.** of La B iso is now 0.028 Å², on a value of 0.515 Å², against 15 Å² before the tie. Ba B iso has left
