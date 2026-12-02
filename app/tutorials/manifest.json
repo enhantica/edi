@@ -753,7 +753,7 @@
     {
       "id": "lesson-6.7",
       "title": "6.7. Magnetic order over a temperature scan",
-      "description": "Fit a magnetic template, run its scan up in temperature and find where the moments vanish",
+      "description": "Fit a scan and find where the magnetic moments vanish",
       "project": "temporary",
       "start": "aside",
       "completion": [

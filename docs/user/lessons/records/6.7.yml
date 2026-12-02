@@ -1,7 +1,7 @@
 id: '6.7'
 section: 6
 title: Magnetic order over a temperature scan
-summary: Fit a magnetic template, run its scan up in temperature and find where the moments vanish
+summary: Fit a scan and find where the magnetic moments vanish
 level: Advanced
 purpose:
 - refinement
