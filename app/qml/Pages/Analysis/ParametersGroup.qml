@@ -1037,7 +1037,13 @@ SideBarGroup {
                             row.parameter.shared = checked;
                             checked = Qt.binding(() => row.parameter ? row.parameter.shared : false);
                         }
-                        ToolTip.text: row.parameter && row.parameter.shareReason !== "" ? qsTr("Cannot be shared: %1").arg(row.parameter.shareReason) : ""
+                    }
+                    HoverHandler {
+                        id: sharedHover
+                    }
+                    EaElements.ToolTip {
+                        text: row.parameter && row.parameter.shareReason !== "" ? qsTr("Cannot be shared: %1").arg(row.parameter.shareReason) : ""
+                        requested: sharedHover.hovered && !sharedBox.enabled && text !== ""
                     }
                 }
                 // Enabled where a fit can vary the value, or while it is free so a flag set before a change can be
