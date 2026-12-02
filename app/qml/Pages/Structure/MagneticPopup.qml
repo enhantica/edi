@@ -56,6 +56,7 @@ AppDialog {
     readonly property var nodes: found ? found.nodes : []
 
     title: qsTr("Magnetic symmetry analysis")
+    tutorialAllowsEmptyArea: true
     // As tall as its content, up to the height that keeps the navigation bar and the status bar clear, centred as the
     // app's other dialogs are.
     readonly property real maximumHeight: parent ? parent.height - 2 * (EaStyle.Sizes.appBarHeight + EaStyle.Sizes.fontPixelSize) : AppSizes.unit * 57
@@ -73,9 +74,37 @@ AppDialog {
     readonly property real footerWidth: selectionActions.implicitWidth + actions.implicitWidth + EaStyle.Sizes.fontPixelSize * 2
     readonly property real gridWidth: columns * graphView.nodeWidth + (columns - 1) * graphView.gap
     width: Math.round(Math.min(Math.max(gridWidth + barExtra, footerWidth, toolbar.rowWidth) + leftPadding + rightPadding, parent ? parent.width - 2 * EaStyle.Sizes.fontPixelSize : AppSizes.unit * 71))
+    contentHeight: content.implicitHeight
     height: Math.round(Math.min(maximumHeight, implicitHeight))
     // Centred on whole pixels by AppDialog, as the app's other dialogs are, so its text is sharp (owner, Retina).
     onClosed: destroy()
+
+    property real tutorialSpaceAboveToolbar: 0
+    property real tutorialSpaceBelowToolbar: 0
+    property real tutorialSpaceAboveFooter: 0
+
+    function makeTutorialSpace(target, space) {
+        for (let item = target; item; item = item.parent) {
+            if (item === toolbar) {
+                if (target.mapToItem(toolbar, 0, 0).y < EaStyle.Sizes.fontPixelSize)
+                    tutorialSpaceAboveToolbar = space;
+                else
+                    tutorialSpaceBelowToolbar = space;
+                return true;
+            }
+            if (item === footerArea) {
+                tutorialSpaceAboveFooter = space;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function clearTutorialSpace() {
+        tutorialSpaceAboveToolbar = 0;
+        tutorialSpaceBelowToolbar = 0;
+        tutorialSpaceAboveFooter = 0;
+    }
 
     // The chosen k's place in the list (a preset, or presets.length for Other): the one owner of the choice, which the
     // box shows, the fields follow and every search reads.
@@ -260,6 +289,11 @@ AppDialog {
         id: content
         anchors.fill: parent
         spacing: AppSizes.groupContentSpacing
+
+        Item {
+            visible: popup.tutorialSpaceAboveToolbar > 0
+            Layout.preferredHeight: popup.tutorialSpaceAboveToolbar
+        }
 
         // One toolbar row of the charts' own boxes and buttons (owner, 2026-11-28, header design B), in groups the
         // charts' group gap apart: what is analysed (k with its magnetic cell, the sites), which groups are shown
@@ -510,6 +544,11 @@ AppDialog {
             }
         }
 
+        Item {
+            visible: popup.tutorialSpaceBelowToolbar > 0
+            Layout.preferredHeight: popup.tutorialSpaceBelowToolbar
+        }
+
         EaElements.Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
@@ -634,6 +673,7 @@ AppDialog {
                             required property int modelData
                             readonly property var data_: popup.nodes[modelData]
                             objectName: `magnetic.listRow.${listRow.index}`
+                            readonly property bool tutorialKeepClear: true
                             HoverHandler {
                                 onHoveredChanged: if (hovered)
                                     popup.hovered = listRow.modelData
@@ -689,6 +729,10 @@ AppDialog {
                     }
                 }
             }
+        }
+        Item {
+            visible: popup.tutorialSpaceAboveFooter > 0
+            Layout.preferredHeight: popup.tutorialSpaceAboveFooter
         }
     }
 

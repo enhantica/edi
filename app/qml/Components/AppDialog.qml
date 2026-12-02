@@ -28,11 +28,10 @@ EaElements.Dialog {
     x: Number.isFinite(tutorialX) ? tutorialX : parent ? Math.round((parent.width - width) / 2) : 0
     y: parent ? Math.round((parent.height - height) / 2) : 0
 
-    // TutorialPanel finds the owning Dialog under its background. Keep the marker out of the
-    // content item so Qt can size the dialog from its single content child.
-    Item {
-        objectName: "tutorial.dialogOwner"
+    // Keep ownership discoverable without adding a child to the dialog's measured content.
+    readonly property Item tutorialOwnerMarker: Item {
         parent: dialog.background
+        objectName: "tutorial.dialogOwner"
         visible: false
         readonly property QtObject owner: dialog
     }
