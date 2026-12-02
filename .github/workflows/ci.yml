@@ -1617,9 +1617,9 @@ jobs:
     # Browser input changes qualify the multithread kit and both isolation routes on pull requests too.
     if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && (github.event_name != 'pull_request' || needs.changes.outputs.wasm_build == 'true') && inputs.core_only != true }}
     environment: crysta-sdk
-    # Browser qualification restores the native producer artifact, so it starts after the native build;
-    # its own scientific checks remain independent of the native test outcome.
-    needs: [changes, build-linux]
+    # It starts at once and builds the site; the checks then wait for the native build that `build · Linux`
+    # hands on midway (edi-native), not for that whole job (ADR-0121). They do not depend on the native tests.
+    needs: [changes]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -1649,18 +1649,8 @@ jobs:
       - uses: ./.github/actions/crysta-sdk
         with:
           platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
-      - uses: ./.github/actions/edi-native
-        with:
-          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
+      # The pinned crysta SDK and its source: the wasm builds compile that source.
       - *crysta-source
-      # The pinned crysta SDK and its source (the wasm builds compile that source), and the native build the
-      # checks' tests import.
-      - name: Build the native code
-        run: pixi run core-build
-      # The survey test and the site build each need only the toolchain, so one failing does not hide the other.
-      - name: Survey event windows in the browser
-        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
-        run: pixi run --skip-deps python -m pytest tests/system/py/test_survey_events.py
       - name: Reset browser compiler-cache statistics
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: pixi run --skip-deps ccache --zero-stats
@@ -1698,6 +1688,38 @@ jobs:
           include-hidden-files: true
           retention-days: 7
           if-no-files-found: error
+      # The native build the checks' tests import, once the Linux build has packed it: the edi-native action's
+      # steps, here under the output filter since crysta's source is already on the runner.
+      - name: Wait for the Linux native build
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/crysta_sdk_wait.py --job edi-native-linux-64 'build · Linux'
+      - id: native-first
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: edi-native-linux-64
+          path: build/edi-native-artifact
+      # A just-finished upload can be out of the download's reach for a few seconds.
+      - if: ${{ !cancelled() && steps.native-first.outcome == 'failure' }}
+        run: sleep 30
+      - if: ${{ !cancelled() && steps.native-first.outcome == 'failure' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: edi-native-linux-64
+          path: build/edi-native-artifact
+      - name: Use the restored native build
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: echo 'EDI_NATIVE_ARTIFACT=1' >> "$GITHUB_ENV"
+      - name: Build the native code
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: pixi run core-build
+      # The survey test and the site checks each need only the toolchain, so one failing does not hide the other.
+      - name: Survey event windows in the browser
+        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
+        run: pixi run --skip-deps python -m pytest tests/system/py/test_survey_events.py
       # The wasm crysta CLI's fit against the native reference, the zip's contents, and the app in headless
       # Chrome for each build.
       - name: Check the site in the browser
