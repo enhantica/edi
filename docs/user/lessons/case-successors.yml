@@ -1,0 +1,30 @@
+# The case tutorials removed on 2026-12-02 (the Tutorials list is the lessons and the tours), each with the lesson
+# that best covers its data or topic. The website redirects every old tutorial page, in each interface, to that
+# lesson's page (website/build.py); its build refuses a redirect to a page that does not exist. The example data
+# and projects stay in the catalogue and as lesson inputs.
+successors:
+  pd-neut-cwl_lbco-hrpt: '3.3'                # the first fit, on this example
+  pd-neut-cwl_lbco_simulation: '1.2'          # the first calculated pattern, on this example
+  sc-neut-cwl_tb2ti2o7-heidi_simulation: '4.1'  # single-crystal reflections, on this example
+  pd-neut-cwl_hs-hrpt: '3.6'                  # peak profile and asymmetry, on this example
+  pd-neut-cwl_cosio-d20: '2.3'                # atom positions and occupancies, on this example
+  pd-neut-cwl_cosio-d20_2k: '5.1'             # a known magnetic structure, on this example
+  pd-neut-cwl_nio-d20_synthetic: '5.5'        # type IV magnetic structure, on this example
+  pd-neut-cwl_lmo-echidna: '2.5'              # ties and equations, on this example
+  pd-neut-cwl_y2o3-spodi: '2.4'               # displacement parameters, on this example
+  pd-neut-cwl_yalo3-al2o3-spodi: '6.1'        # two phases, on this example
+  pd-neut-tof_si-sepd: '3.8'                  # time-of-flight data, on this example
+  pd-neut-tof_cecoal-polaris: '3.8'           # time-of-flight powder data
+  pd-neut-tof_ceo2-pearl: '3.9'               # calibration with a standard, on this example
+  pd-neut-tof_lbco-si-mcstas: '6.1'           # two phases in one pattern
+  pd-neut-tof_ncaf-wish: '6.3'                # several detector banks, on this example
+  pd-neut-tof_ferrite-austenite-beer: '6.1'   # two phases in one pattern
+  pd-xray-cwl_pbso4-lab: '3.10'               # X-ray data, on this example
+  pd-xray-cwl_lam7o3-p021: '3.10'             # X-ray powder data
+  pd-neut-xray-cwl_pbso4-d1a-lab: '6.2'       # joint neutron and X-ray fit, on this example
+  pd-neut-cwl_cosio-d20_scan-213f: '6.5'      # sequential fits of a scan
+  pd-xray-cwl_latp-bm01_scan: '6.5'           # sequential fits, on this example
+  sc-neut-cwl_tb2ti2o7-heidi: '4.2'           # the first single-crystal fit, on this example
+  sc-neut-cwl_pr2nio4-5c2: '4.2'              # a single-crystal fit
+  sc-neut-tof_taurine-senju: '4.3'            # time-of-flight single crystal, on this example
+  sc-neut-cwl_cosio-heidi: '4.2'              # a single-crystal fit
