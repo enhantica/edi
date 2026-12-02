@@ -23,13 +23,13 @@ TestCase {
     }
     function show(page, enumValue) {
         AppState.open(enumValue);
-        tryVerify(() => tab(page, page === "structure" ? "structure" : "pattern") !== null, 20000, page + " is built");
-        wait(300);  // the page's first-visit tab and anything deferred (Qt.callLater) have run
+        const key = page === "structure" ? "structure" : "pattern";
+        tryVerify(() => tab(page, key)?.checked && AppState.mainView?.pageKey === page && AppState.mainView?.displayedKey === key, 20000, page + " opens on " + key);
     }
     function click(page, key) {
         const button = tab(page, key);
         verify(button && button.enabled, key + " on " + page + " can be clicked");
-        mouseClick(button);
+        button.click();
         tryVerify(() => button.checked, 3000);
     }
 
