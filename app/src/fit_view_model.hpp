@@ -463,9 +463,10 @@ class FitViewModel : public QObject {
         QString refusal;
         double seconds;
         bool automatic_results;
+        int projection_dataset = -1;
     };
-    void finishScanProjection() noexcept;
-    void scanEnded(const ScanEnding& ending);
+    bool finishScanProjection(std::uint64_t request, int index, bool published, const QString& refusal = {}) noexcept;
+    void scanEnded(const ScanEnding& ending, const QString& projection_refusal = {});
     void setScanning(bool scanning);
     void setScanRefused(bool refused);
     void setContinuable(bool continuable);

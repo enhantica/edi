@@ -6112,7 +6112,7 @@ std::vector<edi::Edit::ScanValue> ProjectViewModel::datasetValues(const std::vec
     return values;
 }
 
-void ProjectViewModel::viewDataset(int index, bool refresh) {
+bool ProjectViewModel::viewDataset(int index, bool refresh) {
     // A view of another dataset replaces what a followed file waits to have drawn: its receipt is released
     // uncounted. The same dataset shown again (its row changed, the run settled) leaves it waiting.
     if (!follow_issuing_ && index != follow_index_) {
@@ -6120,10 +6120,10 @@ void ProjectViewModel::viewDataset(int index, bool refresh) {
     }
     // A scan writes nothing to the model, so its datasets can be shown while it runs; a single or joint fit's
     // model is not touched.
-    if (!scan_ || index < 0 || index >= static_cast<int>(scan_session_->datasets().files.size()) ||
+    if (retired_ || !scan_ || !scan_session_ || index < 0 || index >= static_cast<int>(scan_session_->datasets().files.size()) ||
         (index == current_dataset_ && !refresh && projected_dataset_ == index) || experiment_models_.isEmpty() ||
         (fit_ != nullptr && fit_->running() && !fit_->scanning())) {
-        return;
+        return false;
     }
     if (!scan_template_) {
         copyModelToTemplate();
@@ -6134,7 +6134,7 @@ void ProjectViewModel::viewDataset(int index, bool refresh) {
     const bool live = live_iterate_.has_value() && fit_ != nullptr && fit_->running();
     if (!live && index == current_dataset_ && view_applied_ == view_request_ && projected_dataset_ == index) {
         viewDatasetNow(index, false);
-        return;
+        return true;
     }
     // One read at a time, and only the newest selection waits behind it: holding the selector or a fast Follow
     // leaves no queue of reads nobody will see.
@@ -6154,6 +6154,7 @@ void ProjectViewModel::viewDataset(int index, bool refresh) {
     if (!view_reading_) {
         startViewRead();
     }
+    return true;
 }
 
 QString ProjectViewModel::pendingRefusal() const { return editReadinessRefusal(false); }
@@ -6219,11 +6220,7 @@ void ProjectViewModel::viewDatasetNow(int index, bool reread) {
             view.data = *held;
         }
     } catch (const std::exception& refusal) {
-        view_applied_ = request;
-        const QString error = QString::fromUtf8(refusal.what());
-        setLastError(error);
-        announceRefused(error);
-        publishCalculating();
+        refuseDatasetView(request, index, QString::fromUtf8(refusal.what()));
         return;
     }
     if (index != current_dataset_) {
@@ -6277,12 +6274,7 @@ void ProjectViewModel::startViewRead() {
             }
         }
     } catch (const std::exception& refusal) {
-        view_applied_ = request;
-        const QString error = QString::fromUtf8(refusal.what());
-        setLastError(error);
-        announceRefused(error);
-        publishCalculating();
-        if (fit_ != nullptr) fit_->finishScanProjection();
+        refuseDatasetView(request, index, QString::fromUtf8(refusal.what()));
         return;
     }
     // While a scan runs the worker is its own: a dataset shown gets its pattern calculated beside it, on a copy of
@@ -6444,13 +6436,25 @@ void ProjectViewModel::startViewRead() {
     });
 }
 
+void ProjectViewModel::refuseDatasetView(std::uint64_t request, int index, const QString& refusal) {
+    const PublicationScope publication(*this);
+    if (retired_ || request != view_request_) return;
+    view_applied_ = request;
+    setLastError(refusal);
+    publishCalculating();
+    if (!retired_ && (fit_ == nullptr || !fit_->finishScanProjection(request, index, false, refusal))) {
+        announceRefused(refusal);
+    }
+}
+
 void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, DatasetView view) {
     if (request != view_request_) {
         return;
     }
     const PublicationScope publication(*this);
-    const auto finish_scan = qScopeGuard([this] {
-        if (fit_ != nullptr) fit_->finishScanProjection();
+    bool applied = false;
+    const auto finish_scan = qScopeGuard([this, request, index, &applied] {
+        if (fit_ != nullptr) fit_->finishScanProjection(request, index, applied);
     });
     view_applied_ = request;
     // The fit's pattern of a followed file goes with that file's view, and only while the scan runs or its patterns
@@ -6468,7 +6472,6 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
         followRendered(false);
         return;
     }
-    bool applied = false;
     const auto shown = qScopeGuard([this, followed, &applied] {
         if (followed) {
             if (applied) {
@@ -6485,9 +6488,7 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
         return;
     }
     if (!view.data && view.series.empty()) {
-        setLastError(view.error);
-        announceRefused(view.error);
-        publishCalculating();
+        refuseDatasetView(request, index, view.error.isEmpty() ? tr("The chosen dataset could not be shown") : view.error);
         return;
     }
     edi::Project& project = *project_;
@@ -6504,8 +6505,7 @@ void ProjectViewModel::applyDatasetView(std::uint64_t request, int index, Datase
     applying_view_ = false;
     setModified(modified);
     if (!error.isEmpty()) {
-        announceRefused(error);
-        publishCalculating();
+        refuseDatasetView(request, index, error);
         return;
     }
     // A followed scan may have marked newer files while this one was read: the current dataset stays the newest
@@ -7237,9 +7237,10 @@ void ProjectViewModel::settleScan() {
     }
 }
 
-void ProjectViewModel::scanEnded(edi::FitStatus status, double seconds) {
+bool ProjectViewModel::scanEnded(edi::FitStatus status, double seconds, const QString& projection_refusal) {
     if (scan_session_ == nullptr) {
-        return;
+        if (!projection_refusal.isEmpty()) fit_->showScanRefused(projection_refusal, {}, seconds);
+        return false;
     }
     // What the engine warned of during the scan (parameters it leaves undetermined, among others), once each, as a
     // single fit's are at its end: a scan ends here and never through FitViewModel::finished.
@@ -7267,9 +7268,15 @@ void ProjectViewModel::scanEnded(edi::FitStatus status, double seconds) {
         // The results did not read whole: the datasets, the evolution and the counts stay as last accepted, and the
         // refusal is the state shown until a full read succeeds.
         fit_->showScanRefused(QString::fromStdString(scan_session_->index().error), final_outcome, provenance.seconds);
-        return;
+        return false;
+    }
+    if (!projection_refusal.isEmpty()) {
+        fit_->showScanRefused(projection_refusal, {}, provenance.seconds);
+        if (!retired_) syncOutOfDate();
+        return false;
     }
     showScanResults();
+    return true;
 }
 
 void ProjectViewModel::setAdjusting(bool adjusting) {

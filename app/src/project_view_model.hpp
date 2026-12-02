@@ -915,8 +915,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void settleScan();
     // Whether the scan's results hold any processed file (a row, or a skipped file).
     bool scanProcessed() const;
-    // The run ended: its status, seconds and outcome key (the worst file's, Stopped or Failed).
-    void scanEnded(edi::FitStatus status, double seconds);
+    // Keep the run's solver outcome and time, and report whether completion can be presented.
+    bool scanEnded(edi::FitStatus status, double seconds, const QString& projection_refusal);
     // The template file's saved correlation rows, made when its fit's result arrived during a run, are made at the run's
     // end (settleTemplateRows): `template_rows_owed_` names the file then.
     std::string template_rows_owed_;
@@ -1485,7 +1485,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     std::optional<edi::Project> scan_template_;
     bool applying_view_ = false;
     bool applying_setting_ = false;
-    // The newest dataset view asked for: a projection read off the GUI thread applies only while it is the newest.
+    // The newest dataset view asked for, and the last request shown or refused.
     std::uint64_t view_request_ = 0, view_applied_ = 0;
 #if EDI_UI_INSTRUMENTATION
     int trace_applied_dataset_ = -1;
@@ -1553,7 +1553,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool seriesMatches() const;
     // Shows a dataset: its projection is read off the GUI thread and applied when ready. `refresh`: again, even
     // when it is the shown one (its results row changed).
-    void viewDataset(int index, bool refresh = false);
+    bool viewDataset(int index, bool refresh = false);
+    void refuseDatasetView(std::uint64_t request, int index, const QString& refusal);
     // A dataset's projection, read off the GUI thread: its data, the values it is shown with and, while a scan
     // runs, its calculated pattern; or the refusal.
     struct DatasetView {

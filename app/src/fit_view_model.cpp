@@ -1444,19 +1444,27 @@ void FitViewModel::settleScanCounts() {
     setScanCounts(counts, QString());
 }
 
-void FitViewModel::finishScanProjection() noexcept {
-    if (!scan_ending_ || owner_.view_applied_ != owner_.view_request_) return;
+bool FitViewModel::finishScanProjection(std::uint64_t request, int index, bool published, const QString& refusal) noexcept {
+    if (!scan_ending_ || owner_.view_applied_ != request || owner_.view_request_ != request) return false;
     const ScanEnding ending = std::move(*scan_ending_);
     scan_ending_.reset();
-    if (owner_.retired_) return;
-    try {
-        scanEnded(ending);
-    } catch (...) {
-        try { emit refused(tr("The scan ended but its results could not be presented")); } catch (...) {}
+    if (!owner_.retired_) {
+        try {
+            QString error = refusal;
+            if (index != ending.projection_dataset) {
+                error = tr("The scan ended but its final dataset was replaced before it could be shown");
+            } else if (!published && error.isEmpty()) {
+                error = tr("The scan ended but its final dataset could not be shown");
+            }
+            scanEnded(ending, error);
+        } catch (...) {
+            try { emit refused(tr("The scan ended but its results could not be presented")); } catch (...) {}
+        }
     }
+    return true;
 }
 
-void FitViewModel::scanEnded(const ScanEnding& ending) {
+void FitViewModel::scanEnded(const ScanEnding& ending, const QString& projection_refusal) {
     const ProjectViewModel::PublicationScope publication(owner_);
     const bool was_presenting = std::exchange(presenting_, true);
     ++finishing_;
@@ -1466,18 +1474,28 @@ void FitViewModel::scanEnded(const ScanEnding& ending) {
         --finishing_;
         presenting_ = was_presenting;
     });
+    const ScanSession* session = owner_.scanSession();
+    const bool refused_view = !projection_refusal.isEmpty() || (session && !session->index().error.empty());
+    std::exception_ptr refusal_failure;
+    if (refused_view) {
+        // A stop observer must see the refusal even when the previous scan had a result.
+        try { owner_.scanEnded(ending.status, ending.seconds, projection_refusal); }
+        catch (...) { refusal_failure = std::current_exception(); }
+    }
     setRunning(false);
     if (owner_.retired_) return;
     setScanning(false);
     if (owner_.retired_) return;
+    if (refusal_failure) std::rethrow_exception(refusal_failure);
     // The owner reads the rows on disk again and shows the run's summary, its own end and time included.
-    owner_.scanEnded(ending.status, ending.seconds);
+    const bool shown = !refused_view && owner_.scanEnded(ending.status, ending.seconds, projection_refusal);
     if (owner_.retired_) return;
     if (ending.status == edi::FitStatus::ERROR) {
         emit refused(ending.refusal);
         return;
     }
     if (owner_.evolution() != nullptr) owner_.evolution()->clearIterate();
+    if (!shown || owner_.retired_) return;
     emit scanFinished();
     if (owner_.retired_) return;
     if (ending.automatic_results) emit automaticResultsRequested();
@@ -1522,21 +1540,28 @@ void FitViewModel::ended(const edi::FitReport& report) {
         ScanEnding ending{report.status, QString::fromStdString(report.refusal), static_cast<double>(clock_.elapsed()) / 1000.0,
                           automatic_results};
         const ScanSession* session = owner_.scanSession();
+        const auto cannot_show = [] { return tr("The scan ended but its final dataset could not be shown"); };
         try {
-            if (presenting_ || catchingUp() || report.status == edi::FitStatus::ERROR || session == nullptr ||
-                !session->index().error.empty() || session->datasets().files.empty()) {
+            if (catchingUp() || report.status == edi::FitStatus::ERROR || (session && !session->index().error.empty())) {
                 scanEnded(ending);
+            } else if (presenting_) {
+                scanEnded(ending, cannot_show());
             } else {
                 // Publish the final dataset's values and s.u. before announcing completion (ADR-0029).
                 owner_.live_iterate_.reset();
+                const int index = std::max(0, owner_.current_dataset_);
+                ending.projection_dataset = index;
                 scan_ending_ = std::move(ending);
-                owner_.viewDataset(std::max(0, owner_.current_dataset_), true);
-                finishScanProjection();
+                if (!owner_.viewDataset(index, true)) {
+                    if (const auto pending = std::exchange(scan_ending_, std::nullopt)) {
+                        scanEnded(*pending, cannot_show());
+                    }
+                }
             }
         } catch (...) {
             failure = std::current_exception();
             if (auto pending = std::exchange(scan_ending_, std::nullopt)) {
-                try { scanEnded(*pending); } catch (...) {}
+                try { scanEnded(*pending, cannot_show()); } catch (...) {}
             }
         }
     }

@@ -80,6 +80,74 @@ private slots:
         QCOMPARE(fit->results()->text(1, "value"), duration + " s");
         for (const double time : runningTimes) QVERIFY(time <= duration.toDouble());
     }
+    void finalProjectionFailureSettlesScan_data() {
+        QTest::addColumn<bool>("follow");
+        QTest::newRow("async-dataset-read") << true;
+        QTest::newRow("sync-result-row") << false;
+    }
+    void finalProjectionFailureSettlesScan() {
+        QFETCH(bool, follow);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QDir source(QStringLiteral(EDI_SOURCE_DIR "/tests/fixtures/correlations/scan-sequential"));
+        const QDir destination(root.path());
+        for (const auto& relative : {"project.edi", "structures/phase.edi", "experiments/bank.edi",
+                                     "experiments/scan/01.xy", "experiments/scan/02.xy", "analysis/analysis.edi"}) {
+            const auto target = destination.filePath(QString::fromUtf8(relative));
+            QVERIFY(QDir().mkpath(QFileInfo(target).absolutePath()));
+            QVERIFY(QFile::copy(source.filePath(QString::fromUtf8(relative)), target));
+        }
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session);
+        QVERIFY2(session->openProject(QUrl::fromLocalFile(root.path())), qPrintable(session->lastError()));
+        auto* project = session->project();
+        QVERIFY(project);
+        project->setCurrentExperimentIndex(0);
+        QTRY_VERIFY_WITH_TIMEOUT(!project->calculating(), 10000);
+        auto* fit = project->fit();
+        fit->setFollowing(follow);
+        fit->setPatternUpdates(3);  // Only at the end
+        QVERIFY2(fit->available(), qPrintable(fit->unavailableReason()));
+        QSignalSpy finished(fit, &edi_app::FitViewModel::scanFinished);
+        QSignalSpy automatic(fit, &edi_app::FitViewModel::automaticResultsRequested);
+        QSignalSpy refused(fit, &edi_app::FitViewModel::refused);
+        QString at_stop, at_scan_end;
+        connect(fit, &edi_app::FitViewModel::runningChanged, this, [&] {
+            if (!fit->running()) at_stop = fit->outcome();
+        });
+        connect(fit, &edi_app::FitViewModel::scanningChanged, this, [&] {
+            if (!fit->scanning()) at_scan_end = fit->outcome();
+        });
+        int complete_counts = 0;
+        bool damaged = false;
+        connect(fit, &edi_app::FitViewModel::scanFittedChanged, this, [&] {
+            if (fit->scanFitted() != 2 || !fit->running()) return;
+            ++complete_counts;
+            if (follow && complete_counts == 1) {
+                damaged = QFile::remove(destination.filePath("experiments/scan/02.xy"));
+            } else if (!follow && complete_counts == 2) {
+                QFile rows(destination.filePath("analysis/results.csv"));
+                damaged = rows.open(QIODevice::WriteOnly | QIODevice::Truncate);
+            }
+        });
+        fit->start();
+        QVERIFY(fit->running());
+        QTRY_VERIFY_WITH_TIMEOUT(!fit->running() && !fit->scanning() && !project->calculating(), 15000);
+        QVERIFY(damaged);
+        QCOMPARE(fit->scanFitted(), 2);
+        QCOMPARE(finished.count(), 0);
+        QCOMPARE(automatic.count(), 0);
+        QCOMPARE(refused.count(), 1);
+        QVERIFY(fit->scanRefused());
+        QCOMPARE(at_stop, QStringLiteral("refused"));
+        QCOMPARE(at_scan_end, QStringLiteral("refused"));
+        QCOMPARE(fit->outcome(), QStringLiteral("refused"));
+        QVERIFY2(project->lastError().contains(follow ? QStringLiteral("02.xy") : QStringLiteral("results.csv")),
+                 qPrintable(project->lastError()));
+        QVERIFY(project->scanSession()->run().outcome.isEmpty());
+    }
     // Opened on Analysis, at once or from another project's Analysis page, the structure view draws its atoms and the
     // parameter table fits its columns, as when the pages are visited in order.
     void projectOpenedOnAnalysisDrawsStructureAndTable() {
