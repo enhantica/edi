@@ -18,15 +18,22 @@ TestCase {
         verify(component.status === Component.Ready, component.errorString());
         window = component.createObject(null);
         verify(window);
-        window.width = 1480;
-        window.height = 900;
         window.visible = true;
     }
     function cleanupTestCase() {
         window.destroy();
     }
 
-    function test_every_description_fits_one_line() {
+    function test_every_description_fits_one_line_data() {
+        return [
+            { tag: "1440x900", width: 1440, height: 900 },
+            { tag: "1024x700", width: 1024, height: 700 }
+        ];
+    }
+
+    function test_every_description_fits_one_line(size) {
+        window.width = size.width;
+        window.height = size.height;
         AppState.open(AppState.Page.Home);
         mouseClick(findChild(window, "home.tutorials"));
         const dialog = findChild(window, "tutorials");
@@ -37,5 +44,8 @@ TestCase {
         const long = dialog.tutorials.filter(tutorial => dialog.textWidth(tutorial.description) > room);
         compare(long.map(tutorial => tutorial.id).join(", "), "", "descriptions wider than one line");
         verify(!dialog.wraps, "the list draws its descriptions on one line");
+        verify(dialog.height <= window.height, "the dialog fits vertically");
+        dialog.close();
+        tryVerify(() => !dialog.visible, 3000);
     }
 }

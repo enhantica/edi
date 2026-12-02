@@ -37,7 +37,7 @@ AppDialog {
     readonly property real cellMargins: EaStyle.Sizes.fontPixelSize * 2.5
     readonly property real neededWidth: Math.max(dialog.longestDetail, tagWidths.widest) + dialog.cellMargins
     property real widthCap: AppSizes.messagesDialogContentWidth
-    readonly property bool wraps: dialog.neededWidth > dialog.widthCap
+    readonly property bool wraps: dialog.longestDetail + dialog.cellMargins > dialog.contentWidth
     readonly property bool tagsWrap: tagWidths.widest + dialog.cellMargins > dialog.contentWidth
 
     objectName: "tutorials"
