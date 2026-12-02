@@ -102,12 +102,13 @@ Popup {
     // Along the callout's edge facing the control, where the pointer points from.
     property real pointerAt: 0
     readonly property real gap: EaStyle.Sizes.fontPixelSize * 0.9
-    // The callout's colours (the owner, 2026-11-02): the dialog background with only a faint tint of the accent, fully
-    // opaque; a 1 px border in a pale blue only a little darker than it; Step N of M in the app's accent, as unfolded
-    // group names and selected tabs have it. The text keeps the theme's colours.
-    readonly property color fill: Qt.tint(EaStyle.Colors.dialogBackground, Qt.rgba(EaStyle.Colors.themeAccent.r, EaStyle.Colors.themeAccent.g, EaStyle.Colors.themeAccent.b, 0.04))
-    readonly property color edge: Qt.tint(EaStyle.Colors.dialogBackground, Qt.rgba(EaStyle.Colors.themeAccent.r, EaStyle.Colors.themeAccent.g, EaStyle.Colors.themeAccent.b, 0.18))
-    readonly property color progressColor: EaStyle.Colors.themeForegroundHovered
+    // The header row's small text and the instruction's larger one.
+    readonly property real headerSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.86)
+    readonly property real instructionSize: Math.round(EaStyle.Sizes.fontPixelSize * 1.14)
+    // The callout's colours: the theme's amber tokens (AppColors.callout*).
+    readonly property color fill: AppColors.calloutBackground
+    readonly property color edge: AppColors.calloutBorder
+    readonly property color progressColor: AppColors.calloutHeader
     // The step's control as revealed, shown or not.
     property Item revealed: null
     // Whether the callout has its control to point at; without one it is not shown.
@@ -2256,6 +2257,8 @@ Popup {
             "charts": charts
         };
     }
+    // The group the card points at in place of the step's control, when the control could not be shown; else "".
+    property string groupInstead: ""
     // The step's control as last placed against, and the chart it is when it is a chart's plot.
     property rect targetRect: Qt.rect(0, 0, 0, 0)
     property Item targetPlot: null
@@ -2268,6 +2271,7 @@ Popup {
         const box = Qt.rect(panel.x, panel.y, panel.width, panel.height);
         const meets = r => r.width > 0 && r.height > 0 && box.x < r.x + r.width && r.x < box.x + box.width && box.y < r.y + r.height && r.y < box.y + box.height;
         const problems = [];
+        const pointing = panel.groupInstead !== "" ? `the card points at the group ${panel.groupInstead}, not at its control ${panel.current.target}` : "";
         if (panel.targetPlot !== null) {
             if (panel.targetPlot.tutorialPlotted(box))
                 problems.push(`the plotted data of ${panel.current.target}`);
@@ -2283,7 +2287,8 @@ Popup {
             if (chart.tutorialPlotted(box))
                 problems.push(`the plotted data of ${chart.objectName}`);
         }
-        return problems.length > 0 ? `the card covers ${problems.join(", ")}` : "";
+        const covering = problems.length > 0 ? `the card covers ${problems.join(", ")}` : "";
+        return [pointing, covering].filter(part => part !== "").join("; ");
     }
     // Puts the callout beside the step's control at the small fixed gap (the owner, 2026-11-02), on the first side with
     // room: right, left, below, above, sliding along that side to stay in the window and never covering the control.
@@ -2330,6 +2335,9 @@ Popup {
         const box = input !== item || input instanceof TextInput || (input as T.ComboBox) !== null ? panel.boxOf(input) : null;
         let rect = ItemLocator.visibleRect(box !== null ? box : ItemLocator.shown(input) ? input : item);
         // A group pointed at in place of a control it holds: its header.
+        // Pointing at a group in place of the control the step names: a fallback the replay reports (owner, 2026-12-02:
+        // a card points at the exact control; the group only when the step is about it).
+        panel.groupInstead = item.objectName !== panel.current.target && item.collapsible !== undefined ? item.objectName : "";
         if (item.objectName !== panel.current.target && item.collapsible !== undefined)
             rect = Qt.rect(rect.x, rect.y, rect.width, Math.min(rect.height, margin * 2.5));
         outlineBox.x = rect.x - 3;
@@ -2849,7 +2857,7 @@ Popup {
         color: "transparent"
         radius: 3
         border.width: 2
-        border.color: EaStyle.Colors.themeAccent
+        border.color: AppColors.calloutBorder
     }
 
     // The callout and its pointer as one outline, one fill and one border, drawn by the curve renderer: no seam where
@@ -2911,7 +2919,9 @@ Popup {
                 // The introduction is headed by the tutorial's name, which may be long: it wraps rather than being cut.
                 elide: panel.introShown ? Text.ElideNone : Text.ElideRight
                 wrapMode: panel.introShown ? Text.WordWrap : Text.NoWrap
-                font.bold: true
+                // A small muted header shared with Step N of M; the instruction below is the card's main text.
+                font.pixelSize: panel.headerSize
+                color: panel.progressColor
                 // The step's own title (the owner, 2026-11-02); the tutorial's name is in its first step and the strip.
                 // Plain, as an elided line must be: a title's emphasis markers are dropped, never shown.
                 text: panel.plain(panel.shown && panel.shown.title !== "" ? panel.shown.title : panel.tutorial ? panel.tutorial.title : "")
@@ -2939,13 +2949,22 @@ Popup {
 
                 objectName: "tutorial.progress"
                 anchors.right: parent.right
+                font.pixelSize: panel.headerSize
                 color: panel.progressColor
                 text: panel.progressText
             }
         }
+        // A thin line between the header and the instruction.
+        Rectangle {
+            objectName: "tutorial.rule"
+            width: parent.width
+            height: 1
+            color: Qt.alpha(AppColors.calloutBorder, 0.45)
+        }
         EaElements.Label {
             objectName: "tutorial.text"
             width: parent.width
+            font.pixelSize: panel.instructionSize
             wrapMode: Text.WordWrap
             // The steps are written in Markdown: bold controls, italics and code show as such.
             textFormat: Text.MarkdownText

@@ -28,7 +28,16 @@ same class kept coming back in lessons not yet looked at.
 2. **The replay checks covering mechanically.** Once a card has settled, the walk fails if the card covers the element
    it points at, or anything the step names in `reads`. For a chart, the element is its plotted data: points, curves,
    ticks. The same test places the card: beside its element, else over a part of the chart that its data leave empty.
-3. **Three inspectors run in parallel**, one per interface: the app captures, the executed notebooks and the command-line
+   The walk also fails a card that points at a group in place of the control its step names, and
+   `tools/docs/card_targets.py --check` refuses a card whose target is a group while its step asks for an action.
+3. **Every card points at exactly the control its text names**, outlined and with the pointer on it: a button, field,
+   table cell or column, tab, menu, dialog, status-bar item or chart plot. A sidebar group is the target only when the
+   step is about the group itself; when the control is folded or scrolled away, the tutorial unfolds or scrolls first.
+   The card's title says the action. A card is laid out as one small muted header row (the section name and Step N of
+   M), a thin line, then the instruction as its main, larger text. Its colours are the theme's amber tokens
+   (`AppColors.calloutBackground`, `calloutBorder`, `calloutHeader`, for both themes), never the blue accent; the
+   outline round the target uses the border colour.
+4. **Three inspectors run in parallel**, one per interface: the app captures, the executed notebooks and the command-line
    runs. Each reads what the replay produced and changes nothing. Each checks every lesson and tour against this list,
    whose full wording is the inspectors' checklist `x-tutorial-inspect` in the tooling repository; the two change
    together:
@@ -47,11 +56,11 @@ same class kept coming back in lessons not yet looked at.
      time.
    - **Coverage.** Every feature a learner needs is taught somewhere, saving the report as HTML, PDF and CIF included.
    - **Tours and lessons.** Tours point at a control and say where to learn more. Lessons do the task.
-4. **Fixes go into the lesson record** (or the tour's texts and layout), so the app tutorial, the notebook, the CLI page
+5. **Fixes go into the lesson record** (or the tour's texts and layout), so the app tutorial, the notebook, the CLI page
    and the docs are written again together. A product defect an inspection finds is fixed in the product or filed.
-5. **At most three rounds.** After each round's fixes the replay runs again and the inspectors look again. Findings left
+6. **At most three rounds.** After each round's fixes the replay runs again and the inspectors look again. Findings left
    after the third round become issues, and the release goes ahead.
-6. **A fresh consistency pass comes last**: one inspector that saw none of the rounds reads all three interfaces of
+7. **A fresh consistency pass comes last**: one inspector that saw none of the rounds reads all three interfaces of
    every lesson side by side, for the same steps, numbers, names and order. Its findings get one fix round.
 
 ## Consequences
