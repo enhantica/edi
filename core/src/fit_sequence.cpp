@@ -448,8 +448,7 @@ std::string physical_check(Project& accepted, Project& candidate) {
     return {};
 }
 
-// A joint stage is judged by the pooled objective; no dataset's weighted sum of squares may rise by more than 2 % of
-// its value before the stage (ADR-0118, owner decision of 2026-12-02).
+// ADR-0118 limits how much a joint stage may raise an individual dataset's weighted sum of squares.
 constexpr double kBankAllowance = 0.02;
 
 std::string component_check(const FitResultBase& accepted, const FitResultBase& candidate) {
