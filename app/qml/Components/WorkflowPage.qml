@@ -344,6 +344,12 @@ EaComponents.ContentPage {
         }
     }
 
+    Binding {
+        target: basicLoader.SwipeView.view?.anchors ?? null
+        property: "topMargin"
+        value: page.current ? AppState.tutorialSpaceFor("sidebarTabs") : 0
+    }
+
     // The sidebar's tabs show their icons alone, their names as tooltips, once the six with their names no longer fit
     // beside the width button (ADR-0118).
     readonly property bool sideBarIconsOnly: {
