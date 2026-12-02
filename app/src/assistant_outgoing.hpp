@@ -109,7 +109,7 @@ inline const Field* fields(Role role, std::size_t& count) {
     case Role::FitCorrelation: { ROWS(T("parameter_unique_name_i"),T("parameter_unique_name_j"),N("correlation")); }
     // The standard fitting sequence's report (edi ADR-0118 §1) and the research tool's matches (§2).
     case Role::SequenceReport: { ROWS(T("schema"),T("status"),T("reason"),B("project_restored"),T("family"),Field{"scope",Type::TextArray},N("n_points"),N("n_free"),N("degrees_of_freedom"),N("weighted_sum_of_squares"),N("reduced_chi_square"),N("rp"),N("rwp"),N("rexp"),N("rf_squared"),N("wrf_squared"),O("suggested_action",SequenceAction),A("banks",SequenceBank),A("relations",SequenceRelation),Field{"relations_added",Type::TextArray},A("parameters",SequenceParameter),A("stages",SequenceStage),A("terminal_trials",SequenceStage)); }
-    case Role::SequenceBank: { ROWS(T("name"),N("n_points"),N("rwp"),N("wrf_squared"),N("chi_square")); }
+    case Role::SequenceBank: { ROWS(T("name"),N("n_points"),N("rp"),N("rwp"),N("rexp"),N("rf_squared"),N("wrf_squared"),N("chi_square")); }
     case Role::SequenceParameter: { ROWS(T("path"),T("name"),T("label"),T("unit"),T("scope"),T("stage"),N("start"),N("value"),N("su"),T("su_reason")); }
     case Role::SequenceStage: { ROWS(T("name"),T("scope"),Field{"tried",Type::TextArray},Field{"accepted",Type::TextArray},T("status"),N("chi_square_before"),N("chi_square_after"),O("pair",SequencePair),B("undone"),T("reason"),T("stopping_rule"),T("first_stopping_rule"),N("chi_square_trial"),Field{"retry_removed",Type::TextArray},A("residual_windows",Misfit),A("cell_anchors",SequenceCellAnchor)); }
     case Role::SequenceCellAnchor: { ROWS(T("bank"),Field{"paths",Type::TextArray}); }

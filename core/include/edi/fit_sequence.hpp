@@ -97,6 +97,14 @@ struct FitSequenceRelation {
     bool enabled = false;
 };
 
+struct FitSequenceBank {
+    std::string name;
+    std::size_t n_points = 0;
+    double rwp = std::numeric_limits<double>::quiet_NaN();
+    double chi_square = std::numeric_limits<double>::quiet_NaN();
+    std::optional<double> rp, rexp;  ///< fractions from the experiment's fit record
+};
+
 struct FitSequenceReport {
     std::string status = "refused";  ///< completed, handed_back, cancelled, refused
     std::string reason;              ///< the stop or hand-back reason
@@ -108,7 +116,7 @@ struct FitSequenceReport {
     std::optional<double> rp, rwp, rexp;  ///< fractions, as the fit record keeps them
     double weighted_sum_of_squares = std::numeric_limits<double>::quiet_NaN();
     std::vector<std::string> experiments;
-    std::vector<BankMetric> banks;
+    std::vector<FitSequenceBank> banks;
     std::vector<FitSequenceRelation> relations;
     std::vector<FitSequenceParameter> parameters;
     std::vector<FitSequenceStageOutcome> stages;

@@ -908,7 +908,17 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             report.reduced_chi_square = r.reduced_chi_square;
             report.weighted_sum_of_squares = accepted_wss;
             report.rwp = r.rwp;
-            report.banks = r.banks;
+            for (const auto& bank : r.banks) {
+                const auto experiment = std::find_if(
+                    accepted->experiments.begin(), accepted->experiments.end(),
+                    [&](const auto& item) { return item->name.value() == bank.name; });
+                FitSequenceBank row{bank.name, bank.n_points, bank.rwp, bank.chi_square, {}, {}};
+                if (experiment != accepted->experiments.end()) {
+                    row.rp = (*experiment)->fit_prof_r_factor;
+                    row.rexp = (*experiment)->fit_prof_wr_expected;
+                }
+                report.banks.push_back(std::move(row));
+            }
             report.rp = accepted->fit_result.prof_r_factor;
             report.rexp = accepted->fit_result.prof_wr_expected;
         }
@@ -1243,7 +1253,13 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
     for (const auto& bank : report.banks) {
         json::Object item{{"name", bank.name}, {"n_points", static_cast<double>(bank.n_points)},
                           {"rwp", number_or_null(bank.rwp)}, {"chi_square", number_or_null(bank.chi_square)}};
-        if (single_crystal(report)) item.emplace_back("wrf_squared", number_or_null(bank.rwp));
+        if (single_crystal(report)) {
+            item.emplace_back("rf_squared", optional_number(bank.rp));
+            item.emplace_back("wrf_squared", number_or_null(bank.rwp));
+        } else {
+            item.emplace_back("rp", optional_number(bank.rp));
+            item.emplace_back("rexp", optional_number(bank.rexp));
+        }
         banks.emplace_back(std::move(item));
     }
     for (const auto& rule : report.relations)
@@ -1344,9 +1360,14 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
     out << "Weighted sum of squares " << number(report.weighted_sum_of_squares) << "\n";
     if (single_crystal(report)) out << "R(F²) " << percent(report.rp) << "  wR(F²) " << percent(report.rwp) << "\n";
     else out << "Rp " << percent(report.rp) << "  Rwp " << percent(report.rwp) << "  Rexp " << percent(report.rexp) << "\n";
-    for (const auto& bank : report.banks)
-        out << "  " << bank.name << "  " << (single_crystal(report) ? "wR(F²) " : "Rwp ") << percent(bank.rwp)
-            << "  WSS " << number(bank.chi_square) << "  N " << bank.n_points << "\n";
+    for (const auto& bank : report.banks) {
+        out << "  " << bank.name << "  ";
+        if (single_crystal(report))
+            out << "R(F²) " << percent(bank.rp) << "  wR(F²) " << percent(bank.rwp);
+        else
+            out << "Rp " << percent(bank.rp) << "  Rwp " << percent(bank.rwp) << "  Rexp " << percent(bank.rexp);
+        out << "  WSS " << number(bank.chi_square) << "  N " << bank.n_points << "\n";
+    }
     if (report.status == "handed_back") out << suggested_action(report).second << "\n";
     if (!report.relations.empty()) {
         out << "\nRelations\n";
