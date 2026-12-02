@@ -13,8 +13,7 @@ import edi.app
 // and Analysis pages holds one, in its main area, and it moves with the page. Its tabs are the page's set (`tabKeys`)
 // out of Structure, Pattern, Meas vs calc, Correlations, Stacked, Map and Evolution, in that order: a tab that will
 // become available is shown disabled, one that is irrelevant (Stacked and Map with one dataset, Evolution without a
-// scan) is hidden. The page's default tab opens with each project; another shows only after the user clicks it on the
-// page, and the shown tab then stays. The block selector
+// scan) is hidden. A page opens on its default tab. The block selector
 // above the views lists the structures on the Structure tab and the experiments on the others.
 EaComponents.MainContent {
     id: view
@@ -53,6 +52,8 @@ EaComponents.MainContent {
         return tab !== null && tab.enabled && tab.visible;
     }
     readonly property string currentKey: allKeys[tabIndex] ?? ""
+    readonly property SwipeView pagesView: view.children.length > 1 ? view.children[1] as SwipeView : null
+    readonly property string displayedKey: pagesView ? allKeys[pagesView.currentIndex] ?? "" : ""
 
     readonly property ProjectViewModel project: Session.project
     readonly property bool hasStructures: project !== null && project.structures.count > 0
@@ -122,24 +123,16 @@ EaComponents.MainContent {
             return;
         bar.currentIndex = index;
     }
-    // Each page opens on its own tab the first time it is shown with a project and shows another view only after the
-    // learner clicks that tab on this page; nothing switches it by itself, a data load enabling a tab included.
-    property bool ownTabOpened: false
-    function openOwnTabOnFirstVisit() {
-        if (!bar || !shown || ownTabOpened)
-            return;
-        ownTabOpened = true;
-        showMainTab(ownTab);
+    function openDefaultTab() {
+        if (shown)
+            showMainTab(ownTab);
     }
-    onProjectChanged: {
-        ownTabOpened = false;
-        openOwnTabOnFirstVisit();
-    }
+    onProjectChanged: openDefaultTab()
     onShownChanged: {
-        openOwnTabOnFirstVisit();
+        openDefaultTab();
         Qt.callLater(showCurrentPage);
     }
-    onBarChanged: openOwnTabOnFirstVisit()
+    onBarChanged: openDefaultTab()
     // A shown view slides to the new tab as the sidebar does (the owner, 2026-11-17); only a hidden one is put on it
     // at once, and again when it shows (onShownChanged).
     onTabIndexChanged: {
@@ -165,17 +158,15 @@ EaComponents.MainContent {
     onWidthChanged: Qt.callLater(showCurrentPage)
     onHeightChanged: Qt.callLater(showCurrentPage)
     function showCurrentPage() {
-        const pages = view.children.length > 1 ? view.children[1] : null;
-        if (pages && view.tabIndex >= 0 && pages.currentIndex !== view.tabIndex)
-            pages.currentIndex = view.tabIndex;
-        if (pages && pages.contentItem && pages.contentItem.positionViewAtIndex !== undefined && pages.currentIndex >= 0)
-            pages.contentItem.positionViewAtIndex(pages.currentIndex, ListView.Beginning);
+        const pages = view.pagesView;
+        if (pages && pages.contentItem && pages.contentItem.positionViewAtIndex !== undefined && view.tabIndex >= 0)
+            pages.contentItem.positionViewAtIndex(view.tabIndex, ListView.Beginning);
     }
 
     Connections {
         target: AppState
         function onEvolutionRequested() {
-            if (view.shows("evolution"))
+            if (view.shown && view.shows("evolution"))
                 view.showMainTab(view.tabOf("evolution"));
         }
     }

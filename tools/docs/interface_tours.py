@@ -43,6 +43,12 @@ CHARTS = {
     'mainArea.tab.measCalc': 'measCalc.chart',
     'mainArea.tab.correlations': 'correlations',
 }
+CHART_LABELS = {
+    'structure.view': 'Structure',
+    'chart.view.main': 'Pattern',
+    'measCalc.chart': 'Meas vs calc',
+    'correlations': 'Correlations',
+}
 # The plot area each of those charts draws in, without its toolbar: what the card points at.
 PLOTS = {
     'structure.view': 'structure.view.plot',
@@ -168,21 +174,27 @@ def getting_around(layout: dict, words: Words) -> list[dict]:
                 card(words, page, 'statusBar.project', 'analysis|statusBar', reads=STATUS_ITEMS)
             )
             steps += fit_steps(words)
-        # A main-view tab with a chart: its card points at the plot, the tab opened first; any
-        # other tab at itself.
-        steps += [
-            card(
-                words,
-                page,
-                PLOTS[CHARTS[tab]],
-                f'{page}|{CHARTS[tab]}',
-                f'{page}|{tab}',
-                mainTab=tab,
-            )
-            if tab in CHARTS
-            else card(words, page, tab, open=True)
-            for tab in entry['mainTabs']
-        ]
+        active = {
+            'structure': 'mainArea.tab.structure',
+            'experiment': 'mainArea.tab.pattern',
+            'analysis': 'mainArea.tab.pattern',
+        }.get(page)
+        for tab in entry['mainTabs']:
+            if tab not in CHARTS:
+                steps.append(card(words, page, tab, open=True))
+                continue
+            plot = card(words, page, PLOTS[CHARTS[tab]], f'{page}|{CHARTS[tab]}', f'{page}|{tab}')
+            if tab != active:
+                label = CHART_LABELS[CHARTS[tab]]
+                steps.append({
+                    'title': f'Open {label}',
+                    'text': f'Click **{label}** in the main view.',
+                    'page': page,
+                    'target': tab,
+                    'check': f'open:{tab}',
+                })
+            steps.append(plot)
+            active = tab
         if page == 'project':
             steps += [card(words, page, t, f'home|{t}') for t in HOME_BAR[1:]]
         for side in entry['sideTabs']:

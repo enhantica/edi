@@ -55,6 +55,10 @@ TestCase {
         show("experiment", AppState.Page.Experiment);
         verify(tab("experiment", "pattern").checked, "Experiment is not moved by a click on Structure");
         click("experiment", "measCalc");
+        show("structure", AppState.Page.Structure);
+        verify(tab("structure", "structure").checked, "Structure returns to its default view");
+        show("experiment", AppState.Page.Experiment);
+        verify(tab("experiment", "pattern").checked, "Experiment returns to its default view");
     }
 
     // A new project: every page back on its default view, and a data load enabling a tab does not switch to it.
