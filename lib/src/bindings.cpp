@@ -2372,7 +2372,7 @@ nb::dict magnetic_node_row(const edi::MagneticCandidateNode& node) {
 }
 
 void def_magnetic_analysis(nb::module_& m) {
-    nb::class_<edi::MagneticCandidateGraph>(m, "_MagneticCandidateGraph")
+    nb::class_<edi::MagneticCandidateGraph>(m, "MagneticCandidateGraph")
         .def_ro("cell", &edi::MagneticCandidateGraph::cell)
         .def_ro("parent_cells", &edi::MagneticCandidateGraph::parent_cells)
         .def_ro("sites", &edi::MagneticCandidateGraph::sites)
@@ -2383,7 +2383,7 @@ void def_magnetic_analysis(nb::module_& m) {
             return rows;
         });
     m.def(
-        "_magnetic_mark_candidates",
+        "magnetic_mark_candidates",
         [](const edi::Project& project, const std::string& experiment, const std::string& parent) {
             const auto s = magnetic_parent_index(project, parent);
             const auto e = magnetic_experiment_index(project, experiment, s);
@@ -2393,7 +2393,7 @@ void def_magnetic_analysis(nb::module_& m) {
         "List measured peak candidates in pattern order. Suggested rows are the app's initial marks. "
         "The x and half_width values use the experiment's axis, and d and tolerance are in angstroms.");
     m.def(
-        "_magnetic_unexplained_peaks",
+        "magnetic_unexplained_peaks",
         [](const edi::Project& project, const std::string& experiment, const std::string& parent) {
             const auto s = magnetic_parent_index(project, parent);
             const auto e = magnetic_experiment_index(project, experiment, s);
@@ -2405,7 +2405,7 @@ void def_magnetic_analysis(nb::module_& m) {
         "project"_a, "experiment"_a, "parent"_a,
         "List peaks unexplained by the current calculated pattern, strongest first.");
     m.def(
-        "_magnetic_k_search",
+        "magnetic_k_search",
         [](const edi::Project& project, const std::string& experiment, const std::string& parent,
            const std::optional<std::vector<std::size_t>>& indices) {
             const auto s = magnetic_parent_index(project, parent);
@@ -2442,7 +2442,7 @@ void def_magnetic_analysis(nb::module_& m) {
         "Rank propagation vectors for the suggested marks, or for zero-based indices from the current peak list. "
         "Each result's roles follow pattern order.");
     m.def(
-        "_magnetic_candidate_graph",
+        "magnetic_candidate_graph",
         [](const edi::Project& project, const std::string& parent, const std::string& k,
            const std::optional<std::vector<std::string>>& sites, bool with_zero_moment_groups) {
             const auto& structure = *project.structures[magnetic_parent_index(project, parent)];
@@ -2463,10 +2463,10 @@ void def_magnetic_analysis(nb::module_& m) {
         "project"_a, "parent"_a, "k"_a, "sites"_a = nb::none(), "with_zero_moment_groups"_a = false,
         "Find the magnetic subgroups for k and the selected sites. Omit sites to use the app's default sites. "
         "Nodes and their subgroup edges use zero-based indices. Level 1 contains the maximal candidates.");
-    m.def("_magnetic_candidate_moments", &edi::magnetic_candidate_moments, "graph"_a, "node"_a,
+    m.def("magnetic_candidate_moments", &edi::magnetic_candidate_moments, "graph"_a, "node"_a,
           "Read the moment components the graph node allows at each selected site.");
     m.def(
-        "_add_magnetic_candidates",
+        "add_magnetic_candidates",
         [](edi::Project& project, const std::string& parent, const edi::MagneticCandidateGraph& graph,
            const std::vector<std::size_t>& nodes, bool start_moments) {
             if (std::set<std::size_t>(nodes.begin(), nodes.end()).size() != nodes.size()) {

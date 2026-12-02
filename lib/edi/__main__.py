@@ -886,7 +886,7 @@ def run_magnetic(args: argparse.Namespace) -> int:
         project.calculate()
         if args.action == 'peaks':
             return _print_magnetic_peaks(project, args)
-        rows = _native._magnetic_k_search(project, args.experiment, args.parent, args.peak)
+        rows = edi.magnetic_k_search(project, args.experiment, args.parent, args.peak)
         print('Rank\tk\tLabel\tIndexed\tParent cells\tWorst misfit\tVerdict\tPeak roles')
         for rank, row in enumerate(rows[: args.limit], 1):
             roles = ', '.join(role or 'unindexed' for role in row['roles'])
@@ -896,7 +896,7 @@ def run_magnetic(args: argparse.Namespace) -> int:
             )
         return 0
 
-    graph = _native._magnetic_candidate_graph(
+    graph = edi.magnetic_candidate_graph(
         project, args.parent, args.k, args.site, args.include_zero
     )
     if args.action == 'groups':
@@ -905,7 +905,7 @@ def run_magnetic(args: argparse.Namespace) -> int:
         raise ValueError('give --output DIR to add candidates to a copy of an archive')
     if args.output is not None and (args.output.exists() or args.output.is_symlink()):
         raise ValueError(f'output path already exists: {args.output}')
-    result = _native._add_magnetic_candidates(
+    result = edi.add_magnetic_candidates(
         project, args.parent, graph, args.node, not args.zero_moments
     )
     if args.output is None:
@@ -921,9 +921,9 @@ def run_magnetic(args: argparse.Namespace) -> int:
 
 def _print_magnetic_peaks(project: edi.Project, args: argparse.Namespace) -> int:
     if args.unexplained:
-        rows = _native._magnetic_unexplained_peaks(project, args.experiment, args.parent)
+        rows = edi.magnetic_unexplained_peaks(project, args.experiment, args.parent)
     else:
-        rows = _native._magnetic_mark_candidates(project, args.experiment, args.parent)
+        rows = edi.magnetic_mark_candidates(project, args.experiment, args.parent)
         if not args.all:
             rows = [row for row in rows if row['suggested']]
     axis = '2θ (deg)' if len(project.experiments[args.experiment].data.two_theta) else 'TOF (μs)'
@@ -934,9 +934,7 @@ def _print_magnetic_peaks(project: edi.Project, args: argparse.Namespace) -> int
     return 0
 
 
-def _print_magnetic_groups(
-    graph: _native._MagneticCandidateGraph, args: argparse.Namespace
-) -> int:
+def _print_magnetic_groups(graph: edi.MagneticCandidateGraph, args: argparse.Namespace) -> int:
     print(f'Magnetic cell {graph.cell} ({graph.parent_cells} parent cells)')
     print(f'Magnetic sites {", ".join(graph.sites)}')
     if graph.parent['bns']:
@@ -954,7 +952,7 @@ def _print_magnetic_groups(
         )
         if args.moments:
             moments = (
-                _native._magnetic_candidate_moments(graph, index)
+                edi.magnetic_candidate_moments(graph, index)
                 if row['moment_allowed'] and row['bns']
                 else ''
             )
