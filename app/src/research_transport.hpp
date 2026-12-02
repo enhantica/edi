@@ -4,8 +4,8 @@
 
 namespace edi_app {
 
-/// The research tool's HTTPS GET (edi ADR-0118 §2), for a worker thread: it resolves the host and refuses a private
-/// address, follows no redirect, sends no cookie or stored credential, and stops at the byte and time limits.
+/// The research tool's HTTPS GET (edi ADR-0118 §2), for a worker thread. It connects to a checked DNS address
+/// and verifies TLS against the original host. The lookup shares the transfer deadline.
 edi::research::Response research_get(const std::string& url, const edi::research::Limits& limits);
 
 }  // namespace edi_app
