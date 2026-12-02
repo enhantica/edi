@@ -548,6 +548,8 @@ edi fit: project pd-xray-cwl_lam7o3-p021, 1236 pts fitted / 1459 loaded, 36 free
 
 La's, the mixed site's (through Ti) and O1's; O2's follows O1's.
 
+The fit ends at reduced χ² about 0.17, well below 1. This does not mean the model fits better than the data allow: the misfit is smaller than the s.u. in the data file predict, so those s.u. are larger than the real scatter of the points. Use reduced χ² to compare the stages with each other, and judge the model by Rwp, about 1.6 %, and by the difference curve.
+
 In `structures/lam7o3.edi`, add `()` after the values the stage frees:
 
 ```edi

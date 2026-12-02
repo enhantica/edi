@@ -141,7 +141,7 @@ def minimizer_steps(case: str, actions: list[str]) -> list[dict]:
         if action.startswith('choose-token:minimizer.stopRule='):
             rule = action.split('=', 1)[1]
             label = STOP_RULES.get(rule, rule)
-            text = f'On **Analysis → Extra**, choose **{label}** as the **Stop rule**.'
+            text = f'On **Analysis → Extra**, choose **{label}** as the **Stop rules**.'
             out.append(
                 step(
                     'Stop rule',
@@ -896,7 +896,17 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
                     'analysis',
                     'mainArea.tab.evolution',
                     'open:mainArea.tab.evolution',
-                )
+                ),
+                # The parameter is chosen on a card of its own, shown once Evolution is open with
+                # its selector in view; the case's note names the parameter.
+                step(
+                    'Choose the parameter',
+                    'The selector above the chart names the parameter drawn.',
+                    'analysis',
+                    'evolution.parameters',
+                    '',
+                    mainTab='mainArea.tab.evolution',
+                ),
             ]
         )
         return [
@@ -927,6 +937,23 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
             close_results(),
             # A fitted value the stage is about, read in the table once the results are closed
             # (`after fit <n>`: its parameter's path and the sentence).
+            *(
+                [
+                    step(
+                        f'Show only {after["category"]}',
+                        f'Choose **{after["category"]}** as the category filter above the '
+                        '**Parameters** table.',
+                        'analysis',
+                        'parameters.category',
+                        f'pick:parameters.category={after["category"]}',
+                        tab='basic',
+                    )
+                ]
+                if number
+                and (after := NOTES.get(case, {}).get(f'after fit {number.group(1)}'))
+                and 'category' in after
+                else []
+            ),
             *(
                 [
                     step(
@@ -971,8 +998,13 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
                     'Open Meas vs calc',
                     'Open **Meas vs calc**: each point is a reflection, its measured F² against '
                     'the calculated one. It shows the agreement of every reflection at a glance: '
-                    'a good fit lies on the diagonal, and strong reflections measured well below '
-                    'it are what extinction corrects.',
+                    'a good fit lies on the diagonal, '
+                    + (
+                        'and strong reflections measured well below it are what extinction '
+                        'corrects.'
+                        if fits_extinction(case)
+                        else 'and a point far from it is a reflection the model misses.'
+                    ),
                     'analysis',
                     'mainArea.tab.measCalc',
                     'open:mainArea.tab.measCalc',
@@ -1050,6 +1082,13 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
         )
         return [step('Open Report', text, 'report', 'appBar.tab.report', 'page:report')]
     raise SystemExit(f'{case}: plan step {ident!r} has no translation into tutorial steps')
+
+
+def fits_extinction(case: str) -> bool:
+    """Whether the case's Python tutorial fits an extinction term (not only sets its model)."""
+    source = (TUTORIALS / f'{case}.py').read_text(encoding='utf-8')
+    fitted = re.search(r'^[^#\n]*\.extinction\.(?!type\b)\w+', source, flags=re.MULTILINE)
+    return fitted is not None
 
 
 def tutorial_steps(case: str) -> list[dict]:

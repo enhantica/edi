@@ -6267,7 +6267,7 @@
         },
         {
           "title": "Choose the stop rule",
-          "text": "On **Analysis → Extra**, choose **χ² change** as the **Stop rule**. With χ² change each fit ends close to the reduced χ² its result card gives; under Shift/s.u. this fit ends on a knife edge and can stop earlier or later on another computer.",
+          "text": "On **Analysis → Extra**, choose **χ² change** as the **Stop rules**. With χ² change each fit ends close to the reduced χ² its result card gives; under Shift/s.u. this fit ends on a knife edge and can stop earlier or later on another computer.",
           "page": "analysis",
           "target": "minimizer.stopRule",
           "check": "stop-rule:chi_square_change",
@@ -8450,6 +8450,14 @@
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
+        },
+        {
+          "title": "Show only Instrument",
+          "text": "Choose **Instrument** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Instrument",
+          "tab": "basic"
         },
         {
           "title": "Read the fitted value",
@@ -15181,7 +15189,7 @@
         },
         {
           "title": "Read the fit results",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.17.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.17. A reduced χ² this far below 1 does not mean the model fits better than the data allow: the misfit is smaller than the s.u. in the data file predict, so those s.u. are larger than the real scatter of the points. Use reduced χ² to compare the stages with each other, and judge the model by Rwp, 1.57 % here, and by the difference curve below the pattern. The s.u. is the standard uncertainty, the ± error of a value.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -16899,10 +16907,17 @@
         },
         {
           "title": "Open Evolution",
-          "text": "Open **Evolution** above the chart: it plots each fitted parameter against the patterns of the scan. In the selector above the chart, choose **cosio.atom_site_moment.Co2.crystalaxis_y**, the Co2 moment along b. The points run in the order the patterns were fitted, from 2.3 K up to 497.4 K: the moment is largest at 2.3 K and falls towards zero near the Néel temperature, about 50 K, above which the moments are no longer ordered.",
+          "text": "Open **Evolution** above the chart: it plots each fitted parameter against the patterns of the scan.",
           "page": "analysis",
           "target": "mainArea.tab.evolution",
           "check": "open:mainArea.tab.evolution"
+        },
+        {
+          "title": "Choose the parameter",
+          "text": "The selector above the chart names the parameter drawn. Choose **cosio.atom_site_moment.Co2.crystalaxis_y** in it, the Co2 moment along b. The points run in the order the patterns were fitted, from 2.3 K up to 497.4 K: the moment is largest at 2.3 K and falls towards zero near the Néel temperature, about 50 K, above which the moments are no longer ordered.",
+          "page": "analysis",
+          "target": "evolution.parameters",
+          "mainTab": "mainArea.tab.evolution"
         },
         {
           "title": "Read the correlations",
@@ -17760,7 +17775,7 @@
         },
         {
           "title": "Read the fit results",
-          "text": "In the results, **Overall status** reads **Success**, **Files fitted** reads **73/73** with **0** failed, and **Goodness-of-fit range (reduced χ²)** is about 3.60×10⁷–1.50×10⁸: the best and the worst pattern. **Success** says only that every file's fit converged, not how well the model fits. The reduced χ² is this large because the s.u. in these files are tiny, about 1.8×10³ on intensities near 10⁹, so χ² and **Rwp**, which weigh by them, do not test the model. Judge the scan by **Rp range**, about 2.5 % to 4.0 %, which does not use them. The 14235 points the results report as skipped are 195 per file with intensity −1: angles with no data, below 3.7°, inside the excluded region. The s.u. is the standard uncertainty, the ± error of a value.",
+          "text": "In the results, **Overall status** reads **Success**, **Files fitted** reads **73/73** with **0** failed, and **Goodness-of-fit range (reduced χ²)** is about 3.60×10⁷–1.50×10⁸: the best and the worst pattern. **Success** says only that every file's fit converged, not how well the model fits. The reduced χ² is this large because the s.u. in these files are tiny, about 1.8×10³ on intensities near 10⁹, so its distance from 1 says little about the model. Judge the scan by **Rwp range**, 2.77–4.68 %, and **Rp range**, 2.47–3.97 %: both are ratios, unchanged if every s.u. is scaled by the same factor. **Rwp** weighs each point by its s.u., **Rp** weighs every point the same. The 14235 points the results report as skipped are 195 per file with intensity −1: angles with no data, below 3.7°, inside the excluded region. The s.u. is the standard uncertainty, the ± error of a value.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -17773,10 +17788,17 @@
         },
         {
           "title": "Open Evolution",
-          "text": "Open **Evolution** above the chart: it plots each fitted parameter against the patterns of the scan. In the selector above the chart, choose **latp.atom_site.Ti1.adp_iso**: Ti1's displacement at each of the 73 files. Al1 shares it through the constraint, so it has no curve of its own.",
+          "text": "Open **Evolution** above the chart: it plots each fitted parameter against the patterns of the scan.",
           "page": "analysis",
           "target": "mainArea.tab.evolution",
           "check": "open:mainArea.tab.evolution"
+        },
+        {
+          "title": "Choose the parameter",
+          "text": "The selector above the chart names the parameter drawn. Choose **latp.atom_site.Ti1.adp_iso** in it: Ti1's displacement at each of the 73 files. Al1 shares it through the constraint, so it has no curve of its own.",
+          "page": "analysis",
+          "target": "evolution.parameters",
+          "mainTab": "mainArea.tab.evolution"
         },
         {
           "title": "Read the correlations",
@@ -18503,7 +18525,7 @@
         },
         {
           "title": "Open Meas vs calc",
-          "text": "Open **Meas vs calc**: each point is a reflection, its measured F² against the calculated one. It shows the agreement of every reflection at a glance: a good fit lies on the diagonal, and strong reflections measured well below it are what extinction corrects. Extinction weakens the strongest reflections: in a near-perfect crystal the beam is used up by diffraction itself as it goes through.",
+          "text": "Open **Meas vs calc**: each point is a reflection, its measured F² against the calculated one. It shows the agreement of every reflection at a glance: a good fit lies on the diagonal, and a point far from it is a reflection the model misses.",
           "page": "analysis",
           "target": "mainArea.tab.measCalc",
           "check": "open:mainArea.tab.measCalc"

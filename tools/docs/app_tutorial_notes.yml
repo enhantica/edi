@@ -110,6 +110,7 @@ pd-neut-tof_ceo2-pearl:
     tab: basic
     text: "On the Experiment page, the background type is **Polynomial**: a polynomial in the scattering variable, six terms here. The next stage frees all six."
   after fit 1:
+    category: Instrument
     read: experiment.instrument.calib_d_to_tof_linear
     text: "The fit moved only the scale and the instrument's terms (**TOF linear** from 4680 to about 4679.9, **TOF offset** from 0 to about 1.6 µs). CeO₂ is the standard, so its cell length a stays at 5.410495 Å, the value it was loaded with."
   page:report: "You calibrated PEARL with the CeO₂ standard, its cell held fixed, and fitted the profile to reduced χ² about 3.88. Next: lesson **3.9. Calibrate with a standard** in **Home → Tutorials** carries such a calibration to another sample."
@@ -153,16 +154,17 @@ pd-xray-cwl_lam7o3-p021:
     target: group.atom_site
     tab: basic
     text: "**Atom sites** lists Ti, Cr, Mn, Fe, Co, Ni and Cu at the same position, 0, 0, 0, each with occupancy 0.14286, one seventh. Together they fill one site, so X-rays see their average; the aliases and constraints below give the seven one shared displacement."
+  6: "A reduced χ² this far below 1 does not mean the model fits better than the data allow: the misfit is smaller than the s.u. in the data file predict, so those s.u. are larger than the real scatter of the points. Use reduced χ² to compare the stages with each other, and judge the model by Rwp, 1.57 % here, and by the difference curve below the pattern."
   4: The new points start this fit at reduced χ² about 1.1, above the 0.53 the last stage ended at; freed, they bring it to about 0.50, a little better than before, so the new background is the one to keep for the atom positions.
   page:report: "You fitted the high-entropy perovskite with seven metals sharing one site and one displacement. Next: lesson **2.5. Your own ties and equations** in **Home → Tutorials** writes constraints like these."
 pd-neut-xray-cwl_pbso4-d1a-lab:
   page:report: "You fitted one PbSO₄ structure to a neutron and an X-ray pattern at once, to a joint reduced χ² about 1.96. Next: lesson **6.2. Joint fit of neutron and X-ray data** in **Home → Tutorials**."
 pd-neut-cwl_cosio-d20_scan-213f:
-  open:mainArea.tab.evolution: "In the selector above the chart, choose **cosio.atom_site_moment.Co2.crystalaxis_y**, the Co2 moment along b. The points run in the order the patterns were fitted, from 2.3 K up to 497.4 K: the moment is largest at 2.3 K and falls towards zero near the Néel temperature, about 50 K, above which the moments are no longer ordered."
+  Choose the parameter: "Choose **cosio.atom_site_moment.Co2.crystalaxis_y** in it, the Co2 moment along b. The points run in the order the patterns were fitted, from 2.3 K up to 497.4 K: the moment is largest at 2.3 K and falls towards zero near the Néel temperature, about 50 K, above which the moments are no longer ordered."
   page:report: "You fitted all 213 patterns of the cooling scan, from 2.3 K up, with the magnetic structure. Next: lesson **6.5. Sequential fits** in **Home → Tutorials** reads such a scan's results file by file."
 pd-xray-cwl_latp-bm01_scan:
-  0: "**Success** says only that every file's fit converged, not how well the model fits. The reduced χ² is this large because the s.u. in these files are tiny, about 1.8×10³ on intensities near 10⁹, so χ² and **Rwp**, which weigh by them, do not test the model. Judge the scan by **Rp range**, about 2.5 % to 4.0 %, which does not use them. The 14235 points the results report as skipped are 195 per file with intensity −1: angles with no data, below 3.7°, inside the excluded region."
-  open:mainArea.tab.evolution: "In the selector above the chart, choose **latp.atom_site.Ti1.adp_iso**: Ti1's displacement at each of the 73 files. Al1 shares it through the constraint, so it has no curve of its own."
+  0: "**Success** says only that every file's fit converged, not how well the model fits. The reduced χ² is this large because the s.u. in these files are tiny, about 1.8×10³ on intensities near 10⁹, so its distance from 1 says little about the model. Judge the scan by **Rwp range**, 2.77–4.68 %, and **Rp range**, 2.47–3.97 %: both are ratios, unchanged if every s.u. is scaled by the same factor. **Rwp** weighs each point by its s.u., **Rp** weighs every point the same. The 14235 points the results report as skipped are 195 per file with intensity −1: angles with no data, below 3.7°, inside the excluded region."
+  Choose the parameter: "Choose **latp.atom_site.Ti1.adp_iso** in it: Ti1's displacement at each of the 73 files. Al1 shares it through the constraint, so it has no curve of its own."
   page:report: "You fitted all 73 patterns of the scan, three phases with linked displacements, to Rp between about 2.5 % and 4.0 %. Next: lesson **6.5. Sequential fits** in **Home → Tutorials** reads the scan's results file by file."
 sc-neut-cwl_tb2ti2o7-heidi:
   page:report: "You fitted Tb₂Ti₂O₇ from a rough start to reduced χ² about 1.33, with anisotropic displacements and extinction. Next: lesson **4.2. Your first single-crystal fit** in **Home → Tutorials**."
