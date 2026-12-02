@@ -1,7 +1,7 @@
 id: '3.7'
 section: 3
 title: Automatic background estimate
-summary: Estimate the background from the data and from a calculated model
+summary: Estimate background points and fit a Chebyshev background
 level: Intermediate
 purpose:
 - refinement
@@ -14,7 +14,8 @@ tags:
   - neutron
   beamMode:
   - constant wavelength
-minutes: 10
+  - time-of-flight
+minutes: 17
 prerequisites:
 - '3.2'
 - '3.6'
@@ -28,9 +29,10 @@ interfaces_note: App, Python and CLI. Use the Python package for `python -m edi`
 learn:
 - Estimate a background from observations.
 - Repeat the estimate with a calculated model.
+- Read the domain and coefficients of a Chebyshev background and check the fitted residual.
 start:
   note: The Herbertsmithite example measured on HRPT. You fit it once, then estimate its background twice from the same fitted
-    pattern.
+    pattern. Then switch to CeCoAl₃ measured on POLARIS for a Chebyshev background fit.
   cases:
   - case: pd-neut-cwl_hs-hrpt
     files:
@@ -38,6 +40,12 @@ start:
     - experiments/hrpt.edi
     - project.edi
     - structures/hs.edi
+  - case: pd-neut-tof_cecoal-polaris
+    files:
+    - analysis/analysis.edi
+    - experiments/polaris.edi
+    - project.edi
+    - structures/cecoal.edi
 steps:
 - id: step-01
   action: Open the Herbertsmithite example and fit it.
@@ -316,15 +324,204 @@ steps:
     tab: basic
     target: background.intensity.0
   - title: Compare the last point
-    text: 'The last point, at 164.9°, now reads 520.103, also below the 538.173 you noted, for the same reason. The points
-      between moved too, because the estimate places them afresh. Next: lesson 3.8, **3.8. Time-of-flight data**, in **Home
-      → Tutorials**.'
+    text: The last point, at 164.9°, reads 520.103, below the 538.173 you noted. The points between moved too because the
+      estimate places them afresh.
     page: experiment
     tab: basic
     target: background.intensity.4
   explain: 'Both endpoints are lower with **Subtract**: 662.673 → 652.75 counts at 3.95° and 538.173 → 520.103 counts at 164.9°.
     The command line shows 520.175 for the last point, because it reads the fit back from the saved file, where the fitted
     values are rounded.'
+- id: step-10
+  action: Open the CeCoAl₃ example measured on POLARIS.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'polaris_path = edi.download_data(''pd-neut-tof_cecoal-polaris'', destination=''data'')
+
+    polaris = edi.Project.load(polaris_path)
+
+    tof = polaris.experiments[''polaris'']'
+  cli: 'python -m edi download-data pd-neut-tof_cecoal-polaris -d downloads
+
+    mv downloads/*/pd-neut-tof_cecoal-polaris polaris'
+  callouts:
+  - title: Return to the Project page
+    text: Open the **Project** page to switch examples.
+    page: experiment
+    target: appBar.tab.project
+    check: page:project
+  - title: Find the POLARIS example
+    text: In **Examples**, replace the search text with `pd-neut-tof_cecoal-polaris`.
+    page: project
+    target: examples.search
+    check: examples-search:pd-neut-tof_cecoal-polaris
+    tab: basic
+  - title: Open the POLARIS example
+    text: Click **CeCoAl₃ [Pmma] · POLARIS @ ISIS** to open the time-of-flight neutron example.
+    page: project
+    target: examples.open.pd-neut-tof_cecoal-polaris
+    check: example:pd-neut-tof_cecoal-polaris
+    tab: basic
+  explain: The POLARIS example starts with a flat background in a Chebyshev model. Keep its supplied starting parameters.
+    In the App, on **Project → Main**, search **Examples** for `pd-neut-tof_cecoal-polaris`.
+- id: step-11
+  action: Find the background type and its time-of-flight domain.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'print(tof.background.type)
+
+    print(f''{tof.background_x_min:.4f} to {tof.background_x_max:.4f} µs'')'
+  cli: grep -E '^_background\.(type|x_min|x_max) ' polaris/experiments/polaris.edi
+  callouts:
+  - title: Open the Experiment page
+    text: Open the **Experiment** page.
+    page: project
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Read the background type
+    text: On **Main**, **Background → Type** is set to **Chebyshev**. Keep this choice for the supplied coefficient table.
+    page: experiment
+    target: background.type
+    tab: basic
+  - title: Read the domain minimum
+    text: '**x min** is 3001.5891 µs. The Chebyshev polynomials are evaluated over the interval from here to **x max**.'
+    page: experiment
+    target: background.xMin
+    tab: basic
+    reads:
+    - background.xMax
+  - title: Read the domain maximum
+    text: '**x max** is 19004.6582 µs. The two limits scale time of flight to the interval from −1 to 1.'
+    page: experiment
+    target: background.xMax
+    tab: basic
+    reads:
+    - background.xMin
+  explain: In the App, open **Experiment → Main → Background** and read **Type**, **x min** and **x max**. The Chebyshev background
+    adds polynomials of different orders. Each coefficient controls the contribution of its order. The domain maps 3001.5891
+    to 19004.6582 µs onto −1 to 1.
+- id: step-12
+  action: Read the starting coefficients and which ones vary.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "for term in tof.background_terms:\n    print(term.order, term.coef.value, 'free:', term.coef.free)"
+  cli: '# The columns are row ID, polynomial order and coefficient. Brackets mean free.
+
+    sed -n ''/^_background.coef$/,/^$/p'' polaris/experiments/polaris.edi'
+  callouts:
+  - title: Read the constant coefficient
+    text: In the **Background** table, **Order** 0 has **Coefficient** 25000 counts. It sets the constant starting background.
+    page: experiment
+    target: background.coef.0
+    tab: basic
+  - title: Read the first varying term
+    text: '**Order** 1 reads 0 counts before fitting. The example frees orders 0 to 11 and fixes orders 12 to 23 at zero.'
+    page: experiment
+    target: background.coef.1
+    tab: basic
+  explain: Each row pairs an order with a coefficient in counts. The **Coefficient** column in the App corresponds to `_background.coef`
+    in the file. The example already frees the first 12 coefficients, so keep that selection for comparison with the FullProf
+    reference.
+- id: step-13
+  action: Fit the POLARIS pattern with the first 12 background coefficients free.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'polaris.calculate()
+
+    peak_index = min(range(len(tof.data.time_of_flight)), key=lambda i: abs(tof.data.time_of_flight[i] - 15930.377))
+
+    before_calc = tof.data.intensity_calc[peak_index]
+
+    polaris_fit = polaris.analysis.fit()
+
+    print(f''{len(polaris_fit.values)} free parameters, reduced χ² {polaris_fit.reduced_chi_square:.2f}, Rwp {polaris_fit.rwp:.2%}'')'
+  cli: 'python -m edi calc polaris --report human
+
+    cp polaris/experiments/polaris.edi polaris-before.edi
+
+    python -m edi fit polaris'
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: experiment
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Fit with the Chebyshev background
+    text: Press **Fit** in the status bar. The fit varies the 12 coefficients along with 20 other parameters.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the Chebyshev fit result
+    text: '**Overall status** reads **Success**. Reduced χ² falls from about 85.17 to 2.85 and Rwp falls from 11.38 % to 2.08
+      %.'
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+  explain: The fit varies 32 parameters, including 12 coefficients, and ends at reduced χ² 2.85 and Rwp 2.08 %. The FullProf
+    8.40 least-squares reference, using the same domain and free set, also gives 2.85 and 2.08 % at this precision.
+- id: step-14
+  action: Read the residual near a strong peak.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'point = tof.data
+
+    measured = point.intensity_meas[peak_index]
+
+    after_calc = point.intensity_calc[peak_index]
+
+    print(f''TOF: {point.time_of_flight[peak_index]:.3f} µs, measured: {measured:.0f} counts'')
+
+    print(f''Measured minus calculated: {measured - before_calc:,.0f} before, {measured - after_calc:,.0f} after'')
+
+    print(f''Fitted background: {point.intensity_bkg[peak_index]:,.0f} counts'')
+
+    print(f''Order 0: {tof.background_terms[0].coef.value:,.0f} counts'')
+
+    polaris.display.pattern(''polaris'')'
+  cli: "python -m edi calc polaris --report human\n# Read the original observation and the calculation at row 3340.\nawk '$1\
+    \ == 15930.377 && NF == 3 {meas = $2}\n     $1 == 3340 && $2 == 15930.4 && NF == 3 {calc = $3}\n     END {\n         if\
+    \ (!meas || !calc) exit 1\n         printf \"Before: measured %.0f, residual %.0f counts\\n\", meas, meas - calc\n   \
+    \  }' polaris-before.edi\n# In the saved fitted data table, columns 4, 6 and 7 hold measured, calculated and background\
+    \ intensity.\nawk '$1 == 15930.377 && $2 == 3340 && NF == 8 {\n         printf \"After: measured %.0f, residual %.0f,\
+    \ background %.0f counts\\n\", $4, $4 - $6, $7\n         found = 1\n     }\n     END {if (!found) exit 1}' polaris/experiments/polaris.edi\n\
+    sed -n '/^_background.coef$/{n;p;}' polaris/experiments/polaris.edi"
+  callouts:
+  - title: Read the difference trace
+    text: Read the lower trace on **Pattern**. Near 15,930 µs the strong peak still has a positive residual, about 14,600
+      counts. The calculated intensity remains below the measured intensity there.
+    page: analysis
+    target: chart.view.residual
+    reads:
+    - chart.view.main
+  - title: Return to the Experiment page
+    text: Open the **Experiment** page to find the fitted coefficient.
+    page: analysis
+    target: appBar.tab.experiment
+    check: page:experiment
+  - title: Check the fitted constant
+    text: The new **Coefficient** for order 0 is about 26,760 counts. The fit adjusted several coefficients, so the background
+      varies with time of flight. Next, open **3.8. Time-of-flight data** in **Home → Tutorials**.
+    page: experiment
+    target: background.coef.0
+    tab: basic
+  explain: At 15,930.377 µs, the residual (measured minus calculated) changes from about −91,000 to +14,600 counts. The fitted
+    background is about 28,420 counts there. The fit also changes structural and peak parameters, so use the difference trace
+    to find remaining errors without assigning them all to the background. A reload may warn that the fitted Al3 occupancy
+    exceeds 1. This fit frees Al3 occupancy and reaches about 1.02, above a full site.
 results:
 - Five anchor points in each estimate, from one fitted pattern. Position is in degrees 2θ, intensity in counts.
 - '**Ignore**: first point 3.95° at 662.673, last point 164.9° at 538.173. On the command line these are rows `1` and `5`
@@ -333,7 +530,12 @@ results:
   for the last point in `hs_subtract/experiments/hrpt.edi`, because it reads the rounded fitted values back from the saved
   project.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
+- For CeCoAl₃, the 24 orders span 3001.5891–19004.6582 µs and orders 0–11 vary. The fit ends at reduced χ² 2.85 and Rwp 2.08
+  %, within ±0.02 and ±0.02 percentage points.
+- At 15,930.377 µs, the fitted residual is about +14,600 counts (within ±200) and the fitted background is about 28,420 counts
+  (within ±50). The CLI recalculates from saved values, which are rounded to the reported precision.
 data:
 - Catalogue project `pd-neut-cwl_hs-hrpt` → `projects/pd-neut-cwl_hs-hrpt.zip`, 20 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-- The separate lesson start or comparison needs a catalogue entry or a checksummed release asset. Its download is unverified.
+- Catalogue project `pd-neut-tof_cecoal-polaris` → `projects/pd-neut-tof_cecoal-polaris.zip`, 37 kB. See the [collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json)
+  and [FullProf 8.40 least-squares reference](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-neut-tof_cecoal-polaris_chebyshev/fullprof/ls-fit.sum).
 next: '3.8'

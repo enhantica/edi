@@ -162,10 +162,131 @@
         },
         {
           "title": "Compare the last point",
-          "text": "The last point, at 164.9°, now reads 520.103, also below the 538.173 you noted, for the same reason. The points between moved too, because the estimate places them afresh. Next: lesson 3.8, **3.8. Time-of-flight data**, in **Home → Tutorials**.",
+          "text": "The last point, at 164.9°, reads 520.103, below the 538.173 you noted. The points between moved too because the estimate places them afresh.",
           "page": "experiment",
           "tab": "basic",
           "target": "background.intensity.4"
+        },
+        {
+          "title": "Return to the Project page",
+          "text": "Open the **Project** page to switch examples.",
+          "page": "experiment",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Find the POLARIS example",
+          "text": "In **Examples**, replace the search text with `pd-neut-tof_cecoal-polaris`.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-tof_cecoal-polaris",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the POLARIS example",
+          "text": "Click **CeCoAl₃ [Pmma] · POLARIS @ ISIS** to open the time-of-flight neutron example.",
+          "page": "project",
+          "target": "examples.open.pd-neut-tof_cecoal-polaris",
+          "check": "example:pd-neut-tof_cecoal-polaris",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "project",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Read the background type",
+          "text": "On **Main**, **Background → Type** is set to **Chebyshev**. Keep this choice for the supplied coefficient table.",
+          "page": "experiment",
+          "target": "background.type",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the domain minimum",
+          "text": "**x min** is 3001.5891 µs. The Chebyshev polynomials are evaluated over the interval from here to **x max**.",
+          "page": "experiment",
+          "target": "background.xMin",
+          "tab": "basic",
+          "reads": [
+            "background.xMax"
+          ]
+        },
+        {
+          "title": "Read the domain maximum",
+          "text": "**x max** is 19004.6582 µs. The two limits scale time of flight to the interval from −1 to 1.",
+          "page": "experiment",
+          "target": "background.xMax",
+          "tab": "basic",
+          "reads": [
+            "background.xMin"
+          ]
+        },
+        {
+          "title": "Read the constant coefficient",
+          "text": "In the **Background** table, **Order** 0 has **Coefficient** 25000 counts. It sets the constant starting background.",
+          "page": "experiment",
+          "target": "background.coef.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the first varying term",
+          "text": "**Order** 1 reads 0 counts before fitting. The example frees orders 0 to 11 and fixes orders 12 to 23 at zero.",
+          "page": "experiment",
+          "target": "background.coef.1",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Fit with the Chebyshev background",
+          "text": "Press **Fit** in the status bar. The fit varies the 12 coefficients along with 20 other parameters.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the Chebyshev fit result",
+          "text": "**Overall status** reads **Success**. Reduced χ² falls from about 85.17 to 2.85 and Rwp falls from 11.38 % to 2.08 %.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Read the difference trace",
+          "text": "Read the lower trace on **Pattern**. Near 15,930 µs the strong peak still has a positive residual, about 14,600 counts. The calculated intensity remains below the measured intensity there.",
+          "page": "analysis",
+          "target": "chart.view.residual",
+          "reads": [
+            "chart.view.main"
+          ]
+        },
+        {
+          "title": "Return to the Experiment page",
+          "text": "Open the **Experiment** page to find the fitted coefficient.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Check the fitted constant",
+          "text": "The new **Coefficient** for order 0 is about 26,760 counts. The fit adjusted several coefficients, so the background varies with time of flight. Next, open **3.8. Time-of-flight data** in **Home → Tutorials**.",
+          "page": "experiment",
+          "target": "background.coef.0",
+          "tab": "basic"
         }
       ]
     }

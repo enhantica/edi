@@ -195,15 +195,13 @@ steps:
     target: mainArea.tab.correlations
     check: open:mainArea.tab.correlations
   - title: Find the La/Ba correlation
-    text: 'Rows and columns are numbered as in the full parameter list: 11 is La B iso and 16 is Ba B iso. Their cell reads
-      **−1.00**, the strongest anticorrelation: the fit can raise one and lower the other without changing the pattern, so
-      it cannot tell them apart.'
+    text: The row for La B iso and the column for Ba B iso meet at **−1.00** to the displayed precision. Raise one and lower
+      the other and the calculated pattern changes too little for these data to separate the two.
     page: analysis
     target: correlations.cell@La.adp_iso|Ba.adp_iso
-  explain: 'The cell in the row of La B iso and the column of Ba B iso, or the saved row that names both, reads −1.00: a full
-    anticorrelation. Raising one and lowering the other gives the same pattern, so the data cannot separate them. In a notebook,
-    the correlation chart loads its plotting library from the web, so it needs a network connection and a notebook that shows
-    HTML output, such as JupyterLab.'
+  explain: The La/Ba cell rounds to −1.00, indicating a strong anticorrelation. The calculated pattern changes very little
+    when one value rises and the other falls. Check the uncertainties in the next step. The notebook chart needs a network
+    connection and a front end that shows HTML, such as JupyterLab.
 - id: step-03
   action: Read the two standard uncertainties.
   interfaces:
@@ -235,9 +233,9 @@ steps:
     page: analysis
     target: parameters.su@structure.atom_sites.Ba.adp_iso
     tab: basic
-  explain: 'Both values are about 0.5 Å², but their s.u. are about 15 Å² for La and 25 Å² for Ba: the data fix only the two
-    together. The saved file rounds each value to its s.u., so it writes 0.51 ± 15 as 1(15). Its saved reduced χ², 1.70, belongs
-    to these rounded values; the fit itself ended at 1.30.'
+  explain: The fitted values are about 0.5 Å². The s.u. are about 15 Å² for La and 25 Å² for Ba, so the data separate them
+    poorly. The CLI saves the values rounded to their uncertainties as 1(15) and 1(25). It recalculates reduced χ² for the
+    saved model as 1.70092. The in-memory fit ended at 1.30.
 - id: step-04
   action: Fix the Ba displacement.
   interfaces:
@@ -361,9 +359,9 @@ steps:
   - app
   - python
   - cli
-  python: 'result = project.analysis.fit()
-
-    project.display.fit.results()'
+  python: "def read_tie_start(preamble):\n    print(f'Tied start, reduced χ²: {preamble.pre_fit.reduced_chi_square:.6f}')\n\
+    \nresult = project.analysis.fit(on_start=read_tie_start)\nprint(f'Tied end, reduced χ²: {result.reduced_chi_square:.6f}')\n\
+    project.display.fit.results()"
   cli: python -m edi fit lbco
   callouts:
   - title: Refit with the tie
@@ -372,17 +370,19 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the tied fit result
-    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. The fit
-      is as good as before, with one parameter less.
+    text: '**Overall status** reads **Success**. The status bar shows reduced χ² 1.30 → 1.30. The tied fit reaches the same
+      agreement with one fewer free parameter.'
     page: analysis
     target: fit.results.list
+    reads:
+    - statusBar.fit.values
   - title: Close the fit results
     text: Close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The fit uses 15 free parameters and ends at reduced χ² 1.30, as the untied fit did. On the command line it starts
-    at 1.70, from the rounded values the file saved in step 1.
+  explain: The App and Python retain the untied fit in memory. Reduced χ² starts and ends at 1.30. The CLI starts at 1.70
+    because it reloads the rounded values from step 1. It ends at 1.30 with the same 15 free parameters.
 - id: step-07
   action: Check that the La/Ba pair has left the correlations.
   interfaces:
@@ -428,9 +428,8 @@ steps:
     page: analysis
     target: parameters.su@structure.atom_sites.La.adp_iso
     tab: basic
-  explain: With the tie, the fit has one free parameter less, 15 against 16, and ends at the same reduced χ², 1.30. The command
-    line shows 1.70 before the tie, the value of the rounded file (step 3). The s.u. of La B iso falls from 15 Å² to 0.028
-    Å².
+  explain: With the tie in place, the fit has 15 free parameters instead of 16. Both fits end at reduced χ² 1.30. The CLI
+    start of 1.70 comes from reloading the files after the first fit. The La s.u. falls from about 15 Å² to 0.028 Å².
 results:
 - 'Before the tie: 16 free parameters, reduced χ² 1.30 at the end of the fit, La/Ba correlation −1.00, La B iso 0.51 ± 15
   Å². The saved files give `La La 0 0 0 a 1 0.5 1(15) Biso` and `_fit_result.reduced_chi_square 1.70092`, for the values rounded

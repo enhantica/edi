@@ -159,9 +159,60 @@
         },
         {
           "title": "Check the paired occupancies",
-          "text": "The **Occ** of Ni1 reads 0.0149 and the **Occ** of Li1 below it 0.9851. They add up to 1, as constraint 3 asks. Next: lesson **3.1. Load powder data and set the experiment** in **Home → Tutorials**.",
+          "text": "The **Occ** of Ni1 reads 0.0149 and the **Occ** of Li1 below it 0.9851. They add up to 1, as constraint 3 asks.",
           "page": "structure",
           "target": "atomSite.occupancy.1",
+          "tab": "basic"
+        },
+        {
+          "title": "Return to the Project page",
+          "text": "Open the **Project** page to switch examples.",
+          "page": "structure",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Find the P02.1 example",
+          "text": "In **Examples**, replace the search text with `pd-xray-cwl_lam7o3-p021`.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-xray-cwl_lam7o3-p021",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the P02.1 example",
+          "text": "Click **La(Ti,Cr,Mn,Fe,Co,Ni,Cu)O₃ [Pnma] · P02.1 @ PETRA III** to open the synchrotron X-ray example.",
+          "page": "project",
+          "target": "examples.open.pd-xray-cwl_lam7o3-p021",
+          "check": "example:pd-xray-cwl_lam7o3-p021",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page to inspect the site rows.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Find the shared position",
+          "text": "In **Atom sites**, read the Ti row. Ti, Cr, Mn, Fe, Co, Ni and Cu occupy the same position (0, 0, 0) on Wyckoff site a. Each row represents one species at that position.",
+          "page": "structure",
+          "target": "atomSite.label.1",
+          "tab": "basic"
+        },
+        {
+          "title": "Check the last species",
+          "text": "The Cu row has the same position as Ti. The different species labels describe who occupies the site.",
+          "page": "structure",
+          "target": "atomSite.label.7",
+          "tab": "basic"
+        },
+        {
+          "title": "Check the fractions",
+          "text": "In **Occ**, check the equal fractions from Ti through Cu. Each is fixed at 1/7, stored as 0.14286. Their sum is 1.00002 to the saved precision, so the model fills one site. Next, open lesson **3.1. Load powder data and set the experiment** in **Home → Tutorials**.",
+          "page": "structure",
+          "target": "atomSite.occupancy.7",
           "tab": "basic"
         }
       ]

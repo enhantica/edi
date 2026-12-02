@@ -263,8 +263,8 @@ steps:
     EOF'
   callouts:
   - title: Tick CIF
-    text: 'Tick **CIF** under **Export**. CIF, the Crystallographic Information File, is the standard text format for crystal
-      structures: the report writes every value under its official CIF name, with its s.u.'
+    text: Tick **CIF** under **Export**. CIF is the Crystallographic Information File format. The export includes standard
+      structure fields and EasyDiffraction fields for the fit statistics.
     page: report
     target: report.writesCif
     check: checked:report.writesCif=true
@@ -364,7 +364,9 @@ steps:
   - app
   - python
   - cli
-  explain: A value in brackets is its s.u., in units of the last digit.
+  explain: In the report preview or exported HTML, find **Structures → lbco**. In **Atom sites**, compare the La B iso with
+    the CIF value 0.52(3) Å². In **Cell**, compare a with the CIF value 3.89079(4) Å. The number in brackets is the standard
+    uncertainty in units of the last digit.
   python: "report_cif = next(path for path in written if path.suffix == '.cif').read_text(encoding='utf-8')\nwanted = ('_edi_fit_result.reduced_chi_square\
     \ ', '_edi_fit_result.prof_wr_factor ', '_cell.length_a ', 'La ', 'Ba ', 'O ')\nfor line in report_cif.splitlines():\n\
     \    if line.startswith(wanted):\n        print(line)\ncell_a = project.structures['lbco'].cell.length_a\nprint(f'Cell\
@@ -379,11 +381,14 @@ steps:
     page: report
     target: report.path.cif
     tab: tools
-  - title: Match the s.u. with the report
-    text: 'In the CIF, the `_atom_site` rows give `B_iso_or_equiv` 0.52(3) for La and Ba, and 1.392(17) for O. The report''s
-      **Atom sites** table, at the top of the preview, shows the same Ba 0.52(3) and O 1.392(17) Å². Scroll the preview up
-      a little: the La row above Ba reads 0.52(3), and the **Cell** table above gives a = 3.89079(4) Å, as `_cell.length_a`
-      in the CIF. Next: lesson 3.5, **3.5. Correlations and ties**, in **Home → Tutorials**.'
+  - title: Find the La displacement in the report
+    text: Scroll up in the report preview to **Structures → lbco → Atom sites** until the heading and the La row show. Compare
+      La with the CIF. Its B iso is 0.52(3) Å² in both.
+    page: report
+    target: report.preview
+  - title: Find the cell length in the report
+    text: Continue scrolling up to **Cell** in the same **lbco** section. The length a is 3.89079(4) Å, matching `_cell.length_a`
+      in the CIF. Next, open **3.5. Correlations and ties** in **Home → Tutorials**.
     page: report
     target: report.preview
 results:
