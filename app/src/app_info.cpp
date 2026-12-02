@@ -43,12 +43,7 @@
 #include <QProcess>
 #endif
 #include <QSettings>
-#ifdef Q_OS_WIN
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
+#include "../../core/src/windows_sdk.hpp"
 #include <QImage>
 #include <QDir>
 #include <QFile>

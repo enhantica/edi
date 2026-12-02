@@ -22,6 +22,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 REPO = 'enhantica/edi'
+TEST_BUILD_REPO = 'enhantica/edi-test-builds'
 
 
 def module(name):
@@ -58,6 +59,7 @@ class GitHub:
 
     def __init__(self):
         self.releases, self.tags, self.next_id, self.fail_after_create = {}, set(), 1, False
+        self.test_build_tags = set()
         self.rival_before_create = None
         # How many release listings still miss the newest release, as GitHub's list can lag a
         # moment behind a draft just created (seen on run 42400403926).
@@ -120,7 +122,16 @@ class GitHub:
             args,
         )
         method = args[args.index('--method') + 1] if '--method' in args else 'GET'
-        path = next(a for a in args[1:] if a.startswith('repos/'))[len(f'repos/{REPO}/') :]
+        _, owner, name, path = next(a for a in args[1:] if a.startswith('repos/')).split('/', 3)
+        repo = f'{owner}/{name}'
+        if method == 'GET' and path == 'git/matching-refs/tags/v':
+            tags = {REPO: self.tags, TEST_BUILD_REPO: self.test_build_tags}[repo]
+            return 0, json.dumps([[{'ref': 'refs/tags/' + tag} for tag in sorted(tags)]]).encode()
+        if method == 'GET' and path == 'releases?per_page=100':
+            assert repo in {REPO, TEST_BUILD_REPO}, ('Unexpected release repository.', args)
+            releases = [] if repo == TEST_BUILD_REPO else self.listing()
+            return 0, json.dumps([releases]).encode()
+        assert repo == REPO, ('Release lifecycle operations belong to the edi repository.', args)
         if method == 'POST' and path == 'releases':
             payload = json.loads(data)
             if self.rival_before_create:
@@ -141,10 +152,6 @@ class GitHub:
             release['make_latest'] = 'true' if 'make_latest=true' in args else 'false'
             self.tags.add(release['tag_name'])
             return 0, b'{}'
-        if path == 'git/matching-refs/tags/v':
-            return 0, json.dumps([[{'ref': 'refs/tags/' + tag} for tag in self.tags]]).encode()
-        if path.startswith('releases?'):
-            return 0, json.dumps([self.listing()]).encode()
         if path.startswith('releases/tags/'):
             found = self.by_tag_with_drafts(path.rsplit('/', 1)[1])
             return (0, json.dumps(found).encode()) if found and not found['draft'] else (404, b'')
@@ -255,6 +262,15 @@ TODAY = datetime.date(2026, 11, 7)
 
 def reserve(commit, *, prerelease=True, today=TODAY):
     return PREPARE.reserve_identity(REPO, commit, today, prerelease=prerelease)
+
+
+@pytest.mark.parametrize('prerelease', [False, True], ids=['stable', 'preview'])
+def test_new_reservations_follow_the_latest_published_test_build(github, prerelease):
+    github.tags.add('v26.20')
+    github.test_build_tags.add('v26.22')
+    assert reserve('a' * 40, prerelease=prerelease) == ('26.23', TODAY), (
+        'A new stable or preview reservation must exceed the published tags in both repositories.'
+    )
 
 
 def test_a_retry_of_the_same_source_keeps_its_reserved_version_and_date(github):
