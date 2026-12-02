@@ -401,6 +401,11 @@ def write_controller(config: Path, tool_bytes: int = 0) -> None:
     controller = controller.replace(
         '"@TESTING_REPOSITORIES@"', json.dumps(list(repository_urls('testing')))
     )
+    colours = {
+        theme: [values['FOREGROUND'], values['FOREGROUND_DISABLED']]
+        for theme, values in INSTALLER_THEMES.items()
+    }
+    controller = controller.replace('"@TEXT_COLOURS@"', json.dumps(colours))
     (config / 'Installer.qs').write_text(controller, encoding='utf-8')
 
 

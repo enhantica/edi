@@ -306,7 +306,9 @@ function fixWindowHeight() {
 // Preferences switch writes too. Ticked, the testing repositories are added for this run only, so the Framework's own
 // repository settings never hold them and the file stays the one switch.
 var testingRepositories = "@TESTING_REPOSITORIES@";
-var testingAdded = false;
+// Each theme's text colour and disabled text colour (Installer.qss's FOREGROUND and FOREGROUND_DISABLED).
+var textColours = "@TEXT_COLOURS@";
+var testBuilds = false;
 
 function channelFile() {
     return installer.value("TargetDir") + "/update-channel.txt";
@@ -320,10 +322,64 @@ function testBuildsStored() {
     }
 }
 
+function useTestingRepositories(on) {
+    installer.setTemporaryRepositories(on ? testingRepositories : [], false);
+}
+
 function includeTestBuilds(on) {
-    if (on && !testingAdded && testingRepositories.length > 0) {
-        installer.setTemporaryRepositories(testingRepositories, false);
-        testingAdded = true;
+    testBuilds = on;
+    useTestingRepositories(on);
+}
+
+// Store the choice; an installation made as administrator asks for those rights first. False when it could not.
+function storeTestBuilds(on) {
+    function write() {
+        return installer.performOperation("Delete", [channelFile()])
+            && installer.performOperation("AppendFile", [channelFile(), on ? "testing\n" : "stable\n"])
+            && testBuildsStored() === on;
+    }
+    if (write())
+        return true;
+    if (installer.hasAdminRights() || !installer.gainAdminRights())
+        return false;
+    var written = write();
+    installer.dropAdminRights();
+    return written;
+}
+
+// The Include test builds box under the choices. The Framework makes no check box a script can add to this page (a
+// controller creates no widgets, and no component form loads before Next), so it is drawn in the information label
+// under the choices as the summary draws its boxes, and its link toggles it: a click, or Tab to it and Enter. It
+// applies to Update only, so it is drawn disabled while another choice is selected. While the Framework asks the
+// repository it writes its own text in that label; the box is drawn again once the choices are enabled.
+var testBuildsHooked = false;
+
+function drawTestBuilds(page) {
+    var label = gui.findChild(page, "InformationLabel");
+    var update = maintenanceChoices(page).update;
+    if (!label || !update || installer.isInstaller() || testingRepositories.length === 0)
+        return;
+    var usable = update.checked && update.enabled;
+    var image = (testBuilds ? "checked" : "unchecked") + (usable ? "" : "-disabled") + (darkTheme() ? "-dark" : "");
+    var colour = textColours[darkTheme() ? "dark" : "light"][usable ? 0 : 1];
+    var text = '<p style="margin: ' + rowGap + 'px 0 0 0"><a href="test-builds" style="color: ' + colour
+        + '; text-decoration: none"><img style="vertical-align: middle" src=":/metadata/edi/' + image
+        + '.png" width="16" height="16">&nbsp; Include test builds</a></p>';
+    label.textFormat = 1;  // Qt.RichText
+    label.textInteractionFlags = usable ? 4 | 8 : 0;  // links by mouse and keyboard, or none
+    label.visible = true;
+    if (String(label.text) !== text)
+        label.text = text;
+    if (!testBuildsHooked) {
+        testBuildsHooked = true;
+        label.linkActivated.connect(function () {
+            var choice = maintenanceChoices(page).update;
+            if (!choice || !choice.checked || !choice.enabled)
+                return;
+            if (storeTestBuilds(!testBuilds))
+                includeTestBuilds(!testBuilds);
+            drawTestBuilds(page);
+        });
     }
 }
 
@@ -347,8 +403,8 @@ function Controller() {
     installer.setMessageBoxAutomaticAnswer("TargetDirectoryInUse", QMessageBox.Ok);
     // No Settings button: the system proxy is used by default, and nobody needs to edit repositories here.
     gui.showSettingsButton(false);
-    if (!installer.isInstaller())
-        includeTestBuilds(testBuildsStored());
+    if (!installer.isInstaller() && testBuildsStored())
+        includeTestBuilds(true);
     // The licence was accepted when installing; the maintenance tool does not ask again.
     if (!installer.isInstaller())
         installer.setDefaultPageVisible(QInstaller.LicenseCheck, false);
@@ -555,6 +611,9 @@ function setChosenMode(page) {
         installer.setUpdater();
     else if (choices.add && choices.add.checked)
         installer.setPackageManager();
+    // Test builds come only through Update: changing components reads the stable repository alone.
+    useTestingRepositories(testBuilds && Boolean(choices.update && choices.update.checked));
+    drawTestBuilds(page);
 }
 
 function orderChoices(page) {
@@ -631,9 +690,12 @@ function watchChoices(page) {
         if (remove && !remove.enabled) {
             busy = true;
             sayWhyStayed(page, "");
-        } else if (busy) {
-            busy = false;
-            sayWhyStayed(page, stayReason(page));
+        } else {
+            if (busy) {
+                busy = false;
+                sayWhyStayed(page, stayReason(page));
+            }
+            drawTestBuilds(page);
         }
         later(250, look);
     }
