@@ -1821,7 +1821,7 @@ def required_environment(*names: str) -> list[str]:
 
 
 def macos_signing() -> bool:
-    """Signing is on for this macOS run (set by the installers workflow on main only)."""
+    """Whether the installer workflow selected signing for this macOS run."""
     return SYSTEM == 'macos' and os.environ.get('EDI_CODESIGN') == '1'
 
 
@@ -1862,16 +1862,21 @@ def notarise_macos(installer: Path) -> None:
         'codesign', '--force', '--deep', '--options', 'runtime', '--timestamp',
         '--sign', identity, installer,
     ])  # fmt: skip
-    run(['codesign', '--verify', '--deep', '--strict', '--verbose=2', installer])
-    upload = installer.with_name(installer.stem + '-notarise.zip')
-    run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', installer, upload])
+    notarise_signed_macos_app(installer)
+
+
+def notarise_signed_macos_app(bundle: Path) -> None:
+    """Submit, staple and assess a signed bundle without changing its entitlements."""
+    run(['codesign', '--verify', '--deep', '--strict', '--verbose=2', bundle])
+    upload = bundle.with_name(bundle.stem + '-notarise.zip')
+    run(['ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', bundle, upload])
     try:
         submit_for_notarisation(upload)
     finally:
         upload.unlink()
-    run(['xcrun', 'stapler', 'staple', installer])
-    run(['xcrun', 'stapler', 'validate', installer])
-    run(['spctl', '--assess', '--type', 'execute', '--verbose=4', installer])
+    run(['xcrun', 'stapler', 'staple', bundle])
+    run(['xcrun', 'stapler', 'validate', bundle])
+    run(['spctl', '--assess', '--type', 'execute', '--verbose=4', bundle])
 
 
 def signtool() -> Path:
@@ -1891,7 +1896,7 @@ def verify_windows_signature(path: Path) -> None:
 
 
 def windows_signing() -> bool:
-    """Signing is on for this Windows run (set by the installers workflow on main only)."""
+    """Whether the installer workflow selected signing for this Windows run."""
     return SYSTEM == 'windows' and os.environ.get('EDI_CODESIGN') == '1'
 
 

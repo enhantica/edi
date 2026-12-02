@@ -405,22 +405,24 @@ def test_two_claimed_drafts_for_one_source_stay_refused(github):
 
 def test_an_only_own_draft_is_reserved_although_the_list_lags_behind_it(github):
     github.tags.add('v26.20')
-    github.listing_lag = 2
+    github.listing_lag = 35
     waits = []
     version = PREPARE.reserve_identity(REPO, 'a' * 40, TODAY, prerelease=True, wait=waits.append)
     assert version == ('26.21', TODAY), (
         'A new draft with no rival keeps its version once the release list shows it.'
     )
-    assert waits == [2.0, 2.0], 'The list is read again, with a pause, until the draft is in it.'
+    assert waits == [2.0] * 35, 'The same dispatch waits for the draft to become visible.'
     (release,) = github.releases.values()
     assert release['draft'] and release['tag_name'] == 'v26.21', 'The one draft is kept.'
 
 
 def test_a_draft_the_list_never_shows_is_left_for_the_next_run_to_reuse(github):
     github.tags.add('v26.20')
-    github.listing_lag = 10
-    with pytest.raises(RuntimeError, match='not in the release list yet'):
-        PREPARE.reserve_identity(REPO, 'a' * 40, TODAY, prerelease=True, wait=lambda _: None)
+    github.listing_lag = 90
+    waits = []
+    with pytest.raises(RuntimeError, match='was not visible after 90 reads'):
+        PREPARE.reserve_identity(REPO, 'a' * 40, TODAY, prerelease=True, wait=waits.append)
+    assert waits == [2.0] * 89
     (release,) = github.releases.values()
     assert release['draft'] and release['tag_name'] == 'v26.21', (
         'The unconfirmed draft stays as the reservation.'
