@@ -224,8 +224,8 @@ steps:
     target: fit.results.list
     check: results-closed
   - title: Read the Pattern chart
-    text: 'The **Pattern** chart shows bank 1''s reflections at their Q: measured F² as points, calculated F² as bars, and
-      their difference below. It shows which reflections, and where in Q, the model misses.'
+    text: 'The **Pattern** chart shows bank 1''s reflections at their Q. The y selector chooses F or F². Points show the
+      measured quantity, bars the calculated quantity and the lower trace their difference.'
     page: analysis
     target: chart.view.main
   - title: Open the Meas vs calc view
@@ -234,7 +234,7 @@ steps:
     target: mainArea.tab.measCalc
     check: open:mainArea.tab.measCalc
   - title: Read the overall agreement
-    text: Each point is one reflection, its measured F² against the calculated one. Points near the diagonal line agree; points
+    text: Each point compares measured and calculated F or F², as named on the axes. Points near the diagonal line agree; points
       far from it are the reflections to look at on **Pattern**.
     page: analysis
     target: singleCrystal.points

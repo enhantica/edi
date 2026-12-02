@@ -90,7 +90,7 @@
         },
         {
           "title": "Read the Pattern chart",
-          "text": "The **Pattern** chart shows measured F² as points and calculated F² as bars, with their difference below. Q (Å⁻¹) is the magnitude of the scattering vector. **Meas vs calc** in lesson 4.2 shows the same agreement without the Q axis.",
+          "text": "Read the y selector in **Pattern**. With **y: F** the points and bars show measured and calculated F. With **y: F²** they show their squares. The lower trace gives the difference. Q (Å⁻¹) is the magnitude of the scattering vector. Lesson 4.2 shows the agreement without the Q axis.",
           "page": "experiment",
           "target": "chart.view.main"
         },

@@ -381,8 +381,8 @@ steps:
     target: mainArea.tab.measCalc
     check: open:mainArea.tab.measCalc
   - title: Read the overall agreement
-    text: 'Each point is one reflection, its measured F² against the calculated one. This view shows the agreement of all
-      reflections at a glance: after the four stages the points lie close to the diagonal line, with reduced χ² about 1.33
+    text: 'Each point compares the measured and calculated quantity shown on both axes: F or F². This view shows the
+      agreement of all reflections at a glance: after the four stages the points lie close to the diagonal line, with reduced χ² about 1.33
       and R(F²) about 2.4 %. Next: lesson 4.3, Time-of-flight single crystal, fits reflections measured at many wavelengths.'
     page: analysis
     target: singleCrystal.points
@@ -390,7 +390,7 @@ steps:
     the diagonal at once. The app shows both charts. The notebook and the command line give the Pattern reading as a list
     instead: the misfit of each reflection, (F² meas − F² calc) divided by its s.u., at its Q. The largest is 2 2 0 at Q 1.75
     1/Å, about 8.6 s.u. above the calculated F²; the next four lie between 3 and 4.3 s.u. The **Meas vs calc** chart plots
-    the measured F² of each reflection against its calculated F². Points on the diagonal line agree; after the four stages
+    the measured value against the calculated value in the quantity named on its axes, F or F². Points on the diagonal agree; after the four stages
     they lie close to it. R(F²) is 2.42 % and wR(F²) 2.88 %. The command line prints them as fractions, 0.0242 and 0.0288,
     and the report it writes holds the Meas vs calc chart.'
 results:

@@ -198,7 +198,7 @@
         },
         {
           "title": "Read the overall agreement",
-          "text": "Each point is one reflection, its measured F² against the calculated one. This view shows the agreement of all reflections at a glance: after the four stages the points lie close to the diagonal line, with reduced χ² about 1.33 and R(F²) about 2.4 %. Next: lesson 4.3, Time-of-flight single crystal, fits reflections measured at many wavelengths.",
+          "text": "Each point compares the measured and calculated quantity shown on both axes: F or F². This view shows the agreement of all reflections at a glance: after the four stages the points lie close to the diagonal line, with reduced χ² about 1.33 and R(F²) about 2.4 %. Next: lesson 4.3, Time-of-flight single crystal, fits reflections measured at many wavelengths.",
           "page": "analysis",
           "target": "singleCrystal.points"
         }
