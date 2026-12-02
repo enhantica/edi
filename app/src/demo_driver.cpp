@@ -796,17 +796,19 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             steps_.push_back({name + "-closed", {"tutorial-close"}});
         }
     }
-    // The Tutorials dialog and the Examples list with the longest tag row in the catalogue, the Co2SiO4 2.3 K case,
-    // at a desktop width and a narrow one, where its tags wrap instead of being cut short (`--demo-only tags-`).
+    // The Tutorials dialog at the lesson on the example with the longest tag row in the catalogue, the Co2SiO4 2.3 K
+    // case, and the Examples list at that case, at a desktop width and a narrow one, where the tags wrap instead of
+    // being cut short (`--demo-only tags-`).
     if (only.startsWith(QLatin1String("tags-"))) {
         const QString longest = QStringLiteral("pd-neut-cwl_cosio-d20_2k");
+        const QString lesson = QStringLiteral("lesson-5.1");
         const qsizetype row = ExampleListModel::bundledIds().indexOf(longest);
         // The Tutorials list is in the manifest's order, the Getting around tour first.
         qsizetype tutorial = -1;
         if (QFile manifest(tutorial_manifest_path()); manifest.open(QIODevice::ReadOnly)) {
             const QJsonArray list = QJsonDocument::fromJson(manifest.readAll()).object().value(QStringLiteral("tutorials")).toArray();
             for (qsizetype i = 0; i < list.size() && tutorial < 0; ++i)
-                if (list[i].toObject().value(QStringLiteral("id")).toString() == longest) tutorial = i;
+                if (list[i].toObject().value(QStringLiteral("id")).toString() == lesson) tutorial = i;
         }
         steps_.push_back({"tags-01-tutorials-wide", {"resize:1480x900", "theme:light", "appBar.tab.home", "home.tutorials",
                                                      QStringLiteral("show:tutorials.list:%1").arg(tutorial)}});
