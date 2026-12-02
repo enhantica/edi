@@ -27,6 +27,7 @@ Usage, in the app environment after app-build:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -40,6 +41,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / 'docs/user/cli'
 FIXTURES = ROOT / 'tests/fixtures/assistant_matrix'
+CAPTURES = ROOT / 'tests/fixtures/assistant_sequence'
+# The seven cases the comparison replays (edi ADR-0118 §5), one per experiment family.
+PREP_CASES = [
+    'pd-neut-cwl_lbco-hrpt',
+    'pd-neut-tof_si-sepd',
+    'pd-xray-cwl_pbso4-lab',
+    'pd-neut-xray-cwl_pbso4-d1a-lab',
+    'pd-neut-tof_ferrite-austenite-beer_joint',
+    'sc-neut-cwl_pr2nio4-5c2',
+    'sc-neut-tof_taurine-senju',
+]
 MANUAL_TOOLS = {'run_fit', 'set_free', 'undo_fit'}
 LIMIT = 0.99
 SAME = 1e-6  # relative: Show actions on and off agree
@@ -258,6 +270,16 @@ def judge(transcript: list[dict], case: str, args: argparse.Namespace) -> dict:
     }
 
 
+def runtime_pin() -> str:
+    text = (ROOT / 'cmake/assistant_runtime.cmake').read_text(encoding='utf-8')
+    found = re.search(r'set\(pinned ([0-9.]+)\)', text)
+    return f'codex {found[1]}' if found else 'codex unknown'
+
+
+def instruction_digest() -> str:
+    return hashlib.sha256((ROOT / 'data/assistant/instructions.md').read_bytes()).hexdigest()
+
+
 def recording(case: str, record: dict, calls: list[dict], report: dict, *, show: bool) -> dict:
     """The normalized exchange CI replays: no paths, accounts or ids."""
     return {
@@ -267,6 +289,8 @@ def recording(case: str, record: dict, calls: list[dict], report: dict, *, show:
         'model': record.get('model'),
         'effort': record.get('effort'),
         'show_actions': show,
+        'runtime_pin': runtime_pin(),
+        'instruction_digest': instruction_digest(),
         'tool_calls': [
             {'tool': c['tool'], 'arguments': c['arguments'], 'reply': c['reply']} for c in calls
         ],
@@ -387,6 +411,11 @@ def main() -> int:
         '--record-fixtures', action='store_true', help='copy the recordings CI replays'
     )
     parser.add_argument(
+        '--capture',
+        action='store_true',
+        help='capture the seven comparison cases with Show actions off as the ChatGPT recordings',
+    )
+    parser.add_argument(
         '--approve', action='store_true', help='send each example project to ChatGPT'
     )
     args = parser.parse_args()
@@ -397,6 +426,9 @@ def main() -> int:
             f'{args.app} is missing: cmake --build build/app --target edi_app_assistant_matrix'
         )
     modes = [mode.strip() for mode in args.modes.split(',') if mode.strip() in {'on', 'off'}]
+    if args.capture:
+        args.examples = args.examples or ','.join(PREP_CASES)
+        modes = ['off']
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     rows = []
@@ -412,6 +444,10 @@ def main() -> int:
                 f'{"green" if row["green"] else "red"}',
                 flush=True,
             )
+            if args.capture and row['outcome'] == 'ended':
+                target = CAPTURES / case / 'chatgpt.json'
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(out / 'recording.json', target)
             if args.record_fixtures and row['outcome'] == 'ended':
                 target = FIXTURES / case / f'chatgpt-{mode}.json'
                 target.parent.mkdir(parents=True, exist_ok=True)

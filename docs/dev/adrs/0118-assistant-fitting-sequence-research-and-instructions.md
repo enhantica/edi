@@ -48,7 +48,9 @@ sequence.
   - single crystal, constant wavelength and time of flight: scale (per dataset), extinction when present, coordinates,
     ADPs keeping the isotropic or anisotropic model; no cell, profile or background stage.
 
-  Background is estimated before the first fit and held for the first stage. A group with no eligible parameter is
+  Background is estimated before the first fit and held for the first stage, when the project holds none of its own (a
+  line-segment background with fewer than two points, or no polynomial terms); a background the project holds is
+  the user's and is fitted as it stands. A group with no eligible parameter is
   skipped and the skip is recorded. User-fixed parameters, existing relations, declared calibration and an explicit
   user subset are respected. The free flags a project already carries are the user's choice of what may be fitted, so
   the stages free only those; a project with none set stages every fittable parameter of each group.
@@ -134,6 +136,15 @@ asks the signed-in ChatGPT account (GPT-6.2 Sol at medium effort) to fit it, and
 error or a refused call, the standard fit's numbers meet the example's references, the tool calls follow the
 instructions, a judge (the same model at high effort) reads the transcript, and both modes reach the same result. It
 writes a summary table and the logs; CI replays the recorded exchanges only.
+
+The recordings are ChatGPT's for now (owner, 2026-12-02): `tools/assistant_matrix.py --capture --approve` runs the
+seven comparison cases with Show actions off and writes each normalized exchange to
+`tests/fixtures/assistant_sequence/<case>/chatgpt.json` (model, effort, runtime pin, instruction digest, tool calls,
+report). Claude's and Copilot's recordings, Copilot's signed-in trial of the headless route and both providers'
+signed-in web-tool checks are a later extension: the matrix runner selects ChatGPT only, Copilot's headless route is
+not built and Copilot keeps its default route, and capturing them later means signing in each account on the capture
+machine, running the runner with that provider selected, and committing `claude.json` and `copilot.json` beside
+`chatgpt.json`.
 
 ### 6. What remains of earlier assistant plans
 
