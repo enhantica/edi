@@ -302,6 +302,31 @@ function fixWindowHeight() {
     gui.maximumHeight = windowHeight;
 }
 
+// Test builds (edi ADR-0071): one stored choice, update-channel.txt in the installation folder, which the app's
+// Preferences switch writes too. Ticked, the testing repositories are added for this run only, so the Framework's own
+// repository settings never hold them and the file stays the one switch.
+var testingRepositories = "@TESTING_REPOSITORIES@";
+var testingAdded = false;
+
+function channelFile() {
+    return installer.value("TargetDir") + "/update-channel.txt";
+}
+
+function testBuildsStored() {
+    try {
+        return String(installer.readFile(channelFile(), "UTF-8")).trim() === "testing";
+    } catch (e) {
+        return false;  // no file: an installation from before test builds, on the stable channel
+    }
+}
+
+function includeTestBuilds(on) {
+    if (on && !testingAdded && testingRepositories.length > 0) {
+        installer.setTemporaryRepositories(testingRepositories, false);
+        testingAdded = true;
+    }
+}
+
 function Controller() {
     // No component tree: macOS accessibility clients crash the Framework's Qt on it (edi #150); the choice it
     // offered, the assistants, is a row of checkboxes (assistantscript.qs).
@@ -322,6 +347,8 @@ function Controller() {
     installer.setMessageBoxAutomaticAnswer("TargetDirectoryInUse", QMessageBox.Ok);
     // No Settings button: the system proxy is used by default, and nobody needs to edit repositories here.
     gui.showSettingsButton(false);
+    if (!installer.isInstaller())
+        includeTestBuilds(testBuildsStored());
     // The licence was accepted when installing; the maintenance tool does not ask again.
     if (!installer.isInstaller())
         installer.setDefaultPageVisible(QInstaller.LicenseCheck, false);
