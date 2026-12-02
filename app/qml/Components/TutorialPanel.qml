@@ -1458,9 +1458,9 @@ Popup {
         const r = panel.cardRadius;
         const x0 = 0.5, y0 = 0.5, x1 = w - 0.5, y1 = h - 0.5;
         const b = panel.arrowHalfBase;
-        const tip = panel.tip;
-        const p = panel.pointerAt;
+        const tip = panel.arrowTip(w, h);
         const side = ["right", "left", "below", "above"].includes(panel.side) ? panel.side : "";
+        const p = side === "above" || side === "below" ? tip.x : tip.y;
         let d = `M ${x0 + r} ${y0}`;
         if (side === "below")
             d += ` L ${p - b} ${y0} L ${tip.x} ${tip.y} L ${p + b} ${y0}`;
@@ -2244,7 +2244,9 @@ Popup {
     function visualTarget(item) {
         if (item.tutorialFrame && ItemLocator.shown(item.tutorialFrame))
             return item.tutorialFrame;
-        if ((item as T.AbstractButton) !== null || (item as EaElements.GroupBox) !== null)
+        if ((item as T.AbstractButton) !== null)
+            return item;
+        if ((item as EaElements.GroupBox) !== null)
             return panel.boxOf(item) ?? item;
         const input = panel.inputOf(item);
         return panel.boxOf(input) ?? (ItemLocator.shown(input) ? input : item);
@@ -2263,17 +2265,24 @@ Popup {
 
     function targetGeometry(item) {
         const visual = panel.visualTarget(item);
+        const frame = visual instanceof Rectangle ? visual : panel.boxOf(visual);
         let rect = ItemLocator.visibleRect(visual);
         if (item.objectName !== panel.current.target && item.collapsible !== undefined)
             rect = Qt.rect(rect.x, rect.y, rect.width, Math.min(rect.height, EaStyle.Sizes.fontPixelSize * 2.5));
         return {
             rect,
-            radius: visual instanceof Rectangle ? visual.radius : 0
+            radius: frame instanceof Rectangle ? frame.radius : 0
         };
     }
 
     function protectedControls(window, item) {
         const controls = item ? panel.dialogControls(item) : [];
+        const dialog = item ? panel.popupOf(item) : null;
+        if (dialog)
+            controls.push({
+                name: qsTr("the open dialog"),
+                rect: ItemLocator.visibleRect(dialog)
+            });
         const disclosure = ItemLocator.find(window, "assistant.contextDisclosureScroll");
         const connectionDialog = disclosure ? panel.popupOf(disclosure) : null;
         if (connectionDialog && (!item || panel.popupOf(item) !== connectionDialog))
@@ -2330,7 +2339,8 @@ Popup {
     function choosePlacement(geometry, sides, protectedControls, plots, controls) {
         const rect = geometry.rect;
         const margin = EaStyle.Sizes.fontPixelSize;
-        const maxX = Overlay.overlay.width - panel.width - margin;
+        const minX = 1;
+        const maxX = Overlay.overlay.width - panel.width - minX;
         const appBar = protectedControls.find(entry => entry.name === "appBar")?.rect;
         const statusBar = protectedControls.find(entry => entry.name === "statusBar")?.rect;
         const minY = Math.max(margin, appBar ? appBar.y + appBar.height : 0);
@@ -2340,7 +2350,7 @@ Popup {
         const cx = rect.x + rect.width / 2, cy = rect.y + rect.height / 2;
         const candidates = [];
         const add = (side, x, y, travel) => {
-            if (x >= margin && x <= maxX && y >= minY && y <= maxY)
+            if (x >= minX && x <= maxX && y >= minY && y <= maxY)
                 candidates.push({
                     side,
                     x,
@@ -2352,9 +2362,9 @@ Popup {
             const vertical = side === "above" || side === "below";
             const size = vertical ? panel.width : panel.height;
             const centre = (vertical ? cx : cy) - size / 2;
-            const edge = panel.pointerRange(geometry, vertical);
-            const minimum = Math.max(vertical ? margin : minY, edge[0] - size + panel.arrowMargin);
-            const maximum = Math.min(vertical ? maxX : maxY, edge[1] - panel.arrowMargin);
+            const middle = vertical ? cx : cy;
+            const minimum = Math.max(vertical ? minX : minY, middle - size + panel.arrowMargin);
+            const maximum = Math.min(vertical ? maxX : maxY, middle - panel.arrowMargin);
             if (minimum > maximum)
                 continue;
             const positions = [clamp(centre, minimum, maximum), minimum, maximum];
@@ -2372,7 +2382,7 @@ Popup {
         if (candidates.length === 0) {
             for (let i = 0; i <= 6; ++i)
                 for (let j = 0; j <= 6; ++j) {
-                    const x = margin + (maxX - margin) * i / 6, y = minY + (maxY - minY) * j / 6;
+                    const x = minX + (maxX - minX) * i / 6, y = minY + (maxY - minY) * j / 6;
                     add("", x, y, Math.hypot(x + panel.width / 2 - cx, y + panel.height / 2 - cy));
                 }
         }
@@ -2397,16 +2407,17 @@ Popup {
 
     property Item placedTarget: null
     property string targetHelp: ""
-    property point tip: Qt.point(0, 0)
     property int draggedStep: -1
     property point dragOffset: Qt.point(0, 0)
 
-    function pointerRange(geometry, vertical) {
-        const r = geometry.rect;
-        const start = vertical ? r.x : r.y;
-        const length = vertical ? r.width : r.height;
-        const radius = Math.min(geometry.radius, r.width / 2, r.height / 2);
-        return [start + radius, start + length - radius];
+    function arrowTip(w, h) {
+        const vertical = panel.side === "above" || panel.side === "below";
+        const length = vertical ? w : h;
+        const along = Math.max(panel.arrowMargin, Math.min(length - panel.arrowMargin, panel.pointerAt));
+        const near = panel.side === "above" || panel.side === "left";
+        const size = vertical ? h : w;
+        const tip = near ? size - 0.5 + panel.arrowReach : 0.5 - panel.arrowReach;
+        return vertical ? Qt.point(along, tip) : Qt.point(tip, along);
     }
 
     function setPointer(geometry) {
@@ -2415,20 +2426,13 @@ Popup {
         const vertical = panel.side === "above" || panel.side === "below";
         const offset = vertical ? panel.x : panel.y;
         const length = vertical ? panel.width : panel.height;
-        const range = panel.pointerRange(geometry, vertical);
-        const first = Math.max(range[0] - offset, panel.arrowMargin);
-        const last = Math.min(range[1] - offset, length - panel.arrowMargin);
         const r = geometry.rect;
+        const centre = (vertical ? r.x + r.width / 2 : r.y + r.height / 2) - offset;
         const edge = vertical ? panel.side === "above" ? r.y - panel.y : r.y + r.height - panel.y : panel.side === "left" ? r.x - panel.x : r.x + r.width - panel.x;
-        const near = panel.side === "above" || panel.side === "left";
-        const size = vertical ? panel.height : panel.width;
-        const tip = near ? size - 0.5 + panel.arrowReach : 0.5 - panel.arrowReach;
-        if (first > last + 0.01 || Math.abs(edge - tip) > 0.01) {
+        panel.pointerAt = centre;
+        const tip = panel.arrowTip(panel.width, panel.height);
+        if (centre < panel.arrowMargin - 0.01 || centre > length - panel.arrowMargin + 0.01 || Math.abs(edge - (vertical ? tip.y : tip.x)) > 0.01)
             panel.side = "";
-            return;
-        }
-        panel.pointerAt = Math.max(first, Math.min(last, (range[0] + range[1]) / 2 - offset));
-        panel.tip = vertical ? Qt.point(panel.pointerAt, tip) : Qt.point(tip, panel.pointerAt);
     }
 
     // Inspect the painted outline and the path's tip in the same scene as the resolved control.
@@ -2461,15 +2465,22 @@ Popup {
         const problems = covered;
         if (past(o.x, r.x + 2) || past(o.y, r.y + 2) || past(o.width, r.width - 4) || past(o.height, r.height - 4) || past(panel.outlineBox.radius, Math.min(geometry.radius, o.width / 2, o.height / 2)))
             problems.push(`the outline does not match ${panel.current.target}`);
+        const content = panel.placedTarget.tutorialContent;
+        if (content) {
+            const c = ItemLocator.visibleRect(content);
+            const border = panel.outlineBox.border.width;
+            if (c.x < o.x + border || c.y < o.y + border || c.x + c.width > o.x + o.width - border || c.y + c.height > o.y + o.height - border)
+                problems.push(`the outline crosses the content of ${panel.current.target}`);
+        }
         if (panel.placedTarget.objectName !== panel.current.target && panel.placedTarget.collapsible !== undefined)
             problems.push(`the card points at the group ${panel.placedTarget.objectName}, not at its control ${panel.current.target}`);
         const tip = pointerTip.mapToItem(Overlay.overlay, 0, 0);
         const horizontal = panel.side === "above" || panel.side === "below";
         const edge = panel.side === "above" ? r.y : panel.side === "below" ? r.y + r.height : panel.side === "left" ? r.x : r.x + r.width;
         const along = horizontal ? tip.x : tip.y;
-        const [first, last] = panel.pointerRange(geometry, horizontal);
-        if (!pointer.visible || past(horizontal ? tip.y : tip.x, edge) || along < first - 0.75 || along > last + 0.75)
-            problems.push(`the arrow misses ${panel.current.target}`);
+        const middle = horizontal ? r.x + r.width / 2 : r.y + r.height / 2;
+        if (!pointer.visible || Math.hypot((horizontal ? tip.y : tip.x) - edge, along - middle) > 2)
+            problems.push(`the arrow misses the edge midpoint of ${panel.current.target}`);
         if (pointer.visible && (past(horizontal ? pointer.height : pointer.width, panel.arrowReach) || past(horizontal ? pointer.width : pointer.height, panel.arrowHalfBase * 2)))
             problems.push("the arrow is the wrong size");
         if (panel.intersects(r, outer))
@@ -2589,6 +2600,7 @@ Popup {
 
     onOpened: Qt.callLater(panel.reveal)
     onHeightChanged: Qt.callLater(panel.place)
+    onWidthChanged: Qt.callLater(panel.place)
     onStepChanged: {
         panel.outlineBox?.endPulse();
         panel.draggedStep = -1;
@@ -3014,14 +3026,15 @@ Popup {
             readonly property bool vertical: panel.side === "above" || panel.side === "below"
             readonly property real edgeX: panel.side === "left" ? parent.width - 0.5 : 0.5
             readonly property real edgeY: panel.side === "above" ? parent.height - 0.5 : 0.5
-            x: vertical ? panel.pointerAt - panel.arrowHalfBase : Math.min(edgeX, panel.tip.x)
-            y: vertical ? Math.min(edgeY, panel.tip.y) : panel.pointerAt - panel.arrowHalfBase
-            width: vertical ? 2 * panel.arrowHalfBase : Math.abs(edgeX - panel.tip.x)
-            height: vertical ? Math.abs(edgeY - panel.tip.y) : 2 * panel.arrowHalfBase
+            readonly property point tip: panel.arrowTip(parent.width, parent.height)
+            x: vertical ? tip.x - panel.arrowHalfBase : Math.min(edgeX, tip.x)
+            y: vertical ? Math.min(edgeY, tip.y) : tip.y - panel.arrowHalfBase
+            width: vertical ? 2 * panel.arrowHalfBase : Math.abs(edgeX - tip.x)
+            height: vertical ? Math.abs(edgeY - tip.y) : 2 * panel.arrowHalfBase
             Item {
                 id: pointerTip
-                x: panel.tip.x - pointer.x
-                y: panel.tip.y - pointer.y
+                x: pointer.tip.x - pointer.x
+                y: pointer.tip.y - pointer.y
             }
         }
     }
