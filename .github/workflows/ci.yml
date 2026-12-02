@@ -1150,6 +1150,9 @@ jobs:
       - name: qmllint over edi's QML (zero warnings)
         if: ${{ runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true') }}
         run: pixi run -e app --skip-deps app-lint
+      - name: Check that the bundled fonts cover the app's authored text
+        if: ${{ runner.os != 'Windows' && !cancelled() && steps.apphost.outcome == 'success' }}
+        run: pixi run --skip-deps display-glyphs-check
       - name: qmlformat changes nothing
         if: ${{ runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true') }}
         run: pixi run -e app --skip-deps app-format-check
