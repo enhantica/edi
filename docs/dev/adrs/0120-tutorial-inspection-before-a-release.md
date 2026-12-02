@@ -27,7 +27,8 @@ same class kept coming back in lessons not yet looked at.
    - every lesson notebook is executed with its outputs kept (`website/run_notebooks.py --lessons`);
    - every lesson's command-line steps are run with their real output (`tools/docs/lesson_cli.py`).
 2. **The replay checks the visible geometry.** On the first settled frame after Next, the card is fully opaque.
-   The walk checks that the arrow touches the target edge, the rounded outline fits inside the target, and the
+   The arrow is a small triangle of fixed height and width. The card moves so the arrow's tip touches the target edge.
+   The walk checks the arrow size and tip, that the rounded outline fits inside the target, and that the
    card leaves the target and the controls used by this and the next step visible. The app first tries empty
    space, then empty plot area, then unused controls. The learner can move the card by its header grip.
    The walk also fails a card that points at a group in place of the control its step names, and
