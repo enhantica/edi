@@ -9029,14 +9029,15 @@ def _session_request_with_original_disclosure(actor, text):
         )
 
 
-def _session_completed(actor, count):
+def _session_completed(actor, count, *, seconds=10):
     actor.until(
         lambda value: (
             value['ui']['state'] == 'idle'
             and len(_session_state(actor)['inputs']) == count
             and sum(len(row['turns']) for row in _session_state(actor)['threads'].values())
             == count
-        )
+        ),
+        seconds=seconds,
     )
 
 

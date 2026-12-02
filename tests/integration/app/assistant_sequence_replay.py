@@ -12,6 +12,7 @@ from tests.system.py import test_e11_t5_dev_native_integration as native
 ACCOUNT_ID = '74a19d00-ab57-4efb-9ec0-e7e0cf80ca01'
 PROMPT = 'Run the recorded standard fit on the current project.'
 FINAL = 'The recorded turn has ended.'
+REPLAY_TERMINAL_SECONDS = 60
 BINARY = ROOT / 'build/app/assistant-ui-probe/assistant_real_owner_probe'
 
 
@@ -107,7 +108,7 @@ def replay_turn(tmp_path, monkeypatch, provider, source, arguments):
             'The desktop must submit the recorded user turn to the selected adapter'
         )
         if provider == 'chatgpt':
-            native._session_completed(actor, 1)
+            native._session_completed(actor, 1, seconds=REPLAY_TERMINAL_SECONDS)
             calls = [
                 row['params']
                 for row in rows(actor.trace.with_suffix('.sent.jsonl'))
@@ -123,7 +124,8 @@ def replay_turn(tmp_path, monkeypatch, provider, source, arguments):
                 lambda row: (
                     row['ui']['state'] == 'idle'
                     and any(FINAL in message['text'] for message in row['ui']['messages'])
-                )
+                ),
+                seconds=REPLAY_TERMINAL_SECONDS,
             )
             received = rows(wire)
             assert [row['request'] for row in received if row['event'] == 'replay-request'] == [
