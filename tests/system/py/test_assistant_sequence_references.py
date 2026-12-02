@@ -16,6 +16,27 @@ from tests.fixtures.assistant_sequence.oracles import (
     reduced_interval,
     reflection_rows,
 )
+from tests.system.py.test_assistant_fit_sequence import compare_reference_parameter
+
+
+@pytest.mark.parametrize('observed_chi', [2.9, 3.0], ids=['lower', 'equal'])
+def test_parameter_miss_at_no_higher_objective_reports_a_reference_question(observed_chi):
+    with pytest.warns(pytest.PytestWarning, match=r'FullProf reference question') as records:
+        compare_reference_parameter(
+            'powder-case', 'cell_c', 6.01, pytest.approx(6.0, abs=0.001), (observed_chi, 3.0)
+        )
+    message = str(records[0].message)
+    assert (
+        all(field in message for field in ('powder-case', 'cell_c', '6.01', '6.0', 'FullProf 3.0'))
+        and f'edi {observed_chi}' in message
+    ), 'Each reference question must include the case, parameter, both values and objectives'
+
+
+def test_parameter_miss_at_higher_objective_fails_inside_the_objective_band():
+    with pytest.raises(AssertionError, match=r'out-of-limit parameter.*powder-case cell_c'):
+        compare_reference_parameter(
+            'powder-case', 'cell_c', 6.01, pytest.approx(6.0, abs=0.001), (3.01, 3.0)
+        )
 
 
 @pytest.mark.parametrize('case', [*POWDER_PROFILES, 'sc-neut-cwl_pr2nio4-5c2'])

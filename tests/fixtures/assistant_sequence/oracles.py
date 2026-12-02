@@ -5,6 +5,7 @@ import struct
 from bisect import bisect_left
 from decimal import Decimal
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[3]
 CASES = ROOT / 'docs/user/cli'
@@ -51,7 +52,14 @@ POWDER_PROFILES = {
 }
 
 
-def reduced_interval(banks, free_count):
+class ReducedReference(NamedTuple):
+    points: int
+    value: float
+    lower: float
+    upper: float
+
+
+def reduced_reference(banks, free_count):
     """Pool each bank as written and propagate the FullProf calculated-intensity rounding."""
     weighted_squares = []
     weighted_uncertainty = []
@@ -69,7 +77,12 @@ def reduced_interval(banks, free_count):
         raise ValueError(msg)
     midpoint = math.fsum(weighted_squares) / dof
     error = math.fsum(weighted_uncertainty) / dof
-    return points, max(0.0, midpoint - error), midpoint + error
+    return ReducedReference(points, midpoint, max(0.0, midpoint - error), midpoint + error)
+
+
+def reduced_interval(banks, free_count):
+    reference = reduced_reference(banks, free_count)
+    return reference.points, reference.lower, reference.upper
 
 
 def powder_rows(case, digits):
