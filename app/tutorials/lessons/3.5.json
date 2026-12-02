@@ -199,6 +199,13 @@
           "tab": "extras"
         },
         {
+          "title": "Return to the Pattern view",
+          "text": "Open **Pattern** in Analysis to see the fitted curve and the residual.",
+          "page": "analysis",
+          "target": "mainArea.tab.pattern",
+          "check": "open:mainArea.tab.pattern"
+        },
+        {
           "title": "Refit with the tie",
           "text": "Press **Fit** in the status bar.",
           "page": "analysis",

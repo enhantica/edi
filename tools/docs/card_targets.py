@@ -24,7 +24,8 @@ ROOT = Path(__file__).resolve().parents[2]
 TUTORIALS = ROOT / 'app/tutorials'
 # Checks about the group itself: opening it, or the page it is on.
 GROUP_CHECKS = ('open:', 'page:', 'shown:')
-FIT_CHECKS = {'fit-done', 'fitted', 'fit-started'}
+FIT_CHECKS = {'fit-done', 'fitted', 'fit-started', 'fit-running'}
+MAIN_TAB_CHECK = 'open:mainArea.tab.'
 LINK = re.compile(r'\[[^\]]+\]\((?:https?://)?[^)]+\)')
 BARE_DESTINATION = re.compile(r'https?://|\benhantica/edi-data\b')
 
@@ -44,12 +45,33 @@ def cards() -> list[tuple[str, int, dict]]:
     return out
 
 
+def fit_checks(steps: list[tuple[str, int, dict]]) -> tuple[int, list[str]]:
+    previous_page, current_tab = None, 'pattern'
+    fits, problems = 0, []
+    for tutorial, number, card in steps:
+        page = (tutorial, card.get('page'))
+        if previous_page != page:
+            current_tab = 'pattern'
+        previous_page = page
+        check = (card.get('check') or '').split(';')[0].strip()
+        if card.get('target') == 'statusBar.fit.button' and check in FIT_CHECKS:
+            fits += 1
+            if page[1] != 'analysis' or current_tab != 'pattern':
+                problems.append(
+                    f'{tutorial} step {number}: open Analysis → Pattern before running the fit'
+                )
+        if check.startswith(MAIN_TAB_CHECK):
+            current_tab = check.removeprefix(MAIN_TAB_CHECK)
+    return fits, problems
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args(argv)
     checked = cards()
-    listed, wrong, destinations = [], [], []
+    listed, wrong = [], []
+    fits, destinations = fit_checks(checked)
     for tutorial, number, card in checked:
         target = card.get('target', '')
         text = card.get('text', '')
@@ -62,9 +84,6 @@ def main(argv: list[str] | None = None) -> int:
             destinations.append(f'{location}: remove the placeholder target {target}')
         if target == 'assistant.signInPrompt' and 'No assistant connected' not in text:
             destinations.append(f'{location}: the sign-in notice is unrelated to the instruction')
-        starts_fit = target == 'statusBar.fit.button' and check in FIT_CHECKS
-        if starts_fit and card.get('page') != 'analysis':
-            destinations.append(f'{location}: open Analysis before running the fit')
         if not target.startswith('group.'):
             continue
         text = card.get('text', '')[:120]
@@ -80,7 +99,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f'card_targets: {line}', file=sys.stderr)
     count = f'{len(listed)} cards point at a group, {len(wrong)} of them for an action'
     print(
-        f'card_targets: {len(checked)} cards checked, {count}, {len(destinations)} other findings'
+        f'card_targets: {len(checked)} cards checked, {fits} fit starts, '
+        f'{count}, {len(destinations)} other findings'
     )
     return 1 if args.check and (wrong or destinations) else 0
 

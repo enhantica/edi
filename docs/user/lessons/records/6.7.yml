@@ -224,11 +224,6 @@ steps:
     target: fittingMode.type
     check: fitting-mode:sequential
     tab: extras
-  - title: Open the Evolution view
-    text: Open the **Evolution** view to watch the scan.
-    page: analysis
-    target: mainArea.tab.evolution
-    check: open:mainArea.tab.evolution
   - title: Start the scan
     text: Press **Fit** in the status bar.
     page: analysis
