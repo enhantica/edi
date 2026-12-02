@@ -570,8 +570,11 @@ the publish run's `offsite` artifact (kept 90 days), the tree to serve when the 
 **Amended 2026-12-02 (the owner, 2026-11-29: "Include test builds").** A desktop installation can take test builds,
 unsigned builds of `dev` made between releases, through the same update route as releases.
 
-**One choice, two switches.** The Maintenance Tool's first page has an **Include test builds** checkbox to the right of
-**Update**, styled as the radio buttons beside it, unticked by default and enabled only while **Update** is selected.
+**One choice, two switches.** The Maintenance Tool's first page shows **Include test builds** under its three
+choices, unticked by default and enabled only while **Update** is selected (the owner chose this layout, option A,
+2026-12-02). Qt Installer Framework 4.11 lets a controller script place no widget of its own on that page, so the
+box is drawn in the page's information label: the check box images the installer already uses, and a link that
+toggles it, reachable by mouse, Tab and Enter. Screen readers announce it as a link, not a check box.
 The app's Preferences, Updates, has the same switch with the same label. Both read and write one value, the existing
 `update-channel.txt` in the installation folder (beside the Maintenance Tool; at the `.app`'s parent on macOS):
 `testing` when ticked, `stable` otherwise. Opening either shows the stored value. A per-user installation can always

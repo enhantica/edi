@@ -13,7 +13,8 @@ the same setting:
 - in the Maintenance Tool, tick **Include test builds** under **Update** on its first page.
 
 From then on the app's new version notice and the Maintenance Tool offer the newest version,
-whether it is a release or a test build.
+whether it is a release or a test build. The app's notice names a test build as one: "Test build
+26.21 is available".
 
 If EasyDiffraction was installed for all users, the app shows the setting but cannot change it;
 change it in the Maintenance Tool instead.
