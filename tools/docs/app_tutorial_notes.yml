@@ -153,7 +153,7 @@ pd-xray-cwl_lam7o3-p021:
     target: group.atom_site
     tab: basic
     text: "**Atom sites** lists Ti, Cr, Mn, Fe, Co, Ni and Cu at the same position, 0, 0, 0, each with occupancy 0.14286, one seventh. Together they fill one site, so X-rays see their average; the aliases and constraints below give the seven one shared displacement."
-  4: Reduced χ² hardly changes from the stage before. The background points moved under the peaks, but the fit is as good as before, so the new background is the one to keep for the atom positions.
+  4: The new points start this fit at reduced χ² about 1.1, above the 0.53 the last stage ended at; freed, they bring it to about 0.50, a little better than before, so the new background is the one to keep for the atom positions.
   page:report: "You fitted the high-entropy perovskite with seven metals sharing one site and one displacement. Next: lesson **2.5. Your own ties and equations** in **Home → Tutorials** writes constraints like these."
 pd-neut-xray-cwl_pbso4-d1a-lab:
   page:report: "You fitted one PbSO₄ structure to a neutron and an X-ray pattern at once, to a joint reduced χ² about 1.96. Next: lesson **6.2. Joint fit of neutron and X-ray data** in **Home → Tutorials**."

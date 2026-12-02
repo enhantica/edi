@@ -37,13 +37,10 @@
       "id": "tour-preferences",
       "title": "Preferences and the assistant",
       "description": "Preferences, tooltips, the AI assistant, and help and feedback.",
-      "project": "temporary",
-      "start": "aside",
-      "completion": [
-        "keep",
-        "discard"
-      ],
-      "stop": "restore-user-project",
+      "project": "none",
+      "start": "none",
+      "completion": [],
+      "stop": "",
       "tour": "tour-preferences.json",
       "tags": [
         "tutorial:Tour"
@@ -1177,6 +1174,15 @@
           "target": "peak.broad_lorentz_y",
           "check": "field:peak.broad_lorentz_y=0.08",
           "tab": "basic"
+        },
+        {
+          "title": "Instrument and peak widths",
+          "text": "Enter **30** as **Cutoff (FWHM)** under **Peak cutoff** on **Experiment → Extra**. The case's project calculates each peak out to 30 widths from its centre; a new experiment's window of 8 cuts the long tails short and gives other reduced χ² values.",
+          "page": "experiment",
+          "target": "peak.cutoff_fwhm",
+          "check": "field:peak.cutoff_fwhm=30",
+          "tab": "extras",
+          "why": "The case's project calculates each peak out to 30 widths from its centre; a new experiment's window of 8 cuts the long tails short and gives other reduced χ² values."
         },
         {
           "title": "Background and excluded regions",
@@ -6425,7 +6431,7 @@
             "structures[YAlO3].cell.length_c"
           ],
           "expectWholeBackground": [],
-          "expectChi2": 104.42,
+          "expectChi2": 104.43,
           "expectChi2Tolerance": 0.01
         },
         {
@@ -6509,7 +6515,7 @@
           "expectWholeBackground": [
             "experiment.background["
           ],
-          "expectChi2": 84.06,
+          "expectChi2": 84.07,
           "expectChi2Tolerance": 0.01
         },
         {
@@ -6613,7 +6619,7 @@
           "expectWholeBackground": [
             "experiment.background["
           ],
-          "expectChi2": 77.32,
+          "expectChi2": 77.34,
           "expectChi2Tolerance": 0.01
         },
         {
@@ -13610,7 +13616,7 @@
             "experiment.linked_structures[pbso4].scale"
           ],
           "expectWholeBackground": [],
-          "expectChi2": 72.22,
+          "expectChi2": 72.23,
           "expectChi2Tolerance": 0.01
         },
         {
@@ -13724,12 +13730,12 @@
             "structure.cell.length_c"
           ],
           "expectWholeBackground": [],
-          "expectChi2": 35.68,
+          "expectChi2": 35.97,
           "expectChi2Tolerance": 0.01
         },
         {
           "title": "Fit results",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 35.7.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 36.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -15039,23 +15045,23 @@
             "experiment.background[10].intensity",
             "experiment.background[11].intensity",
             "experiment.background[12].intensity",
-            "experiment.background[14.7].intensity",
-            "experiment.background[15.0].intensity",
-            "experiment.background[2.0].intensity",
-            "experiment.background[2.3].intensity",
-            "experiment.background[2.7].intensity",
-            "experiment.background[2.9].intensity",
-            "experiment.background[3.0].intensity",
-            "experiment.background[3.1].intensity",
-            "experiment.background[3.7].intensity",
-            "experiment.background[4.1].intensity",
-            "experiment.background[4.3].intensity",
-            "experiment.background[4.4].intensity",
-            "experiment.background[4.5].intensity",
-            "experiment.background[4.9].intensity",
-            "experiment.background[5.1].intensity",
+            "experiment.background[13].intensity",
+            "experiment.background[14].intensity",
+            "experiment.background[15].intensity",
+            "experiment.background[16].intensity",
+            "experiment.background[17].intensity",
+            "experiment.background[18].intensity",
+            "experiment.background[19].intensity",
+            "experiment.background[1].intensity",
+            "experiment.background[20].intensity",
+            "experiment.background[2].intensity",
+            "experiment.background[3].intensity",
+            "experiment.background[4].intensity",
+            "experiment.background[5].intensity",
+            "experiment.background[6].intensity",
             "experiment.background[7].intensity",
             "experiment.background[8].intensity",
+            "experiment.background[9].intensity",
             "experiment.instrument.calib_twotheta_offset",
             "experiment.linked_structures[lam7o3].scale",
             "experiment.peak.broad_gauss_u",
@@ -15069,12 +15075,12 @@
           "expectWholeBackground": [
             "experiment.background["
           ],
-          "expectChi2": 0.53,
+          "expectChi2": 0.5,
           "expectChi2Tolerance": 0.01
         },
         {
           "title": "Fit results",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.53. Reduced χ² hardly changes from the stage before. The background points moved under the peaks, but the fit is as good as before, so the new background is the one to keep for the atom positions.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.5. The new points start this fit at reduced χ² about 1.1, above the 0.53 the last stage ended at; freed, they bring it to about 0.50, a little better than before, so the new background is the one to keep for the atom positions.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -15119,23 +15125,23 @@
             "experiment.background[10].intensity",
             "experiment.background[11].intensity",
             "experiment.background[12].intensity",
-            "experiment.background[14.7].intensity",
-            "experiment.background[15.0].intensity",
-            "experiment.background[2.0].intensity",
-            "experiment.background[2.3].intensity",
-            "experiment.background[2.7].intensity",
-            "experiment.background[2.9].intensity",
-            "experiment.background[3.0].intensity",
-            "experiment.background[3.1].intensity",
-            "experiment.background[3.7].intensity",
-            "experiment.background[4.1].intensity",
-            "experiment.background[4.3].intensity",
-            "experiment.background[4.4].intensity",
-            "experiment.background[4.5].intensity",
-            "experiment.background[4.9].intensity",
-            "experiment.background[5.1].intensity",
+            "experiment.background[13].intensity",
+            "experiment.background[14].intensity",
+            "experiment.background[15].intensity",
+            "experiment.background[16].intensity",
+            "experiment.background[17].intensity",
+            "experiment.background[18].intensity",
+            "experiment.background[19].intensity",
+            "experiment.background[1].intensity",
+            "experiment.background[20].intensity",
+            "experiment.background[2].intensity",
+            "experiment.background[3].intensity",
+            "experiment.background[4].intensity",
+            "experiment.background[5].intensity",
+            "experiment.background[6].intensity",
             "experiment.background[7].intensity",
             "experiment.background[8].intensity",
+            "experiment.background[9].intensity",
             "experiment.instrument.calib_twotheta_offset",
             "experiment.linked_structures[lam7o3].scale",
             "experiment.peak.broad_gauss_u",
@@ -15156,12 +15162,12 @@
           "expectWholeBackground": [
             "experiment.background["
           ],
-          "expectChi2": 0.22,
+          "expectChi2": 0.19,
           "expectChi2Tolerance": 0.01
         },
         {
           "title": "Fit results",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.22.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.19.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -15206,23 +15212,23 @@
             "experiment.background[10].intensity",
             "experiment.background[11].intensity",
             "experiment.background[12].intensity",
-            "experiment.background[14.7].intensity",
-            "experiment.background[15.0].intensity",
-            "experiment.background[2.0].intensity",
-            "experiment.background[2.3].intensity",
-            "experiment.background[2.7].intensity",
-            "experiment.background[2.9].intensity",
-            "experiment.background[3.0].intensity",
-            "experiment.background[3.1].intensity",
-            "experiment.background[3.7].intensity",
-            "experiment.background[4.1].intensity",
-            "experiment.background[4.3].intensity",
-            "experiment.background[4.4].intensity",
-            "experiment.background[4.5].intensity",
-            "experiment.background[4.9].intensity",
-            "experiment.background[5.1].intensity",
+            "experiment.background[13].intensity",
+            "experiment.background[14].intensity",
+            "experiment.background[15].intensity",
+            "experiment.background[16].intensity",
+            "experiment.background[17].intensity",
+            "experiment.background[18].intensity",
+            "experiment.background[19].intensity",
+            "experiment.background[1].intensity",
+            "experiment.background[20].intensity",
+            "experiment.background[2].intensity",
+            "experiment.background[3].intensity",
+            "experiment.background[4].intensity",
+            "experiment.background[5].intensity",
+            "experiment.background[6].intensity",
             "experiment.background[7].intensity",
             "experiment.background[8].intensity",
+            "experiment.background[9].intensity",
             "experiment.instrument.calib_twotheta_offset",
             "experiment.linked_structures[lam7o3].scale",
             "experiment.peak.broad_gauss_u",
@@ -15246,12 +15252,12 @@
           "expectWholeBackground": [
             "experiment.background["
           ],
-          "expectChi2": 0.19,
+          "expectChi2": 0.17,
           "expectChi2Tolerance": 0.01
         },
         {
           "title": "Fit results",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.19.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 0.17.",
           "page": "analysis",
           "target": "fit.results.list"
         },

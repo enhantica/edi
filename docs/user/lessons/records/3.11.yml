@@ -148,13 +148,20 @@ steps:
   - python
   - cli
   python: "rows = experiment.extracted_intensities\nprint(len(rows), 'extracted intensities')\nprint('h k l F2')\nfor row\
-    \ in rows[:10]:\n    print(row.index_h, row.index_k, row.index_l, f'{row.f_squared:.3f}')"
+    \ in rows[:10]:\n    print(row.index_h, row.index_k, row.index_l, f'{row.f_squared:.3f}')\n# The reflections table lists\
+    \ only the reflections the calculated pattern reaches\nrefln = experiment.refln\nprint(len(refln.two_theta), 'rows in\
+    \ the reflections table, the last at 2θ', round(max(refln.two_theta), 2))"
   cli: '# The reflections table: h k l, 2θ and the F² extracted from the pattern, first ten rows
 
     echo ''h k l 2θ F2''
 
     sed -n ''/^_refln.two_theta/,/^$/p'' lbco/experiments/hrpt.edi | awk ''NF == 11 { print $5, $6, $7, $11, $10 }'' | sed
-    -n 1,10p'
+    -n 1,10p
+
+    # The reflections table lists only the reflections the calculated pattern reaches
+
+    sed -n ''/^_refln.two_theta/,/^$/p'' lbco/experiments/hrpt.edi | awk ''NF == 11 { n++; last = $11 } END { print n, "rows
+    in the reflections table, the last at 2θ", last }'''
   callouts:
   - title: Inspect the extracted intensity table
     text: Open the **Experiment** page.
@@ -169,13 +176,15 @@ steps:
   - title: Inspect the extracted intensity table
     text: 'The **Reflections** table lists each hkl with the F² extracted from the pattern: 1 1 1, at 39.466°, has 4.380 and
       2 0 0, at 45.782°, has 6.366. There is no s.u. column: Le Bail shares the intensities out of the data rather than fitting
-      them.'
+      them. The table has 28 rows, the last at 157.078°. The fit counts 30 intensities: 3 3 3 and 5 1 1 lie at about 172°,
+      past the last measured point at 164.85°, so the table has no row for them.'
     page: experiment
     target: reflections.list
     tab: info
   explain: After each fit step, Le Bail shares the measured counts out between the reflections, so its intensities have no
     s.u. Find 1 1 1 with F² 4.380 and 2 0 0 with F² 6.366 in every version. Python lists the rows by hkl, the command line
-    by 2θ.
+    by 2θ. The fit extracts 30 intensities, but the reflections table, **Reflections** in the app, has 28 rows, the last at
+    157.08°. The other two, 3 3 3 and 5 1 1, lie at about 172°, past the last measured point at 164.85°.
 - id: step-05
   action: Open the PbSO₄ example and switch it to Pawley.
   interfaces:
@@ -298,12 +307,16 @@ steps:
     \ su = '' if row.f_squared_su is None else f' {row.f_squared_su:.2f}'\n        file.write(f'{hkl} {row.f_squared:.2f}{su}\\\
     n')\nlines = open('pbso4_pawley_intensities.txt').read().splitlines()\nprint('\\n'.join(lines[:6]))\nprint('\\n'.join(line\
     \ for line in lines if line.startswith(('1 0 1 ', '1 2 1 '))))\nprint(len(lines) - 1, 'rows,', sum(1 for line in lines[1:]\
-    \ if len(line.split()) == 4), 'without an s.u.')"
+    \ if len(line.split()) == 4), 'without an s.u.')\n# The reflections table lists only the reflections the calculated pattern\
+    \ reaches\nprint(len(lab.refln.two_theta), 'rows in the reflections table, the last at 2θ', round(max(lab.refln.two_theta),\
+    \ 2))"
   cli: "# Write h k l, F² and its s.u. from the saved extracted intensities, saved as F2(su), to a text file\n{\n  echo 'h\
     \ k l F2 su'\n  awk '$1 == \"pbso4\" && NF == 5 { split($5, v, /[()]/); print $2, $3, $4, v[1], v[2] }' pbso4/experiments/lab.edi\n\
     } > pbso4_pawley_intensities.txt\nsed -n 1,6p pbso4_pawley_intensities.txt\ngrep -E '^(1 0 1|1 2 1) ' pbso4_pawley_intensities.txt\n\
     echo \"$(sed 1d pbso4_pawley_intensities.txt | wc -l) rows, $(awk 'NR > 1 && $5 == \"\"' pbso4_pawley_intensities.txt\
-    \ | wc -l) without an s.u.\""
+    \ | wc -l) without an s.u.\"\n# The reflections table lists only the reflections the calculated pattern reaches\nsed -n\
+    \ '/^_refln.two_theta/,/^$/p' pbso4/experiments/lab.edi | awk 'NF == 12 { n++; last = $12 } END { print n, \"rows in the\
+    \ reflections table, the last at 2θ\", last }'"
   callouts:
   - title: Inspect the Pawley intensities
     text: Open the **Experiment** page.
@@ -318,15 +331,18 @@ steps:
   - title: Inspect the Pawley intensities
     text: 'The **Reflections** table lists each hkl with its fitted F² and, unlike Le Bail, an **s.u.** column, because each
       free intensity is a fit parameter: the first row, 1 0 1 at 16.428°, has 464.537 with an s.u. of 18.359. An intensity
-      held at zero has no s.u. The app has no export of this table; the Python and command-line versions of this step write
-      it to a file. Next: lesson 4.1, **4.1. Load reflections and set the experiment**, in **Home → Tutorials**.'
+      held at zero has no s.u. The table has 389 rows, the last at 163.098°. The fit counts 397 intensities: the other 8 lie
+      above 164°, past the last measured point at 160°. The app has no export of this table; the Python and command-line versions
+      of this step write it to a file. Next: lesson 4.1, **4.1. Load reflections and set the experiment**, in **Home → Tutorials**.'
     page: experiment
     target: reflections.list
     tab: info
   explain: 'Unlike Le Bail, each free Pawley intensity has an s.u.: 1 0 1 has F² 464.54 with an s.u. of 18.36. The 52 intensities
     held at zero are not free, so they have no s.u. Python and the command line write all 397 rows to `pbso4_pawley_intensities.txt`,
     in hkl order, with the s.u. left empty for those 52. The command line reads the saved project, which keeps the s.u. to
-    two digits, rounded up: there 1 0 1 reads 465 with an s.u. of 19. The app shows the table but has no export of it.'
+    two digits, rounded up: there 1 0 1 reads 465 with an s.u. of 19. The app shows the table but has no export of it. The
+    reflections table, **Reflections** in the app, has 389 rows, the last at 163.10°. The other 8 intensities belong to reflections
+    above 164°, past the last measured point at 160°.'
 results:
 - 'Le Bail, LBCO: **Success**, reduced χ² 1.41, Rwp 7.54 %, 30 extracted intensities without an s.u.; 1 1 1 has F² 4.380 and
   2 0 0 has 6.366.'

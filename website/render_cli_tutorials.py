@@ -575,25 +575,76 @@ def render(case: str, binary: Path) -> Path:  # noqa: PLR0914, PLR0915 - one pag
             template fit's uncertainties, which no reader edits.
             """
             nonlocal project, fitted
-            lines = []
-            for line in code:
-                estimate = re.match(r'(\s*)(\w+)\.background\.auto_estimate\((.*)\)$', line)
-                if estimate:
-                    indent, var, args = estimate.groups()
-                    auto.add(var)
-                    lines.append(f"{indent}{var}.background_estimate.mode = 'auto'")
-                    for key, value in re.findall(r'(\w+)=([^,]+)', args):
-                        lines.append(f'{indent}{var}.background_estimate.{key} = {value}')
-                    continue
-                freed = re.match(r'for point in (\w+)\.background:', line)
-                if freed and freed.group(1) in auto:
-                    lines.append(f"{freed.group(1)}.background_estimate.mode = 'manual'")
-                    auto.discard(freed.group(1))
-                # A sample displacement fixed at zero is not saved, so it is absent after a reload.
-                optional = re.match(r'(\s*)(.+\.calib_sample_\w+)\.free = True$', line)
-                if optional and eval(optional.group(2), namespace) is None:  # noqa: S307
-                    lines.append(f'{optional.group(1)}{optional.group(2)} = 0')
-                lines.append(line)
+
+            def translated(code: list[str]) -> list[str]:
+                lines = []
+                for line in code:
+                    estimate = re.match(r'(\s*)(\w+)\.background\.auto_estimate\((.*)\)$', line)
+                    if estimate:
+                        indent, var, args = estimate.groups()
+                        auto.add(var)
+                        lines.append(f"{indent}{var}.background_estimate.mode = 'auto'")
+                        for key, value in re.findall(r'(\w+)=([^,]+)', args):
+                            lines.append(f'{indent}{var}.background_estimate.{key} = {value}')
+                        continue
+                    freed = re.match(r'for point in (\w+)\.background:', line)
+                    if freed and freed.group(1) in auto:
+                        lines.append(f"{freed.group(1)}.background_estimate.mode = 'manual'")
+                        auto.discard(freed.group(1))
+                    # A sample displacement fixed at zero is not saved, so it is absent after a
+                    # reload.
+                    optional = re.match(r'(\s*)(.+\.calib_sample_\w+)\.free = True$', line)
+                    if optional and eval(optional.group(2), namespace) is None:  # noqa: S307
+                        lines.append(f'{optional.group(1)}{optional.group(2)} = 0')
+                    lines.append(line)
+                return lines
+
+            def reload() -> None:
+                nonlocal project
+                project = edi.Project.load(str(work))
+                namespace['project'] = project
+                exec(names(source), namespace)  # noqa: S102
+
+            # A stage that estimates the background and frees the estimated points: edi calc
+            # places the points in the file first, as the estimate does in Python, so the fit
+            # starts from them rather than from the points the file had.
+            estimated = ''
+            split = next(
+                (
+                    index
+                    for index, line in enumerate(code)
+                    if (freed := re.match(r'for point in (\w+)\.background:', line))
+                    and any(
+                        re.match(rf'\s*{freed[1]}\.background\.auto_estimate\(', earlier)
+                        for earlier in code[:index]
+                    )
+                ),
+                None,
+            )
+            if split is not None:
+                before = snapshot(work)
+                exec('\n'.join(translated(code[:split])), namespace)  # noqa: S102
+                project.save_as(str(work))
+                after = snapshot(work)
+                edits = changes(before, after, created, frozenset())
+                subprocess.run(
+                    [str(binary), 'calc', case],
+                    cwd=scratch,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                reload()
+                # Back in edi's own layout, so only the stage's edits differ below.
+                project.save_as(str(work))
+                estimated = (
+                    edited(edits, whole=whole_loops(edits, after))
+                    + '\nRun `edi calc`, which places the estimated points in the file:\n\n'
+                    + tabs(f'calc {case}')
+                    + '\nThen free them for the fit.\n'
+                )
+                code = code[split:]
+            lines = translated(code)
             before = snapshot(work)
             exec('\n'.join(lines), namespace)  # noqa: S102 - the tutorial's own lines
             project.save_as(str(work))
@@ -623,12 +674,11 @@ def render(case: str, binary: Path) -> Path:  # noqa: PLR0914, PLR0915 - one pag
             output = run.stdout.rstrip().splitlines()
             if shown and len(output) > 2 * shown:
                 output = [*output[:shown], '…', *output[-shown:]]
-            project = edi.Project.load(str(work))
-            namespace['project'] = project
-            exec(names(source), namespace)  # noqa: S102
+            reload()
             parts.extend([
                 f'## {title}\n',
                 text + '\n' if text else '',
+                estimated,
                 edited(edits, whole=whole_loops(edits, after)),
                 tabs(f'fit {case}' + (' --verbosity full' if verbosity == 'full' else '')),
                 '```text\n' + '\n'.join(output) + '\n```\n',

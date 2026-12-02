@@ -80,7 +80,7 @@ On **Structure**, choose **Create structure** and name it, then set its space gr
 
 ## Create the experiment
 
-On **Experiment**, choose **Create experiment** and its type, load the measured data with **Load ▾ Measured data From web…** from EasyDiffraction's collection, then set the instrument, the peak widths, the background points and the excluded regions, and link the structure.
+On **Experiment**, choose **Create experiment** and its type, load the measured data with **Load ▾ Measured data From web…** from EasyDiffraction's collection, then set the instrument, the peak widths, the peak window on **Extra**, the background points and the excluded regions, and link the structure.
 
 <div class="gui-viewer" markdown="1">
 
