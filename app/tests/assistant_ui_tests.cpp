@@ -650,7 +650,13 @@ private slots:
             QCOMPARE(opened.size(), 0);
             QTRY_VERIFY(assistant->state() == "idle" && !assistant->canCancel());
             assistant->disconnectAccount();
-            QTRY_VERIFY(!assistant->connected());
+            const auto outputOwner = [&] {
+                const auto report = QJsonDocument::fromJson(assistant->workReportDocument().toUtf8()).object();
+                return report.value("scope_coverage").toObject().value("current_settings_observation").toObject()
+                    .value("current_output_owner").toString();
+            };
+            QTRY_COMPARE_WITH_TIMEOUT(outputOwner(), QString("released"), 10000);
+            QVERIFY(!assistant->connected());
             assistant->signIn();
             QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected(), qPrintable(assistant->lastError()), 10000);
             QTRY_VERIFY(shown("assistant.workAccount"));
