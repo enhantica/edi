@@ -404,7 +404,9 @@ jobs:
       # tests.
       - name: The steps this shard runs
         id: shard
-        run: python3 tools/ci/ci_shard.py steps "$APP_PLATFORM" "$SHARD" "$CI_CADENCE" >> "$GITHUB_OUTPUT"
+        run: |
+          python3 tools/ci/ci_shard.py steps "$APP_PLATFORM" "$SHARD" "$CI_CADENCE" >> "$GITHUB_OUTPUT"
+          echo "k=${SHARD%%/*}" >> "$GITHUB_OUTPUT"
       - name: Build the app from the build job's compiler cache
         id: apphost
         if: ${{ !cancelled() && steps.inputs.outputs.run == 'true' && steps.shard.outputs.app == 'true' }}
@@ -450,7 +452,7 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
-          artifact: test-durations-core-${{ env.APP_PLATFORM }}-${{ strategy.job-index }}
+          artifact: test-durations-core-${{ env.APP_PLATFORM }}-${{ steps.shard.outputs.k }}
           path: build/test-durations-core-*.json
           retention-days: 7
           if-no-files-found: ignore
@@ -677,6 +679,9 @@ jobs:
           platform: ${{ env.PLATFORM_SDK }}
       - *crysta-source
       - *app-inputs
+      - name: This part's number
+        id: part
+        run: echo "k=${STATIC_PART%%/*}" >> "$GITHUB_OUTPUT"
       # The CI evidence accepts this job's skipped static checks only after this step succeeded.
       - name: App inputs unchanged, so the static checks do not run
         if: steps.inputs.outputs.run == 'false'
@@ -705,7 +710,7 @@ jobs:
         if: ${{ !cancelled() && steps.moc.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
-          artifact: static-part-${{ env.APP_PLATFORM }}-${{ strategy.job-index }}
+          artifact: static-part-${{ env.APP_PLATFORM }}-${{ steps.part.outputs.k }}
           path: build/static/processed/*.txt
           retention-days: 7
           if-no-files-found: error
@@ -713,7 +718,7 @@ jobs:
       # static_capture), both checks also run unsplit on this build, keeping their own output and the compile databases.
       - name: moc for every app target, for the unsplit static checks
         id: capture-moc
-        if: ${{ runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true' && strategy.job-index == 0 && (inputs.static_capture == true || hashFiles(format('tests/fixtures/static_checks/{0}.txt', env.APP_PLATFORM == 'macOS' && 'macos' || 'linux')) == '')) }}
+        if: ${{ runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true' && matrix.shard == (env.APP_PLATFORM == 'macOS' && '1/2' || '1/4') && (inputs.static_capture == true || hashFiles(format('tests/fixtures/static_checks/{0}.txt', env.APP_PLATFORM == 'macOS' && 'macos' || 'linux')) == '')) }}
         run: pixi run -e app --skip-deps app-moc
       - name: The unsplit clang-tidy run, kept
         if: ${{ runner.os != 'Windows' && (!cancelled() && steps.capture-moc.outcome == 'success') }}
@@ -775,6 +780,62 @@ jobs:
           fi
           python3 tools/ci/static_join.py "$APP_PLATFORM" "$STATIC_PARTS" build/static || status=1
           exit $status
+      # Each test step a shard ran by ci_shard.py's plan, checked by name: green on a shard and red on none.
+      - name: C++ unit tests
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'C++ unit tests'
+      - name: Standalone and Python fit output agree
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Standalone and Python fit output agree'
+      - name: The crysta consumer proof
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'The crysta consumer proof'
+      - name: Python surface, CLI vocabulary and label registry checks
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Python surface, CLI vocabulary and label registry checks'
+      - name: Execute the CLI projects through python -m edi fit
+        if: ${{ !cancelled() && inputs.core_only != true }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Execute the CLI projects through python -m edi fit'
+      - name: qmllint over edi's QML (zero warnings)
+        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'qmllint over edi'"'"'s QML (zero warnings)' --app
+      - name: qmlformat changes nothing
+        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'qmlformat changes nothing' --app
+      - name: Native wiring vectors on this run's test runner
+        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Native wiring vectors on this run'"'"'s test runner' --app
+      - name: App cases on Windows
+        if: ${{ !cancelled() && env.APP_PLATFORM == 'Windows' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'App cases on Windows'
+      - name: The two-thread witness (ThreadSanitizer)
+        if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'The two-thread witness (ThreadSanitizer)'
+      - name: The app group's Python tests (tests/integration/app)
+        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'The app group'"'"'s Python tests (tests/integration/app)' --app
       - name: Every job's and step's result on this platform
         if: ${{ !cancelled() }}
         env:
@@ -1436,7 +1497,9 @@ jobs:
       # tests.
       - name: The steps this shard runs
         id: shard
-        run: python3 tools/ci/ci_shard.py steps "$APP_PLATFORM" "$SHARD" "$CI_CADENCE" >> "$GITHUB_OUTPUT"
+        run: |
+          python3 tools/ci/ci_shard.py steps "$APP_PLATFORM" "$SHARD" "$CI_CADENCE" >> "$GITHUB_OUTPUT"
+          echo "k=${SHARD%%/*}" >> "$GITHUB_OUTPUT"
       - name: C++ unit tests
         if: ${{ steps.shard.outputs.cpp_unit == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
         run: pixi run --skip-deps cpp-test
@@ -1468,7 +1531,7 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
-          artifact: test-durations-core-${{ env.APP_PLATFORM }}-${{ strategy.job-index }}
+          artifact: test-durations-core-${{ env.APP_PLATFORM }}-${{ steps.shard.outputs.k }}
           path: build/test-durations-core-*.json
           retention-days: 7
           if-no-files-found: ignore

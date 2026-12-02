@@ -2,14 +2,17 @@
 """One table of every job and step of this CI run, and whether any of them failed.
 
     python3 tools/ci/run_report.py [--run ID] [--attempt N] [--summary FILE] [--advisory JOB ...]
-                                   [--platform NAME]
+                                   [--platform NAME [--ran STEP [--app]]]
 
 Reads the run's jobs from GitHub (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID and
 GITHUB_RUN_ATTEMPT by default), writes a Markdown table to the job summary and prints the failures.
 It exits 1 when any other job of the run failed, timed out or was cancelled, so the run's last job
 names every red at once. An advisory job's red is listed but fails nothing. The report job itself
 is still running and is left out by its name. With --platform, only that platform's build, test and
-static jobs are read: the platform's own report (ADR-0121).
+static jobs are read: the platform's own report (ADR-0121). With --ran, it checks one test step
+instead: green in at least one of the platform's jobs and red in none, since a shard runs it only
+when ci_shard.py gave it that step. An --app step may be skipped everywhere when the build job says
+no app input changed.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from pathlib import Path
 
 RED = {'failure', 'timed_out', 'cancelled', 'startup_failure', 'action_required'}
 SELF = 'Report'
+UNCHANGED = 'App inputs unchanged, so the app is not built or tested'
 STAGES = ('build', 'test', 'static')
 
 
@@ -92,6 +96,21 @@ def report(found: list[dict], advisory: set[str]) -> tuple[list[str], list[str],
     return lines, reds, advised
 
 
+def ran(found: list[dict], step: str, *, app: bool) -> str:
+    """Why a planned step did not run green on the platform, or '' when it did."""
+    seen = [result(s) for job in found for s in job.get('steps') or [] if s.get('name') == step]
+    unchanged = any(
+        s.get('name') == UNCHANGED and result(s) == 'success'
+        for job in found
+        for s in job.get('steps') or []
+    )
+    if any(r in RED for r in seen):
+        return f'{step!r} failed on a shard'
+    if 'success' in seen or (app and unchanged):
+        return ''
+    return f'{step!r} ran green on no shard ({", ".join(seen) or "absent"})'
+
+
 def main() -> int:
     """Write the table and fail on any red job."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -100,6 +119,8 @@ def main() -> int:
     parser.add_argument('--summary', default=os.environ.get('GITHUB_STEP_SUMMARY', ''))
     parser.add_argument('--advisory', nargs='*', default=[], help='jobs whose red fails nothing')
     parser.add_argument('--platform', default='', help="only this platform's jobs")
+    parser.add_argument('--ran', default='', help='check that this test step ran green')
+    parser.add_argument('--app', action='store_true', help='--ran: an app step')
     args = parser.parse_args()
     repo = os.environ.get('GITHUB_REPOSITORY', '')
     token = os.environ.get('GITHUB_TOKEN', '')
@@ -109,6 +130,10 @@ def main() -> int:
     found = jobs(repo, args.run, args.attempt, token)
     if args.platform:
         found = [job for job in found if on_platform(job.get('name', ''), args.platform)]
+    if args.ran:
+        why = ran(found, args.ran, app=args.app)
+        print(f'run-report: {why}' if why else f'run-report: {args.ran!r} ran green')
+        return 1 if why else 0
     lines, reds, advised = report(found, set(args.advisory))
     heading = f'## {len(reds)} red jobs' if reds else '## Every job passed or was skipped'
     notes = [f'- {red}' for red in reds] + [f'- {red} (advisory)' for red in advised]
