@@ -1,10 +1,13 @@
 id: '3.2'
 section: 3
 title: Background and excluded regions
+summary: Place background points and exclude regions of the pattern
 level: Beginner
 purpose:
 - refinement
 tags:
+  fittingMode:
+  - single
   sampleForm:
   - powder
 minutes: 15

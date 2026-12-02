@@ -1,6 +1,7 @@
 id: '6.3'
 section: 6
 title: Several detector banks
+summary: Fit several detector banks with one structure
 level: Advanced
 purpose:
 - refinement

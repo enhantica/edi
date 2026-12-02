@@ -4,7 +4,7 @@
     {
       "id": "interface",
       "title": "Getting around",
-      "description": "Workflow tabs, sidebar, main area and status bar.",
+      "description": "Find the workflow tabs, the sidebar, the main area and the status bar",
       "project": "temporary",
       "start": "example:pd-neut-cwl_lbco-hrpt",
       "completion": [
@@ -20,7 +20,7 @@
     {
       "id": "tour-sidebar",
       "title": "Sidebar in depth",
-      "description": "The Info, Text, Tools and Settings tabs of every page.",
+      "description": "Find the Info, Text, Tools and Settings tabs of every page",
       "project": "temporary",
       "start": "example:pd-neut-cwl_lbco-hrpt",
       "completion": [
@@ -36,7 +36,7 @@
     {
       "id": "tour-preferences",
       "title": "Preferences and the assistant",
-      "description": "Preferences, tooltips, the AI assistant, and help and feedback.",
+      "description": "Set preferences and tooltips, and find the assistant and help",
       "project": "none",
       "start": "none",
       "completion": [],
@@ -49,7 +49,7 @@
     {
       "id": "lesson-1.1",
       "title": "1.1. Open, save and find your way",
-      "description": "Open and save a project. Find the project, structure, experiment, analysis and report views. Change an application preference (app only).",
+      "description": "Open and save a project, find each page and change a preference",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -65,7 +65,7 @@
     {
       "id": "lesson-1.2",
       "title": "1.2. Your first calculated pattern",
-      "description": "Read a calculated powder pattern without measured data. Export and reopen a project ZIP.",
+      "description": "Calculate a powder pattern without data and save the project as a ZIP",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -85,7 +85,7 @@
     {
       "id": "lesson-1.3",
       "title": "1.3. The project file",
-      "description": "Find the project and block files. Edit an input safely. Distinguish editable input from calculated output.",
+      "description": "Find the project files, edit an input and tell input from output",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -101,7 +101,7 @@
     {
       "id": "lesson-2.1",
       "title": "2.1. Build a structure by hand",
-      "description": "Enter a space group, a unit cell and atom sites. Link a structure to a calculation experiment.",
+      "description": "Enter a space group, a cell and atom sites, and link the structure",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -119,7 +119,7 @@
     {
       "id": "lesson-2.2",
       "title": "2.2. Load from CIF and check it against the hand-built model",
-      "description": "Import a CIF structure. Compare patterns under identical settings.",
+      "description": "Load a structure from CIF and compare it with the one built by hand",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -137,7 +137,7 @@
     {
       "id": "lesson-2.3",
       "title": "2.3. Atom positions and occupancies",
-      "description": "Read fractional coordinates and Wyckoff positions. Recognise symmetry-fixed coordinates and mixed-site occupancies. Fit only supported site quantities.",
+      "description": "Read atom positions and occupancies, and fit the ones that are free",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -156,7 +156,7 @@
     {
       "id": "lesson-2.4",
       "title": "2.4. Displacement parameters",
-      "description": "Read isotropic and anisotropic atomic displacement parameters (ADPs). Recognise B and U conventions. Identify a tensor component tied by symmetry.",
+      "description": "Read isotropic and anisotropic displacements and their symmetry ties",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -175,7 +175,7 @@
     {
       "id": "lesson-2.5",
       "title": "2.5. Your own ties and equations",
-      "description": "Give a parameter an alias. Set a user constraint. Check complementary occupancies.",
+      "description": "Name parameters with aliases and tie them with your own equations",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -194,7 +194,7 @@
     {
       "id": "lesson-3.1",
       "title": "3.1. Load powder data and set the experiment",
-      "description": "Check the experiment type before loading data, while it can still change. Import measured powder data. Set wavelength and instrument inputs.",
+      "description": "Check the experiment type, load powder data and set the instrument",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -206,6 +206,7 @@
       "tags": [
         "tutorial:Lesson",
         "purpose:refinement",
+        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength"
@@ -214,7 +215,7 @@
     {
       "id": "lesson-3.2",
       "title": "3.2. Background and excluded regions",
-      "description": "Place manual background points. Exclude selected 2θ intervals. Recognise which observations are omitted.",
+      "description": "Place background points and exclude regions of the pattern",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -226,13 +227,14 @@
       "tags": [
         "tutorial:Lesson",
         "purpose:refinement",
+        "fittingMode:single",
         "sampleForm:powder"
       ]
     },
     {
       "id": "lesson-3.3",
       "title": "3.3. Your first fit",
-      "description": "Free parameters in stages. Run a fit. Read the residual.",
+      "description": "Free parameters in stages, run a fit and read the residual",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -253,7 +255,7 @@
     {
       "id": "lesson-3.4",
       "title": "3.4. Fit quality and the report",
-      "description": "Read reduced χ², R factors and standard uncertainties. Save the report as HTML and CIF in every interface, and as PDF in the app. Match the CIF report's fitted values and s.u. with the report.",
+      "description": "Read the fit statistics and save the report as HTML, CIF and PDF",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -274,7 +276,7 @@
     {
       "id": "lesson-3.5",
       "title": "3.5. Correlations and ties",
-      "description": "Read anticorrelation and uncertainty. Use a previously learned equation to remove a weakly determined degree of freedom. Compare two fits.",
+      "description": "Read correlations and tie a parameter the data cannot determine",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -295,7 +297,7 @@
     {
       "id": "lesson-3.6",
       "title": "3.6. Peak profile and asymmetry",
-      "description": "Choose a powder profile from the shape of the peaks. Distinguish width from asymmetry. Fit Bérar–Baldinozzi terms.",
+      "description": "Choose a peak profile and fit the peak asymmetry",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -316,7 +318,7 @@
     {
       "id": "lesson-3.7",
       "title": "3.7. Automatic background estimate",
-      "description": "Estimate a background from observations. Repeat the estimate with a calculated model.",
+      "description": "Estimate the background from the data and from a calculated model",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -328,6 +330,7 @@
       "tags": [
         "tutorial:Lesson",
         "purpose:refinement",
+        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength"
@@ -336,7 +339,7 @@
     {
       "id": "lesson-3.8",
       "title": "3.8. Time-of-flight data",
-      "description": "Read time of flight and d spacing. Recognise a TOF instrument and the Jorgensen–Von Dreele profile.",
+      "description": "Read time-of-flight data, its d spacing and its peak profile",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -357,7 +360,7 @@
     {
       "id": "lesson-3.9",
       "title": "3.9. Calibrate with a standard",
-      "description": "Use a known cell as a calibration standard. Fit instrument coefficients against it.",
+      "description": "Calibrate the instrument against a known standard",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -378,7 +381,7 @@
     {
       "id": "lesson-3.10",
       "title": "3.10. X-ray data",
-      "description": "Read an X-ray source and its Kα doublet. Trace polarization settings and their provenance.",
+      "description": "Read an X-ray source, its Kα doublet and its polarization",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -399,7 +402,7 @@
     {
       "id": "lesson-3.11",
       "title": "3.11. Le Bail and Pawley fitting",
-      "description": "Switch a structure from Rietveld to Le Bail or Pawley. Read the extracted intensities, with an s.u. (Pawley) or without one (Le Bail).",
+      "description": "Extract intensities with Le Bail and Pawley fits",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -421,7 +424,7 @@
     {
       "id": "lesson-4.1",
       "title": "4.1. Load reflections and set the experiment",
-      "description": "Load Miller indices and measured intensities. Read the symmetry settings that decide which reflections are used. Exclude by index and d range.",
+      "description": "Load single-crystal reflections and choose the ones the fit uses",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -433,6 +436,7 @@
       "tags": [
         "tutorial:Lesson",
         "purpose:refinement",
+        "fittingMode:single",
         "sampleForm:single crystal",
         "probe:neutron",
         "beamMode:constant wavelength"
@@ -441,7 +445,7 @@
     {
       "id": "lesson-4.2",
       "title": "4.2. Your first single-crystal fit",
-      "description": "Fit scale, an independent coordinate, ADPs and extinction. Read intensity-based fit statistics.",
+      "description": "Fit a single crystal and read its intensity statistics",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -463,7 +467,7 @@
     {
       "id": "lesson-4.3",
       "title": "4.3. Time-of-flight single crystal",
-      "description": "Read wavelength on individual reflections. Inspect the wavelength-dependent correction in use.",
+      "description": "Read the wavelength of each reflection in time-of-flight data",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -475,6 +479,7 @@
       "tags": [
         "tutorial:Lesson",
         "purpose:refinement",
+        "fittingMode:single",
         "sampleForm:single crystal",
         "probe:neutron",
         "beamMode:time-of-flight"
@@ -483,7 +488,7 @@
     {
       "id": "lesson-5.1",
       "title": "5.1. Fit a known structure",
-      "description": "Read a magnetic group and k vector. Fit magnetic moments in a known model.",
+      "description": "Read a magnetic group and its k, and fit the moments",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -505,7 +510,7 @@
     {
       "id": "lesson-5.2",
       "title": "5.2. Find k",
-      "description": "Find the measured peaks that a model without magnetic moments leaves unexplained. Mark them and read the ranked propagation vectors (App only). Check that a propagation vector puts a reflection under an unexplained peak.",
+      "description": "Mark the peaks the model misses and find the propagation vector k",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -517,6 +522,7 @@
       "tags": [
         "tutorial:Lesson",
         "purpose:refinement",
+        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
@@ -526,7 +532,7 @@
     {
       "id": "lesson-5.3",
       "title": "5.3. Choose a magnetic group",
-      "description": "Read the group–subgroup graph and its maximal magnetic groups (App only). Find the moment components each magnetic group allows on each site (App and Python). Add a candidate magnetic group and calculate its pattern.",
+      "description": "Choose a magnetic group from the candidates and add it",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -538,6 +544,7 @@
       "tags": [
         "tutorial:Lesson",
         "purpose:refinement",
+        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",
@@ -547,7 +554,7 @@
     {
       "id": "lesson-5.4",
       "title": "5.4. Compare candidates",
-      "description": "Fit two candidate magnetic groups, the second started from the fitted first. Compare their fit statistics, residuals and moments, and choose one.",
+      "description": "Fit two candidate groups and choose one by the fit",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -569,7 +576,7 @@
     {
       "id": "lesson-5.5",
       "title": "5.5. Type IV",
-      "description": "Read an anti-translation, a translation that also reverses the moments, and the magnetic cell setting. Check symmetry-tied positions and moments. Reload a Type IV model.",
+      "description": "Read the anti-translation of a type IV group and reload the model",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -591,7 +598,7 @@
     {
       "id": "lesson-6.1",
       "title": "6.1. Two phases in one pattern",
-      "description": "Read how two structures are linked to one experiment, and where a link is added. Fit both phases with one shared peak profile and read their phase fractions.",
+      "description": "Link two phases to one pattern and fit their fractions",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -612,7 +619,7 @@
     {
       "id": "lesson-6.2",
       "title": "6.2. Joint fit of neutron and X-ray data",
-      "description": "Read how one structure is linked to two experiments. Read the joint-fit weights and where you set them. Tell the statistics of the whole joint fit from those of each experiment.",
+      "description": "Fit neutron and X-ray data jointly and read each one's statistics",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -634,7 +641,7 @@
     {
       "id": "lesson-6.3",
       "title": "6.3. Several detector banks",
-      "description": "Fit multiple banks with one structure. Keep calibration and scale per bank.",
+      "description": "Fit several detector banks with one structure",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -655,7 +662,7 @@
     {
       "id": "lesson-6.4",
       "title": "6.4. Shared parameters",
-      "description": "Share compatible parameters across banks. Compare sharing with the alias and constraint rows that tie the same parameters by hand.",
+      "description": "Share parameters across banks and compare them with ties by hand",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -676,7 +683,7 @@
     {
       "id": "lesson-6.5",
       "title": "6.5. Sequential fits",
-      "description": "Fit a scan template. Run sequential fits. Read a parameter's evolution.",
+      "description": "Fit a scan template, run sequential fits and read the evolution",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -697,7 +704,7 @@
     {
       "id": "lesson-6.6",
       "title": "6.6. Series of joint fits",
-      "description": "Run a multi-bank fit at each point of a scan, here for its first points only. Distinguish within-point bank ties from across-point sharing.",
+      "description": "Run a joint fit of several banks at each point of a scan",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -719,7 +726,7 @@
     {
       "id": "lesson-7.1",
       "title": "7.1. Connect the built-in assistant",
-      "description": "Select an assistant provider and account. Check desktop assistant readiness.",
+      "description": "Connect the built-in assistant to a provider account",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -736,7 +743,7 @@
     {
       "id": "lesson-7.2",
       "title": "7.2. Fit a project by asking",
-      "description": "Attach data and ask for a fit. Answer questions. Check the actions and undo.",
+      "description": "Ask the assistant to fit a project and check what it did",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -758,7 +765,7 @@
     {
       "id": "lesson-7.3",
       "title": "7.3. Use your own assistant",
-      "description": "Give an outside assistant the published instructions and case data. Verify the resulting project independently.",
+      "description": "Give your own assistant the instructions and check its project",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -770,6 +777,7 @@
       "tags": [
         "tutorial:Lesson",
         "purpose:refinement",
+        "fittingMode:single",
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:constant wavelength",

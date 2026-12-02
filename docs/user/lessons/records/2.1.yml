@@ -1,6 +1,7 @@
 id: '2.1'
 section: 2
 title: Build a structure by hand
+summary: Enter a space group, a cell and atom sites, and link the structure
 level: Beginner
 purpose:
 - simulation

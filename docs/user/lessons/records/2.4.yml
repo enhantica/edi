@@ -1,6 +1,7 @@
 id: '2.4'
 section: 2
 title: Displacement parameters
+summary: Read isotropic and anisotropic displacements and their symmetry ties
 level: Intermediate
 purpose:
 - refinement

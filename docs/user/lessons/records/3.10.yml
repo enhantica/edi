@@ -1,6 +1,7 @@
 id: '3.10'
 section: 3
 title: X-ray data
+summary: Read an X-ray source, its Kα doublet and its polarization
 level: Intermediate
 purpose:
 - refinement

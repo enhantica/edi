@@ -1,6 +1,7 @@
 id: '2.3'
 section: 2
 title: Atom positions and occupancies
+summary: Read atom positions and occupancies, and fit the ones that are free
 level: Intermediate
 purpose:
 - refinement

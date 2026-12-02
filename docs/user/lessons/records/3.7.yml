@@ -1,10 +1,13 @@
 id: '3.7'
 section: 3
 title: Automatic background estimate
+summary: Estimate the background from the data and from a calculated model
 level: Intermediate
 purpose:
 - refinement
 tags:
+  fittingMode:
+  - single
   sampleForm:
   - powder
   probe:

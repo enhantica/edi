@@ -1,6 +1,7 @@
 id: '6.2'
 section: 6
 title: Joint fit of neutron and X-ray data
+summary: Fit neutron and X-ray data jointly and read each one's statistics
 level: Intermediate
 purpose:
 - refinement

@@ -1,6 +1,7 @@
 id: '3.5'
 section: 3
 title: Correlations and ties
+summary: Read correlations and tie a parameter the data cannot determine
 level: Intermediate
 purpose:
 - refinement

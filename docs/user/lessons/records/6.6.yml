@@ -1,6 +1,7 @@
 id: '6.6'
 section: 6
 title: Series of joint fits
+summary: Run a joint fit of several banks at each point of a scan
 level: Advanced
 purpose:
 - refinement

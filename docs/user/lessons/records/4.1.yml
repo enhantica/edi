@@ -1,10 +1,13 @@
 id: '4.1'
 section: 4
 title: Load reflections and set the experiment
+summary: Load single-crystal reflections and choose the ones the fit uses
 level: Intermediate
 purpose:
 - refinement
 tags:
+  fittingMode:
+  - single
   sampleForm:
   - single crystal
   probe:

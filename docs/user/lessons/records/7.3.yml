@@ -1,10 +1,13 @@
 id: '7.3'
 section: 7
 title: Use your own assistant
+summary: Give your own assistant the instructions and check its project
 level: Intermediate
 purpose:
 - refinement
 tags:
+  fittingMode:
+  - single
   sampleForm:
   - powder
   probe:

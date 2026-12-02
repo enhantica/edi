@@ -1,6 +1,7 @@
 id: '2.2'
 section: 2
 title: Load from CIF and check it against the hand-built model
+summary: Load a structure from CIF and compare it with the one built by hand
 level: Beginner
 purpose:
 - simulation

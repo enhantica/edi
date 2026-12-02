@@ -1,10 +1,13 @@
 id: '5.3'
 section: 5
 title: Choose a magnetic group
+summary: Choose a magnetic group from the candidates and add it
 level: Advanced
 purpose:
 - refinement
 tags:
+  fittingMode:
+  - single
   sampleForm:
   - powder
   probe:

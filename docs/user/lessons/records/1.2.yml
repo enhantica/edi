@@ -1,6 +1,7 @@
 id: '1.2'
 section: 1
 title: Your first calculated pattern
+summary: Calculate a powder pattern without data and save the project as a ZIP
 level: Beginner
 purpose:
 - simulation

@@ -1,6 +1,7 @@
 id: '2.5'
 section: 2
 title: Your own ties and equations
+summary: Name parameters with aliases and tie them with your own equations
 level: Intermediate
 purpose:
 - refinement

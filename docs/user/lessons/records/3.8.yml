@@ -1,6 +1,7 @@
 id: '3.8'
 section: 3
 title: Time-of-flight data
+summary: Read time-of-flight data, its d spacing and its peak profile
 level: Intermediate
 purpose:
 - refinement

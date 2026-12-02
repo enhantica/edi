@@ -1,6 +1,7 @@
 id: '5.1'
 section: 5
 title: Fit a known structure
+summary: Read a magnetic group and its k, and fit the moments
 level: Intermediate
 purpose:
 - refinement

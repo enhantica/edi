@@ -1,10 +1,13 @@
 id: '4.3'
 section: 4
 title: Time-of-flight single crystal
+summary: Read the wavelength of each reflection in time-of-flight data
 level: Intermediate
 purpose:
 - refinement
 tags:
+  fittingMode:
+  - single
   sampleForm:
   - single crystal
   probe:

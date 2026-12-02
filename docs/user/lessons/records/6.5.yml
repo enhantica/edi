@@ -1,6 +1,7 @@
 id: '6.5'
 section: 6
 title: Sequential fits
+summary: Fit a scan template, run sequential fits and read the evolution
 level: Advanced
 purpose:
 - refinement

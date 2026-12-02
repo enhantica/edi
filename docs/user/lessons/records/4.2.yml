@@ -1,6 +1,7 @@
 id: '4.2'
 section: 4
 title: Your first single-crystal fit
+summary: Fit a single crystal and read its intensity statistics
 level: Intermediate
 purpose:
 - refinement

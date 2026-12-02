@@ -101,6 +101,7 @@ def check_record(lesson: str, record: dict, sections: list[dict], records: dict)
     problems.extend(check_steps(where, record))
     problems.extend(check_purpose(where, record))
     problems.extend(check_tags(where, record))
+    problems.extend(check_summary(where, record))
     if not record['start'].get('cases') and not record['start'].get('note'):
         problems.append(f'{where}: no starting state')
     return problems
@@ -276,6 +277,20 @@ def lesson_tags(record: dict) -> list[str]:
     return tags
 
 
+def check_summary(where: str, record: dict) -> list[str]:
+    """A lesson's one-line summary for the Tutorials list: short imperative clauses, no full stop.
+
+    Its width at the list's width is checked in the app, with its own font
+    (tests/fixtures/app_cases/tst_tutorials_one_line.qml).
+    """
+    summary = record.get('summary')
+    if not isinstance(summary, str) or not summary.strip():
+        return [f'{where}: no summary (one line for the Tutorials list)']
+    if summary.endswith('.') or '(' in summary:
+        return [f'{where}: summary ends with a full stop or has a parenthesis']
+    return []
+
+
 def check_tags(where: str, record: dict) -> list[str]:
     """A lesson's own `tags`: each facet one of the catalogue's, each value from its vocabulary."""
     facets = json.loads(TAGS.read_text(encoding='utf-8'))['tags']
@@ -283,6 +298,9 @@ def check_tags(where: str, record: dict) -> list[str]:
     if not isinstance(own, dict):
         return [f'{where}: no tags (a map of facet to values, from what the lesson teaches)']
     problems = []
+    # A fitting lesson names how it fits, so every Fitting entry of the list carries its mode.
+    if 'refinement' in (record.get(PURPOSE) or []) and not own.get(FITTING_MODE):
+        problems.append(f'{where}: a Fitting lesson without its fittingMode tag')
     for facet, values in own.items():
         if facet == PURPOSE or facet not in facets:
             problems.append(f'{where}: tags has facet {facet!r}, not a descriptive one')
@@ -321,7 +339,7 @@ def builtin_entries() -> list[dict]:
             entries.append({
                 'id': f'lesson-{lesson}',
                 'title': lesson_title(record),
-                'description': ' '.join(record['learn']),
+                'description': record['summary'],
                 'project': 'temporary',
                 'start': 'aside',
                 'completion': ['keep', 'discard'],

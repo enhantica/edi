@@ -1,6 +1,7 @@
 id: '7.2'
 section: 7
 title: Fit a project by asking
+summary: Ask the assistant to fit a project and check what it did
 level: Intermediate
 purpose:
 - refinement

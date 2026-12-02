@@ -1,6 +1,7 @@
 id: '5.4'
 section: 5
 title: Compare candidates
+summary: Fit two candidate groups and choose one by the fit
 level: Advanced
 purpose:
 - refinement

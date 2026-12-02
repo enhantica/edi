@@ -1,6 +1,7 @@
 id: '3.6'
 section: 3
 title: Peak profile and asymmetry
+summary: Choose a peak profile and fit the peak asymmetry
 level: Intermediate
 purpose:
 - refinement

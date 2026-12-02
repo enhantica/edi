@@ -1,10 +1,13 @@
 id: '3.1'
 section: 3
 title: Load powder data and set the experiment
+summary: Check the experiment type, load powder data and set the instrument
 level: Beginner
 purpose:
 - refinement
 tags:
+  fittingMode:
+  - single
   sampleForm:
   - powder
   probe:
