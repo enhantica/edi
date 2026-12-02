@@ -599,8 +599,15 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             if (accepted_result && !accepted_result->values.empty() && !accepted_result->values.count(entry.path) &&
                 !accepted_result->values.count(edi_name_of(entry)))
                 continue;
-            FitSequenceParameter row{entry.path, edi_name_of(entry), label_of(edi_name_of(entry)), released_in[entry.path],
-                                     0.0, entry.parameter->value, std::nullopt, {}};
+            FitSequenceParameter row{entry.path,
+                                     edi_name_of(entry),
+                                     label_of(edi_name_of(entry)),
+                                     entry.parameter->spec ? entry.parameter->spec->units : std::string("dimensionless"),
+                                     released_in[entry.path],
+                                     0.0,
+                                     entry.parameter->value,
+                                     std::nullopt,
+                                     {}};
             if (const auto start = starts.find(entry.path); start != starts.end()) row.start = start->second;
             const std::optional<double>& su = entry.parameter->uncertainty;
             if (su && std::isfinite(*su) && *su > 0.0) row.su = su;
@@ -842,7 +849,7 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         banks.emplace_back(json::Object{{"name", bank.name}, {"n_points", static_cast<double>(bank.n_points)},
                                         {"rwp", number_or_null(bank.rwp)}, {"chi_square", number_or_null(bank.chi_square)}});
     for (const auto& row : report.parameters) {
-        json::Object item{{"path", row.path}, {"name", row.name}, {"label", row.label}, {"stage", row.stage},
+        json::Object item{{"path", row.path}, {"name", row.name}, {"label", row.label}, {"unit", row.unit}, {"stage", row.stage},
                           {"start", number_or_null(row.start)}, {"value", number_or_null(row.value)},
                           {"su", optional_number(row.su)}};
         if (!row.su) item.emplace_back("su_reason", row.su_reason);

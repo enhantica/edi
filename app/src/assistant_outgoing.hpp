@@ -110,7 +110,7 @@ inline const Field* fields(Role role, std::size_t& count) {
     // The standard fitting sequence's report (edi ADR-0118 §1) and the research tool's matches (§2).
     case Role::SequenceReport: { ROWS(T("schema"),T("status"),T("reason"),B("project_restored"),T("family"),N("n_points"),N("n_free"),N("degrees_of_freedom"),N("reduced_chi_square"),N("rp"),N("rwp"),N("rexp"),A("banks",SequenceBank),Field{"relations_added",Type::TextArray},A("parameters",SequenceParameter),A("stages",SequenceStage)); }
     case Role::SequenceBank: { ROWS(T("name"),N("n_points"),N("rwp"),N("chi_square")); }
-    case Role::SequenceParameter: { ROWS(T("path"),T("name"),T("label"),T("stage"),N("start"),N("value"),N("su"),T("su_reason")); }
+    case Role::SequenceParameter: { ROWS(T("path"),T("name"),T("label"),T("unit"),T("stage"),N("start"),N("value"),N("su"),T("su_reason")); }
     case Role::SequenceStage: { ROWS(T("name"),T("scope"),Field{"tried",Type::TextArray},Field{"accepted",Type::TextArray},T("status"),N("chi_square_before"),N("chi_square_after"),O("pair",SequencePair),B("undone"),T("reason"),T("stopping_rule")); }
     case Role::SequencePair: { ROWS(T("first"),T("second"),N("r")); }
     case Role::ResearchHit: { ROWS(T("id"),T("group"),T("title"),T("url"),T("snippet")); }
