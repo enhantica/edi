@@ -11,9 +11,8 @@ import edi.app
 
 // `atom_site_aniso` (easydiffractionbeta Pages/Model/SideBarBasic/AtomSiteAdp.qml; the owner, 2026-10-06): one row
 // per atom site, its label as in Atom sites, read only; its ADP type; the isotropic value; the six anisotropic
-// components. An isotropic type edits its value and leaves the six empty and disabled; an anisotropic type edits the six, those
-// its site symmetry leaves free, and shows the equivalent isotropic value read only. Changing the type converts the
-// site's values.
+// components. An isotropic type edits its value. Bani and Uani show their read-only equivalent isotropic values.
+// A beta site leaves Iso/eq empty. Changing the type converts the site's values.
 Column {
     id: group
 
@@ -79,7 +78,7 @@ Column {
             }
             HeaderLabel {
                 horizontalAlignment: Text.AlignHCenter
-                // B iso or U iso, editable, or a tensor's read-only equivalent B eq or U eq (owner, 2026-10-12).
+                // B iso or U iso, editable, or read-only B eq and U eq for Bani and Uani.
                 uid: "atom_site.adp_iso"
             }
             HeaderLabel {
@@ -153,13 +152,13 @@ Column {
                         })
                 }
             }
-            // The isotropic value in the site's type; an anisotropic site's equivalent value, which follows its
-            // tensor, and a value a constraint sets are shown disabled.
+            // Beta has no Iso/eq value. Convert to Biso or Uiso to read an isotropic value.
             DisplacementCell {
                 objectName: `atomSiteAdp.iso.${row.index}`
-                item: row.adpIso
+                item: row.adpType === "beta" ? null : row.adpIso
+                readOnly: row.anisotropic
                 enabled: !row.anisotropic && refinable
-                ToolTip.text: row.adpIso ? (row.anisotropic ? qsTr("Equivalent isotropic displacement %1, %2 (%3)") : qsTr("Isotropic displacement %1, %2 (%3)")).arg(row.adpIso.shortName).arg(row.adpIso.displayUnits).arg("_atom_site.adp_iso") : ""
+                ToolTip.text: item ? (row.anisotropic ? qsTr("Equivalent isotropic displacement %1, %2 (%3)") : qsTr("Isotropic displacement %1, %2 (%3)")).arg(item.shortName).arg(item.displayUnits).arg("_atom_site.adp_iso") : ""
                 // Help, hidden while the cell shows why its value is red.
                 helpToolTip: true
             }

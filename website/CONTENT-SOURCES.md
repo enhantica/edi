@@ -183,13 +183,9 @@ These source notes are retained for authors; they are not part of the published 
 
 - `application/workspace.md`: [earlier analysis workflow](https://github.com/easyscience/diffraction-lib/blob/develop/docs/docs/user-guide/analysis-workflow/index.md), [current fitting controls](https://github.com/enhantica/edi/blob/main/app/qml/Pages/Analysis/FittingGroup.qml), [current project controls](https://github.com/enhantica/edi/blob/main/app/qml/Pages/Project/GetStartedGroup.qml).
 
-- `application/tutorials/cases/pd-neut-cwl_y2o3-spodi.md` (was `application/first-fit.md`): [LBCO example and starting conditions](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-neut-cwl_lbco-hrpt/index.md), [Project page and examples](https://github.com/enhantica/edi/blob/main/app/qml/Pages/Project/ProjectPage.qml), [saving projects](https://github.com/enhantica/edi/blob/main/docs/user/guides/open-save-and-export.md).
-
 - `application/project/get-started.md`: [current create-project guide](https://github.com/enhantica/edi/blob/main/docs/user/guides/projects-from-scratch-in-the-app.md), [structure file controls](https://github.com/enhantica/edi/blob/main/app/qml/Pages/Structure/StructuresGroup.qml), [project file guide](https://github.com/enhantica/edi/blob/main/docs/user/guides/open-save-and-export.md).
 
 - `application/browser.md`: [current web-project storage and file guide](https://github.com/enhantica/edi/blob/main/docs/user/guides/open-save-and-export.md), [current report guide](https://github.com/enhantica/edi/blob/main/docs/user/guides/the-report.md).
-
-- `application/tutorials/cases/pd-neut-cwl_cosio-d20_scan-213f.md` (was `application/scans.md`): [current sequential-fitting guide](https://github.com/enhantica/edi/blob/main/docs/user/guides/sequential-fitting-in-the-app.md).
 
 - `application/analysis/index.md`: [current parameter controls](https://github.com/enhantica/edi/blob/main/app/qml/Pages/Analysis/ParametersGroup.qml), [current fitting controls](https://github.com/enhantica/edi/blob/main/app/qml/Pages/Analysis/FittingGroup.qml), [current fitting-mode controls](https://github.com/enhantica/edi/blob/main/app/qml/Pages/Analysis/FittingModeGroup.qml), [current fit-quality guide](https://github.com/enhantica/edi/blob/main/docs/user/guides/fit-quality.md).
 

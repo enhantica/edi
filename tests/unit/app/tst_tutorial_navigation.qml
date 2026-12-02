@@ -737,11 +737,11 @@ TestCase {
     function scripts() {
         const entries = JSON.parse(OnboardingProbe.sourceText("app/tutorials/manifest.json")).tutorials.filter(entry => !["simulation", "fitting"].includes(entry.id));
         for (const entry of entries) {
-            if (!entry.steps && entry.tour) {
+            if (entry.tour) {
                 const pages = JSON.parse(OnboardingProbe.sourceText("app/tutorials/" + entry.tour)).pages;
-                entry.steps = pages.reduce((steps, page) => steps.concat(page.steps.map(step => Object.assign({}, step, {
+                entry.steps = pages.reduce((steps, page) => steps.concat(page.steps.map(card => Object.assign({
                             page: page.page
-                        }))), []);
+                        }, card))), entry.steps ?? []);
             }
         }
         return entries;

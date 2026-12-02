@@ -32,8 +32,8 @@
     "text": "Home: the start page, with the tutorials, the documentation and how to get in touch."
   },
   "home|home.start": {
-    "title": "Start",
-    "text": "Start opens the Project page, with the example this tour uses already open."
+    "title": "Open the Project page",
+    "text": "Click **Start**, or press Next, to open the Project page, with the example this tour uses already open."
   },
   "project|appBar.tab.project": {
     "title": "Open Project",
@@ -81,7 +81,7 @@
   },
   "structure|mainArea.tab.structure": {
     "title": "Structure view",
-    "text": "The structure view draws the cell and its atoms. Drag to turn it, use the wheel to zoom, and drag with the right mouse button to pan. The toolbar above it switches labels, bonds, polyhedra, the cell and the axes, views along a, b or c, and the atom view, which can draw displacement ellipsoids (ADP)."
+    "text": "The structure view draws the cell and its atoms. Drag to turn it, use the wheel to zoom, and drag with the right mouse button to pan. The toolbar above it switches labels, bonds, polyhedra, the cell and the axes, views along a, b or c, and the atom view. The atom view can draw displacement ellipsoids: how far each atom vibrates around its position, from its atomic displacement parameters (ADP)."
   },
   "structure|sideBar.tab.basic": {
     "title": "Main tab",
@@ -105,7 +105,7 @@
   },
   "structure|group.atom_site_aniso": {
     "title": "Atomic displacements",
-    "text": "Each site’s displacement: isotropic (B iso) for most sites, or the six anisotropic components for a site given an anisotropic type."
+    "text": "Each site’s displacement, how far its atom vibrates around its position: isotropic (B iso, the same in every direction) for most sites, or the six anisotropic components for a site given an anisotropic type."
   },
   "structure|sideBar.tab.extras": {
     "title": "Extra tab",
@@ -240,11 +240,11 @@
     "text": "Clear all filters, to list every parameter again."
   },
   "analysis|statusBar.fit.button": {
-    "title": "Fit",
-    "text": "Start the fit: click Fit, or press Next. The status bar follows it while it runs."
+    "title": "Run the fit",
+    "text": "Start the fit: click **Fit**, or press Next. The status bar follows it while it runs."
   },
   "analysis|fit.results.ok": {
-    "title": "Fit results",
+    "title": "Read and close the results",
     "text": "The fit's results: find the status, Success, and the reduced χ², close to 1 for a good fit. Then close them with **OK** in the dialog."
   },
   "analysis|mainArea.tab.correlations": {
@@ -333,7 +333,7 @@
   },
   "structure|group.magnetic_analysis": {
     "title": "Magnetic symmetry analysis",
-    "text": "The magnetic groups a propagation vector allows for this structure, to add as magnetic structures."
+    "text": "Lists the magnetic space groups this structure allows for a propagation vector k, which says how the magnetic order repeats compared with the crystal cell (k = 0: it repeats with the cell). **Magnetic symmetry analysis…** opens the candidates as a graph: click a group's box to choose it (the **List** view is the alternative), and the chosen groups are added as magnetic structures."
   },
   "structure|group.polyhedra": {
     "title": "Polyhedra",
@@ -345,11 +345,11 @@
   },
   "experiment|mainArea.tab.measCalc": {
     "title": "Meas vs calc",
-    "text": "Meas vs calc plots each measured intensity against the calculated one. Before the fit the points spread away from the diagonal; look at this plot again on the Analysis page after the fit."
+    "text": "Meas vs calc plots each measured intensity against the calculated one. For a powder, the **Pattern** chart is the usual view and this plot is a quick overall check; for a single crystal, whose data are separate reflections, it is the main view. Before the fit the points spread away from the diagonal; look at this plot again on the Analysis page after the fit."
   },
   "experiment|group.k_search": {
     "title": "k-vector search",
-    "text": "Mark the peaks the structure does not explain and find the propagation vectors that index them."
+    "text": "Mark the peaks the structure does not explain, such as the extra peaks magnetic order adds, and find the propagation vectors k that put a reflection at each of them: k says how the magnetic order repeats compared with the crystal cell."
   },
   "experiment|group.performance": {
     "title": "Performance",
@@ -377,7 +377,7 @@
   },
   "analysis|chart.view.main": {
     "title": "Pattern chart",
-    "text": "The measured and calculated patterns, with the background, the Bragg ticks of each phase and the residual below."
+    "text": "The measured and calculated patterns, with the background, the residual below, and the Bragg ticks: a short mark at each reflection position, one row per phase. For powder data this is the chart to judge a fit by."
   },
   "analysis|measCalc.chart": {
     "title": "Meas vs calc chart",
@@ -417,7 +417,7 @@
   },
   "experiment|sideBar.tab.extras#more": {
     "title": "",
-    "text": "**Absorption** has the cylinder models Hewat and Lobanov. **Preferred orientations** adds a March–Dollase correction for a linked structure."
+    "text": "**Absorption** corrects for the X-rays or neutrons the sample absorbs in a cylindrical holder, with the Hewat or Lobanov model. **Preferred orientations** corrects for crystallites that line up in one direction instead of lying at random, with the March–Dollase model, for each linked structure."
   },
   "analysis|sideBar.tab.extras#more": {
     "title": "",
@@ -444,11 +444,11 @@
     "text": "Last, the same tabs for the report. Open the Report page with its tab, or press Next."
   },
   "sidebar|statusBar.fit.button": {
-    "title": "Fit",
+    "title": "Run a fit",
     "text": "The Info tab of this page shows the results of the last fit, so run one first: click **Fit**, or press Next."
   },
   "sidebar|fit.results.ok": {
-    "title": "Fit results",
+    "title": "Read and close the results",
     "text": "Find the status, Success, and the reduced χ², close to 1 for a good fit. Close the results with **OK**: the Info tab keeps them, with each fitted parameter and the R values."
   },
   "project|sideBar.tab.tools#empty": {

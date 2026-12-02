@@ -16,6 +16,9 @@ EaElements.Dialog {
     // of their own, where Enter has nothing else to do.
     property bool enterAccepts: false
 
+    // Keep a modal dialog's contents above any running tutorial card.
+    z: modal ? 2000 : 0
+
     // During a tutorial a press outside, such as the status bar's Next, keeps every dialog open: the tutorial's next
     // step may be inside it. Escape still closes it.
     closePolicy: AppState.tutorialRunning ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside

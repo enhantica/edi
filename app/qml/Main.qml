@@ -210,11 +210,14 @@ EaComponents.ApplicationWindow {
     }
 
     function launchMaintenance(openMaintenanceTool: bool) {
+        // The tool started before still runs: its buttons say so, and a second start would find its cache locked.
+        if (DesktopUpdates.toolOpen)
+            return;
         AppState.afterChanges(() => {
             if (openMaintenanceTool ? DesktopUpdates.startMaintenance() : DesktopUpdates.startUpdate()) {
                 window.quitting = true;
                 window.close();
-            } else {
+            } else if (!DesktopUpdates.toolOpen) {
                 updateLaunchFailed.maintenance = openMaintenanceTool;
                 updateLaunchFailed.open();
             }
@@ -467,6 +470,7 @@ EaComponents.ApplicationWindow {
             id: homePage
             objectName: "workflow.home.mainContent"
             introRunning: homeIntro.running
+            statusBarShown: appStatusBar.visible
         },
         Loader {
             id: projectLoader

@@ -24,6 +24,11 @@
 #include <sys/file.h>
 #include <unistd.h>
 #endif
+#if !defined(__EMSCRIPTEN__) && !defined(Q_OS_WIN)
+#include <csignal>
+#elif defined(Q_OS_WIN)
+#include <windows.h>
+#endif
 #include <algorithm>
 #include <array>
 #include <optional>
@@ -470,25 +475,81 @@ void DesktopUpdates::fetchNext() {
         emit checkFinished(manual);
     });
 }
-bool DesktopUpdates::startMaintenance() {
+namespace {
+// Whether the process `pid` is still running.
+bool process_running(qint64 pid) {
+#if defined(__EMSCRIPTEN__)
+    Q_UNUSED(pid);
+    return false;
+#elif defined(Q_OS_WIN)
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+    if (!process) return false;
+    DWORD code = 0;
+    const bool running = GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
+    CloseHandle(process);
+    return running;
+#else
+    return ::kill(static_cast<pid_t>(pid), 0) == 0 || errno == EPERM;
+#endif
+}
+}  // namespace
+
+// Starts the tool once: while the one this app started still runs, a second start is refused, because that tool
+// holds its cache lock and the new one would only fail with "another instance is already running".
+bool DesktopUpdates::startTool(const QStringList& arguments) {
 #ifndef __EMSCRIPTEN__
+    if (toolOpen()) return false;
     // The tool may have been left aside since the app started (see restore_kept_maintenance_tool).
     if (managed_) restore_kept_maintenance_tool(maintenance_);
-    if (managed_ && QProcess::startDetached(maintenance_, {}, QFileInfo(maintenance_).absolutePath())) return true;
+    qint64 pid = 0;
+    if (managed_ && QProcess::startDetached(maintenance_, arguments, QFileInfo(maintenance_).absolutePath(), &pid)) {
+        tool_pid_ = pid > 0 ? pid : -1;
+        watchTool();
+        emit toolOpenChanged();
+        emit changed();
+        return true;
+    }
+#else
+    Q_UNUSED(arguments);
 #endif
-    status_ = tr("The Maintenance Tool could not be opened.");
+    return false;
+}
+void DesktopUpdates::watchTool() {
+    if (!tool_watch_) {
+        tool_watch_ = new QTimer(this);
+        tool_watch_->setInterval(500);
+        connect(tool_watch_, &QTimer::timeout, this, [this] {
+            // Without a process number the tool is taken as open until the app restarts.
+            if (tool_pid_ < 0 || process_running(tool_pid_)) return;
+            tool_pid_ = 0;
+            tool_watch_->stop();
+            emit toolOpenChanged();
+            emit changed();
+        });
+    }
+    if (tool_pid_ > 0) tool_watch_->start();
+}
+bool DesktopUpdates::startMaintenance() {
+    if (toolOpen()) {
+        status_ = tr("The Maintenance Tool is already open.");
+    } else if (startTool({})) {
+        return true;
+    } else {
+        status_ = tr("The Maintenance Tool could not be opened.");
+    }
     emit statusChanged();
     emit changed();
     return false;
 }
 
 bool DesktopUpdates::startUpdate() {
-#ifndef __EMSCRIPTEN__
-    // The tool may have been left aside since the app started (see restore_kept_maintenance_tool).
-    if (managed_) restore_kept_maintenance_tool(maintenance_);
-    if (managed_ && available() && QProcess::startDetached(maintenance_, {QStringLiteral("--start-updater")}, QFileInfo(maintenance_).absolutePath())) return true;
-#endif
-    status_ = tr("The updater could not be opened. Your project is still open.");
+    if (toolOpen()) {
+        status_ = tr("The updater is already open.");
+    } else if (available() && startTool({QStringLiteral("--start-updater")})) {
+        return true;
+    } else {
+        status_ = tr("The updater could not be opened. Your project is still open.");
+    }
     emit statusChanged();
     emit changed();
     return false;

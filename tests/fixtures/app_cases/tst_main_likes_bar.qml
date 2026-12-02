@@ -58,7 +58,7 @@ TestCase {
         mouseClick(link);
         const bar = findChild(window, "likes.bar");
         tryVerify(() => bar.visible);
-        wait(700);  // the entrance (a slide up of about 500 ms) has settled
+        tryVerify(() => !bar.entering, 3000, "the entrance has settled");
         verify(insideWindow(bar), "inside the window");
         const at = bar.mapToItem(window.contentItem, 0, 0);
         compare(Math.round(at.y + bar.height), Math.round(window.contentItem.height), "at the bottom edge");
@@ -78,7 +78,7 @@ TestCase {
         bar.fit = fakeFit;
         fakeFit.finished();
         tryVerify(() => bar.visible, 3000);
-        wait(700);  // the entrance has settled
+        tryVerify(() => !bar.entering, 3000, "the entrance has settled");
         verify(insideWindow(bar));
         const barBottom = bar.mapToItem(window.contentItem, 0, bar.height).y;
         const statusTop = status.mapToItem(window.contentItem, 0, 0).y;

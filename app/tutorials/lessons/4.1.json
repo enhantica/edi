@@ -4,28 +4,28 @@
       "page": "project",
       "steps": [
         {
-          "title": "Open the HEiDi start",
+          "title": "Begin on the Project page",
           "text": "This lesson follows lessons 2.2 and 3.1. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
-          "title": "Open the HEiDi start",
+          "title": "Search the examples",
           "text": "In **Examples** on the Project page, replace any text in the search with **sc-neut-cwl_tb2ti2o7-heidi_simulation**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:sc-neut-cwl_tb2ti2o7-heidi_simulation"
         },
         {
-          "title": "Open the HEiDi start",
+          "title": "Open the HEiDi simulation example",
           "text": "Click the **Tb₂Ti₂O₇ [Fd-3m] · HEiDi @ MLZ (FRM II)** row tagged **Simulation** to open it: the structure and the HEiDi experiment settings, with no measured reflections yet.",
           "page": "project",
           "target": "examples.open.sc-neut-cwl_tb2ti2o7-heidi_simulation",
           "check": "example:sc-neut-cwl_tb2ti2o7-heidi_simulation"
         },
         {
-          "title": "Open the HEiDi start",
+          "title": "Open the Experiment page",
           "text": "Open the **Experiment** page.",
           "page": "project",
           "target": "appBar.tab.experiment",
@@ -39,29 +39,29 @@
           "tab": "basic"
         },
         {
-          "title": "Load the HEiDi reflections",
-          "text": "Click **Load data… ▾** in the **Data file** cell of `heidi`.",
+          "title": "Open the Load data menu",
+          "text": "Click **Load data…** in the **Data file** cell of `heidi`: the button opens a menu.",
           "page": "experiment",
           "target": "experiments.loadData.0",
           "check": "menu:experiments.load.dataWeb",
           "tab": "basic"
         },
         {
-          "title": "Load the HEiDi reflections",
+          "title": "Load from the web",
           "text": "Choose **From the web…**.",
           "page": "experiment",
           "target": "experiments.load.dataWeb",
           "check": "web-dialog:data"
         },
         {
-          "title": "Load the HEiDi reflections",
+          "title": "Enter the data ID",
           "text": "Enter `sc-neut-cwl_tb2ti2o7-heidi-heidi-data` in the **ID** field. The **Source** is already **EasyDiffraction Database**.",
           "page": "experiment",
           "target": "onlineLoad.field.id",
           "check": "field:onlineLoad.field.id=sc-neut-cwl_tb2ti2o7-heidi-heidi-data"
         },
         {
-          "title": "Load the HEiDi reflections",
+          "title": "Search the database",
           "text": "Press **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
@@ -75,42 +75,48 @@
           "check": "web-row:data:sc-neut-cwl_tb2ti2o7-heidi-heidi-data=heidi"
         },
         {
-          "title": "Inspect the HEiDi reflections",
-          "text": "Each row of the **Reflections** table is now one measured reflection, with its measured F² and its s.u. (standard uncertainty), the uncertainty of the measured F².",
+          "title": "Read the Reflections table",
+          "text": "Each row of **Reflections** gives Miller indices h, k and l, which identify a reflection. F² is the squared magnitude of the structure factor, the quantity obtained from its intensity. The s.u. is its standard uncertainty.",
           "page": "experiment",
           "target": "singleCrystal.reflections",
           "tab": "extras"
         },
         {
-          "title": "Inspect h, k and l",
-          "text": "The **h**, **k** and **l** columns give each reflection's Miller indices. The first rows are 1 1 1, 2 2 0 and 3 1 1.",
+          "title": "Read h, k and l",
+          "text": "The **h**, **k** and **l** columns give each reflection's Miller indices, the three whole numbers that name the set of lattice planes it comes from. The first rows are 1 1 1, 2 2 0 and 3 1 1.",
           "page": "experiment",
           "target": "singleCrystal.reflections",
           "tab": "extras"
         },
         {
-          "title": "Inspect the admission symmetry",
-          "text": "**Merge** says whether symmetry-equivalent reflections are merged; here they are not. Equivalents follow the structure's space group, Fd-3m.",
+          "title": "Read the Pattern chart",
+          "text": "Read the y selector in **Pattern**. With **y: F** the points and bars show measured and calculated F. With **y: F²** they show their squares. The lower trace gives the difference. Q (Å⁻¹) is the magnitude of the scattering vector. Lesson 4.2 shows the agreement without the Q axis.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
+          "title": "Read the Merge setting",
+          "text": "**Merge** says whether symmetry-equivalent reflections, which the crystal symmetry makes equal in intensity, are averaged into one; here they are not. Equivalents follow the structure's space group, Fd-3m.",
           "page": "experiment",
           "target": "reflns.merge",
           "tab": "extras"
         },
         {
-          "title": "Inspect the admission symmetry",
+          "title": "Read the Absences setting",
           "text": "**Absences** says what happens to reflections the space group forbids; here they are included.",
           "page": "experiment",
           "target": "reflns.absences",
           "tab": "extras"
         },
         {
-          "title": "Inspect the admission symmetry",
-          "text": "The summary counts the reflections measured, used and left out.",
+          "title": "Read the reflection counts",
+          "text": "Without merging, **unique** counts the rows kept after exclusions and absences. To count distinct reflections under crystal symmetry, merge the equivalent rows first.",
           "page": "experiment",
           "target": "reflns.admissionSummary",
           "tab": "extras"
         },
         {
-          "title": "Add the index exclusion",
+          "title": "Leave 4 0 0 out of the fit",
           "text": "In the **Reflections** table, click the icon in the **Fit** column of **4 0 0**, the fifth row, to leave it out of the fit. Scroll the table down if the row is hidden.",
           "page": "experiment",
           "target": "singleCrystal.reflections.fitUse.4",
@@ -118,14 +124,14 @@
           "tab": "extras"
         },
         {
-          "title": "Add the index exclusion",
+          "title": "Check the counts",
           "text": "The summary now reads used 219 and excluded 1: 4 0 0 is out of the fit.",
           "page": "experiment",
           "target": "reflns.admissionSummary",
           "tab": "extras"
         },
         {
-          "title": "Add the index exclusion",
+          "title": "Leave 1 1 1 out too",
           "text": "Now click the icon in the **Fit** column of **1 1 1**, the first row, to leave it out too.",
           "page": "experiment",
           "target": "singleCrystal.reflections.fitUse.0",
@@ -133,7 +139,7 @@
           "tab": "extras"
         },
         {
-          "title": "Add the range exclusion",
+          "title": "Add an excluded region",
           "text": "Under **Excluded regions**, click **Append new region**.",
           "page": "experiment",
           "target": "excludedRegions.append",
@@ -141,14 +147,14 @@
           "tab": "basic"
         },
         {
-          "title": "Add the range exclusion",
+          "title": "Read the region's axis",
           "text": "The axis of region 1 is **d**, so the range you enter is a d-spacing, in Å.",
           "page": "experiment",
           "target": "excludedRegion.axis.0",
           "tab": "basic"
         },
         {
-          "title": "Add the range exclusion",
+          "title": "Enter the start",
           "text": "Enter `0.85` as the **Start** of region 1, in Å.",
           "page": "experiment",
           "target": "excludedRegion.start.0",
@@ -156,7 +162,7 @@
           "tab": "basic"
         },
         {
-          "title": "Add the range exclusion",
+          "title": "Enter the end",
           "text": "Enter `0.9` as the **End** of region 1, in Å.",
           "page": "experiment",
           "target": "excludedRegion.end.0",
@@ -171,15 +177,15 @@
           "tab": "extras"
         },
         {
-          "title": "Check the excluded reflections",
+          "title": "Check the counts",
           "text": "The summary now reads used 210, excluded 10, out of 220 measured: 1 1 1, 4 0 0 and the 8 reflections with d from 0.85 to 0.90 Å.",
           "page": "experiment",
           "target": "reflns.admissionSummary",
           "tab": "extras"
         },
         {
-          "title": "Check the excluded reflections",
-          "text": "In the **Reflections** table, 1 1 1 has an eraser in the **Fit** column instead of a tick, and so does 4 0 0. Next: lesson 4.2, Your first single-crystal fit, fits this structure to these reflections.",
+          "title": "Find the excluded marks",
+          "text": "In **Reflections**, 1 1 1 and 4 0 0 show an eraser in **Fit**. Lesson 4.2 opens a fresh copy and fits all 220 reflections.",
           "page": "experiment",
           "target": "singleCrystal.reflections.fitUse.0",
           "tab": "extras"

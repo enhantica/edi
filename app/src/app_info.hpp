@@ -96,6 +96,8 @@ struct TutorialStep {
     // Other controls or charts the step asks the learner to read or use (their object names): the callout leaves them
     // clear, as it does the control it points at.
     Q_PROPERTY(QStringList reads MEMBER reads CONSTANT)
+    // For a step about a text view: the first line holding this text is scrolled into view as the step shows.
+    Q_PROPERTY(QString showText MEMBER showText CONSTANT)
 
    public:
     QString text;
@@ -118,6 +120,7 @@ struct TutorialStep {
     QString kind{};
     QString mainTab{};
     QStringList reads{};
+    QString showText{};
 };
 
 // A built-in tutorial, as app/tutorials/manifest.json gives it (ADR-0064).
@@ -479,7 +482,6 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void parameterCellRefit() const;
     Q_INVOKABLE void parameterFieldRefit() const;
     Q_INVOKABLE void textCellRefit() const;
-    Q_INVOKABLE QJSValue parameterCellScaledPixelSize() const;
     /// Remaining form, picker, preference and shared view procedures on the current QML engine.
     Q_INVOKABLE void loadFormFiles(bool experiments) const;
     Q_INVOKABLE bool chooseStructureFile() const;

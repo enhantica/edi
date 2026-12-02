@@ -168,6 +168,7 @@ EaComponents.SideBarColumn {
             anchors.topMargin: AppSizes.textViewPadding
             anchors.bottomMargin: AppSizes.textViewPadding
             anchors.leftMargin: AppSizes.textViewPadding
+            anchors.rightMargin: AppSizes.textViewPadding
             contentWidth: textEdit.contentWidth
             contentHeight: textEdit.contentHeight
             // Under a line wider than the view the sideways scroll bar shows: the last line stays above it.
@@ -181,12 +182,14 @@ EaComponents.SideBarColumn {
             ScrollBar.horizontal: EaElements.ScrollBar {
                 // Off while the text fits: the style draws the track for AsNeeded too.
                 policy: textView.contentWidth > textView.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-                interactive: false
+                interactive: true
             }
 
             TextEdit {
                 id: textEdit
                 objectName: "text.view"
+                readonly property Item tutorialFrame: container
+                readonly property Item tutorialContent: textView
                 readOnly: !tab.editable
                 selectByMouse: true
                 font.family: tab.source && tab.source.error !== "" ? EaStyle.Fonts.fontFamily : EaStyle.Fonts.monoFontFamily

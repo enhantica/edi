@@ -4,22 +4,22 @@
       "page": "project",
       "steps": [
         {
-          "title": "Open the supplied project",
+          "title": "Start on the Project page",
           "text": "Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
-          "title": "Open the supplied project",
+          "title": "Search the examples",
           "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_lbco-hrpt"
         },
         {
-          "title": "Open the supplied project",
-          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: a measured LBCO pattern with its structure, instrument and fit already set up.",
+          "title": "Open the LBCO example",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: a pattern of La₀.₅Ba₀.₅CoO₃ (LBCO for short) measured on the HRPT instrument, with its structure and a fit already set up.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_lbco-hrpt",
           "check": "example:pd-neut-cwl_lbco-hrpt"
@@ -49,21 +49,21 @@
           "target": "appBar.tab.report"
         },
         {
-          "title": "Change one display preference",
+          "title": "Open the Text tab",
           "text": "Open the **Text** tab of the sidebar. It shows this page's part of the project as text.",
           "page": "project",
           "target": "sideBar.tab.text",
           "check": "open:sideBar.tab.text"
         },
         {
-          "title": "Change one display preference",
+          "title": "Note the Show setting",
           "text": "Note what **Show** above the text reads now, so you can set it back after the lesson. The lesson starts from **Editable**, the value in a new installation: if **Show** reads **Everything**, choose **Editable**.",
           "page": "project",
           "target": "text.show",
           "tab": "text"
         },
         {
-          "title": "Change one display preference",
+          "title": "Show everything",
           "text": "Choose **Everything** in **Show**.",
           "page": "project",
           "target": "text.show",
@@ -71,14 +71,14 @@
           "check": "pick:text.show=Everything"
         },
         {
-          "title": "Change one display preference",
+          "title": "Read the added lines",
           "text": "The text now also holds lines the app writes itself, such as `_metadata.created`. **Show** is an app preference: it applies to every Text tab, and **Preferences** (the cog) holds the same choice as **Text tab shows**.",
           "page": "project",
           "target": "text.view",
           "tab": "text"
         },
         {
-          "title": "Change one display preference",
+          "title": "Set Show back to Editable",
           "text": "Set **Show** back to **Editable**.",
           "page": "project",
           "target": "text.show",
@@ -86,15 +86,15 @@
           "check": "pick:text.show=Editable"
         },
         {
-          "title": "Save a working copy",
-          "text": "Click **Save project as** on the **Main** tab.",
+          "title": "Open the Save project as menu",
+          "text": "Click **Save project as** on the **Main** tab. The button opens a menu.",
           "page": "project",
           "target": "project.saveAs",
           "tab": "basic",
           "check": "menu:project.saveAs.folder"
         },
         {
-          "title": "Save a working copy",
+          "title": "Save as a project folder",
           "text": "Choose **As project folder…**. Leave **Save a copy** unticked: with it ticked, the app writes the copy and keeps you on the example.",
           "page": "project",
           "target": "project.saveAs.folder",
@@ -102,7 +102,7 @@
           "check": "menu-closed:project.saveAs.folder"
         },
         {
-          "title": "Save a working copy",
+          "title": "Name the copy lbco_hrpt_copy",
           "text": "In the file dialog that opens, save the project as a new folder named `lbco_hrpt_copy`. If a `lbco_hrpt_copy` from an earlier run is there, save it in another folder or delete the old copy first.",
           "page": "project",
           "target": "project.saveAs",
@@ -110,22 +110,21 @@
           "check": "saved-as:lbco_hrpt_copy"
         },
         {
-          "title": "Save a working copy",
+          "title": "Check the new location",
           "text": "**Location** now ends in **lbco_hrpt_copy**: from here on you work on the copy, and the example stays as it was.",
           "page": "project",
           "target": "project.location"
         },
         {
-          "title": "Restore the original preference",
+          "title": "Check the restored preference",
           "text": "**Show** reads **Editable** again: you set it back before saving. A preference belongs to the app, not to the project, so saving did not store it.",
           "page": "project",
           "target": "text.show",
           "tab": "text"
         },
         {
-          "title": "Restore your own project",
-          "text": "End the lesson with **✕** below: it closes the copy and brings back the project you had open, if any. **✓** keeps the copy open instead. Either way the **lbco_hrpt_copy** folder stays on disk where you saved it. If **Show** read **Everything** before the lesson, choose it again. Next: lesson **1.2. Your first calculated pattern** in **Home → Tutorials**, where the tour **Getting around** shows each page in full.",
-          "target": "workflow.project.mainContent"
+          "title": "End the lesson",
+          "text": "End the lesson with **✕** below: it closes the copy and brings back the project you had open, if any. **✓** keeps the copy open instead. Either way the **lbco_hrpt_copy** folder stays on disk where you saved it. If **Show** read **Everything** before the lesson, choose it again. Next: lesson **1.2. Your first calculated pattern** in **Home → Tutorials**, where the tour **Getting around** shows each page in full."
         }
       ]
     }

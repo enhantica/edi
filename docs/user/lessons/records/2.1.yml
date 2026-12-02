@@ -1,9 +1,13 @@
 id: '2.1'
 section: 2
 title: Build a structure by hand
+summary: Enter a space group, a cell and atom sites, and link the structure
 level: Beginner
 purpose:
 - simulation
+tags:
+  structure:
+  - crystal
 minutes: 20
 prerequisites:
 - '1.1'
@@ -52,23 +56,23 @@ steps:
 
     EOF'
   callouts:
-  - title: Create a new empty project
+  - title: Start on the Project page
     text: This lesson follows **1.1. Open, save and find your way** and **1.2. Your first calculated pattern**. Click **Start**
       to begin on the Project page.
     page: home
     target: home.start
     check: page:project
-  - title: Create a new empty project
+  - title: Create a new project
     text: Click **Create a new project**.
     page: project
     target: project.create
     check: creating
-  - title: Create a new empty project
+  - title: Name the project lbco
     text: 'Enter `lbco` in **Short name · Folder**: the project''s name. The structure you add next gets a name of its own.'
     page: project
     target: createProject.name
     check: text:createProject.name=lbco
-  - title: Create a new empty project
+  - title: Create the empty project
     text: 'Click **OK** to create the project. It starts empty: no structure and no experiment.'
     page: project
     target: createProject.accept
@@ -103,18 +107,18 @@ steps:
 
     EOF'
   callouts:
-  - title: Add a structure named lbco
+  - title: Open the Structure page
     text: Open the **Structure** page.
     page: project
     target: appBar.tab.structure
     check: page:structure
-  - title: Add a structure named lbco
+  - title: Create a structure
     text: Click **Create structure**.
     page: structure
     target: structures.create
     tab: basic
     check: rows:structures.create=1
-  - title: Add a structure named lbco
+  - title: Name the structure lbco
     text: The new structure is called structure1. Click its name and type `lbco`, the structure's name. The HRPT experiment
       loaded later links its structure by this exact name.
     page: structure
@@ -144,7 +148,7 @@ steps:
     EOF'
   callouts:
   - title: Set the space group P m -3 m
-    text: A new structure starts in P b n m. Choose **P m -3 m**, number 221, as the space group.
+    text: 'A new structure starts in P b n m. Choose **P m -3 m**, number 221, as the space group: the cubic symmetry of LBCO.'
     page: structure
     target: spaceGroup.nameHM
     tab: basic
@@ -245,20 +249,22 @@ steps:
 
     EOF'
   callouts:
-  - title: Add the La row
-    text: Enter `La` as the label of site 1. Site 1 already sits at 0, 0, 0, Wyckoff position a.
+  - title: Label site 1 La
+    text: Enter `La` as the label of site 1. Site 1 already sits at 0, 0, 0, on Wyckoff position a, the **WP** column. A Wyckoff
+      position is a set of places in the cell that the symmetry repeats onto each other, named by a letter. On position a
+      the symmetry fixes all three coordinates.
     page: structure
     target: atomSite.label.0
     tab: basic
     check: field:atomSite.label.0=La
-  - title: Add the La row
+  - title: Set the element of site 1
     text: Choose **La** as the element of site 1.
     page: structure
     target: atomSite.typeSymbol.0
     tab: basic
     check: pick:atomSite.typeSymbol.0=La
-  - title: Add the La row
-    text: 'Enter `0.5` as the occupancy of site 1: La and Ba share the site.'
+  - title: Set the La occupancy
+    text: 'Enter `0.5` as the occupancy of site 1, the share of the site that La fills: La and Ba share the site.'
     page: structure
     target: atomSite.occupancy.0
     tab: basic
@@ -291,33 +297,33 @@ steps:
     \    wyckoff_letter='a',\n    occupancy=0.5,\n    adp_iso=0.5,\n)"
   cli: echo 'Ba Ba 0 0 0 a 0.5 0.5 Biso' >> lbco/structures/lbco.edi
   callouts:
-  - title: Add the Ba row
+  - title: Append site 2
     text: Click **Append new atom site** to add site 2. A new site starts as a random element on the general position, **48n**,
       so the structure view fills with its 48 copies. They go when the next cards make it Ba on position a.
     page: structure
     target: atomSites.append
     tab: basic
     check: rows:atomSites.append=2
-  - title: Add the Ba row
+  - title: Label site 2 Ba
     text: Enter `Ba` as the label of site 2.
     page: structure
     target: atomSite.label.1
     tab: basic
     check: field:atomSite.label.1=Ba
-  - title: Add the Ba row
+  - title: Set the element of site 2
     text: Choose **Ba** as the element of site 2.
     page: structure
     target: atomSite.typeSymbol.1
     tab: basic
     check: pick:atomSite.typeSymbol.1=Ba
-  - title: Add the Ba row
+  - title: Put site 2 on position a
     text: 'Choose **a** as the Wyckoff position of site 2: its coordinates follow from the symmetry, and the 48 copies become
       one atom per cell corner.'
     page: structure
     target: atomSite.wyckoffLetter.1
     tab: basic
     check: 'pick:atomSite.wyckoffLetter.1=a:'
-  - title: Add the Ba row
+  - title: Set the Ba occupancy
     text: Enter `0.5` as the occupancy of site 2.
     page: structure
     target: atomSite.occupancy.1
@@ -348,26 +354,26 @@ steps:
     \    wyckoff_letter='b',\n    occupancy=1,\n    adp_iso=0.5,\n)"
   cli: echo 'Co Co 0.5 0.5 0.5 b 1 0.5 Biso' >> lbco/structures/lbco.edi
   callouts:
-  - title: Add the Co row
+  - title: Append site 3
     text: Click **Append new atom site** to add site 3. Like site 2, it starts on the general position and fills the view
       until its Wyckoff position is set; the next cards make it Co.
     page: structure
     target: atomSites.append
     tab: basic
     check: rows:atomSites.append=3
-  - title: Add the Co row
+  - title: Label site 3 Co
     text: Enter `Co` as the label of site 3.
     page: structure
     target: atomSite.label.2
     tab: basic
     check: field:atomSite.label.2=Co
-  - title: Add the Co row
+  - title: Set the element of site 3
     text: Choose **Co** as the element of site 3.
     page: structure
     target: atomSite.typeSymbol.2
     tab: basic
     check: pick:atomSite.typeSymbol.2=Co
-  - title: Add the Co row
+  - title: Put site 3 on position b
     text: Choose **b** as the Wyckoff position of site 3, at 0.5, 0.5, 0.5. Its occupancy stays 1.
     page: structure
     target: atomSite.wyckoffLetter.2
@@ -401,50 +407,51 @@ steps:
 
     cat lbco/structures/lbco.edi'
   callouts:
-  - title: Add the O row
+  - title: Append site 4
     text: Click **Append new atom site** to add site 4. Like site 2, it starts on the general position and fills the view
       until its Wyckoff position is set; the next cards make it O.
     page: structure
     target: atomSites.append
     tab: basic
     check: rows:atomSites.append=4
-  - title: Add the O row
+  - title: Label site 4 O
     text: Enter `O` as the label of site 4.
     page: structure
     target: atomSite.label.3
     tab: basic
     check: field:atomSite.label.3=O
-  - title: Add the O row
+  - title: Set the element of site 4
     text: Choose **O** as the element of site 4.
     page: structure
     target: atomSite.typeSymbol.3
     tab: basic
     check: pick:atomSite.typeSymbol.3=O
-  - title: Add the O row
+  - title: Put site 4 on position c
     text: Choose **c** as the Wyckoff position of site 4, at 0, 0.5, 0.5. Its occupancy stays 1.
     page: structure
     target: atomSite.wyckoffLetter.3
     tab: basic
     check: 'pick:atomSite.wyckoffLetter.3=c:'
-  - title: Set the displacements
-    text: 'Enter `0.5` in **Iso/eq** of La under **Atomic displacement**: its B iso, in Å².'
+  - title: Set the La displacement
+    text: 'Enter `0.5` in **Iso/eq** of La under **Atomic displacement**: its B iso, in Å², which measures how far the atom
+      vibrates about its site.'
     page: structure
     target: atomSiteAdp.iso.0
     tab: basic
     check: field:atomSiteAdp.iso.0=0.5
-  - title: Set the displacements
+  - title: Set the Ba displacement
     text: 'Enter `0.5` in **Iso/eq** of Ba under **Atomic displacement**: its B iso, in Å².'
     page: structure
     target: atomSiteAdp.iso.1
     tab: basic
     check: field:atomSiteAdp.iso.1=0.5
-  - title: Set the displacements
+  - title: Set the Co displacement
     text: 'Enter `0.5` in **Iso/eq** of Co under **Atomic displacement**: its B iso, in Å².'
     page: structure
     target: atomSiteAdp.iso.2
     tab: basic
     check: field:atomSiteAdp.iso.2=0.5
-  - title: Set the displacements
+  - title: Set the O displacement
     text: 'Enter `0.5` in **Iso/eq** of O under **Atomic displacement**: its B iso, in Å². The structure view now shows the
       four sites.'
     page: structure
@@ -480,39 +487,39 @@ steps:
 
     cp downloads/pd-neut-cwl_lbco_simulation-hrpt.edi lbco/experiments/hrpt.edi'
   callouts:
-  - title: Load the HRPT experiment
+  - title: Open the Experiment page
     text: Open the **Experiment** page.
     page: structure
     target: appBar.tab.experiment
     check: page:experiment
-  - title: Load the HRPT experiment
-    text: Click **Load ▾** in **Experiments**.
+  - title: Open the Load menu
+    text: In **Experiments**, click **Load**. The button opens a menu.
     page: experiment
     target: experiments.load
     tab: basic
     check: menu:experiments.load.experimentWeb
-  - title: Load the HRPT experiment
+  - title: Choose From web
     text: Choose **From web…**.
     page: experiment
     target: experiments.load.experimentWeb
     tab: basic
     check: web-dialog:experiment
-  - title: Load the HRPT experiment
+  - title: Keep the source
     text: Keep **EasyDiffraction Database** as the source.
     page: experiment
     target: onlineLoad.source
-  - title: Load the HRPT experiment
+  - title: Enter the experiment ID
     text: 'Enter `pd-neut-cwl_lbco_simulation-hrpt` in **ID**: the HRPT calculation experiment, with no measured data. It
       is a 0.8 kB file from the collection.'
     page: experiment
     target: onlineLoad.field.id
     check: field:onlineLoad.field.id=pd-neut-cwl_lbco_simulation-hrpt
-  - title: Load the HRPT experiment
+  - title: Search the collection
     text: Click **Search**.
     page: experiment
     target: onlineLoad.search
     check: web-search:experiment:pd-neut-cwl_lbco_simulation-hrpt
-  - title: Load the HRPT experiment
+  - title: Load the result row
     text: Click the one result row, **La₀.₅Ba₀.₅CoO₃ [Pm-3m]** with the instrument **HRPT**, to load it as the experiment
       **hrpt**.
     page: experiment
@@ -566,7 +573,7 @@ steps:
     \ (1 1 1) peak.\nawk '/^_data_calc.intensity_calc/ {on = 1; next} on && $3 > max {max = $3; x = $2}\n     END {print \"\
     tallest point: 2θ =\", x, \"intensity =\", max}' lbco/experiments/hrpt.edi"
   callouts:
-  - title: Calculate the pattern
+  - title: Read the calculated pattern
     text: 'The app calculates the pattern as soon as lbco and hrpt are both in the project. The tallest peak, (1 1 1) near
       2θ = 39°, reaches about 4.1×10³, on a grid from 10° to 160°. The example **pd-neut-cwl_lbco_simulation** of lesson 1.2
       gives the same pattern. Lesson 2.2 compares with these numbers, so you need not keep this project. Next: lesson **2.2.

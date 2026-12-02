@@ -582,14 +582,19 @@ Flickable {
             MouseArea {
                 id: cardArea
                 objectName: `magnetic.node.${node.index}.card`
+                // Whether this group is chosen, and the click itself, for a tutorial step that asks for it.
+                readonly property bool checked: node.chosen
+                function click() {
+                    if (graph.selectable(node.index))
+                        graph.toggled(node.index);
+                }
                 anchors.fill: parent
                 hoverEnabled: true
                 enabled: true
                 onEntered: graph.hovered = node.index
                 onExited: if (graph.hovered === node.index)
                     graph.hovered = -1
-                onClicked: if (graph.selectable(node.index))
-                    graph.toggled(node.index)
+                onClicked: click()
 
                 // The card's two icons in its top-right corner, about the font's size, the same gap from the top and
                 // the right edge, fading in and out with the app's animation: the eye, which opens the card's details,

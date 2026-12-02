@@ -90,6 +90,8 @@ Item {
     // project; the k dialog, the analysis and Add receive its identity and Add refuses it once anything in it
     // changed.
     function openKVectors() {
+        if (ItemLocator.find(chart.Window.window, "chart.kVectors"))
+            return;
         const snapshot = chart.axisProject.kSnapshot();
         if (!snapshot.id)  // refused: nothing marked, or the parent no longer the experiment's one crystal
             return;
@@ -645,10 +647,19 @@ Item {
         }
     }
 
+    // The full pattern below the toolbar, including its shared horizontal axis.
+    Item {
+        id: patternFrame
+        y: chart.topHeight
+        width: chart.width
+        height: chart.height - y - chart.bottomMargin
+    }
+
     ChartView {
         id: mainView
 
         objectName: "chart.view.main"
+        readonly property Item tutorialFrame: patternFrame
         y: chart.topHeight
         width: parent.width
         height: chart.mainHeight + (chart.bottomView === mainView ? chart.xLabelsHeight : chart.mainAxisHeight)

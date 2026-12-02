@@ -1,6 +1,8 @@
 # 0082. Built-in tutorials generated from the docs plans
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0119](0119-lesson-records.md) (2026-12-02): the case tutorials are removed; the
+  Tutorials list is the tours and the lessons, and each old case tutorial page redirects to the lesson named in
+  `docs/user/lessons/case-successors.yml`. The step kinds stay, used by the lessons.
 - **Date:** 2026-11-09
 - **Implementation:** 🟡 Partially implemented — the step kinds and the generator; every case's tutorial follows
 - **Priority:** High
