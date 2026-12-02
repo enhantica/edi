@@ -39,7 +39,9 @@ steps:
     # d1a is the neutron experiment, lab the X-ray one
 
     print(project.experiments.names)'
-  cli: 'python -m edi download-data pd-neut-xray-cwl_pbso4-d1a-lab -d downloads
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-xray-cwl_pbso4-d1a-lab -d downloads
 
     mv downloads/*/pd-neut-xray-cwl_pbso4-d1a-lab pbso4
 
