@@ -33,6 +33,8 @@ same class kept coming back in lessons not yet looked at.
    viewports. It leaves content readable. The walk also checks that the
    card leaves the target and the controls used by this and the next step visible. The app first tries empty
    space, then empty plot area, then unused controls. The learner can move the card by its header grip.
+   If placing the fixed arrow would cover a protected control, leave the card clear and keep the target outline.
+   The walk records the missing arrow as a placement failure.
    A card dragged away loses its arrow. The outline pulses once on release, and Next places the card by the new target.
    The walk also fails a card that points at a group in place of the control its step names, and
    `tools/docs/card_targets.py --check` refuses a card whose target is a group while its step asks for an action.

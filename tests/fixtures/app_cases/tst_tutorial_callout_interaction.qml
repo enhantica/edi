@@ -57,5 +57,23 @@ TestCase {
         panel.forward();
         tryVerify(() => panel.step > step && pointer.visible && panel.opacity === 1);
         compare(panel.draggedStep, -1);
+
+        const target = Qt.rect(600, 650, 200, 30);
+        const controls = Qt.rect(0, 100, window.width, 500);
+        const position = panel.choosePlacement({
+            rect: target
+        }, ["above"], [
+            {
+                rect: controls
+            },
+            {
+                rect: target
+            }
+        ], [], []);
+        verify(position);
+        compare(position.side, "");
+        const card = Qt.rect(position.x, position.y, panel.width, panel.height);
+        verify(!panel.intersects(card, target));
+        verify(!panel.intersects(card, controls));
     }
 }

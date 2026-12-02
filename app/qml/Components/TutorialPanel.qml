@@ -2403,19 +2403,12 @@ Popup {
             for (const pos of positions)
                 add(side, vertical ? pos : x, vertical ? y : pos, Math.abs(pos - centre));
         }
-        if (candidates.length === 0) {
-            for (let i = 0; i <= 6; ++i)
-                for (let j = 0; j <= 6; ++j) {
-                    const x = minX + (maxX - minX) * i / 6, y = minY + (maxY - minY) * j / 6;
-                    add("", x, y, Math.hypot(x + panel.width / 2 - cx, y + panel.height / 2 - cy));
-                }
-        }
         let best = null, bestScore = Infinity;
-        for (const candidate of candidates) {
+        const scoreCandidate = candidate => {
             const outer = Qt.rect(candidate.x, candidate.y, panel.width, panel.height);
             const covered = keepClear.filter(r => panel.intersects(r, outer)).length;
             if (covered * 10000000 > bestScore)
-                continue;
+                return;
             const overControls = controls.filter(r => panel.intersects(r, outer)).length;
             const overPlot = plots.some(plot => panel.intersects(ItemLocator.visibleRect(plot), outer));
             const overData = overPlot && plots.some(plot => plot.tutorialPlotted(outer));
@@ -2424,6 +2417,31 @@ Popup {
             if (score < bestScore) {
                 best = candidate;
                 bestScore = score;
+            }
+        };
+        for (const candidate of candidates)
+            scoreCandidate(candidate);
+        if (bestScore >= 10000000) {
+            // A fixed arrow may leave no clear position next to the target. Find room away from it and
+            // leave the outline in place so the card and the named controls both remain readable.
+            const columns = new Set([minX, maxX, clamp(cx - panel.width / 2, minX, maxX)]);
+            const rows = new Set([minY, maxY, clamp(cy - panel.height / 2, minY, maxY)]);
+            for (const r of keepClear) {
+                columns.add(clamp(r.x - panel.width, minX, maxX));
+                columns.add(clamp(r.x + r.width, minX, maxX));
+                rows.add(clamp(r.y - panel.height, minY, maxY));
+                rows.add(clamp(r.y + r.height, minY, maxY));
+            }
+            for (const x of columns) {
+                for (const y of rows) {
+                    if (x >= minX && x <= maxX && y >= minY && y <= maxY)
+                        scoreCandidate({
+                            side: "",
+                            x,
+                            y,
+                            travel: Math.hypot(x + panel.width / 2 - cx, y + panel.height / 2 - cy)
+                        });
+                }
             }
         }
         return best;
