@@ -2374,13 +2374,16 @@ Popup {
         for (const child of panel.contentItem.children) {
             if (!child.visible)
                 continue;
-            const label = child === waitRow ? waitLabel : child;
-            if ([instruction, helpLabel, waitLabel, endLabel].includes(label)) {
+            const label = child === headingInk ? title : child === waitRow ? waitLabel : child;
+            if ([title, instruction, helpLabel, waitLabel, endLabel].includes(label)) {
+                const counter = label === title ? progress.implicitWidth + EaStyle.Sizes.fontPixelSize : 0;
                 wrapMeasure.font = label.font;
                 wrapMeasure.textFormat = label.textFormat;
+                wrapMeasure.wrapMode = label.wrapMode;
                 wrapMeasure.text = label.text;
-                wrapMeasure.width = Math.max(1, width - panel.leftPadding - panel.rightPadding - (child === waitRow ? label.x : 0));
-                height += Math.ceil(wrapMeasure.implicitHeight);
+                wrapMeasure.width = Math.max(1, width - panel.leftPadding - panel.rightPadding - label.x - counter);
+                const measuredHeight = Math.ceil(wrapMeasure.implicitHeight);
+                height += label === title ? Math.max(measuredHeight, progress.implicitHeight) : measuredHeight;
             } else {
                 height += child.height;
             }
@@ -3189,9 +3192,9 @@ Popup {
                 objectName: "tutorial.title"
                 x: grip.visible ? grip.width + EaStyle.Sizes.fontPixelSize * 0.5 : 0
                 width: parent.width - x - progress.implicitWidth - EaStyle.Sizes.fontPixelSize
-                // The introduction is headed by the tutorial's name, which may be long: it wraps rather than being cut.
-                elide: panel.introShown ? Text.ElideNone : Text.ElideRight
-                wrapMode: panel.introShown ? Text.WordWrap : Text.NoWrap
+                // Keep the full title readable when the card needs to fit between protected controls.
+                elide: Text.ElideNone
+                wrapMode: Text.Wrap
                 // A small muted header shared with Step N of M; the instruction below is the card's main text.
                 font.pixelSize: panel.headerSize
                 color: panel.progressColor
