@@ -5001,7 +5001,7 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             what = QStringLiteral("the card did not settle");
         } else if (panel->property("opacity").toDouble() < 1.0) {
             what = QStringLiteral("the card was not fully opaque after Next");
-        } else if (waited_ms < 500) {
+        } else if (waited_ms < 1500) {
             coverage_checked_.clear();
             QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] {
                 tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms);

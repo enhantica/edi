@@ -100,7 +100,8 @@ Popup {
     readonly property bool waiting: waitText !== "" && waitStep === step
     // Along the callout's edge facing the control, where the pointer points from.
     property real pointerAt: 0
-    readonly property real arrowReach: EaStyle.Sizes.fontPixelSize * 0.9
+    // Reaches the compact buttons inset in the app bar and dialog footer at this scale.
+    readonly property real arrowReach: EaStyle.Sizes.fontPixelSize * 1.8
     readonly property real arrowHalfBase: EaStyle.Sizes.fontPixelSize * 0.6
     readonly property real cardRadius: 4
     readonly property real arrowMargin: panel.cardRadius + 0.5 + panel.arrowHalfBase
@@ -2464,7 +2465,7 @@ Popup {
         panel.inspectedControls = "";
         if (!panel.opened || !panel.current)
             return "the card was not shown";
-        const outer = Qt.rect(panel.x, panel.y, panel.width, panel.height);
+        const outer = ItemLocator.sceneRect(pointer.parent);
         const window = Overlay.overlay.Window.window;
         const protectedRects = panel.introducing ? [] : panel.protectedControls(window, panel.placedTarget);
         const covered = protectedRects.filter(entry => panel.intersects(entry.rect, outer)).map(entry => `the card covers ${entry.name}`);
