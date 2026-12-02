@@ -78,7 +78,7 @@ steps:
     tab: basic
   - title: Open the assistant on a saved copy
     text: In the file dialog that opens, save the project as a new folder named `lbco_assistant`. If that folder is there
-      from an earlier run, choose another name, such as `lbco_assistant_2`.
+      from an earlier run, go to another folder first and save it there, still named `lbco_assistant`.
     page: project
     target: project.saveAs
     check: saved-as:lbco_assistant
