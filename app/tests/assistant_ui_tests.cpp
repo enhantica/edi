@@ -2163,9 +2163,13 @@ private slots:
         }
         QVERIFY(homeGone());
         assistant->switchAccount("chatgpt", record.id);
-        QTRY_VERIFY2(std::any_of(assistant->accounts().cbegin(), assistant->accounts().cend(),
-                                 [&](const auto& entry) { return entry.id == record.id && entry.active; }),
-                     "The added account is the active one");
+        // One list per attempt: both iterators must come from the same copy.
+        const auto addedActive = [&] {
+            const auto accounts = assistant->accounts();
+            return std::any_of(accounts.cbegin(), accounts.cend(),
+                               [&](const auto& entry) { return entry.id == record.id && entry.active; });
+        };
+        QTRY_VERIFY2(addedActive(), "The added account is the active one");
         assistant->signIn();
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->state() != "connecting" && !assistant->connected() &&
                                       assistant->lastError().contains("could not be started"),
