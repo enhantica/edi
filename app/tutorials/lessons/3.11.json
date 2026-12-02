@@ -82,7 +82,7 @@
         },
         {
           "title": "Inspect the extracted intensity table",
-          "text": "The **Reflections** table lists each hkl with the F² extracted from the pattern: 1 1 1, at 39.466°, has 4.380 and 2 0 0, at 45.782°, has 6.366. There is no s.u. column: Le Bail shares the intensities out of the data rather than fitting them.",
+          "text": "The **Reflections** table lists each hkl with the F² extracted from the pattern: 1 1 1, at 39.466°, has 4.380 and 2 0 0, at 45.782°, has 6.366. There is no s.u. column: Le Bail shares the intensities out of the data rather than fitting them. The table has 28 rows, the last at 157.078°. The fit counts 30 intensities: 3 3 3 and 5 1 1 lie at about 172°, past the last measured point at 164.85°, so the table has no row for them.",
           "page": "experiment",
           "target": "reflections.list",
           "tab": "info"
@@ -166,7 +166,7 @@
         },
         {
           "title": "Inspect the Pawley intensities",
-          "text": "The **Reflections** table lists each hkl with its fitted F² and, unlike Le Bail, an **s.u.** column, because each free intensity is a fit parameter: the first row, 1 0 1 at 16.428°, has 464.537 with an s.u. of 18.359. An intensity held at zero has no s.u. The app has no export of this table; the Python and command-line versions of this step write it to a file. Next: lesson 4.1, **4.1. Load reflections and set the experiment**, in **Home → Tutorials**.",
+          "text": "The **Reflections** table lists each hkl with its fitted F² and, unlike Le Bail, an **s.u.** column, because each free intensity is a fit parameter: the first row, 1 0 1 at 16.428°, has 464.537 with an s.u. of 18.359. An intensity held at zero has no s.u. The table has 389 rows, the last at 163.098°. The fit counts 397 intensities: the other 8 lie above 164°, past the last measured point at 160°. The app has no export of this table; the Python and command-line versions of this step write it to a file. Next: lesson 4.1, **4.1. Load reflections and set the experiment**, in **Home → Tutorials**.",
           "page": "experiment",
           "target": "reflections.list",
           "tab": "info"
