@@ -95,8 +95,9 @@ CRYSTA = {'${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-checks-'}
 CRYSTA_PYTHON_FULL = {'${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-python-full-'}
 CACHES = {
     **dict.fromkeys([f'ci.yml/{job}' for job in ('audit', 'notebooks', 'docs')], CORE),
-    # Windows is one job: the core build's cache, then the MSVC app build's.
-    'ci.yml/windows': {**CORE, '${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-'},
+    # Windows builds once: the core cache, then the MSVC app cache, which a test shard reads.
+    'ci.yml/build-windows': {**CORE, '${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-'},
+    'ci.yml/test-windows': {'${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-'},
     'ci.yml/system': {
         **CORE,
         **DURATIONS,
@@ -108,7 +109,15 @@ CACHES = {
         **{path: key for path, key in APP.items() if not key.startswith('ccache2-')},
     },
     'ci.yml/system-durations': DURATIONS,
-    **dict.fromkeys([f'ci.yml/{job}' for job in ('linux', 'macos')], APP | SCAN_ARCHIVE),
+    # Each platform's build, its test shards and its static parts (ADR-0121).
+    **dict.fromkeys(
+        [
+            f'ci.yml/{stage}-{job}'
+            for stage in ('build', 'test', 'static')
+            for job in ('linux', 'macos')
+        ],
+        APP | SCAN_ARCHIVE,
+    ),
     'ci.yml/app-wasm': WASM,
     'pages.yml/wasm': WASM,
     'crysta-sdk.yml/build': {

@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
-- **Implementation:** 🟡 Partially implemented — the shard table and crysta's Linux Python shards are in; the edi platforms follow
+- **Implementation:** 🟡 Partially implemented — crysta's Linux Python shards and edi's Linux, macOS and Windows jobs are in; WebAssembly and the same-shape check follow
 - **Priority:** High
 
 ## Context
@@ -25,6 +25,19 @@ unequal time, since a few files hold most of the run time.
    Windows 3, macOS 2, WebAssembly 1 until measured), sized to the runners each platform has.
 4. **Acceptance:** each platform's critical path, its build plus its slowest shard, is at most what it was before,
    measured on CI. The system tier stays nightly and release-only, in its own jobs.
+
+## How edi's jobs follow it
+
+- `build · <platform>` builds the native code (kept as `edi-native-<sdk>`) and the app, saves the compiler cache,
+  keeps the app for the system jobs and lists the files the static checks must take.
+- `test · <platform> · k/N` restores that native build. Every shard runs its slice of the core tests (pytest-split
+  over the committed `tools/ci/test-durations.json`, `EDI_TEST_SHARD`), and `tools/ci/ci_shard.py` gives it its
+  share of the other test steps, from the step times in `tools/ci/ci-shards.json`. A shard that runs an app step
+  builds the app from the build job's compiler cache, since those steps build their own test targets in `build/app`.
+- `static · <platform> · k/N` (Linux and macOS, which the table lists under `static`) configures the app's tree from
+  the native build, runs moc, then its part of clang-tidy and cppcheck on all the runner's cores.
+- `report · <platform>` checks that the static parts processed every unit of the build's list
+  (`tools/ci/static_join.py`) and lists every red job and step of the platform (`tools/ci/run_report.py --platform`).
 
 ## Consequences
 

@@ -2,12 +2,14 @@
 """One table of every job and step of this CI run, and whether any of them failed.
 
     python3 tools/ci/run_report.py [--run ID] [--attempt N] [--summary FILE] [--advisory JOB ...]
+                                   [--platform NAME]
 
 Reads the run's jobs from GitHub (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID and
 GITHUB_RUN_ATTEMPT by default), writes a Markdown table to the job summary and prints the failures.
 It exits 1 when any other job of the run failed, timed out or was cancelled, so the run's last job
 names every red at once. An advisory job's red is listed but fails nothing. The report job itself
-is still running and is left out by its name.
+is still running and is left out by its name. With --platform, only that platform's build, test and
+static jobs are read: the platform's own report (ADR-0121).
 """
 
 from __future__ import annotations
@@ -21,6 +23,13 @@ from pathlib import Path
 
 RED = {'failure', 'timed_out', 'cancelled', 'startup_failure', 'action_required'}
 SELF = 'Report'
+STAGES = ('build', 'test', 'static')
+
+
+def on_platform(name: str, platform: str) -> bool:
+    """Whether a job is the platform's build, test or static job, as `test · Linux · 1/4`."""
+    parts = name.split(' · ')
+    return len(parts) >= 2 and parts[0] in STAGES and parts[1] == platform
 
 
 def jobs(repo: str, run: str, attempt: str, token: str) -> list[dict]:
@@ -90,13 +99,17 @@ def main() -> int:
     parser.add_argument('--attempt', default=os.environ.get('GITHUB_RUN_ATTEMPT', '1'))
     parser.add_argument('--summary', default=os.environ.get('GITHUB_STEP_SUMMARY', ''))
     parser.add_argument('--advisory', nargs='*', default=[], help='jobs whose red fails nothing')
+    parser.add_argument('--platform', default='', help="only this platform's jobs")
     args = parser.parse_args()
     repo = os.environ.get('GITHUB_REPOSITORY', '')
     token = os.environ.get('GITHUB_TOKEN', '')
     if not (repo and args.run and token):
         print('run-report: needs GITHUB_REPOSITORY, a run id and GITHUB_TOKEN', file=sys.stderr)
         return 2
-    lines, reds, advised = report(jobs(repo, args.run, args.attempt, token), set(args.advisory))
+    found = jobs(repo, args.run, args.attempt, token)
+    if args.platform:
+        found = [job for job in found if on_platform(job.get('name', ''), args.platform)]
+    lines, reds, advised = report(found, set(args.advisory))
     heading = f'## {len(reds)} red jobs' if reds else '## Every job passed or was skipped'
     notes = [f'- {red}' for red in reds] + [f'- {red} (advisory)' for red in advised]
     text = '\n'.join([heading, '', *notes, '', *lines, ''])

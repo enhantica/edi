@@ -82,6 +82,13 @@ jobs:
       app_build: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || steps.filter.outputs.app_build == 'true' }}
       crysta_sha: ${{ steps.crysta-source.outputs.sha }}
       wasm_build: ${{ steps.filter.outputs.wasm_build == 'true' }}
+      # Each platform's test shards and static parts (tools/ci/ci-shards.json, ADR-0121).
+      shards_linux: ${{ steps.shards.outputs.Linux }}
+      shards_macos: ${{ steps.shards.outputs.macOS }}
+      shards_windows: ${{ steps.shards.outputs.Windows }}
+      shards_webassembly: ${{ steps.shards.outputs.WebAssembly }}
+      static_linux: ${{ steps.shards.outputs.static_Linux }}
+      static_macos: ${{ steps.shards.outputs.static_macOS }}
     steps:
       # The pull request this run belongs to, which the CI evidence reads once GitHub no longer lists it.
       - name: The pull request this run checks
@@ -96,6 +103,13 @@ jobs:
       - name: Read the crysta pin
         id: crysta-source
         run: pixi run bash tools/ci/crysta-source.sh
+      - name: The test shards and static parts of each platform
+        id: shards
+        run: |
+          for platform in Linux macOS Windows WebAssembly; do
+            echo "$platform=$(python3 tools/ci/ci_shard.py matrix "$platform")" >> "$GITHUB_OUTPUT"
+            echo "static_$platform=$(python3 tools/ci/ci_shard.py static "$platform")" >> "$GITHUB_OUTPUT"
+          done
       - uses: dorny/paths-filter@v3
         id: filter
         with:
@@ -176,11 +190,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash tools/ci/lint.sh policy
 
-  # Each platform in one job (owner record 2026-11-30): the native build once, then the native, core, CLI and app
-  # checks, each running even when one before it failed, so one run names every red of the platform. audit, docs,
-  # notebooks, static and the WebAssembly app restore this native build; the system jobs this app.
-  linux:
-    name: Linux
+  # Each platform builds once, then runs its test shards and static parts beside each other, then one report of
+  # every red of the platform (ADR-0121; the shard counts are tools/ci/ci-shards.json). audit, docs, notebooks and
+  # the WebAssembly app restore the build job's native build; the system jobs its app.
+  build-linux:
+    name: build · Linux
     if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false }}
     environment: crysta-sdk
     needs: [changes, sdk-linux]
@@ -194,7 +208,7 @@ jobs:
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
-    steps: &platform-steps
+    steps: &build-steps
       - &windows-git
         name: Enable long paths on Windows
         if: runner.os == 'Windows'
@@ -250,47 +264,8 @@ jobs:
           path: build/edi-native-artifact
           retention-days: 7
           if-no-files-found: error
-      # The tests need only the build, so each runs even when the step before it failed.
-      - name: C++ unit tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: pixi run --skip-deps cpp-test
-      - name: Standalone and Python fit output agree
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: pixi run --skip-deps cli-stream-parity
-      # Each check and test tier below needs only the build, so it runs and reports even when an earlier one failed.
-      - name: The crysta consumer proof
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: pixi run crysta-consumer
-      - name: Python surface, CLI vocabulary and label registry checks
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: |
-          status=0
-          pixi run --skip-deps python-surface-superset || status=1
-          pixi run --skip-deps python-surface-check || status=1
-          pixi run --skip-deps cli-vocabulary-check || status=1
-          pixi run --skip-deps display-sources-check || status=1
-          pixi run --skip-deps label-registry-check || status=1
-          exit $status
-      # The declared group runs as parallel jobs (owner, 2026-10-08): the C++ unit tests, unit and
-      # integration here, and the system tier in the three `system` jobs below, which pull requests skip.
-      - name: Tests (declared group, C++ unit, unit and integration)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: pixi run --skip-deps core-tests
-        env:
-          # Name every test over a second, so a slow one shows in the log.
-          PYTEST_ADDOPTS: --durations=0 --durations-min=1
-          EDI_RUN_NIGHTLY_ONLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
-          EDI_RUN_WEEKLY_ONLY: ${{ github.event.schedule == '15 2 * * 0' }}
-      # It takes about 8 minutes, so it runs on main pushes, the nightly and manual runs, not on pull requests.
-      - name: The two-thread witness (ThreadSanitizer)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && env.APP_PLATFORM == 'Linux' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) }}
-        # A hang must fail the step instead of holding the run.
-        timeout-minutes: 20
-        run: pixi run --skip-deps tsan-worker
-      - name: Execute the CLI projects through python -m edi fit
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.core_only != true }}
-        run: pixi run --skip-deps cli-projects
-      - name: Decide whether this run builds and tests the app
+      - &app-inputs
+        name: Decide whether this run builds and tests the app
         if: ${{ !cancelled() }}
         id: inputs
         env:
@@ -317,11 +292,6 @@ jobs:
         id: apphost
         if: ${{ !cancelled() && (runner.os != 'Windows' && (steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app app-build
-      # The voice input tests read the tiny Whisper model and the Silero speech detector from build/voice-models; both
-      # are downloaded and checked here, never inside a test (ADR-0107).
-      - name: Fetch the tiny speech model for the voice input tests
-        if: ${{ !cancelled() && (runner.os != 'Windows' && (steps.inputs.outputs.run == 'true')) }}
-        run: pixi run --skip-deps voice-models --test
       - name: Compiler cache statistics
         if: ${{ !cancelled() && (runner.os != 'Windows' && (steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app ccache --show-stats
@@ -357,10 +327,146 @@ jobs:
         with:
           path: build/tutorial-transactions
           key: edi-observer-${{ env.APP_PLATFORM }}-${{ github.run_id }}
+      # What the C++ static checks below must take from the compile commands of this full build.
+      - name: List the files the static checks take from this build
+        id: static-list
+        if: ${{ runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true') }}
+        run: |
+          status=0
+          pixi run -e cpp-lint cpp-tidy list || status=1
+          pixi run -e cpp-lint cpp-cppcheck list || status=1
+          exit $status
+      - name: Keep that list for the static parts' report
+        if: ${{ !cancelled() && steps.static-list.outcome == 'success' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: static-full-${{ env.APP_PLATFORM }}
+          path: build/static/list/*.txt
+          retention-days: 7
+          if-no-files-found: error
+      - name: Compile the app for WebAssembly
+        if: ${{ runner.os != 'Windows' && (!cancelled() && env.APP_PLATFORM == 'Linux') }}
+        run: echo "WebAssembly builds and browser checks run in the dedicated app · WebAssembly job."
+
+  test-linux:
+    name: test · Linux · ${{ matrix.shard }}
+    if: ${{ !cancelled() && needs.build-linux.result == 'success' }}
+    environment: crysta-sdk
+    needs: [changes, build-linux]
+    env:
+      APP_PLATFORM: Linux
+      PLATFORM_SDK: linux-64
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      # edi's own C++ builds without a warning (ADR-0093).
+      EDI_WERROR: 'ON'
+      SHARD: ${{ matrix.shard }}
+      CI_CADENCE: ${{ (github.event_name == 'schedule' || inputs.release == true) && 'night' || github.event_name == 'push' && 'push' || 'pr' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.shards_linux) }}
+    runs-on: *linux
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps: &test-steps
+      - *native-checkout
+      - uses: ./.github/actions/setup-pixi
+      - name: Keep the selected Bash available to test subprocesses
+        shell: bash
+        run: python tools/ci/native_shell.py "$BASH"
+      # Read only: the build job saved this run's cache, which a shard's app build reads.
+      - id: ccache
+        uses: ./.github/actions/ccache
+        with:
+          max-size: 1G
+      - name: Restore the build job's compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/edi-ccache
+          key: ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}
+            ccache2-app-${{ runner.os }}-${{ runner.arch }}-
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: ${{ env.PLATFORM_SDK }}
+      - uses: ./.github/actions/edi-native
+        with:
+          platform: ${{ env.PLATFORM_SDK }}
+      - *crysta-source
+      # The build job's native build, checked and unpacked; this compiles nothing.
+      - name: Restore this run's native build
+        id: build
+        run: pixi run core-build
+      - *app-inputs
+      # This shard's units (tools/ci/ci_shard.py over tools/ci/ci-shards.json); every shard runs its slice of the core
+      # tests.
+      - name: The steps this shard runs
+        id: shard
+        run: python3 tools/ci/ci_shard.py steps "$APP_PLATFORM" "$SHARD" "$CI_CADENCE" >> "$GITHUB_OUTPUT"
+      - name: Build the app from the build job's compiler cache
+        id: apphost
+        if: ${{ !cancelled() && steps.inputs.outputs.run == 'true' && steps.shard.outputs.app == 'true' }}
+        run: pixi run -e app app-build
+      # The voice input tests read the tiny Whisper model and the Silero speech detector from build/voice-models; both
+      # are downloaded and checked here, never inside a test (ADR-0107).
+      - name: Fetch the tiny speech model for the voice input tests
+        if: ${{ steps.shard.outputs.voice == 'true' && (!cancelled() && (runner.os != 'Windows' && (steps.inputs.outputs.run == 'true'))) }}
+        run: pixi run --skip-deps voice-models --test
+      # The tests need only the build, so each runs even when the step before it failed.
+      - name: C++ unit tests
+        if: ${{ steps.shard.outputs.cpp_unit == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
+        run: pixi run --skip-deps cpp-test
+      - name: Standalone and Python fit output agree
+        if: ${{ steps.shard.outputs.fit_agree == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
+        run: pixi run --skip-deps cli-stream-parity
+      # Each check and test tier below needs only the build, so it runs and reports even when an earlier one failed.
+      - name: The crysta consumer proof
+        if: ${{ steps.shard.outputs.consumer == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
+        run: pixi run crysta-consumer
+      - name: Python surface, CLI vocabulary and label registry checks
+        if: ${{ steps.shard.outputs.surface_checks == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
+        run: |
+          status=0
+          pixi run --skip-deps python-surface-superset || status=1
+          pixi run --skip-deps python-surface-check || status=1
+          pixi run --skip-deps cli-vocabulary-check || status=1
+          pixi run --skip-deps display-sources-check || status=1
+          pixi run --skip-deps label-registry-check || status=1
+          exit $status
+      # The declared group runs as parallel jobs (owner, 2026-10-08): the C++ unit tests, unit and
+      # integration here, and the system tier in the three `system` jobs below, which pull requests skip.
+      - name: Tests (declared group, C++ unit, unit and integration)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pixi run --skip-deps core-tests
+        env:
+          EDI_TEST_SHARD: ${{ matrix.shard }}
+          # Name every test over a second, so a slow one shows in the log.
+          PYTEST_ADDOPTS: --durations=0 --durations-min=1
+          EDI_RUN_NIGHTLY_ONLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
+          EDI_RUN_WEEKLY_ONLY: ${{ github.event.schedule == '15 2 * * 0' }}
+      - name: Keep this shard's test times
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: test-durations-core-${{ env.APP_PLATFORM }}-${{ strategy.job-index }}
+          path: build/test-durations-core-*.json
+          retention-days: 7
+          if-no-files-found: ignore
+      # It takes about 8 minutes, so it runs on main pushes, the nightly and manual runs, not on pull requests.
+      - name: The two-thread witness (ThreadSanitizer)
+        if: ${{ steps.shard.outputs.tsan == 'true' && (!cancelled() && steps.build.outcome == 'success' && env.APP_PLATFORM == 'Linux' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true)) }}
+        # A hang must fail the step instead of holding the run.
+        timeout-minutes: 20
+        run: pixi run --skip-deps tsan-worker
+      - name: Execute the CLI projects through python -m edi fit
+        if: ${{ steps.shard.outputs.cli_projects == 'true' && (!cancelled() && steps.build.outcome == 'success' && inputs.core_only != true) }}
+        run: pixi run --skip-deps cli-projects
       # The checks and test tiers below need the app build, not each other: each runs and reports even when an
       # earlier one failed (owner, 2026-11-15).
       - name: Check assistant edits, controls and runtime lifetime
-        if: ${{ runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success') }}
+        if: ${{ steps.shard.outputs.assistant == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         run: |
           status=0
           pixi run -e app --skip-deps app-test-trial-lock || status=1
@@ -373,20 +479,20 @@ jobs:
       # The integration tests whose wiring vectors run on the real app skip in the core job, which has no app. They
       # run here, on every run, on the test runner just built from this commit; without it they fail.
       - name: Native wiring vectors on this run's test runner
-        if: ${{ runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome != 'failure') }}
+        if: ${{ steps.shard.outputs.wiring == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome != 'failure')) }}
         run: pixi run --skip-deps native-wiring
         env:
           EDI_APP_TEST_RUNNER: ${{ github.workspace }}/build/app/app/edi_app_tests
       # Voice input on every run (ADR-0107): the recogniser on the tiny model, then the whole journey in the app with a
       # recorded clip in place of the microphone. Neither touches a real microphone.
       - name: Voice input recogniser, request owner and Unicode install path
-        if: ${{ runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success') }}
+        if: ${{ steps.shard.outputs.voice == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         run: |
           pixi run -e app --skip-deps app-test-audio-capture
           pixi run -e app --skip-deps app-test-voice
       - name: Voice input journey in the app (tests/system/app/test_assistant_voice_input.py)
         id: voicejourney
-        if: ${{ runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success') }}
+        if: ${{ steps.shard.outputs.voice == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success')) }}
         run: >-
           pixi run --skip-deps python -m pytest tests/system/app/test_assistant_voice_input.py -vv
           --basetemp build/voice-journey
@@ -394,7 +500,7 @@ jobs:
           EDI_APP_TEST_RUNNER: ${{ github.workspace }}/build/app/app/edi_app_tests
       # The app's last state and logs, which the failure message only points at.
       - name: Keep the voice input journey's receipts
-        if: ${{ !cancelled() && steps.voicejourney.outcome == 'failure' }}
+        if: ${{ steps.shard.outputs.voice == 'true' && (!cancelled() && steps.voicejourney.outcome == 'failure') }}
         uses: ./.github/actions/store
         with:
           artifact: voice-journey-${{ env.APP_PLATFORM }}
@@ -406,48 +512,204 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: qmllint over edi's QML (zero warnings)
-        if: ${{ runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true') }}
+        if: ${{ steps.shard.outputs.qml == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app --skip-deps app-lint
       - name: qmlformat changes nothing
-        if: ${{ runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true') }}
+        if: ${{ steps.shard.outputs.qml == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app --skip-deps app-format-check
       # The documentation walkthroughs replayed fast with real input and no images (ADR-0060): each must finish.
       - name: Fast replay of the documentation walkthroughs
-        if: ${{ runner.os == 'Linux' && (!cancelled() && steps.inputs.outputs.run == 'true') }}
+        if: ${{ steps.shard.outputs.replay == 'true' && (runner.os == 'Linux' && (!cancelled() && steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app --skip-deps docs-replay
-      # What the C++ static checks below must take from the compile commands of this full build.
-      - name: List the files the static checks take from this build
-        id: static-list
-        if: ${{ runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true') }}
+      # The Qt test prerequisites, made before the tests that use them and outside their timing: standalone
+      # log, feedback and browser-geometry probes, plus a documentation capture from the app just built.
+      - name: Prepare the onboarding test prerequisites
+        id: onboarding
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success')) }}
+        run: pixi run -e app --skip-deps onboarding-probes && pixi run -e app --skip-deps onboarding-capture
+      # The Linux app contract consumes real traces on the runs that execute group-app.
+      - name: Prepare the Linux app contract traces
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name != 'pull_request' && github.event_name != 'schedule' && steps.onboarding.outcome == 'success') }}
+        run: pixi run -e app --skip-deps app-watchdog --prepare-only
+      # ADR-0102 R4: the nightly scenarios run on the owner's full scan archive, the asset 44k.zip of the release
+      # large-datasets of enhantica/edi-data (large data stays out of git), checked and cached by the SHA-256 that
+      # scan-source.json names.
+      - name: Name the nightly scan archive
+        id: scan-archive
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name == 'schedule' && steps.apphost.outcome == 'success') }}
         run: |
-          status=0
-          pixi run -e cpp-lint cpp-tidy list || status=1
-          pixi run -e cpp-lint cpp-cppcheck list || status=1
-          exit $status
-      # edi's C++ static checks (ADR-0093) on this build: clang-tidy and cppcheck over every file, on all the machine's
-      # cores, then the check that together they processed every unit of the list above with zero findings.
+          sha256="$(python3 -c "import json; print(json.load(open('tests/fixtures/ui_responsiveness/scan-source.json'))['archive_sha256'])")"
+          echo "sha256=$sha256" >>"$GITHUB_OUTPUT"
+      - name: Restore the nightly scan archive
+        id: scan-archive-cache
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (!cancelled() && steps.scan-archive.outcome == 'success') }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/scan-archive/44k.zip
+          key: edi-scan-archive-${{ steps.scan-archive.outputs.sha256 }}
+      - name: Fetch the nightly scan archive from edi-data
+        id: scan-archive-fetch
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (!cancelled() && steps.scan-archive.outcome == 'success' && steps.scan-archive-cache.outputs.cache-hit != 'true') }}
+        env:
+          ARCHIVE: ${{ runner.temp }}/scan-archive/44k.zip
+          SHA256: ${{ steps.scan-archive.outputs.sha256 }}
+          URL: https://github.com/enhantica/edi-data/releases/download/large-datasets/44k.zip
+        run: |
+          mkdir -p "$(dirname "$ARCHIVE")"
+          curl -fsSL --retry 3 -o "$ARCHIVE.part" "$URL"
+          if ! echo "$SHA256  $ARCHIVE.part" | sha256sum --check --status; then
+            rm -f "$ARCHIVE.part"
+            echo "::error::$URL is not the nightly scan archive with SHA-256 $SHA256"
+            exit 1
+          fi
+          mv "$ARCHIVE.part" "$ARCHIVE"
+      - name: Keep the nightly scan archive
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (!cancelled() && steps.scan-archive-fetch.outcome == 'success') }}
+        uses: ./.github/actions/store
+        with:
+          path: ${{ runner.temp }}/scan-archive/44k.zip
+          key: edi-scan-archive-${{ steps.scan-archive.outputs.sha256 }}
+      # R1 reports GUI pauses on the nightly schedule and still verifies the injected controls. Without the archive, or
+      # with another one, the step ends red before any scenario starts.
+      - name: Report the nightly GUI watchdog scenarios
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name == 'schedule' && steps.apphost.outcome == 'success') }}
+        env:
+          EDI_WATCHDOG_ARCHIVE: ${{ runner.temp }}/scan-archive/44k.zip
+        run: pixi run -e app --skip-deps app-watchdog --nightly
+      - name: Upload the GUI watchdog's records
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name != 'pull_request' && steps.apphost.outcome == 'success') }}
+        uses: ./.github/actions/store
+        with:
+          artifact: app-watchdog-${{ env.APP_PLATFORM }}
+          withhold: 'true'
+          path: |
+            build/app/watchdog/runs/*/trace.jsonl
+            build/app/watchdog/runs/*/app.log
+            build/app/watchdog/runs/manifest.json
+          if-no-files-found: ignore
+      # About 9 minutes on each platform, so main pushes, the nightly and manual runs only.
+      - name: The app group's Python tests (tests/integration/app)
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.onboarding.outcome == 'success')) }}
+        run: pixi run --skip-deps group-app
+        env:
+          # Name every test over a second, so a slow one shows in the log.
+          PYTEST_ADDOPTS: --durations=0 --durations-min=1
+          # The watchdog's fresh observations of this build, for the UI acceptance tests (Linux, where they are made).
+          EDI_UI_EVIDENCE: ${{ github.workspace }}/build/app/watchdog/runs
+      # The app's own tests run only at night and in the release run.
+      - name: The app's Qt Quick Test tier
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success')) }}
+        # Qt Test's own per-function limit is 5 min; 4 min (the slowest data row seen took 83 s) names a hung test.
+        timeout-minutes: 120
+        env:
+          QTEST_FUNCTION_TIMEOUT: '240000'
+        run: pixi run -e app --skip-deps app-test
+      - name: The UI test against the one committed image set
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success')) }}
+        run: pixi run -e app --skip-deps app-ui-test
+      - name: Upload the UI test's images and similarity maps
+        if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success')) }}
+        uses: ./.github/actions/store
+        with:
+          artifact: app-ui-${{ env.APP_PLATFORM }}
+          withhold: 'true'
+          path: |
+            build/app/ui-actual
+            build/app/ui-diff
+          if-no-files-found: ignore
+          retention-days: 7  # a red UI check is inspected within days
+      # Each delivered surface carries the notices of exactly the components it ships, checked on the real outputs this
+      # job has built: the desktop install, the Python wheel and the CLI with the notices its build puts beside it
+      # (tests/system/py/test_distribution_licences.py, which the system parts leave to this job and app-wasm). On
+      # Linux only: the lists do not depend on the platform.
+      - name: Stage the desktop, Python and CLI surfaces
+        id: surfaces
+        if: ${{ steps.shard.outputs.surfaces == 'true' && (runner.os != 'Windows' && (!cancelled() && env.APP_PLATFORM == 'Linux' && steps.apphost.outcome == 'success')) }}
+        run: pixi run --skip-deps python tests/fixtures/distribution_licences/stage.py --surfaces desktop,python,cli
+      - name: Check those surfaces' notices
+        if: ${{ steps.shard.outputs.surfaces == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.surfaces.outcome == 'success')) }}
+        run: pixi run --skip-deps python -m pytest tests/system/py/test_distribution_licences.py -k "desktop or python or cli"
+      - name: app-build recovers a build/app configured under another toolchain
+        if: ${{ steps.shard.outputs.recovery == 'true' && (runner.os != 'Windows' && (!cancelled() && needs.changes.outputs.app_build == 'true' && steps.inputs.outputs.run == 'true')) }}
+        run: pixi run -e app --skip-deps app-build-recovery
+
+  static-linux:
+    name: static · Linux · ${{ matrix.shard }}
+    if: ${{ !cancelled() && needs.build-linux.result == 'success' && inputs.core_only != true }}
+    environment: crysta-sdk
+    needs: [changes, build-linux]
+    env:
+      APP_PLATFORM: Linux
+      PLATFORM_SDK: linux-64
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      # edi's own C++ builds without a warning (ADR-0093).
+      EDI_WERROR: 'ON'
+      STATIC_PART: ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.shards_linux) }}
+    runs-on: *linux
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps: &static-steps
+      - *native-checkout
+      - uses: ./.github/actions/setup-pixi
+      # Read only: the build job saved this run's cache, which a shard's app build reads.
+      - id: ccache
+        uses: ./.github/actions/ccache
+        with:
+          max-size: 1G
+      - name: Restore the build job's compiler cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/edi-ccache
+          key: ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}
+            ccache2-app-${{ runner.os }}-${{ runner.arch }}-
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: ${{ env.PLATFORM_SDK }}
+      - uses: ./.github/actions/edi-native
+        with:
+          platform: ${{ env.PLATFORM_SDK }}
+      - *crysta-source
+      - *app-inputs
+      - name: Restore this run's native build
+        if: steps.inputs.outputs.run == 'true'
+        run: pixi run core-build
+      # Configured as the build job configures, so the parts name the compile commands its list names.
+      - name: Configure the app's build tree
+        if: steps.inputs.outputs.run == 'true'
+        run: pixi run -e app app-build
+        env:
+          EDI_APP_CONFIGURE_ONLY: '1'
       - name: moc for every app target, which clang-tidy reads
         id: moc
-        if: ${{ runner.os != 'Windows' && (!cancelled() && steps.apphost.outcome == 'success') }}
+        if: steps.inputs.outputs.run == 'true'
         run: pixi run -e app --skip-deps app-moc
+      # Each check runs after the other failed too, so one round lists every finding.
       - name: clang-tidy with the Clang Static Analyzer (zero findings)
         if: ${{ !cancelled() && steps.moc.outcome == 'success' }}
-        run: EDI_TIDY_JOBS="$(getconf _NPROCESSORS_ONLN)" pixi run -e cpp-lint cpp-tidy all
+        run: EDI_TIDY_JOBS="$(getconf _NPROCESSORS_ONLN)" pixi run -e cpp-lint cpp-tidy "$STATIC_PART"
       - name: cppcheck (zero findings)
         if: ${{ !cancelled() && steps.moc.outcome == 'success' }}
-        run: pixi run -e cpp-lint cpp-cppcheck all
-      - name: The analyzers processed every unit of the full build with zero findings
-        if: ${{ !cancelled() && steps.static-list.outcome == 'success' && steps.moc.outcome == 'success' }}
-        run: |
-          mkdir -p build/static-join
-          cp -R build/static/list "build/static-join/static-full-$APP_PLATFORM"
-          cp -R build/static/processed "build/static-join/static-part-$APP_PLATFORM-1"
-          python3 tools/ci/static_join.py "$APP_PLATFORM" 1 build/static-join
+        run: pixi run -e cpp-lint cpp-cppcheck "$STATIC_PART"
+      - name: Keep the files the analyzers processed, for the platform's report
+        if: ${{ !cancelled() && steps.moc.outcome == 'success' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: static-part-${{ env.APP_PLATFORM }}-${{ strategy.job-index }}
+          path: build/static/processed/*.txt
+          retention-days: 7
+          if-no-files-found: error
       # Until this platform's record of what the checks took before the split is committed (or on a manual run with
       # static_capture), both checks also run unsplit on this build, keeping their own output and the compile databases.
       - name: moc for every app target, for the unsplit static checks
         id: capture-moc
-        if: ${{ runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true' && (inputs.static_capture == true || hashFiles(format('tests/fixtures/static_checks/{0}.txt', env.APP_PLATFORM == 'macOS' && 'macos' || 'linux')) == '')) }}
+        if: ${{ runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true' && strategy.job-index == 0 && (inputs.static_capture == true || hashFiles(format('tests/fixtures/static_checks/{0}.txt', env.APP_PLATFORM == 'macOS' && 'macos' || 'linux')) == '')) }}
         run: pixi run -e app --skip-deps app-moc
       - name: The unsplit clang-tidy run, kept
         if: ${{ runner.os != 'Windows' && (!cancelled() && steps.capture-moc.outcome == 'success') }}
@@ -464,125 +726,55 @@ jobs:
           path: build/static-capture
           retention-days: 7
           if-no-files-found: error
-      # The Qt test prerequisites, made before the tests that use them and outside their timing: standalone
-      # log, feedback and browser-geometry probes, plus a documentation capture from the app just built.
-      - name: Prepare the onboarding test prerequisites
-        id: onboarding
-        if: ${{ runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success') }}
-        run: pixi run -e app --skip-deps onboarding-probes && pixi run -e app --skip-deps onboarding-capture
-      # The Linux app contract consumes real traces on the runs that execute group-app.
-      - name: Prepare the Linux app contract traces
-        if: ${{ runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name != 'pull_request' && github.event_name != 'schedule' && steps.onboarding.outcome == 'success' }}
-        run: pixi run -e app --skip-deps app-watchdog --prepare-only
-      # ADR-0102 R4: the nightly scenarios run on the owner's full scan archive, the asset 44k.zip of the release
-      # large-datasets of enhantica/edi-data (large data stays out of git), checked and cached by the SHA-256 that
-      # scan-source.json names.
-      - name: Name the nightly scan archive
-        id: scan-archive
-        if: ${{ runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name == 'schedule' && steps.apphost.outcome == 'success' }}
-        run: |
-          sha256="$(python3 -c "import json; print(json.load(open('tests/fixtures/ui_responsiveness/scan-source.json'))['archive_sha256'])")"
-          echo "sha256=$sha256" >>"$GITHUB_OUTPUT"
-      - name: Restore the nightly scan archive
-        id: scan-archive-cache
-        if: ${{ !cancelled() && steps.scan-archive.outcome == 'success' }}
-        uses: actions/cache/restore@v4
+
+  report-linux:
+    name: report · Linux
+    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false }}
+    needs: [changes, build-linux, test-linux, static-linux]
+    runs-on: *linux
+    env:
+      APP_PLATFORM: Linux
+      STATIC_PARTS: ${{ needs.changes.outputs.static_linux }}
+      STATIC_RESULT: ${{ needs.static-linux.result }}
+    timeout-minutes: 20
+    steps: &report-steps
+      - uses: actions/checkout@v5
         with:
-          path: ${{ runner.temp }}/scan-archive/44k.zip
-          key: edi-scan-archive-${{ steps.scan-archive.outputs.sha256 }}
-      - name: Fetch the nightly scan archive from edi-data
-        id: scan-archive-fetch
-        if: ${{ !cancelled() && steps.scan-archive.outcome == 'success' && steps.scan-archive-cache.outputs.cache-hit != 'true' }}
+          fetch-depth: 0  # the static join reads what changed since the committed list
+      - name: Decide whether this run builds and tests the app
+        id: inputs
         env:
-          ARCHIVE: ${{ runner.temp }}/scan-archive/44k.zip
-          SHA256: ${{ steps.scan-archive.outputs.sha256 }}
-          URL: https://github.com/enhantica/edi-data/releases/download/large-datasets/44k.zip
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          mkdir -p "$(dirname "$ARCHIVE")"
-          curl -fsSL --retry 3 -o "$ARCHIVE.part" "$URL"
-          if ! echo "$SHA256  $ARCHIVE.part" | sha256sum --check --status; then
-            rm -f "$ARCHIVE.part"
-            echo "::error::$URL is not the nightly scan archive with SHA-256 $SHA256"
-            exit 1
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo run=true >> "$GITHUB_OUTPUT"
+            exit 0
           fi
-          mv "$ARCHIVE.part" "$ARCHIVE"
-      - name: Keep the nightly scan archive
-        if: ${{ !cancelled() && steps.scan-archive-fetch.outcome == 'success' }}
-        uses: ./.github/actions/store
+          python3 tools/ci/app_inputs.py "$BASE" HEAD >> "$GITHUB_OUTPUT"
+      - name: Fetch the build job's list and the static parts' reports
+        if: ${{ steps.inputs.outputs.run == 'true' && env.STATIC_PARTS != '0' }}
+        uses: actions/download-artifact@v4
         with:
-          path: ${{ runner.temp }}/scan-archive/44k.zip
-          key: edi-scan-archive-${{ steps.scan-archive.outputs.sha256 }}
-      # R1 reports GUI pauses on the nightly schedule and still verifies the injected controls. Without the archive, or
-      # with another one, the step ends red before any scenario starts.
-      - name: Report the nightly GUI watchdog scenarios
-        if: ${{ runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name == 'schedule' && steps.apphost.outcome == 'success' }}
+          pattern: 'static-{full,part}-${{ env.APP_PLATFORM }}*'
+          path: build/static
+      - name: The static parts processed every unit of the full build with zero findings
+        if: ${{ !cancelled() && steps.inputs.outputs.run == 'true' && env.STATIC_PARTS != '0' }}
+        run: |
+          status=0
+          if [ "$STATIC_RESULT" != success ]; then
+            echo "static · $APP_PLATFORM: the parts ended $STATIC_RESULT: a finding, or a part that did not finish"
+            status=1
+          fi
+          python3 tools/ci/static_join.py "$APP_PLATFORM" "$STATIC_PARTS" build/static || status=1
+          exit $status
+      - name: Every job's and step's result on this platform
+        if: ${{ !cancelled() }}
         env:
-          EDI_WATCHDOG_ARCHIVE: ${{ runner.temp }}/scan-archive/44k.zip
-        run: pixi run -e app --skip-deps app-watchdog --nightly
-      - name: Upload the GUI watchdog's records
-        if: ${{ runner.os != 'Windows' && !cancelled() && env.APP_PLATFORM == 'Linux' && github.event_name != 'pull_request' && steps.apphost.outcome == 'success' }}
-        uses: ./.github/actions/store
-        with:
-          artifact: app-watchdog-${{ env.APP_PLATFORM }}
-          withhold: 'true'
-          path: |
-            build/app/watchdog/runs/*/trace.jsonl
-            build/app/watchdog/runs/*/app.log
-            build/app/watchdog/runs/manifest.json
-          if-no-files-found: ignore
-      # About 9 minutes on each platform, so main pushes, the nightly and manual runs only.
-      - name: The app group's Python tests (tests/integration/app)
-        if: ${{ runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.onboarding.outcome == 'success') }}
-        run: pixi run --skip-deps group-app
-        env:
-          # Name every test over a second, so a slow one shows in the log.
-          PYTEST_ADDOPTS: --durations=0 --durations-min=1
-          # The watchdog's fresh observations of this build, for the UI acceptance tests (Linux, where they are made).
-          EDI_UI_EVIDENCE: ${{ github.workspace }}/build/app/watchdog/runs
-      # The app's own tests run only at night and in the release run.
-      - name: The app's Qt Quick Test tier
-        if: ${{ runner.os != 'Windows' && (!cancelled() && (github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success') }}
-        # Qt Test's own per-function limit is 5 min; 4 min (the slowest data row seen took 83 s) names a hung test.
-        timeout-minutes: 120
-        env:
-          QTEST_FUNCTION_TIMEOUT: '240000'
-        run: pixi run -e app --skip-deps app-test
-      - name: The UI test against the one committed image set
-        if: ${{ runner.os != 'Windows' && (!cancelled() && (github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success') }}
-        run: pixi run -e app --skip-deps app-ui-test
-      - name: Upload the UI test's images and similarity maps
-        if: ${{ runner.os != 'Windows' && (!cancelled() && (github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success') }}
-        uses: ./.github/actions/store
-        with:
-          artifact: app-ui-${{ env.APP_PLATFORM }}
-          withhold: 'true'
-          path: |
-            build/app/ui-actual
-            build/app/ui-diff
-          if-no-files-found: ignore
-          retention-days: 7  # a red UI check is inspected within days
-      # Each delivered surface carries the notices of exactly the components it ships, checked on the real outputs this
-      # job has built: the desktop install, the Python wheel and the CLI with the notices its build puts beside it
-      # (tests/system/py/test_distribution_licences.py, which the system parts leave to this job and app-wasm). On
-      # Linux only: the lists do not depend on the platform.
-      - name: Stage the desktop, Python and CLI surfaces
-        id: surfaces
-        if: ${{ runner.os != 'Windows' && (!cancelled() && env.APP_PLATFORM == 'Linux' && steps.apphost.outcome == 'success') }}
-        run: pixi run --skip-deps python tests/fixtures/distribution_licences/stage.py --surfaces desktop,python,cli
-      - name: Check those surfaces' notices
-        if: ${{ runner.os != 'Windows' && (!cancelled() && steps.surfaces.outcome == 'success') }}
-        run: pixi run --skip-deps python -m pytest tests/system/py/test_distribution_licences.py -k "desktop or python or cli"
-      - name: app-build recovers a build/app configured under another toolchain
-        if: ${{ runner.os != 'Windows' && (!cancelled() && needs.changes.outputs.app_build == 'true' && steps.inputs.outputs.run == 'true') }}
-        run: pixi run -e app --skip-deps app-build-recovery
-      - name: Compile the app for WebAssembly
-        if: ${{ runner.os != 'Windows' && (!cancelled() && env.APP_PLATFORM == 'Linux') }}
-        run: echo "WebAssembly builds and browser checks run in the dedicated app · WebAssembly job."
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM"
 
-
-
-  macos:
-    name: macOS
+  build-macos:
+    name: build · macOS
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false }}
     environment: crysta-sdk
     needs: [changes, sdk-macos]
@@ -596,8 +788,64 @@ jobs:
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
-    steps: *platform-steps
+    steps: *build-steps
 
+  test-macos:
+    name: test · macOS · ${{ matrix.shard }}
+    if: ${{ !cancelled() && needs.build-macos.result == 'success' }}
+    environment: crysta-sdk
+    needs: [changes, build-macos]
+    env:
+      APP_PLATFORM: macOS
+      PLATFORM_SDK: osx-arm64
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      # edi's own C++ builds without a warning (ADR-0093).
+      EDI_WERROR: 'ON'
+      SHARD: ${{ matrix.shard }}
+      CI_CADENCE: ${{ (github.event_name == 'schedule' || inputs.release == true) && 'night' || github.event_name == 'push' && 'push' || 'pr' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.shards_macos) }}
+    runs-on: *macos
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps: *test-steps
+
+  static-macos:
+    name: static · macOS · ${{ matrix.shard }}
+    if: ${{ !cancelled() && needs.build-macos.result == 'success' && inputs.core_only != true }}
+    environment: crysta-sdk
+    needs: [changes, build-macos]
+    env:
+      APP_PLATFORM: macOS
+      PLATFORM_SDK: osx-arm64
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      # edi's own C++ builds without a warning (ADR-0093).
+      EDI_WERROR: 'ON'
+      STATIC_PART: ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.shards_macos) }}
+    runs-on: *macos
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps: *static-steps
+
+  report-macos:
+    name: report · macOS
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false }}
+    needs: [changes, build-macos, test-macos, static-macos]
+    runs-on: *linux
+    env:
+      APP_PLATFORM: macOS
+      STATIC_PARTS: ${{ needs.changes.outputs.static_macos }}
+      STATIC_RESULT: ${{ needs.static-macos.result }}
+    timeout-minutes: 20
+    steps: *report-steps
 
   audit:
     name: audit
@@ -605,7 +853,7 @@ jobs:
     environment: crysta-sdk
     # After this platform's native build, which it restores. It runs even when the native tests or core fail,
     # so one round lists every failure.
-    needs: [changes, linux]
+    needs: [changes, build-linux]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -653,7 +901,7 @@ jobs:
     environment: crysta-sdk
     # The tests that drive the app run the app and its test runner the app job built (edi-app-<platform>), so no
     # system job compiles them. Each platform waits for its own app job only (system-macos below).
-    needs: [changes, linux]
+    needs: [changes, build-linux]
     env:
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
     strategy:
@@ -705,7 +953,7 @@ jobs:
       # Each platform's app job keeps its app as soon as it is built. Whenever that job ran, each part restores its
       # own platform's app, and a part whose app was never built fails here.
       - name: Fetch the app and its test runner the app job built
-        if: (matrix.platform == 'Linux' && needs.linux.result || needs.macos.result) != 'skipped'
+        if: (matrix.platform == 'Linux' && needs.build-linux.result || needs.build-macos.result) != 'skipped'
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -716,18 +964,18 @@ jobs:
           fail-on-cache-miss: true
       # Without it the tests that need it say so themselves.
       - name: Fetch the tutorial transaction observer the app job built
-        if: (matrix.platform == 'Linux' && needs.linux.result || needs.macos.result) != 'skipped'
+        if: (matrix.platform == 'Linux' && needs.build-linux.result || needs.build-macos.result) != 'skipped'
         uses: actions/cache/restore@v4
         with:
           path: build/tutorial-transactions
           key: edi-observer-${{ matrix.platform }}-${{ github.run_id }}
       - name: Make them executable
-        if: (matrix.platform == 'Linux' && needs.linux.result || needs.macos.result) != 'skipped'
+        if: (matrix.platform == 'Linux' && needs.build-linux.result || needs.build-macos.result) != 'skipped'
         run: chmod +x build/app/app/edi_app build/app/app/edi_app_tests build/app/app/edi_assistant_guard
       # The app loads Qt and its other libraries from the app environment, which this job does not
       # otherwise install.
       - name: Install the app's environment
-        if: (matrix.platform == 'Linux' && needs.linux.result || needs.macos.result) != 'skipped'
+        if: (matrix.platform == 'Linux' && needs.build-linux.result || needs.build-macos.result) != 'skipped'
         run: pixi install -e app
       - name: Restore the recorded test durations
         uses: actions/cache/restore@v4
@@ -770,7 +1018,7 @@ jobs:
     name: system · ${{ matrix.platform }} · ${{ matrix.part }}/3
     if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && (github.event_name == 'schedule' || inputs.release == true) }}
     environment: crysta-sdk
-    needs: [changes, macos]
+    needs: [changes, build-macos]
     env:
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
     strategy:
@@ -875,7 +1123,7 @@ jobs:
     if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
     environment: crysta-sdk
     # After this run's native build, which it validates and restores before notebook execution.
-    needs: [changes, linux]
+    needs: [changes, build-linux]
     env:
       # Pull requests and main pushes run only the marker step below; the nightly and manual runs do the work.
       NIGHTLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
@@ -958,7 +1206,7 @@ jobs:
     environment: crysta-sdk
     # After this platform's native build, which it restores. It runs even when the native tests or core fail,
     # so one round lists every failure.
-    needs: [changes, linux]
+    needs: [changes, build-linux]
     env:
       # Pull requests and main pushes run only the marker step below; the nightly and manual runs do the work.
       NIGHTLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
@@ -1035,10 +1283,10 @@ jobs:
         run: pixi run site-build --require-outputs
 
 
-  # Windows in one job (owner record 2026-11-30): the native build once, then the native, core, CLI and app checks.
-  # Each check after the build runs even when one before it failed, so one run names every Windows red.
-  windows:
-    name: Windows
+  # Windows has the same shape (ADR-0121): one build, its test shards, its report. Its C++ static checks run on
+  # Linux and macOS; the build itself is MSVC with warnings as errors.
+  build-windows:
+    name: build · Windows
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false }}
     environment: crysta-sdk
     needs: [changes, sdk-windows]
@@ -1078,35 +1326,14 @@ jobs:
         run: pixi run core-build
         env:
           EDI_CORE_TARGETS: edi_tests edi_integration_tests
-      - name: C++ unit tests
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: pixi run --skip-deps cpp-test
-      - name: Standalone and Python fit output agree
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: pixi run --skip-deps cli-stream-parity
-      - name: The crysta consumer proof
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: pixi run crysta-consumer
-      - name: Python surface, CLI vocabulary and label registry checks
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: |
-          status=0
-          pixi run --skip-deps python-surface-superset || status=1
-          pixi run --skip-deps python-surface-check || status=1
-          pixi run --skip-deps cli-vocabulary-check || status=1
-          pixi run --skip-deps display-sources-check || status=1
-          pixi run --skip-deps label-registry-check || status=1
-          exit $status
-      - name: Tests (declared group, C++ unit, unit and integration)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: pixi run core-tests
-        env:
-          PYTEST_ADDOPTS: --durations=0 --durations-min=1
-          EDI_RUN_NIGHTLY_ONLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
-          EDI_RUN_WEEKLY_ONLY: ${{ github.event.schedule == '15 2 * * 0' }}
-      - name: Execute the CLI projects through python -m edi fit
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.core_only != true }}
-        run: pixi run --skip-deps cli-projects
+      - name: Pack the validated native build
+        run: pixi run python tools/ci/edi_native.py pack --out build/edi-native-artifact
+      - uses: ./.github/actions/store
+        with:
+          artifact: edi-native-win-64
+          path: build/edi-native-artifact
+          retention-days: 7
+          if-no-files-found: error
       - name: Save the native compiler cache after the attempt
         if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
         uses: ./.github/actions/store
@@ -1158,18 +1385,138 @@ jobs:
           ccache: pixi run --manifest-path tools/installer/pixi.toml python
           path: ${{ runner.temp }}/edi-ccache
           key: ccache2-app-windows-${{ hashFiles('tools/installer/pixi.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+  test-windows:
+    name: test · Windows · ${{ matrix.shard }}
+    if: ${{ !cancelled() && needs.build-windows.result == 'success' }}
+    environment: crysta-sdk
+    needs: [changes, build-windows]
+    env:
+      APP_PLATFORM: Windows
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      EDI_WERROR: 'ON'
+      SHARD: ${{ matrix.shard }}
+      CI_CADENCE: ${{ (github.event_name == 'schedule' || inputs.release == true) && 'night' || github.event_name == 'push' && 'push' || 'pr' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.shards_windows) }}
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    steps:
+      - *windows-git
+      - *native-checkout
+      - *windows-compiler
+      - uses: ./.github/actions/setup-pixi
+      - name: Keep the selected Bash available to test subprocesses
+        shell: bash
+        run: python tools/ci/native_shell.py "$BASH"
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: win-64
+      - uses: ./.github/actions/edi-native
+        with:
+          platform: win-64
+      - *crysta-source
+      # The build job's native build, checked and unpacked; this compiles nothing.
+      - name: Restore this run's native build
+        id: build
+        run: pixi run core-build
+      # This shard's units (tools/ci/ci_shard.py over tools/ci/ci-shards.json); every shard runs its slice of the core
+      # tests.
+      - name: The steps this shard runs
+        id: shard
+        run: python3 tools/ci/ci_shard.py steps "$APP_PLATFORM" "$SHARD" "$CI_CADENCE" >> "$GITHUB_OUTPUT"
+      - name: C++ unit tests
+        if: ${{ steps.shard.outputs.cpp_unit == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
+        run: pixi run --skip-deps cpp-test
+      - name: Standalone and Python fit output agree
+        if: ${{ steps.shard.outputs.fit_agree == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
+        run: pixi run --skip-deps cli-stream-parity
+      - name: The crysta consumer proof
+        if: ${{ steps.shard.outputs.consumer == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
+        run: pixi run crysta-consumer
+      - name: Python surface, CLI vocabulary and label registry checks
+        if: ${{ steps.shard.outputs.surface_checks == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
+        run: |
+          status=0
+          pixi run --skip-deps python-surface-superset || status=1
+          pixi run --skip-deps python-surface-check || status=1
+          pixi run --skip-deps cli-vocabulary-check || status=1
+          pixi run --skip-deps display-sources-check || status=1
+          pixi run --skip-deps label-registry-check || status=1
+          exit $status
+      - name: Tests (declared group, C++ unit, unit and integration)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pixi run core-tests
+        env:
+          EDI_TEST_SHARD: ${{ matrix.shard }}
+          PYTEST_ADDOPTS: --durations=0 --durations-min=1
+          EDI_RUN_NIGHTLY_ONLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
+          EDI_RUN_WEEKLY_ONLY: ${{ github.event.schedule == '15 2 * * 0' }}
+      - name: Keep this shard's test times
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: test-durations-core-${{ env.APP_PLATFORM }}-${{ strategy.job-index }}
+          path: build/test-durations-core-*.json
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Execute the CLI projects through python -m edi fit
+        if: ${{ steps.shard.outputs.cli_projects == 'true' && (!cancelled() && steps.build.outcome == 'success' && inputs.core_only != true) }}
+        run: pixi run --skip-deps cli-projects
+      # A shard with the app cases builds the app again from the build job's compiler cache.
+      # The app compiles the sources the Windows installer compiles, through the installer's own Qt, SDK and compiler
+      # settings (tools/ci/app-windows-build.py). Of the app's tests it runs only the cases tests/windows-app-cases.txt
+      # lists; the rest run on Linux and macOS.
+      # The job's one pixi already holds the pinned launcher; the packaging environment installs from its lock.
+      - name: Set up the locked packaging environment
+        if: ${{ steps.shard.outputs.app == 'true' && (!cancelled() && inputs.core_only != true) }}
+        run: pixi install --manifest-path tools/installer/pixi.toml --frozen
+      - name: Turn on the compiler cache (Windows)
+        id: app-ccache
+        if: ${{ steps.shard.outputs.app == 'true' && (!cancelled() && inputs.core_only != true) }}
+        run: |
+          {
+            echo "CCACHE_DIR=${{ runner.temp }}/edi-ccache"
+            echo "CCACHE_MAXSIZE=2G"
+            echo "CCACHE_COMPILERCHECK=content"
+            echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+          } >>"$GITHUB_ENV"
+      - name: Restore the compiler cache (Windows)
+        if: ${{ steps.shard.outputs.app == 'true' && (!cancelled() && steps.app-ccache.outcome == 'success') }}
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/edi-ccache
+          key: ccache2-app-windows-${{ hashFiles('tools/installer/pixi.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache2-app-windows-${{ hashFiles('tools/installer/pixi.lock') }}-
+            ccache2-app-windows-
+      - name: Unpack the pinned crysta source
+        id: app-source
+        if: ${{ steps.shard.outputs.app == 'true' && (!cancelled() && steps.app-ccache.outcome == 'success') }}
+        run: |
+          pixi run --manifest-path tools/installer/pixi.toml python tools/ci/crysta_source_export.py "$CRYSTA_SRC" "$CRYSTA_SOURCE_SHA" .crysta
+          printf '%s\n' "$CRYSTA_SOURCE_SHA" >.crysta/CRYSTA_SOURCE_SHA
+      - name: Build the app with MSVC, warnings as errors
+        id: windows-build
+        if: ${{ steps.shard.outputs.app == 'true' && (!cancelled() && steps.app-source.outcome == 'success') }}
+        run: pixi run --manifest-path tools/installer/pixi.toml python tools/ci/app-windows-build.py --crysta-source .crysta --work build/app-windows
       # Under the packaging environment, whose Qt the runner loads. A crash leaves a minidump, and each call's log
       # names every click and step (tools/ci/windows_app_cases.py).
       - name: App cases on Windows
         id: windows-cases
-        if: ${{ !cancelled() && steps.windows-build.outcome == 'success' }}
+        if: ${{ steps.shard.outputs.windows_cases == 'true' && (!cancelled() && steps.windows-build.outcome == 'success') }}
         timeout-minutes: 60
         run: >-
           pixi run --manifest-path tools/installer/pixi.toml python tools/ci/windows_app_cases.py
           --runner build/app-windows/app/edi_app_tests.exe --cases tests/windows-app-cases.txt
           --dumps build/app-windows/cases/dumps --logs build/app-windows/cases/logs
       - name: Upload the Windows app cases' logs and crash dumps
-        if: ${{ !cancelled() && steps.windows-cases.outcome != 'skipped' }}
+        if: ${{ steps.shard.outputs.windows_cases == 'true' && (!cancelled() && steps.windows-cases.outcome != 'skipped') }}
         uses: ./.github/actions/store
         with:
           artifact: app-windows-cases
@@ -1177,6 +1524,18 @@ jobs:
           path: build/app-windows/cases
           if-no-files-found: ignore
           retention-days: 7
+
+  report-windows:
+    name: report · Windows
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false }}
+    needs: [changes, build-windows, test-windows]
+    runs-on: *linux
+    env:
+      APP_PLATFORM: Windows
+      STATIC_PARTS: '0'
+      STATIC_RESULT: skipped
+    timeout-minutes: 20
+    steps: *report-steps
 
   # The app as a WebAssembly site (ADR-0023): the multithread kit, start page and isolation shim,
   # packed as one site folder and uploaded as the `edi-webapp` artifact. The toolchain (Emscripten, Qt's wasm
@@ -1189,7 +1548,7 @@ jobs:
     environment: crysta-sdk
     # Browser qualification restores the native producer artifact, so it starts after the native build;
     # its own scientific checks remain independent of the native test outcome.
-    needs: [changes, linux]
+    needs: [changes, build-linux]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -1308,7 +1667,7 @@ jobs:
   # run names every red at once.
   report:
     name: Report
-    needs: [changes, crysta-sdk, crysta, sdk-linux, sdk-macos, sdk-windows, lint, linux, macos, audit, system, system-macos, system-time, system-durations, notebooks, cli-native, docs, windows, app-wasm]
+    needs: [changes, crysta-sdk, crysta, sdk-linux, sdk-macos, sdk-windows, lint, build-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, report-windows, app-wasm]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
