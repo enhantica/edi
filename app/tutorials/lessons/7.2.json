@@ -71,15 +71,28 @@
         },
         {
           "title": "Choose or add an account",
-          "text": "Select a saved account, or click **Add account**. Choose ChatGPT, Claude or GitHub Copilot and sign in in your browser.",
+          "text": "Select a saved account, or click **Add account** to use a new one.",
           "page": "project",
           "target": "assistant.addAccount"
         },
         {
+          "title": "Choose a provider",
+          "text": "For a new account, choose ChatGPT, Claude or GitHub Copilot in the provider selector.",
+          "page": "project",
+          "target": "assistant.connection.provider"
+        },
+        {
+          "title": "Connect the account",
+          "text": "Click **Connect** in the provider dialog and complete the sign-in in your browser.",
+          "page": "project",
+          "target": "assistant.connection.accept"
+        },
+        {
           "title": "Continue without an account",
-          "text": "If you have no account, click **Close**. Follow the remaining cards as a worked example without sending a request.",
+          "text": "If you have no account, click **Close** in the account table or **Cancel** in the provider dialog. Follow the remaining cards as a worked example without sending a request.",
           "page": "project",
           "target": "assistant.closeAccounts",
+          "via": "assistant.connection.cancel",
           "check": "menu-closed:assistant.closeAccounts"
         },
         {

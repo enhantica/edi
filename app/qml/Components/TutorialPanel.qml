@@ -2252,7 +2252,9 @@ Popup {
         const name = panel.current.target;
         if (["assistant.files.add", "assistant.send"].includes(name) && !Session.assistant?.connected)
             return "";
-        if (name === "assistant.closeAccounts" && panel.holds("menu-closed:assistant.closeAccounts"))
+        if (["assistant.connection.provider", "assistant.connection.accept"].includes(name) && !ItemLocator.shown(panel.locate(name)))
+            return "";
+        if (name === "assistant.closeAccounts" && panel.holds("menu-closed:assistant.closeAccounts") && !ItemLocator.shown(panel.locate("assistant.connection.cancel")))
             return "";
         return name;
     }

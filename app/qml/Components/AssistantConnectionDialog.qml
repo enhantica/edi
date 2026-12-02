@@ -211,6 +211,11 @@ AppDialog {
     function updateAcceptButton() {
         ApplicationInfo.connectionUpdateAcceptButton();
         const accept = standardButton(Dialog.Ok);
+        const cancel = standardButton(Dialog.Cancel);
+        if (accept)
+            accept.objectName = "assistant.connection.accept";
+        if (cancel)
+            cancel.objectName = "assistant.connection.cancel";
         if (accept && hostBlocked)
             accept.enabled = false;
     }
