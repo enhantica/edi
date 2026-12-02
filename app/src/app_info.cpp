@@ -466,9 +466,9 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
             // introduction says so.
             bool empty = false;
             if (!tutorial.start.startsWith(QLatin1String("example:"))) {
-                for (const TutorialStep& step : tutorial.steps) {
-                    if (step.check.startsWith(QLatin1String("example:"))) break;
-                    if (step.check == QLatin1String("creating")) {
+                for (const TutorialStep& each : tutorial.steps) {
+                    if (each.check.startsWith(QLatin1String("example:"))) break;
+                    if (each.check == QLatin1String("creating")) {
                         empty = true;
                         break;
                     }
