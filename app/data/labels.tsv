@@ -342,10 +342,10 @@ experiments.create	Create experiment	Create	plus-circle
 experiments.downloadData	Download		
 experiments.duplicate	Duplicate experiment	Duplicate	clone
 experiments.load	Load		upload
-experiments.load.dataFile	File…		file
+experiments.load.dataFile	From file…		file
 experiments.load.dataFolder	Folder as a series…		folder-open
 experiments.load.dataSeries	Several files as a series…		clone
-experiments.load.dataWeb	From the web…		globe
+experiments.load.dataWeb	From web…		globe
 experiments.load.experimentFile	From file…		file
 experiments.load.experimentWeb	From web…		globe
 experiments.locateFile	Locate file…		

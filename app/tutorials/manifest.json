@@ -289,7 +289,7 @@
         },
         {
           "title": "From web",
-          "text": "Choose **From the web…**.",
+          "text": "Choose **From web…**.",
           "page": "experiment",
           "target": "experiments.load.dataWeb",
           "check": "web-dialog:data"

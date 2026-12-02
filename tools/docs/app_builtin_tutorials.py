@@ -631,7 +631,7 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
             if kind == 'data'
             else 'Click **Load ▾**.'
         )
-        label = 'From the web…' if kind == 'data' else 'From web…'
+        label = 'From web…'
         return [
             step('Open the Load menu', opener, page, button, f'menu:{menu_entry}'),
             step('From web', f'Choose **{label}**.', page, menu_entry, f'web-dialog:{kind}'),

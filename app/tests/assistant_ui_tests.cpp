@@ -2430,7 +2430,7 @@ private slots:
         };
         auto* dataFile = root->findChild<QQuickItem*>("experiments.load.dataFile");
         QVERIFY(dataFile);
-        QCOMPARE(dataFile->property("text").toString(), QString("File…"));
+        QCOMPARE(dataFile->property("text").toString(), QString("From file…"));
         QVERIFY2(click("experiments.create"), qPrintable(diagnostic));
         QTRY_VERIFY(project.currentExperiment());
         auto* group = root->findChild<QQuickItem*>("group.experiments");
