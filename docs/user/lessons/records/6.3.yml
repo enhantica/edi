@@ -44,7 +44,9 @@ steps:
     print(project.structures.names)
 
     print(project.experiments.names)'
-  cli: 'python -m edi download-data pd-neut-tof_ncaf-wish -d downloads
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-tof_ncaf-wish -d downloads
 
     mv downloads/*/pd-neut-tof_ncaf-wish wish
 
