@@ -130,8 +130,8 @@ steps:
 - id: step-03
   action: Fit the template at 2.3 K.
   explain: Fit the first pattern on its own to give the scan a starting model. The template varies 44 parameters, including
-    the cobalt moments. Co1 can point in any direction. Symmetry restricts the Co2 moment to the b axis. Lesson 5.1 fits this
-    pattern in stages.
+    the cobalt moments. Co1 can point in any direction. Symmetry restricts the Co2 moment to the b axis. Lesson 5.1 runs a
+    prepared fit of this pattern. The scan starts from the 44-parameter model here.
   python: |-
     project.analysis.fitting_mode = 'single'
     template = project.analysis.fit()
@@ -187,8 +187,8 @@ steps:
 - id: step-04
   action: Stop the sequential fit partway through.
   explain: Stopping a scan keeps the rows of the files it finished in `analysis/results.csv`. In the App press **Stop** while
-    the fit runs. The notebook stops after 5 files. In a terminal press Ctrl+C while the fit runs, or send the same interrupt
-    after 5 s as shown below.
+    the fit runs. The notebook stops after 5 files. In a terminal press Ctrl+C after several files finish. The script below
+    sends the same interrupt once the file contains at least 5 results and checks that the scan is still incomplete.
   python: |-
     project.analysis.fitting_mode = 'sequential'
     results_path = Path(project.location, 'analysis/results.csv')
@@ -204,14 +204,51 @@ steps:
         raise RuntimeError('Expected a partial scan after stopping.')
   cli: |-
     # Set the mode back to sequential.
-    sed -i 's/^_fitting_mode.type single$/_fitting_mode.type sequential/' cosio/analysis/analysis.edi
-    # You can use Ctrl+C in a terminal. Here timeout sends the same signal after 5 s.
-    status=0
-    timeout -s INT 5 python -m edi fit cosio --verbosity off || status=$?
-    if [ "$status" -ne 0 ] && [ "$status" -ne 124 ]; then exit "$status"; fi
-    # Count and retain the saved rows so you can check that resuming keeps them.
-    cp cosio/analysis/results.csv cosio-partial.csv
-    tail -n +2 cosio-partial.csv | wc -l
+    analysis=cosio/analysis/analysis.edi
+    sed 's/^_fitting_mode\.type single$/_fitting_mode.type sequential/' "$analysis" > "$analysis.tmp"
+    mv "$analysis.tmp" "$analysis"
+    grep '^_fitting_mode\.type sequential$' "$analysis"
+
+    # Send the same interrupt as Ctrl+C once the scan has saved some results.
+    python - <<'PYTHON'
+    import csv
+    from pathlib import Path
+    import shutil
+    import signal
+    import subprocess
+    import sys
+    import time
+
+    results = Path('cosio/analysis/results.csv')
+    if results.exists():
+        raise FileExistsError('Start this step without prior scan results.')
+
+    def row_count():
+        if not results.exists():
+            return 0
+        with results.open(encoding='utf-8', newline='') as stream:
+            return sum(1 for _ in csv.DictReader(stream))
+
+    with subprocess.Popen([sys.executable, '-m', 'edi', 'fit', 'cosio', '--verbosity', 'off']) as fit:
+        try:
+            deadline = time.monotonic() + 120
+            while fit.poll() is None and row_count() < 5 and time.monotonic() < deadline:
+                time.sleep(0.05)
+            if fit.poll() is not None or not 5 <= row_count() < 213:
+                raise RuntimeError('Expected a running scan with at least 5 saved rows.')
+            fit.send_signal(signal.SIGINT)
+            if fit.wait(timeout=30) != 130:
+                raise RuntimeError('Expected the fit to stop on Ctrl+C.')
+        finally:
+            if fit.poll() is None:
+                fit.kill()
+
+    count = row_count()
+    if not 5 <= count < 213:
+        raise RuntimeError('Expected a partial scan after stopping.')
+    shutil.copyfile(results, 'cosio-partial.csv')
+    print(f'Stopped after {count} saved rows.')
+    PYTHON
   interfaces:
   - app
   - python
