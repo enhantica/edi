@@ -2618,6 +2618,39 @@ Popup {
         return [...new Set(problems)].join("; ");
     }
 
+    function makeSpaceForTarget(target, item, rect, keepClear, cardWidth, window) {
+        let bar;
+        let edge;
+        if (target.startsWith("appBar.") || target === "assistant.toggle") {
+            bar = "appBar";
+            edge = keepClear.find(entry => entry.name === "appBar")?.rect;
+        } else if (target.startsWith("mainArea.tab.") || target.startsWith("mainArea.project.tab.")) {
+            bar = "mainTabs";
+            edge = ItemLocator.visibleRect(item.TabBar.tabBar);
+        } else {
+            const pickers = ItemLocator.find(window, "parameters.pickers");
+            if (!pickers || !panel.isWithin(item, pickers))
+                return false;
+            const needed = Math.ceil(panel.arrowReach + panel.heightAtWidth(cardWidth));
+            const existing = AppState.tutorialSpaceFor("parameterPickers");
+            const statusTop = keepClear.find(entry => entry.name === "statusBar")?.rect.y ?? Overlay.overlay.height;
+            if (needed <= existing || rect.y + rect.height + needed - existing + 4 * panel.instructionSize >= statusTop)
+                return false;
+            AppState.tutorialSpaceHeight = needed;
+            AppState.tutorialSpaceAt = "parameterPickers";
+            return true;
+        }
+        const targetBottom = rect.y + rect.height;
+        const barBottom = edge?.height > 0 ? edge.y + edge.height : targetBottom;
+        const needed = Math.ceil(targetBottom + panel.arrowReach - 0.5 + panel.heightAtWidth(cardWidth) - barBottom + 1);
+        const statusTop = keepClear.find(entry => entry.name === "statusBar")?.rect.y ?? Overlay.overlay.height;
+        if (needed <= AppState.tutorialSpaceFor(bar) || barBottom + needed + 4 * panel.instructionSize >= statusTop)
+            return false;
+        AppState.tutorialSpaceHeight = needed;
+        AppState.tutorialSpaceAt = bar;
+        return true;
+    }
+
     function place() {
         if (!panel.opened || !Overlay.overlay || !panel.current)
             return;
@@ -2707,6 +2740,11 @@ Popup {
                         break;
                 }
             }
+        }
+        if (!panel.settling && item && !popup && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0) && panel.makeSpaceForTarget(target, item, r, keepClear, preferredWidth, window)) {
+            panel.anchored = false;
+            Qt.callLater(panel.place);
+            return;
         }
         panel.placedWidth = cardWidth;
         const margin = EaStyle.Sizes.fontPixelSize;
@@ -2805,6 +2843,7 @@ Popup {
     onHeightChanged: Qt.callLater(panel.place)
     onWidthChanged: Qt.callLater(panel.place)
     onStepChanged: {
+        AppState.tutorialSpaceAt = "";
         panel.outlineBox?.endPulse();
         panel.draggedStep = -1;
         panel.dragOffset = Qt.point(0, 0);
@@ -2814,10 +2853,13 @@ Popup {
     Component.onDestruction: {
         if (panel.outlineBox !== null)
             panel.outlineBox.destroy();
-        if (panel.tutorial !== null)
+        if (panel.tutorial !== null) {
+            AppState.tutorialSpaceAt = "";
             AppState.tutorialRunning = false;
+        }
     }
     onClosed: {
+        AppState.tutorialSpaceAt = "";
         panel.retireFilesPicker();
         ++panel.run;
         Session.cancelTutorialFiles();

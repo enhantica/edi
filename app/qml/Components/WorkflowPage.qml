@@ -289,6 +289,7 @@ EaComponents.ContentPage {
             id: blockSelector
             visible: page.blockSelectorShown && page.blocks !== null && page.blocks.count > 0
             areaWidth: mainContent.width
+            tabBarHeight: EaStyle.Sizes.tabBarHeight + (page.current && !page.pageView ? AppState.tutorialSpaceFor("mainTabs") : 0)
             rightInset: page.blockSelectorRightInset
             current: page.current
             blocks: page.blocks
@@ -307,7 +308,7 @@ EaComponents.ContentPage {
         Binding {
             target: mainContent.children.length > 1 ? mainContent.children[1].anchors : null
             property: "topMargin"
-            value: blockSelector.reservedHeight
+            value: blockSelector.reservedHeight + (page.current && !page.pageView ? AppState.tutorialSpaceFor("mainTabs") : 0)
         }
     }
 

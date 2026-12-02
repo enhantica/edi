@@ -37,8 +37,10 @@ same class kept coming back in lessons not yet looked at.
    the sidebar sits below the chart, controls above it are outside the sidebar. A chart tab can use either side
    when a card below it would hide the toolbar. When a preferred side has no room, try the other facing edges.
    The same midpoint positions the card and its arrow after text reflows. The learner can move the card by its header grip.
-   Try a wider or narrower card with the same font before removing an arrow. If the fixed arrow still cannot
-   reach without covering a protected control, leave the card clear and keep the target outline.
+   Try a wider or narrower card with the same font. If a target in the app bar or the main view's tabs still has no
+   clear facing edge, make room for the card below the bar and keep the page's controls visible. Make room above the
+   parameter pickers if the card cannot fit around them. Release the space at the next step or when the tutorial ends. If the fixed arrow still cannot reach without covering a protected control,
+   leave the card clear and keep the target outline.
    The walk records the missing arrow as a placement failure.
    Beside a dialog, the card wraps to fit the free side of the window when at least 12 em are available.
    A card dragged away loses its arrow. The outline pulses once on release, and Next places the card by the new target.
