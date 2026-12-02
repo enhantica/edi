@@ -278,8 +278,8 @@ def file_notes(text: str, pull_request: int) -> dict:
     """The notes written in ``NEXT_NOTES``, in the form ``markdown_notes`` renders.
 
     An entry without its own pull request link takes ``pull_request``, the release's, because
-    released apps refuse a note without a number, and is rendered without a link. Blank lines and one-line HTML comments are
-    allowed; anything else, an empty file included, is refused.
+    released apps refuse a note without a number, and is rendered without a link. Blank lines
+    and one-line HTML comments are allowed; anything else, an empty file included, is refused.
     """
     notes = {group: [] for group in ['Added', 'Fixed', 'Changed']}
     group, headings = None, set()

@@ -70,7 +70,8 @@ def merged_requests(repo: str) -> list[dict]:
         '--paginate',
         f'repos/{repo}/pulls?state=closed&per_page=100',
         '--jq',
-        '.[] | {number,title,merged_at,merge_commit_sha,head:{ref:.head.ref},labels:[.labels[].name]}',
+        '.[] | {number,title,merged_at,merge_commit_sha,head:{ref:.head.ref},'
+        'labels:[.labels[].name]}',
     ])
     return [json.loads(line) for line in content.splitlines()]
 
