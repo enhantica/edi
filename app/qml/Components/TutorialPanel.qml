@@ -2238,6 +2238,37 @@ Popup {
     }
     // What the step names in `reads` besides its control, as found now: controls by their rectangles, charts by the
     // data they plot (the owner, 2026-12-01: the card covers nothing the step asks the learner to read or use).
+    // Heights beside the sidebar, within the main view, nearest `preferred` first: the first one `free` accepts, or null.
+    function besideSidebar(sidebar, mainView, preferred, free) {
+        const x = ItemLocator.visibleRect(sidebar).x - panel.gap - panel.width;
+        const area = mainView ? ItemLocator.visibleRect(mainView) : ItemLocator.visibleRect(sidebar);
+        const margin = EaStyle.Sizes.fontPixelSize;
+        const top = area.y + margin, bottom = area.y + area.height - margin - panel.height;
+        if (x < margin || bottom < top)
+            return null;
+        const heights = [];
+        for (let i = 0; i <= 12; ++i)
+            heights.push(top + (bottom - top) * i / 12);
+        heights.sort((a, b) => Math.abs(a - preferred) - Math.abs(b - preferred));
+        return heights.find(y => free(x, y)) ?? null;
+    }
+    // Places inside the sidebar clear of the control, what the step reads and the charts' data, nearest the control's
+    // height first: [x, y], or null.
+    function placeInSidebar(sidebar, rect, middleY, obstacles, clearOf) {
+        const area = ItemLocator.visibleRect(sidebar);
+        const margin = EaStyle.Sizes.fontPixelSize;
+        const x = area.x + Math.max(margin, (area.width - panel.width) / 2);
+        const top = area.y + margin, bottom = area.y + area.height - margin - panel.height;
+        if (x + panel.width > area.x + area.width || bottom < top)
+            return null;
+        const list = obstacles.concat([Qt.rect(rect.x - 3, rect.y - 3, rect.width + 6, rect.height + 6)]);
+        const heights = [];
+        for (let i = 0; i <= 12; ++i)
+            heights.push(top + (bottom - top) * i / 12);
+        heights.sort((a, b) => Math.abs(a + panel.height / 2 - middleY) - Math.abs(b + panel.height / 2 - middleY));
+        const y = heights.find(h => clearOf(list, x, h));
+        return y === undefined ? null : [x, y];
+    }
     function readsClear() {
         const rects = [];
         const charts = [];
@@ -2252,6 +2283,25 @@ Popup {
             else
                 rects.push(rect);
         }
+        // Every chart shown on the step's page keeps its data clear too, named or not (the owner, 2026-12-01: never
+        // over plotted points or curves): a card beside a sidebar control or over a tick row stays off the curves.
+        const window = Overlay.overlay ? Overlay.overlay.Window.window : null;
+        // A step in a dialog: the page's charts are behind it.
+        const control = panel.current && panel.current.target ? panel.locate(panel.current.target) : null;
+        const inDialog = control !== null && panel.popupOf(control) !== null;
+        const main = panel.current && window && !inDialog ? ItemLocator.find(window, `workflow.${panel.current.page}.mainContent`) : null;
+        const visit = (item, depth) => {
+            if (item === null || !item.visible || depth > 40)
+                return;
+            if (typeof item.tutorialPlotted === "function") {
+                if (charts.indexOf(item) < 0 && ItemLocator.shown(item))
+                    charts.push(item);
+                return;
+            }
+            for (const child of item.children)
+                visit(child, depth + 1);
+        };
+        visit(main, 0);
         return {
             "rects": rects,
             "charts": charts
@@ -2266,7 +2316,7 @@ Popup {
     // its plotted data) and everything in `reads`. The replay fails a step that covers something (the owner,
     // 2026-12-01). A step about a whole area, or one marked to sit over its area, has nothing it must leave clear.
     function coverageProblem() {
-        if (!panel.opened || !panel.anchored || !panel.current || !panel.current.target || panel.current.target.startsWith("workflow.") || panel.current.coversTarget || !outlineBox.visible)
+        if (!panel.opened || !panel.anchored || !panel.current || !panel.current.target || panel.current.target.startsWith("workflow.") || panel.current.coversTarget || panel.outlineBox === null || !panel.outlineBox.visible)
             return "";
         const box = Qt.rect(panel.x, panel.y, panel.width, panel.height);
         const meets = r => r.width > 0 && r.height > 0 && box.x < r.x + r.width && r.x < box.x + box.width && box.y < r.y + r.height && r.y < box.y + box.height;
@@ -2305,7 +2355,7 @@ Popup {
         const clampY = value => Math.max(margin, Math.min(height - panel.height - margin, value));
         // A step without a control (the introduction) sits in the middle of the window, as a dialog does.
         if (!panel.current.target) {
-            outlineBox.visible = false;
+            panel.hideOutline();
             panel.side = "";
             panel.anchored = true;
             panel.x = clampX((width - panel.width) / 2);
@@ -2319,7 +2369,7 @@ Popup {
             return;
         panel.anchored = item !== null || panel.waiting;
         if (!item) {
-            outlineBox.visible = false;
+            panel.hideOutline();
             panel.side = "";
             // Refused by Next with its control out of sight: in the middle of the window, so the reason shows.
             if (panel.waiting) {
@@ -2340,11 +2390,15 @@ Popup {
         panel.groupInstead = item.objectName !== panel.current.target && item.collapsible !== undefined ? item.objectName : "";
         if (item.objectName !== panel.current.target && item.collapsible !== undefined)
             rect = Qt.rect(rect.x, rect.y, rect.width, Math.min(rect.height, margin * 2.5));
-        outlineBox.x = rect.x - 3;
-        outlineBox.y = rect.y - 3;
-        outlineBox.width = rect.width + 6;
-        outlineBox.height = rect.height + 6;
-        outlineBox.visible = true;
+        if (panel.outlineBox === null)
+            panel.outlineBox = outlineComponent.createObject(Overlay.overlay);
+        else if (panel.outlineBox.parent !== Overlay.overlay)
+            panel.outlineBox.parent = Overlay.overlay;
+        panel.outlineBox.x = rect.x - 3;
+        panel.outlineBox.y = rect.y - 3;
+        panel.outlineBox.width = rect.width + 6;
+        panel.outlineBox.height = rect.height + 6;
+        panel.outlineBox.visible = true;
         const middleX = rect.x + rect.width / 2;
         const middleY = rect.y + rect.height / 2;
         const large = rect.width * rect.height > width * height * 0.12;
@@ -2357,7 +2411,7 @@ Popup {
         // itself unless the step names nothing in it (`coversTarget`), or the status bar's strip, does it move to the
         // nearest place clear of them.
         if (panel.current.target.startsWith("workflow.")) {
-            outlineBox.visible = false;
+            panel.hideOutline();
             panel.side = "";
             const stripItem = ItemLocator.find(window, "statusBar.tutorial");
             const keepClear = (stripItem ? [ItemLocator.visibleRect(stripItem)] : []).concat(panel.current.coversTarget ? [] : [rect]);
@@ -2454,6 +2508,18 @@ Popup {
             panel.side = "left";
             panel.x = ItemLocator.visibleRect(sidebar).x - panel.gap - panel.width;
             panel.y = besideY;
+        } else if (sidebar && panel.isWithin(item, sidebar) && panel.besideSidebar(sidebar, mainView, besideY, free) !== null) {
+            // Not level with the control: the nearest height beside the sidebar that the charts' data leave clear.
+            panel.side = "left";
+            panel.x = ItemLocator.visibleRect(sidebar).x - panel.gap - panel.width;
+            panel.y = panel.besideSidebar(sidebar, mainView, besideY, free);
+        } else if (sidebar && ItemLocator.shown(sidebar) && panel.placeInSidebar(sidebar, rect, middleY, aroundPlot, clearOf) !== null) {
+            // Nowhere beside it: inside the sidebar, over none of the control, what the step reads or a chart's data
+            // (a control in the main view whose charts leave no room, too).
+            const [x, y] = panel.placeInSidebar(sidebar, rect, middleY, aroundPlot, clearOf);
+            panel.side = "inside";
+            panel.x = x;
+            panel.y = y;
         } else if (insidePlot() !== null) {
             const [x, y] = insidePlot();
             panel.side = "inside";
@@ -2508,6 +2574,8 @@ Popup {
 
     // A window closed during a tutorial does not leave one running for the next window.
     Component.onDestruction: {
+        if (panel.outlineBox !== null)
+            panel.outlineBox.destroy();
         if (panel.tutorial !== null)
             AppState.tutorialRunning = false;
     }
@@ -2517,7 +2585,7 @@ Popup {
         Session.cancelTutorialFiles();
         panel.afterStaging = null;
         panel.savingRequest = 0;
-        outlineBox.visible = false;
+        panel.hideOutline();
         panel.tutorial = null;
         panel.temporary = false;
         panel.introducing = false;
@@ -2848,16 +2916,24 @@ Popup {
         }
     }
 
-    // The outline drawn around the step's control, over the page.
-    Rectangle {
-        id: outlineBox
+    // The outline drawn around the step's control, over the page: made in the window's overlay, never declared inside
+    // the popup, whose content item would take it back and clip it away (it never showed before 2026-12-02).
+    property Item outlineBox: null
+    Component {
+        id: outlineComponent
 
-        parent: Overlay.overlay
-        visible: false
-        color: "transparent"
-        radius: 3
-        border.width: 2
-        border.color: AppColors.calloutBorder
+        Rectangle {
+            visible: false
+            z: 1000
+            color: "transparent"
+            radius: 3
+            border.width: 2
+            border.color: AppColors.calloutBorder
+        }
+    }
+    function hideOutline() {
+        if (panel.outlineBox !== null)
+            panel.outlineBox.visible = false;
     }
 
     // The callout and its pointer as one outline, one fill and one border, drawn by the curve renderer: no seam where
