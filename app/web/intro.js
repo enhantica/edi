@@ -55,15 +55,45 @@
     }
   }
 
+  // Where Home's wordmark lies, once the app has laid it out (app_info.cpp reports it).
+  let home = null;
+  let homeHeard = null;
+
+  // The logo glides from where it landed to Home's wordmark, if the app laid it out elsewhere, so the page fades over
+  // the same logo instead of one that vanishes and reappears higher. Waits a second at most for the app's report.
+  function settle() {
+    if (!wanted) return Promise.resolve();
+    const heard = home !== null ? Promise.resolve() : new Promise((resolve) => {
+      homeHeard = resolve;
+      setTimeout(resolve, 1000);
+    });
+    return heard.then(() => {
+      if (home === null) return undefined;
+      const dx = home.left - end.left;
+      const dy = home.top - end.top;
+      if (Math.hypot(dx, dy) < 0.5) return undefined;
+      const moving = layer !== null ? [layer] : [splash, status];
+      return Promise.all(moving.map((element) => {
+        const from = element.style.transform || "translate(0px, 0px)";
+        return element.animate(
+          [{ transform: from }, { transform: `translate(${dx}px, ${dy}px) ${from}` }],
+          { duration: 600, easing: outExpo, fill: "forwards" },
+        ).finished;
+      })).catch(() => undefined);
+    });
+  }
+
   // The app is shown under the page, which fades out over a second.
   function reveal() {
     if (leaving) return;
     leaving = true;
     loading.style.pointerEvents = "none";
-    const fade = loading.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1000, easing: outExpo, fill: "forwards" });
-    fade.onfinish = () => {
-      loading.style.display = "none";
-    };
+    settle().then(() => {
+      const fade = loading.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1000, easing: outExpo, fill: "forwards" });
+      fade.onfinish = () => {
+        loading.style.display = "none";
+      };
+    });
   }
 
   // Back to the splash as it was before the intro: the turning mark and the status line.
@@ -85,6 +115,10 @@
     mark.style.animation = "";
   }
 
+  const box = splash.getBoundingClientRect();
+  const page = loading.getBoundingClientRect();
+  const scale = data ? box.width / data.width : 1;  // px per logo unit
+  const markSize = data ? data.frame * scale : 0;
   const wanted =
     stored() && !navigator.webdriver && new URLSearchParams(location.search).get("intro") !== "0" &&
     !matchMedia("(prefers-reduced-motion: reduce)").matches && window.ediIntroWords !== undefined;
@@ -94,12 +128,20 @@
     appLoaded(show) {
       loaded = true;
       show();
-      if (!wanted || layer === null) {
+      // Without the intro, or after Disable, the splash just goes; after the intro it glides to Home and fades.
+      if (!wanted || (layer === null && !ended)) {
         loading.style.display = "none";
         return;
       }
       if (skip !== null) skip.disabled = false;
       if (ended) reveal();
+    },
+    // Home's wordmark, its offset from the window's centre and its mark's size (HomePage.qml, app_info.cpp).
+    homeWordmark(x, y, mark) {
+      if (!wanted || !Number.isFinite(x) || !Number.isFinite(y) || !(mark > 0)) return;
+      const k = markSize / mark;
+      home = { left: page.left + page.width / 2 + x * k, top: page.top + page.height / 2 + y * k };
+      if (homeHeard !== null) homeHeard();
     },
     // The page shows a message instead of the app: no intro over it.
     abort() {
@@ -111,17 +153,16 @@
   };
   if (!wanted) return;
 
-  const box = splash.getBoundingClientRect();
-  const page = loading.getBoundingClientRect();
-  const scale = box.width / data.width;  // px per logo unit
   // Where the logo lands: Home's wordmark, as the app last laid it out in this browser (HomePage.qml keeps its offset
-  // from the window's centre), so the page fades out over the same logo as on the desktop. Before the app has run
-  // here once, or at another size of mark, the splash's own place.
+  // from the window's centre), scaled to this size of mark, so the page fades out over the same logo as on the
+  // desktop. Before the app has run here once, the splash's own place, and the logo glides to Home once the app says
+  // where it is (settle).
   const end = (() => {
     try {
-      const home = JSON.parse(localStorage.getItem("edi.homeWordmark"));
-      if (Number.isFinite(home?.x) && Number.isFinite(home?.y) && Math.abs(home.mark - data.frame * scale) < 1) {
-        return { left: page.left + page.width / 2 + home.x, top: page.top + page.height / 2 + home.y };
+      const kept = JSON.parse(localStorage.getItem("edi.homeWordmark"));
+      if (Number.isFinite(kept?.x) && Number.isFinite(kept?.y) && kept.mark > 0) {
+        const k = markSize / kept.mark;
+        return { left: page.left + page.width / 2 + kept.x * k, top: page.top + page.height / 2 + kept.y * k };
       }
     } catch (e) {
       // no storage or nothing kept: the splash's place
@@ -244,7 +285,6 @@
 
   // The mark rolls without slipping, quartic ease-out: its turn is the distance over its radius. Before the roll it
   // waits beyond the left edge, where the roll's first frame holds it.
-  const markSize = data.frame * scale;
   const mark = document.createElement("div");
   mark.className = "intro-mark";
   mark.style.width = `${markSize}px`;

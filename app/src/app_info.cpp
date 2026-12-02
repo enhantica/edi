@@ -140,6 +140,8 @@ EM_JS(void, edi_store_intro_animation, (int on), {
 });
 EM_JS(void, edi_store_home_wordmark, (double x, double y, double mark), {
     try { localStorage.setItem("edi.homeWordmark", JSON.stringify({x, y, mark})); } catch (e) {}
+    // A start page still showing hears it at once (intro.js).
+    if (globalThis.ediIntro && globalThis.ediIntro.homeWordmark) globalThis.ediIntro.homeWordmark(x, y, mark);
 });
 EM_JS(int, edi_copenhagen_calendar_day, (), {
     return globalThis.homeSeasons ? globalThis.homeSeasons.browserDay() : 0;
