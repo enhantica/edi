@@ -64,6 +64,9 @@ steps:
     text: 'This lesson uses an outside assistant. Share [EasyDiffraction documentation](https://easydiffraction.org/)
       and the [index for assistants](https://easydiffraction.org/llms.txt). Use the app later to check the saved project.'
     page: home
+  explain: 'Share the [index for assistants](https://easydiffraction.org/llms.txt) and the guide for the interface you want:
+    [Python](https://easydiffraction.org/python/tutorials/assistant/) or [command line](https://easydiffraction.org/cli/tutorials/assistant/).
+    Use the file names in the next two steps.'
 - id: step-02
   action: Provide the structure file.
   explain: Share [tutorial-lbco.cif](https://raw.githubusercontent.com/enhantica/edi-data/main/structures/tutorial-lbco.cif) from [enhantica/edi-data](https://github.com/enhantica/edi-data).
@@ -117,25 +120,31 @@ steps:
     with a separate reference fit.
   python: "# What you ask your assistant, with the instructions and the two files attached\nprompt = '''Use the edi instructions\
     \ I gave you. Fit the HRPT data in inputs/pd-neut-cwl_lbco-hrpt-hrpt.xye\n(PSI, constant-wavelength neutrons, 1.494 Å)\
-    \ with the structure in inputs/tutorial-lbco.cif.\nFree the cell length a, the scale, the 2θ zero, the peak widths U,\
-    \ V, W and Y, five background\npoints and B iso of La, Co and O, and tie B iso of Ba to that of La.\nWrite a Python script\
-    \ that builds the project, fits it and saves it as lbco_ai.'''\nprint(prompt)\n# Below is one answer an assistant may\
-    \ give: a worked example, written out here so the\n# lesson runs the same without an assistant. It starts from the inputs\
-    \ folder of steps 2 and 3\n# and saves to its own folder, lbco_worked, so it never replaces the lbco_ai folder your own\n\
-    # assistant writes. To check your assistant's project, use lbco_ai in place of lbco_worked from step 6 on.\nproject =\
-    \ edi.Project(name='lbco_worked')\nproject.metadata.title = 'LBCO HRPT, built by an assistant'\nproject.structures.add_from_cif_path(cif)\n\
-    structure = project.structures['lbco']\nproject.experiments.add_from_data_path(\n    name='hrpt',\n    data_path=data,\n\
-    \    sample_form='powder',\n    beam_mode='constant wavelength',\n    radiation_probe='neutron',\n    scattering_type='bragg',\n\
-    )\nexperiment = project.experiments['hrpt']\nexperiment.instrument.setup_wavelength = 1.494\nexperiment.instrument.calib_twotheta_offset\
-    \ = 0.3\nexperiment.peak.broad_gauss_u = 0.08\nexperiment.peak.broad_gauss_v = -0.1\nexperiment.peak.broad_gauss_w = 0.1\n\
-    experiment.peak.broad_lorentz_y = 0.08\nexperiment.linked_structures.create(structure_id='lbco', scale=9)\nfor position\
-    \ in (10, 30, 50, 110, 165):\n    experiment.background.create(position=position, intensity=160)\n# The free parameters\
-    \ the prompt names\nstructure.cell.length_a.free = True\nfor site in ('La', 'Co', 'O'):\n    structure.atom_sites[site].adp_iso.free\
-    \ = True\nexperiment.linked_structures['lbco'].scale.free = True\nexperiment.instrument.calib_twotheta_offset.free = True\n\
-    for name in ('broad_gauss_u', 'broad_gauss_v', 'broad_gauss_w', 'broad_lorentz_y'):\n    getattr(experiment.peak, name).free\
-    \ = True\nfor point in experiment.background:\n    point.intensity.free = True\n# La and Ba share one site: tie B iso\
-    \ of Ba to that of La\nproject.analysis.aliases.create(id='biso_La', param=structure.atom_sites['La'].adp_iso)\nproject.analysis.aliases.create(id='biso_Ba',\
-    \ param=structure.atom_sites['Ba'].adp_iso)\nproject.analysis.constraints.create(id='biso_Ba', expression='biso_Ba = biso_La')"
+    \ with the structure in inputs/tutorial-lbco.cif.\nUse a single fit with structure id lbco and experiment id hrpt. Keep\
+    \ the structure in the CIF\nand keep every observation and its uncertainty from the XYE. Use the Thompson–Cox–Hastings\n\
+    pseudo-Voigt profile (cwl-tch-pseudo-voigt), a cutoff of 30 FWHM and fixed X = 0. Set no\nabsorption correction. Exclude\
+    \ 0–5° and 165–180° in 2θ. Use a manual line-segment background\nwith fixed positions at 10°, 30°, 50°, 110° and 165°\
+    \ in 2θ.\nFree only the cell length a, the scale, the 2θ zero, U, V, W and Y, the five background\nintensities, and B\
+    \ iso of La, Co and O. Tie B iso of Ba to B iso of La with the aliases\nbiso_Ba and biso_La and the equation biso_Ba =\
+    \ biso_La.\nWrite a Python script that builds the project, fits it and saves it as lbco_ai.'''\nprint(prompt)\n# Below\
+    \ is one answer an assistant may give: a worked example, written out here so the\n# lesson runs the same without an assistant.\
+    \ It starts from the inputs folder of steps 2 and 3\n# and saves to its own folder, lbco_worked, so it never replaces\
+    \ the lbco_ai folder your own\n# assistant writes. To check your assistant's project, use lbco_ai in place of lbco_worked\
+    \ from step 6 on.\nproject = edi.Project(name='lbco_worked')\nproject.metadata.title = 'LBCO HRPT, built by an assistant'\n\
+    project.structures.add_from_cif_path(cif)\nstructure = project.structures['lbco']\nproject.experiments.add_from_data_path(\n\
+    \    name='hrpt',\n    data_path=data,\n    sample_form='powder',\n    beam_mode='constant wavelength',\n    radiation_probe='neutron',\n\
+    \    scattering_type='bragg',\n)\nexperiment = project.experiments['hrpt']\nexperiment.instrument.setup_wavelength = 1.494\n\
+    experiment.instrument.calib_twotheta_offset = 0.3\nexperiment.peak.type = 'cwl-tch-pseudo-voigt'\nexperiment.peak.cutoff_fwhm\
+    \ = 30\nexperiment.excluded_regions.create(start=0, end=5)\nexperiment.excluded_regions.create(start=165, end=180)\nexperiment.peak.broad_gauss_u\
+    \ = 0.08\nexperiment.peak.broad_gauss_v = -0.1\nexperiment.peak.broad_gauss_w = 0.1\nexperiment.peak.broad_lorentz_y =\
+    \ 0.08\nexperiment.linked_structures.create(structure_id='lbco', scale=9)\nfor position in (10, 30, 50, 110, 165):\n \
+    \   experiment.background.create(position=position, intensity=160)\n# The free parameters the prompt names\nstructure.cell.length_a.free\
+    \ = True\nfor site in ('La', 'Co', 'O'):\n    structure.atom_sites[site].adp_iso.free = True\nexperiment.linked_structures['lbco'].scale.free\
+    \ = True\nexperiment.instrument.calib_twotheta_offset.free = True\nfor name in ('broad_gauss_u', 'broad_gauss_v', 'broad_gauss_w',\
+    \ 'broad_lorentz_y'):\n    getattr(experiment.peak, name).free = True\nfor point in experiment.background:\n    point.intensity.free\
+    \ = True\n# La and Ba share one site: tie B iso of Ba to that of La\nproject.analysis.aliases.create(id='biso_La', param=structure.atom_sites['La'].adp_iso)\n\
+    project.analysis.aliases.create(id='biso_Ba', param=structure.atom_sites['Ba'].adp_iso)\nproject.analysis.constraints.create(id='biso_Ba',\
+    \ expression='biso_Ba = biso_La')"
   cli: '# what you ask your assistant, with the instructions and the two files attached
 
     cat > prompt.txt <<''END''
@@ -144,9 +153,21 @@ steps:
 
     (PSI, constant-wavelength neutrons, 1.494 Å) with the structure in inputs/tutorial-lbco.cif.
 
-    Free the cell length a, the scale, the 2θ zero, the peak widths U, V, W and Y, five background
+    Use a single fit with structure id lbco and experiment id hrpt. Keep the structure in the CIF
 
-    points and B iso of La, Co and O, and tie B iso of Ba to that of La.
+    and keep every observation and its uncertainty from the XYE. Use the Thompson–Cox–Hastings
+
+    pseudo-Voigt profile (cwl-tch-pseudo-voigt), a cutoff of 30 FWHM and fixed X = 0. Set no
+
+    absorption correction. Exclude 0–5° and 165–180° in 2θ. Use a manual line-segment background
+
+    with fixed positions at 10°, 30°, 50°, 110° and 165° in 2θ.
+
+    Free only the cell length a, the scale, the 2θ zero, U, V, W and Y, the five background
+
+    intensities, and B iso of La, Co and O. Tie B iso of Ba to B iso of La with the aliases
+
+    biso_Ba and biso_La and the equation biso_Ba = biso_La.
 
     Write an edi project folder named lbco_ai that python -m edi fit lbco_ai can fit.
 
@@ -283,6 +304,19 @@ steps:
 
     loop_
 
+    _excluded_region.id
+
+    _excluded_region.start
+
+    _excluded_region.end
+
+    1 0 5
+
+    2 165 180
+
+
+    loop_
+
     _linked_structure.structure_id
 
     _linked_structure.scale
@@ -364,8 +398,8 @@ steps:
   - cli
   callouts:
   - title: Ask for a notebook or project
-    text: Ask it for a notebook, or for a project saved to a fresh folder. The Python and command-line pages of this lesson
-      give a prompt you can use.
+    text: Ask for a notebook or a project in a fresh folder. Copy the prompt from the Python or command-line page. It gives
+      the peak profile, cutoff, excluded intervals and all five background positions.
     page: home
 - id: step-05
   action: Run the produced analysis.
@@ -446,15 +480,16 @@ steps:
 - id: step-07
   action: Inspect its fitted result.
   explain: 'Matching fit numbers and free parameters alone do not prove the same model, so the step also compares the structure,
-    the instrument and peak profile, the measured data with its s.u., and the constraint with the reference fit. The fit statistics
-    come from the `_fit_result` rows the folder saved, without fitting it again, and the free parameters from its `_fit_parameter`
-    ids. Reduced χ² must agree within 0.01, Rwp within 0.001 (0.1 %) and the cell length a within 0.0001 Å. The other fitted
-    values must agree within about their s.u. in the reference fit: B iso within 0.02 Å², the 2θ offset within 0.001°, U,
-    V, W and Y within 0.003, 0.007, 0.003 and 0.002, the scale within 0.05 and each background intensity within 1. The rest
-    must match exactly: the space group, the atom sites with their displacement type, the wavelength, the peak type, the background
-    positions, every measured point, the constraint and the parameter each alias names. The step ends with an error if any
-    check differs. To check your own assistant’s project, set the folder to `lbco_ai` in the verification code, then run it
-    in a fresh working directory with that folder present. A positive verdict for `lbco_worked` checks the worked answer only.'
+    the instrument and peak profile, the measured data with its s.u., and the constraint with the reference fit. Both folders
+    must record `_fit_result.success true`. The statistics come from the saved `_fit_result` rows and the free parameters
+    come from the saved `_fit_parameter` ids. Reduced χ² must agree within 0.01, Rwp within 0.001 (0.1 %) and the cell length
+    a within 0.0001 Å. The other fitted values must agree within about their s.u. in the reference fit: B iso within 0.02
+    Å², the 2θ offset within 0.001°, U, V, W and Y within 0.003, 0.007, 0.003 and 0.002, the scale within 0.05 and each background
+    intensity within 1. The rest must match exactly: the space group, the atom sites with their displacement type, the wavelength,
+    peak type and cutoff, the excluded intervals, the background type and positions, the absorption model, the fitting mode,
+    every measured point, the constraint and the parameter each alias names. The step ends with an error if any check differs.
+    To check your own assistant’s project, set the folder to `lbco_ai` in the verification code, then run it in a fresh working
+    directory with that folder present. A positive verdict for `lbco_worked` checks the worked answer only.'
   python: |
     from pathlib import Path
 
@@ -475,10 +510,14 @@ steps:
             else:
                 in_ids = False
             if len(fields) == 2 and fields[0].startswith('_fit_result.'):
-                try:
-                    stats[fields[0].removeprefix('_fit_result.')] = float(fields[1])
-                except ValueError:
-                    pass
+                key = fields[0].removeprefix('_fit_result.')
+                if key == 'success':
+                    stats[key] = fields[1]
+                else:
+                    try:
+                        stats[key] = float(fields[1])
+                    except ValueError:
+                        pass
         return stats, sorted(ids)
 
 
@@ -508,6 +547,7 @@ steps:
 
 
     # Reduced χ² within 0.01, Rwp within 0.001 (0.1 %), the same numbers of fitted points and free parameters
+    check('saved fit success', mine.get('success') == theirs.get('success') == 'true')
     near('reduced χ²', mine.get('reduced_chi_square'), theirs.get('reduced_chi_square'), 0.01)
     near('Rwp', mine.get('prof_wr_factor'), theirs.get('prof_wr_factor'), 0.001)
     near('fitted points', mine.get('n_data_points'), theirs.get('n_data_points'), 0)
@@ -518,6 +558,7 @@ steps:
     if mine_free != theirs_free:
         print('Missing:', sorted(set(theirs_free) - set(mine_free)))
         print('Unexpected:', sorted(set(mine_free) - set(theirs_free)))
+    check('fitting mode', reopened.analysis.fitting_mode == control.analysis.fitting_mode == 'single')
     # The same structure: cell length a within 0.0001 Å, the space group, the atom sites with
     # occupancy and displacement type, and the fitted B iso of each site within 0.02 Å²
     a, b = reopened.structures['lbco'], control.structures['lbco']
@@ -539,6 +580,11 @@ steps:
     near('wavelength in Å', e.instrument.setup_wavelength.value, f.instrument.setup_wavelength.value, 0)
     near('2θ offset in degrees', e.instrument.calib_twotheta_offset.value, f.instrument.calib_twotheta_offset.value, 0.001)
     check(f'peak type: {e.peak.type}', str(e.peak.type) == str(f.peak.type))
+    near('peak cutoff in FWHM', e.peak.cutoff_fwhm, f.peak.cutoff_fwhm, 0)
+    check('excluded intervals in degrees', sorted(map(tuple, e.excluded_regions)) == sorted(map(tuple, f.excluded_regions)))
+    check('absorption model', e.absorption.type == f.absorption.type)
+    check('background model', e.background.type == f.background.type and
+          e.background_estimate.mode == f.background_estimate.mode)
     for name, tolerance in (('broad_gauss_u', 0.003), ('broad_gauss_v', 0.007), ('broad_gauss_w', 0.003),
                             ('broad_lorentz_x', 0), ('broad_lorentz_y', 0.002)):
         near(f'peak {name}', getattr(e.peak, name).value, getattr(f.peak, name).value, tolerance)
@@ -594,6 +640,13 @@ steps:
     }
     # the fit statistics: reduced χ² within 0.01, Rwp within 0.001 (0.1 %),
     # the same numbers of fitted points and free parameters
+    if grep -qx '_fit_result.success true' "$folder/analysis/analysis.edi" &&
+       grep -qx '_fit_result.success true' control/analysis/analysis.edi; then
+      echo 'same saved fit success'
+    else
+      echo 'different saved fit success'
+      failed=1
+    fi
     near 'reduced χ²' analysis/analysis.edi _fit_result.reduced_chi_square 0.01
     near 'Rwp' analysis/analysis.edi _fit_result.prof_wr_factor 0.001
     near 'fitted points' analysis/analysis.edi _fit_result.n_data_points 0
@@ -603,6 +656,8 @@ steps:
     same 'free parameters' free
     echo 'Expected free parameters:'
     free control
+    fit_mode() { awk '$1 == "_fitting_mode.type" {print $2}' "$1/analysis/analysis.edi"; }
+    same 'fitting mode' fit_mode
     # the structure: cell length a within 0.0001 Å, the space group, the atom sites from id to
     # occupancy with their displacement type (fields 1 to 8 and 10 of a site row), and the fitted
     # B iso of each site (field 9) within 0.02 Å²
@@ -619,6 +674,19 @@ steps:
     near '2θ offset in degrees' experiments/hrpt.edi _instrument.calib_twotheta_offset 0.001
     peak() { grep '^_peak.type' "$1/experiments/hrpt.edi"; }
     same 'peak type' peak
+    near 'peak cutoff in FWHM' experiments/hrpt.edi _peak.cutoff_fwhm 0
+    exclusions() {
+      awk '/^_excluded_region\./ {reading = 1; next} !NF {reading = 0}
+           reading {print $2, $3}' "$1/experiments/hrpt.edi" | sort -n
+    }
+    same 'excluded intervals in degrees' exclusions
+    absorption() { grep '^_absorption\.type ' "$1/experiments/hrpt.edi"; }
+    same 'absorption model' absorption
+    background_model() {
+      awk '/^_background\.type / {type = $2} /^_background_estimate\.mode / {mode = $2}
+           END {print type, (mode ? mode : "manual")}' "$1/experiments/hrpt.edi"
+    }
+    same 'background model' background_model
     near 'peak U' experiments/hrpt.edi _peak.broad_gauss_u 0.003
     near 'peak V' experiments/hrpt.edi _peak.broad_gauss_v 0.007
     near 'peak W' experiments/hrpt.edi _peak.broad_gauss_w 0.003
@@ -705,8 +773,8 @@ steps:
 results:
 - 'The produced project and the reference fit give the same fit: reduced χ² about 1.30, 15 free parameters and Rwp about 7.2
   %.'
-- '`_fit_result.reduced_chi_square 1.29685`, `_fit_result.n_free_parameters 15` and `_fit_result.prof_wr_factor 0.0722913`
-  from saved `lbco_worked/analysis/analysis.edi` and `control/analysis/analysis.edi`.'
+- Both saved summaries must record `_fit_result.success true`, 15 free parameters, reduced χ² within 0.01 of the control and
+  Rwp within 0.001 of the control.
 - Both have the same free parameters, the same structure and atom sites, B iso, instrument, peak profile, scale and background
   within the tolerances of step 7, the same 3098 measured points and the same constraint, `biso_Ba = biso_La`, with the same
   aliases. Reduced χ² agrees within 0.01, Rwp within 0.001 and the cell length a within 0.0001 Å.
