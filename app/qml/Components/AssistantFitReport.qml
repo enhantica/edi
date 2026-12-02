@@ -10,8 +10,10 @@ Column {
     id: card
     property var payload: ({})
     // Claude's and Copilot's rows may name the tool with their own prefix (mcp__edi__…, edi-…).
-    readonly property var outcome: payload && typeof payload.tool === "string" && payload.tool.endsWith("run_fit_sequence")
-                                   && payload.nativeOutcome ? payload.nativeOutcome : null
+    // edi's own tool name (ediTool) is set for every provider; a provider's spelling may differ or be absent.
+    readonly property bool sequence: !!payload && (payload.ediTool === "run_fit_sequence"
+                                     || (typeof payload.tool === "string" && payload.tool.endsWith("run_fit_sequence")))
+    readonly property var outcome: sequence && payload.nativeOutcome ? payload.nativeOutcome : null
     readonly property string table: outcome && typeof outcome.report_table === "string" ? outcome.report_table : ""
     readonly property bool shown: table.length > 0
     visible: shown

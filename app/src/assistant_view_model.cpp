@@ -752,8 +752,12 @@ Object message_payload(const Object& source,bool full) {
     strings(outcome,shown,full?std::initializer_list<const char*>{"status","message","code","action_error"}:
         std::initializer_list<const char*>{"status"});
     // The standard fit's table is the card the panel shows for every provider (ADR-0118 §1).
-    // Claude and Copilot rows may carry the tool by the provider's own spelling (mcp__edi__…, edi-…).
-    if(source.value("tool").toString().endsWith(QLatin1StringView("run_fit_sequence")) && outcome.value("report_table").isString())
+    // Claude and Copilot rows may carry the tool by the provider's own spelling (mcp__edi__…, edi-…) or none:
+    // edi's own name for it (ediTool) decides.
+    const bool sequence=source.value("ediTool").toString()==QLatin1StringView("run_fit_sequence") ||
+        source.value("tool").toString().endsWith(QLatin1StringView("run_fit_sequence"));
+    if(sequence)result["ediTool"]=QStringLiteral("run_fit_sequence");
+    if(sequence && outcome.value("report_table").isString())
         shown["report_table"]=outcome.value("report_table");
     if(!shown.isEmpty())result["nativeOutcome"]=shown;
     if(source.value("type")=="ediInput") {
@@ -9531,6 +9535,7 @@ struct AssistantViewModel::State {
         if (method == "account/rateLimits/updated") return "USAGE_UPDATE";
         if (method == "account/login/completed") return "LOGIN_COMPLETE";
         if (method == "account/updated") return "ACCOUNT_UPDATE";
+        if (method == "edi/models/updated") return "MODELS_UPDATE";
         if (method == "serverRequest/resolved") return "REQUEST_RESOLVE";
         if (method == "turn/started") return "TURN_START";
         if (method == "item/started") return "ITEM_START";
@@ -9787,6 +9792,8 @@ struct AssistantViewModel::State {
     static Object native_row(const NativeRecord& record, const Object& outcome, bool success) {
         auto payload = record.canonical;
         payload["purpose"] = record.purpose; payload["nativeOutcome"] = outcome;
+        // edi's own name for the tool, whatever the provider's item calls it: the panel's fit card keys on it.
+        payload["ediTool"] = record.tool;
         return {{"id", record.row}, {"kind", "activity"},
             {"text", success && !record.not_shown.isEmpty() ? QObject::tr("%1 (a step was done without showing it)").arg(record.purpose) : record.purpose},
             {"status", success ? "completed" : "failed"}, {"payload", payload}};
@@ -15976,6 +15983,33 @@ struct AssistantViewModel::State {
             generic_request("thread/resume",resumed);
         } else generic_request("thread/start",params);
     }
+    // One model catalog page read into the composer's choices, appended to `choices` (model/list and edi's own
+    // edi/models/updated). Throws on an entry the catalog shape refuses.
+    QJsonArray model_choices(const QJsonArray& incoming, QJsonArray choices, const char*& reason_code) {
+        if (incoming.size() > static_cast<qsizetype>(Limits::models) - choices.size()) throw std::length_error("Agent model catalog exceeds limit");
+        for (const auto& entry : incoming) {
+            reason_code = "MODEL_METADATA";
+            const auto item = entry.toObject();
+            const auto slug = generic_id(item.value("model"));
+            const auto options = item.value("supportedReasoningEfforts").toArray();
+            if (options.size() > static_cast<qsizetype>(Limits::model_options)) throw std::length_error("Agent reasoning options exceed limit");
+            QJsonArray efforts;
+            for (const auto& option : options) efforts.append(generic_id(option.toObject().value("reasoningEffort")));
+            if (!item.value("displayName").isString() || !item.value("hidden").isBool()) throw std::runtime_error("Agent model has invalid metadata");
+            // A Claude model may advertise no default effort; edi then passes none (ADR-0108 §4).
+            // Copilot's default comes from its model list and its levels from ACP, which may disagree: an unlisted
+            // default is then no default.
+            const bool otherProvider = agent && agent->providerId()!=AssistantProviderId::ChatGpt;
+            const bool noDefault = otherProvider && (item.value("defaultReasoningEffort").isNull() ||
+                !efforts.contains(item.value("defaultReasoningEffort").toString()));
+            const auto defaultEffort = noDefault ? QString() : generic_id(item.value("defaultReasoningEffort"));
+            reason_code = "MODEL_DEFAULT_EFFORT";
+            if (!noDefault && !efforts.contains(defaultEffort)) throw std::runtime_error("Agent default effort is not supported by its catalog");
+            choices.append(Object{{"default_effort", defaultEffort}, {"id", slug}, {"display_name", item.value("displayName")}, {"efforts", efforts},
+                {"available", !item.value("hidden").toBool()}, {"attachment_types", QJsonArray{}}});
+        }
+        return choices;
+    }
     void generic_response(const QString& id, const QString& method, const Object& reply, const char*& reason_code, FileProjection& publication, quint64 settingsObservation=0) {
         if (!publishing || !generic_mode || (generic_retiring && method != "account/logout")) return;
         if (method == "account/rateLimits/read") { usage_response(id, reply); return; }
@@ -16280,28 +16314,7 @@ struct AssistantViewModel::State {
             generic_catalog_bytes += rawBytes + separator;
             auto choices = generic_native.value("models").toArray();
             const auto incoming = result.value("data").toArray();
-            if (incoming.size() > static_cast<qsizetype>(Limits::models) - choices.size()) throw std::length_error("Agent model catalog exceeds limit");
-            for (const auto& entry : incoming) {
-                reason_code = "MODEL_METADATA";
-                const auto item = entry.toObject();
-                const auto slug = generic_id(item.value("model"));
-                const auto options = item.value("supportedReasoningEfforts").toArray();
-                if (options.size() > static_cast<qsizetype>(Limits::model_options)) throw std::length_error("Agent reasoning options exceed limit");
-                QJsonArray efforts;
-                for (const auto& option : options) efforts.append(generic_id(option.toObject().value("reasoningEffort")));
-                if (!item.value("displayName").isString() || !item.value("hidden").isBool()) throw std::runtime_error("Agent model has invalid metadata");
-                // A Claude model may advertise no default effort; edi then passes none (ADR-0108 §4).
-                // Copilot's default comes from its model list and its levels from ACP, which may disagree: an unlisted
-                // default is then no default.
-                const bool otherProvider = agent && agent->providerId()!=AssistantProviderId::ChatGpt;
-                const bool noDefault = otherProvider && (item.value("defaultReasoningEffort").isNull() ||
-                    !efforts.contains(item.value("defaultReasoningEffort").toString()));
-                const auto defaultEffort = noDefault ? QString() : generic_id(item.value("defaultReasoningEffort"));
-                reason_code = "MODEL_DEFAULT_EFFORT";
-                if (!noDefault && !efforts.contains(defaultEffort)) throw std::runtime_error("Agent default effort is not supported by its catalog");
-                choices.append(Object{{"default_effort", defaultEffort}, {"id", slug}, {"display_name", item.value("displayName")}, {"efforts", efforts},
-                    {"available", !item.value("hidden").toBool()}, {"attachment_types", QJsonArray{}}});
-            }
+            choices = model_choices(incoming, choices, reason_code);
             reason_code = "MODEL_CAPACITY";
             generic_size(choices, Limits::http_json_bytes); generic_native["models"] = choices;
             reason_code = "REQUEST_ADMISSION";
@@ -16770,8 +16783,8 @@ struct AssistantViewModel::State {
             if (type == "dynamicToolCall") {
                 // These public fields are owned by Edi, never provider input.
                 auto payload=row.value("payload").toObject();
-                if(payload.contains("purpose") || payload.contains("nativeOutcome")) {
-                    payload.remove("purpose");payload.remove("nativeOutcome");row["payload"]=payload;
+                if(payload.contains("purpose") || payload.contains("nativeOutcome") || payload.contains("ediTool")) {
+                    payload.remove("purpose");payload.remove("nativeOutcome");payload.remove("ediTool");row["payload"]=payload;
                 }
                 const auto boundRecord = native_records.value(native_key(generic_thread, generic_turn, id));
                 // A reentrant canonical update cannot publish new backing
@@ -16780,6 +16793,7 @@ struct AssistantViewModel::State {
                     auto rowPayload = row.value("payload").toObject(); rowPayload["purpose"] = record->purpose;
                     row["text"]=record->purpose;
                     if (record->completed || record->outcome_ready) rowPayload["nativeOutcome"] = record->outcome;
+                    rowPayload["ediTool"] = record->tool;
                     row["payload"] = rowPayload;
                 }
             }
@@ -16969,6 +16983,18 @@ struct AssistantViewModel::State {
             generic_login.clear(); generic_login_info = {};
             agent->beginOperation(Limits::sign_in_ms, 0);
             request_account_read(); return;
+        }
+        if (method == "edi/models/updated") {
+            // edi's runtime translator only (Claude, Copilot): the provider changed the models it offers after edi read
+            // them. The offered list is replaced; the selection is the user's and stays (ADR-0108).
+            diagnostic.stage = "MODELS_UPDATE";
+            if (!agent || agent->providerId() == AssistantProviderId::ChatGpt) return;
+            if (!params.value("data").isArray()) throw std::runtime_error("Agent model catalog is unavailable");
+            const char* reason_code = "MODEL_CAPACITY";
+            generic_size(params, Limits::http_json_bytes);
+            const auto choices = model_choices(params.value("data").toArray(), {}, reason_code);
+            generic_native["models"] = choices; native["models"] = choices; sync();
+            return;
         }
         if (method == "account/updated") {
             diagnostic.stage="ACCOUNT_MODE_READ";

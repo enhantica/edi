@@ -251,6 +251,7 @@ void AssistantRuntimeTranslator::clearState() {
     skills_.clear();
     models_ = {};
     models_known_ = false;
+    models_answered_ = false;
     usage_ = {};
     usage_reported_ = false;
     usage_waiting_.clear();
@@ -538,7 +539,10 @@ bool AssistantRuntimeTranslator::answerable(const Waiting& waiting) const {
 
 void AssistantRuntimeTranslator::answerWaiting(const Waiting& waiting) {
     if (waiting.method == QLatin1StringView("account/read")) respond(waiting.id, waiting.method, accountResult());
-    else if (waiting.method == QLatin1StringView("model/list")) respond(waiting.id, waiting.method, modelResult());
+    else if (waiting.method == QLatin1StringView("model/list")) {
+        respond(waiting.id, waiting.method, modelResult());
+        models_answered_ = true;
+    }
     else if (waiting.method == QLatin1StringView("skills/list")) respond(waiting.id, waiting.method, skillResult(waiting.params));
     else openThread(waiting.id, waiting.method, waiting.params);
 }
@@ -898,6 +902,7 @@ void AssistantRuntimeTranslator::onSignInFinished(bool success, const QString& m
     skills_.clear();
     models_ = {};
     models_known_ = false;
+    models_answered_ = false;
     const QPointer<AssistantRuntimeTranslator> self(this);
     const auto scope = generation_;
     bool restarted = false;
@@ -939,8 +944,12 @@ void AssistantRuntimeTranslator::onSignedOut() {
 
 void AssistantRuntimeTranslator::onModelsListed(const QJsonArray& models) {
     if (!live_ || failed_) return;
+    const bool changed = models_known_ && models_ != models;
     models_ = models;
     models_known_ = true;
+    // A provider may change its offered models after edi read them (Copilot's config_option_update): edi's own
+    // notification hands the view model the new list, which it reads as it reads model/list.
+    if (changed && models_answered_) notify(QStringLiteral("edi/models/updated"), modelResult());
     service();
 }
 

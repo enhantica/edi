@@ -201,6 +201,7 @@ private:
     QStringList skills_;
     QJsonArray models_;
     bool models_known_ = false;
+    bool models_answered_ = false;  // the view model has the offered models; a later change is sent to it
     QJsonObject usage_;
     bool usage_reported_ = false;    // the runtime has said what it knows about usage at least once
     QStringList usage_waiting_;      // usage reads that arrived before that, answered when it does
