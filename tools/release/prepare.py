@@ -165,7 +165,7 @@ def reserve_identity(
     *,
     prerelease: bool,
     attempts: int = 5,
-    listings: int = 10,
+    listings: int = 90,
     wait: Callable[[float], None] = time.sleep,
 ) -> tuple[str, datetime.date]:
     """The calendar version and date of this source in its channel, held by a draft.
@@ -176,7 +176,7 @@ def reserve_identity(
     be the first release with its tag; otherwise it is withdrawn and the next number tried, which
     also settles a creation whose response was lost. A source already published in this channel
     is refused: a published release is never rebuilt under a new number. GitHub's release list can
-    lag a moment behind a draft just created, so it is read again until the draft is in it.
+    lag behind a draft just created, so read it again with up to three minutes of retry pauses.
     """
     for _ in range(attempts):
         own = [
@@ -214,17 +214,18 @@ def reserve_identity(
                 )
             )
         rivals: list[int] = []
-        for _listing in range(listings):
+        for listing in range(listings):
             rivals = [
                 item['id'] for item in list_releases(repo) if item['tag_name'] == draft['tag_name']
             ]
             if draft['id'] in rivals:
                 break
-            wait(2.0)
+            if listing + 1 < listings:
+                wait(2.0)
         else:
             raise RuntimeError(
-                f'The draft {draft["tag_name"]} is not in the release list yet; '
-                'run again and it is reused'
+                f'The draft {draft["tag_name"]} (release {draft["id"]}) was not visible '
+                f'after {listings} reads of the release list'
             )
         if min(rivals) == draft['id']:
             return draft['tag_name'][1:], date
