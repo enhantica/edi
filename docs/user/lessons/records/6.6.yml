@@ -49,24 +49,20 @@ start:
 steps:
 - id: step-01
   action: Open the supplied WISH scan template.
-  python: 'import csv
+  python: |-
+    if not hasattr(edi.Parameter, "shared"):
+        raise RuntimeError('Use an EasyDiffraction build with the public Parameter.shared property. See the setup instructions above.')
 
+    import csv
     import shutil
-
     from pathlib import Path
 
-
-    path = edi.download_data(''pd-neut-tof_ncaf-wish-5bank_synthetic-100p'', destination=''data'')
-
+    path = edi.download_data('pd-neut-tof_ncaf-wish-5bank_synthetic-100p', destination='data')
     project = edi.Project.load(path)
-
     print(project.metadata.title)
-
     print(project.experiments.names)
-
     # 100 points, five bank files each
-
-    print(len(list(Path(project.location, ''data'').iterdir())), ''data files'')'
+    print(len(list(Path(project.location, 'data').iterdir())), 'data files')
   cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
     # To repeat the lesson, start again in another new empty folder.
@@ -103,6 +99,9 @@ steps:
     page: project
     target: examples.open.pd-neut-tof_ncaf-wish-5bank_synthetic-100p
     check: example:pd-neut-tof_ncaf-wish-5bank_synthetic-100p
+  explain: Use a source build for the Python notebook. In a checkout of the [EasyDiffraction source](https://github.com/enhantica/edi)
+    that includes the public Parameter.shared property, run `pixi run core-build`. Start JupyterLab with `pixi run jupyter
+    lab` from that checkout and use its Python kernel.
 - id: step-02
   action: Load the supplied point-by-bank data.
   explain: 'The example comes with its data loaded, so this step shows where the series is declared: one folder and one file
@@ -197,8 +196,9 @@ steps:
     of 100 points takes several minutes, longer on a slower computer. The lesson fits a shorter run. Python and the command
     line copy the first six points, `p000` to `p005`, into a folder `first6` inside the project and fit those; the files in
     `data/` stay as they are. The fit writes `results.csv` and `results_experiments.csv` into the project''s `analysis/` folder.
-    To repeat the lesson from the start, use a fresh download. On the command line, Ctrl+C also stops a series cleanly: the
-    points done stay saved, and the same command resumes the series.'
+    To repeat the lesson from the start, use a new working directory. A download in the old directory can reuse its extracted
+    project. On the command line, Ctrl+C also stops a series cleanly: the points done stay saved, and the same command resumes
+    the series.'
   python: "# Copy the first six points into their own folder and fit those\nfirst = Path(project.location, 'first6')\nfirst.mkdir(exist_ok=True)\n\
     for file in Path(project.location, 'data').glob('p00[0-5]_*'):\n    shutil.copy(file, first)\nproject.analysis.sequential_fit.data_dir\
     \ = 'first6'\nseries = project.analysis.fit()\n# The results are in the project's analysis/ folder\nprint(sorted(p.name\
