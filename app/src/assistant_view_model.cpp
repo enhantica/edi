@@ -2918,7 +2918,11 @@ struct AssistantViewModel::State {
         session_account_workspace=std::make_unique<QTemporaryDir>(root+"/account-check-XXXXXX");
         if(!session_account_workspace->isValid())throw std::runtime_error("edi could not prepare the account check.");
         const auto proof=file_projection();generic_connecting=true;
-        if(!agent->start(agent->runtimeExecutable(),session_account_workspace->path()) && proof.input_current())
+        bool started=false;
+        // As at sign-in: a refused start sends no failure signal, so Connecting ends here.
+        try{started=agent->start(agent->runtimeExecutable(),session_account_workspace->path());}catch(...){generic_connecting=false;throw;}
+        if(!started)generic_connecting=false;
+        if(!started && proof.input_current())
             throw std::runtime_error("Its account could not be checked.");
     }
     struct SessionRequest {
@@ -15686,7 +15690,11 @@ struct AssistantViewModel::State {
             generic_fail(QObject::tr("The assistant that comes with edi is missing. Reinstall edi.")); return;
         }
         generic_connecting = true;
-        const bool started = agent->start(executable, generic_workspace);
+        bool started = false;
+        // A start the provider refuses sends no failure signal, so Connecting ends here and the caller shows the
+        // reason with Try again.
+        try { started = agent->start(executable, generic_workspace); } catch (...) { generic_connecting = false; throw; }
+        if (!started) generic_connecting = false;
         if (!projection.retirement_current()) return;
         if (!started) throw std::runtime_error("The official agent could not be started");
         notify();
