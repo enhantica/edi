@@ -588,6 +588,8 @@ controller script adds `repository/testing/<platform>/` on the download host as 
 it and the stored value stays the only switch. The framework offers the highest component version across both. The
 app reads `releases/testing-v2.json` instead of `releases/stable-v2.json`; that feed holds the stable releases and the
 test builds together, so the newest of either is offered, and the update notice marks a test build as one.
+The Maintenance Tool switch applies to the graphical updater. Command-line runs use Qt Installer Framework's
+repository options, so the installer transport check can supply a local repository before the first publication.
 
 **No downgrade.** Unticking only stops reading the testing repository and feed. Test builds take their version from
 the same counter as releases ([ADR-0106](0106-versions-and-checksum-updates.md)), so the installed test build stays
