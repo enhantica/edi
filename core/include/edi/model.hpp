@@ -2886,10 +2886,8 @@ struct MagneticNameProvenance : crysta::MagneticGroupName {
     // The parent space group was filled in from the magnetic group (not given by the file or the user): an edit of the
     // group or its setting replaces it. Not saved: a project read back states its parent as given.
     bool parent_inferred = false;
-    MagneticNameProvenance& operator=(const crysta::MagneticGroupName& names) {
-        crysta::MagneticGroupName::operator=(names);
-        return *this;
-    }
+    // The names, keeping where the parent came from.
+    void set_names(const crysta::MagneticGroupName& names) { static_cast<crysta::MagneticGroupName&>(*this) = names; }
     friend bool operator==(const MagneticNameProvenance&, const MagneticNameProvenance&) { return true; }
 };
 struct MagneticDescription {

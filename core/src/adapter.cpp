@@ -1504,12 +1504,12 @@ void set_magnetic_symmetry(Structure& s, std::vector<std::pair<std::string, std:
             // Names the program gives (a group picked by its number, a proposal) come from the table: derived, but the
             // number the user chose.
             if (!(*group == magnetic.group)) {
-                magnetic.derived = *group;
+                magnetic.derived.set_names(*group);
                 magnetic.derived.number_bns.clear();
             }
             magnetic.group = *group;
         } else if (!keeps_names) {
-            magnetic.derived = crysta::MagneticGroupName{};
+            magnetic.derived.set_names(crysta::MagneticGroupName{});
             magnetic.group = crysta::MagneticGroupName{};
             magnetic.parent.name_h_m_alt.clear();
             magnetic.parent.it_number.clear();
