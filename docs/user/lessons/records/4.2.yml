@@ -56,7 +56,7 @@ steps:
 
     # Fix every parameter: drop the brackets after each free value
 
-    sed -i ''s/([0-9]*)//g'' tb/structures/tb2ti2o7.edi tb/experiments/heidi.edi
+    perl -pi -e ''s/\([0-9]*\)//g'' tb/structures/tb2ti2o7.edi tb/experiments/heidi.edi
 
     grep -E ''[0-9]\('' tb/structures/tb2ti2o7.edi tb/experiments/heidi.edi || echo ''no free parameters''
 
@@ -107,7 +107,7 @@ steps:
   python: experiment.linked_structures['tb2ti2o7'].scale.free = True
   cli: '# Free the scale of the linked structure
 
-    sed -i ''s/^tb2ti2o7 4$/tb2ti2o7 4()/'' tb/experiments/heidi.edi
+    perl -pi -e ''s/^tb2ti2o7 4$/tb2ti2o7 4()/'' tb/experiments/heidi.edi
 
     grep ''^tb2ti2o7 '' tb/experiments/heidi.edi
 
@@ -164,7 +164,7 @@ steps:
   python: structure.atom_sites['O1'].fract_x.free = True
   cli: '# Free x of O1
 
-    sed -i ''s/^O1 O 0.33 /O1 O 0.33() /'' tb/structures/tb2ti2o7.edi
+    perl -pi -e ''s/^O1 O 0.33 /O1 O 0.33() /'' tb/structures/tb2ti2o7.edi
 
     grep ''^O1 O '' tb/structures/tb2ti2o7.edi
 
@@ -219,11 +219,11 @@ steps:
   python: "for tensor in structure.atom_site_aniso:\n    for component in (\n        tensor.adp_11,\n        tensor.adp_22,\n\
     \        tensor.adp_33,\n        tensor.adp_12,\n        tensor.adp_13,\n        tensor.adp_23,\n    ):\n        component.free\
     \ = not component.symmetry_constrained"
-  cli: "# Free every U component the site symmetry allows: U11 and U12 of Tb and Ti, U11, U22 and U23 of O1, U11 of O2\nsed\
-    \ -i -e 's/^Tb 0.0026 0.0026 0.0026 0 0 0$/Tb 0.0026() 0.0026 0.0026 0() 0 0/' \\\n  -e 's/^Ti 0.0026 0.0026 0.0026 0\
-    \ 0 0$/Ti 0.0026() 0.0026 0.0026 0() 0 0/' \\\n  -e 's/^O1 0.0026 0.0026 0.0026 0 0 0$/O1 0.0026() 0.0026() 0.0026 0 0\
-    \ 0()/' \\\n  -e 's/^O2 0.0026 0.0026 0.0026 0 0 0$/O2 0.0026() 0.0026 0.0026 0 0 0/' tb/structures/tb2ti2o7.edi\ngrep\
-    \ -A 4 '^_atom_site_aniso.adp_23' tb/structures/tb2ti2o7.edi\n"
+  cli: "# Free every U component the site symmetry allows: U11 and U12 of Tb and Ti, U11, U22 and U23 of O1, U11 of O2\nperl\
+    \ -pi -e 's/^Tb 0.0026 0.0026 0.0026 0 0 0$/Tb 0.0026() 0.0026 0.0026 0() 0 0/;' \\\n  -e 's/^Ti 0.0026 0.0026 0.0026\
+    \ 0 0 0$/Ti 0.0026() 0.0026 0.0026 0() 0 0/;' \\\n  -e 's/^O1 0.0026 0.0026 0.0026 0 0 0$/O1 0.0026() 0.0026() 0.0026\
+    \ 0 0 0()/;' \\\n  -e 's/^O2 0.0026 0.0026 0.0026 0 0 0$/O2 0.0026() 0.0026 0.0026 0 0 0/' tb/structures/tb2ti2o7.edi\n\
+    grep -A 4 '^_atom_site_aniso.adp_23' tb/structures/tb2ti2o7.edi\n"
   callouts:
   - title: Free the displacement components
     text: Choose **Atomic displacement** as the category filter above the **Parameters** table.
@@ -282,8 +282,8 @@ steps:
     experiment.extinction.mosaic_spread.free = True
 
     print(''Extinction model:'', experiment.extinction.type)'
-  cli: "# Free the domain radius and the mosaic spread\nsed -i -e 's/^_extinction.domain_radius 25$/_extinction.domain_radius\
-    \ 25()/' \\\n  -e 's/^_extinction.mosaic_spread 0$/_extinction.mosaic_spread 0()/' tb/experiments/heidi.edi\ngrep _extinction\
+  cli: "# Free the domain radius and the mosaic spread\nperl -pi -e 's/^_extinction.domain_radius 25$/_extinction.domain_radius\
+    \ 25()/;' \\\n  -e 's/^_extinction.mosaic_spread 0$/_extinction.mosaic_spread 0()/' tb/experiments/heidi.edi\ngrep _extinction\
     \ tb/experiments/heidi.edi\n"
   callouts:
   - title: Free the extinction terms
