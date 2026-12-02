@@ -1303,3 +1303,21 @@ jobs:
       - name: Check the web surface's notices
         if: ${{ !cancelled() }}
         run: pixi run --skip-deps python -m pytest tests/system/py/test_distribution_licences.py -k web
+
+  # Always last: one table of every job's and step's result in the run summary, failing if any job failed, so one
+  # run names every red at once.
+  report:
+    name: Report
+    needs: [changes, crysta-sdk, crysta, sdk-linux, sdk-macos, sdk-windows, lint, linux, macos, audit, system, system-macos, system-time, system-durations, notebooks, cli-native, docs, windows, app-wasm]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: tools/ci
+      - name: Every job's and step's result
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        # The night's shard-time comparison only reports a slow night.
+        run: python3 tools/ci/run_report.py --advisory 'system time'

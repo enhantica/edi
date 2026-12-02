@@ -49,6 +49,8 @@ a cross-environment dependency, so the default environment stays Qt-free.
   (`core-tests`), and `system` in three `system` jobs (`system-tests-part <part>`), which
   pytest-split balances by the test times recorded on `main`; a test with no recorded time counts
   as the average, so nothing is listed by hand.
+  The last job, `Report` (`tools/ci/run_report.py`), always runs: it writes one table of every
+  job's and step's result to the run summary and fails if any job failed.
 
 ## The fitting corpus: edi is a consumer, never a home
 

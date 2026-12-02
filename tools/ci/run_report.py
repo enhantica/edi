@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""One table of every job and step of this CI run, and whether any of them failed.
+
+    python3 tools/ci/run_report.py [--run ID] [--attempt N] [--summary FILE] [--advisory JOB ...]
+
+Reads the run's jobs from GitHub (GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID and
+GITHUB_RUN_ATTEMPT by default), writes a Markdown table to the job summary and prints the failures.
+It exits 1 when any other job of the run failed, timed out or was cancelled, so the run's last job
+names every red at once. An advisory job's red is listed but fails nothing. The report job itself
+is still running and is left out by its name.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.request
+from pathlib import Path
+
+RED = {'failure', 'timed_out', 'cancelled', 'startup_failure', 'action_required'}
+SELF = 'Report'
+
+
+def jobs(repo: str, run: str, attempt: str, token: str) -> list[dict]:
+    """Every job of one run attempt, called workflows' jobs included."""
+    found: list[dict] = []
+    page = 1
+    while True:
+        url = (
+            f'https://api.github.com/repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs'
+            f'?per_page=100&page={page}'
+        )
+        request = urllib.request.Request(
+            url,
+            headers={
+                'Accept': 'application/vnd.github+json',
+                'Authorization': f'Bearer {token}',
+                'X-GitHub-Api-Version': '2022-11-28',
+            },
+        )
+        with urllib.request.urlopen(request, timeout=60) as response:  # noqa: S310
+            body = json.load(response)
+        found.extend(body.get('jobs', []))
+        if len(found) >= body.get('total_count', 0) or not body.get('jobs'):
+            return found
+        page += 1
+
+
+def result(item: dict) -> str:
+    """A job's or step's conclusion, or its status while it has none."""
+    return item.get('conclusion') or item.get('status') or 'unknown'
+
+
+def cell(text: str) -> str:
+    """Text safe inside a Markdown table cell."""
+    return text.replace('|', '\\|').replace('\n', ' ')
+
+
+def report(found: list[dict], advisory: set[str]) -> tuple[list[str], list[str], list[str]]:
+    """The table's lines, the red jobs and steps and the advisory reds, in the run's order."""
+    lines = ['| Job | Step | Result |', '|---|---|---|']
+    reds: list[str] = []
+    advised: list[str] = []
+    for job in found:
+        name = job.get('name', '?')
+        if name == SELF:
+            continue
+        outcome = result(job)
+        mark = ' ❌' if outcome in RED else ''
+        lines.append(f'| **{cell(name)}** | | {outcome}{mark} |')
+        red_steps = []
+        for step in job.get('steps') or []:
+            step_outcome = result(step)
+            step_mark = ' ❌' if step_outcome in RED else ''
+            lines.append(f'| | {cell(step.get("name", "?"))} | {step_outcome}{step_mark} |')
+            if step_outcome in RED:
+                red_steps.append(step.get('name', '?'))
+        if outcome in RED:
+            line = f'{name}: {outcome}' + (f' ({"; ".join(red_steps)})' if red_steps else '')
+            (advised if name in advisory else reds).append(line)
+    return lines, reds, advised
+
+
+def main() -> int:
+    """Write the table and fail on any red job."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--run', default=os.environ.get('GITHUB_RUN_ID', ''))
+    parser.add_argument('--attempt', default=os.environ.get('GITHUB_RUN_ATTEMPT', '1'))
+    parser.add_argument('--summary', default=os.environ.get('GITHUB_STEP_SUMMARY', ''))
+    parser.add_argument('--advisory', nargs='*', default=[], help='jobs whose red fails nothing')
+    args = parser.parse_args()
+    repo = os.environ.get('GITHUB_REPOSITORY', '')
+    token = os.environ.get('GITHUB_TOKEN', '')
+    if not (repo and args.run and token):
+        print('run-report: needs GITHUB_REPOSITORY, a run id and GITHUB_TOKEN', file=sys.stderr)
+        return 2
+    lines, reds, advised = report(jobs(repo, args.run, args.attempt, token), set(args.advisory))
+    heading = f'## {len(reds)} red jobs' if reds else '## Every job passed or was skipped'
+    notes = [f'- {red}' for red in reds] + [f'- {red} (advisory)' for red in advised]
+    text = '\n'.join([heading, '', *notes, '', *lines, ''])
+    if args.summary:
+        with Path(args.summary).open('a', encoding='utf-8') as summary:
+            summary.write(text)
+    for red in reds:
+        print(f'red: {red}')
+    for red in advised:
+        print(f'advisory red: {red}')
+    print(f'run-report: {len(reds)} red jobs of {len(lines) - 2} table rows')
+    return 1 if reds else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
