@@ -13,8 +13,8 @@ import edi.app
 // and Analysis pages holds one, in its main area, and it moves with the page. Its tabs are the page's set (`tabKeys`)
 // out of Structure, Pattern, Meas vs calc, Correlations, Stacked, Map and Evolution, in that order: a tab that will
 // become available is shown disabled, one that is irrelevant (Stacked and Map with one dataset, Evolution without a
-// scan) is hidden. The page's default tab opens with each project, or the tab the user last picked on the page in this
-// session; after that the shown tab stays. The block selector
+// scan) is hidden. The page's default tab opens with each project; another shows only after the user clicks it on the
+// page, and the shown tab then stays. The block selector
 // above the views lists the structures on the Structure tab and the experiments on the others.
 EaComponents.MainContent {
     id: view
@@ -46,10 +46,8 @@ EaComponents.MainContent {
     // The tab the page opens on, whatever the tab order (the owner, 2026-11-17: Pattern on Analysis and Experiment).
     property string defaultKey: tabKeys[0]
     readonly property int ownTab: tabOf(defaultKey)
-    // The tab the user last picked on this page: it opens on that one with each later project, for the session. Kept by
-    // page in SideBarGroups, as a new project builds its pages again.
+    // The page's name, for the main-tab widths AppSizes keeps per page.
     property string pageKey: defaultKey
-    readonly property string chosenKey: SideBarGroups.tabPick(pageKey)
     function available(key) {
         const tab = bar && key !== "" && shows(key) ? bar.itemAt(tabOf(key)) : null;
         return tab !== null && tab.enabled && tab.visible;
@@ -77,7 +75,7 @@ EaComponents.MainContent {
 
     // A tab hidden or disabled while it is current (Stacked, Map or Evolution once the scan or the joint fit ends, Meas
     // vs calc for an experiment without both values) leaves the bar on the page's own tab rather than on a page with
-    // nothing to show; the user's pick comes back with the tab.
+    // nothing to show.
     readonly property bool currentHidden: {
         const tab = bar && currentKey !== "" ? bar.itemAt(tabIndex) : null;
         return tab !== null && (!tab.visible || !tab.enabled);
@@ -91,7 +89,6 @@ EaComponents.MainContent {
     function leaveHiddenTab() {
         if (!currentHidden || tabIndex === ownTab || !available(defaultKey))
             return;
-        pickPending = currentKey === chosenKey;
         showMainTab(ownTab);
     }
 
@@ -125,32 +122,14 @@ EaComponents.MainContent {
             return;
         bar.currentIndex = index;
     }
-    // The page's own tab opens the first time the page is shown with a project, even with nothing to show yet; after
-    // that the tab the user is on stays until they pick another, and the view never switches by itself (the owner,
-    // 2026-11-11; edi ADR-0017 §2).
+    // Each page opens on its own tab the first time it is shown with a project and shows another view only after the
+    // learner clicks that tab on this page; nothing switches it by itself, a data load enabling a tab included.
     property bool ownTabOpened: false
     function openOwnTabOnFirstVisit() {
         if (!bar || !shown || ownTabOpened)
             return;
         ownTabOpened = true;
-        pickPending = chosenKey !== "" && !available(chosenKey);
-        showMainTab(available(chosenKey) ? tabOf(chosenKey) : ownTab);
-    }
-    // The user's pick may not be available yet when the page first shows a new project (its structures still
-    // loading): the page opens on its own tab and moves to the pick once it is, unless the user picked another.
-    property bool pickPending: false
-    readonly property bool pickReady: pickPending && available(chosenKey)
-    // Taken after the change has settled: clearing pickPending inside this handler re-evaluated pickReady while it was
-    // still notifying (a binding loop, logged before the owner's crash of 2026-11-19).
-    onPickReadyChanged: {
-        if (pickReady)
-            Qt.callLater(takePick);
-    }
-    function takePick() {
-        if (!pickReady)
-            return;
-        pickPending = false;
-        showMainTab(tabOf(chosenKey));
+        showMainTab(ownTab);
     }
     onProjectChanged: {
         ownTabOpened = false;
@@ -176,14 +155,6 @@ EaComponents.MainContent {
         id: settle
         interval: 400
         onTriggered: view.showCurrentPage()
-    }
-    // Only a click on a tab is the user's pick: the bar also moves by itself while a project closes and opens, and
-    // that move used to overwrite the pick with the first tab.
-    function keepPick() {
-        if (shown) {
-            SideBarGroups.setTabPick(view.pageKey, view.currentKey);
-            pickPending = false;
-        }
     }
     // The pages' list keeps its old position when the tab changes while the view is hidden (a scan project opened
     // straight onto Analysis showed the previous project's structure under the Pattern tab): put it on the current
@@ -227,7 +198,6 @@ EaComponents.MainContent {
             fontIcon: "cube"
             iconOnly: view.tabsIconOnly
 
-            onClicked: view.keepPick()
             text: qsTr("Structure")
             visible: view.listed("structure")
             width: visible ? Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding) : 0
@@ -237,7 +207,6 @@ EaComponents.MainContent {
             objectName: "mainArea.tab.pattern"
             fontIcon: "chart-area"
             iconOnly: view.tabsIconOnly
-            onClicked: view.keepPick()
             text: qsTr("Pattern")
             visible: view.listed("pattern")
             width: visible ? Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding) : 0
@@ -249,7 +218,6 @@ EaComponents.MainContent {
             objectName: "mainArea.tab.measCalc"
             fontIcon: "braille"
             iconOnly: view.tabsIconOnly
-            onClicked: view.keepPick()
             text: qsTr("Meas vs calc")
             visible: view.listed("meascalc")
             width: visible ? Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding) : 0
@@ -260,7 +228,6 @@ EaComponents.MainContent {
             objectName: "mainArea.tab.correlations"
             fontIcon: "th"
             iconOnly: view.tabsIconOnly
-            onClicked: view.keepPick()
             text: qsTr("Correlations")
             visible: view.listed("correlations")
             width: visible ? Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding) : 0
@@ -271,7 +238,6 @@ EaComponents.MainContent {
             objectName: "mainArea.tab.stacked"
             fontIcon: "grip-lines"
             iconOnly: view.tabsIconOnly
-            onClicked: view.keepPick()
             text: qsTr("Stacked")
             visible: view.listed("stacked")
             width: visible ? Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding) : 0
@@ -280,7 +246,6 @@ EaComponents.MainContent {
             objectName: "mainArea.tab.map"
             fontIcon: "th-large"
             iconOnly: view.tabsIconOnly
-            onClicked: view.keepPick()
             text: qsTr("Map")
             visible: view.listed("map")
             width: visible ? Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding) : 0
@@ -290,7 +255,6 @@ EaComponents.MainContent {
             objectName: "mainArea.tab.evolution"
             fontIcon: "chart-line"
             iconOnly: view.tabsIconOnly
-            onClicked: view.keepPick()
             text: qsTr("Evolution")
             visible: view.listed("evolution")
             width: visible ? Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding) : 0
