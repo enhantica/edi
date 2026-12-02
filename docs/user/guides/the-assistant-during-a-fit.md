@@ -1,8 +1,8 @@
 # The assistant during a fit
 
-When you ask the assistant to fit your project, it runs edi's standard fitting sequence. The sequence is edi code, so
-ChatGPT, Claude and GitHub Copilot reach the same fit from the same project: the model chooses no stage and no limit.
-It reads your request, asks with a question card for anything only you know, and explains the result.
+When you ask the assistant to fit your project, it runs edi's standard fitting sequence. ChatGPT, Claude and GitHub
+Copilot use the same fitting code for a given project, scope and set of constraints. The model reads your request, asks
+for missing information with a question card, and explains the result.
 
 ## What the sequence does
 
@@ -28,14 +28,16 @@ stage. A background you set is used as it is.
 After each stage the sequence checks the fit before going on:
 
 - the fit lowered the weighted residual, or kept it, and every value is finite;
-- no two free parameters correlate above 0.99; if two do, the stage is fitted again without the newer of the two,
-  which gets one more try with the whole model at the end;
+- if a pair of free parameters has an absolute correlation above 0.99, the sequence discards the trial and refits a
+  smaller set, giving previously accepted parameters priority. Parameters dropped this way get one more try together
+  at the end of the sequence;
 - every value it changed is physical: positive scales and cell lengths, displacement not negative, occupancies between
   0 and 1, and a peak that keeps a width over the whole measured range;
-- in a joint fit, the summed chi-square of all datasets fell, and no dataset's chi-square rose by more than 2 % of its
-  value before the stage.
+- in a joint fit, the summed weighted chi-square stays the same or falls, and no dataset's chi-square rises by
+  more than 2 % of its value before the stage.
 
-It stops when the last stage is done and one more fit no longer changes the reduced chi-square.
+After the last stage, one final fit with the same free parameters checks whether reduced chi-square has leveled off.
+The report records whether the fit reached a plateau or hit the pass limit.
 
 ## The result
 

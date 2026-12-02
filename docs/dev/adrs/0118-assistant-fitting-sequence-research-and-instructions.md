@@ -2,10 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-01
-- **Implementation:** 🟡 Partially implemented — the shared instruction text, the per-provider default model, the
-  per-account model choice, the research tool, the providers' web reading (Copilot's `web_search` aside) and the fitting
-  sequence in the core and in Python are shipped; the sequence's assistant tool and report card, Copilot's `web_search`
-  and the recorded comparison are pending
+- **Implementation:** The fitting sequence, Python entry point, assistant tool, report card, shared instructions,
+  model selection, research tool and ChatGPT recordings are in place. Section 5 tracks the remaining live provider work.
 - **Priority:** High
 - **Forward constraint (binding on new features):** a fit the assistant runs for the user goes through
   `run_fit_sequence`; a new fit kind or experiment type adds its stages to the sequence's table, never to a skill or
@@ -129,9 +127,9 @@ sign-in opens on the default without that notice.
 
 ### 5. Comparison across providers
 
-Each experiment type has committed cases, each recorded once per provider on a capture machine (only ChatGPT's so
-far, below). The recordings are replayed with no network. The same case must call `run_fit_sequence` with identical inputs and give the
-same stages, and the numbers must agree within `|a − b| ≤ 1e-10 + 1e-8 × max(|a|, |b|)`. Separately, the sequence alone
+Each experiment type has a committed comparison case. Offline replays check that a recorded case calls
+`run_fit_sequence` with the same inputs as a direct fit, runs the same stages and agrees numerically within
+`|a − b| ≤ 1e-10 + 1e-8 × max(|a|, |b|)`. The same comparison applies when adding another provider's recordings. The sequence also
 is compared with FullProf or published values on matched models, with χ²ᵣ recomputed from the reference's own
 profiles or reflection lists; a quantity without such a reference is a labelled regression pin.
 
@@ -151,11 +149,19 @@ SHA-256 of the compact, key-sorted JSON that maps each tracked project file's re
 `edi.fit-sequence-report/N`; the tool calls without per-run call ids, the model's free-text `purpose`, or a scope
 naming every experiment of the case; and the report.
 
-Claude is not yet captured, and GitHub Copilot is not yet captured: their recordings, Copilot's signed-in trial of the
-headless route and both providers' signed-in web-tool checks are a later extension. Their offline adapter checks still
-run. The matrix runner selects ChatGPT only; Copilot's headless route is not built, so Copilot keeps its default
-route. Capturing them later means signing in each account on the capture machine, running the runner with that
-provider selected, and committing `claude.json` and `copilot.json` beside `chatgpt.json`.
+#### Future extensions
+
+Claude is not yet captured, and GitHub Copilot is not yet captured. Offline adapter checks exercise the fitting
+tool and verify the report card for both providers. To add live recordings, extend the matrix runner to select
+each provider, sign in on the capture machine and run the same cases with Show actions off. Write normalized
+`claude.json` and `copilot.json` files beside `chatgpt.json` and add them to the offline replay.
+
+Copilot runs conversations over ACP today. A signed-in trial must check the instruction marker over ACP and over
+the proposed headless system-message route, and verify that the latter preserves identity, cancellation, effort,
+edi tools, history and tool denials before switching. In signed-in sessions, confirm Claude offers WebSearch and
+WebFetch, and identify Copilot's GitHub web search tool before allowing it. Check those sessions still deny file,
+command and agent tools. Use the same LBCO fit to compare listed models and record the results before revising
+the defaults.
 
 ### 6. What remains of earlier assistant plans
 
@@ -166,7 +172,7 @@ enter through the comparison cases; a GSAS-II full CIF acceptance case is left f
 
 ## Consequences
 
-- Two providers given the same request reach the same fit, because the fit is the same code.
+- The same project, scope and constraints reach the same fitting code through every provider.
 - The skills shrink to language and explanation; a fitting rule changes in one table, with tests.
 - Replacing Claude Code's and Codex's own prompts removes their general guidance; anything edi needs from it has to be
   in edi's text or in the tool descriptions.

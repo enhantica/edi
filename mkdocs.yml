@@ -235,8 +235,9 @@ nav:
           - "Fit quality": user/guides/fit-quality.md
           - user/guides/which-values-a-fit-can-free.md
           - "Rietveld, Le Bail, Pawley": user/guides/rietveld-le-bail-and-pawley.md
-          - "Assistant desktop": user/guides/the-assistant.md
-          - "The assistant during a fit": user/guides/the-assistant-during-a-fit.md
+          - "Assistant desktop":
+              - Overview: user/guides/the-assistant.md
+              - "The assistant during a fit": user/guides/the-assistant-during-a-fit.md
       - Tutorials:
           - user/tutorials/index.md
           - "La₀.₅Ba₀.₅CoO₃ (calc.)": user/tutorials/pd-neut-cwl_lbco_simulation.ipynb
