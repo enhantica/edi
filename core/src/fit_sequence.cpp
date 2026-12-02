@@ -332,6 +332,8 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         return !declared || walk.parameter->free || generated_backgrounds.contains(walk.path);
     };
     const auto fixed_as_anchor = [&](const ParameterEntry& walk) {
+        // A relation can move a non-fittable target when the sequence frees its source.
+        if (walk.parameter->dependence == Dependence::Constrained) return false;
         return !fittable(walk) || contains(options.fixed, walk.path) ||
                (declared && !walk.parameter->free && !contains(options.subset, walk.path));
     };
@@ -342,18 +344,23 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         return experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
     };
     const auto anchored_axis = [&](const BraggPdExperiment& bank, bool hold_calibration) {
-        if (!tof(bank)) return bank.instrument.setup_wavelength && bank.instrument.setup_wavelength->value.get() > 0;
+        if (!tof(bank)) {
+            const auto& wavelength = bank.instrument.setup_wavelength;
+            return wavelength && wavelength->dependence != Dependence::Constrained &&
+                   std::isfinite(wavelength->value.get()) && wavelength->value.get() > 0;
+        }
         const auto coefficient = [&](const Entry& entry) {
             return entry.walk.block_name == bank.name.value() && entry.walk.category == "instrument" &&
                    entry.walk.name.starts_with("calib_d_to_tof_");
         };
         return std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
                    return coefficient(entry) && entry.walk.name == "calib_d_to_tof_linear" &&
-                          entry.walk.parameter->value.get() > 0;
+                          std::isfinite(entry.walk.parameter->value.get()) && entry.walk.parameter->value.get() > 0;
                }) &&
-               (hold_calibration || std::none_of(entries.begin(), entries.end(), [&](const Entry& entry) {
-                   return coefficient(entry) && !fixed_as_anchor(entry.walk);
-               }));
+               std::none_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+                   return coefficient(entry) && (entry.walk.parameter->dependence == Dependence::Constrained ||
+                                                  (!hold_calibration && !fixed_as_anchor(entry.walk)));
+               });
     };
     const auto calibration_anchor = [&](const BraggPdExperiment& bank) {
         for (const auto& phase : project.structures) {
@@ -1101,7 +1108,8 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
                 const auto anchor_scope = fitted_experiments(seed);
                 for (auto& entry : parameter_entries(seed))
                     if (entry.parameter && (!in_scope(seed, entry, anchor_scope) ||
-                        (entry.category == "cell" && !contains(anchor.paths, entry.path))))
+                        (entry.category == "cell" && !contains(anchor.paths, entry.path)) ||
+                        (entry.category == "instrument" && entry.name.starts_with("calib_d_to_tof_"))))
                         entry.parameter->free = false;
                 const auto seeded = fit_once(seed, callbacks, false);
                 if (seeded.result.status == FitStatus::CANCELLED || cancelled()) return "cancelled";
