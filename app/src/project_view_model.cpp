@@ -6138,11 +6138,19 @@ void ProjectViewModel::viewDataset(int index, bool refresh) {
     }
     // The dataset already shown, with nothing pending: only its results row changed (a new row, Reset, Undo, a
     // run's end), so it is shown again at once from its row, with no file to read.
-    // While an edit publishes a new declaration, read the dataset asynchronously: applying its view immediately
-    // would reenter the editor before that edit finishes. A parametric fit also reads to calculate its live pattern.
+    // A running parametric fit's iterate is drawn by a read, which calculates the pattern at its values (ADR-0116).
     const bool live = live_iterate_.has_value() && fit_ != nullptr && fit_->running();
-    if (!editing_ && !live && index == current_dataset_ && view_applied_ == view_request_ && projected_dataset_ == index) {
-        viewDatasetNow(index, false);
+    if (!live && index == current_dataset_ && view_applied_ == view_request_ && projected_dataset_ == index) {
+        if (editing_) {
+            // A declaration can refresh this view during publication. Apply its values once the editor is free.
+            const auto request = view_request_;
+            QMetaObject::invokeMethod(this, [this, index, request] {
+                if (!retired_ && !editing_ && view_request_ == request && current_dataset_ == index)
+                    viewDataset(index, true);
+            }, Qt::QueuedConnection);
+        } else {
+            viewDatasetNow(index, false);
+        }
         return;
     }
     // One read at a time, and only the newest selection waits behind it: holding the selector or a fast Follow
