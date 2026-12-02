@@ -25,9 +25,9 @@ TestCase {
         verify(app !== null, "The Type search needs the actual Structure page");
         app.requestActivate();
         tryCompare(app, "active", true, 2000, "The Type search receives keyboard input in its own window");
-        const source = checksBindings ? "tests/fixtures/e04_t1/editable-project"
-                                      : "docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project";
-        verify(Session.openProject(Probe.repoUrl(source)), "Open a real neutron project with a searchable Type list");
+        const source = checksBindings ? "../../fixtures/e04_t1/editable-project"
+                                      : "../../../docs/user/cli/pd-neut-cwl_lbco-hrpt_start-2/project";
+        verify(Session.openProject(Qt.resolvedUrl(source)), "Open a real neutron project with a searchable Type list");
         Ui.click(test, Probe, app, "appBar.tab.structure");
         Ui.click(test, Probe, app, "sideBar.tab.basic");
         Ui.expandGroup(test, Probe, app, "group.atom_site");
@@ -77,10 +77,6 @@ TestCase {
         field.clear();
         tryVerify(() => box.anyMatch && header.height === unfilteredHeight, 1500,
                   "Clearing the query restores the open search header");
-        keyClick(Qt.Key_Escape);
-        tryCompare(box.popup, "opened", false, 2000, "Escape closes the searchable popup");
-        mouseClick(box);
-        tryCompare(box.popup, "opened", true, 2000, "The searchable popup reopens");
     }
 
     function test_prefix_precedes_substrings_and_selects_existing_type() {

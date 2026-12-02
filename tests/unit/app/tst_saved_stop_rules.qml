@@ -3,7 +3,6 @@ import QtQuick
 import QtQuick.Window
 import QtTest
 import edi.app
-import EdiAcceptance 1.0
 import ReportAcceptance 1.0
 import "UiInteraction.js" as Ui
 
@@ -39,7 +38,7 @@ TestCase {
 
     function test_project_load(data) {
         failOnWarning(/\b_minimizer\.stop_rules\b/);
-        const project = SettingsProof.copyProject(Probe.repoUrl("tests/fixtures/loop_parameter_ids/line-segment"));
+        const project = SettingsProof.copyProject(Qt.resolvedUrl("../../fixtures/loop_parameter_ids/line-segment"));
         verify(project.toString() !== "", "Each saved stop rule needs a disposable project");
         if (data.rules !== null) {
             const path = "analysis/analysis.edi";
