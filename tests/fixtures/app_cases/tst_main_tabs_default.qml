@@ -14,7 +14,7 @@ TestCase {
     property var window: null
     readonly property url lbco: Qt.resolvedUrl("../../../docs/user/cli/pd-neut-cwl_lbco-hrpt/project")
     readonly property url cif: Qt.resolvedUrl("../../../app/tutorials/files/lbco.cif")
-    readonly property url data: Qt.resolvedUrl("../../../app/tutorials/files/hrpt.xye")
+    readonly property url measuredData: Qt.resolvedUrl("../../../app/tutorials/files/hrpt.xye")
 
     // A page's main-view tab button ("pattern", "measCalc", ...), under that page only: every page has its own copy.
     function tab(page, key) {
@@ -39,6 +39,8 @@ TestCase {
         verify(component.status === Component.Ready, component.errorString());
         window = component.createObject(null);
         verify(window);
+        window.width = 1440;
+        window.height = 900;
         window.visible = true;
         verify(Session.openProject(lbco), Session.lastError);
     }
@@ -71,7 +73,7 @@ TestCase {
         show("experiment", AppState.Page.Experiment);
         verify(tab("experiment", "pattern").checked, "Experiment opens on Pattern in the new project");
         verify(Session.project.createExperiment());
-        verify(Session.project.loadData(0, data), Session.lastError);
+        verify(Session.project.loadData(0, measuredData), Session.lastError);
         tryVerify(() => tab("experiment", "measCalc").enabled, 10000, "the data makes Meas vs calc available");
         wait(500);
         verify(tab("experiment", "pattern").checked, "Experiment stays on Pattern after the data loads");
