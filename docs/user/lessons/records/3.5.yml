@@ -7,16 +7,6 @@ purpose:
 tags:
   fittingMode:
   - single
-  sampleForm:
-  - powder
-  probe:
-  - neutron
-  beamMode:
-  - constant wavelength
-  scatteringType:
-  - bragg
-  structure:
-  - crystal
 minutes: 15
 prerequisites:
 - '2.5'
@@ -33,7 +23,7 @@ learn:
 - Use a previously learned equation to remove a weakly determined degree of freedom.
 - Compare two fits.
 start:
-  note: 'The catalogue LBCO HRPT example. It already ties Ba B iso to La B iso, so step 1 removes that tie and fits again
+  note: 'The LBCO example measured on HRPT. It already ties Ba B iso to La B iso, so step 1 removes that tie and fits again
     with both free: the untied fit whose correlations the lesson reads.'
   cases:
   - case: pd-neut-cwl_lbco-hrpt
@@ -110,54 +100,54 @@ steps:
 
     python -m edi fit lbco'
   callouts:
-  - title: Open the LBCO example
+  - title: Start on the Project page
     text: 'Before this: lessons 2.5 and 3.4. This lesson opens the HRPT fitting example, so it needs nothing saved from them.
       Click **Start** to begin on the Project page.'
     page: home
     target: home.start
     check: page:project
-  - title: Open the LBCO example
+  - title: Search the examples
     text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.
     page: project
     target: examples.search
     check: examples-search:pd-neut-cwl_lbco-hrpt
-  - title: Open the LBCO example
+  - title: Open the LBCO fitting example
     text: 'Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Fitting** to open it: the example with its structure
       and measured data already set up.'
     page: project
     target: examples.open.pd-neut-cwl_lbco-hrpt
     check: example:pd-neut-cwl_lbco-hrpt
-  - title: Open the LBCO example
+  - title: Open the Analysis page
     text: Open the **Analysis** page.
     page: project
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Remove the example's tie
+  - title: Remove the La/Ba constraint
     text: 'The example already ties Ba''s B iso to La''s. This lesson builds that tie itself, so first remove the example''s:
-      remove the constraint **biso_Ba** with its remove button.'
+      on the **Extra** tab, in **Constraints**, click the remove button of constraint **biso_Ba**.'
     page: analysis
     target: constraint.remove.0
     check: rows-at-most:constraints.append=0
     tab: extras
-  - title: Remove the example's tie
-    text: Remove the alias **biso_Ba** with its remove button.
+  - title: Remove the biso_Ba alias
+    text: In **Aliases**, click the remove button of **biso_Ba**.
     page: analysis
     target: alias.remove.1
     check: rows-at-most:aliases.append=1
     tab: extras
-  - title: Remove the example's tie
-    text: Remove the alias **biso_La** with its remove button.
+  - title: Remove the biso_La alias
+    text: Click the remove button of **biso_La**, the last alias.
     page: analysis
     target: alias.remove.0
     check: rows-at-most:aliases.append=0
     tab: extras
-  - title: Fit without the tie
+  - title: Show the Atomic displacement parameters
     text: Choose **Atomic displacement** as the category filter above the **Parameters** table.
     page: analysis
     target: parameters.category
     check: pick:parameters.category=Atomic displacement
     tab: basic
-  - title: Fit without the tie
+  - title: Free Ba B iso
     text: Tick **Free** for **Ba B iso**.
     page: analysis
     target: parameters.free@structure.atom_sites.Ba.adp_iso
@@ -168,11 +158,11 @@ steps:
     page: analysis
     target: statusBar.fit.button
     check: fit-done
-  - title: Fit without the tie
+  - title: Read the untied fit result
     text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30.
     page: analysis
     target: fit.results.list
-  - title: Fit without the tie
+  - title: Close the fit results
     text: Close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.ok
@@ -192,14 +182,15 @@ steps:
 
     grep ''La.adp_iso'' lbco/analysis/analysis.edi | grep ''Ba.adp_iso'''
   callouts:
-  - title: Find the La/Ba correlation
+  - title: Open the Correlations view
     text: Open the **Correlations** view.
     page: analysis
     target: mainArea.tab.correlations
     check: open:mainArea.tab.correlations
   - title: Find the La/Ba correlation
     text: 'Rows and columns are numbered as in the full parameter list: 11 is La B iso and 16 is Ba B iso. Their cell reads
-      **−1.00**: when one grows, the other shrinks.'
+      **−1.00**, the strongest anticorrelation: the fit can raise one and lower the other without changing the pattern, so
+      it cannot tell them apart.'
     page: analysis
     target: correlations.cell@La.adp_iso|Ba.adp_iso
   explain: 'The cell in the row of La B iso and the column of Ba B iso, or the saved row that names both, reads −1.00: a full
@@ -225,13 +216,13 @@ steps:
 
     grep -E ''^_fit_result.(n_free_parameters|reduced_chi_square) '' lbco/analysis/analysis.edi | tee -a before.txt'
   callouts:
-  - title: Read the two standard uncertainties
-    text: The **s.u.** of La B iso is 15 Å². The **Value** column rounds La B iso to that s.u. and shows 1 Å²; the fitted
-      value is about 0.5 Å², far smaller than its s.u.
+  - title: Read the La uncertainty
+    text: The **s.u.** of La B iso, its standard uncertainty (how precisely the data fix the value), is 15 Å². The **Value**
+      column rounds La B iso to that s.u. and shows 1 Å²; the fitted value is about 0.5 Å², far smaller than its s.u.
     page: analysis
     target: parameters.su@structure.atom_sites.La.adp_iso
     tab: basic
-  - title: Read the two standard uncertainties
+  - title: Read the Ba uncertainty
     text: The **s.u.** of Ba B iso is 25 Å². Both are far larger than the values, because the pattern cannot tell the two
       apart.
     page: analysis
@@ -302,55 +293,55 @@ steps:
 
     sed -n ''/^_alias.id/,$p'' lbco/analysis/analysis.edi'
   callouts:
-  - title: Tie biso_Ba to biso_La
+  - title: Append an alias
     text: Click **Append new alias** under **Aliases**.
     page: analysis
     target: aliases.append
     check: rows:aliases.append=1
     tab: extras
-  - title: Tie biso_Ba to biso_La
+  - title: Name alias 1 biso_La
     text: Enter `biso_La` as the id of alias 1.
     page: analysis
     target: alias.id.0
     check: field:alias.id.0=biso_La
     tab: extras
-  - title: Tie biso_Ba to biso_La
+  - title: Pick La B iso for alias 1
     text: Choose **lbco.atom_site.La.adp_iso** as the parameter of alias 1.
     page: analysis
     target: alias.parameter.0
     check: pick:alias.parameter.0=lbco.atom_site.La.adp_iso
     tab: extras
-  - title: Tie biso_Ba to biso_La
+  - title: Append a second alias
     text: Click **Append new alias** under **Aliases**.
     page: analysis
     target: aliases.append
     check: rows:aliases.append=2
     tab: extras
-  - title: Tie biso_Ba to biso_La
+  - title: Name alias 2 biso_Ba
     text: Enter `biso_Ba` as the id of alias 2.
     page: analysis
     target: alias.id.1
     check: field:alias.id.1=biso_Ba
     tab: extras
-  - title: Tie biso_Ba to biso_La
+  - title: Pick Ba B iso for alias 2
     text: Choose **lbco.atom_site.Ba.adp_iso** as the parameter of alias 2.
     page: analysis
     target: alias.parameter.1
     check: pick:alias.parameter.1=lbco.atom_site.Ba.adp_iso
     tab: extras
-  - title: Tie biso_Ba to biso_La
+  - title: Append a constraint
     text: Click **Append new constraint** under **Constraints**.
     page: analysis
     target: constraints.append
     check: rows:constraints.append=1
     tab: extras
-  - title: Tie biso_Ba to biso_La
+  - title: Name the constraint biso_Ba
     text: Enter `biso_Ba` as the id of constraint 1.
     page: analysis
     target: constraint.id.0
     check: field:constraint.id.0=biso_Ba
     tab: extras
-  - title: Tie biso_Ba to biso_La
+  - title: Enter the equation
     text: Enter `biso_Ba = biso_La` as the expression of constraint 1.
     page: analysis
     target: constraint.expression.0
@@ -368,17 +359,17 @@ steps:
     project.display.fit.results()'
   cli: python -m edi fit lbco
   callouts:
-  - title: Refit
+  - title: Refit with the tie
     text: Press **Fit** in the status bar.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
-  - title: Refit
+  - title: Read the tied fit result
     text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. The fit
       is as good as before, with one parameter less.
     page: analysis
     target: fit.results.list
-  - title: Refit
+  - title: Close the fit results
     text: Close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.ok
@@ -386,7 +377,7 @@ steps:
   explain: The fit uses 15 free parameters and ends at reduced χ² 1.30, as the untied fit did. On the command line it starts
     at 1.70, from the rounded values the file saved in step 1.
 - id: step-07
-  action: Check that the pair is absent from the free correlation table.
+  action: Check that the La/Ba pair has left the correlations.
   interfaces:
   - app
   - python

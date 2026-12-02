@@ -7,14 +7,6 @@ purpose:
 tags:
   fittingMode:
   - single
-  sampleForm:
-  - powder
-  probe:
-  - neutron
-  beamMode:
-  - constant wavelength
-  scatteringType:
-  - bragg
   structure:
   - crystal
 minutes: 15
@@ -28,12 +20,13 @@ interfaces:
 interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
   views in CLI.
 learn:
-- Read isotropic and anisotropic ADPs.
+- Read isotropic and anisotropic atomic displacement parameters (ADPs).
 - Recognise B and U conventions.
 - Identify a tensor component tied by symmetry.
 start:
-  note: 'Use the prepared Y₂O₃ project with its displacement types and free set. Supply the LBCO isotropic structure as the
-    comparison. Downloads from the collection: pd-neut-cwl_y2o3-spodi, 18 kB; pd-neut-cwl_lbco_simulation, 1.6 kB.'
+  note: 'The Y₂O₃ example measured on SPODI, with its displacement types and free parameters set. Python and the command line
+    also download the LBCO calculation example, whose La site is the isotropic comparison. Downloads from the collection:
+    pd-neut-cwl_y2o3-spodi, 18 kB; pd-neut-cwl_lbco_simulation, 1.6 kB.'
   cases:
   - case: pd-neut-cwl_y2o3-spodi
     files:
@@ -49,7 +42,7 @@ start:
     - structures/lbco.edi
 steps:
 - id: step-01
-  action: Open the Y₂O₃ project.
+  action: Open the Y₂O₃ example.
   interfaces:
   - app
   - python
@@ -81,22 +74,22 @@ steps:
 
     mv downloads/*/pd-neut-cwl_y2o3-spodi y2o3'
   callouts:
-  - title: Open the Y₂O₃ project
+  - title: Start on the Project page
     text: This lesson follows **2.3. Atom positions and occupancies**. Click **Start** to begin on the Project page.
     page: home
     target: home.start
     check: page:project
-  - title: Open the Y₂O₃ project
+  - title: Search the examples
     text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_y2o3-spodi**.
     page: project
     target: examples.search
     check: examples-search:pd-neut-cwl_y2o3-spodi
-  - title: Open the Y₂O₃ project
+  - title: Open the Y₂O₃ example
     text: 'Click **Y₂O₃ [Ia-3] · SPODI @ FRM II** to open it: Y₂O₃ with its SPODI pattern, ready to fit.'
     page: project
     target: examples.open.pd-neut-cwl_y2o3-spodi
     check: example:pd-neut-cwl_y2o3-spodi
-  - title: Open the Y₂O₃ project
+  - title: Open the Structure page
     text: Open the **Structure** page.
     page: project
     target: appBar.tab.structure
@@ -112,9 +105,10 @@ steps:
 
     grep ''^Y2 Y '' y2o3/structures/y2o3.edi'
   callouts:
-  - title: Identify a site's ADP type
-    text: In **Atomic displacement**, the **Type** of **Y2** reads **beta**. Y2 is anisotropic, so its displacement is a tensor
-      of β components, not one isotropic value.
+  - title: Read a site's displacement type
+    text: 'In **Atomic displacement**, the **Type** of **Y2** reads **beta**. The displacement describes how far an atom vibrates
+      about its site. Y2 is anisotropic: it vibrates by different amounts along different directions, so its displacement
+      is a tensor of β components, not one isotropic value.'
     page: structure
     target: atomSiteAdp.type.1
     tab: basic
@@ -132,7 +126,7 @@ steps:
 
     sed -n ''/^_atom_site_aniso.id/,$p'' y2o3/structures/y2o3.edi'
   callouts:
-  - title: Inspect its tensor
+  - title: Read the Y2 tensor
     text: The six components of the Y2 tensor follow in its row, in the column order **11**, **22**, **33**, **12**, **13**,
       **23**. Its **11** starts at 0.0011 and its **12** at 0. β components have no unit.
     page: structure
@@ -162,7 +156,7 @@ steps:
 
     python -m edi calc try --dry 2>&1 | grep -o "parameter .*"'
   callouts:
-  - title: Locate a tied tensor component
+  - title: Find a tied tensor component
     text: In the Y2 row, **22** is grey and cannot be edited. The site symmetry ties it to **11**, so it always has the same
       value. **33** follows 11 too, and **13** and **23** follow **12**.
     page: structure
@@ -171,7 +165,7 @@ steps:
   explain: 'A component held by symmetry follows another one and cannot be fitted. `free: False` alone does not show this:
     a component can also be fixed by choice.'
 - id: step-05
-  action: Inspect the ADP type on the LBCO control.
+  action: Compare with an isotropic site in LBCO.
   interfaces:
   - app
   - python
@@ -223,22 +217,22 @@ steps:
 
     python -m edi fit y2o3'
   callouts:
-  - title: Run the prepared Y₂O₃ fit
+  - title: Open the Analysis page
     text: Open the **Analysis** page. Y₂O₃ is still open as the example left it, with its parameters already free.
     page: structure
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Run the prepared Y₂O₃ fit
+  - title: Run the fit
     text: Press **Fit** in the status bar.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
-  - title: Run the prepared Y₂O₃ fit
+  - title: Read the fit result
     text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **1.20**, down
       from 127.71 before the fit: the closer to 1, the better the model matches the data.'
     page: analysis
     target: fit.results.list
-  - title: Run the prepared Y₂O₃ fit
+  - title: Close the fit results
     text: Close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.ok
@@ -258,19 +252,19 @@ steps:
 
     grep ''^Y2 '' y2o3/structures/y2o3.edi'
   callouts:
-  - title: Check a fitted tensor entry
+  - title: Open the Structure page
     text: Open the **Structure** page.
     page: analysis
     target: appBar.tab.structure
     check: page:structure
-  - title: Check a fitted tensor entry
+  - title: Read a fitted tensor entry
     text: In the Y2 row, **11** now reads 7.0×10⁻⁴, down from 0.0011, and the tied **22** and **33** still equal it. **12**
       moved from 0 to about −9×10⁻⁵, and **13** and **23** follow it. **Overall status** read **Success**, so these are the
       values of a converged fit.
     page: structure
     target: atomSiteAdp.ani11.1
     tab: basic
-  - title: Read the full tensor values
+  - title: Open the Text tab
     text: 'The table cells are too narrow for the full values. Open the **Text** tab of the sidebar: it shows them in full.'
     page: structure
     target: sideBar.tab.text

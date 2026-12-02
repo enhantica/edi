@@ -4,42 +4,42 @@
       "page": "project",
       "steps": [
         {
-          "title": "Open the example",
+          "title": "Start on the Project page",
           "text": "This lesson follows **2.3. Atom positions and occupancies**. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
-          "title": "Open the example",
+          "title": "Search the examples",
           "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lmo-echidna**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_lmo-echidna"
         },
         {
-          "title": "Open the example",
+          "title": "Open the LiNiO₂ example",
           "text": "Click **LiNiO₂ [R-3m] · ECHIDNA @ ANSTO** to open it: LiNiO₂ with its ECHIDNA pattern, ready to fit.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_lmo-echidna",
           "check": "example:pd-neut-cwl_lmo-echidna"
         },
         {
-          "title": "Open the example",
+          "title": "Open the Analysis page",
           "text": "Open the **Analysis** page.",
           "page": "project",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
         {
-          "title": "Set up the exercise",
+          "title": "Open the Extra tab",
           "text": "Open the **Extra** tab of the sidebar. It holds the aliases and the constraints. The example already holds the answer this lesson builds, so the next two cards remove it.",
           "page": "analysis",
           "target": "sideBar.tab.extras",
           "check": "open:sideBar.tab.extras"
         },
         {
-          "title": "Set up the exercise",
+          "title": "Remove constraint 3",
           "text": "In **Constraints**, click the remove button of constraint **3**, `occ_Ni1 = 1 - occ_Li1`. You write it again yourself later in the lesson.",
           "page": "analysis",
           "target": "constraint.remove.2",
@@ -47,7 +47,7 @@
           "check": "rows-at-most:constraints.append=4"
         },
         {
-          "title": "Set up the exercise",
+          "title": "Remove the occ_Ni1 alias",
           "text": "In **Aliases**, click the remove button of **occ_Ni1**, the alias that constraint used. You add it again before you write the constraint. Keep **occ_Li1**: other constraints use it.",
           "page": "analysis",
           "target": "alias.remove.6",
@@ -55,35 +55,35 @@
           "check": "rows-at-most:aliases.append=7"
         },
         {
-          "title": "Inspect the mixing-site rows",
+          "title": "Open the Structure page",
           "text": "Open the **Structure** page.",
           "page": "analysis",
           "target": "appBar.tab.structure",
           "check": "page:structure"
         },
         {
-          "title": "Inspect the mixing-site rows",
-          "text": "In **Atom sites**, Ni1 and Li1 share Wyckoff position b at z = 0.5, and Li2 and Ni2 share position a. Each pair is one site that Li and Ni mix on.",
+          "title": "Find the shared sites",
+          "text": "In **Atom sites**, Ni1 and Li1 both sit on Wyckoff position b, the **WP** column, at z = 0.5, and Li2 and Ni2 on position a. A Wyckoff position is a set of places in the cell that the symmetry repeats onto each other, named by a letter. Each pair is one site that Li and Ni mix on.",
           "page": "structure",
-          "target": "group.atom_site",
+          "target": "atomSite.wyckoffLetter.1",
           "tab": "basic"
         },
         {
-          "title": "Find the existing occ_Li1 alias",
+          "title": "Open the Analysis page",
           "text": "Open the **Analysis** page.",
           "page": "structure",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
         {
-          "title": "Find the existing occ_Li1 alias",
-          "text": "In **Aliases**, **occ_Li1** names the occupancy of Li1. Constraints use this short name.",
+          "title": "Find the occ_Li1 alias",
+          "text": "On the **Extra** tab, in **Aliases**, **occ_Li1** names the occupancy of Li1. Constraints use this short name.",
           "page": "analysis",
           "target": "alias.parameter.4",
           "tab": "extras"
         },
         {
-          "title": "Add the occ_Ni1 alias",
+          "title": "Append an alias",
           "text": "Click **Append new alias** under **Aliases**.",
           "page": "analysis",
           "target": "aliases.append",
@@ -91,15 +91,15 @@
           "check": "rows:aliases.append=8"
         },
         {
-          "title": "Add the occ_Ni1 alias",
-          "text": "Enter **occ_Ni1** as the id of the new alias.",
+          "title": "Name the alias occ_Ni1",
+          "text": "Enter `occ_Ni1` as the id of the new alias.",
           "page": "analysis",
           "target": "alias.id.7",
           "tab": "extras",
           "check": "field:alias.id.7=occ_Ni1"
         },
         {
-          "title": "Add the occ_Ni1 alias",
+          "title": "Pick the Ni1 occupancy",
           "text": "Choose **lmo.atom_site.Ni1.occupancy** as its parameter.",
           "page": "analysis",
           "target": "alias.parameter.7",
@@ -107,7 +107,7 @@
           "check": "pick:alias.parameter.7=lmo.atom_site.Ni1.occupancy"
         },
         {
-          "title": "Enter the equation for occ_Ni1",
+          "title": "Append a constraint",
           "text": "Click **Append new constraint** under **Constraints**.",
           "page": "analysis",
           "target": "constraints.append",
@@ -115,43 +115,43 @@
           "check": "rows:constraints.append=5"
         },
         {
-          "title": "Enter the equation for occ_Ni1",
-          "text": "Enter **3** as the id of the new constraint.",
+          "title": "Number the constraint 3",
+          "text": "Enter `3` as the id of the new constraint.",
           "page": "analysis",
           "target": "constraint.id.4",
           "tab": "extras",
           "check": "field:constraint.id.4=3"
         },
         {
-          "title": "Enter the equation for occ_Ni1",
-          "text": "Enter **occ_Ni1 = 1 - occ_Li1** as its expression: Ni fills what Li leaves of the site.",
+          "title": "Enter the equation",
+          "text": "Enter `occ_Ni1 = 1 - occ_Li1` as its expression: Ni fills what Li leaves of the site.",
           "page": "analysis",
           "target": "constraint.expression.4",
           "tab": "extras",
           "check": "field:constraint.expression.4=occ_Ni1 = 1 - occ_Li1"
         },
         {
-          "title": "Run the prepared fit",
+          "title": "Run the fit",
           "text": "Press **Fit** in the status bar. The example comes with its parameters already free, the occupancy of Li1 among them.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
-          "title": "Run the prepared fit",
+          "title": "Read the fit result",
           "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **2.39**, down from 82.54 before the fit: the closer to 1, the better the model matches the data.",
           "page": "analysis",
           "target": "fit.results.list"
         },
         {
-          "title": "Run the prepared fit",
+          "title": "Close the fit results",
           "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
         },
         {
-          "title": "Check the paired occupancies",
+          "title": "Open the Structure page",
           "text": "Open the **Structure** page.",
           "page": "analysis",
           "target": "appBar.tab.structure",

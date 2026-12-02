@@ -4,61 +4,61 @@
       "page": "project",
       "steps": [
         {
-          "title": "Open the example and fit it",
+          "title": "Start on the Project page",
           "text": "Before this: lesson 3.3. This lesson opens the HRPT fitting example and fits it again, so it needs nothing saved from lesson 3.3. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
-          "title": "Open the example and fit it",
+          "title": "Search the examples",
           "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
           "page": "project",
           "target": "examples.search",
           "check": "examples-search:pd-neut-cwl_lbco-hrpt"
         },
         {
-          "title": "Open the example and fit it",
+          "title": "Open the LBCO fitting example",
           "text": "Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Fitting** to open it: the example with its structure and measured data already set up.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_lbco-hrpt",
           "check": "example:pd-neut-cwl_lbco-hrpt"
         },
         {
-          "title": "Open the example and fit it",
+          "title": "Open the Analysis page",
           "text": "Open the **Analysis** page.",
           "page": "project",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
         {
-          "title": "Open the example and fit it",
+          "title": "Run the fit",
           "text": "The example comes with its parameters free but not yet fitted. Press **Fit** in the status bar to fit them.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
-          "title": "Inspect reduced χ²",
+          "title": "Read reduced χ²",
           "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. A value close to 1 means the model fits the data within its uncertainties.",
           "page": "analysis",
           "target": "fit.results.list"
         },
         {
-          "title": "Inspect reduced χ²",
+          "title": "Close the fit results",
           "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
         },
         {
-          "title": "Inspect Rwp",
+          "title": "Read Rwp",
           "text": "The line above the chart repeats the fit's **Rwp**, 7.23 %, and **reduced χ²**, 1.30. Rwp, the weighted profile R factor, is lower the closer the calculated pattern follows the measured one.",
           "page": "analysis",
           "target": "mainArea.blocks"
         },
         {
-          "title": "Inspect one standard uncertainty",
+          "title": "Show the Atomic displacement parameters",
           "text": "Choose **Atomic displacement** as the category filter above the **Parameters** table.",
           "page": "analysis",
           "target": "parameters.category",
@@ -66,7 +66,7 @@
           "tab": "basic"
         },
         {
-          "title": "Inspect one standard uncertainty",
+          "title": "Read an s.u.",
           "text": "The **s.u.** column gives the standard uncertainty of each fitted value. La B iso is 0.515 Å² with an s.u. of 0.028 Å².",
           "page": "analysis",
           "target": "parameters.su@structure.atom_sites.La.adp_iso",
@@ -80,7 +80,7 @@
           "check": "page:report"
         },
         {
-          "title": "HTML is ticked already",
+          "title": "Check that HTML is ticked",
           "text": "**HTML** under **Export** is ticked by default, so the report is saved as an HTML file.",
           "page": "report",
           "target": "report.writesHtml",
@@ -96,14 +96,14 @@
         },
         {
           "title": "Tick CIF",
-          "text": "Tick **CIF** under **Export**. The CIF report writes every value under its official CIF name, with its s.u.",
+          "text": "Tick **CIF** under **Export**. CIF, the Crystallographic Information File, is the standard text format for crystal structures: the report writes every value under its official CIF name, with its s.u.",
           "page": "report",
           "target": "report.writesCif",
           "check": "checked:report.writesCif=true",
           "tab": "tools"
         },
         {
-          "title": "Save the report for offline use",
+          "title": "Embed the chart libraries",
           "text": "Tick **Embed the chart libraries (works offline)**.",
           "page": "report",
           "target": "report.embedLibraries",
@@ -111,14 +111,14 @@
           "tab": "tools"
         },
         {
-          "title": "Save the report for offline use",
+          "title": "Save the report",
           "text": "Press **Save report**. The HTML, PDF and CIF files go into the project's `reports` folder, and the box beside each of **HTML**, **PDF** and **CIF** shows its file name instead of *not saved yet*. Saving again writes over the files of the same name. The tutorial cannot check this save, so Next goes on without it: press the button yourself.",
           "page": "report",
           "target": "report.save",
           "tab": "tools"
         },
         {
-          "title": "Open the HTML file",
+          "title": "Preview the HTML report",
           "text": "The preview shows the report as the HTML file holds it. Open the saved file in a web browser to see the same page.",
           "page": "report",
           "target": "report.preview"
@@ -130,7 +130,7 @@
           "target": "report.preview.title"
         },
         {
-          "title": "Find the fitted pattern in the report",
+          "title": "Find the fitted pattern",
           "text": "Further down, under **Experiments**, the report shows the measured and calculated patterns with the residual below. The line above the chart reads Rwp 7.23 % and reduced χ² 1.30, as in the app.",
           "page": "report",
           "target": "report.pattern.0"

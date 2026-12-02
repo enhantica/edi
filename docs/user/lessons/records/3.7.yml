@@ -5,18 +5,8 @@ level: Intermediate
 purpose:
 - refinement
 tags:
-  fittingMode:
-  - single
   sampleForm:
   - powder
-  probe:
-  - neutron
-  beamMode:
-  - constant wavelength
-  scatteringType:
-  - bragg
-  structure:
-  - crystal
 minutes: 10
 prerequisites:
 - '3.2'
@@ -32,8 +22,8 @@ learn:
 - Estimate a background from observations.
 - Repeat the estimate with a calculated model.
 start:
-  note: Use the Herbertsmithite start on its measured grid. You fit it once, then estimate its background twice from the same
-    fitted pattern.
+  note: The Herbertsmithite example measured on HRPT. You fit it once, then estimate its background twice from the same fitted
+    pattern.
   cases:
   - case: pd-neut-cwl_hs-hrpt
     files:
@@ -43,7 +33,7 @@ start:
     - structures/hs.edi
 steps:
 - id: step-01
-  action: Open the supplied measured project and fit it.
+  action: Open the Herbertsmithite example and fit it.
   interfaces:
   - app
   - python
@@ -79,39 +69,39 @@ steps:
 
     python -m edi fit hs'
   callouts:
-  - title: Open the example and fit it
+  - title: Start on the Project page
     text: 'Before this: lessons 3.2 and 3.6. This lesson opens the Herbertsmithite example, so it needs nothing saved from
       them. Click **Start** to begin on the Project page.'
     page: home
     target: home.start
     check: page:project
-  - title: Open the example and fit it
+  - title: Search the examples
     text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_hs-hrpt**.
     page: project
     target: examples.search
     check: examples-search:pd-neut-cwl_hs-hrpt
-  - title: Open the example and fit it
+  - title: Open the Herbertsmithite example
     text: 'Click **ZnCu₃(OD)₆Cl₂ [R-3m] · HRPT @ PSI** to open it: the example with its structure and measured data already
       set up.'
     page: project
     target: examples.open.pd-neut-cwl_hs-hrpt
     check: example:pd-neut-cwl_hs-hrpt
-  - title: Open the example and fit it
+  - title: Open the Analysis page
     text: Open the **Analysis** page.
     page: project
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Open the example and fit it
+  - title: Run the fit
     text: Press **Fit** in the status bar. Both background estimates below then work on the same fitted pattern, so their
       difference comes from the estimate alone.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
-  - title: Open the example and fit it
+  - title: Read the fit result
     text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.15.
     page: analysis
     target: fit.results.list
-  - title: Open the example and fit it
+  - title: Close the fit results
     text: Close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.ok
@@ -131,18 +121,18 @@ steps:
 
     printf ''\n_background_estimate.n_points 5\n'' >> hs/experiments/hrpt.edi'
   callouts:
-  - title: Set the anchor point count
+  - title: Open the Experiment page
     text: Open the **Experiment** page.
     page: analysis
     target: appBar.tab.experiment
     check: page:experiment
-  - title: Set the anchor point count
+  - title: Open the Tools tab
     text: Open the **Tools** tab of the sidebar.
     page: experiment
     target: sideBar.tab.tools
     check: open:sideBar.tab.tools
-  - title: Set the anchor point count
-    text: Enter `5` as **Anchor points** in **Background estimation**.
+  - title: Set five anchor points
+    text: 'Enter `5` as **Anchor points** in **Background estimation**: the number of background points the estimate places.'
     page: experiment
     target: background_estimate.n_points
     check: field:background_estimate.n_points=5
@@ -158,7 +148,7 @@ steps:
 
     echo ''_background_estimate.use_model ignore'' >> hs/experiments/hrpt.edi'
   callouts:
-  - title: Select ignore for calculated peaks
+  - title: Ignore the calculated peaks
     text: 'Choose **Ignore** for **Calculated peaks**: the estimate then reads the measured data alone.'
     page: experiment
     target: background_estimate.use_model
@@ -185,23 +175,23 @@ steps:
 
     sed -n ''/^_background.id/,/^$/p'' hs/experiments/hrpt.edi'
   callouts:
-  - title: Run the first background estimate
+  - title: Open the Main tab
     text: Open the **Main** tab of the sidebar.
     page: experiment
     target: sideBar.tab.basic
     check: open:sideBar.tab.basic
-  - title: Run the first background estimate
+  - title: Run the first estimate
     text: Press **Estimate** in the **Background** group.
     page: experiment
     target: background.estimate
     check: background-estimated:points=5,model=ignore
     tab: basic
-  - title: Run the first background estimate
+  - title: Note the first point
     text: The first estimated point, at 3.95°, has intensity 662.673. Note it.
     page: experiment
     tab: basic
     target: background.intensity.0
-  - title: Run the first background estimate
+  - title: Note the last point
     text: The last point, at 164.9°, has intensity 538.173. Note it too.
     page: experiment
     tab: basic
@@ -224,7 +214,7 @@ steps:
 
     diff -r -q hs hs_subtract && echo "hs_subtract is an exact copy of hs"'
   callouts:
-  - title: Use the same fitted pattern
+  - title: Check that the fit still stands
     text: 'The fit made at the start still stands: the status bar shows reduced χ² 122.19→2.15. So the second estimate subtracts
       the same fitted peaks the first one ignored.'
     page: experiment
@@ -240,12 +230,12 @@ steps:
   python: print(estimate.n_points)
   cli: grep '^_background_estimate.n_points' hs_subtract/experiments/hrpt.edi
   callouts:
-  - title: Keep the same anchor point count
+  - title: Open the Tools tab
     text: Open the **Tools** tab of the sidebar.
     page: experiment
     target: sideBar.tab.tools
     check: open:sideBar.tab.tools
-  - title: Keep the same anchor point count
+  - title: Check the anchor point count
     text: '**Anchor points** in **Background estimation** still reads `5` from the first estimate, so the second one uses
       the same count.'
     page: experiment
@@ -267,7 +257,7 @@ steps:
 
     grep ''^_background_estimate.use_model'' hs_subtract/experiments/hrpt.edi'
   callouts:
-  - title: Select subtract for calculated peaks
+  - title: Subtract the calculated peaks
     text: 'Choose **Subtract** for **Calculated peaks**: the estimate then removes the fitted peaks from the data first.'
     page: experiment
     target: background_estimate.use_model
@@ -287,7 +277,7 @@ steps:
 
     sed -n ''/^_background.id/,/^$/p'' hs_subtract/experiments/hrpt.edi'
   callouts:
-  - title: Run the second estimate
+  - title: Open the Main tab
     text: Open the **Main** tab of the sidebar.
     page: experiment
     target: sideBar.tab.basic
@@ -312,13 +302,13 @@ steps:
     \ do\n  case $p in hs) echo \"ignore ($p):\" ;; *) echo \"subtract ($p):\" ;; esac\n  sed -n '/^_background.intensity/,/^$/p'\
     \ $p/experiments/hrpt.edi | sed -n '2p;6p'\ndone"
   callouts:
-  - title: Compare the first and last points
+  - title: Compare the first point
     text: 'The first point, at 3.95°, now reads 652.75, below the 662.673 you noted: subtracting the fitted peaks first lowers
       the estimate.'
     page: experiment
     tab: basic
     target: background.intensity.0
-  - title: Compare the first and last points
+  - title: Compare the last point
     text: 'The last point, at 164.9°, now reads 520.103, also below the 538.173 you noted, for the same reason. The points
       between moved too, because the estimate places them afresh. Next: lesson 3.8, **3.8. Time-of-flight data**, in **Home
       → Tutorials**.'

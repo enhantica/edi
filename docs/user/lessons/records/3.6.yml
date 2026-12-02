@@ -9,14 +9,8 @@ tags:
   - single
   sampleForm:
   - powder
-  probe:
-  - neutron
   beamMode:
   - constant wavelength
-  scatteringType:
-  - bragg
-  structure:
-  - crystal
 minutes: 20
 prerequisites:
 - '3.3'
@@ -32,7 +26,7 @@ learn:
 - Distinguish width from asymmetry.
 - Fit Bérar–Baldinozzi terms.
 start:
-  note: The catalogue Herbertsmithite HRPT example. Step 1 fixes its four asymmetry terms at 0 and fits, so the lesson starts
+  note: The Herbertsmithite example measured on HRPT. Step 1 fixes its four asymmetry terms at 0 and fits, so the lesson starts
     from a baseline fit without asymmetry.
   cases:
   - case: pd-neut-cwl_hs-hrpt
@@ -80,63 +74,63 @@ steps:
 
     python -m edi fit hs'
   callouts:
-  - title: Open the supplied profile start
+  - title: Start on the Project page
     text: 'Before this: lesson 3.3. This lesson opens the Herbertsmithite example, so it needs nothing saved from lesson 3.3.
       Click **Start** to begin on the Project page.'
     page: home
     target: home.start
     check: page:project
-  - title: Open the supplied profile start
+  - title: Search the examples
     text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_hs-hrpt**.
     page: project
     target: examples.search
     check: examples-search:pd-neut-cwl_hs-hrpt
-  - title: Open the supplied profile start
+  - title: Open the Herbertsmithite example
     text: 'Click **ZnCu₃(OD)₆Cl₂ [R-3m] · HRPT @ PSI** to open it: the Herbertsmithite example with its structure and measured
       data.'
     page: project
     target: examples.open.pd-neut-cwl_hs-hrpt
     check: example:pd-neut-cwl_hs-hrpt
-  - title: Open the supplied profile start
+  - title: Open the Analysis page
     text: Open the **Analysis** page.
     page: project
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Open the supplied profile start
+  - title: Show the Peak asymmetry parameters
     text: Choose **Peak asymmetry** as the category filter above the **Parameters** table.
     page: analysis
     target: parameters.category
     check: pick:parameters.category=Peak asymmetry
     tab: basic
-  - title: Open the supplied profile start
+  - title: Open the Free column menu
     text: 'The example comes with the asymmetry terms free. This lesson fits them as a separate stage, so set a baseline with
       them fixed: click the **Free** column header of the **Parameters** table.'
     page: analysis
     target: parameters.freeHeader
     check: free-menu
     tab: basic
-  - title: Open the supplied profile start
+  - title: Fix the asymmetry terms
     text: Choose **Fixed · all**. The fit that follows is the baseline without asymmetry.
     page: analysis
     target: parameters.freeHeader.fixed
     check: free-choice:fixed:Peak asymmetry
     tab: basic
-  - title: Open the supplied profile start
+  - title: Clear the filters
     text: Clear the filters with the eraser.
     page: analysis
     target: parameters.clearFilters
     check: filters-clear
     tab: basic
-  - title: Open the supplied profile start
+  - title: Fit the baseline
     text: Press **Fit** in the status bar.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
-  - title: Open the supplied profile start
+  - title: Read the baseline result
     text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.27.
     page: analysis
     target: fit.results.list
-  - title: Open the supplied profile start
+  - title: Close the fit results
     text: Close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.ok
@@ -152,14 +146,15 @@ steps:
   python: experiment.peak.show_supported()
   cli: grep '^_peak.type' hs/experiments/hrpt.edi
   callouts:
-  - title: Inspect the powder profile type
+  - title: Open the Experiment page
     text: Open the **Experiment** page.
     page: analysis
     target: appBar.tab.experiment
     check: page:experiment
-  - title: Inspect the powder profile type
-    text: '**Profile** is **Pseudo-Voigt + Bérar-Baldinozzi asymmetry**: a pseudo-Voigt peak with a correction for asymmetry
-      at low angles. The box lists six shapes for constant-wavelength data; step 4 shows how to choose among them.'
+  - title: Read the profile type
+    text: '**Profile** is **Pseudo-Voigt + Bérar-Baldinozzi asymmetry**: a pseudo-Voigt peak, a mix of a bell-shaped Gaussian
+      and a long-tailed Lorentzian curve, with a correction for asymmetry at low angles. The box lists six shapes for constant-wavelength
+      data; step 4 shows how to choose among them.'
     page: experiment
     target: peak.type
     tab: basic
@@ -177,23 +172,23 @@ steps:
 
     grep -E ''^_peak.(broad_gauss_[uvw]|mixing_eta_0) '' hs/experiments/hrpt.edi'
   callouts:
-  - title: Inspect the peak widths
+  - title: Read U
     text: '**U**, 0.2852 deg², makes the peaks wider as 2θ grows.'
     page: experiment
     target: peak.broad_gauss_u
     tab: basic
-  - title: Inspect the peak widths
+  - title: Read V
     text: '**V**, −0.269 deg², adjusts the width between low and high 2θ. It is often negative.'
     page: experiment
     target: peak.broad_gauss_v
     tab: basic
-  - title: Inspect the peak widths
+  - title: Read W
     text: '**W**, 0.3419 deg², sets the Gaussian peak width at low 2θ.'
     page: experiment
     target: peak.broad_gauss_w
     tab: basic
-  - title: Inspect the peak widths
-    text: '**Eta0**, 0.3974, sets the Lorentzian share of the peak shape.'
+  - title: Read Eta0
+    text: '**Eta0**, 0.3974, sets the Lorentzian share of the peak shape: 0 is purely Gaussian, 1 purely Lorentzian.'
     page: experiment
     target: peak.mixing_eta_0
     tab: basic
@@ -223,7 +218,7 @@ steps:
 
     python -m edi report hs --offline --output hs-report-before.html'
   callouts:
-  - title: Inspect low-angle peak asymmetry
+  - title: Find the low-angle tails
     text: 'Look at the peaks near 38° and 40° in 2θ. Their low-angle side has a tail the calculated peaks miss: that is asymmetry,
       not width. The tutorial cannot zoom the chart for you; zoom in on them with the mouse wheel to see the tail.'
     page: experiment
@@ -231,8 +226,8 @@ steps:
   - title: Choose the profile from the peaks
     text: 'This tail decides the profile. Symmetric peaks need a symmetric shape, **Pseudo-Voigt** or **Thompson-Cox-Hastings
       pseudo-Voigt (TCH)**. A one-sided tail at low angles needs a shape with asymmetry: **Pseudo-Voigt + Bérar-Baldinozzi
-      asymmetry** fits it with four free terms, and the FCJ choice computes it from the instrument geometry. The lesson keeps
-      the Bérar–Baldinozzi profile and fits its four terms.'
+      asymmetry** fits it with four free terms, and the FCJ choice (Finger, Cox and Jephcoat) computes it from the instrument
+      geometry. The lesson keeps the Bérar–Baldinozzi profile and fits its four terms.'
     page: experiment
     tab: basic
     target: peak.type
@@ -254,24 +249,24 @@ steps:
 
     grep ''^_peak.asym'' hs/experiments/hrpt.edi'
   callouts:
-  - title: Free the asymmetry parameters
+  - title: Open the Analysis page
     text: Open the **Analysis** page.
     page: experiment
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Free the asymmetry parameters
+  - title: Show the Peak asymmetry parameters
     text: Choose **Peak asymmetry** as the category filter above the **Parameters** table.
     page: analysis
     target: parameters.category
     check: pick:parameters.category=Peak asymmetry
     tab: basic
-  - title: Free the asymmetry parameters
+  - title: Open the Free column menu
     text: Click the **Free** column header of the **Parameters** table.
     page: analysis
     target: parameters.freeHeader
     check: free-menu
     tab: basic
-  - title: Free the asymmetry parameters
+  - title: Free the four asymmetry terms
     text: Choose **Free · all**. A₀, B₀, A₁ and B₁ are now the stage added to the baseline.
     page: analysis
     target: parameters.freeHeader.free
@@ -294,21 +289,22 @@ steps:
     page: analysis
     target: statusBar.fit.button
     check: fit-done
-  - title: Fit the asymmetry stage
+  - title: Read the asymmetry-stage result
     text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.15. It was
       2.27 before the asymmetry stage.
     page: analysis
     target: fit.results.list
-  - title: Fit the asymmetry stage
+  - title: Close the fit results
     text: Close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.ok
     check: results-closed
-  - title: Fit the asymmetry stage
+  - title: Read the fitted asymmetry terms
     text: 'The **Parameters** table shows the fitted Bérar–Baldinozzi terms, all moved from 0: A₀ −0.159, B₀ −0.0424, A₁ 0.009
       and B₁ 0.0382. A₀ and B₀ are divided by tan θ, so they act mostly at low angle; A₁ and B₁ by tan 2θ. A₀ and A₁ scale
       one odd shape of the peak, B₀ and B₁ a second, higher-order one (Bérar & Baldinozzi, J. Appl. Cryst. 26, 128, 1993).
-      A₁ has an s.u. of 0.062, larger than its value: the data do not fix it.'
+      A₁ has an s.u. (standard uncertainty: how precisely the data fix the value) of 0.062, larger than its value: the data
+      do not fix it.'
     page: analysis
     target: parameters.list
     tab: basic
@@ -334,7 +330,7 @@ steps:
 
     grep -o ''"title":"Rwp[^"]*"'' hs-report-before.html hs-report-after.html | sort -u'
   callouts:
-  - title: Inspect the affected peak flank
+  - title: Compare the peak flanks
     text: 'Look at the peaks near 38° and 40° again, zoomed in with the mouse wheel. The calculated peaks now follow the low-angle
       tails, and the line above the chart reads reduced χ² 2.15, down from 2.27. Next: lesson 3.7, **3.7. Automatic background
       estimate**, in **Home → Tutorials**.'
