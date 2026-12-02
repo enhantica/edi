@@ -10,11 +10,11 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-02T07:23:27Z
+# measured_utc = 2026-12-02T09:06:20Z
 #
-# Recorded from: scoped VM-recording, pending-provider and default ACP gates
-# Collected tests: 273196; with a reported duration: 90747
-# Module-scoped fixture costs recorded: 233
+# Recorded from: scoped CoSiO magnetic sequence and nuclear plan checks
+# Collected tests: 273202; with a reported duration: 90751
+# Module-scoped fixture costs recorded: 234
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 273179
+# inventory_python = 273185
 # inventory_cpp = 17
-# inventory_measured = 192763
-# inventory_unmeasured = 80433
+# inventory_measured = 192768
+# inventory_unmeasured = 80434
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94391
+# inventory_pr_python = 94397
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -191784,6 +191784,12 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_
 0.140	tests/system/py/test_assistant_sequence_family_trials.py::test_no_native_trial_for_unanchored_or_symmetry_fixed_terms[unanchored-sepd]
 0.740	tests/system/py/test_assistant_sequence_joint_report.py::test_pooled_report_retains_the_absolute_scale_of_joint_weights
 0.710	tests/system/py/test_assistant_sequence_joint_report.py::test_unobservable_profile_terms_hand_back_when_covariance_is_missing
+1.510	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_dipole_leaves_active_fixed_coefficient_and_other_moments_held
+0.000	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_dipole_sequence_fits_the_freed_moments_and_coefficient
+UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_dipole_sequence_reaches_the_published_objective_regression_pin
+4.250	tests/system/py/test_assistant_sequence_magnetic.py::test_cosio_j0_sequence_matches_the_independent_fullprof_moments
+0.280	tests/system/py/test_assistant_sequence_magnetic.py::test_sequence_plans_a_final_magnetic_stage_only_for_magnetic_cases[magnetic]
+0.190	tests/system/py/test_assistant_sequence_magnetic.py::test_sequence_plans_a_final_magnetic_stage_only_for_magnetic_cases[nonmagnetic]
 0.000	tests/system/py/test_assistant_sequence_pbso4_lab.py::test_pbso4_lab_matches_reference_objective
 0.005	tests/system/py/test_assistant_sequence_pbso4_lab.py::test_pbso4_lab_matches_reference_parameters
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_adr_records_provider_as_not_yet_captured[Claude]
@@ -273318,6 +273324,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.705	tests/system/py/test_app_version_rebuild.py
 # module-cost: 1.669	tests/system/py/test_approved_palettes.py
 # module-cost: 15.510	tests/system/py/test_assistant_sequence_asymmetry_off.py
+# module-cost: 3.165	tests/system/py/test_assistant_sequence_magnetic.py
 # module-cost: 16.575	tests/system/py/test_assistant_sequence_pbso4_lab.py
 # module-cost: 2.570	tests/system/py/test_assistant_sequence_sepd.py
 # module-cost: 2.937	tests/system/py/test_atom_position_contract.py
