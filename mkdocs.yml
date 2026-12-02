@@ -158,6 +158,7 @@ nav:
           - "ADR-0120 Tutorial inspection before every release": dev/adrs/0120-tutorial-inspection-before-a-release.md
           - "ADR-0121 CI builds once per platform, then runs balanced test shards": dev/adrs/0121-ci-builds-once-then-balanced-shards.md
           - "ADR-0122 Magnetic analysis from the command line": dev/adrs/0122-magnetic-analysis-from-the-command-line.md
+          - "ADR-0123 Publish documentation from the release tag": dev/adrs/0123-publish-documentation-from-the-release-tag.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md

@@ -24,7 +24,7 @@ served users and contributors together, with the web application at `/webapp/` (
 - The release build executes the published tutorial notebooks with the tag's Python extension. The home page,
   installer links, CLI downloads and notebook setup use that version. What's new includes published release
   notes. After pushing to edi-sites' `deploy-docs` branch, the workflow checks the tag and commit at
-  <https://easydiffraction.org/docs-version.json>.
+  <https://easydiffraction.org/docs-version.json>. [ADR-0123](0123-publish-documentation-from-the-release-tag.md) specifies that check.
 - The docs publisher preserves the site's `/webapp/` preview. The browser build from `main` supplies the release
   archive. The release workflow publishes that archive separately at <https://app.easydiffraction.org/>.
   GitHub Pages is the development site. Contributor docs are built locally with `pixi run docs-build`.
