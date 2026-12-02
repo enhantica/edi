@@ -429,6 +429,7 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
         made.expectChi2Tolerance = object.value(QStringLiteral("expectChi2Tolerance")).toDouble(0.01);
         made.kind = text(object, "kind");
         made.mainTab = text(object, "mainTab");
+        made.showText = text(object, "showText");
         for (const QJsonValue name : object.value(QStringLiteral("reads")).toArray()) made.reads.append(name.toString());
         return made;
     };

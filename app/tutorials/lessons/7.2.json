@@ -121,7 +121,8 @@
           "title": "Show the sidebar again",
           "text": "Click the columns button at the top right: the sidebar with the **Parameters** table comes back in place of the assistant.",
           "page": "analysis",
-          "target": "assistant.toggle"
+          "target": "assistant.toggle",
+          "check": "hidden:assistant.panel"
         },
         {
           "title": "Check the cell length",

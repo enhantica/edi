@@ -116,10 +116,11 @@
         },
         {
           "title": "Read the full tensor values",
-          "text": "Scroll down to the `_atom_site_aniso` rows. Y2 reads `0.00070(14)` for 11 and `-0.00009(18)` for 12, with the uncertainty in brackets. 22 and 33 read `0.000696252`, the full value of 11, and 13 and 23 read `-0.0000915838`, the full value of 12: they follow it, so they have no uncertainty of their own. Next: lesson **2.5. Your own ties and equations** in **Home → Tutorials**.",
+          "text": "The view shows the `_atom_site_aniso` rows. Y2 reads `0.00070(14)` for 11 and `-0.00009(18)` for 12, with the uncertainty in brackets. 22 and 33 read `0.000696252`, the full value of 11, and 13 and 23 read `-0.0000915838`, the full value of 12: they follow it, so they have no uncertainty of their own. Next: lesson **2.5. Your own ties and equations** in **Home → Tutorials**.",
           "page": "structure",
           "target": "text.view",
-          "tab": "text"
+          "tab": "text",
+          "showText": "_atom_site_aniso"
         }
       ]
     }

@@ -204,6 +204,7 @@ steps:
       assistant.'
     page: analysis
     target: assistant.toggle
+    check: hidden:assistant.panel
   - title: Check the cell length
     text: Find **a** of **lbco** in the **Parameters** table. After **Undo**, its **Value** is 3.88 Å again, the value the
       example opens with, not the fitted 3.8908 Å of lessons 3.3 and 3.4. Each B iso reads 0.5 Å² again. If a value still
