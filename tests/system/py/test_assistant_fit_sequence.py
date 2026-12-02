@@ -69,7 +69,8 @@ def test_sequence_reports_stages_and_the_accepted_fit(tmp_path, case):
     assert set(FAMILIES[case]) <= set(order), 'The sequence must visit all declared groups'
     first = [order.index(group) for group in FAMILIES[case]]
     assert first == sorted(first), 'The sequence must use the experiment family release order'
-    if case.startswith('sc-'):
+    single_crystal = case.startswith('sc-')
+    if single_crystal:
         assert set(order) <= set(FAMILIES[case]), (
             'Single crystal must keep cell, powder profile and background out of the sequence'
         )
@@ -97,9 +98,15 @@ def test_sequence_reports_stages_and_the_accepted_fit(tmp_path, case):
     assert all(row['su'] is not None or row['su_reason'] for row in parameters), (
         'Every free parameter must have a standard uncertainty or its absence explained'
     )
-    assert f'Rwp {100 * report["rwp"]:.2f} %' in report['table'], (
-        'The report table must display the fractional Rwp as a nonzero percent'
-    )
+    if single_crystal:
+        factors = f'R(F²) {100 * report["rp"]:.2f} %  wR(F²) {100 * report["rwp"]:.2f} %'
+        assert factors in report['table'].splitlines(), (
+            'The single-crystal report must label R(F²) and wR(F²) and display both as percentages'
+        )
+    else:
+        assert f'Rwp {100 * report["rwp"]:.2f} %' in report['table'], (
+            'The powder report table must display the fractional Rwp as a nonzero percent'
+        )
 
 
 def test_invalid_scope_leaves_the_project_untouched(tmp_path):

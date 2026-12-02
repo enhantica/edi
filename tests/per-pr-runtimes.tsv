@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-02T13:36:30Z
+# measured_utc = 2026-12-02T17:04:10Z
 #
-# Recorded from: scoped real adapter replay and visible fit card observations
-# Collected tests: 273208; with a reported duration: 90754
+# Recorded from: scoped single-crystal report percentage checks
+# Collected tests: 273208; with a reported duration: 90755
 # Module-scoped fixture costs recorded: 235
 #
 # Breaches are decided PER TIER against the table
@@ -31,8 +31,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 273191
 # inventory_cpp = 17
-# inventory_measured = 192777
-# inventory_unmeasured = 80431
+# inventory_measured = 192778
+# inventory_unmeasured = 80430
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 94403
 
@@ -191707,8 +191707,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::te
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reports_stages_and_the_accepted_fit[pd-neut-tof_si-sepd]
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reports_stages_and_the_accepted_fit[pd-neut-xray-cwl_pbso4-d1a-lab]
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reports_stages_and_the_accepted_fit[pd-xray-cwl_pbso4-lab]
-1.030	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reports_stages_and_the_accepted_fit[sc-neut-cwl_pr2nio4-5c2]
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reports_stages_and_the_accepted_fit[sc-neut-tof_taurine-senju]
+4.120	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reports_stages_and_the_accepted_fit[sc-neut-cwl_pr2nio4-5c2]
+3.450	tests/system/py/test_assistant_fit_sequence.py::test_sequence_reports_stages_and_the_accepted_fit[sc-neut-tof_taurine-senju]
 1.140	tests/system/py/test_assistant_fit_sequence.py::test_stage_population_survives_each_later_release
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_fit_sequence.py::test_stages_keep_accepted_parameters_and_bound_the_objective
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_lifetime_reference.py::test_killed_app_leaves_no_connected_runtime_descendants[idle]
