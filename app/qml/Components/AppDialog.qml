@@ -28,9 +28,11 @@ EaElements.Dialog {
     x: Number.isFinite(tutorialX) ? tutorialX : parent ? Math.round((parent.width - width) / 2) : 0
     y: parent ? Math.round((parent.height - height) / 2) : 0
 
-    // TutorialPanel finds the owning Dialog from the visual popup item.
+    // TutorialPanel finds the owning Dialog under its background. Keep the marker out of the
+    // content item so Qt can size the dialog from its single content child.
     Item {
         objectName: "tutorial.dialogOwner"
+        parent: dialog.background
         visible: false
         readonly property QtObject owner: dialog
     }

@@ -166,6 +166,12 @@ steps:
     text: The **Occ** column gives each site's occupancy. O1, O2 and O3 all start at 1, full sites.
     page: structure
     target: atomSite.occupancy.3
+    reads:
+    - atomSite.occupancy.4
+    - atomSite.occupancy.5
+    - atomSite.label.3
+    - atomSite.label.4
+    - atomSite.label.5
     tab: basic
   explain: An occupancy is the fraction of the site that the atom fills. O1, O2 and O3 start at 1, full sites, and are free
     for the fit.
@@ -193,8 +199,6 @@ steps:
       of lessons 1.2 and 2.1, La and Ba both sit on Wyckoff position a at 0, 0, 0 with **Occ** 0.5 each: together they fill
       the site. Co₂SiO₄ has no shared site, so it stays open for the fit.'
     page: structure
-    target: group.atom_site
-    tab: basic
   explain: 'In the LBCO example of lessons 1.2 and 2.1, La and Ba have two rows on one position: Wyckoff a at 0, 0, 0. Each
     has occupancy 0.5, and together they fill the site. Co₂SiO₄ has no shared site.'
 - id: step-06
