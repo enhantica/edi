@@ -49,6 +49,23 @@ Item {
             seasonClock.stop();
     }
 
+    // In the browser the start page's intro lands the logo where this wordmark lies (app/web/intro.js), so the page
+    // fades out over the same logo instead of one that jumps; kept after Home is shown and after each resize.
+    onWidthChanged: if (wordmarkPlace.running)
+        wordmarkPlace.restart()
+    onHeightChanged: if (wordmarkPlace.running)
+        wordmarkPlace.restart()
+    Timer {
+        id: wordmarkPlace
+
+        interval: 500
+        running: Qt.platform.os === "wasm" && home.onHome && !home.introRunning
+        onTriggered: {
+            const at = home.wordmark.mapToItem(null, 0, 0);
+            ApplicationInfo.storeHomeWordmark(at.x - home.Window.width / 2, at.y - home.Window.height / 2, home.wordmark.markDiameter);
+        }
+    }
+
     Timer {
         id: seasonClock
 

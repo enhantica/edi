@@ -1147,6 +1147,9 @@ class ApplicationInfo : public QObject {
     // storage; Preferences' Intro animation reads and writes that same value there. Elsewhere: on, nothing kept.
     Q_INVOKABLE bool introAnimationStored() const;
     Q_INVOKABLE void storeIntroAnimation(bool on) const;
+    // In the browser, where Home's wordmark lies from the window's centre, in CSS pixels, for the start page's intro to
+    // land in (app/web/intro.js). Elsewhere: nothing kept.
+    Q_INVOKABLE void storeHomeWordmark(qreal x, qreal y, qreal markDiameter) const;
     // At most twice a second while the user moves, clicks, scrolls or types anywhere in the app: the Home page's idle
     // spin waits for a pause in these.
     Q_SIGNAL void userInput();

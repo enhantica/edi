@@ -73,6 +73,12 @@
     layer = null;
     splash.style.visibility = "";
     status.style.visibility = "";
+    // The splash stays where the logo landed, its status line under it.
+    if (ended) {
+      const shift = `translate(${end.left - box.left}px, ${end.top - box.top}px)`;
+      splash.style.transform = shift;
+      status.style.transform = shift;
+    }
     const mark = splash.querySelector(".mark");
     mark.style.animation = "none";
     void mark.offsetWidth;  // restart the turn from the angle the intro's mark ended at
@@ -108,6 +114,20 @@
   const box = splash.getBoundingClientRect();
   const page = loading.getBoundingClientRect();
   const scale = box.width / data.width;  // px per logo unit
+  // Where the logo lands: Home's wordmark, as the app last laid it out in this browser (HomePage.qml keeps its offset
+  // from the window's centre), so the page fades out over the same logo as on the desktop. Before the app has run
+  // here once, or at another size of mark, the splash's own place.
+  const end = (() => {
+    try {
+      const home = JSON.parse(localStorage.getItem("edi.homeWordmark"));
+      if (Number.isFinite(home?.x) && Number.isFinite(home?.y) && Math.abs(home.mark - data.frame * scale) < 1) {
+        return { left: page.left + page.width / 2 + home.x, top: page.top + page.height / 2 + home.y };
+      }
+    } catch (e) {
+      // no storage or nothing kept: the splash's place
+    }
+    return { left: box.left, top: box.top };
+  })();
   layer = document.createElement("div");
   layer.className = "intro";
   loading.appendChild(layer);
@@ -158,7 +178,7 @@
     viewport.style.position = "absolute";
     viewport.style.overflow = "hidden";
     viewport.style.pointerEvents = "none";
-    position(viewport, box.left - originX * unit, box.top - originY * unit);
+    position(viewport, end.left - originX * unit, end.top - originY * unit);
     viewport.style.width = `${tileWidth * unit}px`;
     viewport.style.height = `${tileHeight * unit}px`;
     viewport.setAttribute("aria-hidden", "true");
@@ -209,8 +229,8 @@
     { transform: "translate(0, 0)" },
     { transform: `translate(${toX - fromX}px, ${toY - baseline}px)` },
   ];
-  const easyEnd = [box.left + data.nameX * scale, box.top + data.baselines.easy * scale];
-  const diffractionEnd = [box.left + data.nameX * scale, box.top + data.baselines.diffraction * scale];
+  const easyEnd = [end.left + data.nameX * scale, end.top + data.baselines.easy * scale];
+  const diffractionEnd = [end.left + data.nameX * scale, end.top + data.baselines.diffraction * scale];
   play(diffraction, moveTo(diffractionX, ...diffractionEnd), 7000, 1000, outExpo);
   play(easyBold, moveTo(easyX, ...easyEnd), 7000, 1000, outExpo);
   play(easy, moveTo(easyX, ...easyEnd), 7000, 1000, outExpo);
@@ -229,7 +249,7 @@
   mark.className = "intro-mark";
   mark.style.width = `${markSize}px`;
   mark.style.height = `${markSize}px`;
-  position(mark, box.left, box.top);
+  position(mark, end.left, end.top);
   const markImage = document.createElement("img");
   markImage.src = splash.querySelector(".mark").src;
   markImage.alt = "";
@@ -243,7 +263,7 @@
   const rollDuration = seasonal ? seasonal.duration : 1200;
   const roll = [];
   if (seasonal) {
-    const distance = seasonal.rollDistance(box.left, markSize);
+    const distance = seasonal.rollDistance(end.left, markSize);
     const gap = (data.nameX - data.frame) * scale;
     const count = Math.ceil(rollDuration / 1000 * 36);
     const frames = Array.from({ length: count + 1 }, (_, index) => {
@@ -259,7 +279,7 @@
     }
     effect.overlay(seasonal, frames, markSize, 7000);
   } else {
-    const distance = box.left + markSize * 1.2;
+    const distance = end.left + markSize * 1.2;
     for (let i = 0; i <= 60; ++i) {
       const left = Math.pow(1 - i / 60, 4) * distance;
       roll.push({ offset: i / 60, transform: `translate(${-left}px, 0) rotate(${(-left / (markSize / 2)) * (180 / Math.PI)}deg)` });
