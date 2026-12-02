@@ -12,7 +12,7 @@ report with every tool call and reply, the run log and a record. The checks per 
 * the instructions followed, read from the tool calls: ``run_fit_sequence`` called, no manual fit
   tool (``run_fit``, ``set_free``, ``undo_fit``) without being asked, no strong pair (above 0.99)
   left in an accepted stage, and a closing message that reports the result;
-* optionally a judge, ChatGPT through the Codex command line, reading each transcript;
+* a judge, ChatGPT through the Codex command line, reading each release transcript;
 * Show actions on and off reach the same result.
 
 It writes ``summary.md`` and ``summary.json`` beside the runs, and with ``--record-fixtures`` the
@@ -21,7 +21,8 @@ example's project to the provider.
 
 Usage, in the app environment after app-build:
     cmake --build build/app --target edi_app_assistant_matrix -j 4
-    python tools/assistant_matrix.py --approve --output matrix-runs [--examples a,b] [--judge]
+    python tools/assistant_matrix.py --approve --output matrix-runs
+    python tools/assistant_matrix.py --approve --output pilot-runs --examples a,b [--judge]
 """
 
 from __future__ import annotations
@@ -37,6 +38,8 @@ import shutil
 import subprocess
 import sys
 import time
+from decimal import Decimal
+from itertools import starmap
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,7 +58,12 @@ PREP_CASES = [
 ]
 MANUAL_TOOLS = {'run_fit', 'set_free', 'undo_fit'}
 LIMIT = 0.99
-SAME = 1e-6  # relative: Show actions on and off agree
+PARITY_ABS = 1e-10
+PARITY_REL = 1e-8
+POWDER_REFERENCES = frozenset(PREP_CASES[:3])
+RELEASE_MODEL = 'gpt-6.2-sol'
+RELEASE_EFFORT = 'medium'
+RELEASE_JUDGE_EFFORT = 'high'
 
 
 def examples(chosen: str) -> list[str]:
@@ -67,6 +75,8 @@ def examples(chosen: str) -> list[str]:
         missing = [name for name in wanted if name not in names]
         if missing:
             raise SystemExit(f'unknown examples: {", ".join(missing)}')
+        if not wanted or len(set(wanted)) != len(wanted):
+            raise SystemExit('--examples requires distinct example names')
         return wanted
     return names
 
@@ -132,9 +142,10 @@ def tool_calls(report: dict) -> list[dict]:
                 except ValueError:
                     reply = {'text': item.get('text', '')}
         calls.append({
-            'tool': payload.get('tool', ''),
+            'tool': payload.get('ediTool') or payload.get('tool', ''),
             'arguments': payload.get('arguments', {}),
             'status': payload.get('status', ''),
+            'success': payload.get('success'),
             'reply': reply,
         })
     return calls
@@ -156,57 +167,102 @@ def within(value: float, spec: dict) -> bool:
     return math.isfinite(value) and abs(value - expected) <= bound
 
 
-def reference_objective(case: str, free_count: int | None) -> float | None:
-    """The top of FullProf's reduced chi-square interval for a powder case, else None."""
-    # The comparison fixture reads the committed FullProf results; loaded by path, not imported.
+def finite(value: object) -> bool:
+    return type(value) in {int, float} and math.isfinite(value)
+
+
+def lower_objective_limit(
+    case: str, report: dict, n_free: int | None, failed: list[str]
+) -> float | None:
+    if case not in POWDER_REFERENCES:
+        return None
     spec = importlib.util.spec_from_file_location('oracles', CAPTURES / 'oracles.py')
-    if spec is None or spec.loader is None or not free_count:
+    if (
+        spec is None
+        or spec.loader is None
+        or not finite(n_free)
+        or n_free <= 0
+        or int(n_free) != n_free
+    ):
+        failed.append('independent reduced chi-square needs a reference reader and free count')
         return None
     oracles = importlib.util.module_from_spec(spec)
     try:
         spec.loader.exec_module(oracles)
-        digits = oracles.POWDER_PROFILES.get(case)
-        if digits is None:
-            return None
-        return oracles.reduced_reference(oracles.powder_rows(case, digits), free_count).upper
-    except (ImportError, OSError, ValueError):
+        reference = oracles.reduced_reference(
+            oracles.powder_rows(case, oracles.POWDER_PROFILES[case]), int(n_free)
+        )
+    except (ImportError, OSError, ValueError, KeyError) as error:
+        failed.append(f'independent reduced chi-square unavailable: {error}')
         return None
+    objective = report.get('reduced_chi_square')
+    if (
+        report.get('n_points') == reference.points
+        and report.get('n_free') == n_free
+        and finite(objective)
+        and reference.lower * 0.99 <= objective <= reference.upper * 1.01
+    ):
+        return reference.upper
+    failed.append(
+        f'independent reduced chi-square {objective} vs '
+        f'[{reference.lower:.6g}, {reference.upper:.6g}] at N={reference.points}, P={n_free}'
+    )
+    return None
+
+
+def report_parameters(case: str, report: dict) -> dict:
+    project = CASES / case / 'project'
+    structures = len(list((project / 'structures').glob('*.edi'))) or 1
+    experiments = len(list((project / 'experiments').glob('*.edi'))) or 1
+    parameters = {}
+    for parameter in report.get('parameters', []):
+        mapped = label(parameter['name'], structures, experiments)
+        for field, value in (('value', parameter['value']), ('uncertainty', parameter.get('su'))):
+            key = f'param.{mapped}.{field}'
+            # An ambiguous short name cannot establish a reference match.
+            parameters[key] = value if key not in parameters else None
+    return parameters
 
 
 def compare(case: str, report: dict) -> dict:
     """The run's numbers against the example's expected.json."""
-    quantities = load(CASES / case / 'expected.json', {}).get('quantities', {})
-    project = CASES / case / 'project'
-    structures = len(list((project / 'structures').glob('*.edi'))) or 1
-    experiments = len(list((project / 'experiments').glob('*.edi'))) or 1
+    expected = load(CASES / case / 'expected.json', {})
+    quantities = expected.get('quantities', {})
+    parameters = report_parameters(case, report)
     values = {
-        label(p['name'], structures, experiments): p['value'] for p in report.get('parameters', [])
+        **parameters,
+        'reduced_chi_square': report.get('reduced_chi_square'),
+        'rwp': report.get('rwp'),
+        'n_free': report.get('n_free'),
+        'n_points_fitted': report.get('n_points'),
+        **{f'bank.{bank["name"]}.rwp': bank.get('rwp') for bank in report.get('banks', [])},
     }
-    values['reduced_chi_square'] = report.get('reduced_chi_square')
-    values['rwp'] = report.get('rwp')
-    values['n_free'] = report.get('n_free')
     failed, pins, unmatched, questions = [], [], [], []
+    if expected.get('schema') != 1:
+        failed.append('missing or invalid example expectations')
     objective = report.get('reduced_chi_square')
-    reference = reference_objective(case, report.get('n_free'))
-    # Off its reference at an objective no higher than FullProf's: a question about the
-    # reference, not a failure (decision of 2026-12-02). At a higher objective it fails.
-    lower = reference is not None and objective is not None and objective <= reference
+    limit = lower_objective_limit(case, report, quantities.get('n_free', {}).get('value'), failed)
     for key, spec in quantities.items():
-        if key == 'iterations':
-            continue
-        name = key.removeprefix('param.').removesuffix('.value')
-        value = values.get(name)
-        if value is None:
+        required = spec.get('kind') == 'reference'
+        value = values.get(key)
+        if not finite(value):
             unmatched.append(key)
+            if required:
+                failed.append(f'{key}: missing reference quantity')
             continue
-        ok = within(float(value), spec)
-        if spec.get('kind') == 'reference' and not ok and lower and key != 'reduced_chi_square':
-            questions.append(
-                f'{key} {value} vs {spec["value"]} at {objective:.6g} <= {reference:.6g}'
-            )
-        elif spec.get('kind') == 'reference' and not ok:
+        if within(value, spec):
+            continue
+        if (
+            required
+            and key in parameters
+            and key.endswith('.value')
+            and limit is not None
+            and objective <= limit
+        ):
+            questions.append(f'{key} {value} vs {spec["value"]} at {objective:.6g} <= {limit:.6g}')
+        elif required:
             failed.append(f'{key} {value} vs {spec["value"]}')
-        elif spec.get('kind') != 'reference' and not ok:
+        else:
             pins.append(f'{key} {value} vs {spec["value"]}')
     return {
         'failed': failed,
@@ -216,25 +272,189 @@ def compare(case: str, report: dict) -> dict:
     }
 
 
-def compliance(calls: list[dict], transcript: list[dict], report: dict) -> list[str]:
+def planned_stages(case: str, family: str) -> list[tuple[str, str]]:
+    """ADR-0118's schedule for an unscoped standard fit."""
+    project = CASES / case / 'project'
+    if family in {'single_crystal_cw', 'single_crystal_tof'}:
+        names = ['scale', 'extinction', 'coordinates', 'adp']
+    elif family in {'powder_cw', 'powder_tof', 'powder_joint'}:
+        names = ['scale', 'background']
+        powder_type = case.split('_', 1)[0].split('-')
+        if family == 'powder_tof' or (family == 'powder_joint' and 'tof' in powder_type):
+            names.append('calibration')
+        names += ['profile', 'asymmetry']
+        if family == 'powder_joint' or 'xray' in powder_type:
+            names += ['wavelength_ratio', 'absorption']
+        names += ['adp', 'coordinates']
+    else:
+        return []
+    magnetic_tags = ('_atom_site_moment.', '_magnetic_form_factor.')
+    if any(
+        line.startswith(magnetic_tags)
+        for path in (project / 'structures').glob('*.edi')
+        for line in path.read_text(encoding='utf-8').splitlines()
+    ):
+        names.append('magnetic')
+    local = {'background', 'calibration', 'profile', 'asymmetry', 'wavelength_ratio', 'absorption'}
+    scopes = sorted(experiment_names(case)) if family == 'powder_joint' else []
+    return [
+        (name, scope) for name in names for scope in (scopes if name in local and scopes else [''])
+    ]
+
+
+def accepted_stage_problem(stage: dict, *, completed: bool) -> str | None:
+    tried = set(stage.get('tried', []))
+    accepted = set(stage.get('accepted', []))
+    name = stage['name']
+    if (
+        not accepted
+        or not accepted <= tried
+        or not stage.get('stopping_rule')
+        or not finite(stage.get('chi_square_after'))
+    ):
+        return f'stage {name} has no valid accepted fit'
+    pair = stage.get('pair')
+    if pair is None:
+        return None
+    coefficient = pair.get('r')
+    if not finite(coefficient) or abs(coefficient) > 1:
+        return f'stage {name} has an invalid correlation'
+    if abs(coefficient) <= LIMIT:
+        return None
+    members = {pair.get('first'), pair.get('second')}
+    # The report's pair comes from the rejected trial. Its accepted subset or the successful
+    # whole-model retry explains why that trial's correlation can still appear in the report.
+    reduced = (
+        stage['status'] == 'reduced'
+        and stage.get('undone') is True
+        and len(members) == 2
+        and all(members)
+        and bool(members & tried)
+        and (
+            bool(members & (tried - accepted))
+            or (
+                completed
+                and stage.get('reason') == 'released again with the whole model'
+                and accepted == tried
+                and len(tried) > 1
+            )
+        )
+    )
+    return None if reduced else f'stage {name} kept a pair above {LIMIT}'
+
+
+def sequence_problems(case: str, report: dict) -> list[str]:
+    problems = []
+    status = report.get('status')
+    reason = report.get('reason')
+    stages = report.get('stages', [])
+    expected = planned_stages(case, report.get('family', ''))
+    actual = [(stage.get('name'), stage.get('scope')) for stage in stages]
+    states = [stage.get('status') for stage in stages]
+    completed = status == 'completed' and reason in {'plateau', 'pass_limit'}
+    hand_back_reasons = {
+        'missing_covariance',
+        'correlated_accepted_parameters',
+        'correlated_anchor',
+        'no_remaining_subset',
+        'reduced_set_failed',
+        'engine_refusal',
+        'not_converged',
+        'non_finite_objective',
+        'objective_rose',
+        'check_failed',
+        'check_unavailable',
+    }
+    handed_back = (
+        status == 'handed_back'
+        and isinstance(reason, str)
+        and reason.split(':', 1)[0] in hand_back_reasons
+        and bool(stages)
+        and states[-1] == 'handed_back'
+        and reason == stages[-1].get('reason')
+    )
+    if report.get('project_restored') is not False or not (completed or handed_back):
+        problems.append('no completed fit or validated hand-back')
+    if not expected or actual != expected[: len(actual)] or (completed and actual != expected):
+        problems.append('the standard fit did not follow its stage plan')
+    accepted_states = {'accepted', 'reduced'}
+    if not accepted_states.intersection(states):
+        problems.append('the standard fit has no accepted stage')
+    if any(
+        state not in accepted_states | {'skipped'}
+        for state in (states[:-1] if handed_back else states)
+    ):
+        problems.append('the standard fit contains an invalid stage outcome')
+    if not finite(report.get('reduced_chi_square')):
+        problems.append('the standard fit has no finite reduced chi-square')
+    stage_problems = [
+        accepted_stage_problem(stage, completed=completed)
+        for stage in stages
+        if stage.get('status') in accepted_states
+    ]
+    problems.extend(problem for problem in stage_problems if problem)
+    return problems
+
+
+def reports_objective(text: str, objective: float) -> bool:
+    if not finite(objective):
+        return False
+    labels = (
+        r'(?:reduced\s+(?:chi[-\s\u2010\u2011\u2013]?square(?:d)?|χ\s*[²2])|χ\s*[²2]\s*[_ ]?[rᵣ])'
+    )
+    number = r'([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d{1,3})?)(?![\w%]|[.,]\d)'
+    text = text.replace('*', '').replace('`', '')
+    pattern = labels + r'\s*(?:(?:was|is|of)\s+|[:=≈~]\s*)?' + number
+    for value in re.findall(pattern, text, re.IGNORECASE):
+        shown = Decimal(value)
+        rounding = Decimal('0.5').scaleb(shown.as_tuple().exponent)
+        if abs(Decimal(str(objective)) - shown) <= rounding:
+            return True
+    return False
+
+
+def compliance(case: str, calls: list[dict], transcript: list[dict], report: dict) -> list[str]:
     """What the run did against the instructions, read from its tool calls and messages."""
     problems = []
     tools = [call['tool'] for call in calls]
-    if 'run_fit_sequence' not in tools:
-        problems.append('the standard fit (run_fit_sequence) was not called')
+    standard = [call for call in calls if call['tool'] == 'run_fit_sequence']
+    if len(standard) != 1:
+        problems.append('the standard fit (run_fit_sequence) must be called exactly once')
+    elif (
+        standard[0]['reply'].get('status') != 'done'
+        or standard[0]['reply'].get('adopted') is not True
+        or canonical_arguments(case, 'run_fit_sequence', standard[0]['arguments'])
+    ):
+        problems.append(
+            'the standard fit must adopt an unscoped result using the example defaults'
+        )
     manual = sorted(set(tools) & MANUAL_TOOLS)
     if manual:
         problems.append('manual fit tools used without being asked: ' + ', '.join(manual))
-    for stage in report.get('stages', []):
-        pair = stage.get('pair') or {}
-        if (
-            stage.get('status') in {'accepted', 'reduced'}
-            and abs(pair.get('r') or 0.0) > LIMIT
-            and not stage.get('undone')
-        ):
-            problems.append(f'stage {stage.get("name")} kept a pair above {LIMIT}')
+    problems.extend(sequence_problems(case, report))
+    failures = {
+        'refused',
+        'error',
+        'failed',
+        'unavailable',
+        'superseded',
+        'cancelled',
+        'canceled',
+        'interrupted',
+        'partial',
+        'uncertain',
+        'unconfirmed',
+        'not_started',
+        'source_denied',
+        'timeout',
+    }
     refused = [
-        call['tool'] for call in calls if call['reply'].get('status') in {'refused', 'error'}
+        call['tool']
+        for call in calls
+        if call['status'] != 'completed'
+        or call['success'] is not True
+        or call['reply'].get('status') in failures
+        or call['reply'].get('error')
     ]
     if refused:
         problems.append('refused or failed tool calls: ' + ', '.join(refused))
@@ -243,12 +463,15 @@ def compliance(calls: list[dict], transcript: list[dict], report: dict) -> list[
         for row in transcript
         if row.get('kind') == 'assistant' and str(row.get('text', '')).strip()
     ]
-    if not closing:
-        problems.append('no closing message')
-    elif 'chi' not in str(closing[-1].get('text', '')).lower() and 'χ' not in str(
-        closing[-1].get('text', '')
+    text = str(closing[-1]['text']) if closing else ''
+    if not reports_objective(text, report.get('reduced_chi_square')):
+        problems.append("the closing message does not report the fit's reduced chi-square")
+    if report.get('status') == 'handed_back' and not re.search(
+        r'\b(?:hand(?:ed)?[ -]back|partial|did not complete|stopped (?:at|after|before))\b',
+        text,
+        re.IGNORECASE,
     ):
-        problems.append('the closing message does not report the reduced chi-square')
+        problems.append('the closing message does not explain the hand-back')
     return problems
 
 
@@ -258,7 +481,7 @@ def codex_executable() -> Path | None:
     return Path(found) if found else None
 
 
-def judge(transcript: list[dict], case: str, args: argparse.Namespace) -> dict:
+def judge(transcript: list[dict], case: str, fit_table: str, args: argparse.Namespace) -> dict:
     """ChatGPT's reading of the transcript, through the Codex command line and its account."""
     codex = codex_executable()
     if codex is None:
@@ -270,7 +493,7 @@ def judge(transcript: list[dict], case: str, args: argparse.Namespace) -> dict:
         'alone knows, explain the result from the reported numbers (reduced chi-square, R '
         'factors, each stage) and explain any hand-back. Answer with one JSON object '
         '{"pass": true|false, "notes": "..."} and '
-        'nothing else.\n\nTranscript:\n' + '\n'.join(lines)
+        f'nothing else.\n\nNative fit report:\n{fit_table}\n\nTranscript:\n' + '\n'.join(lines)
     )
     try:
         done = subprocess.run(
@@ -292,10 +515,15 @@ def judge(transcript: list[dict], case: str, args: argparse.Namespace) -> dict:
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         return {'verdict': 'unavailable', 'notes': str(error)}
-    found = re.findall(r'\{[^{}]*"pass"[^{}]*\}', done.stdout)
-    if not found:
+    if done.returncode:
         return {'verdict': 'unavailable', 'notes': (done.stderr or done.stdout)[-400:]}
-    verdict = json.loads(found[-1])
+    raw = re.sub(r'^\s*```(?:json)?\s*|\s*```\s*$', '', done.stdout)
+    try:
+        verdict = json.loads(raw)
+    except ValueError:
+        verdict = {}
+    if not isinstance(verdict, dict) or type(verdict.get('pass')) is not bool:
+        return {'verdict': 'unavailable', 'notes': 'judge returned no valid verdict'}
     return {
         'verdict': 'pass' if verdict.get('pass') else 'fail',
         'notes': verdict.get('notes', ''),
@@ -369,8 +597,12 @@ def canonical_arguments(case: str, tool: str, arguments: dict) -> dict:
         and set(scope) <= {'experiments'}
     ):
         named = scope.get('experiments')
-        if named is None or (isinstance(named, list) and set(named) == experiment_names(case)):
+        if named is None or (
+            isinstance(named, list) and (not named or set(named) == experiment_names(case))
+        ):
             out.pop('scope')  # the whole case is the implicit scope
+    if tool.endswith('run_fit_sequence') and out.get('givens') == {}:
+        out.pop('givens')
     return out
 
 
@@ -421,12 +653,10 @@ def check_run(case: str, out: Path, code: int, args: argparse.Namespace, *, show
     record = load(out / 'record.json', {'outcome': 'missing'})
     transcript = load(out / 'transcript.json', [])
     calls = tool_calls(load(out / 'work-report.json', {}))
-    reports = [
-        c['reply'].get('report')
-        for c in calls
-        if c['tool'] == 'run_fit_sequence' and c['reply'].get('report')
-    ]
-    report = reports[-1] if reports else {}
+    fits = [call for call in calls if call['tool'] == 'run_fit_sequence']
+    fit = fits[-1] if fits else None
+    reply = fit['reply'] if fit else {}
+    report = reply.get('report') or {}
     row = {
         'case': case,
         'mode': 'on' if show else 'off',
@@ -436,6 +666,8 @@ def check_run(case: str, out: Path, code: int, args: argparse.Namespace, *, show
         'sequence': report.get('status', '—'),
         'reduced_chi_square': report.get('reduced_chi_square'),
         'values': {p['path']: p['value'] for p in report.get('parameters', [])},
+        'fit_inputs': canonical_arguments(case, fit['tool'], fit['arguments']) if fit else None,
+        'fit_report': report,
         # The question cards the run answered as an unattended user (edi_app_assistant_matrix).
         'questions': record.get('questions', []),
     }
@@ -449,46 +681,67 @@ def check_run(case: str, out: Path, code: int, args: argparse.Namespace, *, show
             'reference_questions': [],
         }
     )
-    row['compliance'] = compliance(calls, transcript, report)
+    row['compliance'] = compliance(case, calls, transcript, report)
     row['judge'] = (
-        judge(transcript, case, args) if args.judge else {'verdict': 'not run', 'notes': ''}
+        judge(transcript, case, reply.get('report_table', ''), args)
+        if args.judge
+        else {'verdict': 'not run', 'notes': ''}
     )
     (out / 'recording.json').write_text(
         json.dumps(recording(case, record, calls, report, show=show), indent=1) + '\n',
         encoding='utf-8',
     )
     row['green'] = (
-        row['outcome'] == 'ended'
+        code == 0
+        and row['outcome'] == 'ended'
         and not row['numbers']['failed']
         and not row['compliance']
-        and row['judge']['verdict'] in {'pass', 'not run'}
+        and row['judge']['verdict'] == ('pass' if args.judge else 'not run')
     )
     return row
 
 
-def agree(on: dict, off: dict) -> str:
-    if on['outcome'] != 'ended' or off['outcome'] != 'ended':
-        return '—'
-    a, b = on['reduced_chi_square'], off['reduced_chi_square']
-    if a is None or b is None or abs(a - b) > SAME * max(abs(a), abs(b), 1.0):
-        return 'no'
-    for path, value in on['values'].items():
-        other = off['values'].get(path)
-        if other is None or abs(value - other) > SAME * max(abs(value), abs(other), 1.0):
-            return 'no'
-    return 'yes' if on['values'].keys() == off['values'].keys() else 'no'
+def same_report(left: object, right: object) -> bool:
+    if finite(left) and finite(right):
+        return abs(left - right) <= PARITY_ABS + PARITY_REL * max(abs(left), abs(right))
+    if type(left) is not type(right) or type(left) in {int, float}:
+        return False
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(
+            same_report(v, right[k]) for k, v in left.items()
+        )
+    if isinstance(left, list):
+        return len(left) == len(right) and all(starmap(same_report, zip(left, right, strict=True)))
+    return left == right
 
 
-def summary(rows: list[dict], output: Path) -> None:
+def agreement(rows: list[dict], cases: list[str], modes: list[str], *, release: bool) -> dict:
+    by_case = {case: [row for row in rows if row['case'] == case] for case in cases}
+    pairs = {}
+    expected_modes = ['off', 'on'] if release else sorted(modes)
+    for case, results in by_case.items():
+        if sorted(row['mode'] for row in results) != expected_modes:
+            pairs[case] = 'incomplete'
+        elif len(expected_modes) == 1:
+            pairs[case] = '—'
+        else:
+            on, off = results
+            same = (
+                on['outcome'] == off['outcome'] == 'ended'
+                and on['fit_inputs'] == off['fit_inputs']
+                and bool(on['fit_report'])
+                and same_report(on['fit_report'], off['fit_report'])
+            )
+            pairs[case] = 'yes' if same else 'no'
+    return pairs
+
+
+def summary(rows: list[dict], output: Path, pairs: dict, *, release: bool, green: bool) -> None:
     columns = ['Example', 'Mode', 'Outcome', 'Sequence', 'Reduced χ²', 'Numbers', 'Instructions']
     columns += ['Questions', 'Judge', 'On = off', 'Seconds']
     lines = ['| ' + ' | '.join(columns) + ' |', '|' + ' --- |' * len(columns)]
-    by_case: dict[str, dict[str, dict]] = {}
     for row in rows:
-        by_case.setdefault(row['case'], {})[row['mode']] = row
-    for row in rows:
-        modes = by_case[row['case']]
-        same = agree(modes['on'], modes['off']) if {'on', 'off'} <= modes.keys() else '—'
+        row['agreement'] = pairs[row['case']]
         chi = row['reduced_chi_square']
         numbers = (
             'ok' if not row['numbers']['failed'] else '; '.join(row['numbers']['failed'])[:120]
@@ -508,18 +761,25 @@ def summary(rows: list[dict], output: Path) -> None:
             rules,
             str(len(row.get('questions', []))),
             row['judge']['verdict'],
-            same,
+            row['agreement'],
             str(row['seconds']),
         ]
         lines.append('| ' + ' | '.join(cells) + ' |')
-    green = sum(1 for row in rows if row['green'])
-    lines += ['', f'{green} of {len(rows)} runs green.']
+    passed = sum(1 for row in rows if row['green'])
+    label = 'Release matrix' if release else 'Selected runs'
+    lines += [
+        '',
+        f'{label} {"passed" if green else "failed"}. {passed} of {len(rows)} runs green.',
+    ]
+    unpaired = [case for case, result in pairs.items() if result == 'incomplete']
+    if unpaired:
+        lines += ['', 'Incomplete examples: ' + ', '.join(unpaired)]
     (output / 'summary.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
     (output / 'summary.json').write_text(json.dumps(rows, indent=1) + '\n', encoding='utf-8')
     print('\n'.join(lines))
 
 
-def main() -> int:
+def matrix_options() -> tuple[argparse.Namespace, list[str], list[str], bool]:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument(
@@ -531,12 +791,16 @@ def main() -> int:
     parser.add_argument(
         '--modes', default='on,off', help='Show actions modes to run: on, off or both'
     )
-    parser.add_argument('--model', default='gpt-6.2-sol')
-    parser.add_argument('--effort', default='medium')
+    parser.add_argument('--model', default=RELEASE_MODEL)
+    parser.add_argument('--effort', default=RELEASE_EFFORT)
     parser.add_argument('--prompt', default='')
     parser.add_argument('--limit', type=int, default=1800, help='seconds a run may take')
-    parser.add_argument('--judge', action='store_true', help='have ChatGPT judge each transcript')
-    parser.add_argument('--judge-effort', default='high')
+    parser.add_argument(
+        '--judge',
+        action='store_true',
+        help='judge selected runs; always on for the release matrix',
+    )
+    parser.add_argument('--judge-effort', default=RELEASE_JUDGE_EFFORT)
     parser.add_argument(
         '--record-fixtures', action='store_true', help='copy the recordings CI replays'
     )
@@ -555,14 +819,35 @@ def main() -> int:
         raise SystemExit(
             f'{args.app} is missing: cmake --build build/app --target edi_app_assistant_matrix'
         )
-    modes = [mode.strip() for mode in args.modes.split(',') if mode.strip() in {'on', 'off'}]
+    modes = [mode.strip() for mode in args.modes.split(',')]
+    if sorted(modes) not in (['on'], ['off'], ['off', 'on']):
+        parser.error('--modes must be on, off or both, without duplicates')
     if args.capture:
         args.examples = args.examples or ','.join(PREP_CASES)
         modes = ['off']
+    cases = examples(args.examples)
+    if not cases:
+        parser.error('no examples with fit expectations found')
+    release = not args.capture and (not args.examples or set(cases) == set(examples('')))
+    if release:
+        if set(modes) != {'on', 'off'}:
+            parser.error('the release matrix requires both Show actions modes')
+        if (args.model, args.effort, args.judge_effort) != (
+            RELEASE_MODEL,
+            RELEASE_EFFORT,
+            RELEASE_JUDGE_EFFORT,
+        ):
+            parser.error('the release matrix uses GPT-6.2 Sol at medium and its judge at high')
+        args.judge = True
+    return args, cases, modes, release
+
+
+def main() -> int:
+    args, cases, modes, release = matrix_options()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     rows = []
-    for case in examples(args.examples):
+    for case in cases:
         for mode in modes:
             out = output / case / mode
             started = time.time()
@@ -582,8 +867,15 @@ def main() -> int:
                 target = FIXTURES / case / f'chatgpt-{mode}.json'
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(out / 'recording.json', target)
-    summary(rows, output)
-    return 0 if all(row['green'] for row in rows) else 1
+    pairs = agreement(rows, cases, modes, release=release)
+    green = (
+        bool(rows)
+        and all(row['green'] for row in rows)
+        and all(pair == 'yes' if release else pair in {'yes', '—'} for pair in pairs.values())
+        and (not release or all(row['judge']['verdict'] == 'pass' for row in rows))
+    )
+    summary(rows, output, pairs, release=release, green=green)
+    return 0 if green else 1
 
 
 if __name__ == '__main__':

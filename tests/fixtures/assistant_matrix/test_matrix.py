@@ -1,0 +1,243 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Offline tests for the assistant matrix runner."""
+
+import argparse
+import json
+import subprocess
+import sys
+
+import pytest
+
+from tools import assistant_matrix as matrix
+
+CASE = 'pd-xray-cwl_pbso4-lab'
+SCHEDULE = [
+    'scale',
+    'background',
+    'profile',
+    'asymmetry',
+    'wavelength_ratio',
+    'absorption',
+    'adp',
+    'coordinates',
+]
+
+
+@pytest.fixture
+def fit():
+    return {
+        'family': 'powder_cw',
+        'status': 'completed',
+        'reason': 'plateau',
+        'project_restored': False,
+        'reduced_chi_square': 2.97257,
+        'stages': [
+            {
+                'name': 'scale',
+                'scope': '',
+                'status': 'accepted',
+                'tried': ['a', 'c'],
+                'accepted': ['a', 'c'],
+                'pair': {'first': 'a', 'second': 'c', 'r': -0.98},
+                'stopping_rule': 'chi_square_change',
+                'chi_square_after': 3.2,
+            },
+            *[{'name': name, 'scope': '', 'status': 'skipped'} for name in SCHEDULE[1:]],
+        ],
+    }
+
+
+def test_standard_fit_requires_order_and_a_real_correlation_retry(fit):
+    assert matrix.sequence_problems(CASE, fit) == []
+    stage = fit['stages'][0]
+    stage['pair']['r'] = -0.997
+    stage['undone'] = True
+    assert any('pair above' in p for p in matrix.sequence_problems(CASE, fit))
+    stage['status'] = 'reduced'
+    assert any('pair above' in p for p in matrix.sequence_problems(CASE, fit))
+    stage['accepted'] = ['a']
+    assert matrix.sequence_problems(CASE, fit) == []
+    fit['stages'][1:3] = fit['stages'][1:3][::-1]
+    assert any('stage plan' in p for p in matrix.sequence_problems(CASE, fit))
+
+
+def test_hand_back_requires_a_matching_terminal_reason(fit):
+    fit.update(status='handed_back', reason='missing_covariance')
+    fit['stages'] = fit['stages'][:2]
+    fit['stages'][-1].update(status='handed_back', reason='missing_covariance')
+    assert matrix.sequence_problems(CASE, fit) == []
+    fit['stages'][-1]['reason'] = 'different_reason'
+    assert any('validated hand-back' in p for p in matrix.sequence_problems(CASE, fit))
+
+
+def test_closing_message_must_give_the_result_and_tools_must_complete(fit):
+    call = {
+        'tool': 'run_fit_sequence',
+        'status': 'completed',
+        'success': True,
+        'arguments': {},
+        'reply': {'status': 'done', 'adopted': True},
+    }
+    transcript = [{'kind': 'assistant', 'text': 'Reduced chi-square was **2.973**.'}]
+    assert matrix.compliance(CASE, [call], transcript, fit) == []
+    assert matrix.compliance(CASE, [call, call], transcript, fit)
+    transcript[-1]['text'] = 'Reduced chi-square was 1.16.'
+    assert matrix.compliance(CASE, [call], transcript, fit)
+    transcript[-1]['text'] = 'Reduced chi-square was 2.973.'
+    failed_call = {**call, 'tool': 'inspect_data', 'reply': {'status': 'unavailable'}}
+    assert matrix.compliance(CASE, [call, failed_call], transcript, fit)
+    assert matrix.compliance(
+        CASE, [call, {**failed_call, 'reply': {}, 'success': False}], transcript, fit
+    )
+
+
+def test_lower_comparable_objective_waives_only_present_fitted_values(monkeypatch, tmp_path):
+    monkeypatch.setattr(matrix, 'CASES', tmp_path)
+    example = tmp_path / CASE
+    example.mkdir()
+
+    def spec(value, tolerance):
+        return {'kind': 'reference', 'value': value, 'tol_abs': tolerance}
+
+    expected = {
+        'schema': 1,
+        'quantities': {
+            'n_free': spec(33, 0),
+            'rwp': spec(0.084, 0.001),
+            'param.cell_length_c.value': spec(6.96026, 0.00015),
+        },
+    }
+    (example / 'expected.json').write_text(json.dumps(expected), encoding='utf-8')
+    report = {
+        'n_free': 33,
+        'n_points': 5799,
+        'rwp': 0.084,
+        'reduced_chi_square': 2.97257,
+        'parameters': [{'name': 'pbso4.cell.length_c', 'value': 6.96050}],
+    }
+    numbers = matrix.compare(CASE, report)
+    assert not numbers['failed']
+    assert numbers['reference_questions'][0].startswith('param.cell_length_c.value')
+    assert matrix.compare(CASE, {**report, 'parameters': []})['failed'] == [
+        'param.cell_length_c.value: missing reference quantity',
+    ]
+    for changed in ({'n_free': 32}, {'n_points': 5800}, {'reduced_chi_square': 2.5}, {'rwp': 0.1}):
+        assert matrix.compare(CASE, {**report, **changed})['failed']
+
+
+def row(case, mode, verdict='pass'):
+    return {
+        'case': case,
+        'mode': mode,
+        'green': True,
+        'outcome': 'ended',
+        'sequence': 'completed',
+        'reduced_chi_square': 1.5,
+        'fit_inputs': {},
+        'fit_report': {'reduced_chi_square': 1.5},
+        'numbers': {'failed': []},
+        'compliance': [],
+        'judge': {'verdict': verdict},
+        'seconds': 1,
+    }
+
+
+def test_pair_requires_both_modes_and_canonical_parity():
+    on, off = row(CASE, 'on'), row(CASE, 'off')
+    off['fit_report']['values'] = {'path': 1e-9}
+    on['fit_report']['values'] = {'path': 1.05e-9}
+    assert matrix.agreement([on, off], [CASE], ['on', 'off'], release=True) == {CASE: 'yes'}
+    off['fit_report']['values'] = {'path': 2e-9}
+    assert matrix.agreement([on, off], [CASE], ['on', 'off'], release=True) == {CASE: 'no'}
+    assert matrix.agreement([on], [CASE], ['on'], release=True) == {CASE: 'incomplete'}
+
+
+@pytest.mark.parametrize(
+    ('extra', 'judge_verdict', 'disagree', 'exit_code'),
+    [
+        ([], 'pass', False, 0),
+        ([], 'not run', False, 1),
+        ([], 'pass', True, 1),
+        (['--examples', CASE], 'not run', False, 0),
+    ],
+)
+def test_main_enforces_release_pair_and_judge(
+    monkeypatch, tmp_path, extra, judge_verdict, disagree, exit_code
+):
+    app = tmp_path / 'app'
+    app.touch()
+    monkeypatch.setattr(
+        sys, 'argv', ['matrix', '--approve', '--app', str(app), '--output', str(tmp_path), *extra]
+    )
+    monkeypatch.setattr(matrix, 'examples', lambda chosen: [CASE] if chosen else [CASE, 'other'])
+    monkeypatch.setattr(matrix, 'run_app', lambda *_args, **_kwargs: 0)
+
+    def checked(case, _out, _code, args, *, show):
+        assert args.judge == (not extra)
+        result = row(case, 'on' if show else 'off', judge_verdict)
+        if disagree and show:
+            result['fit_report']['reduced_chi_square'] = 1.6
+        return result
+
+    monkeypatch.setattr(matrix, 'check_run', checked)
+    assert matrix.main() == exit_code
+
+
+def test_release_cannot_request_only_one_mode(monkeypatch, tmp_path, capsys):
+    app = tmp_path / 'app'
+    app.touch()
+    monkeypatch.setattr(
+        sys,
+        'argv',
+        ['matrix', '--approve', '--app', str(app), '--output', str(tmp_path), '--modes', 'off'],
+    )
+    with pytest.raises(SystemExit) as stopped:
+        matrix.matrix_options()
+    assert stopped.value.code == 2
+    assert 'requires both Show actions modes' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ('returncode', 'reply', 'verdict'),
+    [
+        (0, '{"pass": true}', 'pass'),
+        (0, '{"pass": false}', 'fail'),
+        (0, '{"pass": "false"}', 'unavailable'),
+        (1, '{"pass": true}', 'unavailable'),
+    ],
+)
+def test_judge_requires_a_successful_process_and_boolean(monkeypatch, returncode, reply, verdict):
+    monkeypatch.setattr(matrix, 'codex_executable', lambda: 'codex')
+    monkeypatch.setattr(
+        subprocess,
+        'run',
+        lambda *_args, **_kwargs: subprocess.CompletedProcess(
+            'codex',
+            returncode,
+            stdout=reply,
+            stderr='',
+        ),
+    )
+    args = argparse.Namespace(model='gpt-6.2-sol', judge_effort='high')
+    assert matrix.judge([], CASE, '', args)['verdict'] == verdict
+
+
+def test_process_exit_is_part_of_each_row_verdict(monkeypatch, tmp_path):
+    monkeypatch.setattr(matrix, 'load', lambda _path, _fallback: {'outcome': 'ended'})
+    monkeypatch.setattr(matrix, 'compliance', lambda *_args: [])
+    monkeypatch.setattr(matrix, 'recording', lambda *_args, **_kwargs: {})
+    report = {
+        'status': 'completed',
+        'reduced_chi_square': 1.5,
+        'parameters': [],
+    }
+    native_call = {
+        'tool': 'run_fit_sequence',
+        'arguments': {},
+        'reply': {'report': report},
+    }
+    monkeypatch.setattr(matrix, 'tool_calls', lambda _data: [native_call])
+    monkeypatch.setattr(matrix, 'compare', lambda *_args: {'failed': []})
+    args = argparse.Namespace(judge=False)
+    assert matrix.check_run(CASE, tmp_path, 0, args, show=True)['green']
+    assert not matrix.check_run(CASE, tmp_path, 124, args, show=True)['green']
