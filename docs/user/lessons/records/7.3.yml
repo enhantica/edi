@@ -423,7 +423,7 @@ steps:
   - reveal:group.examples
   - expand:group.examples
   - reveal:examples.search
-  - fill:examples.search=pd-neut-cwl_lbco-hrpt
+  - fill:examples.search=HRPT PSI
   - reveal:examples.open.pd-neut-cwl_lbco-hrpt
   - examples.open.pd-neut-cwl_lbco-hrpt
   callouts:
@@ -433,10 +433,10 @@ steps:
     page: project
     target: project.load
   - title: Search the examples
-    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.
+    text: In **Examples** on the Project page, type `HRPT PSI` in the search box.
     page: project
     target: examples.search
-    check: examples-search:pd-neut-cwl_lbco-hrpt
+    check: examples-search:HRPT PSI
   - title: Open the stand-in example
     text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: it stands in for the project your own assistant produced.
       With your own project, use **Load project** in its place.'
