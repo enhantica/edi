@@ -73,6 +73,19 @@ def connect_external(actor, provider):
     )
 
 
+def open_replay_panel(actor):
+    if native._unique_input_control(actor.last, 'home.start') is not None:
+        actor.command('click', name='home.start')
+    if not native._original_toolbar_pane_state(actor)['selected']:
+        actor.until(
+            lambda row: (
+                native._unique_input_control(row, 'assistant.toggle', fully=True) is not None
+            )
+        )
+        actor.command('click', name='assistant.toggle')
+    actor.until(lambda _row: native._original_toolbar_pane_state(actor)['opened'])
+
+
 def replay_turn(tmp_path, monkeypatch, provider, source, arguments):
     call = native.tool_call('run_fit_sequence', 'recorded-fit', **arguments)
     actor, wire = start_actor(tmp_path / provider, provider, monkeypatch, calls=[call])
@@ -87,6 +100,7 @@ def replay_turn(tmp_path, monkeypatch, provider, source, arguments):
             actor.connect()
         else:
             connect_external(actor, provider)
+            open_replay_panel(actor)
         actor.until(lambda _row: native.qml(actor, 'Session.assistant.draftAdmissionReady'))
         fit_starts = actor.last['ui']['fit_starts']
         assert native.qml(actor, f'Session.assistant.submitDraft({json.dumps(PROMPT)})'), (
