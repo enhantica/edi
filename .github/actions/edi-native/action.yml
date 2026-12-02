@@ -10,7 +10,7 @@ inputs:
 runs:
   using: composite
   steps:
-    # Within this run, the native build of this platform's job, which uploads it as soon as it is built.
+    # Within this run, only this platform's job, which the job needs, so this finds its artifact at once.
     - name: Wait for this platform's native build
       if: inputs.run-id == ''
       shell: bash

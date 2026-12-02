@@ -3,9 +3,9 @@
 #
 # Each platform has one job (`Linux`, `macOS`, `Windows`) that builds the native code once and runs the native, core,
 # CLI and app checks on it. A platform's jobs start only once its inputs exist: its crysta SDK (the `sdk-*` jobs), and
-# for the macOS static and system jobs the whole `macOS` job. A job that started first would hold its runner while it
-# waited, and the hosted macOS runners are few: jobs waiting in all of them once kept the macOS SDK build they waited
-# for from ever starting. The Linux jobs that reuse the native build wait for its upload instead (edi-native).
+# for the jobs that reuse a native build, the whole job of its platform. A job that started first would hold its runner
+# while it waited, and the hosted macOS runners are few: jobs waiting in all of them once kept the macOS SDK build they
+# waited for from ever starting.
 #
 # A pull request into `dev` is a task's round and runs the Linux jobs only; a pull request into
 # `main` (the release from `dev`), a push to `main` or `dev` and a dispatch run every platform (ADR-0115), and
@@ -595,7 +595,7 @@ jobs:
     environment: crysta-sdk
     # After this platform's native build, which it restores. It runs even when the native tests or core fail,
     # so one round lists every failure.
-    needs: [changes, sdk-linux]
+    needs: [changes, linux]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -865,7 +865,7 @@ jobs:
     if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
     environment: crysta-sdk
     # After this run's native build, which it validates and restores before notebook execution.
-    needs: [changes, sdk-linux]
+    needs: [changes, linux]
     env:
       # Pull requests and main pushes run only the marker step below; the nightly and manual runs do the work.
       NIGHTLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
@@ -948,7 +948,7 @@ jobs:
     environment: crysta-sdk
     # After this platform's native build, which it restores. It runs even when the native tests or core fail,
     # so one round lists every failure.
-    needs: [changes, sdk-linux]
+    needs: [changes, linux]
     env:
       # Pull requests and main pushes run only the marker step below; the nightly and manual runs do the work.
       NIGHTLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
@@ -1175,7 +1175,7 @@ jobs:
     name: static · Linux · ${{ matrix.part }}/3
     if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
     environment: crysta-sdk
-    needs: [changes, sdk-linux]
+    needs: [changes, linux]
     env:
       APP_PLATFORM: Linux
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -1340,7 +1340,7 @@ jobs:
     environment: crysta-sdk
     # Browser qualification restores the native producer artifact, so it starts after the native build;
     # its own scientific checks remain independent of the native test outcome.
-    needs: [changes, sdk-linux]
+    needs: [changes, linux]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
