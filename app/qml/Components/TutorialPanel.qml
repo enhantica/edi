@@ -1902,7 +1902,8 @@ Popup {
             "background": "background.list",
             "excludedRegion": "excludedRegions.list",
             "singleCrystal.reflections": "singleCrystal.reflections",
-            "magnetic": "magnetic.list"
+            "magnetic": "magnetic.list",
+            "onlineLoad": "onlineLoad.results"
         })
     // A table row's control below what its list shows ("background.intensity.4"), or a parameter's row
     // ("parameters.name@La.adp_iso"): the list scrolled to the row, which builds it.
@@ -2853,28 +2854,19 @@ Popup {
         // Keep the fallback visible while the dialog or page makes room for the centred arrow.
         if (!panel.settling && item && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
             const room = (popup && panel.makeSpaceBesideDialog(popup, r, dialogRect, keepClear, item)) || panel.makeSpaceForTarget(target, item, r, keepClear, preferredWidth, window);
-            if (room)
-                Qt.callLater(panel.place);
+            if (room) {
+                Qt.callLater(() => {
+                    if (popup && panel.current?.target === target)
+                        panel.revealListRow(window, target);
+                    panel.place();
+                });
+            }
         }
         panel.placedWidth = cardWidth;
-        const margin = EaStyle.Sizes.fontPixelSize;
-        const moved = panel.draggedStep === panel.step && (panel.dragOffset.x !== 0 || panel.dragOffset.y !== 0);
-        panel.side = position?.covered === 0 && item && r.width > 4 && r.height > 4 && !moved ? position.side : "";
-        if (panel.side !== "") {
+        panel.placedOrigin = position ? Qt.point(position.x, position.y) : Qt.point((width - panel.width) / 2, (height - panel.height) / 2);
+        panel.side = position?.covered === 0 && item && r.width > 4 && r.height > 4 && !panel.cardMoved ? position.side : "";
+        if (panel.side !== "")
             panel.arrowAnchor = panel.edgeMidpoint(r, panel.side);
-            const along = panel.side === "above" || panel.side === "below" ? position.x : position.y;
-            // Use the size that will draw the arrow. A width change can reflow the text after the trial placement.
-            const origin = panel.originAtEdge(panel.side, panel.arrowAnchor, along, panel.width, panel.height);
-            panel.x = origin.x;
-            panel.y = origin.y;
-        } else {
-            panel.x = position ? position.x : (width - panel.width) / 2;
-            panel.y = position ? position.y : (height - panel.height) / 2;
-        }
-        if (moved) {
-            panel.x = Math.max(margin, Math.min(width - panel.width - margin, panel.x + panel.dragOffset.x));
-            panel.y = Math.max(margin, Math.min(height - panel.height - margin, panel.y + panel.dragOffset.y));
-        }
         if (!item || r.width <= 4 || r.height <= 4)
             return;
         const parent = popup ?? Overlay.overlay;
@@ -2891,7 +2883,26 @@ Popup {
         panel.outlineBox.visible = true;
     }
 
+    property point placedOrigin
+    readonly property bool cardMoved: panel.draggedStep === panel.step && (panel.dragOffset.x !== 0 || panel.dragOffset.y !== 0)
+    // Width changes can reflow the instructions after placement. Keep the drawn edge fixed during that reflow.
+    readonly property point cardOrigin: {
+        const placed = panel.placedOrigin;
+        if (panel.side !== "") {
+            const along = panel.side === "above" || panel.side === "below" ? placed.x : placed.y;
+            return panel.originAtEdge(panel.side, panel.arrowAnchor, along, panel.width, panel.height);
+        }
+        if (!panel.cardMoved || !Overlay.overlay)
+            return placed;
+        const margin = EaStyle.Sizes.fontPixelSize;
+        const x = Math.max(margin, Math.min(Overlay.overlay.width - panel.width - margin, placed.x + panel.dragOffset.x));
+        const y = Math.max(margin, Math.min(Overlay.overlay.height - panel.height - margin, placed.y + panel.dragOffset.y));
+        return Qt.point(x, y);
+    }
+
     objectName: "tutorial"
+    x: panel.cardOrigin.x
+    y: panel.cardOrigin.y
     // The card stays above menus and below modal dialogs.
     z: 1000
     opacity: anchored && !settling && !starting ? 1 : 0

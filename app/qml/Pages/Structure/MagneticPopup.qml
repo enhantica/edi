@@ -103,7 +103,7 @@ AppDialog {
                     tutorialSpaceBelowToolbar = space;
                 return true;
             }
-            if (item === footerArea) {
+            if (item === footerArea || (item === listLoader.item && groupRoom - space >= groupViews.Layout.minimumHeight)) {
                 tutorialSpaceAboveFooter = space;
                 return true;
             }
