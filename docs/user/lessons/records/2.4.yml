@@ -281,26 +281,25 @@ steps:
     target: appBar.tab.structure
     check: page:structure
   - title: Read a fitted tensor entry
-    text: In the Y2 row, **11** now reads 7.0×10⁻⁴, down from 0.0011, and the tied **22** and **33** still equal it. **12**
-      moved from 0 to about −9×10⁻⁵, and **13** and **23** follow it. **Overall status** read **Success**, so these are the
-      values of a converged fit.
+    text: In **Atomic displacement**, find Y2. Its **11** fell from 0.0011 to about 7.0×10⁻⁴. Its **12** moved from 0
+      to about −9×10⁻⁵.
     page: structure
     target: atomSiteAdp.ani11.1
     tab: basic
-  - title: Open the Text tab
-    text: 'The table cells are too narrow for the full values. Open the **Text** tab of the sidebar: it shows them in full.'
+    reads:
+    - atomSiteAdp.ani12.1
+  - title: Compare the tied tensor components
+    text: In the same row, **22** and **33** follow **11**. **13** and **23** follow **12**. Next, lesson
+      **2.5. Your own ties and equations** shows how to define a tie yourself.
     page: structure
-    target: sideBar.tab.text
-    check: open:sideBar.tab.text
-  - title: Read the full tensor values
-    text: 'The view shows the `_atom_site_aniso` rows. Y2 reads `0.00070(14)` for 11 and `-0.00009(18)` for 12, with the uncertainty
-      in brackets. 22 and 33 read `0.000696252`, the full value of 11, and 13 and 23 read `-0.0000915838`, the full value
-      of 12: they follow it, so they have no uncertainty of their own. Next: lesson **2.5. Your own ties and equations** in
-      **Home → Tutorials**.'
-    page: structure
-    target: text.view
-    tab: text
-    showText: _atom_site_aniso
+    target: atomSiteAdp.ani22.1
+    tab: basic
+    reads:
+    - atomSiteAdp.ani11.1
+    - atomSiteAdp.ani33.1
+    - atomSiteAdp.ani12.1
+    - atomSiteAdp.ani13.1
+    - atomSiteAdp.ani23.1
   explain: 'β11 = 0.00070(14) and β12 = -0.00009(18) are fitted. β22 and β33 equal β11, and β13 and β23 equal β12, to every
     digit. A tied component takes its value, and the uncertainty shown with it, from the one it follows: it has no uncertainty
     of its own. Python and the command line save the tied components rounded like the fitted ones, without brackets: 0.0007
