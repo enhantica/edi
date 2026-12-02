@@ -37,10 +37,17 @@ same class kept coming back in lessons not yet looked at.
    the sidebar sits below the chart, controls above it are outside the sidebar. A chart tab can use either side
    when a card below it would hide the toolbar. When a preferred side has no room, try the other facing edges.
    The same midpoint positions the card and its arrow after text reflows. The learner can move the card by its header grip.
-   Try a wider or narrower card with the same font before removing an arrow. If the fixed arrow still cannot
-   reach without covering a protected control, leave the card clear and keep the target outline.
+   Try a wider or narrower card with the same font. If a target in the app bar, main tabs or sidebar tabs still has
+   no clear facing edge, make room for the card below the bar and keep the page's controls visible. Make room above the
+   parameter pickers if the card cannot fit around them. Release the space at the next step or when the tutorial ends. If the fixed arrow still cannot reach without covering a protected control,
+   leave the card clear and keep the target outline.
    The walk records the missing arrow as a placement failure.
    Beside a dialog, the card wraps to fit the free side of the window when at least 12 em are available.
+   If a control near the dialog's edge lacks room for the card, shift the dialog sideways when both fit in the
+   window and the card stays clear of the controls the step names.
+   Fit results keep the entire summary visible and let the agreement table scroll horizontally if the card needs the space.
+   The modeless online search can also place a card in blank space inside its window. Its title, controls, labels
+   and populated results stay clear.
    A card dragged away loses its arrow. The outline pulses once on release, and Next places the card by the new target.
    The walk also fails a card that points at a group in place of the control its step names, and
    `tools/docs/card_targets.py --check` refuses a card whose target is a group while its step asks for an action.
@@ -90,6 +97,7 @@ same class kept coming back in lessons not yet looked at.
 - Card placement and the covering check share one rule, so a card placed by the app cannot fail the check without the
   check naming what it covers.
 - Lesson records carry `reads` for the controls and charts a step asks the learner to look at beyond the one it points at.
+  Measuring those controls uses the current layout without scrolling to them.
 - The inspectors' checklist is this ADR; a new rule for lessons is added here, not only to a brief.
 
 ## Alternatives considered

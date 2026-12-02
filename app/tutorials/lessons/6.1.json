@@ -142,7 +142,7 @@
         },
         {
           "title": "Find the curve setting",
-          "text": "**Show each structure's curve** in the chart toolbar turns this shading off and on. If the toolbar shows **⋯**, open it to find the control. With the setting off, the peak at about 25.7° shows only the measured and total curves.",
+          "text": "**Show each structure's curve** in the chart toolbar turns this shading off and on. If the toolbar shows **More chart options**, open it to find the control. With the setting off, the peak at about 25.7° shows only the measured and total curves.",
           "page": "experiment",
           "target": "chart.toolbar.structureCurves",
           "via": "chart.toolbar.more"

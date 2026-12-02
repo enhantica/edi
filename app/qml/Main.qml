@@ -547,6 +547,13 @@ EaComponents.ApplicationWindow {
         }
     ]
 
+    // A compact app-bar target can need room just under the bar to keep the project heading or controls visible.
+    Binding {
+        target: homePage.SwipeView.view?.anchors ?? null
+        property: "topMargin"
+        value: AppState.tutorialSpaceFor("appBar")
+    }
+
     statusBar: StatusBar {
         id: appStatusBar
 

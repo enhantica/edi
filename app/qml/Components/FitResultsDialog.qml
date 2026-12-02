@@ -283,9 +283,16 @@ AppDialog {
         // Any room beyond the natural table width belongs to the dataset column.
         readonly property real datasetColumnWidth: datasetWidth + Math.max(0, width - naturalWidth)
         readonly property real naturalWidth: AppSizes.iconOnlyColumnWidth + datasetWidth + dialog.columnWidths.reduce((sum, w) => sum + w, 0) + (dialog.factorColumns.length + 1) * EaStyle.Sizes.tableColumnSpacing + 2 * agreementTable.rowPadding + 2 * EaStyle.Sizes.borderThickness
-        // Never wider than the window: a wider table scrolls sideways, so every column can be reached.
-        // Read the window itself, not the overlay whose layout includes this dialog.
-        readonly property real widthCap: Window.window ? Math.max(0, Window.window.width - dialog.leftPadding - dialog.rightPadding - EaStyle.Sizes.fontPixelSize * 4) : naturalWidth
+        // Scroll wider agreement tables. During a tutorial leave a side rail for the 12 em card and its arrow.
+        // Keep the summary table at its natural width so its labels and values remain visible.
+        readonly property real widthCap: {
+            if (!Window.window)
+                return naturalWidth;
+            const em = EaStyle.Sizes.fontPixelSize;
+            const available = Window.window.width - dialog.leftPadding - dialog.rightPadding;
+            const normal = Math.max(0, available - 4 * em);
+            return AppState.tutorialRunning ? Math.min(normal, Math.max(listArea.naturalWidth, available - 15 * em)) : normal;
+        }
         readonly property bool scrolls: naturalWidth > widthCap
 
         y: listArea.y + listArea.height + (shown ? EaStyle.Sizes.fontPixelSize : 0)

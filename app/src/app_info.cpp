@@ -797,15 +797,13 @@ bool ApplicationInfo::reservesExperimentColours(const QString& scheme) const {
 }
 
 QPoint ApplicationInfo::onScreenPosition(int x, int y, int width, int height) const {
-    const QList<QScreen*> screens = QGuiApplication::screens();
-    for (const QScreen* screen : screens) {
-        if (screen->virtualGeometry().contains(x, y)) {
-            return {x, y};
-        }
+    const QPoint saved{x, y};
+    if (QGuiApplication::screenAt(saved)) {
+        return saved;
     }
     const QScreen* primary = QGuiApplication::primaryScreen();
     if (primary == nullptr) {
-        return {x, y};
+        return saved;
     }
     const QRect area = primary->availableGeometry();
     return {area.x() + std::max(0, (area.width() - width) / 2), area.y() + std::max(0, (area.height() - height) / 2)};

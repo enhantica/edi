@@ -524,6 +524,9 @@ jobs:
       - name: qmllint over edi's QML (zero warnings)
         if: ${{ steps.shard.outputs.qml == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app --skip-deps app-lint
+      - name: Check that the bundled fonts cover the app's authored text
+        if: ${{ steps.shard.outputs.qml == 'true' && runner.os != 'Windows' && !cancelled() && steps.apphost.outcome == 'success' }}
+        run: pixi run --skip-deps display-glyphs-check
       - name: qmlformat changes nothing
         if: ${{ steps.shard.outputs.qml == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app --skip-deps app-format-check
@@ -818,6 +821,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'qmlformat changes nothing' --app
+      - name: Check that the bundled fonts cover the app's authored text
+        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Check that the bundled fonts cover the app'"'"'s authored text' --app
       - name: Native wiring vectors on this run's test runner
         if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
         env:

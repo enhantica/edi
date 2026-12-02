@@ -199,9 +199,11 @@ SideBarGroup {
             readonly property real resetWidth: below ? datablockPicker.height : 0
             readonly property real third: (EaStyle.Sizes.sideBarContentWidth - 2 * AppSizes.inputSpacing - (below ? AppSizes.inputSpacing + resetWidth : 0)) / 3
 
+            topPadding: AppState.tutorialSpaceFor("parameterPickers")
             spacing: AppSizes.groupContentSpacing
 
             Row {
+                objectName: "parameters.pickers"
                 spacing: AppSizes.inputSpacing
 
                 // Each picker shows the filter the table applies: its index, its closed text with the icon and the

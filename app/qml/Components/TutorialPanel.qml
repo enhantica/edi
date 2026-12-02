@@ -2021,12 +2021,12 @@ Popup {
         }
         return false;
     }
-    function locate(name) {
+    function locate(name, revealParameter = true) {
         const window = Overlay.overlay ? Overlay.overlay.Window.window : null;
         if (!window || !name)
             return null;
         if (name.includes("@"))
-            return panel.locateByParameter(window, name);
+            return panel.locateByParameter(window, name, revealParameter);
         const host = panel.current ? ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.sidebarHost`) : null;
         if (host && host.parent) {
             // On the step's sidebar tab when it has one (Peak and Background are on Main and on Extra).
@@ -2046,19 +2046,33 @@ Popup {
         }
         return null;
     }
-    // The controls of the dialog or popup holding `target` other than `target`: what the callout keeps clear of.
-    function dialogControls(target) {
-        const popup = panel.popupOf(target);
+    function dialogOwner(popup) {
+        return popup ? ItemLocator.findUnder(popup, "tutorial.dialogOwner")?.owner ?? null : null;
+    }
+
+    function labelInkRect(label) {
+        const bounds = ItemLocator.visibleRect(label);
+        const usedWidth = Math.min(bounds.width, Math.ceil(label.contentWidth + label.leftPadding + label.rightPadding));
+        const unused = bounds.width - usedWidth;
+        const offset = label.horizontalAlignment === Text.AlignRight ? unused : label.horizontalAlignment === Text.AlignHCenter ? unused / 2 : 0;
+        return Qt.rect(bounds.x + offset, bounds.y, usedWidth, bounds.height);
+    }
+
+    // The controls of the dialog or popup holding the target, and the text the learner can read in a modeless tool.
+    function dialogControls(target, popup, emptyArea) {
         const found = [];
         if (popup === null)
             return found;
         const walk = item => {
             if (!item.visible)
                 return;
-            if (item !== target && ((item as T.AbstractButton) !== null || item instanceof TextInput || item instanceof TextEdit || (item as T.ComboBox) !== null) && ItemLocator.shown(item)) {
+            const label = emptyArea ? item as T.Label : null;
+            const occupied = item.tutorialKeepClear === true || (item as T.AbstractButton) !== null || item instanceof TextInput || item instanceof TextEdit || (item as T.ComboBox) !== null;
+            if (item !== target && (occupied || label) && ItemLocator.shown(item)) {
                 found.push({
                     name: item.objectName || qsTr("a dialog control"),
-                    rect: ItemLocator.visibleRect(item)
+                    rect: label && !occupied ? panel.labelInkRect(label) : ItemLocator.visibleRect(item),
+                    popup
                 });
                 return;
             }
@@ -2071,7 +2085,7 @@ Popup {
     // A control found by the parameters it is about, never by its row (the owner, 2026-11-02): `<cell>@<path>` is that
     // cell of the parameters table's row whose path ends with `<path>` ("parameters.su@La.adp_iso"), and
     // `correlations.cell@<path>|<path>` the Correlations square of the two.
-    function locateByParameter(window, spec) {
+    function locateByParameter(window, spec, revealIfHidden) {
         const [base, wanted] = spec.split("@");
         if (base === "correlations.cell") {
             const chart = ItemLocator.find(window, "correlations");
@@ -2101,6 +2115,8 @@ Popup {
                 return cell;
             built = built ?? cell ?? null;
         }
+        if (!revealIfHidden)
+            return null;
         // Its row is not built, the table making rows only as they come into view (DataTable), or it is built but
         // scrolled out of sight. Found by the parameter itself in the rows the filters show, the table is scrolled
         // just enough to show it, and the cell then looked for again. A row the filters hide stays hidden: no header
@@ -2307,12 +2323,15 @@ Popup {
     }
 
     function protectedControls(window, item) {
-        const controls = item ? panel.dialogControls(item) : [];
         const dialog = item ? panel.popupOf(item) : null;
-        if (dialog)
+        const owner = panel.dialogOwner(dialog);
+        const emptyArea = owner?.tutorialAllowsEmptyArea && !owner.modal;
+        const controls = item ? panel.dialogControls(item, dialog, emptyArea) : [];
+        if (dialog && !emptyArea)
             controls.push({
                 name: qsTr("the open dialog"),
-                rect: ItemLocator.visibleRect(dialog)
+                rect: ItemLocator.visibleRect(dialog),
+                popup: dialog
             });
         const disclosure = ItemLocator.find(window, "assistant.contextDisclosureScroll");
         const connectionDialog = disclosure ? panel.popupOf(disclosure) : null;
@@ -2355,13 +2374,9 @@ Popup {
                 const label = child as T.Label;
                 if (!label || !label.text || !ItemLocator.shown(label))
                     continue;
-                const bounds = ItemLocator.visibleRect(label);
-                const usedWidth = Math.min(bounds.width, Math.ceil(label.contentWidth + label.leftPadding + label.rightPadding));
-                const unused = bounds.width - usedWidth;
-                const offset = label.horizontalAlignment === Text.AlignRight ? unused : label.horizontalAlignment === Text.AlignHCenter ? unused / 2 : 0;
                 controls.push({
                     name: label.objectName || label.text,
-                    rect: Qt.rect(bounds.x + offset, bounds.y, usedWidth, bounds.height)
+                    rect: panel.labelInkRect(label)
                 });
             }
         }
@@ -2370,11 +2385,12 @@ Popup {
         if (next && next.page === panel.current.page)
             reads.push(...(next.reads ?? []), next.target);
         for (const name of reads) {
-            const control = name ? panel.locate(name) : null;
+            const control = name ? panel.locate(name, false) : null;
             if (control && control !== item && panel.onCurrentTabs(control) && ItemLocator.shown(control))
                 controls.push({
                     name,
-                    rect: ItemLocator.visibleRect(panel.visualTarget(control))
+                    rect: ItemLocator.visibleRect(panel.visualTarget(control)),
+                    popup: panel.popupOf(control)
                 });
         }
         return controls;
@@ -2544,6 +2560,13 @@ Popup {
     }
 
     property Item placedTarget: null
+    property AppDialog dockedDialog: null
+
+    function releaseDockedDialog() {
+        if (dockedDialog)
+            dockedDialog.tutorialX = NaN;
+        dockedDialog = null;
+    }
     property rect placedTargetRect
     property string targetHelp: ""
     property string inspectedControls: ""
@@ -2618,6 +2641,89 @@ Popup {
         return [...new Set(problems)].join("; ");
     }
 
+    function makeSpaceBesideDialog(popup, rect, dialogRect, controls) {
+        const owner = panel.dialogOwner(popup);
+        if (!owner || panel.dockedDialog === owner)
+            return false;
+        const gap = panel.arrowReach - 0.5;
+        const margin = 1;
+        const width = Overlay.overlay.width;
+        const leftInset = rect.x - dialogRect.x;
+        const rightInset = dialogRect.x + dialogRect.width - rect.x - rect.width;
+        const move = (r, dx) => Qt.rect(r.x + dx, r.y, r.width, r.height);
+        let bestDistance = Infinity;
+        let bestX = NaN;
+        for (const cardWidth of [26, 20, 16, 12].map(size => size * panel.instructionSize)) {
+            const cardHeight = panel.heightAtWidth(cardWidth);
+            const left = Math.ceil(cardWidth + gap + margin - leftInset);
+            const right = Math.floor(width - cardWidth - gap - margin - dialogRect.width + rightInset);
+            const trials = [];
+            if (leftInset <= gap && dialogRect.x < left)
+                trials.push(["left", left], ["left", width - dialogRect.width - margin]);
+            if (rightInset <= gap && dialogRect.x > right)
+                trials.push(["right", right], ["right", margin]);
+            for (const [side, x] of trials) {
+                if (x < margin || x + dialogRect.width > width - margin)
+                    continue;
+                const dx = x - dialogRect.x;
+                if (Math.abs(dx) >= bestDistance)
+                    continue;
+                const moved = controls.map(entry => entry.popup === popup ? {
+                        name: entry.name,
+                        rect: move(entry.rect, dx)
+                    } : entry);
+                if (panel.choosePlacement({
+                    rect: move(rect, dx)
+                }, [side], moved, [], [], cardWidth, cardHeight, false)?.side) {
+                    bestDistance = Math.abs(dx);
+                    bestX = x;
+                }
+            }
+        }
+        if (!Number.isFinite(bestX))
+            return false;
+        panel.releaseDockedDialog();
+        panel.dockedDialog = owner;
+        owner.tutorialX = bestX;
+        return true;
+    }
+
+    function makeSpaceForTarget(target, item, rect, keepClear, cardWidth, window) {
+        let bar;
+        let edge;
+        if (target.startsWith("appBar.") || target === "assistant.toggle") {
+            bar = "appBar";
+            edge = keepClear.find(entry => entry.name === "appBar")?.rect;
+        } else if (target.startsWith("mainArea.tab.") || target.startsWith("mainArea.project.tab.")) {
+            bar = "mainTabs";
+            edge = ItemLocator.visibleRect(item.TabBar.tabBar);
+        } else if (target.startsWith("sideBar.tab.")) {
+            bar = "sidebarTabs";
+            edge = ItemLocator.visibleRect(item.TabBar.tabBar);
+        } else {
+            const pickers = ItemLocator.find(window, "parameters.pickers");
+            if (!pickers || !panel.isWithin(item, pickers))
+                return false;
+            const needed = Math.ceil(panel.arrowReach + panel.heightAtWidth(cardWidth));
+            const existing = AppState.tutorialSpaceFor("parameterPickers");
+            const statusTop = keepClear.find(entry => entry.name === "statusBar")?.rect.y ?? Overlay.overlay.height;
+            if (needed <= existing || rect.y + rect.height + needed - existing + 4 * panel.instructionSize >= statusTop)
+                return false;
+            AppState.tutorialSpaceHeight = needed;
+            AppState.tutorialSpaceAt = "parameterPickers";
+            return true;
+        }
+        const targetBottom = rect.y + rect.height;
+        const barBottom = edge?.height > 0 ? edge.y + edge.height : targetBottom;
+        const needed = Math.ceil(targetBottom + panel.arrowReach - 0.5 + panel.heightAtWidth(cardWidth) - barBottom + 1);
+        const statusTop = keepClear.find(entry => entry.name === "statusBar")?.rect.y ?? Overlay.overlay.height;
+        if (needed <= AppState.tutorialSpaceFor(bar) || barBottom + needed + 4 * panel.instructionSize >= statusTop)
+            return false;
+        AppState.tutorialSpaceHeight = needed;
+        AppState.tutorialSpaceAt = bar;
+        return true;
+    }
+
     function place() {
         if (!panel.opened || !Overlay.overlay || !panel.current)
             return;
@@ -2688,7 +2794,8 @@ Popup {
         if (item)
             keepClear.push({
                 name: target,
-                rect: r
+                rect: r,
+                popup
             });
         let cardWidth = preferredWidth;
         let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, panel.heightAtWidth(cardWidth));
@@ -2707,6 +2814,12 @@ Popup {
                         break;
                 }
             }
+        }
+        // Keep the fallback visible while the dialog or page makes room for the centred arrow.
+        if (!panel.settling && item && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
+            const room = popup ? panel.makeSpaceBesideDialog(popup, r, dialogRect, keepClear) : panel.makeSpaceForTarget(target, item, r, keepClear, preferredWidth, window);
+            if (room)
+                Qt.callLater(panel.place);
         }
         panel.placedWidth = cardWidth;
         const margin = EaStyle.Sizes.fontPixelSize;
@@ -2770,16 +2883,34 @@ Popup {
         }
     }
 
+    // Reading the scene rectangle in ItemLocator cannot subscribe to QML geometry. Watch the visible item's
+    // ancestors too, so a list scroll, a splitter or popup layout updates the outline before the next timer tick.
+    readonly property string targetLayout: {
+        if (!panel.placedTarget)
+            return "";
+        const geometry = [];
+        for (let item = panel.visualTarget(panel.placedTarget); item; item = item.parent)
+            geometry.push(item.x, item.y, item.width, item.height, item.scale, item.rotation, item.clip);
+        return geometry.join(",");
+    }
+
+    function followTarget() {
+        if (!panel.opened || panel.settling || !panel.placedTarget)
+            return;
+        const placed = panel.placedTargetRect;
+        const live = panel.targetGeometry(panel.placedTarget).rect;
+        if (live.x !== placed.x || live.y !== placed.y || live.width !== placed.width || live.height !== placed.height)
+            panel.place();
+    }
+
+    onTargetLayoutChanged: Qt.callLater(panel.followTarget)
+
     Connections {
         target: Overlay.overlay ? Overlay.overlay.Window.window : null
         enabled: panel.opened && !panel.settling && panel.placedTarget !== null
 
         function onAfterAnimating() {
-            // A scrolled row or a growing popup can move between placement timer ticks.
-            const placed = panel.placedTargetRect;
-            const live = panel.targetGeometry(panel.placedTarget).rect;
-            if (live.x !== placed.x || live.y !== placed.y || live.width !== placed.width || live.height !== placed.height)
-                panel.place();
+            panel.followTarget();
         }
     }
 
@@ -2787,6 +2918,12 @@ Popup {
     onHeightChanged: Qt.callLater(panel.place)
     onWidthChanged: Qt.callLater(panel.place)
     onStepChanged: {
+        panel.releaseDockedDialog();
+        // A retry belongs to the step that asked for it. Completion can advance while a retry is still queued.
+        readyAgain.stop();
+        readyAgain.tries = 0;
+        fitAgain.stop();
+        AppState.tutorialSpaceAt = "";
         panel.outlineBox?.endPulse();
         panel.draggedStep = -1;
         panel.dragOffset = Qt.point(0, 0);
@@ -2796,10 +2933,17 @@ Popup {
     Component.onDestruction: {
         if (panel.outlineBox !== null)
             panel.outlineBox.destroy();
-        if (panel.tutorial !== null)
+        if (panel.tutorial !== null) {
+            AppState.tutorialSpaceAt = "";
             AppState.tutorialRunning = false;
+        }
     }
     onClosed: {
+        panel.releaseDockedDialog();
+        readyAgain.stop();
+        readyAgain.tries = 0;
+        fitAgain.stop();
+        AppState.tutorialSpaceAt = "";
         panel.retireFilesPicker();
         ++panel.run;
         Session.cancelTutorialFiles();
@@ -3389,8 +3533,8 @@ Popup {
             width: parent.width
             wrapMode: Text.WordWrap
             text: {
-                const back = Session.projectSetAsideName !== "" ? qsTr("✕ closes this project and brings back yours.") : qsTr("✕ closes this project without saving it.");
-                const keep = qsTr("✓ keeps it open as your project, unsaved until you save it.");
+                const back = Session.projectSetAsideName !== "" ? qsTr("Choose Close the tutorial and its project to return to yours.") : qsTr("Choose Close the tutorial and its project to close it without saving.");
+                const keep = qsTr("Choose Keep working in this project to leave it open and unsaved.");
                 const unsaved = Session.projectSetAsideModified ? " " + qsTr("Keeping it closes %1 without saving its changes.").arg(Session.projectSetAsideName) : "";
                 return `${back} ${keep}${unsaved}`;
             }

@@ -37,6 +37,7 @@ AppDialog {
     onClosed: dialog.search.cancelLoads()
 
     objectName: "onlineLoad"
+    tutorialAllowsEmptyArea: true
     // During a tutorial a press outside, such as the status bar's Next, keeps the dialog open: the tutorial's next step
     // is inside it. Escape still closes it.
     closePolicy: AppState.tutorialRunning ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -454,6 +455,7 @@ AppDialog {
         DataTable {
             id: results
             objectName: "onlineLoad.results"
+            readonly property bool tutorialKeepClear: count > 0
             width: column.width
             maxRowCountShow: 8
             multiSelection: dialog.kind === "data"
