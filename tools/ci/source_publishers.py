@@ -125,7 +125,6 @@ CACHES = {
                 'checks',
                 'tidy',
                 'python',
-                'audit',
                 'edi-verification',
                 'cpp-full',
                 'full-macos',
