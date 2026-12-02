@@ -215,7 +215,7 @@ steps:
     text: 'In **Atom sites**, Ni sits at (0, 0, 0) on Wyckoff position **c** of the magnetic group: the letter names a set
       of points with the same symmetry. This one fixes all three coordinates, so none of them can be fitted.'
     page: structure
-    target: atomSite.wyckoffLetter.0
+    target: atomSite.wyckoffText.0
     tab: basic
   explain: A Wyckoff position is a set of points with the same site symmetry, named by a letter. Ni sits at (0, 0, 0) on Wyckoff
     position c. The site fixes all three coordinates, so none of them is fitted.
