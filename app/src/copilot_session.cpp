@@ -1029,7 +1029,8 @@ void CopilotSession::readModelEfforts(const QJsonArray& models) {
         if (id.isEmpty()) continue;
         // Every model's default, the current one's too: Auto returns to it (configure).
         const auto fallback = model.value(QStringLiteral("defaultReasoningEffort")).toString();
-        changed = changed || model_default_efforts_.value(id) != fallback;
+        // A model the catalogue newly lists is a change even when it offers no effort and no default.
+        changed = changed || !model_default_efforts_.contains(id) || model_default_efforts_.value(id) != fallback;
         model_default_efforts_.insert(id, fallback);
         if (id == current) continue;
         const auto efforts = model.value(QStringLiteral("supportedReasoningEfforts")).toArray();
