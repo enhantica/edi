@@ -4,8 +4,9 @@
 # is rewritten only when a value changes.
 # A build at a release tag shows the release (26.17); any other build the last release it follows and its commit
 # (26.17+d42e09f, with ".dirty" for uncommitted changes), and "dev+<commit>" before the first release or in a
-# checkout without tags. Releases are YY.N; the old YYYY.MM.N tags are still read (edi ADR-0106).
+# checkout without tags. Releases are YY.N and previews are YY.N.P; old YYYY.MM.N tags are still read (edi ADR-0106).
 set(_release "^v([1-9][0-9]\\.[1-9][0-9]*|[0-9][0-9][0-9][0-9]\\.(0[1-9]|1[0-2])\\.(0|[1-9][0-9]*))$")
+set(_preview "^v[1-9][0-9]\\.[1-9][0-9]*\\.[1-9][0-9]*$")
 execute_process(
     COMMAND git -C "${SOURCE_DIR}" describe --tags --match "v[0-9]*" --exact-match HEAD
     OUTPUT_VARIABLE _tag
@@ -47,8 +48,8 @@ execute_process(
     ERROR_QUIET)
 string(REGEX REPLACE "^0" "" _date "${_date}")
 if(DEFINED RELEASE_VERSION AND NOT RELEASE_VERSION STREQUAL "")
-    if(NOT "v${RELEASE_VERSION}" MATCHES "${_release}")
-        message(FATAL_ERROR "Release version must use YY.N (or the old YYYY.MM.SEQUENCE)")
+    if(NOT "v${RELEASE_VERSION}" MATCHES "${_release}" AND NOT "v${RELEASE_VERSION}" MATCHES "${_preview}")
+        message(FATAL_ERROR "Release version must use YY.N, YY.N.P for a preview, or the old YYYY.MM.SEQUENCE")
     endif()
     string(SUBSTRING "${RELEASE_VERSION}" 0 4 _release_year)
     if(RELEASE_VERSION MATCHES "^[0-9][0-9][0-9][0-9]\\." AND _release_year LESS 2000)

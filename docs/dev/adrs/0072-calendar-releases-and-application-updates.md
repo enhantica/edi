@@ -78,11 +78,13 @@ release-range selection consume these recorded entries. Release preparation and 
 separate: creating a plan does not tag, publish, merge or alter an online component repository.
 Its one change on GitHub is the version reservation described below.
 
-A version is reserved when it is chosen, for previews and stable releases alike: a draft release
+A version is reserved when it is chosen, for previews and stable releases alike. Stable releases
+keep their calendar counter and previews advance a separate sequence after the latest published
+stable version (ADR-0106). Each reservation is a draft release
 at the source commit, named `edi VERSION`, whose text is only the release date as a hidden comment
 (`<!-- edi release date YYYY-MM-DD -->`). Publication keeps that comment under the notes, because no
-GitHub field records the date (`created_at` is the source commit's). Other allocators see the draft
-and skip the number. A retry of the same commit in the same channel finds it and keeps its version
+GitHub field records the date (`created_at` is the source commit's). Other allocators in the same
+channel see the draft and skip the number. A retry of the same commit in the same channel finds it and keeps its version
 and recorded date. A reserved or reused draft must be the first release with its tag, otherwise it
 is deleted and the next number taken; this also settles a creation whose response was lost.
 GitHub's release list can lag a moment behind a draft just created, so the check reads the list

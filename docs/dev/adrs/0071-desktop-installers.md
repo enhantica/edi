@@ -430,9 +430,9 @@ as its minimum because the bundled assistant shell declares that deployment targ
 
 
 Calendar-versioned previews build macOS and Linux together and publish only to testing.
-They allocate versions from the same counter as stable releases (ADR-0106). A published
-preview reserves its version tag. The app and installer carry the same version and the
-installed smoke test compares them. Preview history remains separate from stable history.
+They allocate a preview number after the latest published stable version (ADR-0106). A published
+preview holds its version tag. The app and installer carry the same version and the installed
+smoke test compares them. Preview history remains separate from stable history.
 
 
 The Windows dependency scan can resolve one DLL through both the staging directory and the
@@ -591,10 +591,9 @@ test builds together, so the newest of either is offered, and the update notice 
 The Maintenance Tool switch applies to the graphical updater. Command-line runs use Qt Installer Framework's
 repository options, so the installer transport check can supply a local repository before the first publication.
 
-**No downgrade.** Unticking only stops reading the testing repository and feed. Test builds take their version from
-the same counter as releases ([ADR-0106](0106-versions-and-checksum-updates.md)), so the installed test build stays
-until a stable release numbered above it exists, which the next release always is. The framework never installs a
-lower version.
+**No downgrade.** Unticking only stops reading the testing repository and feed. Previews add a sequence to the
+latest published stable version ([ADR-0106](0106-versions-and-checksum-updates.md)). For example, 26.18.1 follows
+26.18 and the next stable release, 26.19, supersedes it. The framework never installs a lower version.
 
 **Where test builds live.** A test build's changed component archives are assets of a **pre-release** in the public
 repository `enhantica/edi-test-builds` (tag `v<version>`), named as stable assets are
