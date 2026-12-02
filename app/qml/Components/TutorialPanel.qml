@@ -2274,6 +2274,13 @@ Popup {
 
     function protectedControls(window, item) {
         const controls = item ? panel.dialogControls(item) : [];
+        const disclosure = ItemLocator.find(window, "assistant.contextDisclosureScroll");
+        const connectionDialog = disclosure ? panel.popupOf(disclosure) : null;
+        if (connectionDialog && (!item || panel.popupOf(item) !== connectionDialog))
+            controls.push({
+                name: qsTr("Connect assistant"),
+                rect: ItemLocator.visibleRect(connectionDialog)
+            });
         const names = ["appBar", "statusBar", "project.title", "chart.toolbar", "mainArea.tab.correlations", "parameters.filters", "parameters.header"];
         for (const name of names) {
             const control = ItemLocator.find(window, name);
