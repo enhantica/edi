@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
-- **Implementation:** 🟡 Partially implemented — crysta's Linux Python shards and edi's Linux, macOS and Windows jobs are in; WebAssembly and the same-shape check follow
+- **Implementation:** 🟡 Partially implemented — crysta's Linux Python shards, edi's Linux, macOS, Windows and WebAssembly jobs and the same-shape check (`tools/ci/ci_shape.py`, run by `pixi run lint`) are in; `tools/ci/test-durations.json` is filled from the first run whose core tests pass
 - **Priority:** High
 
 ## Context
@@ -22,7 +22,7 @@ unequal time, since a few files hold most of the run time.
    with the least time so far, a test without a time counted as the mean. crysta's shards read its
    `tests/per-pr-runtimes.tsv` (`tools/ci/crysta_pytest.py`).
 3. **Only the shard count differs per platform**, from one committed table, `tools/ci/ci-shards.json` (Linux 4,
-   Windows 3, macOS 2, WebAssembly 1 until measured), sized to the runners each platform has.
+   Windows 3, macOS 2, WebAssembly 1), sized to the runners each platform has.
 4. **Acceptance:** each platform's critical path, its build plus its slowest shard, is at most what it was before,
    measured on CI. The system tier stays nightly and release-only, in its own jobs.
 
@@ -38,6 +38,10 @@ unequal time, since a few files hold most of the run time.
   the native build, runs moc, then its part of clang-tidy and cppcheck on all the runner's cores.
 - `report · <platform>` checks that the static parts processed every unit of the build's list
   (`tools/ci/static_join.py`) and lists every red job and step of the platform (`tools/ci/run_report.py --platform`).
+
+- `app · WebAssembly` stays one job, its one shard: of its 33 minutes, building the site takes 18 and the browser
+  checks 9, so a separate check job would add its own set-up and gain nothing. It does not wait for `build · Linux`:
+  it builds the site first, then takes the native build that job hands on midway, which its checks import.
 
 ## Consequences
 
