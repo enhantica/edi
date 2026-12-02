@@ -18,6 +18,7 @@ from pathlib import Path
 
 # The case notebooks' own page writer and its report views, so a lesson reads as a case does.
 from edi_highlight import looks_like_cif
+from render_experiments import replace
 from render_notebook_pages import NOT_RUN, SKIPPED, page
 from render_notebook_pages import _docs_ref as docs_ref  # noqa: PLC2701 - same site, same rules
 from render_notebook_pages import _Views as Views  # noqa: PLC2701 - same site, same rules
@@ -30,6 +31,9 @@ import lesson_pages as lp  # noqa: E402 - tools/docs is put on the path above
 # A record's interface and the site's folder for it.
 FOLDERS = {'app': 'application', 'python': 'python', 'cli': 'cli'}
 HEREDOC = re.compile(r"^cat (>>|>) (\S+) <<'?(\w+)'?$")
+# The Tutorials pages that list the lessons, by site folder, with the interface each links to
+# (None: the user guide's page, which links every interface's page of a lesson).
+LISTS = {'user-guide': None, 'application': 'app', 'python': 'python', 'cli': 'cli'}
 INTRO = (
     'The lessons in order, section by section. Each builds on the ones before it; the app runs '
     'the same lessons from **Home → Tutorials**.\n'
@@ -202,3 +206,30 @@ def render_lessons(
                 entries.append((name, lp.lesson_title(record), page_path))
         written[folder] = entries
     return written
+
+
+def _listed(record: dict, interface: str | None) -> str:
+    """One lesson in a Tutorials page's list: its title, linked, and its level and length."""
+    about = f'{record["level"]}, about {record["minutes"]} minutes'
+    if interface:
+        return f'- [{lp.lesson_title(record)}](lessons/{record["id"]}.md): {about}'
+    links = ' · '.join(
+        f'[{lp.INTERFACES[name]}](../../{FOLDERS[name]}/tutorials/lessons/{record["id"]}.md)'
+        for name in record['interfaces']
+    )
+    return f'- {lp.lesson_title(record)} ({about}): {links}'
+
+
+def write_lesson_lists() -> None:
+    """List the lessons, section by section, on each Tutorials page (its `lesson-list` marker)."""
+    sections, records = lp.load()
+    for folder, interface in LISTS.items():
+        lines = []
+        for section in sections:
+            lessons = [records[str(i)] for i in section['lessons']]
+            lessons = [r for r in lessons if interface is None or interface in r['interfaces']]
+            if lessons:
+                lines += [f'## {section["id"]}. {section["title"]}', '']
+                lines += [_listed(record, interface) for record in lessons]
+                lines.append('')
+        replace(DOCS / folder / 'tutorials/index.md', 'lesson-list', '\n'.join(lines).rstrip())

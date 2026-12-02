@@ -34,11 +34,9 @@ from contributors import load as load_contributors
 from contributors import with_contributors
 from render_downloads import render as render_downloads
 from render_experiments import render as render_experiments
-from render_experiments import write_tutorial_tables
 from render_interfaces import render as render_interfaces
 from render_learning import render as render_learning
-from render_lessons import render_lessons
-from render_notebook_pages import render_notebook_pages  # puts tools/checks on the path
+from render_lessons import render_lessons, write_lesson_lists
 from render_package_index import write_package_index
 from render_parameter_reference import anchor
 from render_parameter_reference import render as render_parameter_reference
@@ -178,12 +176,39 @@ def _check_parameter_reference(built: Path) -> None:
     print('Complete native category/item documentation links: PASS', flush=True)
 
 
+def _case_redirects() -> dict[str, str]:
+    """Each removed case tutorial's pages, to its successor lesson's in the same interface.
+
+    The successors are docs/user/lessons/case-successors.yml; a lesson without that interface
+    takes its App page.
+    """
+    sys.path.insert(0, str(ROOT.parent / 'tools/docs'))
+    import lesson_pages  # noqa: PLC0415 - tools/docs is put on the path above
+
+    _, records = lesson_pages.load()
+    successors = ROOT.parent / 'docs/user/lessons/case-successors.yml'
+    cases = yaml.safe_load(successors.read_text(encoding='utf-8'))['successors']
+    redirects = {}
+    for case, successor in cases.items():
+        lesson = records[str(successor['lesson'])]
+        for interface, folder in (('app', 'application'), ('python', 'python'), ('cli', 'cli')):
+            shown = folder if interface in lesson['interfaces'] else 'application'
+            redirects[f'{folder}/tutorials/cases/{case}/'] = (
+                f'{shown}/tutorials/lessons/{lesson["id"]}/'
+            )
+    return redirects
+
+
 def _write_redirects(root: Path, base_url: str) -> None:
     """Keep links to relocated shared guides valid without a theme plugin."""
     redirects = json.loads((ROOT / 'redirects.json').read_text(encoding='utf-8'))
+    cases = _case_redirects()
+    if set(cases) & set(redirects):
+        raise SystemExit('redirects.json repeats a case tutorial redirect')
+    redirects.update(cases)
     for old, new in redirects.items():
         for route in (old, new):
-            if not isinstance(route, str) or not re.fullmatch(r'(?:[a-z0-9_-]+/)+', route):
+            if not isinstance(route, str) or not re.fullmatch(r'(?:[a-z0-9_.-]+/)+', route):
                 raise SystemExit(f'Invalid redirect route: {route!r}')
         target = root / new / 'index.html'
         destination = root / old / 'index.html'
@@ -519,49 +544,23 @@ def _check_captures(config_data: dict) -> None:
         print('Workflow topics and native illustration coverage: PASS', flush=True)
 
 
-from case_records import SECTIONS, records  # noqa: E402 - on the path render_notebook_pages sets
-
-# The Python tutorial pages this build wrote, as (section, title, page), for the navigation.
-TUTORIAL_PAGES: list[tuple[str, str, str]] = []
 # The learning path's pages this build wrote, per site folder (render_lessons), index first.
 LESSON_PAGES: dict[str, list[tuple[str, str, str]]] = {}
-TUTORIAL_MARKER = '    # python-tutorial-pages\n'
-CLI_TUTORIAL_MARKER = '    # cli-tutorial-pages\n'
+TUTORIAL_MARKERS = {
+    'application': '    # app-tutorial-pages\n',
+    'python': '    # python-tutorial-pages\n',
+    'cli': '    # cli-tutorial-pages\n',
+}
 
 
-def _cli_tutorial_pages() -> list[tuple[str, str, str]]:
-    """The committed Command line tutorials (render_cli_tutorials.py): section, title, page."""
-    pages = []
-    for record in records(ROOT.parent):
-        page = f'cli/tutorials/cases/{record["id"]}.md'
-        if (ROOT / 'surfaces/docs' / page).is_file():
-            pages.append((record['section'], record['nav_title'] or record['id'], page))
-    return pages
-
-
-APP_TUTORIAL_MARKER = '    # app-tutorial-pages\n'
-
-
-def _app_tutorial_pages() -> list[tuple[str, str, str]]:
-    """The Application tutorials (render_app_tutorials.py): section, title, page."""
-    pages = []
-    for record in records(ROOT.parent):
-        page = f'application/tutorials/cases/{record["id"]}.md'
-        if (ROOT / 'surfaces/docs' / page).is_file():
-            pages.append((record['section'], record['nav_title'] or record['id'], page))
-    return pages
-
-
-def _with_assistant(
-    pages: list[tuple[str, str, str]], interface: str
-) -> list[tuple[str, str, str]]:
-    """`pages` with the interface's AI assistant tutorial last in Getting started, if it exists."""
+def _assistant_navigation(interface: str) -> str:
+    """The interface's AI assistant tutorial, after the learning path, if it exists."""
     page = f'{interface}/tutorials/assistant.md'
     if not (ROOT / 'surfaces/docs' / page).is_file():
-        return pages
+        return ''
     # The app's own is the built-in assistant (owner record 2026-11-09); the others use one's own.
     label = 'Built-in assistant' if interface == 'application' else 'AI assistant'
-    return [*pages, ('Getting started', label, page)]
+    return f'    - {json.dumps(label)}: {page}\n'
 
 
 def _lesson_navigation(folder: str) -> str:
@@ -581,34 +580,11 @@ def _lesson_navigation(folder: str) -> str:
     return ''.join(lines)
 
 
-def _tutorial_navigation(pages: list[tuple[str, str, str]]) -> str:
-    """The Python tutorials' navigation: a collapsible group per section, in section order."""
-    lines = []
-    for section in SECTIONS:
-        entries = [(title, path) for name, title, path in pages if name == section]
-        if entries:
-            lines.append(f'    - {json.dumps(section)}:\n')
-            lines.extend(f'      - {json.dumps(title)}: {path}\n' for title, path in entries)
-    return ''.join(lines)
-
-
 def _config_text(name: str, original: str, base_url: str | None) -> str:
     """Return the concept's MkDocs configuration with its tutorial menus and the site URL."""
-    text = original.replace(
-        TUTORIAL_MARKER,
-        _lesson_navigation('python')
-        + _tutorial_navigation(_with_assistant(TUTORIAL_PAGES, 'python')),
-    )
-    text = text.replace(
-        CLI_TUTORIAL_MARKER,
-        _lesson_navigation('cli')
-        + _tutorial_navigation(_with_assistant(_cli_tutorial_pages(), 'cli')),
-    )
-    text = text.replace(
-        APP_TUTORIAL_MARKER,
-        _lesson_navigation('application')
-        + _tutorial_navigation(_with_assistant(_app_tutorial_pages(), 'application')),
-    )
+    text = original
+    for folder, marker in TUTORIAL_MARKERS.items():
+        text = text.replace(marker, _lesson_navigation(folder) + _assistant_navigation(folder))
     if base_url:
         text, count = re.subn(
             r'^site_url:.*$',
@@ -663,11 +639,7 @@ OFFICIAL_BASE = 'https://easydiffraction.org/'
 def _check_tutorial_images() -> None:
     """Refuse a PNG among the tutorial screenshots, which are WebP (owner record 2026-11-09)."""
     gui = ROOT / 'surfaces/docs/assets/gui'
-    found = sorted(
-        path.relative_to(gui).as_posix()
-        for folder in ('cases', 'assistant')
-        for path in (gui / folder).rglob('*.png')
-    )
+    found = sorted(path.relative_to(gui).as_posix() for path in (gui / 'assistant').rglob('*.png'))
     if found:
         raise SystemExit('tutorial screenshots must be WebP: ' + ', '.join(found[:5]))
 
@@ -801,44 +773,6 @@ def _check_availability_marks() -> None:
     print('Availability tables use status icons: PASS')
 
 
-def _warn_missing_screenshots() -> None:
-    """Name the app tutorial steps still showing the placeholder: a warning, never an error.
-
-    The owner's rule (2026-11-10): a missing or stale screenshot does not stop the site; the page
-    shows a neutral placeholder until the next capture.
-    """
-    found = [
-        f'{page.name}: {page.read_text(encoding="utf-8").count("gui-placeholder-box")}'
-        for page in sorted((ROOT / 'surfaces/docs/application/tutorials/cases').glob('*.md'))
-        if 'gui-placeholder-box' in page.read_text(encoding='utf-8')
-    ]
-    if found:
-        print('WARNING: screenshots coming soon on ' + ', '.join(found), flush=True)
-    else:
-        print('Every app tutorial step has its screenshot: PASS', flush=True)
-
-
-def _check_app_stage_symbols() -> None:
-    """Refuse an app tutorial stage sentence that names more than two parameters.
-
-    The owner's rule (records 7101f0fd9 and b8df97176, 2026-11-09): a stage names its group as the
-    category selector shows it, and a part of one by at most a one-word name filter; never a
-    list of parameters. A parameter is a table label or a word typed in the name filter
-    (app_groups.py).
-    """
-    from app_groups import symbols  # noqa: PLC0415
-
-    found = []
-    for page in sorted((ROOT / 'surfaces/docs/application/tutorials/cases').glob('*.md')):
-        for number, line in enumerate(page.read_text(encoding='utf-8').splitlines(), start=1):
-            shown = symbols(line)
-            if len(shown) > 2:
-                found.append(f'{page.name}:{number}: {", ".join(shown)}')
-    if found:
-        raise SystemExit('App tutorial stages that list parameters:\n' + '\n'.join(found))
-    print('App tutorial stages name groups, not parameters: PASS')
-
-
 def _check_cif_highlighting(built: Path) -> None:
     """Refuse a CIF or Edi code block that is not highlighted as the app's Text view colours it.
 
@@ -922,32 +856,24 @@ def _check_heading_icons(built: Path) -> None:
     print('Page headings have icons on all of a level or none: PASS', flush=True)
 
 
-def _check_tutorial_tags(built: Path) -> None:
-    """Refuse a tutorials-catalog row without its tags (owner record 2026-11-09)."""
-    pages = [
-        built / page / 'index.html'
-        for page in (
-            'user-guide/tutorials',
-            'application/tutorials',
-            'python/tutorials',
-            'cli/tutorials',
-        )
-    ]
+def _check_tutorial_lists(built: Path) -> None:
+    """Refuse a Tutorials page that does not link every lesson of its interface."""
     missing = []
-    for page in pages:
+    for folder in ('user-guide', 'application', 'python', 'cli'):
+        page = built / folder / 'tutorials/index.html'
         text = page.read_text(encoding='utf-8')
-        rows = re.findall(r'<tr data-example-row\b.*?</tr>', text, flags=re.DOTALL)
-        if not rows:
-            raise SystemExit(f'{page.relative_to(built)}: no tutorial rows')
-        for row in rows:
-            tags = re.search(
-                r'<span class="ed-example-tags">(.*?)</span></td>', row, flags=re.DOTALL
-            )
-            if not tags or 'class="ed-tag ' not in tags[1]:
-                title = re.search(r'<td[^>]*>(?:<a[^>]*>)?([^<]*)', row)
-                missing.append(f'{page.relative_to(built)}: {title[1] if title else row[:80]}')
+        for interface, entries in LESSON_PAGES.items():
+            if folder not in {'user-guide', interface}:
+                continue
+            for _, _, lesson in entries[1:]:
+                target = '../../' + lesson.removesuffix('.md') + '/'
+                if folder == interface:
+                    target = lesson.removeprefix(f'{folder}/tutorials/').removesuffix('.md') + '/'
+                if f'href="{target}"' not in text:
+                    missing.append(f'{folder}/tutorials: {lesson}')
     if missing:
-        raise SystemExit('tutorial rows without tags: ' + '; '.join(missing[:5]))
+        raise SystemExit('Tutorials pages missing lessons: ' + '; '.join(missing[:5]))
+    print('Every Tutorials page lists its lessons: PASS', flush=True)
 
 
 class _Utf8Handler(http.server.SimpleHTTPRequestHandler):
@@ -1172,13 +1098,11 @@ def _build_concept(name: str, base_url: str | None, output: Path) -> None:
     if name == 'surfaces':
         _write_reference(built, OFFICIAL_BASE)
         _check_tutorial_images()
-        _check_tutorial_tags(built)
+        _check_tutorial_lists(built)
         _check_table_width(built)
         _check_heading_icons(built)
         _check_features_notes()
         _check_availability_marks()
-        _check_app_stage_symbols()
-        _warn_missing_screenshots()
         _check_cif_highlighting(built)
         _check_feature_types()
         _write_docs_base(built, OFFICIAL_BASE)
@@ -1291,12 +1215,7 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
             with_contributors(originals[about], load_contributors()), encoding='utf-8'
         )
         if 'surfaces' in names:
-            TUTORIAL_PAGES[:] = render_notebook_pages(
-                ROOT.parent / 'docs/user/tutorials',
-                require_outputs=args.require_outputs,
-                skip=args.no_notebooks,
-            )
-            write_tutorial_tables(records(ROOT.parent), {page for _, _, page in TUTORIAL_PAGES})
+            write_lesson_lists()
             LESSON_PAGES.clear()
             LESSON_PAGES.update(
                 render_lessons(
