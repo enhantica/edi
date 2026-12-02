@@ -46,7 +46,10 @@ sequence.
     background, calibration (time of flight only), profile, asymmetry, and for X-rays the Kα ratio and absorption when
     anchored, per dataset in stable order, then shared ADPs and coordinates;
   - single crystal, constant wavelength and time of flight: scale (per dataset), extinction when present, coordinates,
-    ADPs keeping the isotropic or anisotropic model; no cell, profile or background stage.
+    ADPs keeping the isotropic or anisotropic model; no cell, profile or background stage;
+  - magnetic structures, in every family above: a final magnetic stage after the nuclear stages, fitting the moment
+    components the project frees; magnetic form-factor coefficients (such as Co²⁺ ⟨j2⟩) stay fixed unless the project
+    frees them. A structure without moments has no magnetic stage. The correlation rule applies as in every stage.
 
   Background is estimated before the first fit and held for the first stage, when the project holds none of its own (a
   line-segment background with fewer than two points, or no polynomial terms); a background the project holds is

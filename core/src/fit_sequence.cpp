@@ -127,6 +127,9 @@ std::string stage_of(FitSequenceFamily family, bool xray, const ParameterEntry& 
     if (category == "linked_structure" && name == "scale") return "scale";
     if (category == "atom_site" && (name == "fract_x" || name == "fract_y" || name == "fract_z")) return "coordinates";
     if ((category == "atom_site" && name == "adp_iso") || category == "atom_site_aniso") return "adp";
+    // The magnetic stage comes last, after the nuclear structure: moment components, and form-factor coefficients
+    // only where the project frees them (ADR-0118).
+    if (category == "atom_site_moment" || category == "magnetic_form_factor") return "magnetic";
     if (single) return category == "extinction" ? "extinction" : std::string();
     if (category == "cell") return "scale";
     if (category == "background") return "background";
@@ -146,16 +149,16 @@ std::string stage_of(FitSequenceFamily family, bool xray, const ParameterEntry& 
 std::vector<std::string> stage_order(FitSequenceFamily family, bool xray) {
     switch (family) {
         case FitSequenceFamily::SingleCrystalCw:
-        case FitSequenceFamily::SingleCrystalTof: return {"scale", "extinction", "coordinates", "adp"};
+        case FitSequenceFamily::SingleCrystalTof: return {"scale", "extinction", "coordinates", "adp", "magnetic"};
         case FitSequenceFamily::PowderTof:
-            return {"scale", "background", "calibration", "profile", "asymmetry", "adp", "coordinates"};
+            return {"scale", "background", "calibration", "profile", "asymmetry", "adp", "coordinates", "magnetic"};
         case FitSequenceFamily::PowderJoint:
             return {"scale", "background", "calibration", "profile", "asymmetry", "wavelength_ratio", "absorption",
-                    "adp", "coordinates"};
+                    "adp", "coordinates", "magnetic"};
         case FitSequenceFamily::PowderCw:
             if (xray) return {"scale", "background", "profile", "asymmetry", "wavelength_ratio", "absorption", "adp",
-                              "coordinates"};
-            return {"scale", "background", "profile", "asymmetry", "adp", "coordinates"};
+                              "coordinates", "magnetic"};
+            return {"scale", "background", "profile", "asymmetry", "adp", "coordinates", "magnetic"};
     }
     return {};
 }
@@ -284,8 +287,12 @@ FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& op
     const bool any_tof = std::any_of(experiments.begin(), experiments.end(), [](const auto* experiment) {
         return experiment->experiment_type.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
     });
+    const bool magnetic = std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+        return stage_of(plan.family, xray, entry.walk) == "magnetic";
+    });
     for (const auto& stage : stage_order(plan.family, xray)) {
         if (stage == "calibration" && !any_tof) continue;  // a constant-wavelength joint fit has no TOF calibration
+        if (stage == "magnetic" && !magnetic) continue;    // a structure without moments has no magnetic stage
         std::vector<std::string> scopes{std::string()};
         if (joint && data_local(stage)) {
             scopes.clear();
@@ -305,6 +312,8 @@ FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& op
                     if (!contains(options.subset, walk.path)) continue;
                 } else if (declared && !walk.parameter->free) {
                     continue;
+                } else if (walk.category == "magnetic_form_factor" && !walk.parameter->free) {
+                    continue;  // tabulated coefficients are fitted only where the project frees them
                 }
                 planned.paths.push_back(walk.path);
             }
