@@ -199,9 +199,12 @@ steps:
     check: results-closed
 - id: step-06
   action: Read the neutron result.
-  explain: 'The reduced χ², about 1.96, and the total Rwp, about 5.8 %, describe the whole joint fit: the weighted χ² of both
-    patterns divided by all their points less the free parameters. Each experiment also has its own Rwp and χ², worked out
-    from its points alone, without its weight.'
+  explain: 'The reduced χ², about 1.96, and the total Rwp, about 5.8 %, describe the whole joint fit. Both start from the
+    same weighted χ² sum: over the points of both patterns, Σ w (y meas − y calc)² / σ², where w is the joint-fit weight of
+    the point''s experiment and σ the s.u. of y meas. The pooled reduced χ² divides that sum by the degrees of freedom, all
+    the points less the free parameters. The pooled Rwp divides it by the weighted sum of the squared measured intensities,
+    Σ w y meas² / σ², and takes the square root. Each experiment also has its own Rwp and χ², worked out from its points alone,
+    without its weight.'
   python: "# The whole fit: reduced χ² about 1.96, Rwp about 5.8 %\nprint('joint fit: reduced χ²', round(result.reduced_chi_square,\
     \ 2), 'Rwp', round(result.rwp * 100, 2), '%')\n# The neutron data alone: Rwp about 4.5 %, then the χ² sum of its points\n\
     for bank in result.banks:\n    if bank.name == 'd1a':\n        print(bank.name, bank.n_points, 'points, Rwp', round(bank.rwp\
