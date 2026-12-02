@@ -1153,12 +1153,16 @@ function choiceSizes(page) {
         return;
     describeChoices(page);
     var sizes = {App: 0, Maintenance: 0};
-    assistantChoices.forEach(function (choice) { sizes[choice.row] = 0; });
+    // What a choice not yet installed downloads when the Maintenance Tool adds it, by row.
+    var downloads = {};
+    assistantChoices.forEach(function (choice) { sizes[choice.row] = 0; downloads[choice.row] = 0; });
     var all = installer.components();
     for (var i = 0; i < all.length; ++i) {
         var choice = assistantChoice(all[i].name);
         var part = choice ? choice.row : all[i].name === maintenanceComponent ? "Maintenance" : "App";
         sizes[part] += componentBytes(all[i]);
+        if (choice && !installer.isInstaller() && !all[i].installed)
+            downloads[part] += Number(all[i].value("CompressedSize") || 0);
     }
     // The maintenance tool, which a script does not see among the components (summaryEntries).
     if (sizes.Maintenance === 0)
@@ -1166,7 +1170,7 @@ function choiceSizes(page) {
     Object.keys(sizes).forEach(function (row) {
         var size = gui.findChild(page, row + "SizeLabel");
         if (size)
-            size.text = sizeText(sizes[row]);
+            size.text = sizeText(sizes[row]) + (downloads[row] > 0 ? " · " + sizeText(downloads[row]) + " download" : "");
     });
     return sizes;
 }
@@ -1480,6 +1484,13 @@ function showRemoval(page, bar, label) {
         bar.valueChanged.connect(place);
         removalPlaced = true;
     }
+}
+
+// Shows the first of the page's forms by that name and hides any other: a restart in the same window adds them again.
+function onlyFirst(page, name) {
+    var forms = gui.findChildren(page, name) || [];
+    for (var i = 1; i < forms.length; ++i)
+        forms[i].visible = false;
 }
 
 // The done page's box one group gap under its sentence (what was done, then what to do next): on macOS a box's frame
@@ -1823,9 +1834,15 @@ function headerWordmark() {
             // Removing loads no component, so there is no form of ours to show.
             if (bar && label && !ours)
                 showRemoval(page, bar, label);
-            if (bar && label && ours && status && !progressHooked) {
+            // "Make more changes" restarts the tool in the same window and its component script runs again: one form
+            // shows (the first, which is the one fed), and the Framework's bar stays hidden however often the page
+            // opens.
+            onlyFirst(page, "ProgressForm");
+            if (bar && label && ours) {
                 bar.visible = false;
                 label.visible = false;
+            }
+            if (bar && label && ours && status && !progressHooked) {
                 if (mark) {
                     mark.textFormat = 1;  // Qt.RichText
                     mark.text = headerWordmark();
@@ -1845,6 +1862,7 @@ function headerWordmark() {
             // The Maintenance Tool's last page offers to start it again for another change (the Framework's Restart).
             if (!installer.isInstaller())
                 gui.setWizardPageButtonText(QInstaller.InstallationFinished, buttons.CommitButton, "Make more changes");
+            onlyFirst(page, "DoneForm");
             var done = gui.findChild(page, "MessageLabel");
             // Where it really is: the shortcuts made, and the folder when it is not the usual one.
             var shortcut = installer.value("EdiDesktopShortcut") !== "false";
