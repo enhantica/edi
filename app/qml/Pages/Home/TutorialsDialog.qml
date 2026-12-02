@@ -21,14 +21,18 @@ AppDialog {
     readonly property var tutorials: ApplicationInfo.tutorials()
     readonly property ExampleListModel catalogue: ApplicationInfo.tutorialCatalogue
 
+    // A description's width in the list's font.
+    function textWidth(text) {
+        return detailMetrics.advanceWidth(text ?? "");
+    }
     function tutorialNamed(id) {
         return dialog.tutorials.find(tutorial => tutorial.id === id);
     }
 
     // Wide enough for the longest description and the widest tag row on one line (cell margins included), up to about
-    // 80 % of the window and never wider than lines of about 90 characters (the owner, 2026-12-02); below that a
-    // description wraps (the owner, 2026-11-10) and so do the tags, a line lower, rather than being cut short (the
-    // owner, 2026-11-11).
+    // 80 % of the window and never wider than 45 em, where every description fits one line (the owner, 2026-12-02;
+    // tst_tutorials_one_line.qml). Below that a description wraps (the owner, 2026-11-10) and so do the tags, a line
+    // lower, rather than being cut short (the owner, 2026-11-11).
     readonly property real longestDetail: Math.max(0, ...dialog.tutorials.map(tutorial => detailMetrics.advanceWidth(tutorial.description ?? "")))
     readonly property real cellMargins: EaStyle.Sizes.fontPixelSize * 2.5
     readonly property real neededWidth: Math.max(dialog.longestDetail, tagWidths.widest) + dialog.cellMargins
@@ -43,7 +47,7 @@ AppDialog {
     // The cap read from the window as the dialog opens, not bound to it: the dialog's own size feeds the window's
     // overlay, so a binding would loop.
     onAboutToShow: {
-        dialog.widthCap = Math.max(AppSizes.messagesDialogContentWidth, Math.min(EaStyle.Sizes.fontPixelSize * 56, (Overlay.overlay ? Overlay.overlay.width : 0) * 0.8));
+        dialog.widthCap = Math.max(AppSizes.messagesDialogContentWidth, Math.min(EaStyle.Sizes.fontPixelSize * 45, (Overlay.overlay ? Overlay.overlay.width : 0) * 0.8));
         // The list as tall as the page area leaves, so the dialog stays below the app bar and above the status bar.
         const page = (Overlay.overlay ? Overlay.overlay.height : 0) - 2 * (EaStyle.Sizes.appBarHeight + EaStyle.Sizes.fontPixelSize);
         dialog.listRoom = Math.max(table.tableRowHeight * 2.5, page - (dialog.implicitHeight - table.height));
