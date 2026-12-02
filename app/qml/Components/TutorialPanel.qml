@@ -2843,6 +2843,10 @@ Popup {
     onHeightChanged: Qt.callLater(panel.place)
     onWidthChanged: Qt.callLater(panel.place)
     onStepChanged: {
+        // A retry belongs to the step that asked for it. Completion can advance while a retry is still queued.
+        readyAgain.stop();
+        readyAgain.tries = 0;
+        fitAgain.stop();
         AppState.tutorialSpaceAt = "";
         panel.outlineBox?.endPulse();
         panel.draggedStep = -1;
@@ -2859,6 +2863,9 @@ Popup {
         }
     }
     onClosed: {
+        readyAgain.stop();
+        readyAgain.tries = 0;
+        fitAgain.stop();
         AppState.tutorialSpaceAt = "";
         panel.retireFilesPicker();
         ++panel.run;
