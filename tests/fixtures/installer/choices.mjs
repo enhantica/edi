@@ -76,6 +76,11 @@ pages.DynamicAssistantForm = {
     NoticeBox: {}, NoticeLabel: {}, SpaceBox: {},
   },
 };
+const changeFields = pages.DynamicAssistantForm.fields;
+for (const row of ['App', 'Assistant', 'Claude', 'Copilot', 'Voice']) {
+  const objectName = row + 'SizeLabel';
+  changeFields[objectName] = {objectName};
+}
 pages.IntroductionPage.fields.MessageLabel = {};
 pages.FinishedPage.fields.MessageLabel = {};
 const summary = pages.ReadyForInstallationPage.fields = {
@@ -100,8 +105,12 @@ const records = [
 ];
 const components = records.map(([name, , displayName, description, bytes]) => ({
   name,
+  installed: name === appName || name === assistantName,
   value(key) {
-    return {DisplayName: displayName, Description: description, UncompressedSize: String(bytes)}[key];
+    return {
+      DisplayName: displayName, Description: description,
+      UncompressedSize: String(bytes), CompressedSize: String(bytes / 2),
+    }[key];
   },
   installationRequested: () => selected.has(name),
   updateRequested: () => false,
@@ -129,7 +138,7 @@ const context = createContext({
   QMessageBox: {Yes: 'Yes'},
   Qt: {callLater: handler => queueMicrotask(handler)},
   component: {
-    name: assistantName, installed: true,
+    ...components.find(({name}) => name === assistantName),
     userInterface: () => mode === 'install' ? pages.TargetDirectoryPage : pages.DynamicAssistantForm,
   },
   installer: {
@@ -158,7 +167,7 @@ const context = createContext({
     addWizardPageItem: (_component, form, page) => embedded.push([form, page]),
     addWizardPage: (_component, form, page) => extraPages.push([form, page]),
     installationFinished: signal(), updateFinished: signal(), uninstallationFinished: signal(),
-    statusChanged: signal(),
+    statusChanged: signal(), currentPageChanged: signal(),
     titleMessageChanged: {connect() {}},
   },
   gui: {
@@ -167,7 +176,8 @@ const context = createContext({
     pageWidgetByObjectName: name => pages[name] ?? null,
     pageByObjectName: name => pages[name] ?? null,
     pageById: id => pagesById.get(id) ?? null,
-    findChild: (page, name) => page.fields?.[name] ?? null,
+    findChild: (page, name) => Object.values(page.fields ?? {}).find(field => field.objectName === name)
+      ?? (page.fields?.[name]?.objectName ? null : page.fields?.[name]) ?? null,
     findChildren: () => [],
     clickButton: button => buttonClicks.push(button),
   },
@@ -286,8 +296,19 @@ for (mode of ['maintenance', 'update', 'remove', 'cli']) {
     'Change components offers an assistant choice; Update goes directly to its summary');
   if (controller) {
     controller.IntroductionPageCallback();
-    if (hasAssistantChoice)
+    if (hasAssistantChoice) {
+      // The form comes from the updated repository. The controller still looks up the old label names.
+      runInContext('assistantChoices = assistantChoices.filter(choice => choice.row === "Assistant")', context);
       controller.DynamicAssistantFormCallback();
+      changeFields.AssistantCheckBox.toggled.emit(false);
+      assert.equal(changeFields.AppSizeLabel.text, '123.50 MB');
+      assert.equal(changeFields.AssistantSizeLabel.text, '27.50 MB');
+      assert.equal(changeFields.CopilotSizeLabel.text, '60.00 MB · 30.00 MB download');
+      assert.equal(changeFields.VoiceSizeLabel.text, '190.00 MB · 95.00 MB download');
+      assert.equal(changeFields.ClaudeBox.visible, carriesClaude);
+      if (carriesClaude)
+        assert.equal(changeFields.ClaudeSizeLabel.text, '40.00 MB · 20.00 MB download');
+    }
     controller.ReadyForInstallationPageCallback();
     controller.PerformInstallationPageCallback();
     controller.FinishedPageCallback();
