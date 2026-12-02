@@ -548,7 +548,7 @@ APP_OUTPUTS = {
     ('apphost', 'outcome'): 'success',
     ('onboarding', 'outcome'): 'success',
 }
-APP_JOB_PLATFORMS = {'linux': 'Linux', 'macos': 'macOS', 'windows': 'Windows'}
+APP_JOB_PLATFORMS = {'build-linux': 'Linux', 'build-macos': 'macOS', 'build-windows': 'Windows'}
 APP_GROUP_TITLE = "The app group's Python tests (tests/integration/app)"
 APP_TIER_STEPS = (
     ("The app's Qt Quick Test tier", 'app-test'),
@@ -556,7 +556,7 @@ APP_TIER_STEPS = (
 )
 APP_IMAGE_UPLOAD_TITLE = "Upload the UI test's images and similarity maps"
 
-WINDOWS_APP_TITLE = 'Windows'
+WINDOWS_APP_TITLE = 'build · Windows'
 WINDOWS_BUILD_TITLE = 'Build the app with MSVC, warnings as errors'
 WINDOWS_BUILD_COMMAND = (
     'pixi run --manifest-path tools/installer/pixi.toml python '
@@ -594,13 +594,21 @@ def assert_windows_app_build(job):
 
 
 def assert_nightly_app_steps(job):
+    sharded = any(step.get('id') == 'shard' for step in job['steps'])
+    condition = (
+        "${{ steps.shard.outputs.app_tiers == 'true' && ("
+        + NIGHTLY_APP_CONDITION.removeprefix('${{ ').removesuffix(' }}')
+        + ') }}'
+        if sharded
+        else NIGHTLY_APP_CONDITION
+    )
     for title, task in APP_TIER_STEPS:
         steps = [step for step in job['steps'] if step.get('name') == title]
         assert len(steps) == 1, (
             f'owner decision: each nightly app tier is present once; title={title!r}, '
             f'actual count={len(steps)}'
         )
-        assert steps[0].get('if') == NIGHTLY_APP_CONDITION, (
+        assert steps[0].get('if') == condition, (
             'owner decision: app tiers run only on nightly or release, including '
             f'after earlier failures; title={title!r}, actual if={steps[0].get("if")!r}'
         )
@@ -612,7 +620,7 @@ def assert_nightly_app_steps(job):
     assert len(uploads) == 1, (
         f'owner decision: the nightly UI image upload is present once; actual count={len(uploads)}'
     )
-    assert uploads[0].get('if') == NIGHTLY_APP_CONDITION, (
+    assert uploads[0].get('if') == condition, (
         'owner decision: image upload has the same nightly/release and cancellation condition; '
         f'actual if={uploads[0].get("if")!r}'
     )
@@ -640,7 +648,11 @@ def assert_nightly_app_steps(job):
                     groups[0],
                     event,
                     outputs=APP_OUTPUTS,
-                    bindings={'runner.os': platform, 'inputs.release': release},
+                    bindings={
+                        'runner.os': platform,
+                        'inputs.release': release,
+                        'steps.shard.outputs.app_tiers': 'true',
+                    },
                 ) == (platform != 'Windows' and (event in {'push', 'schedule'} or release)), (
                     'owner decision: Linux and macOS run group-app on push, nightly or release'
                 )
@@ -779,19 +791,19 @@ def test_local_and_ci_gates_reach_app_tests():
         name: job
         for name, job in workflow['jobs'].items()
         if name in APP_JOB_PLATFORMS
-        or job.get('name') in APP_JOB_PLATFORMS.values()
-        or any(
-            step.get('name') in {WINDOWS_BUILD_TITLE, APP_GROUP_TITLE}
-            for step in job.get('steps', [])
+        or job.get('name') in {f'build · {platform}' for platform in APP_JOB_PLATFORMS.values()}
+        or (
+            any(step.get('name') == WINDOWS_BUILD_TITLE for step in job.get('steps', []))
+            and not name.startswith('test-')
         )
     }
     assert jobs.keys() == APP_JOB_PLATFORMS.keys(), (
-        'gate 7: the desktop app has exactly one static job per platform'
+        'gate 7: the desktop app has one fixed producer job per platform'
     )
-    assert_windows_app_build(jobs['windows'])
+    assert_windows_app_build(jobs['build-windows'])
     for name, platform in APP_JOB_PLATFORMS.items():
         job = jobs[name]
-        assert job.get('name') == platform and 'strategy' not in job, (
+        assert job.get('name') == f'build · {platform}' and 'strategy' not in job, (
             f'gate 7: {platform} has its stable display name without matrix expansion'
         )
         assert [runner[1] for runner in self_hosted_runners(job)] == [platform], (
@@ -811,15 +823,27 @@ def test_local_and_ci_gates_reach_app_tests():
         assert not any(
             'tools/ci/app-windows-build.py' in step.get('run', '') for step in job['steps']
         ), 'gate 7: the MSVC build is exclusive to the Windows job'
-        assert_nightly_app_steps(job)
-        for script in ('app-build', 'app-lint', 'app-format-check', 'group-app'):
+        shards = workflow['jobs'][name.replace('build-', 'test-')]
+        assert name in shards['needs'], 'gate 7: desktop tests wait for their own app build'
+        assert_nightly_app_steps(shards)
+        bindings = {
+            'runner.os': platform,
+            'steps.shard.outputs.app_tiers': 'true',
+            'steps.shard.outputs.qml': 'true',
+        }
+        for script, stage in (
+            ('app-build', job),
+            ('app-lint', shards),
+            ('app-format-check', shards),
+            ('group-app', shards),
+        ):
             assert any(
                 step.get('run', '').endswith(f' {script}')
-                and active(step, 'schedule', outputs=APP_OUTPUTS, bindings={'runner.os': platform})
-                for step in job['steps']
+                and active(step, 'schedule', outputs=APP_OUTPUTS, bindings=bindings)
+                for step in stage['steps']
             ), f'gate 6/7: {name} invokes the shared {script} task'
-    assert jobs['linux']['steps'] == jobs['macos']['steps'], (
-        'gate 7: Linux and macOS share the same desktop qualification steps'
+    assert jobs['build-linux']['steps'] == jobs['build-macos']['steps'], (
+        'gate 7: Linux and macOS share the same desktop build steps'
     )
 
 

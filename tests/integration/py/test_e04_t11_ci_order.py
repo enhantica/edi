@@ -22,6 +22,7 @@ from tests.integration.py.test_e09_t75_native_workflow import (
     APP_JOBS,
     SDK_JOBS,
     SYSTEM_JOBS,
+    TEST_JOBS,
     public_build_boundary,
     public_profile,
 )
@@ -33,7 +34,7 @@ def test_platform_cores_wait_only_for_their_own_native_build():
     jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
     if public_profile(jobs):
         public_build_boundary(jobs, 'core')
-        cores = [jobs[name] for name in APP_JOBS.values()]
+        cores = [jobs[name] for name in TEST_JOBS.values()]
         cores.extend(jobs[name] for name in SYSTEM_JOBS.values())
         for sdk in ('linux-64', 'osx-arm64'):
             public_build_boundary(jobs, 'system', sdk)
@@ -73,7 +74,7 @@ def test_full_ci_consumers_run_on_every_event_and_only_skip_core_only_repairs(tm
                     'Explicitly requested core-only repair skips downstream consumers'
                 )
             keys = (
-                ['changes', 'crysta-sdk', 'linux', *SYSTEM_JOBS.values()]
+                ['changes', 'crysta-sdk', 'build-linux', *SYSTEM_JOBS.values()]
                 if public
                 else ['changes', 'pin-currency', 'native', 'core', 'native-macos', 'core-macos']
             )
@@ -87,7 +88,7 @@ def test_full_ci_consumers_run_on_every_event_and_only_skip_core_only_repairs(tm
 
 
 def assert_combined_jobs_skip_app_in_core_only_repair(jobs, tmp_path):
-    for name in ('linux', 'macos'):
+    for name in ('build-linux', 'build-macos'):
         steps = jobs[name]['steps']
         inputs = next(step for step in steps if step.get('id') == 'inputs')
         output = tmp_path / name
@@ -112,9 +113,9 @@ def assert_combined_jobs_skip_app_in_core_only_repair(jobs, tmp_path):
             build,
             'workflow_dispatch',
             outputs={('inputs', 'run'): 'false'},
-            bindings={'runner.os': jobs[name]['name']},
+            bindings={'runner.os': jobs[name]['env']['APP_PLATFORM']},
         ), 'The Unix platform cannot build the app during a core-only repair'
-    windows = jobs['windows']['steps']
+    windows = jobs['build-windows']['steps']
     packaging = next(step for step in windows if step.get('id') == 'app-ccache')
     assert all(
         active(packaging, 'workflow_dispatch', core_only=repair) == (not repair)
@@ -247,7 +248,8 @@ def assert_core_failure_reporting(core):
         for task in ('cpp-test', 'core-tests'):
             steps = [step for step in core['steps'] if task in step.get('run', '').split()]
             assert len(steps) == 1, 'The platform runs each required core tier exactly once'
-            require_reporting_step(steps[0], 'build')
+            shard = {'steps.shard.outputs.cpp_unit': 'true'} if task == 'cpp-test' else {}
+            require_reporting_step(steps[0], 'build', bindings=shard)
     else:
         required = [s for s in core['steps'] if 'pixi run group-quick' in s.get('run', '')]
         assert len(required) == 1 and 'pixi run group-full' in required[0]['run'], (
@@ -271,9 +273,7 @@ def test_later_jobs_report_after_core_and_native_results(event, upstream):
             route['bindings']['inputs.release'] = release
             states = {
                 'changes': 'success',
-                'linux': upstream,
-                'macos': upstream,
-                'windows': upstream,
+                **dict.fromkeys(APP_JOBS.values(), upstream),
                 **dict.fromkeys(SDK_JOBS.values(), 'success'),
             }
             for name in (
@@ -286,7 +286,7 @@ def test_later_jobs_report_after_core_and_native_results(event, upstream):
             ):
                 expected = not (
                     (name in SYSTEM_JOBS.values() and event != 'schedule' and not release)
-                    or (base == 'dev' and name in desktop - {'linux'})
+                    or (base == 'dev' and name in desktop - {'build-linux'})
                     or (name == 'app-wasm' and event == 'pull_request')
                 )
                 assert active(jobs[name], event, states=states, **route) == expected, (
@@ -303,9 +303,7 @@ def test_reporting_keeps_source_cancellation_and_repair_boundaries(event, block)
     jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
     states = {
         'changes': 'success',
-        'linux': 'failure',
-        'macos': 'failure',
-        'windows': 'failure',
+        **dict.fromkeys(APP_JOBS.values(), 'failure'),
     }
     if block.startswith('changes-'):
         states['changes'] = 'failure' if block == 'changes-failed' else 'skipped'
@@ -369,7 +367,7 @@ def test_newer_heads_still_cancel_superseded_runs():
 )
 def test_red_core_reporting_refuses_success_conversion_and_run_cancel_escapes(escape):
     jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
-    names = [*APP_JOBS.values(), *SYSTEM_JOBS.values()]
+    names = [*TEST_JOBS.values(), *SYSTEM_JOBS.values()]
     for name in names if public_profile(jobs) else ('core',):
         core = jobs[name]
         assert_core_failure_reporting(core)
@@ -391,7 +389,7 @@ def test_red_core_reporting_refuses_success_conversion_and_run_cancel_escapes(es
 @pytest.mark.parametrize('failed_task', ['cpp-test', 'core-tests', 'system-tests-part'])
 def test_split_test_step_propagates_each_real_command_failure(tmp_path, failed_task):
     jobs = ci_jobs(yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text())['jobs'])
-    job = jobs['system' if failed_task == 'system-tests-part' else 'linux']
+    job = jobs['system' if failed_task == 'system-tests-part' else 'test-linux']
     assert_core_failure_reporting(job)
     tasks = (
         ('system-tests-part',)

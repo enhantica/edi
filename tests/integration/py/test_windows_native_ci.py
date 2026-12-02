@@ -13,6 +13,7 @@ from tests.integration.py.ci_runner_contract import self_hosted_runners
 from tests.integration.py.test_e09_t75_native_workflow import (
     APP_JOBS,
     SDK_JOBS,
+    TEST_JOBS,
     public_build_boundary,
     selects_sdk,
 )
@@ -30,13 +31,13 @@ def boundary(jobs):
         for area in ('native', 'core', 'cli-python'):
             public_build_boundary(jobs, area, sdk)
         job = jobs[APP_JOBS[sdk]]
-        assert job['runs-on'] == runner and job['name'] == platform, (
+        assert job['runs-on'] == runner and job['name'] == f'build · {platform}', (
             'Each desktop job binds the prescribed runner and SDK'
         )
-        qualification_steps(job, sdk)
+        qualification_steps(job, jobs[TEST_JOBS[sdk]], sdk)
 
 
-def qualification_steps(job, platform):
+def qualification_steps(job, shard, platform):
     assert job['defaults']['run']['shell'] == 'python3 tools/ci/public_log.py {0}', (
         'Windows core uses its own SDK, native shell and completed build.'
     )
@@ -67,16 +68,15 @@ def qualification_steps(job, platform):
     assert not any(s.get('continue-on-error') for s in steps), (
         'Windows core uses its own SDK, native shell and completed build.'
     )
-    producer = job
-    assert any(s.get('run') == 'pixi run --skip-deps cpp-test' for s in producer['steps']), (
+    assert any(s.get('run') == 'pixi run --skip-deps cpp-test' for s in shard['steps']), (
         'Windows core uses its own SDK, native shell and completed build.'
     )
-    assert any(
-        s.get('run') == 'pixi run --skip-deps cli-stream-parity' for s in producer['steps']
-    ), 'Windows core uses its own SDK, native shell and completed build.'
+    assert any(s.get('run') == 'pixi run --skip-deps cli-stream-parity' for s in shard['steps']), (
+        'Windows core uses its own SDK, native shell and completed build.'
+    )
     saves = [
         s
-        for s in producer['steps']
+        for s in steps
         if s.get('uses') == './.github/actions/store'
         and s.get('with', {}).get('path') == '~/.cache/edi-ccache'
         and s.get('with', {}).get('ccache')
@@ -109,14 +109,14 @@ def test_all_three_hosts_share_the_native_qualification_path():
             assert selected[name]['with']['linux-only'] is (base == 'dev'), (
                 'Both reusable workflows receive the route scope selected at the caller'
             )
-        for name in ('macos',):
+        for name in ('build-macos',):
             assert active(selected[name], event, states={'changes': 'success'}, **route) is (
                 base != 'dev'
             ), 'macOS static qualification follows the full platform routes'
 
 
 def app_boundary(document):
-    names = set(PLATFORMS)
+    names = {f'build · {platform}' for platform in PLATFORMS}
     desktop = {
         key: job
         for key, job in document.items()
@@ -126,12 +126,12 @@ def app_boundary(document):
         'Desktop jobs declare each platform name before runner allocation'
     )
     assert len(desktop) == len(names), 'Each desktop platform has one named job'
-    assert desktop['linux']['steps'] == desktop['macos']['steps'], (
-        'Linux and macOS share the same app qualification steps'
+    assert desktop['build-linux']['steps'] == desktop['build-macos']['steps'], (
+        'Linux and macOS share the same app build steps'
     )
     for platform, (runner, sdk) in PLATFORMS.items():
         job = desktop[APP_JOBS[sdk]]
-        assert job['name'] == platform and job['runs-on'] == runner, (
+        assert job['name'] == f'build · {platform}' and job['runs-on'] == runner, (
             'Each platform job retains its literal platform name and runner'
         )
 
@@ -143,16 +143,16 @@ def test_native_platform_omission_or_sibling_sdk_cannot_pass(name, damage):
     app_boundary(data)
     broken = copy.deepcopy(data)
     if damage == 'omitted':
-        broken.pop('windows')
+        broken.pop('build-windows')
     elif damage == 'foreign-sdk':
-        broken['windows']['name'] = 'Linux'
+        broken['build-windows']['name'] = 'build · Linux'
     else:
-        broken['windows']['name'] = '${{ runner.os }}'
+        broken['build-windows']['name'] = '${{ runner.os }}'
     with pytest.raises(AssertionError):
         app_boundary(broken)
     public_build_boundary(data, name, 'win-64')
     changed = copy.deepcopy(data)
-    key = 'windows'
+    key = 'build-windows'
     win = changed[key]
     if damage == 'omitted':
         changed.pop(key)

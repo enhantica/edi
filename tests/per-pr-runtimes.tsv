@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-02T00:34:10Z
+# measured_utc = 2026-12-02T07:54:57Z
 #
-# Recorded from: measured test run (5 node(s) measured once, 192662 banked, 0 stale row(s) dropped)
-# Collected tests: 273364; with a reported duration: 90671
+# Recorded from: measured test run (20 node(s) measured once, 192660 banked, 4 stale row(s) dropped)
+# Collected tests: 273380; with a reported duration: 90682
 # Module-scoped fixture costs recorded: 229
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 273364
+# inventory_python = 273380
 # inventory_cpp = 13
-# inventory_measured = 192662
-# inventory_unmeasured = 80715
+# inventory_measured = 192673
+# inventory_unmeasured = 80720
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94576
+# inventory_pr_python = 94592
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -3463,6 +3463,22 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_catalogue_fullprof.py::t
 0.030	tests/integration/py/test_cell_length_admission.py::test_cell_length_limits_match_at_python_factory_and_file_boundaries
 0.000	tests/integration/py/test_chart_axis_labels.py::test_data_table_declares_named_component_columns
 UNMEASURED:failed-in-this-run	tests/integration/py/test_chart_axis_labels.py::test_tooltip_and_legend_names_follow_the_axis_vocabulary
+0.190	tests/integration/py/test_ci_platform_shards.py::test_crysta_linux_python_fanout_follows_the_shared_table
+0.600	tests/integration/py/test_ci_platform_shards.py::test_crysta_shard_collection_balances_measured_nodes[a-longest]
+0.620	tests/integration/py/test_ci_platform_shards.py::test_crysta_shard_collection_balances_measured_nodes[b-longest]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_edi_every_platform_has_its_own_report
+UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_edi_platforms_have_the_same_build_test_static_report_graph[Linux]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_edi_platforms_have_the_same_build_test_static_report_graph[WebAssembly]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_edi_platforms_have_the_same_build_test_static_report_graph[Windows]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_edi_platforms_have_the_same_build_test_static_report_graph[macOS]
+0.360	tests/integration/py/test_ci_platform_shards.py::test_edi_reports_receive_every_shard_and_static_failure[Linux]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_edi_reports_receive_every_shard_and_static_failure[WebAssembly]
+0.350	tests/integration/py/test_ci_platform_shards.py::test_edi_reports_receive_every_shard_and_static_failure[Windows]
+0.330	tests/integration/py/test_ci_platform_shards.py::test_edi_reports_receive_every_shard_and_static_failure[macOS]
+0.740	tests/integration/py/test_ci_platform_shards.py::test_edi_shard_fanout_follows_changed_counts_in_the_one_table[Linux]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_platform_shards.py::test_edi_shard_fanout_follows_changed_counts_in_the_one_table[WebAssembly]
+0.740	tests/integration/py/test_ci_platform_shards.py::test_edi_shard_fanout_follows_changed_counts_in_the_one_table[Windows]
+0.670	tests/integration/py/test_ci_platform_shards.py::test_edi_shard_fanout_follows_changed_counts_in_the_one_table[macOS]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_cold_and_warm_sdk_handoffs_never_implicitly_save_the_archive_directory
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_compiler_cache_can_never_restore_entries_from_before_output_checks[actions/wasm-cache/action.yml-ccache-wasm-]
 UNMEASURED:failed-in-this-run	tests/integration/py/test_ci_source_boundary.py::test_compiler_cache_can_never_restore_entries_from_before_output_checks[workflows/ci.yml-ccache-app-]
@@ -259910,10 +259926,10 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_native_download_transp
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_native_download_transport_reference.py::test_native_tutorial_overwrite_requires_the_explicit_flag[True]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_native_download_transport_reference.py::test_native_wrong_digest_refuses_without_a_destination_file
 UNMEASURED:failed-in-this-run	tests/system/py/test_newest_project_census.py::test_every_committed_project_file_has_no_retired_positional_reference
-0.070	tests/system/py/test_nightly_app_handoff.py::test_failed_observer_does_not_starve_the_nightly_system_shards[app-Linux]
-0.070	tests/system/py/test_nightly_app_handoff.py::test_failed_observer_does_not_starve_the_nightly_system_shards[app-macos-macOS]
-UNMEASURED:failed-in-this-run	tests/system/py/test_nightly_app_handoff.py::test_optional_tutorial_observer_has_a_separate_handoff_from_the_required_app[app-macos]
-UNMEASURED:failed-in-this-run	tests/system/py/test_nightly_app_handoff.py::test_optional_tutorial_observer_has_a_separate_handoff_from_the_required_app[app]
+0.120	tests/system/py/test_nightly_app_handoff.py::test_failed_observer_does_not_starve_the_nightly_system_shards[build-linux-Linux]
+0.130	tests/system/py/test_nightly_app_handoff.py::test_failed_observer_does_not_starve_the_nightly_system_shards[build-macos-macOS]
+0.130	tests/system/py/test_nightly_app_handoff.py::test_optional_tutorial_observer_has_a_separate_handoff_from_the_required_app[build-linux]
+0.210	tests/system/py/test_nightly_app_handoff.py::test_optional_tutorial_observer_has_a_separate_handoff_from_the_required_app[build-macos]
 0.030	tests/system/py/test_nightly_app_handoff.py::test_qt_diagnostic_capture_preserves_the_child_status_and_valid_receipt[project-inventory]
 0.030	tests/system/py/test_nightly_app_handoff.py::test_qt_diagnostic_capture_preserves_the_child_status_and_valid_receipt[single-crystal-views]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_onboarding_artifacts.py::test_capture_launcher_forwards_native_contract_without_a_display

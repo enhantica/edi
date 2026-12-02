@@ -139,14 +139,14 @@ def windows_job_escapes(workflow):
         'test-tier',
     ):
         changed = deepcopy(workflow)
-        windows = changed['jobs']['windows']
+        windows = changed['jobs']['build-windows']
         build = next(
             step
             for step in windows['steps']
             if step.get('name') == app_contract.WINDOWS_BUILD_TITLE
         )
         if escape == 'missing':
-            del changed['jobs']['windows']
+            del changed['jobs']['build-windows']
         elif escape == 'duplicate':
             changed['jobs']['extra-windows'] = deepcopy(windows)
         elif escape == 'runner':
@@ -175,11 +175,11 @@ def test_live_app_gate_rejects_matrix_damage(tmp_path, monkeypatch, damage):
     """Reject damage to static platform jobs under the frozen matrix gate name."""
     workflow = load_workflow(app_contract.ROOT / '.github/workflows/ci.yml')
     app_contract.test_local_and_ci_gates_reach_app_tests()
-    job = workflow['jobs']['linux']
+    job = workflow['jobs']['build-linux']
     if damage == 'duplicate-platform':
         workflow['jobs']['app-copy'] = deepcopy(job)
     elif damage == 'missing-platform':
-        del workflow['jobs']['macos']
+        del workflow['jobs']['build-macos']
     elif damage == 'wrong-binding':
         job['runs-on'] = '${{ matrix.platform }}'
     else:

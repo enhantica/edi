@@ -14,8 +14,12 @@ ROUTES = {
             {'build/edi-native-artifact'},
             ('pixi run core-build', 'tools/ci/edi_native.py pack --out build/edi-native-artifact'),
         )
-        for platform in ('linux', 'macos')
+        for platform in ('build-linux', 'build-macos')
     },
+    ('ci.yml', 'build-windows', 'edi-native-win-64'): (
+        {'build/edi-native-artifact'},
+        ('pixi run core-build', 'tools/ci/edi_native.py pack --out build/edi-native-artifact'),
+    ),
     ('crysta-sdk.yml', 'build', CRYSTA_SDK_ARTIFACT): (
         {'crysta-sdk-archives'},
         ('cpp-ci sdk-pack', 'SDK checksum does not bind the requested archive'),
@@ -153,7 +157,7 @@ def reviewed_delivery(filename, name, job, upload):
 
 
 def job_admission(filename, name, job):
-    if filename == 'ci.yml' and name in {'linux', 'macos'}:
+    if filename == 'ci.yml' and name in {'build-linux', 'build-macos', 'build-windows'}:
         from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415 - avoid import cycle
             producer_boundary,
         )

@@ -57,6 +57,9 @@ def suite_steps(workflow, event, platform, repo, *, release=False):
                     'linux',
                     'macos',
                     'windows',
+                    'test-linux',
+                    'test-macos',
+                    'test-windows',
                 }:
                     identity = ('desktop', actual)
                 else:
@@ -142,12 +145,12 @@ def cadence_errors(tmp_path, baseline, actual, event, platform, repo, *, release
             repo == 'edi'
             and key[0] == 'desktop'
             and key[2] == ('Tests (declared group, C++ unit, unit and integration)')
-            and ctx['github.job'] in {'linux', 'macos', 'windows'}
+            and ctx['github.job'] in {'test-linux', 'test-macos', 'test-windows'}
         ):
             # The frozen core step repeated cpp-test. The separately matched
             # C++ step above now owns that invocation and its failure control.
             before = [call for call in before if task_name(call['argv']) != 'cpp-test']
-            if ctx['github.job'] in {'linux', 'macos'}:
+            if ctx['github.job'] in {'test-linux', 'test-macos', 'test-windows'}:
                 before = [
                     {**call, 'argv': ['run', '--skip-deps', *call['argv'][1:]]}
                     if call['argv'] == ['run', 'core-tests']

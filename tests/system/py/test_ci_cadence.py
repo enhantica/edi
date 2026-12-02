@@ -1143,9 +1143,9 @@ MOVED_GATES = [
     ('system', 'linux-64', None),
     ('system-macos', 'osx-arm64', None),
     ('app-wasm', 'linux-64', 'Check the parallel engine in the browser'),
-    ('linux', 'linux-64', 'The two-thread witness (ThreadSanitizer)'),
-    ('linux', 'linux-64', "The app group's Python tests (tests/integration/app)"),
-    ('macos', 'osx-arm64', "The app group's Python tests (tests/integration/app)"),
+    ('test-linux', 'linux-64', 'The two-thread witness (ThreadSanitizer)'),
+    ('test-linux', 'linux-64', "The app group's Python tests (tests/integration/app)"),
+    ('test-macos', 'osx-arm64', "The app group's Python tests (tests/integration/app)"),
 ]
 
 
@@ -1158,6 +1158,7 @@ def moved_gate_required(workflow, event, target, *, release=False):
     ]
     if not cases:
         return False
+    reached = {}
     for job, context in cases:
         ctx = {
             **context,
@@ -1187,13 +1188,17 @@ def moved_gate_required(workflow, event, target, *, release=False):
                     '"$RUNNER_TEMP/edi-webapp-checks/parallel"'
                 ),
             }[title]
-            if (
-                not expression(step.get('if'), ctx)
-                or expression(step.get('continue-on-error', False), ctx)
-                or step.get('run', '').strip() != command
+            if not expression(step.get('if'), ctx):
+                continue
+            if expression(step.get('continue-on-error', False), ctx) or (
+                step.get('run', '').strip() != command
             ):
                 return False
-    return True
+        schedule = ctx['github.event.schedule']
+        reached[schedule] = reached.get(schedule, 0) + 1
+    if title:
+        return reached == {ctx['github.event.schedule']: 1 for _, ctx in cases}
+    return sum(reached.values()) == len(cases)
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])

@@ -80,10 +80,10 @@ def compile_warning(scratch, cache, runner, name, *, reveal):
 
 CACHE_ROUTES = [
     ('crysta-sdk.yml', 'build', 'crysta-sdk', '${{ runner.temp }}/crysta-ccache'),
-    ('ci.yml', 'windows', 'core', '~/.cache/edi-ccache'),
-    ('ci.yml', 'linux', 'app', '~/.cache/edi-ccache'),
-    ('ci.yml', 'macos', 'app', '~/.cache/edi-ccache'),
-    ('ci.yml', 'windows', 'app-windows', '${{ runner.temp }}/edi-ccache'),
+    ('ci.yml', 'build-windows', 'core', '~/.cache/edi-ccache'),
+    ('ci.yml', 'build-linux', 'app', '~/.cache/edi-ccache'),
+    ('ci.yml', 'build-macos', 'app', '~/.cache/edi-ccache'),
+    ('ci.yml', 'build-windows', 'app-windows', '${{ runner.temp }}/edi-ccache'),
     ('installers.yml', 'installers', 'installer', '${{ runner.temp }}/edi-ccache'),
     ('ci.yml', 'app-wasm', 'wasm', '~/.cache/edi-ccache'),
     ('pages.yml', 'wasm', 'wasm', '~/.cache/edi-ccache'),

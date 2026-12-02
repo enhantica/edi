@@ -10,6 +10,7 @@ import itertools
 import json
 import math
 import re
+import runpy
 import shlex
 import subprocess
 import tempfile
@@ -21,6 +22,34 @@ import yaml
 from tests.fixtures.e09_t75_workflow import ci_route, resolve_runner_matrix
 from tests.fixtures.fast_ci.workflow import run_shell
 from tests.fixtures.native_process import environment_bash
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def planned_shard_rows(matrix):
+    match = re.fullmatch(
+        r'\$\{\{\s*fromJSON\(needs\.changes\.outputs\.shards_(\w+)\)\s*\}\}',
+        matrix['shard'],
+    )
+    assert match, 'The cadence replay requires an actual table-backed test or static axis'
+    planner = runpy.run_path(str(ROOT / 'tools/ci/ci_shard.py'))
+    table = planner['table']()
+    platform = next(name for name in table['shards'] if name.lower() == match[1])
+    total = table['shards'][platform]
+    rows = {**matrix, 'shard': [f'{part}/{total}' for part in range(1, total + 1)]}
+    return rows, planner, platform
+
+
+def shard_step_context(planner, platform, row, event, release):
+    cadence = 'night' if event == 'schedule' or release else 'push' if event == 'push' else 'pr'
+    table = planner['table']()
+    shards = planner['plan'](table, platform, cadence)
+    chosen = shards[planner['shard_index'](row['shard'], len(shards))]
+    selected = dict.fromkeys(table['units'], False)
+    selected.update(dict.fromkeys(chosen['units'], True), app=chosen['app'])
+    return {
+        f'steps.shard.outputs.{name}': str(needed).lower() for name, needed in selected.items()
+    }
 
 
 def actions_number(item):
@@ -243,6 +272,9 @@ def job_contexts(workflow, event, branch, scheduled, *, names=True, release=Fals
         if isinstance(include, str) and 'needs.changes.outputs.' in include:
             job = resolve_runner_matrix(job, None, event=event, bindings=bindings)
         matrix = job.get('strategy', {}).get('matrix', {})
+        planner = None
+        if isinstance(matrix.get('shard'), str):
+            matrix, planner, shard_platform = planned_shard_rows(matrix)
         axes = {k: v for k, v in matrix.items() if k not in {'include', 'exclude'}}
         rows = [dict(zip(axes, row, strict=True)) for row in itertools.product(*axes.values())]
         if not axes:
@@ -293,6 +325,8 @@ def job_contexts(workflow, event, branch, scheduled, *, names=True, release=Fals
                 'needs.changes.outputs.wasm_build': 'false',
                 **{'matrix.' + k: v for k, v in row.items()},
             }
+            if planner and any(step.get('id') == 'shard' for step in job.get('steps', [])):
+                ctx.update(shard_step_context(planner, shard_platform, row, event, release))
             for step in job.get('steps', []):
                 if step.get('id'):
                     ctx['steps.' + step['id'] + '.outcome'] = 'success'
