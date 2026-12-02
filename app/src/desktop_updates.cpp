@@ -11,6 +11,7 @@
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QSet>
 #include <QTimer>
 #ifndef __EMSCRIPTEN__
@@ -213,18 +214,21 @@ QString maintenance_path() {
 #endif
 #endif
 }
-bool testing_channel() {
+// The installation's one stored choice of test builds, which the Maintenance Tool reads and writes too (ADR-0071).
+QString channel_path() {
     const QDir installation(QFileInfo(maintenance_path()).absoluteDir());
 #ifdef Q_OS_MACOS
-    const auto channelPath = installation.absoluteFilePath(QStringLiteral("../../../update-channel.txt"));
+    return QDir::cleanPath(installation.absoluteFilePath(QStringLiteral("../../../update-channel.txt")));
 #else
-    const auto channelPath = installation.absoluteFilePath(QStringLiteral("update-channel.txt"));
+    return installation.absoluteFilePath(QStringLiteral("update-channel.txt"));
 #endif
-    QFile channelFile(channelPath);
+}
+bool channel_is_testing(const QString& path) {
+    QFile channelFile(path);
     return channelFile.open(QIODevice::ReadOnly) && channelFile.read(32).trimmed() == "testing";
 }
-QList<QUrl> feed_urls() {
-    const bool testing = testing_channel();
+bool testing_channel() { return channel_is_testing(channel_path()); }
+QList<QUrl> feed_urls(bool testing) {
     QFile policy(QStringLiteral(":/edi/distribution.json"));
     if (!policy.open(QIODevice::ReadOnly)) return {};
     const auto object = QJsonDocument::fromJson(policy.readAll()).object();
@@ -317,7 +321,40 @@ bool desktop_testing_channel() {
 #endif
 }
 DesktopUpdates::DesktopUpdates(QObject* parent)
-    : DesktopUpdates(QString::fromUtf8(app_version()), maintenance_path(), feed_urls(), true, parent) {}
+    : DesktopUpdates(QString::fromUtf8(app_version()), maintenance_path(), feed_urls(testing_channel()), true, parent) {
+#ifndef __EMSCRIPTEN__
+    if (managed_) setChannelFile(channel_path());
+#endif
+}
+void DesktopUpdates::setChannelFile(const QString& path) {
+    channel_path_ = path;
+    test_builds_ = channel_is_testing(path);
+    // The tool writes the file as the user who installed; an installation made as administrator stays read-only here.
+    const QFileInfo file(path);
+    test_builds_writable_ = file.exists() ? file.isWritable() : QFileInfo(file.absolutePath()).isWritable();
+    emit testBuildsChanged();
+    emit testBuildsWritableChanged();
+}
+void DesktopUpdates::setTestBuilds(bool on) {
+    if (on == test_builds_ || !test_builds_writable_ || channel_path_.isEmpty()) return;
+    QSaveFile file(channel_path_);
+    if (!file.open(QIODevice::WriteOnly) || file.write(on ? "testing\n" : "stable\n") < 0 || !file.commit()) {
+        status_ = tr("The update choice could not be saved: %1").arg(file.errorString());
+        emit statusChanged();
+        emit changed();
+        return;
+    }
+    test_builds_ = on;
+    feeds_ = feed_urls(on);
+    available_version_.clear();
+    available_changes_.clear();
+    emit testBuildsChanged();
+    emit availableChanged();
+    emit availableVersionChanged();
+    emit availableChangesChanged();
+    emit changed();
+    checkNow(true);
+}
 DesktopUpdates::DesktopUpdates(QString version, QString maintenance, QList<QUrl> feeds, bool automatic, QObject* parent)
     : QObject(parent), version_(std::move(version)), maintenance_(std::move(maintenance)), feeds_(std::move(feeds)) {
 #ifndef __EMSCRIPTEN__
