@@ -273,7 +273,8 @@ Popup {
             readyAgain.tries = 0;
             panel.perform(panel.current.check);
             if (!panel.holds(panel.current.check)) {
-                panel.waitText = panel.waitReason(panel.current.check);
+                const hint = panel.waitReason(panel.current.check);
+                panel.waitText = panel.repeatsInstruction(panel.current.check, hint) ? "" : hint;
                 panel.waitStep = panel.step;
                 panel.place();
                 RunLog.note(`tutorial ${panel.tutorial.id}: step ${panel.step + 1 - panel.firstStep} waits for ${panel.current.check} (fits ${panel.fitsDone - panel.fitsAtStep}, results shown ${AppState.fitResultsShown - panel.resultsAtStep}, results open ${AppState.fitResultsOpen}${panel.groupState()})`);
@@ -800,6 +801,13 @@ Popup {
                 }
                 return;
             }
+        case "undo":
+            {
+                const button = panel.locate("appBar.button.undo");
+                if (button && button.enabled)
+                    panel.press(button);
+                return;
+            }
         case "token":
             {
                 // "minimizer.stopRule=shift_su": a selector's option chosen by its token.
@@ -1182,6 +1190,8 @@ Popup {
                 const field = panel.locate("parameters.nameFilter") as TextInput;
                 return field !== null && field.text === argument;
             }
+        case "undo":
+            return panel.holds("pick:" + argument);
         case "filters-clear":
             {
                 const box = panel.locate("parameters.category") as T.ComboBox;
@@ -1686,6 +1696,17 @@ Popup {
     }
     // What the learner still has to do when Next cannot do it for them, in one sentence: every check kind has its own,
     // naming the action (the owner, 2026-12-01; tools/docs/lesson_pages.py refuses a lesson check without one).
+    function repeatsInstruction(check, hint) {
+        const text = panel.plain(panel.current.text).toLowerCase();
+        const normalized = value => value.toLowerCase().replace(/\bfirst\b|[^a-z0-9 ]/g, "").trim();
+        const wanted = normalized(hint);
+        if (wanted && normalized(text).includes(wanted))
+            return true;
+        if (check === "results-closed")
+            return /\b(?:close|click|press|choose)\b[^.]*\bok\b/.test(text);
+        return check.startsWith("undo:") && /\b(?:click|press|choose)\s+undo\b/.test(text);
+    }
+
     function waitReason(check) {
         const first = String(check ?? "").split(";")[0].trim();
         const colon = first.indexOf(":");
@@ -1710,6 +1731,8 @@ Popup {
             return qsTr("Run a fit first and wait until it finishes.");
         case "results-closed":
             return qsTr("Close the fit results with OK first.");
+        case "undo":
+            return qsTr("Click Undo in the app bar first.");
         case "free-choice":
         case "group":
             {

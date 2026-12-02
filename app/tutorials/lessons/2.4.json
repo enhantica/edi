@@ -12,10 +12,10 @@
         },
         {
           "title": "Search the examples",
-          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_y2o3-spodi**.",
+          "text": "In **Examples** on the Project page, type `Y2O3 SPODI` in the search box.",
           "page": "project",
           "target": "examples.search",
-          "check": "examples-search:pd-neut-cwl_y2o3-spodi"
+          "check": "examples-search:Y2O3 SPODI"
         },
         {
           "title": "Open the Y₂O₃ example",
@@ -54,14 +54,33 @@
         },
         {
           "title": "Compare with an isotropic site",
-          "text": "An isotropic site has **Biso** as its **Type** and one number, its **Iso/eq** in Å². La in the LBCO example of lessons 1.2 and 2.1 is such a site, at 0.5 Å². Y2 is **beta**, so its **Iso/eq**, 0.4998 Å², is the equivalent B worked out from its tensor.",
+          "text": "Y2 is **beta**, so **Iso/eq** is empty. Set Y2's **Type** to **Biso** to compare it with La in LBCO (0.5 Å²).",
+          "page": "structure",
+          "target": "atomSiteAdp.type.1",
+          "tab": "basic",
+          "check": "pick:atomSiteAdp.type.1=Biso"
+        },
+        {
+          "title": "Read the converted B",
+          "text": "With **Biso** selected, Y2's **Iso/eq** shows about 0.4998 Å². An isotropic type uses one value for all directions.",
           "page": "structure",
           "target": "atomSiteAdp.iso.1",
           "tab": "basic"
         },
         {
+          "title": "Restore the beta tensor",
+          "text": "Click **Undo** in the app bar to restore Y2's **beta** type, tensor and free parameters before fitting.",
+          "page": "structure",
+          "target": "appBar.button.undo",
+          "tab": "basic",
+          "reads": [
+            "atomSiteAdp.type.1"
+          ],
+          "check": "undo:atomSiteAdp.type.1=beta"
+        },
+        {
           "title": "Compare B and U",
-          "text": "**Type** also offers **Uiso** and **Uani**: the same displacement written as U, the mean-square displacement in Å², with B = 8π²U. La's B iso of 0.5 Å² is a U iso of 0.0063 Å².",
+          "text": "**Type** also offers **Uiso** and **Uani**. U is the mean-square displacement in Å², with B = 8π²U. La's B iso of 0.5 Å² is a U iso of 0.0063 Å².",
           "page": "structure",
           "target": "atomSiteAdp.type.1",
           "tab": "basic"
