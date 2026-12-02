@@ -25,7 +25,17 @@ Its reduced objective and fitted values have no like-for-like reference in
 this variant. The asymmetry-off variant uses the separately replayed FullProf profiles.
 Earlier edi terminal values in the catalogue are labelled regression pins.
 
-Place each owner capture in its case directory as `chatgpt.json`, `claude.json`
-or `copilot.json`. The normalized record keeps the case, provider, model,
-effort, runtime pin, instruction digest, ordered tool calls and final report.
-A standard fit call keeps the canonical inputs and the engine result.
+The [capture manifest](capture-manifest.json) requires recordings for the
+seven prep cases through ChatGPT with GPT-6.2 Sol at medium effort, captured on
+the task VM. Place each normalized recording in its case directory as
+`chatgpt.json` using the `edi.assistant-matrix-recording/1` schema. The recording
+includes the case, provider, model, effort, edi and crysta revisions
+(`edi_revision` and `crysta_revision`), runtime pin, instruction digest,
+`fixture_digest`, `sequence_version`, ordered tool calls and final `report`.
+The standard fit call keeps its `arguments` and complete `reply`, including
+the structured `report` and verbatim `report_table`.
+
+The manifest marks Claude and GitHub Copilot as **not yet captured** for each
+case. ADR-0118 records the same status in its provider comparison section.
+Their offline adapter checks remain part of the suite. Copilot uses ACP by
+default while the headless trial is pending.

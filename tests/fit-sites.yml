@@ -387,7 +387,15 @@ sites:
     assertion_feed: Residual sums pooled with known weights and divided by N minus P.
   - file: tests/system/py/test_assistant_sequence_recordings.py
     catalogue: true
-    why: The owner captures are compared to fresh fits from the unmodified published projects.
+    executing_projects:
+      - pd-neut-cwl_lbco-hrpt
+      - pd-neut-tof_si-sepd
+      - pd-xray-cwl_pbso4-lab
+      - pd-neut-xray-cwl_pbso4-d1a-lab
+      - pd-neut-tof_ferrite-austenite-beer_joint
+      - sc-neut-cwl_pr2nio4-5c2
+      - sc-neut-tof_taurine-senju
+    why: The ChatGPT captures are compared to fresh fits from the seven unmodified prep projects.
     assertion_feed: Exact input identities and freshly executed engine reports.
   - file: tests/system/py/test_assistant_sequence_family_trials.py
     catalogue: true

@@ -1,6 +1,5 @@
 """Replay captured sequence calls through the app and check the native report card."""
 
-import json
 import os
 import shutil
 
@@ -10,11 +9,9 @@ import pytest
 from tests.fixtures.assistant_sequence.oracles import CASES, FAMILIES
 from tests.integration.app.assistant_sequence_replay import replay_turn
 from tests.system.py.test_assistant_sequence_recordings import (
-    CAPTURES,
     PROVIDERS,
-    assert_canonical_call,
     compare,
-    fixture_digest,
+    load_chatgpt_recording,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -52,28 +49,9 @@ def test_offline_fit_turn_reaches_each_real_adapter(tmp_path, monkeypatch, provi
 
 
 @pytest.mark.parametrize('case', tuple(FAMILIES))
-@pytest.mark.parametrize('provider', PROVIDERS)
-def test_owner_capture_reaches_the_real_adapter_and_panel(tmp_path, monkeypatch, case, provider):
+def test_chatgpt_capture_reaches_the_real_adapter_and_panel(tmp_path, monkeypatch, case):
     source = CASES / case / 'project'
-    path = CAPTURES / case / f'{provider}.json'
-    assert path.is_file(), 'This provider and case require their owner capture before replay'
-    record = json.loads(path.read_text(encoding='utf-8'))
-    assert (record['provider'], record['case']) == (provider, case), (
-        'The runtime and staged project must match the capture identity'
-    )
-    dispatches = [
-        tool for tool in record['tool_calls'] if tool['name'] in {'run_fit_sequence', 'run_fit'}
-    ]
-    assert [tool['name'] for tool in dispatches] == ['run_fit_sequence'], (
-        'The recorded turn must contain one standard fit without extra fit dispatches'
-    )
-    (call,) = dispatches
-    inputs = call['inputs']
-    assert_canonical_call(inputs, case, fixture_digest(source))
-    expected = dict(record['final_report'])
-    compare(call['result'], expected)
-    arguments = {key: inputs[key] for key in ('scope', 'givens') if inputs[key] is not None}
-    report, rendered = replay_turn(tmp_path, monkeypatch, provider, source, arguments)
-    table = expected.pop('table')
+    arguments, expected, table = load_chatgpt_recording(case)
+    report, rendered = replay_turn(tmp_path, monkeypatch, 'chatgpt', source, arguments)
     compare(expected, report)
     assert_displayed(table, rendered)

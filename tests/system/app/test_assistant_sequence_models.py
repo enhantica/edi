@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from tests.fixtures.assistant_sequence.instructions import check_canonical_text
 from tests.integration.app.assistant_sequence_replay import (
     FINAL,
     PROMPT,
@@ -14,7 +13,6 @@ from tests.integration.app.assistant_sequence_replay import (
     rows,
     start_actor,
 )
-from tests.integration.app.test_provider_runtime import ROOT
 from tests.system.py import test_e11_t5_dev_native_integration as native
 
 pytestmark = pytest.mark.skipif(
@@ -112,54 +110,18 @@ def test_explicit_copilot_model_survives_catalogue_refresh(transitioned_choices)
     )
 
 
-def test_headless_copilot_conversation_delivers_replacement_text_and_closed_tools(
-    tmp_path, monkeypatch
-):
-    actor, wire = start_actor(
-        tmp_path / 'headless', 'copilot', monkeypatch, calls=(), scenario='copilot-headless-trial'
+def test_default_copilot_uses_acp_while_the_headless_trial_is_pending(transitioned_choices):
+    _, _, events = transitioned_choices
+    assert any(event['event'] == 'launch' and '--acp' in event['argv'] for event in events), (
+        'The default Copilot conversation must launch in ACP mode'
     )
-    try:
-        connect_external(actor, 'copilot')
-        actor.until(lambda _row: native.qml(actor, 'Session.assistant.draftAdmissionReady'))
-        assert native.qml(actor, f'Session.assistant.submitDraft({json.dumps(PROMPT)})'), (
-            'The selected trial route must admit a real app turn'
-        )
-        actor.until(
-            lambda row: (
-                any(item['event'] == 'copilot-headless-session-create' for item in rows(wire))
-                or any(FINAL in message['text'] for message in row['ui']['messages'])
-            )
-        )
-        events = rows(wire)
-        creates = [item for item in events if item['event'] == 'copilot-headless-session-create']
-        assert len(creates) == 1, (
-            'The requested P1 route must reach a headless conversation create on the wire'
-        )
-        assert not any(item['event'] == 'copilot-session-open' for item in events), (
-            'The headless trial must own its conversation without opening an ACP session'
-        )
-        prompt = creates[0]['params']['systemMessage']
-        assert prompt['mode'] == 'replace', 'Headless Copilot must replace its system instructions'
-        source = (ROOT / 'data/assistant/instructions.md').read_text(encoding='utf-8')
-        check_canonical_text(source, prompt['content'])
-        (argv,) = [
-            item['argv']
-            for item in events
-            if item['event'] == 'launch'
-            and '--headless' in item['argv']
-            and '--available-tools' in item['argv']
-        ]
-        assert not {'--allow-all', '--yolo', '--disable-builtin-mcps'}.intersection(argv), (
-            'The headless launch must enforce a closed allowlist while allowing GitHub web search'
-        )
-        available = set(argv[argv.index('--available-tools') + 1].split(','))
-        searches = available & {'web_search', 'github-mcp-server-web_search', 'github-web_search'}
-        catalogue = next(item['names'] for item in events if item['event'] == 'mcp-tools')
-        assert len(searches) == 1 and available == {
-            'skill',
-            'web_fetch',
-            *searches,
-            *(f'edi-{name}' for name in catalogue),
-        }, 'The actual headless route must offer only the permitted web, skill and edi tools'
-    finally:
-        actor.close()
+    sessions = {event['session'] for event in events if event['event'] == 'copilot-session-open'}
+    assert sessions, 'Default Copilot must open an ACP session while the headless trial is pending'
+    prompts = [event for event in events if event['event'] == 'prompt']
+    assert prompts and all(event['session'] in sessions for event in prompts), (
+        'Default Copilot must send its actual prompts through opened ACP sessions'
+    )
+    # Account and catalogue queries may use the headless RPC process.
+    assert not any(event['event'] == 'copilot-headless-session-create' for event in events), (
+        'Opening and using the default route must not create a headless conversation'
+    )

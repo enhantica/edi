@@ -3,6 +3,7 @@
 import hashlib
 import json
 import math
+import re
 import shutil
 
 import edi
@@ -12,6 +13,7 @@ from tests.fixtures.assistant_sequence.oracles import CASES, FAMILIES, ROOT
 
 CAPTURES = ROOT / 'tests/fixtures/assistant_sequence'
 PROVIDERS = ('chatgpt', 'claude', 'copilot')
+ADR = ROOT / 'docs/dev/adrs/0118-assistant-fitting-sequence-research-and-instructions.md'
 INPUT_FIELDS = {'case', 'fixture_digest', 'scope', 'givens', 'anchors', 'sequence_version'}
 
 
@@ -61,51 +63,110 @@ def assert_canonical_call(call, case, digest):
     assert call['scope'] is None and not call['givens'] and not call['anchors'], (
         'The provider matrix must use the approved default start and the complete case'
     )
+    assert type(call['sequence_version']) is int and call['sequence_version'] > 0, (
+        'The captured canonical inputs must carry the standard sequence version'
+    )
+
+
+def load_chatgpt_recording(case):
+    source = CASES / case / 'project'
+    path = CAPTURES / case / 'chatgpt.json'
+    assert path.is_file(), f'{case} requires its VM-recorded ChatGPT capture'
+    record = json.loads(path.read_text(encoding='utf-8'))
+    assert record.get('schema') == 'edi.assistant-matrix-recording/1', (
+        'The prep capture must use the normalized matrix recording format'
+    )
+    assert (record.get('provider'), record.get('case')) == ('chatgpt', case), (
+        'Each capture must name the provider and project that produced it'
+    )
+    assert (record.get('model'), record.get('effort')) == ('gpt-6.2-sol', 'medium'), (
+        'The VM recording must use GPT-6.2 Sol at medium effort'
+    )
+    assert all(
+        isinstance(record.get(name), str) and record[name].strip()
+        for name in ('edi_revision', 'crysta_revision', 'runtime_pin', 'instruction_digest')
+    ), 'The capture must retain both revisions, the runtime pin and the instruction digest'
+    calls = [
+        call for call in record['tool_calls'] if call['tool'] in {'run_fit_sequence', 'run_fit'}
+    ]
+    assert [call['tool'] for call in calls] == ['run_fit_sequence'], (
+        'Each conversation must run one standard sequence without separate per-stage fits'
+    )
+    (call,) = calls
+    arguments = call['arguments']
+    assert arguments.keys() <= {'scope', 'givens'}, (
+        'The captured standard fit must use the canonical tool argument fields'
+    )
+    assert_canonical_call(
+        {
+            'case': record['case'],
+            'fixture_digest': record.get('fixture_digest'),
+            'scope': arguments.get('scope'),
+            'givens': arguments.get('givens'),
+            'anchors': (arguments.get('givens') or {}).get('anchors'),
+            'sequence_version': record.get('sequence_version'),
+        },
+        case,
+        fixture_digest(source),
+    )
+    report = record['report']
+    compare(call['reply']['report'], report)
+    assert report['stages'] and report['parameters'], (
+        'Each capture must include actual stages and fitted parameters'
+    )
+    table = call['reply'].get('report_table')
+    assert isinstance(table, str) and table.strip(), (
+        'The capture must retain the complete native report table for the panel replay'
+    )
+    return arguments, report, table
+
+
+def test_capture_manifest_accounts_for_every_prep_case_and_provider():
+    manifest = json.loads((CAPTURES / 'capture-manifest.json').read_text(encoding='utf-8'))
+    assert manifest.get('chatgpt') == {
+        'model': 'gpt-6.2-sol',
+        'effort': 'medium',
+        'capture_site': 'task VM',
+    }, 'The manifest must record the approved ChatGPT model, effort and capture site'
+    assert len(manifest['cases']) == 7 and set(manifest['cases']) == set(FAMILIES), (
+        'The manifest must cover all seven prep cases'
+    )
+    for case, providers in manifest['cases'].items():
+        assert providers == {
+            'chatgpt': 'required',
+            'claude': 'not yet captured',
+            'copilot': 'not yet captured',
+        }, f'{case} must explicitly account for each provider and its current capture status'
+
+
+@pytest.mark.parametrize('provider', ['Claude', 'GitHub Copilot'])
+def test_adr_records_provider_as_not_yet_captured(provider):
+    adr = ADR.read_text(encoding='utf-8')
+    comparison = adr.partition('### 5. Comparison across providers')[2].partition('\n### ')[0]
+    comparison = comparison.replace('*', '').replace('`', '')
+    display = 'Claude' if provider == 'Claude' else r'(?:GitHub )?Copilot'
+    table_row = rf'^\s*\|\s*{display}\s*\|\s*not yet captured\b'
+    prose = (
+        rf'\b(?:Claude and )?{display}(?: and (?:GitHub )?Copilot)?(?: recordings)?'
+        r'\s*(?:are|is|:|—)\s*not yet captured\b'
+    )
+    assert re.search(rf'{table_row}|{prose}', comparison, re.IGNORECASE | re.MULTILINE), (
+        f'ADR-0118 must record {provider} as not yet captured in the provider comparison'
+    )
 
 
 @pytest.mark.parametrize('case', tuple(FAMILIES))
-def test_recorded_providers_agree_on_inputs_and_engine_report(case, tmp_path):
-    captures = {}
+def test_chatgpt_recording_matches_inputs_and_engine_report(case, tmp_path):
+    _, report, table = load_chatgpt_recording(case)
     source = CASES / case / 'project'
-    digest = fixture_digest(source)
-    for provider in PROVIDERS:
-        path = CAPTURES / case / f'{provider}.json'
-        assert path.is_file(), 'Every provider and case requires an owner-recorded offline capture'
-        record = json.loads(path.read_text(encoding='utf-8'))
-        assert record['provider'] == provider and record['case'] == case, (
-            'Each capture must name the provider and project that produced it'
-        )
-        assert all(record[name] for name in ('model', 'runtime_pin', 'instruction_digest')), (
-            'Each provider capture must carry its model, runtime and instruction provenance'
-        )
-        calls = [
-            call
-            for call in record['tool_calls']
-            if call['name'] in {'run_fit_sequence', 'run_fit'}
-        ]
-        assert [call['name'] for call in calls] == ['run_fit_sequence'], (
-            'Each conversation must run one standard sequence without separate per-stage fits'
-        )
-        (call,) = calls
-        assert_canonical_call(call['inputs'], case, digest)
-        compare(call['result'], record['final_report'])
-        assert call['result']['stages'] and call['result']['parameters'], (
-            'Each capture must include actual stages and fitted parameters'
-        )
-        captures[provider] = call
     target = tmp_path / 'project'
     shutil.copytree(source, target)
-    report = edi.Project.load(target).fit_sequence()
-    assert report['stages'] and report['parameters'], (
+    observed = edi.Project.load(target).fit_sequence()
+    assert observed['stages'] and observed['parameters'], (
         'The fresh engine witness must execute and return a scientific fit for this case'
     )
-    baseline = captures['chatgpt']
-    compare(report, baseline['result'])
-    for provider in ('claude', 'copilot'):
-        assert baseline['inputs'] == captures[provider]['inputs'], (
-            'All providers must call the engine with identical canonical inputs'
-        )
-        compare(baseline['result'], captures[provider]['result'])
+    assert observed.pop('table') == table, 'The captured table must match the fresh engine table'
+    compare(observed, report)
 
 
 @pytest.mark.parametrize('wrong', [2.4, '2.0', float('nan')], ids=['value', 'unit-type', 'nan'])
