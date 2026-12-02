@@ -60,9 +60,9 @@ concurrency:
     ${{ github.event_name == 'push' &&
         (github.ref == 'refs/heads/main' && 'edi-main-push-and-release' || format('edi-push-{0}', github.ref)) ||
         format('{0}-{1}-{2}', github.workflow, github.event.pull_request.number || github.ref, github.event.schedule) }}
-  cancel-in-progress: ${{ github.event_name != 'push' }}
-  # Keep every waiting push. PRs, dispatches and scheduled runs keep only the newest in their group.
-  queue: ${{ github.event_name == 'push' && 'max' || 'single' }}
+  cancel-in-progress: ${{ github.event_name != 'push' || github.ref == 'refs/heads/dev' }}
+  # Keep every waiting main push. A new dev push supersedes older runs in its branch group.
+  queue: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'max' || 'single' }}
 
 permissions:
   contents: read

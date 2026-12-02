@@ -187,12 +187,18 @@ kept on the bundle. This lets Gatekeeper assess the app delivered by a component
 the existing `codesign` environment, whose branch policy must allow `dev` for this exception. Pull requests, pushes and
 diagnostic dispatches keep their ordinary signing rules.
 
-The hosted macOS round trip installs the released 26.18 offline installer per user and updates it with that
-installation's Maintenance Tool. It uses the same run's qualified local component repository, so the first
-test build can be checked before the public testing feed exists. The job verifies the updated app's signature
-and Gatekeeper assessment, then opens the app with quarantine set. It uploads the full screen after ten
-seconds, the tool log, and the launch and screen capture statuses. A fresh test-build publication waits for
-the updated app to pass assessment and run.
+On hosted macOS, the pre-publication assessment installs the public 26.18 offline installer per user and
+updates it through its Maintenance Tool using the qualified local repository. Publication requires valid
+signatures and Gatekeeper's Notarized Developer ID acceptance. A recovered installer attempt needs its own
+successful assessment.
+
+After publication, a bounded poll waits for the public testing feed and macOS repository. A fresh hosted
+macOS runner installs 26.18, sets `update-channel.txt` as the app's Preferences switch does, and adds the
+public repository through 26.18's headless Maintenance Tool. It verifies the updated signature and
+Gatekeeper assessment, then opens the quarantined bundle with the app's own window capture and startup
+receipt enabled. Launch and capture have a 60-second limit. The hosted job uploads the app's window PNG,
+startup receipt and logs. A missing receipt or capture fails the round trip, while the published build
+remains available.
 
 Windows test builds can use the existing DigiCert KeyLocker signer when the maintainers confirm capacity and set the
 repository variable `CODESIGN_WIN_TEST_BUILDS` to `true`. DigiCert documents an allowance of 1,000 signatures per

@@ -38,7 +38,7 @@
 
 namespace edi_app {
 std::optional<ReleaseKey> release_version_key(const QString& value) {
-    static const QRegularExpression year(QStringLiteral(R"(\A([1-9][0-9])\.([1-9][0-9]*)\z)"));
+    static const QRegularExpression year(QStringLiteral(R"(\A([1-9][0-9])\.([1-9][0-9]*)(?:\.([1-9][0-9]*))?\z)"));
     static const QRegularExpression old(QStringLiteral(R"(\A([0-9]{4})\.(0[1-9]|1[0-2])\.(0|[1-9][0-9]*)\z)"));
     const auto number = [](const QString& text) {
         bool ok = false;
@@ -47,8 +47,9 @@ std::optional<ReleaseKey> release_version_key(const QString& value) {
     };
     if (const auto match = year.match(value); match.hasMatch()) {
         const auto yy = number(match.captured(1)), n = number(match.captured(2));
-        if (!yy || !n) return {};
-        return ReleaseKey{2000 + *yy, 1, *n, 0};
+        const auto preview = match.capturedLength(3) > 0 ? number(match.captured(3)) : std::optional<quint64>(0);
+        if (!yy || !n || !preview) return {};
+        return ReleaseKey{2000 + *yy, 1, *n, *preview};
     }
     const auto match = old.match(value);
     if (!match.hasMatch()) return {};
