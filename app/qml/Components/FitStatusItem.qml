@@ -180,6 +180,7 @@ Control {
     // progress bar.
     background: Item {
         Rectangle {
+            id: frame
             readonly property int outline: control.framed && control.outlined ? 1 : 0
 
             anchors.verticalCenter: parent.verticalCenter
@@ -197,6 +198,7 @@ Control {
             border.color: control.visualFocus && control.clickable ? EaStyle.Colors.themeAccent : control.frameBorderColor
         }
     }
+    readonly property Item tutorialFrame: framed ? frame : null
 
     TextMetrics {
         id: ink

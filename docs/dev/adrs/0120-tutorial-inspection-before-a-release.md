@@ -22,12 +22,14 @@ same class kept coming back in lessons not yet looked at.
 
 1. **Before every release**, after `dev` is green and before the release pull request (ADR-0115 point 5), every lesson
    and every tour is replayed on the release candidate:
-   - every app tutorial is walked by Next alone, with a settled capture of each card;
+   - every app tutorial is walked by Next alone, with a settled capture of each card at 1440×900 and 1024×700
+     in the light theme, and the assistant lessons also have a walk with a connected provider;
    - every lesson notebook is executed with its outputs kept (`website/run_notebooks.py --lessons`);
    - every lesson's command-line steps are run with their real output (`tools/docs/lesson_cli.py`).
-2. **The replay checks covering mechanically.** Once a card has settled, the walk fails if the card covers the element
-   it points at, or anything the step names in `reads`. For a chart, the element is its plotted data: points, curves,
-   ticks. The same test places the card: beside its element, else over a part of the chart that its data leave empty.
+2. **The replay checks the visible geometry.** On the first settled frame after Next, the card is fully opaque.
+   The walk checks that the arrow touches the target edge, the rounded outline fits inside the target, and the
+   card leaves the target and the controls used by this and the next step visible. The app first tries empty
+   space, then empty plot area, then unused controls. The learner can move the card by its header grip.
    The walk also fails a card that points at a group in place of the control its step names, and
    `tools/docs/card_targets.py --check` refuses a card whose target is a group while its step asks for an action.
 3. **Every card points at exactly the control its text names**, outlined and with the pointer on it: a button, field,
@@ -36,7 +38,8 @@ same class kept coming back in lessons not yet looked at.
    The card's title says the action. A card is laid out as one small muted header row (the section name and Step N of
    M), a thin line, then the instruction as its main, larger text. Its colours are the theme's amber tokens
    (`AppColors.calloutBackground`, `calloutBorder`, `calloutHeader`, for both themes), never the blue accent; the
-   outline round the target uses the border colour.
+   outline round the target uses the border colour. The card sits above the status bar and below the app bar.
+   It has no arrow or outline when the step uses no visible control. Modal dialogs appear above the card.
 4. **Three inspectors run in parallel**, one per interface: the app captures, the executed notebooks and the command-line
    runs. Each reads what the replay produced and changes nothing. Each checks every lesson and tour against this list,
    whose full wording is the inspectors' checklist `x-tutorial-inspect` in the tooling repository; the two change

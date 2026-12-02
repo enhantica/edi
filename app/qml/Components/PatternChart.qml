@@ -645,10 +645,19 @@ Item {
         }
     }
 
+    // The full pattern below the toolbar, including its shared horizontal axis.
+    Item {
+        id: patternFrame
+        y: chart.topHeight
+        width: chart.width
+        height: chart.height - y - chart.bottomMargin
+    }
+
     ChartView {
         id: mainView
 
         objectName: "chart.view.main"
+        readonly property Item tutorialFrame: patternFrame
         y: chart.topHeight
         width: parent.width
         height: chart.mainHeight + (chart.bottomView === mainView ? chart.xLabelsHeight : chart.mainAxisHeight)
