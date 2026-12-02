@@ -99,7 +99,8 @@ Popup {
     property int waitStep: -1
     readonly property bool waiting: waitText !== "" && waitStep === step
     // Along the callout's edge facing the control, where the pointer points from.
-    property real pointerAt: 0
+    property point arrowAnchor: Qt.point(0, 0)
+    readonly property real pointerAt: panel.side === "above" || panel.side === "below" ? panel.arrowAnchor.x - panel.x : panel.arrowAnchor.y - panel.y
     // Reaches the compact buttons inset in the app bar and dialog footer at this scale.
     readonly property real arrowReach: EaStyle.Sizes.fontPixelSize * 1.8
     readonly property real arrowHalfBase: EaStyle.Sizes.fontPixelSize * 0.6
@@ -2392,6 +2393,33 @@ Popup {
         return height + Math.max(0, visibleCount - 1) * panel.contentItem.spacing;
     }
 
+    function edgeMidpoint(rect, side) {
+        switch (side) {
+        case "above":
+            return Qt.point(rect.x + rect.width / 2, rect.y);
+        case "below":
+            return Qt.point(rect.x + rect.width / 2, rect.y + rect.height);
+        case "left":
+            return Qt.point(rect.x, rect.y + rect.height / 2);
+        default:
+            return Qt.point(rect.x + rect.width, rect.y + rect.height / 2);
+        }
+    }
+
+    function originAtEdge(side, anchor, along, width, height) {
+        const gap = panel.arrowReach - 0.5;
+        switch (side) {
+        case "above":
+            return Qt.point(along, anchor.y - gap - height);
+        case "below":
+            return Qt.point(along, anchor.y + gap);
+        case "left":
+            return Qt.point(anchor.x - gap - width, along);
+        default:
+            return Qt.point(anchor.x + gap, along);
+        }
+    }
+
     function choosePlacement(geometry, sides, protectedControls, plots, controls, cardWidth = panel.width, cardHeight = panel.height, allowFallback = true) {
         const rect = geometry.rect;
         const margin = EaStyle.Sizes.fontPixelSize;
@@ -2417,8 +2445,9 @@ Popup {
         for (const side of sides) {
             const vertical = side === "above" || side === "below";
             const size = vertical ? cardWidth : cardHeight;
-            const centre = (vertical ? cx : cy) - size / 2;
-            const middle = vertical ? cx : cy;
+            const anchor = panel.edgeMidpoint(rect, side);
+            const middle = vertical ? anchor.x : anchor.y;
+            const centre = middle - size / 2;
             const minimum = Math.max(vertical ? minX : minY, middle - size + panel.arrowMargin);
             const maximum = Math.min(vertical ? maxX : maxY, middle - panel.arrowMargin);
             if (minimum > maximum)
@@ -2429,11 +2458,10 @@ Popup {
                 const end = start + (vertical ? r.width : r.height);
                 positions.push(clamp(start - size, minimum, maximum), clamp(end, minimum, maximum));
             }
-            const gap = panel.arrowReach - 0.5;
-            const x = side === "left" ? rect.x - gap - cardWidth : rect.x + rect.width + gap;
-            const y = side === "above" ? rect.y - gap - cardHeight : rect.y + rect.height + gap;
-            for (const pos of positions)
-                add(side, vertical ? pos : x, vertical ? y : pos, Math.abs(pos - centre));
+            for (const pos of positions) {
+                const origin = panel.originAtEdge(side, anchor, pos, cardWidth, cardHeight);
+                add(side, origin.x, origin.y, Math.abs(pos - centre));
+            }
         }
         let best = null, bestScore = Infinity;
         const scoreCandidate = candidate => {
@@ -2497,21 +2525,6 @@ Popup {
         return vertical ? Qt.point(along, tip) : Qt.point(tip, along);
     }
 
-    function setPointer(geometry) {
-        if (panel.side === "")
-            return;
-        const vertical = panel.side === "above" || panel.side === "below";
-        const offset = vertical ? panel.x : panel.y;
-        const length = vertical ? panel.width : panel.height;
-        const r = geometry.rect;
-        const centre = (vertical ? r.x + r.width / 2 : r.y + r.height / 2) - offset;
-        const edge = vertical ? panel.side === "above" ? r.y - panel.y : r.y + r.height - panel.y : panel.side === "left" ? r.x - panel.x : r.x + r.width - panel.x;
-        panel.pointerAt = centre;
-        const tip = panel.arrowTip(panel.width, panel.height);
-        if (centre < panel.arrowMargin - 0.01 || centre > length - panel.arrowMargin + 0.01 || Math.abs(edge - (vertical ? tip.y : tip.x)) > 0.01)
-            panel.side = "";
-    }
-
     // Inspect the painted outline and the path's tip in the same scene as the resolved control.
     function coverageProblem() {
         panel.inspectedControls = "";
@@ -2558,10 +2571,10 @@ Popup {
             problems.push(`the card points at the group ${panel.placedTarget.objectName}, not at its control ${panel.current.target}`);
         const tip = pointerTip.mapToItem(Overlay.overlay, 0, 0);
         const horizontal = panel.side === "above" || panel.side === "below";
-        const edge = panel.side === "above" ? r.y : panel.side === "below" ? r.y + r.height : panel.side === "left" ? r.x : r.x + r.width;
-        const along = horizontal ? tip.x : tip.y;
-        const middle = horizontal ? r.x + r.width / 2 : r.y + r.height / 2;
-        if (!pointer.visible || Math.hypot((horizontal ? tip.y : tip.x) - edge, along - middle) > 2)
+        const expected = panel.edgeMidpoint(r, panel.side);
+        if (!pointer.visible)
+            problems.push(`no room for a centred arrow to ${panel.current.target}`);
+        else if (Math.hypot(tip.x - expected.x, tip.y - expected.y) > 2)
             problems.push(`the arrow misses the edge midpoint of ${panel.current.target}`);
         if (pointer.visible && (past(horizontal ? pointer.height : pointer.width, panel.arrowReach) || past(horizontal ? pointer.width : pointer.height, panel.arrowHalfBase * 2)))
             problems.push("the arrow is the wrong size");
@@ -2622,11 +2635,11 @@ Popup {
         let sides = [];
         if (item) {
             if (target.startsWith("appBar.") || target === "assistant.toggle")
-                sides = ["below"];
+                sides = ["below", "right", "left", "above"];
             else if (target.startsWith("mainArea.tab."))
                 sides = ["below", "right", "left", "above"];
             else if (target.startsWith("statusBar."))
-                sides = ["above"];
+                sides = ["above", "left", "right", "below"];
             else if (inSidebar)
                 sides = ["left", "above", "below", "right"];
             else
@@ -2662,13 +2675,23 @@ Popup {
         }
         panel.placedWidth = cardWidth;
         const margin = EaStyle.Sizes.fontPixelSize;
-        panel.x = position ? position.x : (width - panel.width) / 2;
-        panel.y = position ? position.y : (height - panel.height) / 2;
-        if (panel.draggedStep === panel.step) {
+        const moved = panel.draggedStep === panel.step && (panel.dragOffset.x !== 0 || panel.dragOffset.y !== 0);
+        panel.side = position && item && r.width > 4 && r.height > 4 && !moved ? position.side : "";
+        if (panel.side !== "") {
+            panel.arrowAnchor = panel.edgeMidpoint(r, panel.side);
+            const along = panel.side === "above" || panel.side === "below" ? position.x : position.y;
+            // Use the size that will draw the arrow. A width change can reflow the text after the trial placement.
+            const origin = panel.originAtEdge(panel.side, panel.arrowAnchor, along, panel.width, panel.height);
+            panel.x = origin.x;
+            panel.y = origin.y;
+        } else {
+            panel.x = position ? position.x : (width - panel.width) / 2;
+            panel.y = position ? position.y : (height - panel.height) / 2;
+        }
+        if (moved) {
             panel.x = Math.max(margin, Math.min(width - panel.width - margin, panel.x + panel.dragOffset.x));
             panel.y = Math.max(margin, Math.min(height - panel.height - margin, panel.y + panel.dragOffset.y));
         }
-        panel.side = position ? position.side : "";
         if (!item || r.width <= 4 || r.height <= 4)
             return;
         const parent = popup ?? Overlay.overlay;
@@ -2683,7 +2706,6 @@ Popup {
         panel.outlineBox.height = r.height - 4;
         panel.outlineBox.radius = Math.min(geometry.radius, (r.width - 4) / 2, (r.height - 4) / 2);
         panel.outlineBox.visible = true;
-        panel.setPointer(geometry);
     }
 
     objectName: "tutorial"

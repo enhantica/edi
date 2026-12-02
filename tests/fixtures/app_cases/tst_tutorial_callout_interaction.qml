@@ -59,6 +59,29 @@ TestCase {
         compare(wrapped.side, "below");
         verify(!panel.intersects(Qt.rect(wrapped.x, wrapped.y, 12 * em, 215), projectTitle));
 
+        window.width = 1024;
+        window.height = 700;
+        tryCompare(window, "width", 1024);
+        const targetInMiddle = Qt.rect(450, 260, 100, 34);
+        const occupiedLeft = Qt.rect(0, 130, 450, 230);
+        const alternate = panel.choosePlacement({
+            rect: targetInMiddle
+        }, ["left", "right", "below", "above"], [
+            {
+                rect: occupiedLeft
+            },
+            {
+                rect: targetInMiddle
+            }
+        ], [], [], 350, 130, false);
+        compare(alternate.side, "right");
+        const anchor = panel.edgeMidpoint(targetInMiddle, alternate.side);
+        const origin = panel.originAtEdge(alternate.side, anchor, alternate.y, 350, 130);
+        compare(anchor, Qt.point(550, 277));
+        compare(origin.x - panel.arrowReach + 0.5, anchor.x);
+        window.width = 1440;
+        window.height = 900;
+
         const grip = findChild(panel.contentItem, "tutorial.grip");
         const pointer = findChild(panel.background, "tutorial.pointer");
         const oldX = panel.x;
