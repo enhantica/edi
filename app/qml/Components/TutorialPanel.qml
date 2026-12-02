@@ -2047,7 +2047,10 @@ Popup {
         return null;
     }
     function dialogOwner(popup) {
-        return popup ? ItemLocator.findUnder(popup, "tutorial.dialogOwner")?.owner ?? null : null;
+        if (!popup)
+            return null;
+        // Online search supplies its own content item and its own owner reference.
+        return ItemLocator.findUnder(popup, "onlineLoad.content")?.owner ?? ItemLocator.findUnder(popup, "tutorial.dialogOwner")?.owner ?? null;
     }
 
     function labelInkRect(label) {

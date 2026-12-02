@@ -48,6 +48,8 @@ AppDialog {
     property bool showsLocation: true
 
     title: qsTr("Create project")
+    contentWidth: form.implicitWidth
+    contentHeight: form.implicitHeight
 
     // Whether the user chose Replace for a project already at the location (replaceAsked); reset at every opening.
     property bool replaceExisting: false
@@ -97,6 +99,8 @@ AppDialog {
     // Main layout
 
     Column {
+        id: form
+
         spacing: EaStyle.Sizes.fontPixelSize
 
         // Project name field
