@@ -461,6 +461,8 @@ void CopilotSession::retire() {
     model_default_efforts_.clear();
     complete_model_ids_.clear();
     models_emitted_ = false;
+    quota_read_at_ = 0;
+    quota_reported_ = false;
 }
 
 quint64 CopilotSession::generation() const noexcept { return process_.generation(); }
