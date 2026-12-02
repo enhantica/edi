@@ -269,11 +269,10 @@ steps:
   python: "for name in ('adp_11', 'adp_22', 'adp_33', 'adp_12', 'adp_13', 'adp_23'):\n    component = getattr(tensor, name)\n\
     \    kind = 'held by symmetry' if component.symmetry_constrained else 'fitted'\n    print(name, component, f'{component.value:.12f}',\
     \ kind)"
-  cli: '# The atom site row, then the tensor row: 11 and 12 with their uncertainties,
-
-    # then the tied 22, 33, 13 and 23, rounded the same way without one.
-
-    grep ''^Y2 '' y2o3/structures/y2o3.edi'
+  cli: |
+    # Print the six fitted tensor components for Y2 in column order.
+    awk '$1 == "_atom_site_aniso.id" { tensor = 1 }
+         tensor && $1 == "Y2" { print; exit }' y2o3/structures/y2o3.edi
   callouts:
   - title: Open the Structure page
     text: Open the **Structure** page.
@@ -301,13 +300,11 @@ steps:
     - atomSiteAdp.ani13.1
     - atomSiteAdp.ani23.1
   explain: 'β11 = 0.00070(14) and β12 = -0.00009(18) are fitted. β22 and β33 equal β11, and β13 and β23 equal β12, to every
-    digit. A tied component takes its value, and the uncertainty shown with it, from the one it follows: it has no uncertainty
-    of its own. Python and the command line save the tied components rounded like the fitted ones, without brackets: 0.0007
-    and -0.00009.'
+    digit before rounding. A tied component has no separately fitted uncertainty. In the saved tensor row, compare
+    the groups of numbers within the precision shown.'
 results:
-- 'The fitted tensor of Y2: β11 = 0.00070(14) and β12 = -0.00009(18). In memory the tied components equal them to every digit:
-  β22 = β33 = 0.000696251836 and β13 = β23 = -0.000091583845.'
-- Saved by Python or the command line, the tensor row reads `Y2 0.00070(14) 0.0007 0.0007 -0.00009(18) -0.00009 -0.00009`.
+- Y2 has fitted values β11 = 0.00070(14) and β12 = −0.00009(18). The 22 and 33 components follow 11, and the 13 and 23
+  components follow 12.
 - Accept reduced χ² within ±0.01 and β11 and β12 within ±0.00001 of the values above; the tied components equal the ones they
   follow exactly.
 data:
