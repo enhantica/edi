@@ -45,6 +45,8 @@ same class kept coming back in lessons not yet looked at.
    Beside a dialog, the card wraps to fit the free side of the window when at least 12 em are available.
    If a control near the dialog's edge lacks room for the card, shift the dialog sideways when both fit in the
    window and the card stays clear of the controls the step names.
+   In magnetic symmetry analysis, blank space can hold the card. The group boxes and list rows stay clear.
+   If a toolbar or footer control still has no clear facing edge, leave space beside its row until the step ends.
    Fit results keep the entire summary visible and let the agreement table scroll horizontally if the card needs the space.
    The modeless online search can also place a card in blank space inside its window. Its title, controls, labels
    and populated results stay clear.

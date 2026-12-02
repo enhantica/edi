@@ -2563,8 +2563,10 @@ Popup {
     property AppDialog dockedDialog: null
 
     function releaseDockedDialog() {
-        if (dockedDialog)
+        if (dockedDialog) {
             dockedDialog.tutorialX = NaN;
+            dockedDialog.clearTutorialSpace?.();
+        }
         dockedDialog = null;
     }
     property rect placedTargetRect
@@ -2641,7 +2643,7 @@ Popup {
         return [...new Set(problems)].join("; ");
     }
 
-    function makeSpaceBesideDialog(popup, rect, dialogRect, controls) {
+    function makeSpaceBesideDialog(popup, item, rect, dialogRect, controls) {
         const owner = panel.dialogOwner(popup);
         if (!owner || panel.dockedDialog === owner)
             return false;
@@ -2680,7 +2682,7 @@ Popup {
                 }
             }
         }
-        if (!Number.isFinite(bestX))
+        if (!Number.isFinite(bestX) && !owner.makeTutorialSpace?.(item, Math.ceil(panel.arrowReach + panel.heightAtWidth(26 * panel.instructionSize))))
             return false;
         panel.releaseDockedDialog();
         panel.dockedDialog = owner;
@@ -2817,7 +2819,7 @@ Popup {
         }
         // Keep the fallback visible while the dialog or page makes room for the centred arrow.
         if (!panel.settling && item && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
-            const room = popup ? panel.makeSpaceBesideDialog(popup, r, dialogRect, keepClear) : panel.makeSpaceForTarget(target, item, r, keepClear, preferredWidth, window);
+            const room = popup ? panel.makeSpaceBesideDialog(popup, item, r, dialogRect, keepClear) : panel.makeSpaceForTarget(target, item, r, keepClear, preferredWidth, window);
             if (room)
                 Qt.callLater(panel.place);
         }
