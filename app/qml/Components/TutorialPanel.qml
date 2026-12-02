@@ -2320,16 +2320,20 @@ Popup {
             panel.placementItems(child, plots, controls);
     }
 
-    function choosePlacement(geometry, sides, keepClear, plots, controls) {
+    function choosePlacement(geometry, sides, protectedControls, plots, controls) {
         const rect = geometry.rect;
         const margin = EaStyle.Sizes.fontPixelSize;
         const maxX = Overlay.overlay.width - panel.width - margin;
-        const maxY = Overlay.overlay.height - panel.height - margin;
+        const appBar = protectedControls.find(entry => entry.name === "appBar")?.rect;
+        const statusBar = protectedControls.find(entry => entry.name === "statusBar")?.rect;
+        const minY = Math.max(margin, appBar ? appBar.y + appBar.height : 0);
+        const maxY = Math.min(Overlay.overlay.height - margin, statusBar ? statusBar.y : Infinity) - panel.height;
+        const keepClear = protectedControls.map(entry => entry.rect);
         const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
         const cx = rect.x + rect.width / 2, cy = rect.y + rect.height / 2;
         const candidates = [];
         const add = (side, x, y, travel) => {
-            if (x >= margin && x <= maxX && y >= margin && y <= maxY)
+            if (x >= margin && x <= maxX && y >= minY && y <= maxY)
                 candidates.push({
                     side,
                     x,
@@ -2342,7 +2346,7 @@ Popup {
             const size = vertical ? panel.width : panel.height;
             const centre = (vertical ? cx : cy) - size / 2;
             const edge = panel.pointerRange(geometry, vertical);
-            const minimum = Math.max(margin, edge[0] - size + panel.arrowMargin);
+            const minimum = Math.max(vertical ? margin : minY, edge[0] - size + panel.arrowMargin);
             const maximum = Math.min(vertical ? maxX : maxY, edge[1] - panel.arrowMargin);
             if (minimum > maximum)
                 continue;
@@ -2361,7 +2365,7 @@ Popup {
         if (candidates.length === 0) {
             for (let i = 0; i <= 6; ++i)
                 for (let j = 0; j <= 6; ++j) {
-                    const x = margin + (maxX - margin) * i / 6, y = margin + (maxY - margin) * j / 6;
+                    const x = margin + (maxX - margin) * i / 6, y = minY + (maxY - minY) * j / 6;
                     add("", x, y, Math.hypot(x + panel.width / 2 - cx, y + panel.height / 2 - cy));
                 }
         }
@@ -2504,7 +2508,7 @@ Popup {
         const inSidebar = item && sidebarRect.width > 0 && (panel.isWithin(item, sidebar) || r.x >= sidebarRect.x - 1 && r.x + r.width <= sidebarRect.x + sidebarRect.width + 1);
         let sides = [];
         if (item) {
-            if (target.startsWith("appBar.") || target === "assistant.toggle")
+            if (target.startsWith("appBar.") || target.startsWith("mainArea.tab.") || target === "assistant.toggle")
                 sides = ["below"];
             else if (target.startsWith("statusBar."))
                 sides = ["above"];
@@ -2517,9 +2521,12 @@ Popup {
         panel.placementItems(popup ?? main, plots, controls);
         if (!popup)
             panel.placementItems(sidebar, plots, controls);
-        const keepClear = panel.protectedControls(window, item).map(entry => entry.rect);
+        const keepClear = panel.protectedControls(window, item);
         if (item)
-            keepClear.push(r);
+            keepClear.push({
+                name: target,
+                rect: r
+            });
         const position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls);
         const margin = EaStyle.Sizes.fontPixelSize;
         panel.x = position ? position.x : (width - panel.width) / 2;

@@ -3043,7 +3043,11 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"perf-slider-lbco-3-after-five-fits", fits + QStringList{"timed-slider:30"}});
     }
     if (!only.isEmpty()) {
-        std::erase_if(steps_, [&only](const Step& step) { return !step.image.startsWith(only); });
+        const bool tutorial = only.startsWith(QLatin1String("tutorials-")) &&
+                              std::any_of(steps_.begin(), steps_.end(), [&only](const Step& step) { return step.image.startsWith(only); });
+        std::erase_if(steps_, [&only, tutorial](const Step& step) {
+            return !step.image.startsWith(only) && !(tutorial && step.image == QLatin1String("tutorials-00-start"));
+        });
     }
 }
 
@@ -4980,7 +4984,7 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             walk(window_.contentItem());
         }
     }
-    // Read the first presented step after Next, before the capture delay and without another input event.
+    // Read opacity on the first presented step after Next. Give the geometry a frame to settle.
     if (coverage_checked_ != id + u'/' + QString::number(now)) {
         const bool moving = panel->property("settling").toBool() || panel->property("revealing").toBool() ||
                             panel->property("starting").toBool();
@@ -4997,13 +5001,21 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             what = QStringLiteral("the card did not settle");
         } else if (panel->property("opacity").toDouble() < 1.0) {
             what = QStringLiteral("the card was not fully opaque after Next");
+        } else if (waited_ms < 500) {
+            coverage_checked_.clear();
+            QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] {
+                tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms);
+            });
+            return;
         } else if (!QMetaObject::invokeMethod(panel, "coverageProblem", Q_RETURN_ARG(QVariant, problem))) {
             what = QStringLiteral("could not check the card geometry");
         } else {
             what = problem.toString();
         }
-        std::fprintf(stderr, "edi_app --demo: card-check %s %d %s\n", qPrintable(id), now + 1 - first,
-                     what.isEmpty() ? "pass" : "fail");
+        // Next-only replay measures geometry but cannot exercise real account or outside assistant actions.
+        const bool needs_assistant = id.startsWith(QLatin1String("lesson-7."));
+        const char* result = !what.isEmpty() ? "fail" : needs_assistant ? "unverified" : "pass";
+        std::fprintf(stderr, "edi_app --demo: card-check %s %d %s\n", qPrintable(id), now + 1 - first, result);
         if (!what.isEmpty()) {
             const QString message = QStringLiteral("tutorial %1 step %2: %3").arg(id).arg(now + 1 - first).arg(what);
             if (!qEnvironmentVariableIsSet("EDI_DEMO_REPORT_ONLY")) {
