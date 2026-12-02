@@ -30,7 +30,7 @@ same class kept coming back in lessons not yet looked at.
    The arrow is a small triangle of fixed height and width. The card moves and the arrow slides along its straight
    edge so the tip touches the midpoint of the facing target edge. The walk checks the arrow size and a tip within
    2 px of that midpoint. The outline follows the full target border 2 px in, including on dialog buttons and text
-   viewports. It leaves content readable. The walk also checks that the
+   viewports. It follows rows and dialogs as they move during layout and leaves content readable. The walk also checks that the
    card leaves the target and the controls used by this and the next step visible. The app first tries empty
    space, then empty plot area, then unused controls. Placement reads the view and sidebar on screen. When
    the sidebar sits below the chart, controls above it are outside the sidebar. A chart tab can use either side

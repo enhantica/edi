@@ -1900,7 +1900,8 @@ Popup {
             "constraint": "constraints.list",
             "background": "background.list",
             "excludedRegion": "excludedRegions.list",
-            "singleCrystal.reflections": "singleCrystal.reflections"
+            "singleCrystal.reflections": "singleCrystal.reflections",
+            "magnetic": "magnetic.candidates"
         })
     // A table row's control below what its list shows ("background.intensity.4"), or a parameter's row
     // ("parameters.name@La.adp_iso"): the list scrolled to the row, which builds it.
@@ -2477,6 +2478,7 @@ Popup {
     }
 
     property Item placedTarget: null
+    property rect placedTargetRect
     property string targetHelp: ""
     property string inspectedControls: ""
     property int draggedStep: -1
@@ -2596,6 +2598,7 @@ Popup {
             radius: 0
         };
         const r = geometry.rect;
+        panel.placedTargetRect = r;
         const popup = item ? panel.popupOf(item) : null;
         const dialogRect = popup ? ItemLocator.visibleRect(popup) : null;
         const gap = panel.arrowReach - 0.5;
@@ -2704,6 +2707,19 @@ Popup {
             NumberAnimation {
                 duration: 150
             }
+        }
+    }
+
+    Connections {
+        target: Overlay.overlay ? Overlay.overlay.Window.window : null
+        enabled: panel.opened && !panel.settling && panel.placedTarget !== null
+
+        function onAfterAnimating() {
+            // A scrolled row or a growing popup can move between placement timer ticks.
+            const placed = panel.placedTargetRect;
+            const live = panel.targetGeometry(panel.placedTarget).rect;
+            if (live.x !== placed.x || live.y !== placed.y || live.width !== placed.width || live.height !== placed.height)
+                panel.place();
         }
     }
 
