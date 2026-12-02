@@ -233,17 +233,23 @@
         },
         {
           "title": "Compare the moment sizes",
-          "text": "Candidate B's moments: **|M|** of Co1 about 1.5 μB and **My** of Co2 about 0.5 μB. A Co²⁺ ion with three unpaired electrons gives 3 μB from spin alone, and its orbital moment can add more. Candidate A's 3.15 and 2.59 μB are of that size, candidate B's are far below it. This is a plausibility check: the fit statistics decide.",
+          "text": "For candidate B, Co1 has **|M|** about 1.45(16) μB and Co2 has **My** about 0.53(40) μB. Single-crystal measurements on Co₂SiO₄ at 2.5 K give 3.87(3) and 3.35(2) μB.",
           "page": "structure",
-          "target": "atomSiteMoments.list",
-          "tab": "basic"
+          "target": "atomSiteMoment.modulus.0",
+          "tab": "basic",
+          "reads": [
+            "atomSiteMoment.my.1"
+          ]
         },
         {
           "title": "Compare the allowed components",
           "page": "structure",
           "tab": "basic",
-          "target": "atomSiteMoments.list",
-          "text": "The **Symmetry** column is the same as for candidate A: **Mx,My,Mz** on Co1 and **0,My,0** on Co2. Both groups allow these components on each site. They differ in how the moments of the 4 equivalent Co atoms of a site are related: in 62.448 they add up to a net moment, in 62.441 they cancel."
+          "target": "atomSiteMoment.symmform.0",
+          "text": "The **Symmetry** column is the same as for candidate A: **Mx,My,Mz** on Co1 and **0,My,0** on Co2. Both groups allow these components on each site. They differ in how the moments of the 4 equivalent Co atoms of a site are related: in 62.448 they add up to a net moment, in 62.441 they cancel.",
+          "reads": [
+            "atomSiteMoment.symmform.1"
+          ]
         },
         {
           "title": "Open the Analysis page",
@@ -254,7 +260,7 @@
         },
         {
           "title": "Choose the candidate",
-          "text": "Candidate B ends at a reduced χ² of about 57.0, candidate A at about 6.25. Keep the candidate with the lower value only if its residual is also smaller at the magnetic peaks: here candidate A, saved in `cosio_candidate_a`. Its moments, about 3 μB, are also plausible for Co²⁺. Next: lesson 5.5, Type IV.",
+          "text": "Candidate A gives reduced χ² 6.25 rather than 57.03 and leaves smaller residuals at the magnetic peaks. Keep candidate A in `cosio_candidate_a`. Next is lesson 5.5, Type IV.",
           "page": "analysis",
           "target": "statusBar.fit.values"
         }
