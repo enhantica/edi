@@ -50,6 +50,7 @@ same class kept coming back in lessons not yet looked at.
    In magnetic symmetry analysis, blank space can hold the card. The group boxes and list rows stay clear.
    If a toolbar or footer control still has no clear facing edge, leave space beside its row until the step ends.
    Fit results keep the entire summary visible and let the agreement table scroll horizontally if the card needs the space.
+   The workflow can also reserve a gap beside a chart toolbar, Text viewport or assistant header.
    The modeless online search can also place a card in blank space inside its window. Its title, controls, labels
    and populated results stay clear.
    A card dragged away loses its arrow. The outline pulses once on release, and Next places the card by the new target.

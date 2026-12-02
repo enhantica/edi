@@ -92,8 +92,9 @@ EaComponents.SideBarColumn {
     Rectangle {
         id: container
 
+        y: tab.shown ? AppState.tutorialSpaceFor("textView") : 0
         width: tab.width
-        height: Math.max(AppSizes.textViewMinimumHeight, tab.height)
+        height: Math.max(AppSizes.textViewMinimumHeight, tab.height - y)
         color: EaStyle.Colors.textViewBackground
         Behavior on color {
             EaAnimations.ThemeChange {}
@@ -162,9 +163,17 @@ EaComponents.SideBarColumn {
         }
 
         // The controls float over the text's top right corner; no row is kept for them (the owner, 2026-11-22).
+        Item {
+            id: textFrame
+            anchors.fill: parent
+            anchors.topMargin: {
+                const space = tab.shown ? AppState.tutorialSpaceFor("textShow") : 0;
+                return space > 0 ? controls.y + controls.height + space : 0;
+            }
+        }
         Flickable {
             id: textView
-            anchors.fill: parent
+            anchors.fill: textFrame
             anchors.topMargin: AppSizes.textViewPadding
             anchors.bottomMargin: AppSizes.textViewPadding
             anchors.leftMargin: AppSizes.textViewPadding
@@ -188,7 +197,7 @@ EaComponents.SideBarColumn {
             TextEdit {
                 id: textEdit
                 objectName: "text.view"
-                readonly property Item tutorialFrame: container
+                readonly property Item tutorialFrame: textFrame
                 readonly property Item tutorialContent: textView
                 readOnly: !tab.editable
                 selectByMouse: true

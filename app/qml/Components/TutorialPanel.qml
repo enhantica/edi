@@ -2389,11 +2389,18 @@ Popup {
             if (control && control !== item && panel.onCurrentTabs(control) && ItemLocator.shown(control))
                 controls.push({
                     name,
-                    rect: ItemLocator.visibleRect(panel.visualTarget(control)),
+                    rect: name === next?.target && next.check === `open:${name}` && !(panel.current.reads ?? []).includes(name) ? panel.groupHeaderRect(control) : ItemLocator.visibleRect(panel.visualTarget(control)),
                     popup: panel.popupOf(control)
                 });
         }
         return controls;
+    }
+
+    function groupHeaderRect(control) {
+        const rect = ItemLocator.visibleRect(panel.visualTarget(control));
+        if (control.collapsible !== undefined)
+            return Qt.rect(rect.x, rect.y, rect.width, Math.min(rect.height, EaStyle.Sizes.fontPixelSize * 2.5));
+        return rect;
     }
 
     function intersects(a, b) {
@@ -2644,7 +2651,7 @@ Popup {
     }
 
     function makeSpaceBesideDialog(popup, rect, dialogRect, controls, item = null) {
-        const owner = panel.dialogOwner(popup);
+        const owner = panel.dialogOwner(popup) as AppDialog;
         if (!owner || panel.dockedDialog === owner)
             return false;
         const gap = panel.arrowReach - 0.5;
@@ -2693,6 +2700,7 @@ Popup {
     function makeSpaceForTarget(target, item, rect, keepClear, cardWidth, window) {
         let bar;
         let edge;
+        let above = false;
         if (target.startsWith("appBar.") || target === "assistant.toggle") {
             bar = "appBar";
             edge = keepClear.find(entry => entry.name === "appBar")?.rect;
@@ -2704,6 +2712,22 @@ Popup {
             edge = ItemLocator.visibleRect(item.TabBar.tabBar);
         } else if (panel.isWithin(item, ItemLocator.find(window, "mainArea.blockSelectorRow"))) {
             bar = "blockSelectors";
+        } else if (target.startsWith("chart.toolbar.") || target === "chart.view.main") {
+            const toolbar = ItemLocator.find(window, "chart.toolbar");
+            if (!toolbar)
+                return false;
+            bar = "chartToolbar";
+            edge = ItemLocator.visibleRect(toolbar);
+            above = target === "chart.view.main";
+        } else if (target === "text.show" || target === "text.view") {
+            bar = target === "text.show" ? "textShow" : "textView";
+            above = target === "text.view";
+        } else if (target === "assistant.connection") {
+            bar = "assistantHeader";
+            const header = ItemLocator.find(window, "assistant.header");
+            if (!header)
+                return false;
+            edge = ItemLocator.visibleRect(header);
         } else {
             const pickers = ItemLocator.find(window, "parameters.pickers");
             if (!pickers || !panel.isWithin(item, pickers))
@@ -2718,8 +2742,9 @@ Popup {
             return true;
         }
         const targetBottom = rect.y + rect.height;
-        const barBottom = edge?.height > 0 ? edge.y + edge.height : targetBottom;
-        const needed = Math.ceil(targetBottom + panel.arrowReach - 0.5 + panel.heightAtWidth(cardWidth) - barBottom + 1);
+        const barBottom = edge?.height > 0 ? edge.y + edge.height : above ? rect.y : targetBottom;
+        const offset = above ? 0 : targetBottom - barBottom;
+        const needed = Math.ceil(offset + panel.arrowReach - 0.5 + panel.heightAtWidth(cardWidth) + 1);
         const statusTop = keepClear.find(entry => entry.name === "statusBar")?.rect.y ?? Overlay.overlay.height;
         if (needed <= AppState.tutorialSpaceFor(bar) || barBottom + needed + 4 * panel.instructionSize >= statusTop)
             return false;
@@ -2821,14 +2846,14 @@ Popup {
         }
         // Keep the fallback visible while the dialog or page makes room for the centred arrow.
         if (!panel.settling && item && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
-            const room = popup ? panel.makeSpaceBesideDialog(popup, r, dialogRect, keepClear, item) : panel.makeSpaceForTarget(target, item, r, keepClear, preferredWidth, window);
+            const room = (popup && panel.makeSpaceBesideDialog(popup, r, dialogRect, keepClear, item)) || panel.makeSpaceForTarget(target, item, r, keepClear, preferredWidth, window);
             if (room)
                 Qt.callLater(panel.place);
         }
         panel.placedWidth = cardWidth;
         const margin = EaStyle.Sizes.fontPixelSize;
         const moved = panel.draggedStep === panel.step && (panel.dragOffset.x !== 0 || panel.dragOffset.y !== 0);
-        panel.side = position && item && r.width > 4 && r.height > 4 && !moved ? position.side : "";
+        panel.side = position?.covered === 0 && item && r.width > 4 && r.height > 4 && !moved ? position.side : "";
         if (panel.side !== "") {
             panel.arrowAnchor = panel.edgeMidpoint(r, panel.side);
             const along = panel.side === "above" || panel.side === "below" ? position.x : position.y;
