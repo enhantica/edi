@@ -49,6 +49,10 @@ def lesson_plans(output: Path) -> list[tuple[Path, int]]:
             record = records[lesson]
             if not any(step.get('app') for step in record['steps']):
                 continue
+            # The fast replay opens the lesson's start example; a lesson that starts from an empty
+            # project has none, and its built-in tutorial's walk replays it instead.
+            if not record['start'].get('cases'):
+                continue
             plan = output / 'plans' / f'lesson-{lesson}.js'
             plan.parent.mkdir(parents=True, exist_ok=True)
             plan.write_text(lesson_pages.app_plan(record), encoding='utf-8')
