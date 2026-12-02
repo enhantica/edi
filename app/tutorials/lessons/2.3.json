@@ -50,14 +50,19 @@
           "text": "The **Occ** column gives each site's occupancy. O1, O2 and O3 all start at 1, full sites.",
           "page": "structure",
           "target": "atomSite.occupancy.3",
+          "reads": [
+            "atomSite.occupancy.4",
+            "atomSite.occupancy.5",
+            "atomSite.label.3",
+            "atomSite.label.4",
+            "atomSite.label.5"
+          ],
           "tab": "basic"
         },
         {
           "title": "Compare with a shared site",
           "text": "A site that two elements share has two rows on one position, each with part of the occupancy. In the LBCO example of lessons 1.2 and 2.1, La and Ba both sit on Wyckoff position a at 0, 0, 0 with **Occ** 0.5 each: together they fill the site. Co₂SiO₄ has no shared site, so it stays open for the fit.",
-          "page": "structure",
-          "target": "group.atom_site",
-          "tab": "basic"
+          "page": "structure"
         },
         {
           "title": "Open the Analysis page",
