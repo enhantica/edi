@@ -677,6 +677,10 @@ jobs:
           platform: ${{ env.PLATFORM_SDK }}
       - *crysta-source
       - *app-inputs
+      # The CI evidence accepts this job's skipped static checks only after this step succeeded.
+      - name: App inputs unchanged, so the static checks do not run
+        if: steps.inputs.outputs.run == 'false'
+        run: echo "No app input changed since ${{ github.event.pull_request.base.sha }}; main's last run checked this code."
       - name: Restore this run's native build
         if: steps.inputs.outputs.run == 'true'
         run: pixi run core-build
@@ -751,6 +755,10 @@ jobs:
             exit 0
           fi
           python3 tools/ci/app_inputs.py "$BASE" HEAD >> "$GITHUB_OUTPUT"
+      # The CI evidence accepts this job's skipped static checks only after this step succeeded.
+      - name: App inputs unchanged, so the static checks do not run
+        if: steps.inputs.outputs.run == 'false'
+        run: echo "No app input changed since ${{ github.event.pull_request.base.sha }}; main's last run checked this code."
       - name: Fetch the build job's list and the static parts' reports
         if: ${{ steps.inputs.outputs.run == 'true' && env.STATIC_PARTS != '0' }}
         uses: actions/download-artifact@v4
