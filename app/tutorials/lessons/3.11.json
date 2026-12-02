@@ -47,29 +47,36 @@
           "tab": "basic"
         },
         {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page to see the fitted pattern.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
           "title": "Run the Le Bail fit",
           "text": "Press **Fit** in the status bar.",
-          "page": "structure",
+          "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
           "title": "Read the Le Bail result",
           "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.41. **Extracted intensities** reads 30: Le Bail takes them from the data, not from the atoms.",
-          "page": "structure",
+          "page": "analysis",
           "target": "fit.results.list"
         },
         {
           "title": "Close the fit results",
           "text": "Close the results with **OK** in the dialog.",
-          "page": "structure",
+          "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
         },
         {
           "title": "Open the Experiment page",
           "text": "Open the **Experiment** page.",
-          "page": "structure",
+          "page": "analysis",
           "target": "appBar.tab.experiment",
           "check": "page:experiment"
         },
@@ -131,29 +138,36 @@
           "tab": "basic"
         },
         {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page to see the fitted pattern.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
           "title": "Run the Pawley fit",
           "text": "Press **Fit** in the status bar.",
-          "page": "structure",
+          "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
           "title": "Read the Pawley result",
           "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.20. **Extracted intensities** reads 397 (Pawley, fitted). 52 of them end at zero, the lowest value Pawley allows, and stay there; the other 345 are free parameters of this fit.",
-          "page": "structure",
+          "page": "analysis",
           "target": "fit.results.list"
         },
         {
           "title": "Close the fit results",
           "text": "Close the results with **OK** in the dialog.",
-          "page": "structure",
+          "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
         },
         {
           "title": "Open the Experiment page",
           "text": "Open the **Experiment** page.",
-          "page": "structure",
+          "page": "analysis",
           "target": "appBar.tab.experiment",
           "check": "page:experiment"
         },

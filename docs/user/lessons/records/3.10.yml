@@ -228,9 +228,14 @@ steps:
     \ r; if (r > hi) hi = r }\n  END { print \"residual from\", lo, \"to\", hi }' lab/experiments/lab.edi\npython -m edi fit\
     \ lab"
   callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page to see the fitted pattern.
+    page: experiment
+    target: appBar.tab.analysis
+    check: page:analysis
   - title: Run the fit
     text: Press **Fit** in the status bar.
-    page: experiment
+    page: analysis
     target: statusBar.fit.button
     check: fit-done
   explain: Before the fit, the residual (measured minus calculated) on the fitted points runs from about −17,700 to +13,300
@@ -266,11 +271,11 @@ steps:
   callouts:
   - title: Read the fit result
     text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.98.
-    page: experiment
+    page: analysis
     target: fit.results.list
   - title: Close the fit results
     text: Close the results with **OK** in the dialog.
-    page: experiment
+    page: analysis
     target: fit.results.ok
     check: results-closed
   - title: Compare the fitted pattern
@@ -279,7 +284,7 @@ steps:
       reduced χ² 2.98. The pair is resolved only at high angle: the Kα₁ peak at 100.7° has a lower Kα₂ partner about 0.35°
       higher. The tutorial cannot zoom the chart for you; zoom in there with the mouse wheel to see it. Next: lesson 3.11,
       **3.11. Le Bail and Pawley fitting**, in **Home → Tutorials**.'
-    page: experiment
+    page: analysis
     target: chart.view.main
   explain: 'After the fit the residual runs from about −970 to +1,010 counts and reduced χ² is 2.98. The Kα doublet is resolved
     only at high angle. In the rows from 100.6° to 101.2°, the calculated intensity has a maximum of 453 counts near 100.74°,

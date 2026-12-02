@@ -72,24 +72,38 @@
           "tab": "basic"
         },
         {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page to see the fitted pattern.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
           "title": "Run the fit",
           "text": "Press **Fit** in the status bar.",
-          "page": "experiment",
+          "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
           "title": "Read the fit result",
           "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.61.",
-          "page": "experiment",
+          "page": "analysis",
           "target": "fit.results.list"
         },
         {
           "title": "Close the fit results",
           "text": "Close the results with **OK** in the dialog.",
-          "page": "experiment",
+          "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
+        },
+        {
+          "title": "Return to the Experiment page",
+          "text": "Open **Experiment** to check the fitted instrument settings.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
         },
         {
           "title": "Read the fitted TOF offset",
