@@ -89,7 +89,7 @@
         },
         {
           "title": "Read the fit result",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **4.45**, down from 464.20 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they agree.",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **4.45**, down from 464.20 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they agree. Here 4.45 means the model still misses features larger than the noise; the residual under the pattern shows where.",
           "page": "analysis",
           "target": "fit.results.list"
         },
