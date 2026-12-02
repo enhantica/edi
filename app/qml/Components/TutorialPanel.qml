@@ -830,6 +830,14 @@ Popup {
                     panel.press(button);
                 return;
             }
+        case "hidden":
+            {
+                // "assistant.panel": the card's own button pressed, which hides it.
+                const button = panel.locate(panel.current.target);
+                if (button !== null && button.enabled && !panel.holds(check))
+                    panel.press(button);
+                return;
+            }
         case "current":
             {
                 // "chart.kVectors=0": the list's row made current, as a click on it makes it.
@@ -1255,6 +1263,12 @@ Popup {
                 // A dialog, popup or control on screen.
                 const item = panel.locate(argument);
                 return item !== null && item.visible && ItemLocator.shown(item);
+            }
+        case "hidden":
+            {
+                // A panel or control gone from the screen, as a toggle hides it.
+                const item = panel.locate(argument);
+                return item === null || !item.visible || !ItemLocator.shown(item);
             }
         case "current":
             {
@@ -1811,6 +1825,7 @@ Popup {
         case "open":
             return qsTr("Open the highlighted group or tab first.");
         case "shown":
+        case "hidden":
             return qsTr("Press the highlighted button first.");
         case "current":
             return qsTr("Click the highlighted row first.");
@@ -2379,6 +2394,16 @@ Popup {
             }
             return;
         }
+        // A text view the step reads from a given line: that line scrolled to the top, once per step.
+        if (panel.current.showText !== "" && panel.textShownFor !== panel.step && item.positionToRectangle !== undefined) {
+            panel.textShownFor = panel.step;
+            const at = item.text.indexOf(panel.current.showText);
+            const flick = item.parent ? item.parent.parent : null;
+            if (at >= 0 && flick && flick.contentY !== undefined) {
+                const line = item.positionToRectangle(at);
+                flick.contentY = Math.max(0, Math.min(line.y, flick.contentHeight - flick.height));
+            }
+        }
         // A field's input, not a group, a button or a whole area: those are pointed at as they are.
         const whole = (item as EaElements.GroupBox) !== null || (item as T.AbstractButton) !== null || panel.current.target.startsWith("workflow.");
         const input = item.objectName === panel.current.target && !whole ? panel.inputOf(item) : item;
@@ -2464,7 +2489,11 @@ Popup {
             obstacles.push(r);
         // Over a chart's plot, all of these but the plot itself.
         const aroundPlot = obstacles.slice();
-        if (sidebar && panel.isWithin(item, sidebar))
+        // A control in the sidebar's column, whichever tab holds it: the Text, Info and Tools tabs' views are not all
+        // children of the sidebar host.
+        const sideRect = sidebar ? ItemLocator.visibleRect(sidebar) : Qt.rect(0, 0, 0, 0);
+        const sideControl = sidebar !== null && (panel.isWithin(item, sidebar) || sideRect.width > 0 && rect.x >= sideRect.x - 1 && rect.x + rect.width <= sideRect.x + sideRect.width + 1);
+        if (sideControl)
             obstacles.push(ItemLocator.visibleRect(sidebar));
         else if (mainView && panel.isWithin(item, mainView))
             obstacles.push(large ? rect : ItemLocator.visibleRect(sidebar));
@@ -2504,12 +2533,12 @@ Popup {
             panel.side = "above";
             panel.x = alongX;
             panel.y = rect.y - panel.gap - panel.height;
-        } else if (sidebar && panel.isWithin(item, sidebar) && ItemLocator.visibleRect(sidebar).x - panel.gap - panel.width >= margin && free(ItemLocator.visibleRect(sidebar).x - panel.gap - panel.width, besideY)) {
+        } else if (sideControl && ItemLocator.visibleRect(sidebar).x - panel.gap - panel.width >= margin && free(ItemLocator.visibleRect(sidebar).x - panel.gap - panel.width, besideY)) {
             // A sidebar control: beside the whole sidebar, level with the control, the sidebar left in view.
             panel.side = "left";
             panel.x = ItemLocator.visibleRect(sidebar).x - panel.gap - panel.width;
             panel.y = besideY;
-        } else if (sidebar && panel.isWithin(item, sidebar) && panel.besideSidebar(sidebar, mainView, besideY, free) !== null) {
+        } else if (sideControl && panel.besideSidebar(sidebar, mainView, besideY, free) !== null) {
             // Not level with the control: the nearest height beside the sidebar that the charts' data leave clear.
             panel.side = "left";
             panel.x = ItemLocator.visibleRect(sidebar).x - panel.gap - panel.width;
@@ -2587,6 +2616,7 @@ Popup {
         panel.afterStaging = null;
         panel.savingRequest = 0;
         panel.hideOutline();
+        panel.textShownFor = -1;
         panel.tutorial = null;
         panel.temporary = false;
         panel.introducing = false;
@@ -2920,6 +2950,8 @@ Popup {
     // The outline drawn around the step's control, over the page: made in the window's overlay, never declared inside
     // the popup, whose content item would take it back and clip it away (it never showed before 2026-12-02).
     property Item outlineBox: null
+    // The step whose text view was last scrolled to its `showText` line.
+    property int textShownFor: -1
     Component {
         id: outlineComponent
 
