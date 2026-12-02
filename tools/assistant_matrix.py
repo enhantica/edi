@@ -317,6 +317,8 @@ def check_run(case: str, out: Path, code: int, args: argparse.Namespace, *, show
         'sequence': report.get('status', '—'),
         'reduced_chi_square': report.get('reduced_chi_square'),
         'values': {p['path']: p['value'] for p in report.get('parameters', [])},
+        # The question cards the run answered as an unattended user (edi_app_assistant_matrix).
+        'questions': record.get('questions', []),
     }
     row['numbers'] = (
         compare(case, report)
@@ -355,7 +357,7 @@ def agree(on: dict, off: dict) -> str:
 
 def summary(rows: list[dict], output: Path) -> None:
     columns = ['Example', 'Mode', 'Outcome', 'Sequence', 'Reduced χ²', 'Numbers', 'Instructions']
-    columns += ['Judge', 'On = off', 'Seconds']
+    columns += ['Questions', 'Judge', 'On = off', 'Seconds']
     lines = ['| ' + ' | '.join(columns) + ' |', '|' + ' --- |' * len(columns)]
     by_case: dict[str, dict[str, dict]] = {}
     for row in rows:
@@ -377,6 +379,7 @@ def summary(rows: list[dict], output: Path) -> None:
             shown,
             numbers,
             rules,
+            str(len(row.get('questions', []))),
             row['judge']['verdict'],
             same,
             str(row['seconds']),

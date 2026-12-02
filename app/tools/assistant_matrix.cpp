@@ -12,6 +12,10 @@
 //   EDI_MATRIX_PROMPT   the request (default: fit this project)
 //   EDI_MATRIX_APPROVE  1: approve sending the project to ChatGPT; without it the run stops before connecting
 //   EDI_MATRIX_LIMIT    seconds the turn may take (default 1800)
+//   EDI_MATRIX_ANSWER   the reply to a question card with no recommended choice (default: no constraints)
+//
+// A question card is answered as an unattended user would: its recommended choice, else EDI_MATRIX_ANSWER. The
+// record lists each question and the answer given.
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -23,6 +27,7 @@
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSet>
 #include <QSettings>
 #include <QSurfaceFormat>
 #include <QTemporaryDir>
@@ -108,11 +113,35 @@ class MatrixRun : public QObject {
             break;
         default:
             if (waited_ > limit) return finish(QStringLiteral("timeout"), QStringLiteral("the turn did not end"));
+            if (answer_open_question()) break;
             if (waited_ < 3000 || assistant_->state() == QLatin1String("agent_active") ||
                 assistant_->state() == QLatin1String("connecting"))
                 break;
             finish(assistant_->lastError().isEmpty() ? QStringLiteral("ended") : QStringLiteral("error"), assistant_->lastError());
         }
+    }
+    bool answer_open_question() {
+        if (!assistant_->questionOpen()) return false;
+        const auto question = assistant_->pendingQuestion();
+        if (question.question_id.isEmpty() || question.sending || answered_.contains(question.question_id)) return true;
+        answered_.insert(question.question_id);
+        QString answer;
+        for (const auto& option : question.options)
+            if (!question.recommended.isEmpty() && (option.id == question.recommended || option.label == question.recommended)) {
+                assistant_->chooseQuestionOption(question.question_id, option.id);
+                answer = option.label;
+            }
+        if (answer.isEmpty()) {
+            answer = setting("EDI_MATRIX_ANSWER", QStringLiteral("No constraints: use the defaults."));
+            if (question.allow_free_text || question.options.isEmpty())
+                assistant_->answerQuestion(question.question_id, answer);
+            else if (!question.options.isEmpty()) {
+                assistant_->chooseQuestionOption(question.question_id, question.options.constFirst().id);
+                answer = question.options.constFirst().label;
+            }
+        }
+        questions_.append(QJsonObject{{"question", question.text}, {"answer", answer}});
+        return true;
     }
     void next() {
         ++stage_;
@@ -153,7 +182,8 @@ class MatrixRun : public QObject {
                            {"model", setting("EDI_MATRIX_MODEL", QStringLiteral("gpt-6.2-sol"))},
                            {"effort", setting("EDI_MATRIX_EFFORT", QStringLiteral("medium"))},
                            {"seconds", clock_.isValid() ? clock_.elapsed() / 1000.0 : 0.0},
-                           {"state", assistant_ ? assistant_->state() : QString()}};
+                           {"state", assistant_ ? assistant_->state() : QString()},
+                           {"questions", questions_}};
         if (assistant_) {
             write(QStringLiteral("transcript.json"), QJsonDocument(transcript()).toJson(QJsonDocument::Indented));
             write(QStringLiteral("work-report.json"), assistant_->workReportDocument().toUtf8());
@@ -172,6 +202,8 @@ class MatrixRun : public QObject {
     QTimer step_;
     QElapsedTimer clock_;
     int stage_ = 0, waited_ = 0;
+    QSet<QString> answered_;
+    QJsonArray questions_;
 };
 
 int run(int argc, char** argv) {
