@@ -118,8 +118,6 @@ steps:
     page: structure
     files: true
     check: files-saved
-    target: workflow.structure.mainContent
-    coversTarget: true
   - title: Open the Load menu
     text: In **Structures**, click **Load**. The button opens a menu.
     page: structure

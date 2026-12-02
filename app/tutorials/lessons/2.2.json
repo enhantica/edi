@@ -43,9 +43,7 @@
           "text": "Click **Save tutorial files** below and choose a folder: **lbco.cif** is saved there.",
           "page": "structure",
           "files": true,
-          "check": "files-saved",
-          "target": "workflow.structure.mainContent",
-          "coversTarget": true
+          "check": "files-saved"
         },
         {
           "title": "Open the Load menu",
