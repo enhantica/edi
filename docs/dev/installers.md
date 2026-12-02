@@ -122,7 +122,11 @@ ordered after the old `YYYY.MM.SEQUENCE` releases (ADR-0106). The component repo
 `repogen --sha-update`, so the Maintenance Tool offers a component whose content changed, whatever its version,
 and an update also replaces the Maintenance Tool on macOS and Windows. Merged PR titles describe the user
 outcome and become the release notes. Exactly one existing scope label groups a PR into Added,
-Fixed or Changed; the label does not select a semantic-version increment.
+Fixed or Changed; the label does not select a semantic-version increment. A release from `dev` (ADR-0072
+amendment) takes its notes from `docs/release-notes/next.md` instead: tasks add their lines there on `dev`, in the
+form the notes are rendered in (`- Title `desktop` <!-- interfaces: desktop -->`, an optional `([#N](…))` link before
+the tags), and the file is emptied on `dev` after the release. A missing, empty or malformed file stops the
+preparation. A line without its own link takes the release pull request's number.
 
 Use these workflows after the release source has merged to main:
 

@@ -16,6 +16,7 @@ from operator import itemgetter
 from pathlib import Path
 
 from plan import (
+    NEXT_NOTES,
     PATTERN,
     is_version,
     markdown_notes,
@@ -69,7 +70,7 @@ def merged_requests(repo: str) -> list[dict]:
         '--paginate',
         f'repos/{repo}/pulls?state=closed&per_page=100',
         '--jq',
-        '.[] | {number,title,merged_at,merge_commit_sha,labels:[.labels[].name]}',
+        '.[] | {number,title,merged_at,merge_commit_sha,head:{ref:.head.ref},labels:[.labels[].name]}',
     ])
     return [json.loads(line) for line in content.splitlines()]
 
@@ -256,6 +257,19 @@ def withdraw_drafts(
     return deleted
 
 
+def next_notes(commit: str) -> str | None:
+    """The release notes file at the release commit, or None when that commit has none."""
+    shown = subprocess.run(
+        ['git', 'show', f'{commit}:{NEXT_NOTES}'], cwd=ROOT, capture_output=True, check=False
+    )
+    if shown.returncode:
+        listed = git('ls-tree', '--name-only', commit, NEXT_NOTES)
+        if listed:
+            raise RuntimeError(f'{NEXT_NOTES} at {commit} could not be read')
+        return None
+    return shown.stdout.decode('utf-8')
+
+
 def prepare(repo: str, source: str, output: Path, today: datetime.date) -> dict:
     """Choose one identity from published history and the exact included source commits."""
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo):
@@ -281,6 +295,7 @@ def prepare(repo: str, source: str, output: Path, today: datetime.date) -> dict:
         included,
         today,
         identity=None if published else reserve_identity(repo, commit, today, prerelease=False),
+        next_notes=next_notes(commit),
     )
     reused = any(item['version'] == release['version'] for item in releases)
     if not reused:

@@ -264,7 +264,95 @@ def release_date(body: str | None) -> str | None:
     return match[1] if match else None
 
 
-def release_plan(
+# A release from dev takes its notes from this file (ADR-0072 amendment of 2026-12-01).
+NEXT_NOTES = 'docs/release-notes/next.md'
+NOTE_LINE = re.compile(
+    r'- (?P<title>.+?)'
+    r'(?: \(\[#(?P<number>[0-9]+)\]\(https://github\.com/enhantica/edi/pull/(?P=number)\)\))?'
+    r'(?P<tags>(?: `[a-z-]+`)+) <!-- interfaces: (?P<keys>[a-z-]+(?:,[a-z-]+)*) -->'
+)
+UNESCAPE = re.compile(r'\\([\\`*_\[\]<>])')
+
+
+def file_notes(text: str, pull_request: int) -> dict:
+    """The notes written in ``NEXT_NOTES``, in the form ``markdown_notes`` renders.
+
+    An entry without its own pull request link takes ``pull_request``, the release's, because
+    released apps refuse a note without a number, and is rendered without a link. Blank lines and one-line HTML comments are
+    allowed; anything else, an empty file included, is refused.
+    """
+    notes = {group: [] for group in ['Added', 'Fixed', 'Changed']}
+    group, headings = None, set()
+    for number, raw in enumerate(text.splitlines(), 1):
+        line = raw.rstrip()
+        if not line or re.fullmatch(r'<!--.*-->', line):
+            continue
+        heading = re.fullmatch(r'## (\S+)', line)
+        if heading:
+            group = heading[1]
+            if group not in notes or group in headings:
+                raise ValueError(f'{NEXT_NOTES}:{number}: unknown or repeated group {group}')
+            headings.add(group)
+            continue
+        match = NOTE_LINE.fullmatch(line)
+        if group is None or not match:
+            raise ValueError(
+                f'{NEXT_NOTES}:{number}: not a note `- title `tag` <!-- interfaces: ... -->`'
+            )
+        keys = match['keys'].split(',')
+        entry = {
+            'title': check_title(UNESCAPE.sub(r'\1', match['title'])),
+            'pull_request': int(match['number'] or pull_request),
+            'interfaces': note_interfaces({'interfaces': keys}),
+        }
+        if not match['number']:
+            entry['link'] = False  # rendered as written: the release's number is not shown
+        tags = match['tags'].split()
+        if (
+            tags != [f'`{INTERFACES[key][2]}`' for key in entry['interfaces']]
+            or len(entry['title']) > 512
+        ):
+            raise ValueError(
+                f'{NEXT_NOTES}:{number}: the tags do not match the interfaces comment'
+            )
+        notes[group].append(entry)
+    if not any(notes.values()):
+        raise ValueError(f'{NEXT_NOTES} has no notes')
+    return notes
+
+
+def request_notes(request: dict, next_notes: str | None) -> dict:
+    """The notes one merged pull request contributes.
+
+    A release from dev contributes the notes file, any other pull request its title under its
+    scope's group, and a bot release nothing.
+    """
+    number = request['number']
+    if (request.get('head') or {}).get('ref') == 'dev':
+        if next_notes is None:
+            raise ValueError(f'Pull request {number} releases dev but {NEXT_NOTES} is missing')
+        return file_notes(next_notes, number)
+    labels = current_names({
+        label['name'] if isinstance(label, dict) else label for label in request['labels']
+    })
+    problem = label_problem(labels)
+    if problem:
+        raise ValueError(f'Pull request {number} {problem}')
+    if labels & BOT_LABELS:
+        return {}
+    entry = {'title': check_title(request['title']), 'pull_request': number}
+    entry['interfaces'] = note_interfaces({
+        'interfaces': list({
+            interface
+            for label in labels & INTERFACE_LABELS.keys()
+            for interface in INTERFACE_LABELS[label]
+        }),
+    })
+    (scope,) = labels & GROUPS.keys()
+    return {GROUPS[scope]: [entry]}
+
+
+def release_plan(  # noqa: PLR0913 - the notes file joins the existing inputs
     pull_requests: list[dict],
     releases: list[dict],
     commit: str,
@@ -273,10 +361,13 @@ def release_plan(
     *,
     reserved_versions: tuple[str, ...] = (),
     identity: tuple[str, datetime.date] | None = None,
+    next_notes: str | None = None,
 ) -> dict:
     """Choose a retry-stable identity and group only PRs included in this release.
 
     ``identity`` is a version and date already reserved for this commit; it is used as given.
+    A merged pull request from ``dev`` contributes ``next_notes`` (the text of ``NEXT_NOTES`` at
+    the release commit) instead of its title.
     """
     if not re.fullmatch(r'[0-9a-f]{40}', commit):
         raise ValueError('A release requires the complete source commit')
@@ -301,25 +392,8 @@ def release_plan(
         if type(number) is not int or number <= 0 or number in seen:
             raise ValueError('Merged pull request numbers must be positive and unique')
         seen.add(number)
-        labels = current_names({
-            label['name'] if isinstance(label, dict) else label for label in request['labels']
-        })
-        problem = label_problem(labels)
-        if problem:
-            raise ValueError(f'Pull request {number} {problem}')
-        if labels & BOT_LABELS:
-            continue
-        entry = {'title': check_title(request['title']), 'pull_request': number}
-        interfaces = note_interfaces({
-            'interfaces': list({
-                interface
-                for label in labels & INTERFACE_LABELS.keys()
-                for interface in INTERFACE_LABELS[label]
-            }),
-        })
-        entry['interfaces'] = interfaces
-        (scope,) = labels & GROUPS.keys()
-        notes[GROUPS[scope]].append(entry)
+        for group, entries in request_notes(request, next_notes).items():
+            notes[group].extend(entries)
     if not any(notes.values()):
         raise ValueError('No user-facing merged changes are included in this release')
     return {
@@ -347,7 +421,7 @@ def markdown_note(entry: dict) -> str:
     title = entry['title']
     for character in ['\\', '`', '*', '_', '[', ']', '<', '>']:
         title = title.replace(character, '\\' + character)
-    if 'pull_request' in entry:
+    if 'pull_request' in entry and entry.get('link', True):
         number = entry['pull_request']
         title += f' ([#{number}](https://github.com/enhantica/edi/pull/{number}))'
     interfaces = note_interfaces(entry)
