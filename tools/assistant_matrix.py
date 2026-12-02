@@ -12,7 +12,7 @@ report with every tool call and reply, the run log and a record. The checks per 
 * the instructions followed, read from the tool calls: ``run_fit_sequence`` called, no manual fit
   tool (``run_fit``, ``set_free``, ``undo_fit``) without being asked, no strong pair (above 0.99)
   left in an accepted stage, and a closing message that reports the result;
-* optionally a judge, ChatGPT through the bundled Codex runtime, reading each transcript;
+* optionally a judge, ChatGPT through the Codex command line, reading each transcript;
 * Show actions on and off reach the same result.
 
 It writes ``summary.md`` and ``summary.json`` beside the runs, and with ``--record-fixtures`` the
@@ -209,17 +209,16 @@ def compliance(calls: list[dict], transcript: list[dict], report: dict) -> list[
 
 
 def codex_executable() -> Path | None:
-    for path in sorted((ROOT / 'build/app').rglob('codex')):
-        if path.is_file() and os.access(path, os.X_OK):
-            return path
-    return None
+    # The app bundles only Codex's app server; the judge needs the Codex command line, from PATH.
+    found = shutil.which('codex')
+    return Path(found) if found else None
 
 
 def judge(transcript: list[dict], case: str, args: argparse.Namespace) -> dict:
-    """ChatGPT's reading of the transcript, through the bundled Codex runtime and the account."""
+    """ChatGPT's reading of the transcript, through the Codex command line and its account."""
     codex = codex_executable()
     if codex is None:
-        return {'verdict': 'unavailable', 'notes': 'no bundled Codex runtime under build/app'}
+        return {'verdict': 'unavailable', 'notes': 'no codex command on PATH'}
     lines = [f'{row.get("kind")}: {str(row.get("text", ""))[:2000]}' for row in transcript]
     prompt = (
         "You review one run of a crystallography app's built-in assistant asked to fit the "
