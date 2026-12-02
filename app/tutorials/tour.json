@@ -16,8 +16,8 @@
           "target": "appBar.tab.home"
         },
         {
-          "title": "Start",
-          "text": "Start opens the Project page, with the example this tour uses already open.",
+          "title": "Open the Project page",
+          "text": "Click **Start**, or press Next, to open the Project page, with the example this tour uses already open.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
@@ -80,7 +80,7 @@
         },
         {
           "title": "Structure view",
-          "text": "The structure view draws the cell and its atoms. Drag to turn it, use the wheel to zoom, and drag with the right mouse button to pan. The toolbar above it switches labels, bonds, polyhedra, the cell and the axes, views along a, b or c, and the atom view, which can draw displacement ellipsoids (ADP).",
+          "text": "The structure view draws the cell and its atoms. Drag to turn it, use the wheel to zoom, and drag with the right mouse button to pan. The toolbar above it switches labels, bonds, polyhedra, the cell and the axes, views along a, b or c, and the atom view. The atom view can draw displacement ellipsoids: how far each atom vibrates around its position, from its atomic displacement parameters (ADP).",
           "page": "structure",
           "target": "structure.view.plot",
           "mainTab": "mainArea.tab.structure"
@@ -127,7 +127,7 @@
         },
         {
           "title": "Meas vs calc",
-          "text": "Meas vs calc plots each measured intensity against the calculated one. Before the fit the points spread away from the diagonal; look at this plot again on the Analysis page after the fit.",
+          "text": "Meas vs calc plots each measured intensity against the calculated one. For a powder, the **Pattern** chart is the usual view and this plot is a quick overall check; for a single crystal, whose data are separate reflections, it is the main view. Before the fit the points spread away from the diagonal; look at this plot again on the Analysis page after the fit.",
           "page": "experiment",
           "target": "measCalc.points",
           "mainTab": "mainArea.tab.measCalc"
@@ -141,7 +141,7 @@
         },
         {
           "title": "Extra tab",
-          "text": "Extra holds Peak cutoff, Absorption, Preferred orientation and Scattering source. **Absorption** has the cylinder models Hewat and Lobanov. **Preferred orientations** adds a March–Dollase correction for a linked structure.",
+          "text": "Extra holds Peak cutoff, Absorption, Preferred orientation and Scattering source. **Absorption** corrects for the X-rays or neutrons the sample absorbs in a cylindrical holder, with the Hewat or Lobanov model. **Preferred orientations** corrects for crystallites that line up in one direction instead of lying at random, with the March–Dollase model, for each linked structure.",
           "page": "experiment",
           "target": "sideBar.tab.extras",
           "open": true
@@ -174,14 +174,14 @@
           ]
         },
         {
-          "title": "Fit",
-          "text": "Start the fit: click Fit, or press Next. The status bar follows it while it runs.",
+          "title": "Run the fit",
+          "text": "Start the fit: click **Fit**, or press Next. The status bar follows it while it runs.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
-          "title": "Fit results",
+          "title": "Read and close the results",
           "text": "The fit's results: find the status, Success, and the reduced χ², close to 1 for a good fit. Then close them with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
@@ -196,7 +196,7 @@
         },
         {
           "title": "Pattern chart",
-          "text": "The measured and calculated patterns, with the background, the Bragg ticks of each phase and the residual below.",
+          "text": "The measured and calculated patterns, with the background, the residual below, and the Bragg ticks: a short mark at each reflection position, one row per phase. For powder data this is the chart to judge a fit by.",
           "page": "analysis",
           "target": "chart.view.main",
           "mainTab": "mainArea.tab.pattern"

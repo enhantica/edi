@@ -263,7 +263,7 @@ WORDS = {
     'atomSite.fractZ': 'z of site {n}',
     'atomSite.occupancy': 'the occupancy of site {n}',
     'atomSiteAdp.iso': 'the isotropic displacement of site {n}',
-    'atomSiteAdp.type': 'the ADP type of site {n}',
+    'atomSiteAdp.type': 'the displacement type of site {n}',
     'alias.id': 'the id of alias {n}',
     'alias.parameter': 'the parameter of alias {n}',
     'constraint.id': 'the id of constraint {n}',
@@ -278,7 +278,9 @@ WORDS = {
     'parameters.nameFilter': 'the name filter above the **Parameters** table',
     'parameters.value': "the shown parameter's value",
     'parameters.category': 'the category filter above the **Parameters** table',
-    'parameters.datablock': 'the datablock filter above the **Parameters** table',
+    'parameters.datablock': (
+        'the datablock filter (one structure or experiment) above the **Parameters** table'
+    ),
     'spaceGroup.nameHM': 'the space group',
     'cell.length_a': 'the cell length a',
     'background_estimate.n_points': '**Anchor points** in **Background estimation**',
@@ -756,10 +758,11 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
             kind, 'experiments.load'
         )
         menu_entry = WEB_ENTRIES[kind]
+        # The whole button opens the menu: no separate arrow to aim at.
         opener = (
-            'Click **Load data… ▾** in its Data file cell.'
+            'Click the **Load data…** button in its **Data file** cell to open its menu.'
             if kind == 'data'
-            else 'Click **Load ▾**.'
+            else 'Click the **Load** button to open its menu.'
         )
         label = 'From the web…' if kind == 'data' else 'From web…'
         return [
@@ -951,18 +954,29 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
                 ' Compare it with the matrix before the constraint: the tied parameter now '
                 'follows its alias, so it has no row or column of its own.'
             )
-        # A single crystal's fit is judged reflection by reflection first (Meas vs calc).
+        # A single crystal's fit is read on both charts, each for what it shows best (ADR-0120).
         judged = (
             [
                 step(
-                    'Meas vs calc',
+                    'Read the Pattern chart',
+                    'On the **Pattern** chart each reflection is a stick, its measured and '
+                    'calculated F² side by side, with their difference below. It shows which '
+                    'reflections the model misses and where on the axis they lie.',
+                    'analysis',
+                    'chart.view.main',
+                    '',
+                    mainTab='mainArea.tab.pattern',
+                ),
+                step(
+                    'Open Meas vs calc',
                     'Open **Meas vs calc**: each point is a reflection, its measured F² against '
-                    'the calculated one. A good fit lies on the diagonal; strong reflections '
-                    'measured well below it are what extinction corrects.',
+                    'the calculated one. It shows the agreement of every reflection at a glance: '
+                    'a good fit lies on the diagonal, and strong reflections measured well below '
+                    'it are what extinction corrects.',
                     'analysis',
                     'mainArea.tab.measCalc',
                     'open:mainArea.tab.measCalc',
-                )
+                ),
             ]
             if case.startswith('sc-')
             else []
@@ -1011,8 +1025,8 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
         return [
             step(
                 'No measured data',
-                'The experiment has no measured data: its **Data file** cell still offers '
-                '**Load data… ▾**. A simulation needs none.',
+                'The experiment has no measured data: its **Data file** cell still offers the '
+                '**Load data…** button. A simulation needs none.',
                 'experiment',
                 DATA_OPENER,
                 '',
@@ -1074,10 +1088,189 @@ def tutorial_steps(case: str) -> list[dict]:
             for c in cards
         ]
     for item in steps:
+        item['title'] = action_title(item)
+    explain_terms(steps)
+    for item in steps:
         if len(item['title']) > TITLE_LIMIT:
             # A title is a few words on one line of the popup (owner record, 2026-11-11, item 10).
             raise SystemExit(f'{case}: step title {item["title"]!r} is longer than {TITLE_LIMIT}')
     return with_reasons(case, steps)
+
+
+# Field terms a newcomer may not know, each explained once, on the first card that uses it
+# (edi ADR-0120): a pattern searched in the card's text, and the sentence added to that card.
+TERMS = [
+    (
+        r'Wyckoff position',
+        (
+            'A Wyckoff position is a set of points the space group treats alike, named by a '
+            'letter; choosing it fixes the coordinates the symmetry allows.'
+        ),
+    ),
+    (
+        r'\bFCJ\b',
+        (
+            'The Finger-Cox-Jephcoat (FCJ) terms describe the asymmetry of low-angle peaks that '
+            'comes from the heights of the sample and the detector (axial divergence).'
+        ),
+    ),
+    (
+        r'B iso\b',
+        (
+            'B iso is the isotropic displacement in Å²: how far an atom vibrates around its '
+            'position, the same in every direction.'
+        ),
+    ),
+    (r'\bs\.u\.', 'The s.u. is the standard uncertainty, the ± error of a value.'),
+    (
+        r'\bextinction\b',
+        (
+            'Extinction weakens the strongest reflections: in a near-perfect crystal the beam is '
+            'used up by diffraction itself as it goes through.'
+        ),
+    ),
+    (
+        r'reduced χ²\)?\*\* is about',
+        (
+            'Reduced χ² compares the misfit with the measurement errors: about 1 is as close as '
+            'the data allow.'
+        ),
+    ),
+]
+
+
+def explain_terms(steps: list[dict]) -> None:
+    """Each field term explained once, on the first card whose text uses it."""
+    for pattern, sentence in TERMS:
+        first = next((s for s in steps if re.search(pattern, s['text'])), None)
+        if first is not None and sentence not in first['text']:
+            first['text'] += f' {sentence}'
+
+
+# A card's title says what its step does (edi ADR-0120), never only the section it is in: the
+# section's name, where it matters, opens the first card's text. By the step's check, the control
+# and its row number filling `{n}`.
+TITLE_WORDS = {
+    'atomSite.label': 'Label site {n}',
+    'atomSite.typeSymbol': 'Set the element of site {n}',
+    'atomSite.wyckoffLetter': 'Set the Wyckoff letter of site {n}',
+    'atomSite.occupancy': 'Set the occupancy of site {n}',
+    'atomSiteAdp.iso': 'Set the displacement of site {n}',
+    'atomSiteAdp.type': "Set site {n}'s displacement type",
+    'alias.id': 'Name alias {n}',
+    'alias.parameter': 'Pick the parameter of alias {n}',
+    'constraint.id': 'Set the id of constraint {n}',
+    'constraint.expression': 'Write constraint {n}',
+    'background.position': 'Place background point {n}',
+    'background.intensity': 'Set the intensity of point {n}',
+    'excludedRegion.start': 'Start excluded region {n}',
+    'excludedRegion.end': 'End excluded region {n}',
+    'structures.name': 'Name the structure',
+    'experiments.name': 'Name the experiment',
+    'linkedStructure.scale': 'Set the scale',
+    'parameters.nameFilter': 'Filter the table by name',
+    'parameters.value': 'Type the start value',
+    'spaceGroup.nameHM': 'Choose the space group',
+    'cell.length_a': 'Set the cell length a',
+    'background_estimate.n_points': 'Set the anchor points',
+    'background_estimate.use_model': 'Subtract the calculated peaks',
+    'refine_ls.thresholdSigma': 'Set the reflection cutoff',
+    'peak.cutoff_fwhm': 'Set the peak cutoff',
+    'jointFit.weight': 'Weigh experiment {n}',
+}
+APPEND_TITLES = {
+    'aliases.append': 'Add alias {n}',
+    'constraints.append': 'Add constraint {n}',
+    'atomSites.append': 'Add site {n}',
+    'background.append': 'Add background point {n}',
+    'excludedRegions.append': 'Add excluded region {n}',
+    'structures.create': 'Create the structure',
+    'experiments.create': 'Create the experiment',
+}
+# Checks whose step always does the same thing.
+CHECK_TITLES = {
+    'free-menu': 'Open the Free column menu',
+    'filters-clear': 'Clear the filters',
+    'creating': 'Start a new project',
+    'project': 'Create the project',
+    'page:project': 'Open the Project page',
+    'page:report': 'Open the Report page',
+    'page:structure': 'Open the Structure page',
+    'results-closed': 'Close the results',
+    'background-estimated:': 'Estimate the background',
+    'descent': 'Choose the descent',
+    'stop-rule': 'Choose the stop rule',
+    'chi-tolerance': 'Set the χ² tolerance',
+    'max-iterations': 'Set the iteration limit',
+    'fitting-mode': 'Choose the fitting mode',
+    'web-dialog': 'Choose From web',
+    'structures': 'Create a structure',
+    'structure': 'Name the structure',
+    'space-group': 'Choose the space group',
+    'cell-a': 'Set the cell length a',
+}
+# Cards that only read: what the learner reads on them.
+READ_TITLES = {
+    'Fit results': 'Read the fit results',
+    'After the fit': 'Read the fitted value',
+    'Each dataset': 'Compare the datasets',
+    'The estimated points': 'Read the estimated points',
+    'Correlations': 'Read the correlations',
+    'Correlations first': 'Read the correlations first',
+}
+
+
+def action_title(item: dict) -> str:  # noqa: PLR0911, PLR0912, PLR0914 - one branch per check kind
+    """The step's title as the action it asks for; the given one where it names none."""
+    title, check = item['title'], item.get('check', '')
+    kind = check.split(':', 1)[0]
+    bold = re.findall(r'\*\*(.+?)\*\*', item['text'])
+
+    def fits(text: str) -> str:
+        return text if len(text) <= TITLE_LIMIT else title
+
+    if not check:
+        if match := re.fullmatch(r'constraint\.expression\.(\d+)', item['target']):
+            return f'Check constraint {int(match[1]) + 1}'
+        return READ_TITLES.get(title, title)
+    if check in CHECK_TITLES:
+        return CHECK_TITLES[check]
+    if kind in {'web-dialog', 'fitting-mode', 'descent', 'stop-rule', 'chi-tolerance'}:
+        return CHECK_TITLES[kind]
+    if kind in {'max-iterations', 'structures', 'structure', 'space-group', 'cell-a'}:
+        return CHECK_TITLES[kind]
+    if match := re.fullmatch(r'rows:([\w.]+)=(\d+)', check):
+        words = APPEND_TITLES.get(match[1])
+        return words.format(n=match[2]) if words else title
+    if kind in {'field', 'pick', 'token'}:
+        control, _, value = check.split(':', 1)[1].partition('=')
+        if control in {'parameters.category', 'parameters.datablock'}:
+            return fits(f'Show only {value}')
+        match = re.fullmatch(r'(.+)\.(\d+)', control)
+        base, row = (match[1], int(match[2]) + 1) if match else (control, 1)
+        if base in TITLE_WORDS:
+            return fits(TITLE_WORDS[base].format(n=row))
+        item_ = dictionary_item(base)
+        if item_ is not None:
+            return fits(f'Set {item_["display_name"]}')
+        return title
+    if kind in {'tick', 'untick', 'share', 'unshare'} and len(bold) > 1:
+        verb = {'tick': 'Free', 'untick': 'Fix', 'share': 'Share', 'unshare': 'Unshare'}[kind]
+        words = bold[1]
+        # A background row is named by its number: say what the number counts.
+        if match := re.fullmatch(r'(\d+) (Intensity|Coefficient)', words):
+            noun = 'point' if match[2] == 'Intensity' else 'term'
+            words = f'background {noun} {match[1]}'
+        return fits(f'{verb} {words}')
+    if kind == 'free-choice':
+        state, *shown = check.split(':')[1:]
+        if shown == ['All categories']:
+            return 'Free every parameter' if state == 'free' else 'Fix every parameter'
+        return 'Free every row shown' if state == 'free' else 'Fix every row shown'
+    named = [b for b in bold if '→' not in b]
+    if kind == 'open' and named:
+        return fits(f'Open {named[0]}')
+    return title
 
 
 WHY = yaml.safe_load((ROOT / 'tools/docs/app_tutorial_why.yml').read_text(encoding='utf-8'))

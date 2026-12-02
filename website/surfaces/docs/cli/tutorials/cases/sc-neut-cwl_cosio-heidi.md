@@ -807,7 +807,7 @@ edi fit: project sc-neut-cwl_cosio-heidi, 1465 pts fitted / 1465 loaded, 46 free
 
 ## 2.5 K: scale
 
-The nuclear structure first, with every moment still at zero, in the order 55 K needed.
+The structure without the moments first, every moment still at zero, in the order 55 K needed.
 
 In `experiments/heidi_2k5.edi`, add `()` after the values the stage frees:
 

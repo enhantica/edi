@@ -281,6 +281,8 @@ def preferences(words: Words) -> list[dict]:
                 '**Home → Tutorials** start the learning path with **1.1. Open, save and find '
                 'your way**.',
             ),
+            # The card asks for OK, so its title says so (edi ADR-0120: a title names the action).
+            title='Close Preferences',
             target='preferences.ok',
             check='menu-closed:preferences.ok',
         )

@@ -35,7 +35,7 @@ pd-neut-cwl_cosio-d20_2k:
     page: structure
     target: propagationVector.vector.0
     tab: basic
-    text: "This structure is magnetic. Its **Propagation vectors** table gives k = `0,0,0`: the magnetic cell is the same as the crystal cell, and the magnetic space group is Pnma.1."
+    text: "This structure is magnetic. Neutrons scatter from the atoms' nuclei, which gives the nuclear peaks, and from the magnetic moments of unpaired electrons, which gives the magnetic peaks. The propagation vector k says how the magnetic order repeats compared with the crystal cell: the **Propagation vectors** table gives k = `0,0,0`, so the magnetic cell is the same as the crystal cell, and the magnetic space group is Pnma.1."
   page:report: "You fitted the k = 0 magnetic structure of Co₂SiO₄ at 2.3 K to reduced χ² about 6.25, with Co1's moment free in any direction and Co2's along b. Next: lesson **5.2. Find k** in **Home → Tutorials** shows how k = 0 is found from the pattern."
 pd-neut-cwl_nio-d20_synthetic:
   before menu:experiments.load.experimentWeb:
@@ -43,7 +43,7 @@ pd-neut-cwl_nio-d20_synthetic:
     page: structure
     target: propagationVector.vector.0
     tab: basic
-    text: "The **Propagation vectors** table gives k = `1/2,1/2,1/2` of the parent cell: neighbouring Ni planes along the cube diagonal have opposite moments. The magnetic space group, C_c2/c, is a Type IV group: half of its centring translations reverse time. Lesson 5.5 shows them on the **Info** tab."
+    text: "The propagation vector k says how the magnetic order repeats compared with the crystal cell. The **Propagation vectors** table gives k = `1/2,1/2,1/2` of the parent cell: neighbouring Ni planes along the cube diagonal have opposite moments. The magnetic space group, C_c2/c, is a Type IV group: half of its centring translations also reverse every moment. Lesson 5.5 shows them on the **Info** tab."
   page:report: "You fitted the Type IV magnetic structure of NiO to reduced χ² about 1.05. The pattern was calculated with the scale 0.1, W 0.41 and the moment (0.78, 0.78, −1.56) μB, so compare the fitted values with those. Next: lesson **5.5. Type IV** in **Home → Tutorials**."
 pd-neut-cwl_lmo-echidna:
   before pick:parameters.category=Peak broadening:
@@ -72,7 +72,7 @@ pd-neut-cwl_yalo3-al2o3-spodi:
     page: experiment
     target: absorption.type
     tab: extras
-    text: "On **Experiment → Extra**, the **Absorption** type is **Cylinder (Hewat)**: the Hewat (1979) correction for a cylindrical sample, here with μR 0.0221. It applies to both phases and stays fixed in this case."
+    text: "On **Experiment → Extra**, the **Absorption** type is **Cylinder (Hewat)**: the Hewat (1979) correction for a cylindrical sample, here with μR 0.0221, the absorption coefficient times the cylinder radius. It applies to both phases and stays fixed in this case."
   after fit 6:
     read: structures.Al2O3.atom_sites.Al1.adp_iso
     text: "Al1 in the minor Al₂O₃ phase ends at a slightly negative B iso, −0.37 with an s.u. of 0.25. The few weak Al₂O₃ peaks cannot pin it down, and within about 1.5 s.u. it is zero. A negative displacement is not physical; in your own work, fix it or tie it to the other atoms of that phase."
@@ -158,7 +158,7 @@ pd-xray-cwl_lam7o3-p021:
 pd-neut-xray-cwl_pbso4-d1a-lab:
   page:report: "You fitted one PbSO₄ structure to a neutron and an X-ray pattern at once, to a joint reduced χ² about 1.96. Next: lesson **6.2. Joint fit of neutron and X-ray data** in **Home → Tutorials**."
 pd-neut-cwl_cosio-d20_scan-213f:
-  open:mainArea.tab.evolution: "In the selector above the chart, choose **cosio.atom_site_moment.Co2.crystalaxis_y**, the Co2 moment along b. The points run in the order the patterns were fitted, from 2.3 K up to 497.4 K: the moment is largest at 2.3 K and falls towards zero near the Néel temperature, about 50 K."
+  open:mainArea.tab.evolution: "In the selector above the chart, choose **cosio.atom_site_moment.Co2.crystalaxis_y**, the Co2 moment along b. The points run in the order the patterns were fitted, from 2.3 K up to 497.4 K: the moment is largest at 2.3 K and falls towards zero near the Néel temperature, about 50 K, above which the moments are no longer ordered."
   page:report: "You fitted all 213 patterns of the cooling scan, from 2.3 K up, with the magnetic structure. Next: lesson **6.5. Sequential fits** in **Home → Tutorials** reads such a scan's results file by file."
 pd-xray-cwl_latp-bm01_scan:
   0: "**Success** says only that every file's fit converged, not how well the model fits. The reduced χ² is this large because the s.u. in these files are tiny, about 1.8×10³ on intensities near 10⁹, so χ² and **Rwp**, which weigh by them, do not test the model. Judge the scan by **Rp range**, about 2.5 % to 4.0 %, which does not use them. The 14235 points the results report as skipped are 195 per file with intensity −1: angles with no data, below 3.7°, inside the excluded region."
@@ -177,5 +177,5 @@ sc-neut-cwl_pr2nio4-5c2:
 sc-neut-tof_taurine-senju:
   page:report: "You fitted taurine to six time-of-flight datasets at once to reduced χ² about 30.3, with banks 2 to 6 sharing bank 1's extinction. Next: lesson **6.4. Shared parameters** in **Home → Tutorials**."
 sc-neut-cwl_cosio-heidi:
-  13: "The magnetic moments bring the reduced χ² over the three experiments from 1.92 down to about 0.62: at 2.5 K, below the magnetic ordering, the Co moments add intensity that the nuclear model alone cannot give."
+  13: "The magnetic moments bring the reduced χ² over the three experiments from 1.92 down to about 0.62: at 2.5 K, below the magnetic ordering, the Co moments add intensity that the model without them cannot give."
   page:report: "You fitted one Co₂SiO₄ crystal at 300 K, 55 K and 2.5 K, each temperature on its own, with the Co moments at 2.5 K. Next: lesson **6.2. Joint fit of neutron and X-ray data** in **Home → Tutorials** fits several experiments together instead."

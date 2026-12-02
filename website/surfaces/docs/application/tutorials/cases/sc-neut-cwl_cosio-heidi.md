@@ -182,7 +182,7 @@ Choose **cosio_55k** in the datablock filter, then filter the **Atomic displacem
 
 ## 2.5 K: scale
 
-The nuclear structure first, with every moment still at zero, in the order 55 K needed.
+The structure without the moments first, every moment still at zero, in the order 55 K needed.
 
 Choose **heidi_2k5** in the datablock filter, then tick **Free** for the **Linked structures** rows the stage names, then press **Fit** in the status bar.
 

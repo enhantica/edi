@@ -82,7 +82,8 @@ _edi.schema_version 3
 ## Scale and peak width
 
 The first stage frees the scale and the Gaussian width W, with the moment held. The strong
-nuclear peaks set both, so they do not take up the error of the starting moment.
+nuclear peaks, from scattering by the atoms' nuclei, set both, so they do not take up the error
+of the starting moment.
 
 In `experiments/d20.edi`, add `()` after the values the stage frees:
 

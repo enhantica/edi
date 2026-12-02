@@ -80,7 +80,7 @@
         },
         {
           "title": "Magnetic symmetry analysis",
-          "text": "On the **Tools** tab: The magnetic groups a propagation vector allows for this structure, to add as magnetic structures.",
+          "text": "On the **Tools** tab: Lists the magnetic space groups this structure allows for a propagation vector k, which says how the magnetic order repeats compared with the crystal cell (k = 0: it repeats with the cell). **Magnetic symmetry analysis…** opens the candidates as a graph: click a group's box to choose it (the **List** view is the alternative), and the chosen groups are added as magnetic structures.",
           "page": "structure",
           "target": "group.magnetic_analysis",
           "tab": "tools"
@@ -141,7 +141,7 @@
         },
         {
           "title": "k-vector search",
-          "text": "Mark the peaks the structure does not explain and find the propagation vectors that index them.",
+          "text": "Mark the peaks the structure does not explain, such as the extra peaks magnetic order adds, and find the propagation vectors k that put a reflection at each of them: k says how the magnetic order repeats compared with the crystal cell.",
           "page": "experiment",
           "target": "group.k_search",
           "tab": "tools"
@@ -166,14 +166,14 @@
           "check": "page:analysis"
         },
         {
-          "title": "Fit",
+          "title": "Run a fit",
           "text": "The Info tab of this page shows the results of the last fit, so run one first: click **Fit**, or press Next.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
-          "title": "Fit results",
+          "title": "Read and close the results",
           "text": "Find the status, Success, and the reduced χ², close to 1 for a good fit. Close the results with **OK**: the Info tab keeps them, with each fitted parameter and the R values.",
           "page": "analysis",
           "target": "fit.results.ok",
