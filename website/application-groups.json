@@ -2,7 +2,9 @@
   "undocumented": {
     "components": [
       "SaveDataGroup",
-      "MeasuredDataGroup"
+      "MeasuredDataGroup",
+      "BondsGroup",
+      "PhaseRatiosGroup"
     ],
     "categories": [
       "metadata",

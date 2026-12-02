@@ -180,6 +180,8 @@ AppDialog {
         kIndex = 0;
         openedK = k;
         graphView.pinned = -1;
+        // Every opening starts in the Graph view, where a candidate is chosen by its box.
+        listMode = false;
         find();
     }
     function tickedSites() {
@@ -672,7 +674,7 @@ AppDialog {
                             }
                             EaComponents.ListViewLabel {
                                 horizontalAlignment: Text.AlignHCenter
-                                text: listRow.data_.netMoment ? qsTr("yes") : ""
+                                text: listRow.data_.netMoment ? qsTr("yes") : qsTr("no")
                             }
                             Repeater {
                                 model: listView.siteColumns(listRow.data_)

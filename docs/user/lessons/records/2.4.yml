@@ -1,9 +1,15 @@
 id: '2.4'
 section: 2
 title: Displacement parameters
+summary: Read isotropic and anisotropic displacements and their symmetry ties
 level: Intermediate
 purpose:
 - refinement
+tags:
+  fittingMode:
+  - single
+  structure:
+  - crystal
 minutes: 15
 prerequisites:
 - '2.3'
@@ -15,12 +21,13 @@ interfaces:
 interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
   views in CLI.
 learn:
-- Read isotropic and anisotropic ADPs.
+- Read isotropic and anisotropic atomic displacement parameters (ADPs).
 - Recognise B and U conventions.
 - Identify a tensor component tied by symmetry.
 start:
-  note: 'Use the prepared Y₂O₃ project with its displacement types and free set. Supply the LBCO isotropic structure as the
-    comparison. Downloads from the collection: pd-neut-cwl_y2o3-spodi, 18 kB; pd-neut-cwl_lbco_simulation, 1.6 kB.'
+  note: 'The Y₂O₃ example measured on SPODI, with its displacement types and free parameters set. Python and the command line
+    also download the LBCO calculation example, whose La site is the isotropic comparison. Downloads from the collection:
+    pd-neut-cwl_y2o3-spodi, 18 kB; pd-neut-cwl_lbco_simulation, 1.6 kB.'
   cases:
   - case: pd-neut-cwl_y2o3-spodi
     files:
@@ -36,7 +43,7 @@ start:
     - structures/lbco.edi
 steps:
 - id: step-01
-  action: Open the Y₂O₃ project.
+  action: Open the Y₂O₃ example.
   interfaces:
   - app
   - python
@@ -50,7 +57,7 @@ steps:
   - reveal:group.examples
   - expand:group.examples
   - reveal:examples.search
-  - fill:examples.search=pd-neut-cwl_y2o3-spodi
+  - fill:examples.search=Y2O3 SPODI
   - reveal:examples.open.pd-neut-cwl_y2o3-spodi
   - examples.open.pd-neut-cwl_y2o3-spodi
   python: 'path = edi.download_data(''pd-neut-cwl_y2o3-spodi'', destination=''data'')
@@ -68,22 +75,22 @@ steps:
 
     mv downloads/*/pd-neut-cwl_y2o3-spodi y2o3'
   callouts:
-  - title: Open the Y₂O₃ project
+  - title: Start on the Project page
     text: This lesson follows **2.3. Atom positions and occupancies**. Click **Start** to begin on the Project page.
     page: home
     target: home.start
     check: page:project
-  - title: Open the Y₂O₃ project
-    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_y2o3-spodi**.
+  - title: Search the examples
+    text: In **Examples** on the Project page, type `Y2O3 SPODI` in the search box.
     page: project
     target: examples.search
-    check: examples-search:pd-neut-cwl_y2o3-spodi
-  - title: Open the Y₂O₃ project
+    check: examples-search:Y2O3 SPODI
+  - title: Open the Y₂O₃ example
     text: 'Click **Y₂O₃ [Ia-3] · SPODI @ FRM II** to open it: Y₂O₃ with its SPODI pattern, ready to fit.'
     page: project
     target: examples.open.pd-neut-cwl_y2o3-spodi
     check: example:pd-neut-cwl_y2o3-spodi
-  - title: Open the Y₂O₃ project
+  - title: Open the Structure page
     text: Open the **Structure** page.
     page: project
     target: appBar.tab.structure
@@ -99,9 +106,10 @@ steps:
 
     grep ''^Y2 Y '' y2o3/structures/y2o3.edi'
   callouts:
-  - title: Identify a site's ADP type
-    text: In **Atomic displacement**, the **Type** of **Y2** reads **beta**. Y2 is anisotropic, so its displacement is a tensor
-      of β components, not one isotropic value.
+  - title: Read a site's displacement type
+    text: 'In **Atomic displacement**, the **Type** of **Y2** reads **beta**. The displacement describes how far an atom vibrates
+      about its site. Y2 is anisotropic: it vibrates by different amounts along different directions, so its displacement
+      is a tensor of β components, not one isotropic value.'
     page: structure
     target: atomSiteAdp.type.1
     tab: basic
@@ -119,7 +127,7 @@ steps:
 
     sed -n ''/^_atom_site_aniso.id/,$p'' y2o3/structures/y2o3.edi'
   callouts:
-  - title: Inspect its tensor
+  - title: Read the Y2 tensor
     text: The six components of the Y2 tensor follow in its row, in the column order **11**, **22**, **33**, **12**, **13**,
       **23**. Its **11** starts at 0.0011 and its **12** at 0. β components have no unit.
     page: structure
@@ -149,7 +157,7 @@ steps:
 
     python -m edi calc try --dry 2>&1 | grep -o "parameter .*"'
   callouts:
-  - title: Locate a tied tensor component
+  - title: Find a tied tensor component
     text: In the Y2 row, **22** is grey and cannot be edited. The site symmetry ties it to **11**, so it always has the same
       value. **33** follows 11 too, and **13** and **23** follow **12**.
     page: structure
@@ -158,45 +166,66 @@ steps:
   explain: 'A component held by symmetry follows another one and cannot be fitted. `free: False` alone does not show this:
     a component can also be fixed by choice.'
 - id: step-05
-  action: Inspect the ADP type on the LBCO control.
+  action: Compare with an isotropic site in LBCO.
   interfaces:
   - app
   - python
   - cli
-  python: 'control_path = edi.download_data(''pd-neut-cwl_lbco_simulation'', destination=''data'')
-
+  python: |
+    control_path = edi.download_data('pd-neut-cwl_lbco_simulation', destination='data')
     control = edi.Project.load(control_path)
+    la = control.structures['lbco'].atom_sites['La']
+    print(f'La: {la.adp_type}, {la.adp_iso.value:.4f} Å²')
 
-    la = control.structures[''lbco''].atom_sites[''La'']
+    trial = edi.Project.load(path)
+    y2 = trial.structures['y2o3'].atom_sites['Y2']
+    y2.adp_type = 'Biso'
+    print(f'Y2: {y2.adp_type}, {y2.adp_iso.value:.4f} Å²')
+    y2.adp_type = 'beta'
+  cli: |
+    python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads
+    mv downloads/*/pd-neut-cwl_lbco_simulation sim
+    grep '^La ' sim/structures/lbco.edi
 
-    print(''La:'', la.adp_type, la.adp_iso)
+    # Use edi's conversion on a project loaded in memory. The fit will use the saved beta project.
+    python - <<'PY'
+    import edi
 
-    # Y2''s B eq comes from its tensor.
-
-    y2 = structure.atom_sites[''Y2'']
-
-    print(''Y2:'', y2.adp_type, f''B eq = {y2.adp_iso.value:.4f} Å²'')'
-  cli: "python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads\nmv downloads/*/pd-neut-cwl_lbco_simulation sim\n\
-    \n# La is isotropic: adp_type Biso and one value, adp_iso 0.5.\ngrep '^La ' sim/structures/lbco.edi\n# Y2's B eq from\
-    \ its tensor: in a cubic cell, B eq = 4 β11 a².\nawk '/^_cell.length_a/ {a = $2 + 0} /^Y2 [0-9]/ {b = $2 + 0}\n     END\
-    \ {printf \"Y2 B eq = %.4f Å²\\n\", 4 * b * a * a}' y2o3/structures/y2o3.edi"
+    trial = edi.Project.load('y2o3')
+    y2 = trial.structures['y2o3'].atom_sites['Y2']
+    y2.adp_type = 'Biso'
+    print(f'Y2: {y2.adp_type}, {y2.adp_iso.value:.4f} Å²')
+    y2.adp_type = 'beta'
+    PY
   callouts:
   - title: Compare with an isotropic site
-    text: An isotropic site has **Biso** as its **Type** and one number, its **Iso/eq** in Å². La in the LBCO example of lessons
-      1.2 and 2.1 is such a site, at 0.5 Å². Y2 is **beta**, so its **Iso/eq**, 0.4998 Å², is the equivalent B worked out
-      from its tensor.
-    page: structure
-    target: atomSiteAdp.iso.1
-    tab: basic
-  - title: Compare B and U
-    text: '**Type** also offers **Uiso** and **Uani**: the same displacement written as U, the mean-square displacement in
-      Å², with B = 8π²U. La''s B iso of 0.5 Å² is a U iso of 0.0063 Å².'
+    text: Y2 is **beta**, so **Iso/eq** is empty. Set Y2's **Type** to **Biso** to compare it with La in LBCO (0.5 Å²).
     page: structure
     target: atomSiteAdp.type.1
     tab: basic
-  explain: 'La is isotropic: its ADP type is Biso, with one value, B iso = 0.5 Å². For Y2, edi gives the equivalent B eq from
-    the tensor: 0.4998 Å². In a cubic cell B eq = 4 β11 a², with a = 10.61 Å. edi writes displacements as B, in Å²; some programs
-    use U, with B = 8π²U.'
+    check: pick:atomSiteAdp.type.1=Biso
+  - title: Read the converted B
+    text: 'With **Biso** selected, Y2''s **Iso/eq** shows about 0.4998 Å². An isotropic type uses one value for all directions.'
+    page: structure
+    target: atomSiteAdp.iso.1
+    tab: basic
+  - title: Restore the beta tensor
+    text: Click **Undo** in the app bar to restore Y2's **beta** type, tensor and free parameters before fitting.
+    page: structure
+    target: appBar.button.undo
+    tab: basic
+    reads:
+    - atomSiteAdp.type.1
+    check: undo:atomSiteAdp.type.1=beta
+  - title: Compare B and U
+    text: '**Type** also offers **Uiso** and **Uani**. U is the mean-square displacement in Å², with B = 8π²U.
+      La''s B iso of 0.5 Å² is a U iso of 0.0063 Å².'
+    page: structure
+    target: atomSiteAdp.type.1
+    tab: basic
+  explain: 'La is isotropic: its **Biso** value is 0.5 Å². Y2 in **beta** has a tensor and no **Iso/eq** value in the app.
+    Changing Y2 to **Biso** converts the tensor to one scalar, about 0.4998 Å². Restore the original beta tensor before fitting.
+    Python and the terminal use a separate in-memory project for this comparison.'
 - id: step-06
   action: Run the prepared Y₂O₃ fit.
   interfaces:
@@ -210,22 +239,23 @@ steps:
 
     python -m edi fit y2o3'
   callouts:
-  - title: Run the prepared Y₂O₃ fit
+  - title: Open the Analysis page
     text: Open the **Analysis** page. Y₂O₃ is still open as the example left it, with its parameters already free.
     page: structure
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Run the prepared Y₂O₃ fit
+  - title: Run the fit
     text: Press **Fit** in the status bar.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
-  - title: Run the prepared Y₂O₃ fit
-    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **1.20**, down
-      from 127.71 before the fit: the closer to 1, the better the model matches the data.'
+  - title: Read the fit result
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **1.20**, down from
+      127.71 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they
+      agree.
     page: analysis
     target: fit.results.list
-  - title: Run the prepared Y₂O₃ fit
+  - title: Close the fit results
     text: Close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.ok
@@ -239,45 +269,42 @@ steps:
   python: "for name in ('adp_11', 'adp_22', 'adp_33', 'adp_12', 'adp_13', 'adp_23'):\n    component = getattr(tensor, name)\n\
     \    kind = 'held by symmetry' if component.symmetry_constrained else 'fitted'\n    print(name, component, f'{component.value:.12f}',\
     \ kind)"
-  cli: '# The atom site row, then the tensor row: 11 and 12 with their uncertainties,
-
-    # then the tied 22, 33, 13 and 23, rounded the same way without one.
-
-    grep ''^Y2 '' y2o3/structures/y2o3.edi'
+  cli: |
+    # Print the six fitted tensor components for Y2 in column order.
+    awk '$1 == "_atom_site_aniso.id" { tensor = 1 }
+         tensor && $1 == "Y2" { print; exit }' y2o3/structures/y2o3.edi
   callouts:
-  - title: Check a fitted tensor entry
+  - title: Open the Structure page
     text: Open the **Structure** page.
     page: analysis
     target: appBar.tab.structure
     check: page:structure
-  - title: Check a fitted tensor entry
-    text: In the Y2 row, **11** now reads 7.0×10⁻⁴, down from 0.0011, and the tied **22** and **33** still equal it. **12**
-      moved from 0 to about −9×10⁻⁵, and **13** and **23** follow it. **Overall status** read **Success**, so these are the
-      values of a converged fit.
+  - title: Read a fitted tensor entry
+    text: In **Atomic displacement**, find Y2. Its **11** fell from 0.0011 to about 7.0×10⁻⁴. Its **12** moved from 0
+      to about −9×10⁻⁵.
     page: structure
     target: atomSiteAdp.ani11.1
     tab: basic
-  - title: Read the full tensor values
-    text: 'The table cells are too narrow for the full values. Open the **Text** tab of the sidebar: it shows them in full.'
+    reads:
+    - atomSiteAdp.ani12.1
+  - title: Compare the tied tensor components
+    text: In the same row, **22** and **33** follow **11**. **13** and **23** follow **12**. Next, lesson
+      **2.5. Your own ties and equations** shows how to define a tie yourself.
     page: structure
-    target: sideBar.tab.text
-    check: open:sideBar.tab.text
-  - title: Read the full tensor values
-    text: 'Scroll down to the `_atom_site_aniso` rows. Y2 reads `0.00070(14)` for 11 and `-0.00009(18)` for 12, with the uncertainty
-      in brackets. 22 and 33 read `0.000696252`, the full value of 11, and 13 and 23 read `-0.0000915838`, the full value
-      of 12: they follow it, so they have no uncertainty of their own. Next: lesson **2.5. Your own ties and equations** in
-      **Home → Tutorials**.'
-    page: structure
-    target: text.view
-    tab: text
+    target: atomSiteAdp.ani22.1
+    tab: basic
+    reads:
+    - atomSiteAdp.ani11.1
+    - atomSiteAdp.ani33.1
+    - atomSiteAdp.ani12.1
+    - atomSiteAdp.ani13.1
+    - atomSiteAdp.ani23.1
   explain: 'β11 = 0.00070(14) and β12 = -0.00009(18) are fitted. β22 and β33 equal β11, and β13 and β23 equal β12, to every
-    digit. A tied component takes its value, and the uncertainty shown with it, from the one it follows: it has no uncertainty
-    of its own. Python and the command line save the tied components rounded like the fitted ones, without brackets: 0.0007
-    and -0.00009.'
+    digit before rounding. A tied component has no separately fitted uncertainty. In the saved tensor row, compare
+    the groups of numbers within the precision shown.'
 results:
-- 'The fitted tensor of Y2: β11 = 0.00070(14) and β12 = -0.00009(18). In memory the tied components equal them to every digit:
-  β22 = β33 = 0.000696251836 and β13 = β23 = -0.000091583845.'
-- Saved by Python or the command line, the tensor row reads `Y2 0.00070(14) 0.0007 0.0007 -0.00009(18) -0.00009 -0.00009`.
+- Y2 has fitted values β11 = 0.00070(14) and β12 = −0.00009(18). The 22 and 33 components follow 11, and the 13 and 23
+  components follow 12.
 - Accept reduced χ² within ±0.01 and β11 and β12 within ±0.00001 of the values above; the tied components equal the ones they
   follow exactly.
 data:

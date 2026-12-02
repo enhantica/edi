@@ -8,6 +8,7 @@ import "../../Components/HomeSeasons.js" as Holidays
 
 import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Elements as EaElements
+import EasyApplication.Gui.Style as EaStyle
 
 import edi.app
 
@@ -20,6 +21,9 @@ Item {
     // The wordmark the intro lands in (HomeIntro), and whether the intro is playing.
     readonly property Wordmark wordmark: wordmarkBlock.wordmark
     property bool introRunning: false
+    // Whether the status bar shows on Home. The page keeps the bar's room below it either way, so without the bar
+    // the visible page runs that much lower and the block moves down by half of it to stay centred.
+    property bool statusBarShown: false
     // Shown: a visible window without focus still counts, a minimized one does not (ADR-0117).
     readonly property bool onHome: visible && EaGlobals.Vars.appBarCurrentIndex === 0 && Window.visibility !== Window.Minimized && Window.visibility !== Window.Hidden
     readonly property bool watchSeason: ApplicationInfo.homeIntroAllowed && onHome
@@ -119,6 +123,7 @@ Item {
         id: homeColumn
 
         anchors.centerIn: parent
+        anchors.verticalCenterOffset: home.statusBarShown ? 0 : EaStyle.Sizes.statusBarHeight / 2
 
         WordmarkWithVersion {
             id: wordmarkBlock

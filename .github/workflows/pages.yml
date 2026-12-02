@@ -114,6 +114,9 @@ jobs:
       # The repository keeps tutorial notebooks without outputs, so the site runs them before it renders them.
       - name: Run the tutorial notebooks
         run: pixi run --skip-deps notebooks-run
+      # The learning path's lessons too (edi ADR-0119): the site shows each lesson's Python page from its run notebook.
+      - name: Run the lesson notebooks
+        run: pixi run --skip-deps lessons-run
       - name: Build the public site
         env:
           GH_TOKEN: ${{ github.token }}

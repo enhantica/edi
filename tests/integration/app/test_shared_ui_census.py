@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.integration.cmake.check_gui_base import cached_source
 from tests.integration.py.test_table_and_about_contract import properties, qml_objects, tokens
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -16,12 +17,7 @@ DEFERRED = json.loads((ROOT / 'tests/fixtures/shared_ui/deferred.json').read_tex
 
 def pinned_gui():
     cmake = (ROOT / 'cmake/EdiGuiBase.cmake').read_text()
-    cache = (ROOT / 'build/app/CMakeCache.txt').read_text()
-    match = re.search(r'^FETCHCONTENT_SOURCE_DIR_GUI_COMPONENTS:[^=]*=(.+)$', cache, re.MULTILINE)
-    if not match or not match[1].strip():
-        match = re.search(r'^gui_components_SOURCE_DIR:[^=]*=(.+)$', cache, re.MULTILINE)
-    assert match, 'The crop census requires the GUI source resolved by the configured edi build'
-    src = Path(match[1]) / 'src'
+    src = cached_source(ROOT / 'build/app') / 'src'
     expected = re.search(r'set\(EDI_GUI_COMPONENTS_SRC_SHA256\s+([0-9a-f]{64})\)', cmake)
     assert expected and src.is_dir(), "The configured GUI must carry edi's pinned source tree"
     inventory = ''.join(

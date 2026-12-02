@@ -12,6 +12,7 @@
 #include <QQuickWindow>
 #include <QTcpServer>
 #include <QTcpSocket>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtQml/qqmlextensionplugin.h>
 
@@ -185,6 +186,51 @@ private slots:
         QVERIFY(!updates.startMaintenance());
         QCOMPARE(updates.status(), "The Maintenance Tool could not be opened.");
     }
+#ifndef Q_OS_WIN
+    void secondStartWaitsForTheRunningTool() {
+        // The tool holds its cache lock while it runs, so a second start fails in the tool itself (seen on macOS
+        // 26.17): Update and Open Maintenance Tool refuse until the tool this app started has ended.
+        QTemporaryDir temp;
+        const auto executable = temp.filePath("MaintenanceTool");
+        QFile script(executable);
+        QVERIFY(script.open(QIODevice::WriteOnly));
+        script.write("#!/bin/sh\necho started >> started.txt\nwhile [ ! -e stop ]; do sleep 0.05; done\n");
+        script.close();
+        QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        const auto starts = [&temp] {
+            QFile file(temp.filePath("started.txt"));
+            return file.open(QIODevice::ReadOnly) ? file.readAll().count('\n') : 0;
+        };
+        FeedServer feed(history({release("2026.11.1")}));
+        edi_app::DesktopUpdates updates("2026.11.0", executable, {feed.url()}, false);
+        updates.checkNow();
+        QTRY_VERIFY_WITH_TIMEOUT(!updates.checking(), 3000);
+        QVERIFY(updates.available());
+        QSignalSpy open(&updates, &edi_app::DesktopUpdates::toolOpenChanged);
+        QVERIFY(!updates.toolOpen());
+        QVERIFY(updates.startUpdate());
+        QVERIFY(updates.toolOpen());
+        QCOMPARE(open.count(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(starts(), 1, 3000);
+        QVERIFY(!updates.startUpdate());
+        QCOMPARE(updates.status(), "The updater is already open.");
+        QVERIFY(!updates.startMaintenance());
+        QCOMPARE(updates.status(), "The Maintenance Tool is already open.");
+        QVERIFY(updates.toolOpen());
+        QCOMPARE(starts(), 1);
+        // Once the tool has ended, the next start goes ahead.
+        QFile stop(temp.filePath("stop"));
+        QVERIFY(stop.open(QIODevice::WriteOnly));
+        stop.close();
+        QTRY_VERIFY_WITH_TIMEOUT(!updates.toolOpen(), 5000);
+        QCOMPARE(open.count(), 2);
+        QVERIFY(QFile::remove(temp.filePath("stop")));
+        QVERIFY(updates.startMaintenance());
+        QTRY_COMPARE_WITH_TIMEOUT(starts(), 2, 3000);
+        QVERIFY(QFile(temp.filePath("stop")).open(QIODevice::WriteOnly));
+        QTRY_VERIFY_WITH_TIMEOUT(!updates.toolOpen(), 5000);
+    }
+#endif
     void windowsStagingIsLeftToTheUpdate() {
         // Windows keeps its staged tool in maintenancetool/, as on edi main (ADR-0109 decision 9), and an update may
         // need it from unpacking until the Framework writes the tool from it, whatever its bytes: the app touches none.

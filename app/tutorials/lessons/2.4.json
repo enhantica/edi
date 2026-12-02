@@ -4,49 +4,49 @@
       "page": "project",
       "steps": [
         {
-          "title": "Open the Y₂O₃ project",
+          "title": "Start on the Project page",
           "text": "This lesson follows **2.3. Atom positions and occupancies**. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
-          "title": "Open the Y₂O₃ project",
-          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_y2o3-spodi**.",
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, type `Y2O3 SPODI` in the search box.",
           "page": "project",
           "target": "examples.search",
-          "check": "examples-search:pd-neut-cwl_y2o3-spodi"
+          "check": "examples-search:Y2O3 SPODI"
         },
         {
-          "title": "Open the Y₂O₃ project",
+          "title": "Open the Y₂O₃ example",
           "text": "Click **Y₂O₃ [Ia-3] · SPODI @ FRM II** to open it: Y₂O₃ with its SPODI pattern, ready to fit.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_y2o3-spodi",
           "check": "example:pd-neut-cwl_y2o3-spodi"
         },
         {
-          "title": "Open the Y₂O₃ project",
+          "title": "Open the Structure page",
           "text": "Open the **Structure** page.",
           "page": "project",
           "target": "appBar.tab.structure",
           "check": "page:structure"
         },
         {
-          "title": "Identify a site's ADP type",
-          "text": "In **Atomic displacement**, the **Type** of **Y2** reads **beta**. Y2 is anisotropic, so its displacement is a tensor of β components, not one isotropic value.",
+          "title": "Read a site's displacement type",
+          "text": "In **Atomic displacement**, the **Type** of **Y2** reads **beta**. The displacement describes how far an atom vibrates about its site. Y2 is anisotropic: it vibrates by different amounts along different directions, so its displacement is a tensor of β components, not one isotropic value.",
           "page": "structure",
           "target": "atomSiteAdp.type.1",
           "tab": "basic"
         },
         {
-          "title": "Inspect its tensor",
+          "title": "Read the Y2 tensor",
           "text": "The six components of the Y2 tensor follow in its row, in the column order **11**, **22**, **33**, **12**, **13**, **23**. Its **11** starts at 0.0011 and its **12** at 0. β components have no unit.",
           "page": "structure",
           "target": "atomSiteAdp.ani11.1",
           "tab": "basic"
         },
         {
-          "title": "Locate a tied tensor component",
+          "title": "Find a tied tensor component",
           "text": "In the Y2 row, **22** is grey and cannot be edited. The site symmetry ties it to **11**, so it always has the same value. **33** follows 11 too, and **13** and **23** follow **12**.",
           "page": "structure",
           "target": "atomSiteAdp.ani22.1",
@@ -54,72 +54,94 @@
         },
         {
           "title": "Compare with an isotropic site",
-          "text": "An isotropic site has **Biso** as its **Type** and one number, its **Iso/eq** in Å². La in the LBCO example of lessons 1.2 and 2.1 is such a site, at 0.5 Å². Y2 is **beta**, so its **Iso/eq**, 0.4998 Å², is the equivalent B worked out from its tensor.",
+          "text": "Y2 is **beta**, so **Iso/eq** is empty. Set Y2's **Type** to **Biso** to compare it with La in LBCO (0.5 Å²).",
+          "page": "structure",
+          "target": "atomSiteAdp.type.1",
+          "tab": "basic",
+          "check": "pick:atomSiteAdp.type.1=Biso"
+        },
+        {
+          "title": "Read the converted B",
+          "text": "With **Biso** selected, Y2's **Iso/eq** shows about 0.4998 Å². An isotropic type uses one value for all directions.",
           "page": "structure",
           "target": "atomSiteAdp.iso.1",
           "tab": "basic"
         },
         {
+          "title": "Restore the beta tensor",
+          "text": "Click **Undo** in the app bar to restore Y2's **beta** type, tensor and free parameters before fitting.",
+          "page": "structure",
+          "target": "appBar.button.undo",
+          "tab": "basic",
+          "reads": [
+            "atomSiteAdp.type.1"
+          ],
+          "check": "undo:atomSiteAdp.type.1=beta"
+        },
+        {
           "title": "Compare B and U",
-          "text": "**Type** also offers **Uiso** and **Uani**: the same displacement written as U, the mean-square displacement in Å², with B = 8π²U. La's B iso of 0.5 Å² is a U iso of 0.0063 Å².",
+          "text": "**Type** also offers **Uiso** and **Uani**. U is the mean-square displacement in Å², with B = 8π²U. La's B iso of 0.5 Å² is a U iso of 0.0063 Å².",
           "page": "structure",
           "target": "atomSiteAdp.type.1",
           "tab": "basic"
         },
         {
-          "title": "Run the prepared Y₂O₃ fit",
+          "title": "Open the Analysis page",
           "text": "Open the **Analysis** page. Y₂O₃ is still open as the example left it, with its parameters already free.",
           "page": "structure",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
         {
-          "title": "Run the prepared Y₂O₃ fit",
+          "title": "Run the fit",
           "text": "Press **Fit** in the status bar.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
-          "title": "Run the prepared Y₂O₃ fit",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **1.20**, down from 127.71 before the fit: the closer to 1, the better the model matches the data.",
+          "title": "Read the fit result",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **1.20**, down from 127.71 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they agree.",
           "page": "analysis",
           "target": "fit.results.list"
         },
         {
-          "title": "Run the prepared Y₂O₃ fit",
+          "title": "Close the fit results",
           "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
         },
         {
-          "title": "Check a fitted tensor entry",
+          "title": "Open the Structure page",
           "text": "Open the **Structure** page.",
           "page": "analysis",
           "target": "appBar.tab.structure",
           "check": "page:structure"
         },
         {
-          "title": "Check a fitted tensor entry",
-          "text": "In the Y2 row, **11** now reads 7.0×10⁻⁴, down from 0.0011, and the tied **22** and **33** still equal it. **12** moved from 0 to about −9×10⁻⁵, and **13** and **23** follow it. **Overall status** read **Success**, so these are the values of a converged fit.",
+          "title": "Read a fitted tensor entry",
+          "text": "In **Atomic displacement**, find Y2. Its **11** fell from 0.0011 to about 7.0×10⁻⁴. Its **12** moved from 0 to about −9×10⁻⁵.",
           "page": "structure",
           "target": "atomSiteAdp.ani11.1",
-          "tab": "basic"
+          "tab": "basic",
+          "reads": [
+            "atomSiteAdp.ani12.1"
+          ]
         },
         {
-          "title": "Read the full tensor values",
-          "text": "The table cells are too narrow for the full values. Open the **Text** tab of the sidebar: it shows them in full.",
+          "title": "Compare the tied tensor components",
+          "text": "In the same row, **22** and **33** follow **11**. **13** and **23** follow **12**. Next, lesson **2.5. Your own ties and equations** shows how to define a tie yourself.",
           "page": "structure",
-          "target": "sideBar.tab.text",
-          "check": "open:sideBar.tab.text"
-        },
-        {
-          "title": "Read the full tensor values",
-          "text": "Scroll down to the `_atom_site_aniso` rows. Y2 reads `0.00070(14)` for 11 and `-0.00009(18)` for 12, with the uncertainty in brackets. 22 and 33 read `0.000696252`, the full value of 11, and 13 and 23 read `-0.0000915838`, the full value of 12: they follow it, so they have no uncertainty of their own. Next: lesson **2.5. Your own ties and equations** in **Home → Tutorials**.",
-          "page": "structure",
-          "target": "text.view",
-          "tab": "text"
+          "target": "atomSiteAdp.ani22.1",
+          "tab": "basic",
+          "reads": [
+            "atomSiteAdp.ani11.1",
+            "atomSiteAdp.ani33.1",
+            "atomSiteAdp.ani12.1",
+            "atomSiteAdp.ani13.1",
+            "atomSiteAdp.ani23.1"
+          ]
         }
       ]
     }

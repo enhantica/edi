@@ -786,7 +786,10 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             const QJsonArray list = document.isObject() ? document.object().value(QStringLiteral("tutorials")).toArray() : document.array();
             for (const auto& tutorial : list) ids.append(tutorial.toObject().value(QStringLiteral("id")).toString());
         }
-        steps_.push_back({"tutorials-00-start", QStringList{"resize:1280x768", "theme:light"}});
+        // EDI_DEMO_THEME=dark walks the tutorials in the dark theme, for captures of both themes.
+        const QString theme = qEnvironmentVariable("EDI_DEMO_THEME") == QLatin1String("dark") ? QStringLiteral("theme:dark") : QStringLiteral("theme:light");
+        const QString size = qEnvironmentVariable("EDI_DEMO_TUTORIAL_SIZE", QStringLiteral("1280x768"));
+        steps_.push_back({"tutorials-00-start", QStringList{QStringLiteral("resize:") + size, theme}});
         for (qsizetype i = 0; i < ids.size(); ++i) {
             const QString name = QStringLiteral("tutorials-%1-%2").arg(i + 1, 2, 10, QLatin1Char('0')).arg(ids[i]);
             steps_.push_back({name, {"appBar.tab.home", "home.tutorials", QStringLiteral("show:tutorials.list:%1").arg(i),
@@ -794,17 +797,19 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
             steps_.push_back({name + "-closed", {"tutorial-close"}});
         }
     }
-    // The Tutorials dialog and the Examples list with the longest tag row in the catalogue, the Co2SiO4 2.3 K case,
-    // at a desktop width and a narrow one, where its tags wrap instead of being cut short (`--demo-only tags-`).
+    // The Tutorials dialog at the lesson on the example with the longest tag row in the catalogue, the Co2SiO4 2.3 K
+    // case, and the Examples list at that case, at a desktop width and a narrow one, where the tags wrap instead of
+    // being cut short (`--demo-only tags-`).
     if (only.startsWith(QLatin1String("tags-"))) {
         const QString longest = QStringLiteral("pd-neut-cwl_cosio-d20_2k");
+        const QString lesson = QStringLiteral("lesson-5.1");
         const qsizetype row = ExampleListModel::bundledIds().indexOf(longest);
         // The Tutorials list is in the manifest's order, the Getting around tour first.
         qsizetype tutorial = -1;
         if (QFile manifest(tutorial_manifest_path()); manifest.open(QIODevice::ReadOnly)) {
             const QJsonArray list = QJsonDocument::fromJson(manifest.readAll()).object().value(QStringLiteral("tutorials")).toArray();
             for (qsizetype i = 0; i < list.size() && tutorial < 0; ++i)
-                if (list[i].toObject().value(QStringLiteral("id")).toString() == longest) tutorial = i;
+                if (list[i].toObject().value(QStringLiteral("id")).toString() == lesson) tutorial = i;
         }
         steps_.push_back({"tags-01-tutorials-wide", {"resize:1480x900", "theme:light", "appBar.tab.home", "home.tutorials",
                                                      QStringLiteral("show:tutorials.list:%1").arg(tutorial)}});
@@ -3038,7 +3043,11 @@ DemoDriver::DemoDriver(QQuickWindow& window, const QString& output_dir, const QS
         steps_.push_back({"perf-slider-lbco-3-after-five-fits", fits + QStringList{"timed-slider:30"}});
     }
     if (!only.isEmpty()) {
-        std::erase_if(steps_, [&only](const Step& step) { return !step.image.startsWith(only); });
+        const bool tutorial = only.startsWith(QLatin1String("tutorials-")) &&
+                              std::any_of(steps_.begin(), steps_.end(), [&only](const Step& step) { return step.image.startsWith(only); });
+        std::erase_if(steps_, [&only, tutorial](const Step& step) {
+            return !step.image.startsWith(only) && !(tutorial && step.image == QLatin1String("tutorials-00-start"));
+        });
     }
 }
 
@@ -4975,13 +4984,56 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             walk(window_.contentItem());
         }
     }
+    // Read opacity on the first presented step after Next. Give the geometry a frame to settle.
+    if (coverage_checked_ != id + u'/' + QString::number(now)) {
+        const bool moving = panel->property("settling").toBool() || panel->property("revealing").toBool() ||
+                            panel->property("starting").toBool();
+        if (moving && waited_ms < 30000) {
+            QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] {
+                tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms);
+            });
+            return;
+        }
+        coverage_checked_ = id + u'/' + QString::number(now);
+        QVariant problem;
+        QString what;
+        if (moving) {
+            what = QStringLiteral("the card did not settle");
+        } else if (panel->property("opacity").toDouble() < 1.0) {
+            what = QStringLiteral("the card was not fully opaque after Next");
+        } else if (waited_ms < 1500) {
+            coverage_checked_.clear();
+            QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] {
+                tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms);
+            });
+            return;
+        } else if (!QMetaObject::invokeMethod(panel, "coverageProblem", Q_RETURN_ARG(QVariant, problem))) {
+            what = QStringLiteral("could not check the card geometry");
+        } else {
+            what = problem.toString();
+            const auto measured = panel->property("inspectedControls").toString();
+            std::fprintf(stderr, "edi_app --demo: card-protected %s %d %s\n", qPrintable(id), now + 1 - first,
+                         qPrintable(measured));
+        }
+        // Next-only replay measures geometry but cannot exercise real account or outside assistant actions.
+        const bool needs_assistant = id.startsWith(QLatin1String("lesson-7."));
+        const char* result = !what.isEmpty() ? "fail" : needs_assistant ? "unverified" : "pass";
+        std::fprintf(stderr, "edi_app --demo: card-check %s %d %s\n", qPrintable(id), now + 1 - first, result);
+        if (!what.isEmpty()) {
+            const QString message = QStringLiteral("tutorial %1 step %2: %3").arg(id).arg(now + 1 - first).arg(what);
+            if (!qEnvironmentVariableIsSet("EDI_DEMO_REPORT_ONLY")) {
+                grab().save(output_dir_.filePath(steps_[current_].image + QStringLiteral("-covered.png")));
+                fail(message);
+                return;
+            }
+            std::fprintf(stderr, "edi_app --demo: MISMATCH %s\n", qPrintable(message));
+        }
+    }
     // EDI_DEMO_STEP_SHOTS=<folder>: every step as it shows, once its callout has settled, into <folder>/<tutorial>/
     // as NNN.png, with steps.txt listing each step's number, title and text (the owner's capture-and-review loop,
     // 2026-11-11). Taken before Next is pressed; the step waits for it.
     if (const QString shots = qEnvironmentVariable("EDI_DEMO_STEP_SHOTS"); !shots.isEmpty() && shot_step_ != now) {
-        // Still fading in or out (its opacity animates), or still finding its control.
-        bool moving = panel->property("settling").toBool() || panel->property("revealing").toBool() ||
-                      panel->property("opacity").toDouble() < 0.99;
+        bool moving = panel->property("settling").toBool() || panel->property("revealing").toBool();
         // A page still being built (the app bar's "Preparing this page…") is not the step's view yet.
         for (const char* tab : {"appBar.tab.project", "appBar.tab.structure", "appBar.tab.experiment", "appBar.tab.analysis", "appBar.tab.report"})
             if (QQuickItem* item = find(QString::fromLatin1(tab), false); item != nullptr && item->property("preparing").toBool()) moving = true;
@@ -4998,28 +5050,6 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
         if (QFile list(folder.filePath(QStringLiteral("steps.txt"))); list.open(QIODevice::Append))
             list.write(QStringLiteral("%1\t%2\t%3\n").arg(now + 1 - first, 3, 10, QLatin1Char('0')).arg(shown.title, shown.text).toUtf8());
         shot_step_ = now;
-    }
-    // Each step's card, once it has settled, covers nothing its step names: its control (a chart's plotted data) and
-    // what it reads (the owner, 2026-12-01). The introduction sits over the page, as a dialog does.
-    if (!introduction && coverage_checked_ != id + u'/' + QString::number(now)) {
-        const bool moving = panel->property("settling").toBool() || panel->property("revealing").toBool() ||
-                            panel->property("opacity").toDouble() < 0.99;
-        if (waited_ms < 750 || (moving && waited_ms < 30000)) {
-            QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] { tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms); });
-            return;
-        }
-        coverage_checked_ = id + u'/' + QString::number(now);
-        QVariant problem;
-        QMetaObject::invokeMethod(panel, "coverageProblem", Q_RETURN_ARG(QVariant, problem));
-        if (const QString what = problem.toString(); !what.isEmpty()) {
-            const QString text = QStringLiteral("tutorial %1 step %2: %3").arg(id).arg(now + 1 - first).arg(what);
-            if (!qEnvironmentVariableIsSet("EDI_DEMO_REPORT_ONLY")) {
-                grab().save(output_dir_.filePath(steps_[current_].image + QStringLiteral("-covered.png")));
-                fail(text);
-                return;
-            }
-            std::fprintf(stderr, "edi_app --demo: MISMATCH %s\n", qPrintable(text));
-        }
     }
     if (panel->property("atEnd").toBool()) {
         // Steps that were already done when the tutorial came to them: each asks for a click that changes nothing.

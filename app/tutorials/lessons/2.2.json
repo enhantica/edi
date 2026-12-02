@@ -4,59 +4,57 @@
       "page": "project",
       "steps": [
         {
-          "title": "Create a new empty project",
+          "title": "Start on the Project page",
           "text": "This lesson follows **1.2. Your first calculated pattern** and **2.1. Build a structure by hand**. Click **Start** to begin on the Project page.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
-          "title": "Create a new empty project",
+          "title": "Create a new project",
           "text": "Click **Create a new project**.",
           "page": "project",
           "target": "project.create",
           "check": "creating"
         },
         {
-          "title": "Create a new empty project",
+          "title": "Name the project lbco_cif",
           "text": "Enter `lbco_cif` in **Short name · Folder**: the project's name. The structure comes from a CIF file and brings its own name.",
           "page": "project",
           "target": "createProject.name",
           "check": "text:createProject.name=lbco_cif"
         },
         {
-          "title": "Create a new empty project",
+          "title": "Create the empty project",
           "text": "Click **OK** to create the project. It starts empty: no structure and no experiment.",
           "page": "project",
           "target": "createProject.accept",
           "check": "project"
         },
         {
-          "title": "Import lbco.cif",
+          "title": "Open the Structure page",
           "text": "Open the **Structure** page.",
           "page": "project",
           "target": "appBar.tab.structure",
           "check": "page:structure"
         },
         {
-          "title": "Import lbco.cif",
+          "title": "Save the tutorial files",
           "text": "Click **Save tutorial files** below and choose a folder: **lbco.cif** is saved there.",
           "page": "structure",
           "files": true,
-          "check": "files-saved",
-          "target": "workflow.structure.mainContent",
-          "coversTarget": true
+          "check": "files-saved"
         },
         {
-          "title": "Import lbco.cif",
-          "text": "Click **Load** in **Structures**.",
+          "title": "Open the Load menu",
+          "text": "In **Structures**, click **Load**. The button opens a menu.",
           "page": "structure",
           "target": "structures.load",
           "tab": "basic",
           "check": "menu:structures.load.file"
         },
         {
-          "title": "Import lbco.cif",
+          "title": "Choose From file",
           "text": "Choose **From file…**.",
           "page": "structure",
           "target": "structures.load.file",
@@ -64,7 +62,7 @@
           "check": "menu-closed:structures.load.file"
         },
         {
-          "title": "Import lbco.cif",
+          "title": "Open lbco.cif",
           "text": "In the file dialog that opens, pick **lbco.cif** in the folder where you saved the tutorial files, and open it.",
           "page": "structure",
           "target": "structures.load",
@@ -72,29 +70,29 @@
           "check": "structure:lbco"
         },
         {
-          "title": "Import lbco.cif",
+          "title": "Check the imported structure",
           "text": "The imported structure appears in **Structures** as **lbco**, the name the CIF gives it. Its space group, cell and atom sites came from the file.",
           "page": "structure",
           "target": "structures.name.0",
           "tab": "basic"
         },
         {
-          "title": "Load the HRPT experiment",
+          "title": "Open the Experiment page",
           "text": "Open the **Experiment** page.",
           "page": "structure",
           "target": "appBar.tab.experiment",
           "check": "page:experiment"
         },
         {
-          "title": "Load the HRPT experiment",
-          "text": "Click **Load ▾** in **Experiments**.",
+          "title": "Open the Load menu",
+          "text": "In **Experiments**, click **Load**. The button opens a menu.",
           "page": "experiment",
           "target": "experiments.load",
           "tab": "basic",
           "check": "menu:experiments.load.experimentWeb"
         },
         {
-          "title": "Load the HRPT experiment",
+          "title": "Choose From web",
           "text": "Choose **From web…**.",
           "page": "experiment",
           "target": "experiments.load.experimentWeb",
@@ -102,27 +100,27 @@
           "check": "web-dialog:experiment"
         },
         {
-          "title": "Load the HRPT experiment",
+          "title": "Keep the source",
           "text": "Keep **EasyDiffraction Database** as the source.",
           "page": "experiment",
           "target": "onlineLoad.source"
         },
         {
-          "title": "Load the HRPT experiment",
+          "title": "Enter the experiment ID",
           "text": "Enter `pd-neut-cwl_lbco_simulation-hrpt` in **ID**: the HRPT calculation experiment, with no measured data. It is a 0.8 kB file from the collection.",
           "page": "experiment",
           "target": "onlineLoad.field.id",
           "check": "field:onlineLoad.field.id=pd-neut-cwl_lbco_simulation-hrpt"
         },
         {
-          "title": "Load the HRPT experiment",
+          "title": "Search the collection",
           "text": "Click **Search**.",
           "page": "experiment",
           "target": "onlineLoad.search",
           "check": "web-search:experiment:pd-neut-cwl_lbco_simulation-hrpt"
         },
         {
-          "title": "Load the HRPT experiment",
+          "title": "Load the result row",
           "text": "Click the one result row, **La₀.₅Ba₀.₅CoO₃ [Pm-3m]** with the instrument **HRPT**, to load it as the experiment **hrpt**.",
           "page": "experiment",
           "target": "onlineLoad.row.0",
@@ -136,7 +134,7 @@
           "tab": "basic"
         },
         {
-          "title": "Calculate the imported pattern",
+          "title": "Read the imported model's pattern",
           "text": "The app calculated the pattern of the imported model as soon as lbco and hrpt were both in the project.",
           "page": "experiment",
           "target": "chart.view.main"

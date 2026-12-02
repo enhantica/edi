@@ -1,8 +1,12 @@
 id: '7.1'
 section: 7
 title: Connect the built-in assistant
+summary: Connect the built-in assistant to a provider account
 level: Beginner
 purpose: []
+tags:
+  interface:
+  - assistant
 minutes: 10
 prerequisites:
 - '1.1'
@@ -38,22 +42,22 @@ steps:
   - reveal:group.examples
   - expand:group.examples
   - reveal:examples.search
-  - fill:examples.search=pd-neut-cwl_lbco-hrpt
+  - fill:examples.search=HRPT PSI
   - reveal:examples.open.pd-neut-cwl_lbco-hrpt
   - examples.open.pd-neut-cwl_lbco-hrpt
   callouts:
-  - title: Open the supplied LBCO project
+  - title: Begin on the Project page
     text: Click **Start** to begin on the Project page. This lesson builds on lesson 1.1 and needs the desktop App. Signing
       in needs an account with ChatGPT, Claude or GitHub Copilot; without one, the cards show each step without connecting.
     page: home
     target: home.start
     check: page:project
-  - title: Open the supplied LBCO project
-    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.
+  - title: Search the examples
+    text: In **Examples** on the Project page, type `HRPT PSI` in the search box.
     page: project
     target: examples.search
-    check: examples-search:pd-neut-cwl_lbco-hrpt
-  - title: Open the supplied LBCO project
+    check: examples-search:HRPT PSI
+  - title: Open the LBCO example
     text: 'Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: the example with its structures and measured data already
       set up.'
     page: project
@@ -70,24 +74,27 @@ steps:
       it shows **No assistant connected**.'
     page: project
     target: assistant.toggle
-    check: shown:assistant.signedOut
+    check: shown:assistant.connection
 - id: step-03
   action: Select a provider.
   interfaces:
   - app
   note: Desktop App. Python, CLI and web App unsupported.
   callouts:
-  - title: Select a provider
-    text: 'Click **Connect**: the account table opens.'
+  - title: Open the account table
+    text: Click **Connect** to open the account table. If you are connected, click the button with your provider's name.
     page: project
     target: assistant.connection
     check: shown:assistant.addAccount
-  - title: Pick or add an account
+  - title: Read the account table
     text: 'This table holds both ways to connect: pick a saved account in the list, or press **Add account**, choose ChatGPT,
-      Claude or GitHub Copilot and sign in in your system browser. A sign-in closes the table. Signing in needs an online
-      account, so the tutorial does not do it: without one, press **Close**.'
+      Claude or GitHub Copilot and sign in in your system browser. A sign-in closes the table.'
     page: project
     target: assistant.accountList
+  - title: Close the account table
+    text: If you have no account, click **Close** and read the connection state on the next card.
+    page: project
+    target: assistant.closeAccounts
     check: menu-closed:assistant.closeAccounts
 - id: step-04
   action: Select or connect the account.
@@ -95,9 +102,8 @@ steps:
   - app
   note: Desktop App. Python, CLI and web App unsupported.
   callouts:
-  - title: See the connected account
-    text: After a sign-in this button shows the provider's name in place of **Connect**. Here it still reads **Connect**,
-      because the tutorial connects no account.
+  - title: Read the connection button
+    text: After you sign in, this button shows the provider's name in place of **Connect**.
     page: project
     target: assistant.connection
 - id: step-05
@@ -106,13 +112,12 @@ steps:
   - app
   note: Desktop App. Python, CLI and web App unsupported.
   callouts:
-  - title: Check the connection state
-    text: 'Without a sign-in, as in this tutorial, the pane reads **No assistant connected**. After a sign-in, a message box
-      with **+** and **Send** appears at the bottom of the pane in its place. Next: lesson 7.2, Fit a project by asking.'
+  - title: Read the connection state
+    text: 'Without a sign-in, the pane reads **No assistant connected**. After you sign in, a message box with **+**
+      and **Send** appears at the bottom of the pane. Next: lesson 7.2, Fit a project by asking.'
     page: project
-    target: assistant.signInPrompt
 results:
-- Check the visible provider connection state. A live account and its resulting state were unverified. No fitted result applies.
+- After you connect, the provider’s name replaces **Connect** and the message box appears. Without an account, the pane shows **No assistant connected**.
 data:
 - Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '7.2'

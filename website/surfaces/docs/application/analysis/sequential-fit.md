@@ -13,7 +13,7 @@ Shown: scan.
 
 ## Use this group
 
-On **Analysis → Extra**, expand **Sequential fit**. For a scan, it shows the saved declaration: the data directory, file pattern and order. [Work with a scan](../tutorials/cases/pd-neut-cwl_cosio-d20_scan-213f.md) follows a complete run. See [Sequential fit](../../physics/parameters.md#sequential-fit) in the parameter reference.
+On **Analysis → Extra**, expand **Sequential fit**. For a scan, it shows the saved declaration: the data directory, file pattern and order. Lesson [6.5. Sequential fits](../tutorials/lessons/6.5.md) follows a complete run. See [Sequential fit](../../physics/parameters.md#sequential-fit) in the parameter reference.
 
 <!-- gui-guide:use-this-group -->
 <div class="gui-viewer" markdown="1">

@@ -18,6 +18,7 @@ import edi.app
 // outcome and the values.
 EaElements.StatusBar {
     id: bar
+    objectName: "statusBar"
 
     readonly property ProjectViewModel project: Session.project
     // The assistant, in a build that carries it (ADR-0023 §6); null on the web, where its group never shows.

@@ -5,119 +5,114 @@
       "steps": [
         {
           "title": "Give the published instructions",
-          "text": "This lesson builds on lessons 1.1 and 3.4. This step and the next four happen outside the app, with your own assistant and Python or the command line. Give it the published instructions. **Documentation** opens the documentation site, `https://easydiffraction.org/`: give it the **Fit with your own AI assistant** page of the Python documentation there, and the short index for assistants, `https://easydiffraction.org/llms.txt`.",
-          "target": "home.documentation",
+          "text": "This lesson uses an outside assistant. Share [EasyDiffraction documentation](https://easydiffraction.org/) and the [index for assistants](https://easydiffraction.org/llms.txt). Use the app later to check the saved project.",
           "page": "home"
         },
         {
-          "title": "Provide the structure file",
-          "text": "Give it the structure file `tutorial-lbco.cif`, from EasyDiffraction's data collection on GitHub, enhantica/edi-data, folder `structures`: La₀.₅Ba₀.₅CoO₃, the structure of lessons 3.3 and 3.4.",
-          "page": "home",
-          "target": "workflow.home.mainContent"
+          "title": "Give the structure file",
+          "text": "Share [tutorial-lbco.cif](https://raw.githubusercontent.com/enhantica/edi-data/main/structures/tutorial-lbco.cif) from [enhantica/edi-data](https://github.com/enhantica/edi-data).",
+          "page": "home"
         },
         {
-          "title": "Provide the data file",
-          "text": "Give it the data file `pd-neut-cwl_lbco-hrpt-hrpt.xye`, from the same collection, folder `data`: the HRPT pattern of lessons 3.3 and 3.4.",
-          "page": "home",
-          "target": "workflow.home.mainContent"
+          "title": "Give the data file",
+          "text": "Share [pd-neut-cwl_lbco-hrpt-hrpt.xye](https://raw.githubusercontent.com/enhantica/edi-data/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye) from [enhantica/edi-data](https://github.com/enhantica/edi-data).",
+          "page": "home"
         },
         {
-          "title": "Ask for a notebook or saved project",
-          "text": "Ask it for a notebook, or for a project saved to a fresh folder. The Python and command-line pages of this lesson give a prompt you can use.",
-          "page": "home",
-          "target": "workflow.home.mainContent"
+          "title": "Ask for a notebook or project",
+          "text": "Ask for a notebook or a project in a fresh folder. Copy the prompt from the Python or command-line page. It gives the peak profile, cutoff, excluded intervals and all five background positions.",
+          "page": "home"
         },
         {
-          "title": "Run the produced analysis",
-          "text": "Run the notebook or script it gave you in Python, so the fitted project is written to its folder. The next step opens that folder in the app.",
-          "page": "home",
-          "target": "workflow.home.mainContent"
+          "title": "Run the analysis",
+          "text": "If the assistant gave you a notebook or script, run it to create `lbco_ai`. If it gave you an unfitted project folder, open it in the next step and fit it in step 7.",
+          "page": "home"
         },
         {
-          "title": "Open the resulting project",
-          "text": "Back in the app, **Load project ▾** opens the folder your assistant saved: the one holding its `project.edi`. **Location** then shows that folder. This tutorial has no assistant's folder, so it opens the example with the same structure and data in its place.",
+          "title": "Open your assistant's project",
+          "text": "The **Load project** menu lets you open `lbco_ai`, the folder with your assistant’s `project.edi`. In this walkthrough use the catalogue example as the stand-in.",
           "page": "project",
           "target": "project.load"
         },
         {
-          "title": "Open the resulting project",
-          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, type `HRPT PSI` in the search box.",
           "page": "project",
           "target": "examples.search",
-          "check": "examples-search:pd-neut-cwl_lbco-hrpt"
+          "check": "examples-search:HRPT PSI"
         },
         {
-          "title": "Open the resulting project",
-          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: it stands in for the project your own assistant produced. With your own project, use **Load project ▾** in its place.",
+          "title": "Open the stand-in example",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: it stands in for the project your own assistant produced. With your own project, use **Load project** in its place.",
           "page": "project",
           "target": "examples.open.pd-neut-cwl_lbco-hrpt",
           "check": "example:pd-neut-cwl_lbco-hrpt"
         },
         {
-          "title": "Inspect its fitted result",
+          "title": "Open the Analysis page",
           "text": "Open the **Analysis** page. A fitted project from your assistant already shows its fitted values there.",
           "page": "project",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
         {
-          "title": "Inspect its fitted result",
-          "text": "The example standing in for your project is not fitted yet, so press **Fit** in the status bar. With your own fitted project, press it only to check that it ends at the same result.",
+          "title": "Run the fit",
+          "text": "Press **Fit** for this example or an unfitted `lbco_ai`. Save a new fit to `lbco_ai` before verifying it. If your assistant already fitted the project, compare its saved result directly.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
         },
         {
-          "title": "Inspect its fitted result",
-          "text": "The fit results open. Find **Success** in **Overall status**, the reduced χ², about 1.30, and Rwp, about 7.2 %: the manual control's values.",
+          "title": "Read the fit results",
+          "text": "The fit results open. Find **Success** in **Overall status**, the reduced χ², about 1.30, and Rwp, the weighted misfit, about 7.2 %: the reference fit's values.",
           "page": "analysis",
           "target": "fit.results.list"
         },
         {
-          "title": "Inspect its fitted result",
+          "title": "Close the fit results",
           "text": "Close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.ok",
           "check": "results-closed"
         },
         {
-          "title": "Inspect its fitted result",
-          "text": "The **Free** column ticks the parameters the fit varied: 15 of them, the same 15 the manual control frees. Matching Free boxes alone do not prove the same model, so the next cards compare the structure, the constraint and the data.",
+          "title": "Compare the free parameters",
+          "text": "Check the names with a tick under **Free**. Expect 15: a, B iso of La, Co and O, the scale, the 2θ offset, U, V, W and Y, and the five background intensities. A different name means a different fit.",
           "page": "analysis",
           "target": "parameters.freeHeader",
           "tab": "basic"
         },
         {
-          "title": "Inspect its fitted result",
-          "text": "**a** of **lbco** reads 3.89079 Å, as in the manual control. With your own project, the two must agree within 0.0001 Å.",
+          "title": "Compare the cell length",
+          "text": "**a** of **lbco** reads 3.89079 Å, as in the reference fit. With your own project, the two must agree within 0.0001 Å.",
           "page": "analysis",
           "target": "parameters.value@structure.cell.length_a",
           "tab": "basic"
         },
         {
-          "title": "Inspect its fitted result",
-          "text": "**Constraints** has one row, `biso_Ba = biso_La`, the manual control's constraint. A missing or different row means a different model.",
+          "title": "Compare the constraint",
+          "text": "Under **Constraints**, compare the **Expression** with `biso_Ba = biso_La` from the reference fit.",
           "page": "analysis",
-          "target": "constraints.list",
+          "target": "constraint.expression.0",
           "tab": "extras"
         },
         {
-          "title": "Inspect its fitted result",
+          "title": "Open the Experiment page",
           "text": "Open the **Experiment** page.",
           "page": "analysis",
           "target": "appBar.tab.experiment",
           "check": "page:experiment"
         },
         {
-          "title": "Inspect its fitted result",
+          "title": "Open the Info tab",
           "text": "Open the **Info** tab of the sidebar.",
           "page": "experiment",
           "target": "sideBar.tab.info",
           "check": "open:sideBar.tab.info"
         },
         {
-          "title": "Inspect its fitted result",
-          "text": "**Measured data** lists 3098 points, as the manual control has, each with its 2θ, intensity and s.u. The first row is 10° with 167 and an s.u. of 12.6. The Python and command-line pages compare every point. On the **Structure** page, the space group is `P m -3 m` with the sites La, Ba, Co and O, as in the manual control. This is the last lesson of the path.",
+          "title": "Compare the measured data",
+          "text": "**Measured data** has 3098 points. Run the Python or command-line verifier in this step on `lbco_ai` to compare all 3098 rows with the reference, including each intensity and its uncertainty. The row count alone cannot show whether a measurement changed.",
           "page": "experiment",
           "target": "data.list",
           "tab": "info"

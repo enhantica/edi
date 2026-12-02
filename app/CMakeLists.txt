@@ -491,8 +491,23 @@ foreach(id IN LISTS EDI_APP_EXAMPLE_IDS)
         message(FATAL_ERROR "Example '${id}' has purpose '${_purpose}', not refinement or simulation")
     endif()
 endforeach()
-# The example projects themselves are not bundled: the app downloads them from the data collections (ADR-0068);
-# only the catalogue (metadata, tags, the id list) is.
+# Keep small lesson starts that require the current app's version of the project (ADR-0068).
+set(_lesson_starts pd-neut-cwl_nio-d20_synthetic sc-neut-tof_taurine-senju pd-neut-tof_ferrite-austenite-beer)
+set(_lesson_archives)
+foreach(id IN LISTS _lesson_starts)
+    set(_lesson_project "${_cli}/${id}/project")
+    set(_lesson_archive "${CMAKE_CURRENT_BINARY_DIR}/examples/${id}.zip")
+    file(GLOB_RECURSE _lesson_files RELATIVE "${_lesson_project}" CONFIGURE_DEPENDS "${_lesson_project}/*.edi")
+    list(TRANSFORM _lesson_files PREPEND "${_lesson_project}/" OUTPUT_VARIABLE _lesson_inputs)
+    add_custom_command(OUTPUT "${_lesson_archive}"
+        COMMAND "${CMAKE_COMMAND}" -E tar cf "${_lesson_archive}" --format=zip -- ${_lesson_files}
+        WORKING_DIRECTORY "${_lesson_project}"
+        DEPENDS ${_lesson_inputs}
+        VERBATIM)
+    list(APPEND _lesson_archives "${_lesson_archive}")
+endforeach()
+qt_add_resources(edi_app_module "edi_lesson_start" PREFIX "/edi/examples/projects"
+    BASE "${CMAKE_CURRENT_BINARY_DIR}/examples" FILES ${_lesson_archives})
 # Every lesson that runs in the app has its steps file, written from its record (tools/docs/lesson_pages.py).
 file(GLOB EDI_LESSON_STEPS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS tutorials/lessons/*.json)
 qt_add_resources(edi_app_module "edi_tutorials" PREFIX "/edi/tutorials"

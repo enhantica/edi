@@ -146,7 +146,8 @@ def observe_fallible_core(prefix, output, core_observed, probe_defined):
 
 def observe_file_writes(prefix, observed, observer):
     """Bind each Qt call to the actual relocation made by its compiled typed delegate."""
-    undefined = run([str(prefix / 'bin/llvm-nm'), '--undefined-only', str(observed)])
+    # With --undefined-only, llvm-nm omits the U marker from Mach-O output.
+    symbols = run([str(prefix / 'bin/llvm-nm'), str(observed)])
     actual = set()
     for scope, name in [
         ('QFile', 'open'),
@@ -155,7 +156,7 @@ def observe_file_writes(prefix, observed, observer):
         ('QFile', 'rename'),
         ('QDir', 'rename'),
     ]:
-        actual.update(global_function_symbols(undefined, scope, name, kind='U'))
+        actual.update(global_function_symbols(symbols, scope, name, kind='U'))
     names = {}
     for scope, method, receiver in [
         ('QFile', 'open', 'operation_file_open'),
@@ -189,10 +190,18 @@ def observe_file_writes(prefix, observed, observer):
     if not actual or set(names) != actual:
         missing = sorted(actual - set(names))
         extra = sorted(set(names) - actual)
+        # When nothing matched, show the file-call imports as this platform's nm spells them.
+        seen = sorted({
+            line.strip()
+            for line in symbols.splitlines()
+            if line.split()[-2:-1] == ['U']
+            and any(word in line for word in ('5QFile', '9QIODevice', '4QDir6rename'))
+        })[:20]
         raise RuntimeError(
             'Every app file-call overload requires a complete typed observer; '
             f'imported without one: {missing or "none"}; '
-            f'observer without an import: {extra or "none"}'
+            f'observer without an import: {extra or "none"}; '
+            f'nm lines naming QFile, QIODevice or QDir::rename: {seen or "none"}'
         )
     subprocess.run(
         [

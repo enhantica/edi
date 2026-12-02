@@ -53,6 +53,7 @@ The learning path, section by section. Each lesson also runs in the app, from **
 | 5.3. Choose a magnetic group | Advanced |
 | 5.4. Compare candidates | Advanced |
 | 5.5. Type IV | Advanced |
+| 5.6. Fit a magnetic single crystal | Advanced |
 
 ## 6. Several phases and datasets
 
@@ -64,6 +65,7 @@ The learning path, section by section. Each lesson also runs in the app, from **
 | 6.4. Shared parameters | Advanced |
 | 6.5. Sequential fits | Advanced |
 | 6.6. Series of joint fits | Advanced |
+| 6.7. Magnetic order over a temperature scan | Advanced |
 
 ## 7. AI assistant
 

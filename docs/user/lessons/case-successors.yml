@@ -1,0 +1,80 @@
+# The case tutorials removed on 2026-12-02 (the Tutorials list is the lessons and the tours), each with the lesson
+# its old pages redirect to (`lesson`, in every interface; website/build.py, whose build refuses a redirect to a page
+# that does not exist) and whether a lesson teaches what it taught (`covered`, or `not covered:` what it taught that
+# no lesson does yet). The example data and projects stay in the catalogue and as lesson inputs.
+successors:
+  pd-neut-cwl_lbco-hrpt:
+    lesson: '3.3'
+    covered: by 3.3 and 3.4, on the same data
+  pd-neut-cwl_lbco_simulation:
+    lesson: '1.2'
+    covered: by 1.2, on the same data
+  sc-neut-cwl_tb2ti2o7-heidi_simulation:
+    lesson: '4.1'
+    covered: by 4.1, on the same data
+  pd-neut-cwl_hs-hrpt:
+    lesson: '3.6'
+    covered: by 3.6, on the same data (Bérar-Baldinozzi asymmetry)
+  pd-neut-cwl_cosio-d20:
+    lesson: '2.3'
+    covered: by 2.3 and 2.4, on the same data (coordinates, displacements, oxygen occupancies)
+  pd-neut-cwl_cosio-d20_2k:
+    lesson: '5.1'
+    covered: by 5.1, on the same data
+  pd-neut-cwl_nio-d20_synthetic:
+    lesson: '5.5'
+    covered: by 5.5, on the same data
+  pd-neut-cwl_lmo-echidna:
+    lesson: '2.5'
+    covered: by 2.5 (Li/Ni mixing, occupancy constraints) and 3.6 (TCH × FCJ asymmetry), on the same data
+  pd-neut-cwl_y2o3-spodi:
+    lesson: '2.4'
+    covered: by 2.4 (β tensors tied by site symmetry) and 3.7 (background estimate), on the same data
+  pd-neut-cwl_yalo3-al2o3-spodi:
+    lesson: '6.1'
+    covered: by 6.1 (two phases, shared profile and cylinder absorption), on the same data
+  pd-neut-tof_si-sepd:
+    lesson: '3.8'
+    covered: by 3.8, on the same data
+  pd-neut-tof_cecoal-polaris:
+    lesson: '3.7'
+    covered: by 3.7 (Chebyshev polynomial background), on the same data
+  pd-neut-tof_ceo2-pearl:
+    lesson: '3.9'
+    covered: by 3.9, on the same data
+  pd-neut-tof_lbco-si-mcstas:
+    lesson: '6.1'
+    covered: by 6.1 (two phases) and 3.8 (time of flight)
+  pd-neut-tof_ncaf-wish:
+    lesson: '6.3'
+    covered: by 6.3, on the same data
+  pd-neut-tof_ferrite-austenite-beer:
+    lesson: '6.3'
+    covered: by 6.3 (banks fitted jointly, per-bank calibration) and 6.1 (two phases)
+  pd-xray-cwl_pbso4-lab:
+    lesson: '3.10'
+    covered: by 3.10, on the same data
+  pd-xray-cwl_lam7o3-p021:
+    lesson: '2.5'
+    covered: by 2.5 (one crystal site shared by seven cations), on the same data
+  pd-neut-xray-cwl_pbso4-d1a-lab:
+    lesson: '6.2'
+    covered: by 6.2, on the same data
+  pd-neut-cwl_cosio-d20_scan-213f:
+    lesson: '6.7'
+    covered: by 6.7 (sequential fitting and magnetic moments against temperature), on the same data
+  pd-xray-cwl_latp-bm01_scan:
+    lesson: '6.5'
+    covered: by 6.5, on the same data
+  sc-neut-cwl_tb2ti2o7-heidi:
+    lesson: '4.2'
+    covered: by 4.2, on the same data
+  sc-neut-cwl_pr2nio4-5c2:
+    lesson: '4.2'
+    covered: by 4.2 (anisotropic displacements and coordinates of a single crystal from a rough start)
+  sc-neut-tof_taurine-senju:
+    lesson: '4.3'
+    covered: by 4.3 and 6.4, on the same data
+  sc-neut-cwl_cosio-heidi:
+    lesson: '5.6'
+    covered: by 5.6 (independent fits at three temperatures and magnetic moments), on the same data

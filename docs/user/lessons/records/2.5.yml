@@ -1,10 +1,23 @@
 id: '2.5'
 section: 2
 title: Your own ties and equations
+summary: Tie complementary occupancies and check a site shared by seven cations
 level: Intermediate
 purpose:
 - refinement
-minutes: 15
+tags:
+  fittingMode:
+  - single
+  structure:
+  - crystal
+  sampleForm:
+  - powder
+  probe:
+  - neutron
+  - x-ray
+  beamMode:
+  - constant wavelength
+minutes: 19
 prerequisites:
 - '2.3'
 before: Read occupancies (2.3).
@@ -18,10 +31,11 @@ learn:
 - Give a parameter an alias.
 - Set a user constraint.
 - Check complementary occupancies.
+- Check the total occupancy when seven species share one site.
 start:
-  note: 'Supply the LiNiO₂ fit-ready case and a copy missing constraint 3 and the occ_Ni1 alias only. Keep occ_Li1 because
-    the other occupancy equations use it. Use the original analysis file as the equation sheet. Downloads from the collection:
-    pd-neut-cwl_lmo-echidna, 39 kB.'
+  note: 'The LiNiO₂ example measured on ECHIDNA, ready to fit. Step 1 removes its constraint 3 and the alias occ_Ni1, which
+    the lesson then writes again. The alias occ_Li1 stays, because other constraints use it. Downloads from the collection:
+    pd-neut-cwl_lmo-echidna, 39 kB. Then open the P02.1 example to check seven fixed occupancies that share one site.'
   cases:
   - case: pd-neut-cwl_lmo-echidna
     files:
@@ -29,6 +43,12 @@ start:
     - experiments/echidna.edi
     - project.edi
     - structures/lmo.edi
+  - case: pd-xray-cwl_lam7o3-p021
+    files:
+    - analysis/analysis.edi
+    - experiments/p021.edi
+    - project.edi
+    - structures/lam7o3.edi
 steps:
 - id: step-01
   action: Open the example and remove constraint 3 and the occ_Ni1 alias.
@@ -71,40 +91,40 @@ steps:
 
     perl -ni -e ''print unless /^occ_Ni1 / or /^3 "occ_Ni1/'' lmo/analysis/analysis.edi'
   callouts:
-  - title: Open the example
+  - title: Start on the Project page
     text: This lesson follows **2.3. Atom positions and occupancies**. Click **Start** to begin on the Project page.
     page: home
     target: home.start
     check: page:project
-  - title: Open the example
+  - title: Search the examples
     text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lmo-echidna**.
     page: project
     target: examples.search
     check: examples-search:pd-neut-cwl_lmo-echidna
-  - title: Open the example
+  - title: Open the LiNiO₂ example
     text: 'Click **LiNiO₂ [R-3m] · ECHIDNA @ ANSTO** to open it: LiNiO₂ with its ECHIDNA pattern, ready to fit.'
     page: project
     target: examples.open.pd-neut-cwl_lmo-echidna
     check: example:pd-neut-cwl_lmo-echidna
-  - title: Open the example
+  - title: Open the Analysis page
     text: Open the **Analysis** page.
     page: project
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Set up the exercise
+  - title: Open the Extra tab
     text: Open the **Extra** tab of the sidebar. It holds the aliases and the constraints. The example already holds the answer
       this lesson builds, so the next two cards remove it.
     page: analysis
     target: sideBar.tab.extras
     check: open:sideBar.tab.extras
-  - title: Set up the exercise
+  - title: Remove constraint 3
     text: In **Constraints**, click the remove button of constraint **3**, `occ_Ni1 = 1 - occ_Li1`. You write it again yourself
       later in the lesson.
     page: analysis
     target: constraint.remove.2
     tab: extras
     check: rows-at-most:constraints.append=4
-  - title: Set up the exercise
+  - title: Remove the occ_Ni1 alias
     text: 'In **Aliases**, click the remove button of **occ_Ni1**, the alias that constraint used. You add it again before
       you write the constraint. Keep **occ_Li1**: other constraints use it.'
     page: analysis
@@ -114,7 +134,7 @@ steps:
   explain: 'The example already holds the equation this lesson builds, constraint 3 `occ_Ni1 = 1 - occ_Li1`, and the alias
     occ_Ni1 it uses. Removing both sets up the exercise. Keep occ_Li1: constraints 4 and 5 use it.'
 - id: step-02
-  action: Inspect the mixing-site rows.
+  action: Find the sites that Li and Ni share.
   interfaces:
   - app
   - python
@@ -125,16 +145,17 @@ steps:
 
     grep -E ''^(Ni1|Li1|Li2|Ni2) '' lmo/structures/lmo.edi'
   callouts:
-  - title: Inspect the mixing-site rows
+  - title: Open the Structure page
     text: Open the **Structure** page.
     page: analysis
     target: appBar.tab.structure
     check: page:structure
-  - title: Inspect the mixing-site rows
-    text: In **Atom sites**, Ni1 and Li1 share Wyckoff position b at z = 0.5, and Li2 and Ni2 share position a. Each pair
-      is one site that Li and Ni mix on.
+  - title: Find the shared sites
+    text: In **Atom sites**, Ni1 and Li1 both sit on Wyckoff position b, the **WP** column, at z = 0.5, and Li2 and Ni2 on
+      position a. A Wyckoff position is a set of places in the cell that the symmetry repeats onto each other, named by a
+      letter. Each pair is one site that Li and Ni mix on.
     page: structure
-    target: group.atom_site
+    target: atomSite.wyckoffLetter.1
     tab: basic
   explain: Ni1 and Li1 share Wyckoff position b at z = 0.5, and Li2 and Ni2 share position a at z = 0. Each pair is one site
     that Li and Ni mix on, so its two occupancies add to 1. Only the occupancy of Li1 is free.
@@ -149,13 +170,13 @@ steps:
     print(alias.id, ''->'', alias.parameter_unique_name)'
   cli: grep '^occ_Li1 ' lmo/analysis/analysis.edi
   callouts:
-  - title: Find the existing occ_Li1 alias
+  - title: Open the Analysis page
     text: Open the **Analysis** page.
     page: structure
     target: appBar.tab.analysis
     check: page:analysis
-  - title: Find the existing occ_Li1 alias
-    text: In **Aliases**, **occ_Li1** names the occupancy of Li1. Constraints use this short name.
+  - title: Find the occ_Li1 alias
+    text: On the **Extra** tab, in **Aliases**, **occ_Li1** names the occupancy of Li1. Constraints use this short name.
     page: analysis
     target: alias.parameter.4
     tab: extras
@@ -173,19 +194,19 @@ steps:
 
     grep ''^occ_'' lmo/analysis/analysis.edi'
   callouts:
-  - title: Add the occ_Ni1 alias
+  - title: Append an alias
     text: Click **Append new alias** under **Aliases**.
     page: analysis
     target: aliases.append
     tab: extras
     check: rows:aliases.append=8
-  - title: Add the occ_Ni1 alias
-    text: Enter **occ_Ni1** as the id of the new alias.
+  - title: Name the alias occ_Ni1
+    text: Enter `occ_Ni1` as the id of the new alias.
     page: analysis
     target: alias.id.7
     tab: extras
     check: field:alias.id.7=occ_Ni1
-  - title: Add the occ_Ni1 alias
+  - title: Pick the Ni1 occupancy
     text: Choose **lmo.atom_site.Ni1.occupancy** as its parameter.
     page: analysis
     target: alias.parameter.7
@@ -209,24 +230,24 @@ steps:
 
     sed -n ''/^_constraint.id/,$p'' lmo/analysis/analysis.edi
 
-    # The file is now the supplied answer again.
+    # The file is now the original again.
 
     diff analysis-answer.edi lmo/analysis/analysis.edi'
   callouts:
-  - title: Enter the equation for occ_Ni1
+  - title: Append a constraint
     text: Click **Append new constraint** under **Constraints**.
     page: analysis
     target: constraints.append
     tab: extras
     check: rows:constraints.append=5
-  - title: Enter the equation for occ_Ni1
-    text: Enter **3** as the id of the new constraint.
+  - title: Number the constraint 3
+    text: Enter `3` as the id of the new constraint.
     page: analysis
     target: constraint.id.4
     tab: extras
     check: field:constraint.id.4=3
-  - title: Enter the equation for occ_Ni1
-    text: 'Enter **occ_Ni1 = 1 - occ_Li1** as its expression: Ni fills what Li leaves of the site.'
+  - title: Enter the equation
+    text: 'Enter `occ_Ni1 = 1 - occ_Li1` as its expression: Ni fills what Li leaves of the site.'
     page: analysis
     target: constraint.expression.4
     tab: extras
@@ -244,23 +265,24 @@ steps:
     project.display.fit.results()'
   cli: python -m edi fit lmo
   callouts:
-  - title: Run the prepared fit
+  - title: Run the fit
     text: Press **Fit** in the status bar. The example comes with its parameters already free, the occupancy of Li1 among
       them.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
-  - title: Run the prepared fit
-    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **2.39**, down
-      from 82.54 before the fit: the closer to 1, the better the model matches the data.'
+  - title: Read the fit result
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **2.39**, down from
+      82.54 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they agree.
     page: analysis
     target: fit.results.list
-  - title: Run the prepared fit
+  - title: Close the fit results
     text: Close the results with **OK** in the dialog.
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: Every interface fits the same 24 free parameters and reaches reduced χ² 2.39, down from 82.54.
+  explain: Every interface fits the same 24 free parameters and reaches reduced χ² 2.39, down from 82.54. The remaining weighted
+    residuals are larger than the measurement uncertainties predict.
 - id: step-07
   action: Check the sum of the paired occupancies.
   interfaces:
@@ -278,26 +300,111 @@ steps:
 
     awk ''$1 == "Ni1" || $1 == "Li1" {split($8, v, "("); sum += v[1]} END {printf "Ni1 + Li1 = %.4f\n", sum}'' lmo/structures/lmo.edi'
   callouts:
-  - title: Check the paired occupancies
+  - title: Open the Structure page
     text: Open the **Structure** page.
     page: analysis
     target: appBar.tab.structure
     check: page:structure
   - title: Check the paired occupancies
-    text: 'The **Occ** of Ni1 reads 0.0149 and the **Occ** of Li1 below it 0.9851. They add up to 1, as constraint 3 asks.
-      Next: lesson **3.1. Load powder data and set the experiment** in **Home → Tutorials**.'
+    text: The **Occ** of Ni1 reads 0.0149 and the **Occ** of Li1 below it 0.9851. They add up to 1, as constraint 3 asks.
     page: structure
     target: atomSite.occupancy.1
     tab: basic
   explain: 'Ni1 is 0.0149 and Li1 0.9851: they add to 1.0000, as constraint 3 asks.'
+- id: step-08
+  action: Open the LaM₇O₃ example measured at P02.1.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'p021_path = edi.download_data(''pd-xray-cwl_lam7o3-p021'', destination=''data'')
+
+    p021 = edi.Project.load(p021_path)'
+  cli: 'python -m edi download-data pd-xray-cwl_lam7o3-p021 -d downloads
+
+    mv downloads/*/pd-xray-cwl_lam7o3-p021 lam7o3'
+  callouts:
+  - title: Return to the Project page
+    text: Open the **Project** page to switch examples.
+    page: structure
+    target: appBar.tab.project
+    check: page:project
+  - title: Find the P02.1 example
+    text: In **Examples**, replace the search text with `pd-xray-cwl_lam7o3-p021`.
+    page: project
+    target: examples.search
+    check: examples-search:pd-xray-cwl_lam7o3-p021
+    tab: basic
+  - title: Open the P02.1 example
+    text: Click **La(Ti,Cr,Mn,Fe,Co,Ni,Cu)O₃ [Pnma] · P02.1 @ PETRA III** to open the synchrotron X-ray example.
+    page: project
+    target: examples.open.pd-xray-cwl_lam7o3-p021
+    check: example:pd-xray-cwl_lam7o3-p021
+    tab: basic
+  explain: This perovskite model places seven metal cations on its B site. The example uses fixed fractions from the composition.
+    In the App, on **Project → Main**, search **Examples** for `pd-xray-cwl_lam7o3-p021`.
+- id: step-09
+  action: Identify the seven species that share the same position.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: "sites = p021.structures['lam7o3'].atom_sites\ncations = [sites[symbol] for symbol in ('Ti', 'Cr', 'Mn', 'Fe', 'Co',\
+    \ 'Ni', 'Cu')]\nfor site in cations:\n    position = (site.fract_x.value, site.fract_y.value, site.fract_z.value)\n  \
+    \  print(site.type_symbol, position, f'{site.occupancy.value:.5f}', 'free:', site.occupancy.free)"
+  cli: awk '$2 ~ /^(Ti|Cr|Mn|Fe|Co|Ni|Cu)$/ && NF == 9 {print $2, $3, $4, $5, $6, $7}' lam7o3/structures/lam7o3.edi
+  callouts:
+  - title: Open the Structure page
+    text: Open the **Structure** page to inspect the site rows.
+    page: project
+    target: appBar.tab.structure
+    check: page:structure
+  - title: Find the shared position
+    text: In **Atom sites**, read the Ti row. Ti, Cr, Mn, Fe, Co, Ni and Cu occupy the same position (0, 0, 0) on Wyckoff
+      site a. Each row represents one species at that position.
+    page: structure
+    target: atomSite.label.1
+    tab: basic
+  - title: Check the last species
+    text: The Cu row has the same position as Ti. The different species labels describe who occupies the site.
+    page: structure
+    target: atomSite.label.7
+    tab: basic
+  explain: Check the species and fractional coordinates in the `atom_site` table. All seven rows share Wyckoff letter a and
+    coordinates (0, 0, 0). In the App, open **Structure → Main → Atom sites** and read the Ti through Cu rows.
+- id: step-10
+  action: Check the total occupancy of the shared site.
+  interfaces:
+  - app
+  - python
+  - cli
+  python: 'total = sum(site.occupancy.value for site in cations)
+
+    print(f''{len(cations)} species, total occupancy {total:.5f}'')'
+  cli: "awk '$2 ~ /^(Ti|Cr|Mn|Fe|Co|Ni|Cu)$/ && NF == 9 {total += $7; n++}\n     END {printf \"%d species, total occupancy\
+    \ %.5f\\n\", n, total}' lam7o3/structures/lam7o3.edi"
+  callouts:
+  - title: Check the fractions
+    text: In **Occ**, check the equal fractions from Ti through Cu. Each is fixed at 1/7, stored as 0.14286. Their sum is
+      1.00002 to the saved precision, so the model fills one site. Next, open lesson **3.1. Load powder data and set the experiment**
+      in **Home → Tutorials**.
+    page: structure
+    target: atomSite.occupancy.7
+    tab: basic
+  explain: Each occupancy is fixed at 0.14286. Their sum is 1.00002 because the file rounds 1/7 to five decimal places. The
+    model represents one full site. The fractions set its population and stay fixed during a fit.
 results:
 - 'Every interface: reduced χ² 2.39, with the Ni1 occupancy 0.0149(19) and the Li1 occupancy 0.9851(19), which add to 1.0000.'
 - 'Saved by the command line fit: `Ni1 Ni 0 0 0.5 b 3 0.0149(19) 1.47(12) Biso` and `Li1 Li 0 0 0.5 b 3 0.9851(19) 1.47(12)
   Biso`.'
 - Accept reduced χ² within ±0.01 and each occupancy within ±0.0001 of the values above; the two occupancies add to 1.0000
   exactly.
+- For LaM₇O₃, the `atom_site` rows for Ti, Cr, Mn, Fe, Co, Ni and Cu all give (0, 0, 0), Wyckoff a. There are seven fixed
+  occupancies of 0.14286 and their total is within 0.00005 of 1.
 data:
 - Catalogue project `pd-neut-cwl_lmo-echidna` → `projects/pd-neut-cwl_lmo-echidna.zip`, 39 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 - The lesson start is this project with constraint 3 and the occ_Ni1 alias removed in step 1. Its original analysis file is
   the answer.
+- Catalogue project `pd-xray-cwl_lam7o3-p021` → `projects/pd-xray-cwl_lam7o3-p021.zip`, 22 kB. See the [collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json)
+  and [P02.1 case provenance](https://github.com/enhantica/edi/blob/main/docs/user/cli/pd-xray-cwl_lam7o3-p021/PROVENANCE.md).
 next: '3.1'
