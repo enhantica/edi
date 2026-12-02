@@ -580,7 +580,7 @@
     {
       "id": "lesson-5.3",
       "title": "5.3. Choose a magnetic group",
-      "description": "Read the group–subgroup graph and the irreps of the magnetic groups (App only). Find the moment components each magnetic group allows on each site (App and Python). Add a candidate magnetic group and calculate its pattern.",
+      "description": "Read the group–subgroup graph and its maximal magnetic groups (App only). Find the moment components each magnetic group allows on each site (App and Python). Add a candidate magnetic group and calculate its pattern.",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -652,7 +652,7 @@
     {
       "id": "lesson-6.1",
       "title": "6.1. Two phases in one pattern",
-      "description": "Manage a second structure. Inspect and fit two phases linked to one experiment, and read their phase fractions with a shared profile.",
+      "description": "Read how two structures are linked to one experiment, and where a link is added. Fit both phases with one shared peak profile and read their phase fractions.",
       "project": "temporary",
       "start": "aside",
       "completion": [
