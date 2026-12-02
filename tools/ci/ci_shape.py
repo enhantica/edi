@@ -4,7 +4,8 @@
     python3 tools/ci/ci_shape.py [WORKFLOW]
 
 Each desktop platform P has `build · P`, `test · P · <shard>` over the shards the `changes` job
-gives it, `static · P · <shard>` when the table lists P under `static` (and only then), and
+gives it, `static · P · <shard>` beside the build when the table lists P under `static` (and only
+then), and
 `report · P` after all of them. WebAssembly is one job, `app · WebAssembly`, so its count must
 stay 1. The run-wide `Report` job needs every one of these jobs. Prints each problem and exits 1.
 """
@@ -71,7 +72,7 @@ def problems(workflow: dict, table: dict) -> list[str]:
         job(test, f'test · {platform}', {build}, shards)
         keys = [build, test]
         if platform in table.get('static', []):
-            job(static, f'static · {platform}', {build}, shards)
+            job(static, f'static · {platform}', {'changes'}, shards)  # beside the build
             keys.append(static)
         elif static in jobs:
             found.append(f'{static} runs, but the table lists no static parts for {platform}')

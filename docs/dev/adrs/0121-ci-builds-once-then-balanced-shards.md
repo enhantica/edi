@@ -35,7 +35,9 @@ unequal time, since a few files hold most of the run time.
   share of the other test steps, from the step times in `tools/ci/ci-shards.json`. A shard that runs an app step
   builds the app from the build job's compiler cache, since those steps build their own test targets in `build/app`.
 - `static · <platform> · k/N` (Linux and macOS, which the table lists under `static`) configures the app's tree from
-  the native build, runs moc, then its part of clang-tidy and cppcheck on all the runner's cores.
+  the native build, runs moc, then its part of clang-tidy and cppcheck on all the runner's cores. It starts with the
+  build job, not after it, and waits only for the native build that job hands on midway: clang-tidy is the platform's
+  longest path (one file, `app/src/app_info.cpp`, takes about 30 minutes on Linux).
 - `report · <platform>` checks that the static parts processed every unit of the build's list
   (`tools/ci/static_join.py`) and lists every red job and step of the platform (`tools/ci/run_report.py --platform`).
 

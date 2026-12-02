@@ -637,9 +637,11 @@ jobs:
 
   static-linux:
     name: static · Linux · ${{ matrix.shard }}
-    if: ${{ !cancelled() && needs.build-linux.result == 'success' && inputs.core_only != true }}
+    # Beside the build, not after it: a part configures the app's tree itself and waits only for the native build
+    # that `build · <platform>` hands on midway (edi-native), as its clang-tidy is the platform's longest path.
+    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
     environment: crysta-sdk
-    needs: [changes, build-linux]
+    needs: [changes]
     env:
       APP_PLATFORM: Linux
       PLATFORM_SDK: linux-64
@@ -658,19 +660,11 @@ jobs:
     steps: &static-steps
       - *native-checkout
       - uses: ./.github/actions/setup-pixi
-      # Read only: the build job saved this run's cache, which a shard's app build reads.
+      # Configured with the build job's compiler settings; only configured, never compiled here, so no cache to restore.
       - id: ccache
         uses: ./.github/actions/ccache
         with:
           max-size: 1G
-      - name: Restore the build job's compiler cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.cache/edi-ccache
-          key: ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ccache2-app-${{ steps.ccache.outputs.key-prefix }}
-            ccache2-app-${{ runner.os }}-${{ runner.arch }}-
       - uses: ./.github/actions/crysta-sdk
         with:
           platform: ${{ env.PLATFORM_SDK }}
@@ -884,9 +878,11 @@ jobs:
 
   static-macos:
     name: static · macOS · ${{ matrix.shard }}
-    if: ${{ !cancelled() && needs.build-macos.result == 'success' && inputs.core_only != true }}
+    # Beside the build, not after it: a part configures the app's tree itself and waits only for the native build
+    # that `build · <platform>` hands on midway (edi-native), as its clang-tidy is the platform's longest path.
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
     environment: crysta-sdk
-    needs: [changes, build-macos]
+    needs: [changes]
     env:
       APP_PLATFORM: macOS
       PLATFORM_SDK: osx-arm64
