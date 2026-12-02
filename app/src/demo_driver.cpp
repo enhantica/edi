@@ -5047,7 +5047,7 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     QQuickItem* button = find(introduction ? QStringLiteral("tutorial.start") : QStringLiteral("statusBar.tutorial.next"), false);
     bool clickable = button != nullptr && button->isVisible() && button->isEnabled() &&
                      (introduction || button->property("clickable").toBool()) && on_screen(button);
-    // On a page without the status bar (Home) the callout's own Next, as a user there presses it.
+    // Where the status bar's Next is not shown, the callout's own Next, as a user there presses it.
     if (!clickable && !introduction) {
         button = find(QStringLiteral("tutorial.next"), false);
         clickable = button != nullptr && button->isVisible() && button->isEnabled() && on_screen(button);

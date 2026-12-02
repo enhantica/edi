@@ -109,15 +109,6 @@ Item {
             versionObjectName: "home.version"
             idleDecoration: home.watchSeason ? home.idleDecoration : null
         }
-        // A newer release, said here because Home has no status bar (owner, 2026-11-17).
-        IconLink {
-            objectName: "home.update"
-            anchors.horizontalCenter: parent.horizontalCenter
-            visible: DesktopUpdates.available
-            fontIcon: "arrow-circle-up"
-            text: qsTr("Update available")
-            onClicked: AppState.updateDialogRequested()
-        }
 
         Item {
             width: 1

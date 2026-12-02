@@ -731,9 +731,6 @@ EaComponents.ApplicationWindow {
         function onFeedbackRequested(kind, log) {
             feedbackDialog.openAs(kind, log);
         }
-        function onUpdateDialogRequested() {
-            updateAvailableNotice.open();
-        }
         function onCrashReported(log, text) {
             feedbackDialog.openAs("problem", log, text, []);
         }
