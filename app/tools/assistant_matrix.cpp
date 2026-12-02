@@ -16,6 +16,7 @@
 //
 // A question card is answered as an unattended user would: its recommended choice, else EDI_MATRIX_ANSWER. The
 // record lists each question and the answer given.
+#include <QCryptographicHash>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -24,11 +25,11 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPointer>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSet>
-#include <QSettings>
 #include <QSurfaceFormat>
 #include <QTemporaryDir>
 #include <QThreadPool>
@@ -40,12 +41,15 @@
 
 #include "app_info.hpp"
 #include "assistant_view_model.hpp"
+#include "codex_agent.hpp"
 #include "demo_driver.hpp"
 #include "engine_setup.hpp"
 #include "project_view_model.hpp"
 #include "row_table_model.hpp"
 #include "run_log.hpp"
 #include "session.hpp"
+#include "edi/assistant.hpp"
+#include "edi/version.hpp"
 
 Q_IMPORT_QML_PLUGIN(edi_appPlugin)
 
@@ -55,6 +59,23 @@ namespace {
 QString setting(const char* name, const QString& fallback) {
     const QString value = qEnvironmentVariable(name);
     return value.isEmpty() ? fallback : value;
+}
+
+QString sha256(const QByteArray& bytes) {
+    return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+}
+
+QJsonObject runtime_identity() {
+    const QString executable = CodexAgent::executable();
+    QFile file(executable);
+    if (executable.isEmpty() || !file.open(QIODevice::ReadOnly)) return {};
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!hash.addData(&file)) return {};
+    QProcess version;
+    version.start(executable, {QStringLiteral("--version")});
+    if (!version.waitForFinished(3000) || version.exitStatus() != QProcess::NormalExit || version.exitCode()) return {};
+    return {{"version", QString::fromUtf8(version.readAllStandardOutput()).trimmed()},
+            {"sha256", QString::fromLatin1(hash.result().toHex())}};
 }
 
 class MatrixRun : public QObject {
@@ -70,11 +91,8 @@ class MatrixRun : public QObject {
         // Sending a project to a provider needs the person running the matrix to say so.
         if (qEnvironmentVariableIntValue("EDI_MATRIX_APPROVE") != 1)
             return finish(QStringLiteral("refused"), QStringLiteral("EDI_MATRIX_APPROVE=1 is not set"));
-        QSettings settings(settings_file_path(), QSettings::IniFormat);
-        settings.setValue(QStringLiteral("Assistant/Providers/chatgpt/selection"),
-                          QStringList{setting("EDI_MATRIX_MODEL", QStringLiteral("gpt-6.2-sol")),
-                                      setting("EDI_MATRIX_EFFORT", QStringLiteral("medium"))});
-        settings.sync();
+        runtime_ = runtime_identity();
+        if (runtime_.isEmpty()) return finish(QStringLiteral("refused"), QStringLiteral("cannot identify the ChatGPT runtime"));
         window_.requestActivate();
         assistant_->setActionWindow(&window_);
         assistant_->setShowActions(qEnvironmentVariableIntValue("EDI_MATRIX_SHOW") != 0);
@@ -93,6 +111,8 @@ class MatrixRun : public QObject {
         waited_ += step_.interval();
         const qint64 limit = 1000LL * setting("EDI_MATRIX_LIMIT", QStringLiteral("1800")).toLongLong();
         if (stage_ < 3 && waited_ > 120000) return finish(QStringLiteral("error"), QStringLiteral("could not connect: ") + assistant_->lastError());
+        if (stage_ == 3 && waited_ > 15000)
+            return finish(QStringLiteral("refused"), QStringLiteral("the requested ChatGPT model or effort is unavailable"));
         switch (stage_) {
         case 0:  // the project open and calculated
             if (auto* project = session_->project(); !project || project->calculating() || !project->viewSettled()) break;
@@ -108,7 +128,14 @@ class MatrixRun : public QObject {
             break;
         case 2:
             if (!assistant_->draftAdmissionReady() || waited_ < 1000) break;
-            assistant_->send(setting("EDI_MATRIX_PROMPT", QStringLiteral("Fit this project.")));
+            next();
+            break;
+        case 3:
+            if (!approve_selection()) break;
+            prompt_ = setting("EDI_MATRIX_PROMPT", QStringLiteral("Fit this project."));
+            model_ = assistant_->selectedModel();
+            effort_ = assistant_->selectedEffort();
+            assistant_->send(prompt_);
             next();
             break;
         default:
@@ -119,6 +146,24 @@ class MatrixRun : public QObject {
                 break;
             finish(assistant_->lastError().isEmpty() ? QStringLiteral("ended") : QStringLiteral("error"), assistant_->lastError());
         }
+    }
+    bool approve_selection() {
+        if (!assistant_->draftAdmissionReady()) return false;
+        const auto requested = setting("EDI_MATRIX_MODEL", QStringLiteral("gpt-6.2-sol"));
+        const auto effort = setting("EDI_MATRIX_EFFORT", QStringLiteral("medium"));
+        const auto* models = assistant_->models();
+        for (int i = 0; models && i < models->count(); ++i) {
+            if (!models->get(i, QStringLiteral("available")).toBool()) continue;
+            const auto id = models->text(i, QStringLiteral("id"));
+            const auto title = models->text(i, QStringLiteral("displayName"));
+            if (id != requested && title.compare(requested, Qt::CaseInsensitive) != 0) continue;
+            if (assistant_->selectedModel() != id) assistant_->setSelectedModel(id);
+            if (!assistant_->availableEfforts().contains(effort)) return false;
+            if (assistant_->selectedEffort() != effort) assistant_->setSelectedEffort(effort);
+            return assistant_->selectedModel() == id && assistant_->selectedEffort() == effort &&
+                   assistant_->draftAdmissionReady();
+        }
+        return false;
     }
     bool answer_open_question() {
         if (!assistant_->questionOpen()) return false;
@@ -179,8 +224,12 @@ class MatrixRun : public QObject {
                            {"message", message},
                            {"project", qEnvironmentVariable("EDI_MATRIX_PROJECT")},
                            {"show_actions", qEnvironmentVariableIntValue("EDI_MATRIX_SHOW") != 0},
-                           {"model", setting("EDI_MATRIX_MODEL", QStringLiteral("gpt-6.2-sol"))},
-                           {"effort", setting("EDI_MATRIX_EFFORT", QStringLiteral("medium"))},
+                           {"edi_revision", QString::fromUtf8(edi::build_commit())},
+                           {"instructions_sha256", sha256(QByteArray::fromStdString(edi::assistant::instructions()))},
+                           {"runtime", runtime_},
+                           {"model", model_},
+                           {"effort", effort_},
+                           {"submitted_prompt", prompt_},
                            {"seconds", clock_.isValid() ? clock_.elapsed() / 1000.0 : 0.0},
                            {"state", assistant_ ? assistant_->state() : QString()},
                            {"questions", questions_}};
@@ -204,6 +253,8 @@ class MatrixRun : public QObject {
     int stage_ = 0, waited_ = 0;
     QSet<QString> answered_;
     QJsonArray questions_;
+    QJsonObject runtime_;
+    QString prompt_, model_, effort_;
 };
 
 int run(int argc, char** argv) {

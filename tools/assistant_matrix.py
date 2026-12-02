@@ -716,20 +716,92 @@ def sequence_version(report: dict) -> int | None:
     return int(found[1]) if found else None
 
 
-def recording(case: str, record: dict, calls: list[dict], report: dict, *, show: bool) -> dict:
+def observed(witness: dict) -> object:
+    return witness.get('value') if witness.get('state') == 'observed' else None
+
+
+def capture_exchange(record: dict, work: dict, transcript: list[dict]) -> dict:
+    identities = work.get('identity_inputs', {})
+    scope = work.get('scope_coverage', {})
+    runtime = identities.get('runtime', {})
+    built = identities.get('build', {})
+    terminal = scope.get('turns', [])
+    users = [row for row in transcript if row.get('kind') == 'user']
+    assistants = [row for row in transcript if row.get('kind') == 'assistant']
+    return {
+        'build': observed(built.get('edi_commit', {})),
+        'crysta': observed(built.get('sdk_source_commit', {})),
+        'sdk_source_kind': built.get('sdk_source_kind'),
+        'model': observed(runtime.get('effective_model', {})),
+        'effort': observed(runtime.get('effective_effort', {})),
+        'submitted_prompt': users[0].get('text') if users else None,
+        'assistant_terminal': {
+            'status': observed(terminal[-1].get('terminal', {})) if terminal else None,
+            'native_settlement': terminal[-1].get('native_settlement') if terminal else None,
+            'message_status': assistants[-1].get('status') if assistants else None,
+            'text': assistants[-1].get('text') if assistants else None,
+        },
+        'runtime': record.get('runtime', {}),
+        'instructions_sha256': record.get('instructions_sha256'),
+    }
+
+
+def provenance_problems(record: dict, exchange: dict) -> list[str]:
+    revision = exchange['build']
+    problems = []
+    if not revision or revision != record.get('edi_revision') or revision != edi_revision():
+        problems.append('the running app did not attest the requested checkout revision')
+    else:
+        instructions = (ROOT / 'data/assistant/instructions.md').read_bytes()
+        digest = hashlib.sha256(instructions.replace(b'{{build_commit}}', revision.encode()))
+        if exchange['instructions_sha256'] != digest.hexdigest():
+            problems.append('the running app did not attest the rendered instruction bytes')
+    runtime = exchange['runtime']
+    version = re.fullmatch(r'codex(?:-cli)? ([0-9.]+)', runtime.get('version', ''))
+    if (
+        not version
+        or f'codex {version[1]}' != runtime_pin()
+        or not re.fullmatch(r'[0-9a-f]{64}', runtime.get('sha256', ''))
+    ):
+        problems.append('the runtime did not attest the pinned Codex executable')
+    if not exchange['model'] or exchange['model'] != record.get('model'):
+        problems.append('the provider did not attest the selected model')
+    if not exchange['effort'] or exchange['effort'] != record.get('effort'):
+        problems.append('the provider did not attest the selected reasoning effort')
+    if not exchange['submitted_prompt'] or exchange['submitted_prompt'] != record.get(
+        'submitted_prompt'
+    ):
+        problems.append('the submitted prompt was not retained')
+    terminal = exchange['assistant_terminal']
+    if (
+        terminal['status'] != 'completed'
+        or terminal['native_settlement'] != 'settled'
+        or terminal['message_status'] != 'completed'
+        or not terminal['text']
+    ):
+        problems.append('the completed assistant message and native terminal were not retained')
+    return problems
+
+
+def recording(case: str, exchange: dict, calls: list[dict], report: dict, *, show: bool) -> dict:
     """The normalized exchange CI replays: no paths, accounts or ids."""
     return {
         'schema': 'edi.assistant-matrix-recording/1',
         'case': case,
         'provider': 'chatgpt',
-        'model': record.get('model'),
-        'effort': record.get('effort'),
+        'model': exchange['model'],
+        'effort': exchange['effort'],
         'show_actions': show,
-        'edi_revision': record.get('edi_revision') or edi_revision(),
-        'crysta_revision': crysta_revision(),
+        'edi_revision': exchange['build'],
+        'crysta_revision': exchange['crysta'] or crysta_revision(),
+        'sdk_source_kind': exchange['sdk_source_kind'],
         'runtime_pin': runtime_pin(),
+        'runtime': exchange['runtime'],
         'instruction_digest': instruction_digest(),
+        'instructions_sha256': exchange['instructions_sha256'],
         'fixture_digest': fixture_digest(case),
+        'submitted_prompt': exchange['submitted_prompt'],
+        'assistant_terminal': exchange['assistant_terminal'],
         # The standard fit's report format version, which names the sequence's rules (ADR-0118).
         'sequence_version': sequence_version(report),
         'tool_calls': [
@@ -747,7 +819,9 @@ def recording(case: str, record: dict, calls: list[dict], report: dict, *, show:
 def check_run(case: str, out: Path, code: int, args: argparse.Namespace, *, show: bool) -> dict:
     record = load(out / 'record.json', {'outcome': 'missing'})
     transcript = load(out / 'transcript.json', [])
-    calls = tool_calls(load(out / 'work-report.json', {}))
+    work = load(out / 'work-report.json', {})
+    calls = tool_calls(work)
+    exchange = capture_exchange(record, work, transcript)
     fits = [call for call in calls if call['tool'] == 'run_fit_sequence']
     fit = fits[-1] if fits else None
     reply = fit['reply'] if fit else {}
@@ -777,13 +851,14 @@ def check_run(case: str, out: Path, code: int, args: argparse.Namespace, *, show
         }
     )
     row['compliance'] = compliance(case, calls, transcript, report)
+    row['compliance'].extend(provenance_problems(record, exchange))
     row['judge'] = (
         judge(transcript, case, reply.get('report_table', ''), args)
         if args.judge
         else {'verdict': 'not run', 'notes': ''}
     )
     (out / 'recording.json').write_text(
-        json.dumps(recording(case, record, calls, report, show=show), indent=1) + '\n',
+        json.dumps(recording(case, exchange, calls, report, show=show), indent=1) + '\n',
         encoding='utf-8',
     )
     row['green'] = (
@@ -954,14 +1029,6 @@ def main() -> int:
                 f'{"green" if row["green"] else "red"}',
                 flush=True,
             )
-            if args.capture and row['outcome'] == 'ended':
-                target = CAPTURES / case / 'chatgpt.json'
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(out / 'recording.json', target)
-            if args.record_fixtures and row['outcome'] == 'ended':
-                target = FIXTURES / case / f'chatgpt-{mode}.json'
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(out / 'recording.json', target)
     pairs = agreement(rows, cases, modes, release=release)
     green = (
         bool(rows)
@@ -970,6 +1037,17 @@ def main() -> int:
         and (not release or all(row['judge']['verdict'] == 'pass' for row in rows))
     )
     summary(rows, output, pairs, release=release, green=green)
+    if green:
+        for row in rows:
+            case, mode = row['case'], row['mode']
+            source = output / case / mode / 'recording.json'
+            for enabled, target in (
+                (args.capture, CAPTURES / case / 'chatgpt.json'),
+                (args.record_fixtures, FIXTURES / case / f'chatgpt-{mode}.json'),
+            ):
+                if enabled:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(source, target)
     return 0 if green else 1
 
 

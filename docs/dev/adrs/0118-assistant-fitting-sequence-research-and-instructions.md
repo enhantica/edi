@@ -152,6 +152,11 @@ SHA-256 of the compact, key-sorted JSON that maps each tracked project file's re
 `edi.fit-sequence-report/N`; the tool calls without per-run call ids, the model's free-text `purpose`, or a scope
 naming every experiment of the case; and the report.
 
+The capture driver selects the requested model and effort from the signed-in catalogue before submitting the prompt.
+It checks the model and effort observed by the adapter, the app's embedded revision and rendered instruction digest,
+the runtime executable's version and SHA-256, the submitted prompt, and the completed assistant message and native
+terminal event. It replaces the recordings only after the requested run set passes the capture checks.
+
 #### Future extensions
 
 Claude is not yet captured, and GitHub Copilot is not yet captured. Offline adapter checks exercise the fitting

@@ -251,8 +251,13 @@ def test_judge_requires_a_successful_process_and_boolean(monkeypatch, returncode
 
 
 def test_process_exit_is_part_of_each_row_verdict(monkeypatch, tmp_path):
-    monkeypatch.setattr(matrix, 'load', lambda _path, _fallback: {'outcome': 'ended'})
+    monkeypatch.setattr(
+        matrix,
+        'load',
+        lambda path, fallback: {'outcome': 'ended'} if path.name == 'record.json' else fallback,
+    )
     monkeypatch.setattr(matrix, 'compliance', lambda *_args: [])
+    monkeypatch.setattr(matrix, 'provenance_problems', lambda *_args: [])
     monkeypatch.setattr(matrix, 'recording', lambda *_args, **_kwargs: {})
     report = {
         'status': 'completed',
@@ -269,3 +274,36 @@ def test_process_exit_is_part_of_each_row_verdict(monkeypatch, tmp_path):
     args = argparse.Namespace(judge=False)
     assert matrix.check_run(CASE, tmp_path, 0, args, show=True)['green']
     assert not matrix.check_run(CASE, tmp_path, 124, args, show=True)['green']
+
+
+def test_capture_rejects_runtime_or_model_drift(monkeypatch):
+    revision = 'a' * 40
+    monkeypatch.setattr(matrix, 'edi_revision', lambda: revision)
+    monkeypatch.setattr(matrix, 'runtime_pin', lambda: 'codex 0.162.1')
+    record = {
+        'edi_revision': revision,
+        'model': 'gpt-6.2-sol',
+        'effort': 'medium',
+        'submitted_prompt': 'Fit this project.',
+    }
+    data = (matrix.ROOT / 'data/assistant/instructions.md').read_bytes()
+    exchange = {
+        'build': revision,
+        'instructions_sha256': matrix.hashlib.sha256(
+            data.replace(b'{{build_commit}}', revision.encode())
+        ).hexdigest(),
+        'runtime': {'version': 'codex-cli 0.162.1', 'sha256': 'b' * 64},
+        'model': record['model'],
+        'effort': record['effort'],
+        'submitted_prompt': record['submitted_prompt'],
+        'assistant_terminal': {
+            'status': 'completed',
+            'native_settlement': 'settled',
+            'message_status': 'completed',
+            'text': 'The fit completed.',
+        },
+    }
+    assert matrix.provenance_problems(record, exchange) == []
+    exchange['model'] = 'default-model'
+    exchange['runtime']['version'] = 'codex-cli 0.1.0'
+    assert len(matrix.provenance_problems(record, exchange)) == 2
