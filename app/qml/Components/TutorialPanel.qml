@@ -2638,16 +2638,19 @@ Popup {
             });
         let cardWidth = preferredWidth;
         let position = panel.introducing ? null : panel.choosePlacement(geometry, sides, keepClear, plots, controls, cardWidth, panel.heightAtWidth(cardWidth));
-        if (item && panel.draggedStep !== panel.step && !position?.side) {
+        if (item && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0)) {
             // Try a taller or shorter card before giving up the fixed arrow. Keep the original font and padding.
             for (const candidateWidth of [32, 20, 36, 16, 12].map(size => size * em)) {
                 if (Math.abs(candidateWidth - preferredWidth) < 1)
                     continue;
-                const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, panel.heightAtWidth(candidateWidth), false);
-                if (candidate) {
+                const overlaps = position?.covered ?? Infinity;
+                const candidate = panel.choosePlacement(geometry, sides, keepClear, plots, controls, candidateWidth, panel.heightAtWidth(candidateWidth), overlaps > 0);
+                const clearArrow = candidate?.covered === 0 && candidate.side !== "";
+                if (candidate && (candidate.covered < overlaps || clearArrow)) {
                     position = candidate;
                     cardWidth = candidateWidth;
-                    break;
+                    if (clearArrow)
+                        break;
                 }
             }
         }
