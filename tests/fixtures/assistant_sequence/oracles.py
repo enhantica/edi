@@ -1,5 +1,6 @@
 """Read the independent FullProf results used by the assistant sequence checks."""
 
+import json
 import math
 import struct
 from bisect import bisect_left
@@ -10,6 +11,9 @@ from typing import NamedTuple
 ROOT = Path(__file__).resolve().parents[3]
 CASES = ROOT / 'docs/user/cli'
 FULLPROF = ROOT / 'knowledge/fitting/fullprof'
+BEER_CASE = 'pd-neut-tof_ferrite-austenite-beer_joint'
+BEER_ARCHIVE = FULLPROF / 'pd-neut-tof_duplex-beer_pseudo-voigt'
+BEER_BANK_NAMES = ('expt_s2', 'expt_n2')
 
 FAMILIES = {
     'pd-neut-cwl_lbco-hrpt': ('scale', 'background', 'profile', 'asymmetry', 'adp', 'coordinates'),
@@ -85,11 +89,6 @@ def reduced_interval(banks, free_count):
     return reference.points, reference.lower, reference.upper
 
 
-def beer_objective_matches(value, reference):
-    """Keep the FullProf upper limit for a fit on the same BEER observations."""
-    return 0 < value <= reference.upper * 1.01
-
-
 def powder_rows(case, digits):
     folder = FULLPROF / case
     return [(1.0, 0.5 * 10**-digits, igor_rows(folder / 'fit.prf', folder / 'fit.dat'))]
@@ -137,33 +136,191 @@ def reflection_rows(case):
 
 
 def excluded_regions(case, experiment_file):
-    lines = (
-        (CASES / case / 'project/experiments' / experiment_file)
-        .read_text(encoding='utf-8')
-        .splitlines()
-    )
+    return experiment_exclusions(CASES / case / 'project/experiments' / experiment_file)
+
+
+def experiment_exclusions(experiment):
+    lines = experiment.read_text(encoding='utf-8').splitlines()
     start = lines.index('_excluded_region.end') + 1
     end = next(i for i in range(start, len(lines)) if not lines[i].strip())
     return [(Decimal(lo), Decimal(hi)) for _, lo, hi in (row.split() for row in lines[start:end])]
 
 
-def beer_banks():
-    # The FullProf profile prints the time coordinate after single-precision input.
-    case = 'pd-neut-tof_ferrite-austenite-beer_joint'
+class BeerBank(NamedTuple):
+    weight: float
+    observations: dict[float, tuple[float, float]]
+    residual_rows: list[tuple[float, float, float]]
+
+
+def beer_reference_banks():
+    """Derive the fitted observations and weights from the archived FullProf inputs."""
+    lines = (BEER_ARCHIVE / 'duplex_mode6-IRF.pcr').read_text(encoding='utf-8').splitlines()
+    weights = next(line.split()[1:] for line in lines if line.startswith('W_PAT '))
     raw = ROOT / 'tests/fixtures/multiphase/beer/data'
-    fp = FULLPROF / 'pd-neut-tof_duplex-beer_pseudo-voigt'
-    return [
-        (
-            0.5,
-            0.0005,
-            beer_rows(
-                raw / f'Duplex_in_HR_for_IRF_{bank.upper()}.dat',
-                fp / f'duplex_mode6-IRF_{pattern}.prf',
-                excluded_regions(case, f'expt_{bank}.edi'),
-            ),
+    banks = {}
+    for pattern, (name, weight) in enumerate(zip(BEER_BANK_NAMES, weights, strict=True), start=1):
+        bounds = next(
+            i
+            for i, line in enumerate(lines)
+            if 'TOF-min' in line and line.endswith(f'Patt#: {pattern}')
         )
-        for pattern, bank in ((1, 's2'), (2, 'n2'))
-    ]
+        lo, _, hi = map(Decimal, lines[bounds + 1].split())
+        exclusions = lines.index(f'! Excluded regions (LowT  HighT) for Pattern#  {pattern}') + 1
+        end = next(i for i in range(exclusions, len(lines)) if lines[i].startswith('!'))
+        mask = [tuple(map(Decimal, row.split())) for row in lines[exclusions:end]]
+        selected = selected_beer_observations(
+            raw / f'Duplex_in_HR_for_IRF_{name.removeprefix("expt_").upper()}.dat', mask
+        )
+        selected = {axis: row for axis, row in selected.items() if lo <= row[0] <= hi}
+        observations = {float(x): (y, sigma) for x, y, sigma in selected.values()}
+        residuals = beer_rows(BEER_ARCHIVE / f'duplex_mode6-IRF_{pattern}.prf', selected)
+        banks[name] = BeerBank(float(weight), observations, residuals)
+    return banks
+
+
+def beer_banks():
+    return [(bank.weight, 0.0005, bank.residual_rows) for bank in beer_reference_banks().values()]
+
+
+def beer_project_problems(project, reference_banks):
+    """Compare the matrix's actual project inputs to the archived fitted observations."""
+    problems = []
+    expected_weights = {name: bank.weight for name, bank in reference_banks.items()}
+    if joint_weights(project / 'analysis/analysis.edi') != expected_weights:
+        problems.append('BEER project weights differ from the FullProf W_PAT weights')
+    for name, bank in reference_banks.items():
+        path = project / f'experiments/{name}.edi'
+        lines = path.read_text(encoding='utf-8').splitlines()
+        start = lines.index('_data.intensity_meas_su') + 1
+        end = next((i for i in range(start, len(lines)) if not lines[i].strip()), len(lines))
+        observed = measured_beer_observations(
+            (tuple(map(float, line.split())) for line in lines[start:end]),
+            experiment_exclusions(path),
+        )
+        if observed != bank.observations:
+            problems.append(
+                f'BEER {name} fitted observations differ from the FullProf mask or data'
+            )
+    return problems
+
+
+def measured_beer_observations(data_rows, exclusions):
+    bounds = [(float(lo), float(hi)) for lo, hi in exclusions]
+    return {
+        x: (y, sigma)
+        for x, y, sigma in data_rows
+        if sigma > 0 and not any(lo <= x <= hi for lo, hi in bounds)
+    }
+
+
+def finite_number(value):
+    return type(value) in {int, float} and math.isfinite(value)
+
+
+def compare_beer_report(report, reference_banks, *, comparable_inputs):
+    """Admit a lower objective only after checking population, weights and fitted directions."""
+    catalogue = json.loads(
+        (ROOT / 'tests/fixtures/cwl_family/beer-fullprof.json').read_text(encoding='utf-8')
+    )
+    free = catalogue['n_free']
+    reference = reduced_reference(
+        [(bank.weight, 0.0005, bank.residual_rows) for bank in reference_banks.values()], free
+    )
+    failed = beer_report_metric_problems(
+        report, reference_banks, reference, catalogue, comparable_inputs=comparable_inputs
+    )
+    if failed:
+        return failed, []
+    return compare_beer_parameters(
+        report.get('parameters', []),
+        catalogue['parameters'],
+        (report['reduced_chi_square'], reference.value),
+        comparable_inputs=comparable_inputs,
+    )
+
+
+def beer_report_metric_problems(
+    report, reference_banks, reference, catalogue, *, comparable_inputs
+):
+    free = catalogue['n_free']
+    banks = report.get('banks', [])
+    counts = {row['name']: row['n_points'] for row in banks}
+    expected_counts = {name: len(bank.observations) for name, bank in reference_banks.items()}
+    if (
+        len(banks) != len(expected_counts)
+        or counts != expected_counts
+        or report.get('n_points') != reference.points
+        or report.get('n_free') != free
+        or sorted(report.get('scope', [])) != sorted(expected_counts)
+    ):
+        return [
+            (
+                f'BEER independent reduced chi-square requires matching populations '
+                f'(FullProf N={reference.points}, P={free}, banks={expected_counts})'
+            )
+        ]
+    objective = report.get('reduced_chi_square')
+    total = report.get('weighted_sum_of_squares')
+    if (
+        not finite_number(objective)
+        or objective <= 0
+        or not finite_number(total)
+        or any(not finite_number(row.get('chi_square')) or row['chi_square'] < 0 for row in banks)
+    ):
+        return ['BEER independent reduced chi-square requires finite valid residual sums']
+    wss = math.fsum(reference_banks[row['name']].weight * row['chi_square'] for row in banks)
+    failed = []
+    if not (
+        math.isclose(total, wss, rel_tol=1e-10, abs_tol=1e-12)
+        and math.isclose(objective, wss / (reference.points - free), rel_tol=1e-10, abs_tol=1e-12)
+    ):
+        failed.append(
+            'BEER weighted sum or reduced chi-square disagrees with the FullProf weights'
+        )
+
+    lower, upper = reference.lower * 0.99, reference.upper * 1.01
+    if objective > upper:
+        failed.append(f'BEER independent reduced chi-square {objective} is above {upper:.6g}')
+    elif objective < lower and not comparable_inputs:
+        failed.append(
+            'BEER reduced chi-square below FullProf requires matching observations and weights'
+        )
+
+    for row in banks:
+        rwp = row.get('rwp')
+        expected = catalogue['rwp'][row['name']]
+        if not finite_number(rwp) or not math.isclose(rwp, expected, abs_tol=0.05 * expected):
+            failed.append(f'BEER {row["name"]} Rwp {rwp} vs FullProf {expected}')
+    return failed
+
+
+def compare_beer_parameters(rows, expected, objectives, *, comparable_inputs):
+    values = {row['name']: row.get('value') for row in rows}
+    tied = {'ferrite.atom_site.Fe.adp_iso', 'austenite.atom_site.Fe.adp_iso'}
+    if (
+        len(values) != len(rows)
+        or values.keys() - tied != expected.keys() - tied
+        or len(tied & values.keys()) != 1
+    ):
+        return [
+            'BEER must report every independent FullProf parameter once, with one tied Biso'
+        ], []
+
+    objective, reference_value = objectives
+    failed, questions = [], []
+    for name, value in values.items():
+        target, uncertainty = expected[name]
+        if not finite_number(value):
+            failed.append(f'BEER {name} is missing a finite reference quantity')
+        elif abs(value - target) > uncertainty:
+            detail = (
+                f'{BEER_CASE} {name}: edi {value}, FullProf {target}; '
+                f'reduced chi-square edi {objective:.6g}, FullProf {reference_value:.6g}'
+            )
+            (questions if comparable_inputs and objective <= reference_value else failed).append(
+                detail
+            )
+    return failed, questions
 
 
 def selected_beer_observations(data_path, mask):
@@ -183,8 +340,7 @@ def selected_beer_observations(data_path, mask):
     return selected
 
 
-def beer_rows(data_path, profile_path, mask):
-    selected = selected_beer_observations(data_path, mask)
+def beer_rows(profile_path, selected):
     axes = sorted(selected)
     half_step = Decimal('0.00005')
     rows = []

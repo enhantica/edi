@@ -9,19 +9,21 @@ import edi
 import pytest
 
 from tests.fixtures.assistant_sequence.oracles import (
+    BEER_CASE,
     CASES,
     FAMILIES,
     FULLPROF,
     POWDER_PROFILES,
     ROOT,
     ReducedReference,
-    beer_banks,
-    beer_objective_matches,
+    beer_project_problems,
+    beer_reference_banks,
+    compare_beer_report,
     excluded_regions,
+    measured_beer_observations,
     powder_rows,
     reduced_reference,
     reflection_rows,
-    selected_beer_observations,
 )
 
 
@@ -241,103 +243,58 @@ def compare_reference_parameter(case, parameter, actual, expected, objectives):
     warnings.warn(f'FullProf reference question. {details}', pytest.PytestWarning, stacklevel=2)
 
 
-def match_beer_observations(tmp_path, case):
-    project = load_case(tmp_path, case)
-    raw = ROOT / 'tests/fixtures/multiphase/beer/data'
-    observations = {}
-    for bank in ('s2', 'n2'):
-        name = f'expt_{bank}'
-        regions = excluded_regions(case, f'{name}.edi')
-        selected = selected_beer_observations(
-            raw / f'Duplex_in_HR_for_IRF_{bank.upper()}.dat', regions
-        )
-        observations[name] = {
-            float(coordinate): (observed, sigma)
-            for coordinate, observed, sigma in selected.values()
-        }
+def match_beer_observations(tmp_path, reference):
+    project = load_case(tmp_path, BEER_CASE)
+    problems = beer_project_problems(tmp_path / 'project', reference)
+    assert not problems, (
+        f'The BEER fixture must have the archived observations and weights: {problems}'
+    )
+    for name, bank in reference.items():
         data = project.experiments[name].data
-        masks = [(float(lo), float(hi)) for lo, hi in regions]
-        admitted = {
-            float(x)
-            for x, sigma in zip(data.time_of_flight, data.intensity_meas_su, strict=True)
-            if sigma > 0 and not any(lo <= x <= hi for lo, hi in masks)
-        }
-        assert admitted == observations[name].keys(), (
-            f'{name} must fit the exact FullProf observation coordinates after exclusions'
+        admitted = measured_beer_observations(
+            zip(data.time_of_flight, data.intensity_meas, data.intensity_meas_su, strict=True),
+            excluded_regions(BEER_CASE, f'{name}.edi'),
         )
-    return project, observations
+        assert admitted == bank.observations, (
+            f'{name} must load the exact FullProf observations after applying the mask'
+        )
+    return project
 
 
 def test_joint_beer_sequence_preserves_fullprof_values_and_uses_weights_as_written(tmp_path):
     require_entry_point()
-    case = 'pd-neut-tof_ferrite-austenite-beer_joint'
-    project, observations = match_beer_observations(tmp_path, case)
+    banks = beer_reference_banks()
+    project = match_beer_observations(tmp_path, banks)
     reference = json.loads(
         (ROOT / 'tests/fixtures/cwl_family/beer-fullprof.json').read_text(encoding='utf-8')
     )
     keys = set(reference['parameters'])
-    tied_pair = {'ferrite.atom_site.Fe.adp_iso', 'austenite.atom_site.Fe.adp_iso'}
-    assert tied_pair <= keys, 'The independent BEER parameter table must include both tied sites'
     report = project.fit_sequence(
         givens={
             'subset': sorted(archived_path(project, key) for key in keys),
             'anchors': ['expt_n2.calibration', 'expt_s2.calibration'],
         }
     )
-    summary = report
-    assert summary['n_free'] == reference['n_free'], (
-        'The joint reference counts the two related Biso values as one fitted direction'
-    )
-    values = {row['name']: row['value'] for row in report['parameters']}
-    assert len(values) == len(report['parameters']), (
-        'Each fitted BEER direction must appear once in the report'
-    )
-    assert values.keys() - tied_pair == keys - tied_pair and len(tied_pair & values.keys()) == 1, (
-        'BEER must preserve its 75 independent fit directions and the shared displacement'
-    )
-    banks = {row['name']: row for row in summary['banks']}
-    for bank, rwp in reference['rwp'].items():
-        assert banks[bank]['rwp'] == pytest.approx(rwp, rel=0.05, abs=0), (
-            'Each BEER bank must reach its own independent FullProf Rwp'
-        )
-    fullprof_chi = check_beer_objective(project, observations, summary, banks)
-    for key, actual in values.items():
-        expected, su = reference['parameters'][key]
-        compare_reference_parameter(
-            case,
-            key,
-            actual,
-            pytest.approx(expected, abs=su, rel=0),
-            (summary['reduced_chi_square'], fullprof_chi),
-        )
+    failed, questions = compare_beer_report(report, banks, comparable_inputs=True)
+    assert not failed, f'The BEER sequence must satisfy each comparable FullProf check: {failed}'
+    check_beer_residuals(project, report, banks)
+    for detail in questions:
+        warnings.warn(f'FullProf reference question. {detail}', pytest.PytestWarning, stacklevel=2)
 
 
-def check_beer_objective(project, observations, summary, banks):
-    profiles = beer_banks()
-    reference = reduced_reference(profiles, summary['n_free'])
-    assert summary['n_points'] == reference.points, (
-        'The weighted objective must cover the matched FullProf points'
-    )
+def check_beer_residuals(project, report, reference_banks):
+    banks = {row['name']: row for row in report['banks']}
     project.analysis.calculate()
-    weighted_squares = []
-    for (name, selected), (weight, _, _) in zip(observations.items(), profiles, strict=True):
+    for name, bank in reference_banks.items():
         data = project.experiments[name].data
         calculated = dict(zip(data.time_of_flight, data.intensity_calc, strict=True))
         wss = math.fsum(
-            ((observed - calculated[x]) / sigma) ** 2 for x, (observed, sigma) in selected.items()
+            ((observed - calculated[x]) / sigma) ** 2
+            for x, (observed, sigma) in bank.observations.items()
         )
         assert banks[name]['chi_square'] == pytest.approx(wss, rel=1e-10, abs=1e-12), (
             f'{name} must report the residual sum of the accepted profile on the FullProf points'
         )
-        weighted_squares.append(weight * wss)
-    reduced = math.fsum(weighted_squares) / (reference.points - summary['n_free'])
-    assert summary['reduced_chi_square'] == pytest.approx(reduced, rel=1e-10, abs=1e-12), (
-        'The BEER objective must retain the archived weights and independent free count'
-    )
-    assert beer_objective_matches(reduced, reference), (
-        'The BEER objective must reach or improve the independent FullProf result'
-    )
-    return reference.value
 
 
 def test_held_cell_stays_fixed_and_reuses_the_mixed_site_relation(tmp_path):

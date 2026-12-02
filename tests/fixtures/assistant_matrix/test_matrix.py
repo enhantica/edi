@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 
@@ -137,32 +138,121 @@ def test_closing_message_must_give_the_result_and_tools_must_complete(fit):
     assert matrix.compliance(CASE, [call, save, save], transcript, fit)
 
 
-def test_beer_requires_the_weighted_fullprof_objective():
-    # FullProf's two profiles and edi's observation masks, pooled with the written 0.5 weights.
-    report = {'n_points': 5641, 'n_free': 75, 'reduced_chi_square': 7.15}
-    failed = []
-    assert matrix.lower_objective_limit(matrix.BEER_CASE, report, 75, failed) is not None, (
-        'The matched FullProf BEER objective must pass'
-    )
-    assert not failed, 'A comparable BEER objective inside the interval must leave no failure'
-    pin = matrix.load(matrix.CASES / matrix.BEER_CASE / 'expected.json', {})['quantities'][
-        'reduced_chi_square'
-    ]['value']
-    lower = {**report, 'reduced_chi_square': pin}
-    assert not matrix.compare(matrix.BEER_CASE, lower)['failed'], (
-        'A lower positive BEER objective must pass on the matched population'
+@pytest.fixture(scope='module')
+def beer_report():
+    return matrix.load(matrix.CAPTURES / matrix.BEER_CASE / 'chatgpt.json', {})['report']
+
+
+@pytest.fixture(scope='module')
+def beer_objective(beer_report):
+    oracles = matrix.reference_oracles()
+    return oracles.reduced_reference(oracles.beer_banks(), beer_report['n_free'])
+
+
+def beer_report_at(report, objective):
+    ratio = objective / report['reduced_chi_square']
+    return {
+        **report,
+        'weighted_sum_of_squares': ratio * report['weighted_sum_of_squares'],
+        'reduced_chi_square': objective,
+        'banks': [{**bank, 'chi_square': ratio * bank['chi_square']} for bank in report['banks']],
+    }
+
+
+def test_beer_requires_the_weighted_fullprof_objective(beer_report, beer_objective):
+    assert not matrix.compare(matrix.BEER_CASE, beer_report)['failed'], (
+        'The recorded lower BEER fit must pass on the matched observations and weights'
     )
     for changed in (
-        {'n_points': report['n_points'] + 1},
-        {'n_free': report['n_free'] - 1},
+        {'n_points': beer_report['n_points'] + 1},
+        {'n_free': beer_report['n_free'] - 1},
+        {
+            'banks': [
+                {**bank, 'n_points': bank['n_points'] + shift}
+                for bank, shift in zip(beer_report['banks'], (-1, 1), strict=True)
+            ],
+        },
+        {'weighted_sum_of_squares': 2 * beer_report['weighted_sum_of_squares']},
         {'reduced_chi_square': 0},
         {'reduced_chi_square': float('nan')},
-        {'reduced_chi_square': 2 * report['reduced_chi_square']},
     ):
-        numbers = matrix.compare(matrix.BEER_CASE, {**lower, **changed})
-        assert any('independent reduced chi-square' in problem for problem in numbers['failed']), (
-            'BEER must reject an unmatched population or invalid or higher objective'
+        assert matrix.compare(matrix.BEER_CASE, {**beer_report, **changed})['failed'], (
+            'An unmatched population or invalid weighted objective must fail even below FullProf'
         )
+    upper = 1.01 * beer_objective.upper
+    boundary = beer_report_at(beer_report, upper)
+    assert not matrix.compare(matrix.BEER_CASE, boundary)['failed'], (
+        'The widened FullProf upper bound is included in the comparison'
+    )
+    high = beer_report_at(beer_report, upper + 0.0001)
+    assert any(
+        'above' in problem for problem in matrix.compare(matrix.BEER_CASE, high)['failed']
+    ), 'A comparable objective above the widened FullProf interval must fail'
+
+
+@pytest.mark.parametrize(
+    ('relative', 'original', 'replacement', 'reason'),
+    [
+        (
+            'experiments/expt_n2.edi',
+            '3 40221.938961890162 40221.938961890162',
+            '3 40253.792848282996 40253.792848282996',
+            'observations',
+        ),
+        ('analysis/analysis.edi', 'expt_n2 0.5', 'expt_n2 0.75', 'weights'),
+    ],
+    ids=['different-mask-same-count', 'different-weight'],
+)
+def test_beer_rejects_a_lower_objective_on_different_inputs(
+    tmp_path, monkeypatch, beer_report, relative, original, replacement, reason
+):
+    example = tmp_path / matrix.BEER_CASE
+    shutil.copytree(matrix.CASES / matrix.BEER_CASE, example)
+    target = example / 'project' / relative
+    text = target.read_text(encoding='utf-8')
+    assert original in text, 'The fixture must exercise the actual published mask or weight'
+    target.write_text(text.replace(original, replacement, 1), encoding='utf-8')
+    monkeypatch.setattr(matrix, 'CASES', tmp_path)
+    numbers = matrix.compare(matrix.BEER_CASE, beer_report)
+    assert any(reason in problem for problem in numbers['failed']), (
+        'An equal count or lower objective must never hide a changed BEER input'
+    )
+
+
+def test_beer_lower_objective_still_checks_every_parameter(beer_report, beer_objective):
+    first, *rest = beer_report['parameters']
+    changed = {**first, 'value': 2 * first['value']}
+    numbers = matrix.compare(matrix.BEER_CASE, {**beer_report, 'parameters': [changed, *rest]})
+    assert not numbers['failed'], 'A finite difference at the lower comparable fit is a question'
+    (question,) = numbers['reference_questions']
+    reference = matrix.load(matrix.ROOT / 'tests/fixtures/cwl_family/beer-fullprof.json', {})
+    expected, _ = reference['parameters'][first['name']]
+    observed_objective = beer_report['reduced_chi_square']
+    reference_objective = beer_objective.value
+    assert all(
+        value in question
+        for value in (
+            matrix.BEER_CASE,
+            first['name'],
+            f'edi {changed["value"]}, FullProf {expected}',
+            f'reduced chi-square edi {observed_objective:.6g}, FullProf {reference_objective:.6g}',
+        )
+    ), 'The reference question must identify the case, parameter, values and objectives'
+    numbers = matrix.compare(matrix.BEER_CASE, {**beer_report, 'parameters': rest})
+    assert numbers['failed'] and not numbers['reference_questions'], (
+        'A missing reference direction must fail even at a lower objective'
+    )
+    higher = beer_report_at(beer_report, reference_objective + 0.0001)
+    assert not matrix.compare(matrix.BEER_CASE, higher)['failed'], (
+        'A comparable objective within the widened FullProf interval must pass'
+    )
+    numbers = matrix.compare(matrix.BEER_CASE, {**higher, 'parameters': [changed, *rest]})
+    assert any(first['name'] in problem for problem in numbers['failed']), (
+        'An out-of-limit parameter must fail at a higher objective within the interval'
+    )
+    assert not numbers['reference_questions'], (
+        'The higher comparable objective must not turn a parameter failure into a question'
+    )
 
 
 def test_lower_comparable_objective_waives_only_present_fitted_values(monkeypatch, tmp_path):

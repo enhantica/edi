@@ -41,6 +41,7 @@ import time
 from decimal import Decimal
 from itertools import starmap
 from pathlib import Path
+from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / 'docs/user/cli'
@@ -180,29 +181,27 @@ def finite(value: object) -> bool:
     return type(value) in {int, float} and math.isfinite(value)
 
 
+def reference_oracles() -> ModuleType:
+    spec = importlib.util.spec_from_file_location('oracles', CAPTURES / 'oracles.py')
+    if spec is None or spec.loader is None:
+        msg = 'the independent FullProf reference reader is unavailable'
+        raise ImportError(msg)
+    oracles = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(oracles)
+    return oracles
+
+
 def lower_objective_limit(
     case: str, report: dict, n_free: int | None, failed: list[str]
 ) -> float | None:
-    if case not in POWDER_REFERENCES and case != BEER_CASE:
+    if case not in POWDER_REFERENCES:
         return None
-    spec = importlib.util.spec_from_file_location('oracles', CAPTURES / 'oracles.py')
-    if (
-        spec is None
-        or spec.loader is None
-        or not finite(n_free)
-        or n_free <= 0
-        or int(n_free) != n_free
-    ):
+    if not finite(n_free) or n_free <= 0 or int(n_free) != n_free:
         failed.append('independent reduced chi-square needs a reference reader and free count')
         return None
-    oracles = importlib.util.module_from_spec(spec)
     try:
-        spec.loader.exec_module(oracles)
-        banks = (
-            oracles.beer_banks()
-            if case == BEER_CASE
-            else oracles.powder_rows(case, oracles.POWDER_PROFILES[case])
-        )
+        oracles = reference_oracles()
+        banks = oracles.powder_rows(case, oracles.POWDER_PROFILES[case])
         reference = oracles.reduced_reference(banks, int(n_free))
     except (ImportError, OSError, ValueError, KeyError) as error:
         failed.append(f'independent reduced chi-square unavailable: {error}')
@@ -215,12 +214,7 @@ def lower_objective_limit(
             f'edi N={points}, P={free}; FullProf N={reference.points}, P={n_free}'
         )
         return None
-    matches = finite(objective) and (
-        oracles.beer_objective_matches(objective, reference)
-        if case == BEER_CASE
-        else reference.lower * 0.99 <= objective <= reference.upper * 1.01
-    )
-    if matches:
+    if finite(objective) and reference.lower * 0.99 <= objective <= reference.upper * 1.01:
         return reference.value
     failed.append(
         f'independent reduced chi-square {objective} vs '
@@ -243,6 +237,19 @@ def report_parameters(case: str, report: dict) -> dict:
     return parameters
 
 
+def beer_comparison(case: str, report: dict) -> tuple[list[str], list[str]]:
+    try:
+        oracles = reference_oracles()
+        reference = oracles.beer_reference_banks()
+        problems = oracles.beer_project_problems(CASES / case / 'project', reference)
+        failed, questions = oracles.compare_beer_report(
+            report, reference, comparable_inputs=not problems
+        )
+    except (ImportError, OSError, ValueError, KeyError, TypeError, StopIteration) as error:
+        return [f'independent BEER comparison unavailable: {error}'], []
+    return problems + failed, questions
+
+
 def compare(case: str, report: dict) -> dict:
     """The run's numbers against the example's expected.json."""
     expected = load(CASES / case / 'expected.json', {})
@@ -256,7 +263,8 @@ def compare(case: str, report: dict) -> dict:
         'n_points_fitted': report.get('n_points'),
         **{f'bank.{bank["name"]}.rwp': bank.get('rwp') for bank in report.get('banks', [])},
     }
-    failed, pins, unmatched, questions = [], [], [], []
+    failed, questions = beer_comparison(case, report) if case == BEER_CASE else ([], [])
+    pins, unmatched = [], []
     if expected.get('schema') != 1:
         failed.append('missing or invalid example expectations')
     objective = report.get('reduced_chi_square')
