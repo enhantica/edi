@@ -642,7 +642,7 @@ Popup {
                 if (box === null)
                     return;
                 for (let i = 0; i < box.count; ++i) {
-                    if (box.textAt(i).startsWith(argument)) {
+                    if (panel.parameterCategoryMatches(box.textAt(i), argument)) {
                         box.activated(i);
                         return;
                     }
@@ -905,16 +905,18 @@ Popup {
                 // Only on the category the step names: with another one shown, Next would free or fix the wrong rows,
                 // so it stays and says which category to choose.
                 const box = panel.locate("parameters.category") as T.ComboBox;
-                const [, title, datablock] = argument.split(":");
-                if (box === null || !box.displayText.startsWith(title ?? ""))
-                    return;
-                // The datablocks the step names (all of them when it names none), as its check reads them.
+                const [state, title, datablock, word] = argument.split(":");
                 const filter = panel.parameterFilter();
-                if (filter !== null && filter.datablockFilter !== panel.datablockKey(filter, datablock ?? ""))
-                    filter.datablockFilter = panel.datablockKey(filter, datablock ?? "");
-                if (menu !== null && header.interactionEnabled) {
+                if (filter === null || box === null || !panel.parameterCategoryMatches(box.displayText, title) || filter.nameFilter !== (word ?? ""))
+                    return;
+                const key = panel.datablockKey(filter, datablock ?? "");
+                if (key !== "" && !filter.datablocks.includes(key))
+                    return;
+                if (filter.datablockFilter !== key)
+                    filter.datablockFilter = key;
+                if (menu !== null && header.interactionEnabled && panel.parameterScopeMatches(filter, box, title, datablock, word)) {
                     // As the menu's own item does: the choice made, then the menu closed once it has taken effect.
-                    menu.apply(argument.startsWith("free"));
+                    menu.apply(state === "free");
                     Qt.callLater(() => menu.close());
                 }
                 return;
@@ -961,13 +963,16 @@ Popup {
                 // `free:Peak profile[:datablock][:word]`: the filters on the group, then Free · all (or Fixed · all).
                 const [state, title, datablock, word] = argument.split(":");
                 const filter = panel.parameterFilter();
-                if (filter !== null)
-                    filter.datablockFilter = panel.datablockKey(filter, datablock ?? "");
+                const key = filter !== null ? panel.datablockKey(filter, datablock ?? "") : null;
+                if (key === null || (key !== "" && !filter.datablocks.includes(key)))
+                    return;
+                filter.datablockFilter = key;
                 panel.perform("category:" + title);
                 panel.perform("name-filter:" + (word ?? ""));
                 const header = panel.locate("parameters.freeHeader");
                 const menu = header !== null ? header.menu as FreeHeaderMenu : null;
-                if (menu !== null && header.interactionEnabled)
+                const box = panel.locate("parameters.category") as T.ComboBox;
+                if (menu !== null && header.interactionEnabled && panel.parameterScopeMatches(filter, box, title, datablock, word))
                     menu.apply(state === "free");
                 return;
             }
@@ -1189,7 +1194,7 @@ Popup {
         case "category":
             {
                 const box = panel.locate("parameters.category") as T.ComboBox;
-                return box !== null && box.displayText.startsWith(argument);
+                return box !== null && panel.parameterCategoryMatches(box.displayText, argument);
             }
         case "name-filter":
             {
@@ -1354,7 +1359,7 @@ Popup {
                 const menu = header !== null ? header.menu as FreeHeaderMenu : null;
                 if (filter === null || box === null || menu === null)
                     return false;
-                const filtered = filter.datablockFilter === panel.datablockKey(filter, datablock ?? "") && box.displayText.startsWith(title) && filter.nameFilter === (word ?? "");
+                const filtered = panel.parameterScopeMatches(filter, box, title, datablock, word);
                 // Counted from the rows the filters show, not from the menu, whose counts are kept only while it is
                 // open: a group freed by its header menu, row by row or in a popup counts the same.
                 const counts = panel.shownCounts(filter);
@@ -1971,6 +1976,15 @@ Popup {
     // leaves empty is hidden), the one on the tabs already current, else the first; a copy on a tab beside the current one also counts
     // as shown, so being shown does not choose. Outside the page (the app bar, the status bar): the one shown.
     // The Parameters table's filter model, through its Free column header (ParametersGroup).
+    function parameterCategoryMatches(label, title) {
+        return label.replace(/ \(\d+\)$/, "") === title;
+    }
+    function parameterScopeMatches(filter, category, title, datablock, word) {
+        if (filter === null || category === null || !panel.parameterCategoryMatches(category.displayText, title) || filter.nameFilter !== (word ?? ""))
+            return false;
+        const key = panel.datablockKey(filter, datablock ?? "");
+        return (key === "" || filter.datablocks.includes(key)) && filter.datablockFilter === key;
+    }
     function parameterFilter() {
         const header = panel.locate("parameters.freeHeader");
         const menu = header !== null ? header.menu as FreeHeaderMenu : null;
@@ -2026,6 +2040,11 @@ Popup {
         const window = Overlay.overlay ? Overlay.overlay.Window.window : null;
         if (!window || !name)
             return null;
+        const reflectionPrefix = "singleCrystal.reflections.fitUse:";
+        if (name.startsWith(reflectionPrefix)) {
+            const reflections = ItemLocator.find(window, "singleCrystal.reflections") as SingleCrystalTable;
+            return reflections !== null ? reflections.fitCell(name.slice(reflectionPrefix.length), revealParameter) : null;
+        }
         if (name.includes("@"))
             return panel.locateByParameter(window, name, revealParameter);
         const host = panel.current ? ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.sidebarHost`) : null;
