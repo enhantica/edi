@@ -752,7 +752,9 @@ Object message_payload(const Object& source,bool full) {
     strings(outcome,shown,full?std::initializer_list<const char*>{"status","message","code","action_error"}:
         std::initializer_list<const char*>{"status"});
     // The standard fit's table is the card the panel shows for every provider (ADR-0118 §1).
-    if(source.value("tool")=="run_fit_sequence" && outcome.value("report_table").isString())shown["report_table"]=outcome.value("report_table");
+    // Claude and Copilot rows may carry the tool by the provider's own spelling (mcp__edi__…, edi-…).
+    if(source.value("tool").toString().endsWith(QLatin1StringView("run_fit_sequence")) && outcome.value("report_table").isString())
+        shown["report_table"]=outcome.value("report_table");
     if(!shown.isEmpty())result["nativeOutcome"]=shown;
     if(source.value("type")=="ediInput") {
         QJsonArray files;
@@ -19199,7 +19201,9 @@ struct AssistantViewModel::State {
         }
 #endif
         if (available(model).isEmpty()) {
-            const bool replacing_explicit = !model.isEmpty();
+            // Only this account's own saved choice is a choice being replaced; a model left over from another provider
+            // or account is not (ADR-0118 §4: a fresh sign-in opens on the default without a notice).
+            const bool replacing_explicit = !model.isEmpty() && model == remembered_model && !remembered_for_provider;
             model.clear(); effort.clear();
             // The provider's edi default when its catalogue offers it (ADR-0118), else the first offered model.
             if (const auto fallback = edi::assistant::default_model(provider_key_text())) {
