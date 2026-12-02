@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import QtQuick
+import QtQuick.Layouts
 import QtTest
 
 import edi.app
@@ -28,6 +29,22 @@ TestCase {
         }
     }
 
+    Component {
+        id: naturalSizeDialog
+
+        AppDialog {
+            ColumnLayout {
+                objectName: "test.naturalSizeContent"
+                anchors.fill: parent
+
+                Item {
+                    implicitWidth: 250
+                    implicitHeight: 190
+                }
+            }
+        }
+    }
+
     function initTestCase() {
         const component = Qt.createComponent("qrc:/qt/qml/edi/app/qml/Main.qml");
         verify(component.status === Component.Ready, component.errorString());
@@ -39,6 +56,18 @@ TestCase {
 
     function cleanupTestCase() {
         window?.destroy();
+    }
+
+    function test_dialog_owner_preserves_implicit_content_size() {
+        const dialog = naturalSizeDialog.createObject(window);
+        dialog.open();
+        tryVerify(() => dialog.opened);
+        compare(dialog.contentWidth, 250);
+        compare(dialog.contentHeight, 190);
+        const marker = ItemLocator.findUnder(dialog.contentItem.parent, "tutorial.dialogOwner");
+        verify(marker && marker.owner === dialog);
+        dialog.close();
+        dialog.destroy();
     }
 
     function test_drag_and_modal_keep_the_target_readable() {
