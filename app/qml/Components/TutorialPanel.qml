@@ -1689,17 +1689,13 @@ Popup {
         const argument = colon < 0 ? "" : first.slice(colon + 1);
         const equals = argument.indexOf("=");
         const value = equals < 0 ? argument : argument.slice(equals + 1);
-        const pages = {
-            "home": qsTr("Home"),
-            "project": qsTr("Project"),
-            "structure": qsTr("Structure"),
-            "experiment": qsTr("Experiment"),
-            "analysis": qsTr("Analysis"),
-            "report": qsTr("Report")
-        };
         switch (kind) {
         case "page":
-            return qsTr("Open the %1 page first.").arg(pages[argument] ?? argument);
+            {
+                // The page by the name its tab shows (the label registry's).
+                const tab = ItemLocator.find(Overlay.overlay.Window.window, "appBar.tab." + argument);
+                return qsTr("Open the %1 page first.").arg(tab ? tab.text : argument);
+            }
         case "fit-done":
             return AppState.fitResultsOpen ? qsTr("Close the fit results with OK first.") : qsTr("Press Fit in the status bar first and wait until it finishes.");
         case "fit-running":
