@@ -2770,16 +2770,34 @@ Popup {
         }
     }
 
+    // Reading the scene rectangle in ItemLocator cannot subscribe to QML geometry. Watch the visible item's
+    // ancestors too, so a list scroll, a splitter or popup layout updates the outline before the next timer tick.
+    readonly property string targetLayout: {
+        if (!panel.placedTarget)
+            return "";
+        const geometry = [];
+        for (let item = panel.visualTarget(panel.placedTarget); item; item = item.parent)
+            geometry.push(item.x, item.y, item.width, item.height, item.scale, item.rotation, item.clip);
+        return geometry.join(",");
+    }
+
+    function followTarget() {
+        if (!panel.opened || panel.settling || !panel.placedTarget)
+            return;
+        const placed = panel.placedTargetRect;
+        const live = panel.targetGeometry(panel.placedTarget).rect;
+        if (live.x !== placed.x || live.y !== placed.y || live.width !== placed.width || live.height !== placed.height)
+            panel.place();
+    }
+
+    onTargetLayoutChanged: Qt.callLater(panel.followTarget)
+
     Connections {
         target: Overlay.overlay ? Overlay.overlay.Window.window : null
         enabled: panel.opened && !panel.settling && panel.placedTarget !== null
 
         function onAfterAnimating() {
-            // A scrolled row or a growing popup can move between placement timer ticks.
-            const placed = panel.placedTargetRect;
-            const live = panel.targetGeometry(panel.placedTarget).rect;
-            if (live.x !== placed.x || live.y !== placed.y || live.width !== placed.width || live.height !== placed.height)
-                panel.place();
+            panel.followTarget();
         }
     }
 
