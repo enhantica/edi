@@ -1,0 +1,4880 @@
+{
+ "schema": "edi.assistant-matrix-recording/1",
+ "case": "pd-neut-tof_si-sepd",
+ "provider": "chatgpt",
+ "model": "gpt-6.2-sol",
+ "effort": "medium",
+ "show_actions": false,
+ "edi_revision": "136cad78669730a03a52885003a234b651833563",
+ "crysta_revision": "529a7f3c82dffac07bfd57a11b08dc0cadff924f",
+ "runtime_pin": "codex 0.162.1",
+ "instruction_digest": "53d3483d23639bf936ade263213fecd0f943ac4b7a0d610c190bdc22c5febd28",
+ "fixture_digest": "7a65b6b4a710c1a7471cd64af3e819aa99d672e97d88d0081c867155f3bc1051",
+ "sequence_version": "edi.fit-sequence-report/1",
+ "tool_calls": [
+  {
+   "tool": "inspect_project",
+   "arguments": {},
+   "reply": {
+    "datasets": [
+     {
+      "absorption_type": "none",
+      "absorption_type_options": [
+       "none",
+       "cylinder"
+      ],
+      "axis": {
+       "count": 5600,
+       "kind": "time_of_flight",
+       "max": 29995,
+       "min": 2000,
+       "unit": "\u00b5s"
+      },
+      "background": {
+       "anchors": [
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "1",
+         "intensity": 120,
+         "position": 2000,
+         "uncertainty": null
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "2",
+         "intensity": 120,
+         "position": 9035,
+         "uncertainty": null
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "3",
+         "intensity": 120,
+         "position": 9335,
+         "uncertainty": null
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "4",
+         "intensity": 120,
+         "position": 11915,
+         "uncertainty": null
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "5",
+         "intensity": 120,
+         "position": 12315,
+         "uncertainty": null
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "6",
+         "intensity": 120,
+         "position": 12695,
+         "uncertainty": null
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "7",
+         "intensity": 120,
+         "position": 13745,
+         "uncertainty": null
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "8",
+         "intensity": 120,
+         "position": 14410,
+         "uncertainty": null
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "9",
+         "intensity": 120,
+         "position": 14875,
+         "uncertainty": null
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "10",
+         "intensity": 120,
+         "position": 15660,
+         "uncertainty": null
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "11",
+         "intensity": 120,
+         "position": 23075,
+         "uncertainty": null
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "12",
+         "intensity": 120,
+         "position": 23515,
+         "uncertainty": null
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "13",
+         "intensity": 120,
+         "position": 28100,
+         "uncertainty": null
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "14",
+         "intensity": 120,
+         "position": 29995,
+         "uncertainty": null
+        }
+       ],
+       "estimate": {
+        "in_peaks": "move",
+        "max_terms": null,
+        "method": "auto",
+        "mode": "manual",
+        "n_points": null,
+        "smoothness": null,
+        "tolerance": null,
+        "use_model": "auto",
+        "width": null
+       },
+       "origin": null,
+       "terms": [],
+       "type": "line-segment",
+       "x_max": null,
+       "x_min": null
+      },
+      "beam_mode": "time-of-flight",
+      "calculation_only": false,
+      "cutoff_fwhm": 8.2,
+      "data_status": "present",
+      "dataset_weight": 1,
+      "excluded_regions": [],
+      "extinction_type": null,
+      "extinction_type_options": [],
+      "id": "sepd",
+      "mosaic_distribution": null,
+      "mosaic_distribution_options": [],
+      "observations": {
+       "intensity_count": 5600,
+       "sigma_count": 5600,
+       "weighting": "measured_standard_uncertainty"
+      },
+      "peak_profile": "tof-jorgensen-von-dreele",
+      "peak_profile_options": [
+       "tof-jorgensen",
+       "tof-jorgensen-von-dreele",
+       "tof-pseudo-voigt"
+      ],
+      "phases": [
+       {
+        "enabled": true,
+        "structure_id": "si"
+       }
+      ],
+      "probe": "neutron",
+      "sample_form": "powder"
+     }
+    ],
+    "diagnostics": [
+     {
+      "code": "edi.assistant.diagnostics_unavailable",
+      "message": "A general engine diagnostic/action catalog is not available",
+      "path": "",
+      "severity": "info"
+     }
+    ],
+    "native_actions": [
+     "create_project",
+     "show_report",
+     "inspect_project",
+     "inspect_data",
+     "list_parameters",
+     "diagnostics",
+     "set_parameters",
+     "set_free",
+     "run_fit",
+     "undo_fit",
+     "load_structure",
+     "create_experiment",
+     "set_experiment_type",
+     "load_data",
+     "read_selected_file",
+     "create_structure",
+     "edit_structure",
+     "edit_atom",
+     "edit_experiment",
+     "acquire_inputs",
+     "save_project",
+     "add_relations",
+     "edit_relation",
+     "edit_background",
+     "estimate_background",
+     "research",
+     "run_fit_sequence"
+    ],
+    "native_state": {
+     "calculating": false,
+     "calculations": [
+      {
+       "calculated_available": true,
+       "calculated_points": 5600,
+       "calculation_error": "",
+       "calculation_error_complete": true,
+       "calculation_error_present": false,
+       "dataset_id": "sepd",
+       "pattern_available": true,
+       "stale": false
+      }
+     ],
+     "creation_timestamp_utc": "20261202-082629",
+     "fit_result_current": false,
+     "fit_undo_available": false,
+     "fitting": false,
+     "interface_groups": [
+      {
+       "admitted": true,
+       "category_id": "space_group",
+       "member_id": "si",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "cell",
+       "member_id": "si",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "atom_site",
+       "member_id": "si",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "atom_site_aniso",
+       "member_id": "si",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "scattering_length",
+       "member_id": "si",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "geom",
+       "member_id": "si",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "space_group_symop",
+       "member_id": "si",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "expanded_atom_site",
+       "member_id": "si",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "instrument",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "excluded_region",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "background",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "linked_structure",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "peak",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "background_estimate",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "peak",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "absorption",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "scattering_source",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "data",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "refln",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Extras"
+      }
+     ],
+     "project_modified": false,
+     "selected_experiment_id": "sepd",
+     "selected_structure_id": "si",
+     "show_actions": false
+    },
+    "parameters": [
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "5.431",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "structure.cell.length_a",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "si.cell.length_a",
+      "unit": "angstroms",
+      "value": 5.431
+     },
+     {
+      "dependence": "symmetry_tied",
+      "file_su": null,
+      "file_value": "5.431",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.length_b",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "si.cell.length_b",
+      "unit": "angstroms",
+      "value": 5.431
+     },
+     {
+      "dependence": "symmetry_tied",
+      "file_su": null,
+      "file_value": "5.431",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.length_c",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "si.cell.length_c",
+      "unit": "angstroms",
+      "value": 5.431
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.angle_alpha",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "si.cell.angle_alpha",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.angle_beta",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "si.cell.angle_beta",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.angle_gamma",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "si.cell.angle_gamma",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.125",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Si].fract_x",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "si.atom_site.Si.fract_x",
+      "unit": "dimensionless",
+      "value": 0.125
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.125",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Si].fract_y",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "si.atom_site.Si.fract_y",
+      "unit": "dimensionless",
+      "value": 0.125
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.125",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Si].fract_z",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "si.atom_site.Si.fract_z",
+      "unit": "dimensionless",
+      "value": 0.125
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "1",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "structure.atom_sites[Si].occupancy",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "si.atom_site.Si.occupancy",
+      "unit": "dimensionless",
+      "value": 1
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.5",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "structure.atom_sites[Si].adp_iso",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "si.atom_site.Si.adp_iso",
+      "unit": "angstrom_squared",
+      "value": 0.5
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "144.845",
+      "fit_reason": "a descriptor, never fitted",
+      "fittable": false,
+      "free": false,
+      "path": "experiment.instrument.setup_twotheta_bank",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "",
+      "unit": "degrees",
+      "value": 144.845
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.instrument.calib_d_to_tof_offset",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.instrument.calib_d_to_tof_offset",
+      "unit": "microseconds",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "7.48\u00d710\u00b3",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.instrument.calib_d_to_tof_linear",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.instrument.calib_d_to_tof_linear",
+      "unit": "microseconds_per_angstrom",
+      "value": 7476.91
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "-1.54",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.instrument.calib_d_to_tof_quadratic",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.instrument.calib_d_to_tof_quadratic",
+      "unit": "microseconds_per_angstrom_squared",
+      "value": -1.54
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "the fit cannot vary it yet (crysta has no derivative for it)",
+      "fittable": false,
+      "free": false,
+      "path": "experiment.instrument.calib_d_to_tof_reciprocal",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.instrument.calib_d_to_tof_reciprocal",
+      "unit": "microsecond_angstroms",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.rise_alpha_0",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.peak.rise_alpha_0",
+      "unit": "microseconds",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.5971",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.rise_alpha_1",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.peak.rise_alpha_1",
+      "unit": "microseconds_per_angstrom",
+      "value": 0.5971
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.04",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.peak.decay_beta_0",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.peak.decay_beta_0",
+      "unit": "microseconds",
+      "value": 0.04
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.01",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.peak.decay_beta_1",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.peak.decay_beta_1",
+      "unit": "microseconds_per_angstrom",
+      "value": 0.01
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "3",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.peak.broad_gauss_sigma_0",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.peak.broad_gauss_sigma_0",
+      "unit": "microseconds_squared",
+      "value": 3
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "30",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.peak.broad_gauss_sigma_1",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.peak.broad_gauss_sigma_1",
+      "unit": "microseconds_per_angstrom",
+      "value": 30
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.broad_gauss_sigma_2",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.peak.broad_gauss_sigma_2",
+      "unit": "microseconds_squared_per_angstrom_squared",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.broad_gauss_size",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.peak.broad_gauss_size",
+      "unit": "microseconds_squared_per_angstrom_squared",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.broad_gauss_strain",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.peak.broad_gauss_strain",
+      "unit": "microseconds_per_angstrom",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.broad_lorentz_gamma_0",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.peak.broad_lorentz_gamma_0",
+      "unit": "microseconds",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "3",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.peak.broad_lorentz_gamma_1",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.peak.broad_lorentz_gamma_1",
+      "unit": "microseconds_per_angstrom",
+      "value": 3
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.broad_lorentz_gamma_2",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.peak.broad_lorentz_gamma_2",
+      "unit": "microseconds_squared_per_angstrom_squared",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.broad_lorentz_size",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.peak.broad_lorentz_size",
+      "unit": "microseconds_squared_per_angstrom_squared",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.broad_lorentz_strain",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.peak.broad_lorentz_strain",
+      "unit": "microseconds_per_angstrom",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "120",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[1].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.background.1.intensity",
+      "unit": "arbitrary",
+      "value": 120
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "120",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[2].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.background.2.intensity",
+      "unit": "arbitrary",
+      "value": 120
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "120",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[3].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.background.3.intensity",
+      "unit": "arbitrary",
+      "value": 120
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "120",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[4].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.background.4.intensity",
+      "unit": "arbitrary",
+      "value": 120
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "120",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[5].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.background.5.intensity",
+      "unit": "arbitrary",
+      "value": 120
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "120",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[6].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.background.6.intensity",
+      "unit": "arbitrary",
+      "value": 120
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "120",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[7].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.background.7.intensity",
+      "unit": "arbitrary",
+      "value": 120
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "120",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[8].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.background.8.intensity",
+      "unit": "arbitrary",
+      "value": 120
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "120",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[9].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.background.9.intensity",
+      "unit": "arbitrary",
+      "value": 120
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "120",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[10].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.background.10.intensity",
+      "unit": "arbitrary",
+      "value": 120
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "120",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[11].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.background.11.intensity",
+      "unit": "arbitrary",
+      "value": 120
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "120",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[12].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.background.12.intensity",
+      "unit": "arbitrary",
+      "value": 120
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "120",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[13].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.background.13.intensity",
+      "unit": "arbitrary",
+      "value": 120
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "120",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[14].intensity",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.background.14.intensity",
+      "unit": "arbitrary",
+      "value": 120
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "600",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.linked_structures[si].scale",
+      "refinable": true,
+      "uncertainty": null,
+      "unique_name": "sepd.linked_structure.si.scale",
+      "unit": "dimensionless",
+      "value": 600
+     }
+    ],
+    "project": {
+     "fitting_mode": "single",
+     "id": "76fbf79b-7a41-4df1-8490-c9a3240504a7",
+     "revision": "0"
+    },
+    "relations": {
+     "aliases": [],
+     "constraints": []
+    },
+    "schema": "edi.assistant.outgoing/1",
+    "selected_files": {
+     "collection_id": "",
+     "files": [],
+     "generation": "0"
+    },
+    "skills": [
+     {
+      "id": "fullprof-intake",
+      "sha256": "4e553b2d88ec435279d2df4b050907cb1a17f030761afa40c3569e3a6412018d"
+     },
+     {
+      "id": "gsas-intake",
+      "sha256": "85f6a98a74e2b0eed97af15e3a21fc1c3abafb75463406e2dc8a1767c3cd556c"
+     },
+     {
+      "id": "project-assistance",
+      "sha256": "3d5201dc87335ddc059aa96c54550f52340dcb2b1f158de18da48cbdff167846"
+     },
+     {
+      "id": "refinement-strategy",
+      "sha256": "6bb39cb5700bf6b2c15bdbdcd8b397d1eb269c599f9a0c7a1bcf610bab1eb4e9"
+     }
+    ],
+    "structures": [
+     {
+      "anisotropic_site_ids": [],
+      "id": "si",
+      "sites": [
+       {
+        "adp_type": "Biso",
+        "id": "Si",
+        "type_symbol": "Si",
+        "wyckoff": "a"
+       }
+      ],
+      "space_group": {
+       "hm": "F d -3 m",
+       "it_number": null,
+       "setting": "2"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "tool": "run_fit_sequence",
+   "arguments": {},
+   "reply": {
+    "adopted": true,
+    "converged": true,
+    "diagnostics": [
+     {
+      "code": "edi.assistant.diagnostics_unavailable",
+      "message": "A general engine diagnostic/action catalog is not available",
+      "path": "",
+      "severity": "info"
+     }
+    ],
+    "fit_correlations": {
+     "fit_attempt": "1",
+     "model_currentness": "unknown",
+     "pairs": [
+      {
+       "correlation": -0.06609588974868925,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "si.atom_site.Si.adp_iso"
+      },
+      {
+       "correlation": -0.031127303827039283,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.linked_structure.si.scale"
+      },
+      {
+       "correlation": -0.8806043255330839,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.instrument.calib_d_to_tof_offset"
+      },
+      {
+       "correlation": 0.6881365064330841,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.peak.decay_beta_0"
+      },
+      {
+       "correlation": -0.4897039406875731,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.peak.decay_beta_1"
+      },
+      {
+       "correlation": -0.3297759822290543,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.peak.broad_gauss_sigma_0"
+      },
+      {
+       "correlation": 0.27773195071284423,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.peak.broad_gauss_sigma_1"
+      },
+      {
+       "correlation": 0.09580299200132415,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.peak.broad_lorentz_gamma_1"
+      },
+      {
+       "correlation": -0.06508591035222602,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.background.1.intensity"
+      },
+      {
+       "correlation": -0.015341134045794928,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.background.2.intensity"
+      },
+      {
+       "correlation": 0.04021894824461475,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.background.3.intensity"
+      },
+      {
+       "correlation": -0.02649667068794146,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.background.4.intensity"
+      },
+      {
+       "correlation": 0.07613757776399223,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.background.5.intensity"
+      },
+      {
+       "correlation": -0.008937105086996378,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.background.6.intensity"
+      },
+      {
+       "correlation": -0.012973980827519294,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.background.7.intensity"
+      },
+      {
+       "correlation": 0.042271338687619675,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.background.8.intensity"
+      },
+      {
+       "correlation": -0.00614824651925803,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.background.9.intensity"
+      },
+      {
+       "correlation": 0.002135523981135439,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.background.10.intensity"
+      },
+      {
+       "correlation": -0.0028041476497183016,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": -0.003961800011588196,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": 0.0016740758762169843,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": -0.0004521373810542551,
+       "parameter_unique_name_i": "si.cell.length_a",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": 0.6505118530653984,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.linked_structure.si.scale"
+      },
+      {
+       "correlation": 0.08934611197542672,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.instrument.calib_d_to_tof_offset"
+      },
+      {
+       "correlation": -0.10545116226925508,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.peak.decay_beta_0"
+      },
+      {
+       "correlation": 0.18102107092956224,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.peak.decay_beta_1"
+      },
+      {
+       "correlation": -0.2951721083841235,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.peak.broad_gauss_sigma_0"
+      },
+      {
+       "correlation": 0.13937581699495927,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.peak.broad_gauss_sigma_1"
+      },
+      {
+       "correlation": -0.04761583305921101,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.peak.broad_lorentz_gamma_1"
+      },
+      {
+       "correlation": 0.5030658651533367,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.background.1.intensity"
+      },
+      {
+       "correlation": -0.06740766519914951,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.background.2.intensity"
+      },
+      {
+       "correlation": -0.022015007930669645,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.background.3.intensity"
+      },
+      {
+       "correlation": 0.012238010658849443,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.background.4.intensity"
+      },
+      {
+       "correlation": -0.06277872214767626,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.background.5.intensity"
+      },
+      {
+       "correlation": 0.008779116294013876,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.background.6.intensity"
+      },
+      {
+       "correlation": 0.012069652252450358,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.background.7.intensity"
+      },
+      {
+       "correlation": -0.05671221349713024,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.background.8.intensity"
+      },
+      {
+       "correlation": 0.011886815212651863,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.background.9.intensity"
+      },
+      {
+       "correlation": -0.001625873398061498,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.background.10.intensity"
+      },
+      {
+       "correlation": 8.611831229078602e-05,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": -0.019288332756907257,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": 0.009203871192179178,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": -0.002485797851523519,
+       "parameter_unique_name_i": "si.atom_site.Si.adp_iso",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": 0.03252800193894823,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.instrument.calib_d_to_tof_offset"
+      },
+      {
+       "correlation": -0.05251448959655773,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.peak.decay_beta_0"
+      },
+      {
+       "correlation": 0.06978116161962775,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.peak.decay_beta_1"
+      },
+      {
+       "correlation": -0.15953735313899167,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.peak.broad_gauss_sigma_0"
+      },
+      {
+       "correlation": -0.1730378019347407,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.peak.broad_gauss_sigma_1"
+      },
+      {
+       "correlation": 0.35164851781799783,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.peak.broad_lorentz_gamma_1"
+      },
+      {
+       "correlation": 0.24192361001652896,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.background.1.intensity"
+      },
+      {
+       "correlation": -0.22366981927090915,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.background.2.intensity"
+      },
+      {
+       "correlation": -0.12661939284206006,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.background.3.intensity"
+      },
+      {
+       "correlation": 0.038559276395121724,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.background.4.intensity"
+      },
+      {
+       "correlation": -0.2509246733501962,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.background.5.intensity"
+      },
+      {
+       "correlation": 0.032797082470370484,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.background.6.intensity"
+      },
+      {
+       "correlation": 0.03372851913983037,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.background.7.intensity"
+      },
+      {
+       "correlation": -0.25466308112511843,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.background.8.intensity"
+      },
+      {
+       "correlation": 0.042519832472989315,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.background.9.intensity"
+      },
+      {
+       "correlation": 0.00189801960683841,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.background.10.intensity"
+      },
+      {
+       "correlation": -0.016023045314714365,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": -0.08311121142083644,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": 0.038879301326816634,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": -0.010500590641583566,
+       "parameter_unique_name_i": "sepd.linked_structure.si.scale",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": -0.4905781655067102,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.peak.decay_beta_0"
+      },
+      {
+       "correlation": 0.6811917421653267,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.peak.decay_beta_1"
+      },
+      {
+       "correlation": 0.3624838684825843,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.peak.broad_gauss_sigma_0"
+      },
+      {
+       "correlation": -0.21052080144125487,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.peak.broad_gauss_sigma_1"
+      },
+      {
+       "correlation": -0.0008665985111113065,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.peak.broad_lorentz_gamma_1"
+      },
+      {
+       "correlation": 0.08279440092410177,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.background.1.intensity"
+      },
+      {
+       "correlation": 0.03358439097909159,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.background.2.intensity"
+      },
+      {
+       "correlation": -0.028641858107000737,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.background.3.intensity"
+      },
+      {
+       "correlation": 0.016916169876202418,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.background.4.intensity"
+      },
+      {
+       "correlation": -0.07361636550984212,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.background.5.intensity"
+      },
+      {
+       "correlation": 0.008050273515955917,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.background.6.intensity"
+      },
+      {
+       "correlation": 0.012502123218051088,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.background.7.intensity"
+      },
+      {
+       "correlation": -0.05875121997676279,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.background.8.intensity"
+      },
+      {
+       "correlation": 0.008440420204747397,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.background.9.intensity"
+      },
+      {
+       "correlation": -0.000526829359957879,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.background.10.intensity"
+      },
+      {
+       "correlation": -0.0012584940185452905,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": -0.007429164348951374,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": 0.003566416822320477,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": -0.0009632241792007989,
+       "parameter_unique_name_i": "sepd.instrument.calib_d_to_tof_offset",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": -0.4344141700580271,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_0",
+       "parameter_unique_name_j": "sepd.peak.decay_beta_1"
+      },
+      {
+       "correlation": -0.26289836336189704,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_0",
+       "parameter_unique_name_j": "sepd.peak.broad_gauss_sigma_0"
+      },
+      {
+       "correlation": 0.1828254062849711,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_0",
+       "parameter_unique_name_j": "sepd.peak.broad_gauss_sigma_1"
+      },
+      {
+       "correlation": 0.2517357626620673,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_0",
+       "parameter_unique_name_j": "sepd.peak.broad_lorentz_gamma_1"
+      },
+      {
+       "correlation": -0.08254602655388948,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_0",
+       "parameter_unique_name_j": "sepd.background.1.intensity"
+      },
+      {
+       "correlation": -0.0060096434127765086,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_0",
+       "parameter_unique_name_j": "sepd.background.2.intensity"
+      },
+      {
+       "correlation": 0.06414319313485647,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_0",
+       "parameter_unique_name_j": "sepd.background.3.intensity"
+      },
+      {
+       "correlation": -0.048881794460724035,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_0",
+       "parameter_unique_name_j": "sepd.background.4.intensity"
+      },
+      {
+       "correlation": 0.10340700716225178,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_0",
+       "parameter_unique_name_j": "sepd.background.5.intensity"
+      },
+      {
+       "correlation": -0.011336502682160951,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_0",
+       "parameter_unique_name_j": "sepd.background.6.intensity"
+      },
+      {
+       "correlation": -0.02144087681030792,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_0",
+       "parameter_unique_name_j": "sepd.background.7.intensity"
+      },
+      {
+       "correlation": 0.036922638665032405,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_0",
+       "parameter_unique_name_j": "sepd.background.8.intensity"
+      },
+      {
+       "correlation": -0.004399790897416692,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_0",
+       "parameter_unique_name_j": "sepd.background.9.intensity"
+      },
+      {
+       "correlation": 0.006030849361594075,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_0",
+       "parameter_unique_name_j": "sepd.background.10.intensity"
+      },
+      {
+       "correlation": -0.011545953316621452,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_0",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": -0.0074717268258182356,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_0",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": 0.0031799570990778407,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_0",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": -0.0008588484518930046,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_0",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": 0.36771808627953134,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_1",
+       "parameter_unique_name_j": "sepd.peak.broad_gauss_sigma_0"
+      },
+      {
+       "correlation": -0.15746984749265983,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_1",
+       "parameter_unique_name_j": "sepd.peak.broad_gauss_sigma_1"
+      },
+      {
+       "correlation": 0.07952411576837891,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_1",
+       "parameter_unique_name_j": "sepd.peak.broad_lorentz_gamma_1"
+      },
+      {
+       "correlation": 0.13653448363528578,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_1",
+       "parameter_unique_name_j": "sepd.background.1.intensity"
+      },
+      {
+       "correlation": 0.058235324533505516,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_1",
+       "parameter_unique_name_j": "sepd.background.2.intensity"
+      },
+      {
+       "correlation": -0.02814643632288597,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_1",
+       "parameter_unique_name_j": "sepd.background.3.intensity"
+      },
+      {
+       "correlation": 0.015280762453719406,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_1",
+       "parameter_unique_name_j": "sepd.background.4.intensity"
+      },
+      {
+       "correlation": -0.09649942602425793,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_1",
+       "parameter_unique_name_j": "sepd.background.5.intensity"
+      },
+      {
+       "correlation": 0.009401418833414015,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_1",
+       "parameter_unique_name_j": "sepd.background.6.intensity"
+      },
+      {
+       "correlation": 0.01806680536504875,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_1",
+       "parameter_unique_name_j": "sepd.background.7.intensity"
+      },
+      {
+       "correlation": -0.09367941898505586,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_1",
+       "parameter_unique_name_j": "sepd.background.8.intensity"
+      },
+      {
+       "correlation": 0.012954218839473891,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_1",
+       "parameter_unique_name_j": "sepd.background.9.intensity"
+      },
+      {
+       "correlation": -0.00022711550572233744,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_1",
+       "parameter_unique_name_j": "sepd.background.10.intensity"
+      },
+      {
+       "correlation": -0.0031765006511733566,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_1",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": -0.02574282091293944,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_1",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": 0.01207258964043313,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_1",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": -0.0032605864167256754,
+       "parameter_unique_name_i": "sepd.peak.decay_beta_1",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": -0.49153447123309546,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_0",
+       "parameter_unique_name_j": "sepd.peak.broad_gauss_sigma_1"
+      },
+      {
+       "correlation": 0.013736021807688195,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_0",
+       "parameter_unique_name_j": "sepd.peak.broad_lorentz_gamma_1"
+      },
+      {
+       "correlation": -0.18232971684310417,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_0",
+       "parameter_unique_name_j": "sepd.background.1.intensity"
+      },
+      {
+       "correlation": 0.03609084187833905,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_0",
+       "parameter_unique_name_j": "sepd.background.2.intensity"
+      },
+      {
+       "correlation": -0.009398931223902878,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_0",
+       "parameter_unique_name_j": "sepd.background.3.intensity"
+      },
+      {
+       "correlation": 0.0071497008618296425,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_0",
+       "parameter_unique_name_j": "sepd.background.4.intensity"
+      },
+      {
+       "correlation": -0.012830898469415378,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_0",
+       "parameter_unique_name_j": "sepd.background.5.intensity"
+      },
+      {
+       "correlation": 0.0004327156297272093,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_0",
+       "parameter_unique_name_j": "sepd.background.6.intensity"
+      },
+      {
+       "correlation": 0.0020090436743969253,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_0",
+       "parameter_unique_name_j": "sepd.background.7.intensity"
+      },
+      {
+       "correlation": 1.2103925978296126e-05,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_0",
+       "parameter_unique_name_j": "sepd.background.8.intensity"
+      },
+      {
+       "correlation": -0.0021777827979277296,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_0",
+       "parameter_unique_name_j": "sepd.background.9.intensity"
+      },
+      {
+       "correlation": -0.0004131562951831718,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_0",
+       "parameter_unique_name_j": "sepd.background.10.intensity"
+      },
+      {
+       "correlation": 0.001514011699857868,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_0",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": 0.010164317499902181,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_0",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": -0.004774551761842202,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_0",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": 0.001289519405884613,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_0",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": -0.6414454379484344,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_1",
+       "parameter_unique_name_j": "sepd.peak.broad_lorentz_gamma_1"
+      },
+      {
+       "correlation": 0.10981381656146177,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_1",
+       "parameter_unique_name_j": "sepd.background.1.intensity"
+      },
+      {
+       "correlation": 0.1473079410316039,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_1",
+       "parameter_unique_name_j": "sepd.background.2.intensity"
+      },
+      {
+       "correlation": 0.1013214582337938,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_1",
+       "parameter_unique_name_j": "sepd.background.3.intensity"
+      },
+      {
+       "correlation": -0.021379325909858467,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_1",
+       "parameter_unique_name_j": "sepd.background.4.intensity"
+      },
+      {
+       "correlation": 0.2309504030161385,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_1",
+       "parameter_unique_name_j": "sepd.background.5.intensity"
+      },
+      {
+       "correlation": -0.024991531312433285,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_1",
+       "parameter_unique_name_j": "sepd.background.6.intensity"
+      },
+      {
+       "correlation": -0.02886221552021308,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_1",
+       "parameter_unique_name_j": "sepd.background.7.intensity"
+      },
+      {
+       "correlation": 0.257885067893635,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_1",
+       "parameter_unique_name_j": "sepd.background.8.intensity"
+      },
+      {
+       "correlation": -0.03518843575679871,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_1",
+       "parameter_unique_name_j": "sepd.background.9.intensity"
+      },
+      {
+       "correlation": -0.006373463490023605,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_1",
+       "parameter_unique_name_j": "sepd.background.10.intensity"
+      },
+      {
+       "correlation": 0.023406326060851287,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_1",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": 0.07929735442684,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_1",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": -0.03672955079495238,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_1",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": 0.009919982206084709,
+       "parameter_unique_name_i": "sepd.peak.broad_gauss_sigma_1",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": -0.07271431415977357,
+       "parameter_unique_name_i": "sepd.peak.broad_lorentz_gamma_1",
+       "parameter_unique_name_j": "sepd.background.1.intensity"
+      },
+      {
+       "correlation": -0.24240045247439723,
+       "parameter_unique_name_i": "sepd.peak.broad_lorentz_gamma_1",
+       "parameter_unique_name_j": "sepd.background.2.intensity"
+      },
+      {
+       "correlation": -0.13802969102577567,
+       "parameter_unique_name_i": "sepd.peak.broad_lorentz_gamma_1",
+       "parameter_unique_name_j": "sepd.background.3.intensity"
+      },
+      {
+       "correlation": 0.016926531706323925,
+       "parameter_unique_name_i": "sepd.peak.broad_lorentz_gamma_1",
+       "parameter_unique_name_j": "sepd.background.4.intensity"
+      },
+      {
+       "correlation": -0.3313216523324523,
+       "parameter_unique_name_i": "sepd.peak.broad_lorentz_gamma_1",
+       "parameter_unique_name_j": "sepd.background.5.intensity"
+      },
+      {
+       "correlation": 0.03749971339964566,
+       "parameter_unique_name_i": "sepd.peak.broad_lorentz_gamma_1",
+       "parameter_unique_name_j": "sepd.background.6.intensity"
+      },
+      {
+       "correlation": 0.03968026929643288,
+       "parameter_unique_name_i": "sepd.peak.broad_lorentz_gamma_1",
+       "parameter_unique_name_j": "sepd.background.7.intensity"
+      },
+      {
+       "correlation": -0.40153935488828274,
+       "parameter_unique_name_i": "sepd.peak.broad_lorentz_gamma_1",
+       "parameter_unique_name_j": "sepd.background.8.intensity"
+      },
+      {
+       "correlation": 0.058241138338882364,
+       "parameter_unique_name_i": "sepd.peak.broad_lorentz_gamma_1",
+       "parameter_unique_name_j": "sepd.background.9.intensity"
+      },
+      {
+       "correlation": 0.011207382939555734,
+       "parameter_unique_name_i": "sepd.peak.broad_lorentz_gamma_1",
+       "parameter_unique_name_j": "sepd.background.10.intensity"
+      },
+      {
+       "correlation": -0.040188650434488916,
+       "parameter_unique_name_i": "sepd.peak.broad_lorentz_gamma_1",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": -0.14146523736789898,
+       "parameter_unique_name_i": "sepd.peak.broad_lorentz_gamma_1",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": 0.06558259148099381,
+       "parameter_unique_name_i": "sepd.peak.broad_lorentz_gamma_1",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": -0.01771266259563968,
+       "parameter_unique_name_i": "sepd.peak.broad_lorentz_gamma_1",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": -0.378432426618143,
+       "parameter_unique_name_i": "sepd.background.1.intensity",
+       "parameter_unique_name_j": "sepd.background.2.intensity"
+      },
+      {
+       "correlation": 0.019280016690517814,
+       "parameter_unique_name_i": "sepd.background.1.intensity",
+       "parameter_unique_name_j": "sepd.background.3.intensity"
+      },
+      {
+       "correlation": -0.005020660181610736,
+       "parameter_unique_name_i": "sepd.background.1.intensity",
+       "parameter_unique_name_j": "sepd.background.4.intensity"
+      },
+      {
+       "correlation": -0.007024260954476541,
+       "parameter_unique_name_i": "sepd.background.1.intensity",
+       "parameter_unique_name_j": "sepd.background.5.intensity"
+      },
+      {
+       "correlation": 0.0009139950228109493,
+       "parameter_unique_name_i": "sepd.background.1.intensity",
+       "parameter_unique_name_j": "sepd.background.6.intensity"
+      },
+      {
+       "correlation": 0.0036240158257497923,
+       "parameter_unique_name_i": "sepd.background.1.intensity",
+       "parameter_unique_name_j": "sepd.background.7.intensity"
+      },
+      {
+       "correlation": -0.0037882309343403153,
+       "parameter_unique_name_i": "sepd.background.1.intensity",
+       "parameter_unique_name_j": "sepd.background.8.intensity"
+      },
+      {
+       "correlation": 0.0018893605151758415,
+       "parameter_unique_name_i": "sepd.background.1.intensity",
+       "parameter_unique_name_j": "sepd.background.9.intensity"
+      },
+      {
+       "correlation": -0.0012231382145182022,
+       "parameter_unique_name_i": "sepd.background.1.intensity",
+       "parameter_unique_name_j": "sepd.background.10.intensity"
+      },
+      {
+       "correlation": 0.0020553745118079463,
+       "parameter_unique_name_i": "sepd.background.1.intensity",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": -0.001517413926094083,
+       "parameter_unique_name_i": "sepd.background.1.intensity",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": 0.0008182595533187878,
+       "parameter_unique_name_i": "sepd.background.1.intensity",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": -0.0002209969910654846,
+       "parameter_unique_name_i": "sepd.background.1.intensity",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": 0.014216093401549005,
+       "parameter_unique_name_i": "sepd.background.2.intensity",
+       "parameter_unique_name_j": "sepd.background.3.intensity"
+      },
+      {
+       "correlation": 0.006079856271661417,
+       "parameter_unique_name_i": "sepd.background.2.intensity",
+       "parameter_unique_name_j": "sepd.background.4.intensity"
+      },
+      {
+       "correlation": 0.10981735668280403,
+       "parameter_unique_name_i": "sepd.background.2.intensity",
+       "parameter_unique_name_j": "sepd.background.5.intensity"
+      },
+      {
+       "correlation": -0.012931850124522904,
+       "parameter_unique_name_i": "sepd.background.2.intensity",
+       "parameter_unique_name_j": "sepd.background.6.intensity"
+      },
+      {
+       "correlation": -0.01434384703199344,
+       "parameter_unique_name_i": "sepd.background.2.intensity",
+       "parameter_unique_name_j": "sepd.background.7.intensity"
+      },
+      {
+       "correlation": 0.12229605221603525,
+       "parameter_unique_name_i": "sepd.background.2.intensity",
+       "parameter_unique_name_j": "sepd.background.8.intensity"
+      },
+      {
+       "correlation": -0.018638941052941428,
+       "parameter_unique_name_i": "sepd.background.2.intensity",
+       "parameter_unique_name_j": "sepd.background.9.intensity"
+      },
+      {
+       "correlation": -0.002216302957300717,
+       "parameter_unique_name_i": "sepd.background.2.intensity",
+       "parameter_unique_name_j": "sepd.background.10.intensity"
+      },
+      {
+       "correlation": 0.009957915995746984,
+       "parameter_unique_name_i": "sepd.background.2.intensity",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": 0.0410639417670221,
+       "parameter_unique_name_i": "sepd.background.2.intensity",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": -0.019104182560993624,
+       "parameter_unique_name_i": "sepd.background.2.intensity",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": 0.005159691500852819,
+       "parameter_unique_name_i": "sepd.background.2.intensity",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": -0.4697357092039282,
+       "parameter_unique_name_i": "sepd.background.3.intensity",
+       "parameter_unique_name_j": "sepd.background.4.intensity"
+      },
+      {
+       "correlation": 0.13847070846739615,
+       "parameter_unique_name_i": "sepd.background.3.intensity",
+       "parameter_unique_name_j": "sepd.background.5.intensity"
+      },
+      {
+       "correlation": -0.02536884506312084,
+       "parameter_unique_name_i": "sepd.background.3.intensity",
+       "parameter_unique_name_j": "sepd.background.6.intensity"
+      },
+      {
+       "correlation": -0.004271856369484204,
+       "parameter_unique_name_i": "sepd.background.3.intensity",
+       "parameter_unique_name_j": "sepd.background.7.intensity"
+      },
+      {
+       "correlation": 0.07788418611606994,
+       "parameter_unique_name_i": "sepd.background.3.intensity",
+       "parameter_unique_name_j": "sepd.background.8.intensity"
+      },
+      {
+       "correlation": -0.011519848985274849,
+       "parameter_unique_name_i": "sepd.background.3.intensity",
+       "parameter_unique_name_j": "sepd.background.9.intensity"
+      },
+      {
+       "correlation": -0.0011079704006524969,
+       "parameter_unique_name_i": "sepd.background.3.intensity",
+       "parameter_unique_name_j": "sepd.background.10.intensity"
+      },
+      {
+       "correlation": 0.005599862967363696,
+       "parameter_unique_name_i": "sepd.background.3.intensity",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": 0.02547628378192201,
+       "parameter_unique_name_i": "sepd.background.3.intensity",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": -0.011867916513172573,
+       "parameter_unique_name_i": "sepd.background.3.intensity",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": 0.0032053079355974716,
+       "parameter_unique_name_i": "sepd.background.3.intensity",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": -0.15399094255119125,
+       "parameter_unique_name_i": "sepd.background.4.intensity",
+       "parameter_unique_name_j": "sepd.background.5.intensity"
+      },
+      {
+       "correlation": 0.03766757182767146,
+       "parameter_unique_name_i": "sepd.background.4.intensity",
+       "parameter_unique_name_j": "sepd.background.6.intensity"
+      },
+      {
+       "correlation": -0.01000061047423085,
+       "parameter_unique_name_i": "sepd.background.4.intensity",
+       "parameter_unique_name_j": "sepd.background.7.intensity"
+      },
+      {
+       "correlation": -0.014918929522484777,
+       "parameter_unique_name_i": "sepd.background.4.intensity",
+       "parameter_unique_name_j": "sepd.background.8.intensity"
+      },
+      {
+       "correlation": 0.001898701003797006,
+       "parameter_unique_name_i": "sepd.background.4.intensity",
+       "parameter_unique_name_j": "sepd.background.9.intensity"
+      },
+      {
+       "correlation": 8.69441987910874e-05,
+       "parameter_unique_name_i": "sepd.background.4.intensity",
+       "parameter_unique_name_j": "sepd.background.10.intensity"
+      },
+      {
+       "correlation": -0.0007204718867725298,
+       "parameter_unique_name_i": "sepd.background.4.intensity",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": -0.005181615911833608,
+       "parameter_unique_name_i": "sepd.background.4.intensity",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": 0.0024288546741570043,
+       "parameter_unique_name_i": "sepd.background.4.intensity",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": -0.0006559893771457981,
+       "parameter_unique_name_i": "sepd.background.4.intensity",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": -0.23959786915117945,
+       "parameter_unique_name_i": "sepd.background.5.intensity",
+       "parameter_unique_name_j": "sepd.background.6.intensity"
+      },
+      {
+       "correlation": 0.05983141490583353,
+       "parameter_unique_name_i": "sepd.background.5.intensity",
+       "parameter_unique_name_j": "sepd.background.7.intensity"
+      },
+      {
+       "correlation": 0.15522532180739182,
+       "parameter_unique_name_i": "sepd.background.5.intensity",
+       "parameter_unique_name_j": "sepd.background.8.intensity"
+      },
+      {
+       "correlation": -0.020674331234986784,
+       "parameter_unique_name_i": "sepd.background.5.intensity",
+       "parameter_unique_name_j": "sepd.background.9.intensity"
+      },
+      {
+       "correlation": -0.00377034859862088,
+       "parameter_unique_name_i": "sepd.background.5.intensity",
+       "parameter_unique_name_j": "sepd.background.10.intensity"
+      },
+      {
+       "correlation": 0.013828232140587995,
+       "parameter_unique_name_i": "sepd.background.5.intensity",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": 0.05782286294602602,
+       "parameter_unique_name_i": "sepd.background.5.intensity",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": -0.02691021182124902,
+       "parameter_unique_name_i": "sepd.background.5.intensity",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": 0.007267957724804616,
+       "parameter_unique_name_i": "sepd.background.5.intensity",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": -0.3680747406640337,
+       "parameter_unique_name_i": "sepd.background.6.intensity",
+       "parameter_unique_name_j": "sepd.background.7.intensity"
+      },
+      {
+       "correlation": 0.07549222157869213,
+       "parameter_unique_name_i": "sepd.background.6.intensity",
+       "parameter_unique_name_j": "sepd.background.8.intensity"
+      },
+      {
+       "correlation": -0.022073896141011212,
+       "parameter_unique_name_i": "sepd.background.6.intensity",
+       "parameter_unique_name_j": "sepd.background.9.intensity"
+      },
+      {
+       "correlation": 0.004647328408821325,
+       "parameter_unique_name_i": "sepd.background.6.intensity",
+       "parameter_unique_name_j": "sepd.background.10.intensity"
+      },
+      {
+       "correlation": -0.0036268851346600295,
+       "parameter_unique_name_i": "sepd.background.6.intensity",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": -0.006655055229441971,
+       "parameter_unique_name_i": "sepd.background.6.intensity",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": 0.003097853385435746,
+       "parameter_unique_name_i": "sepd.background.6.intensity",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": -0.0008366737353293401,
+       "parameter_unique_name_i": "sepd.background.6.intensity",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": -0.28101832543988076,
+       "parameter_unique_name_i": "sepd.background.7.intensity",
+       "parameter_unique_name_j": "sepd.background.8.intensity"
+      },
+      {
+       "correlation": 0.07105806634091341,
+       "parameter_unique_name_i": "sepd.background.7.intensity",
+       "parameter_unique_name_j": "sepd.background.9.intensity"
+      },
+      {
+       "correlation": -0.011364485333464852,
+       "parameter_unique_name_i": "sepd.background.7.intensity",
+       "parameter_unique_name_j": "sepd.background.10.intensity"
+      },
+      {
+       "correlation": 0.004050144922620851,
+       "parameter_unique_name_i": "sepd.background.7.intensity",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": -0.007492289864681948,
+       "parameter_unique_name_i": "sepd.background.7.intensity",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": 0.0034919593710528983,
+       "parameter_unique_name_i": "sepd.background.7.intensity",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": -0.0009431145787384289,
+       "parameter_unique_name_i": "sepd.background.7.intensity",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": -0.2397987175629719,
+       "parameter_unique_name_i": "sepd.background.8.intensity",
+       "parameter_unique_name_j": "sepd.background.9.intensity"
+      },
+      {
+       "correlation": 0.032515484890739,
+       "parameter_unique_name_i": "sepd.background.8.intensity",
+       "parameter_unique_name_j": "sepd.background.10.intensity"
+      },
+      {
+       "correlation": -0.001293475829733134,
+       "parameter_unique_name_i": "sepd.background.8.intensity",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": 0.06616455557738977,
+       "parameter_unique_name_i": "sepd.background.8.intensity",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": -0.030764551592322206,
+       "parameter_unique_name_i": "sepd.background.8.intensity",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": 0.008308944644538602,
+       "parameter_unique_name_i": "sepd.background.8.intensity",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": -0.1710370265297286,
+       "parameter_unique_name_i": "sepd.background.9.intensity",
+       "parameter_unique_name_j": "sepd.background.10.intensity"
+      },
+      {
+       "correlation": 0.08054754208067018,
+       "parameter_unique_name_i": "sepd.background.9.intensity",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": -0.011444834881524781,
+       "parameter_unique_name_i": "sepd.background.9.intensity",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": 0.0053517698774433724,
+       "parameter_unique_name_i": "sepd.background.9.intensity",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": -0.001445415498046666,
+       "parameter_unique_name_i": "sepd.background.9.intensity",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": -0.48372419709659886,
+       "parameter_unique_name_i": "sepd.background.10.intensity",
+       "parameter_unique_name_j": "sepd.background.11.intensity"
+      },
+      {
+       "correlation": 0.00848430695856748,
+       "parameter_unique_name_i": "sepd.background.10.intensity",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": -0.004119861580058168,
+       "parameter_unique_name_i": "sepd.background.10.intensity",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": 0.0011126995207176567,
+       "parameter_unique_name_i": "sepd.background.10.intensity",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": -0.014700071883294993,
+       "parameter_unique_name_i": "sepd.background.11.intensity",
+       "parameter_unique_name_j": "sepd.background.12.intensity"
+      },
+      {
+       "correlation": 0.007196381515953537,
+       "parameter_unique_name_i": "sepd.background.11.intensity",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": -0.001943611480167758,
+       "parameter_unique_name_i": "sepd.background.11.intensity",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": -0.4818816412166721,
+       "parameter_unique_name_i": "sepd.background.12.intensity",
+       "parameter_unique_name_j": "sepd.background.13.intensity"
+      },
+      {
+       "correlation": 0.13014744811323156,
+       "parameter_unique_name_i": "sepd.background.12.intensity",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      },
+      {
+       "correlation": -0.27008177316037757,
+       "parameter_unique_name_i": "sepd.background.13.intensity",
+       "parameter_unique_name_j": "sepd.background.14.intensity"
+      }
+     ],
+     "pairs_available": true,
+     "source": "completed_adopted_fit"
+    },
+    "iterations": 1,
+    "misfit": [
+     {
+      "available": true,
+      "axis_kind": "data.time_of_flight",
+      "axis_unit": "\u00b5s",
+      "background": {
+       "quiet_points": 4278,
+       "weighted_mean": 0.07206051286105823,
+       "weighted_rms": 1.4885876795494046
+      },
+      "coverage": "adopted_fit",
+      "current": true,
+      "dataset_id": "sepd",
+      "points": 5600,
+      "regions": [
+       {
+        "points": 700,
+        "weighted_mean": -0.19041182338492937,
+        "weighted_rms": 3.5072520484280654,
+        "x_from": 2000,
+        "x_to": 5495
+       },
+       {
+        "points": 700,
+        "weighted_mean": 0.12717670266182177,
+        "weighted_rms": 2.742776381163868,
+        "x_from": 5500,
+        "x_to": 8995
+       },
+       {
+        "points": 700,
+        "weighted_mean": 0.14448786832696112,
+        "weighted_rms": 1.5298744468666787,
+        "x_from": 9000,
+        "x_to": 12495
+       },
+       {
+        "points": 700,
+        "weighted_mean": -0.046833274180489264,
+        "weighted_rms": 1.3431293195909064,
+        "x_from": 12500,
+        "x_to": 15995
+       },
+       {
+        "points": 700,
+        "weighted_mean": 0.17545266532020387,
+        "weighted_rms": 1.1677402501444596,
+        "x_from": 16000,
+        "x_to": 19495
+       },
+       {
+        "points": 700,
+        "weighted_mean": 0.0029158012345370517,
+        "weighted_rms": 1.036173637327283,
+        "x_from": 19500,
+        "x_to": 22995
+       },
+       {
+        "points": 700,
+        "weighted_mean": 0.08988239007943004,
+        "weighted_rms": 1.087927047466844,
+        "x_from": 23000,
+        "x_to": 26495
+       },
+       {
+        "points": 700,
+        "weighted_mean": 0.24697029762627953,
+        "weighted_rms": 1.0862185964444078,
+        "x_from": 26500,
+        "x_to": 29995
+       }
+      ],
+      "weighted_rms": 1.8963412337632128,
+      "worst_peaks": [
+       {
+        "centroid_shift": -75.37149891325498,
+        "combined": true,
+        "intensity_ratio": 1.0183283634794305,
+        "phase_ids": [
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si",
+         "si"
+        ],
+        "positions": [
+         2001.78032110437,
+         2096.796505717477,
+         2077.265751434593,
+         2077.265751434593,
+         2063.6433852879672,
+         2055.5969828108114,
+         2055.5969828108114,
+         2055.5969828108114,
+         2055.5969828108114,
+         2052.935608374252,
+         2032.0088229090888,
+         2032.0088229090888,
+         2021.7816409717484,
+         2021.7816409717484,
+         2001.78032110437,
+         2032.0088229090888,
+         4648.838706794741,
+         2014.2113830510605,
+         2247.345054443592,
+         2247.345054443592,
+         2247.345054443592,
+         2471.8342560623882,
+         6758.024526886202,
+         3761.3850326926386,
+         4915.142915710452,
+         2011.706720709002,
+         3162.1199898070217,
+         3162.1199898070217,
+         2011.706720709002,
+         6112.168766566916,
+         2011.706720709002,
+         2042.3921408043407,
+         2042.3921408043407,
+         2034.589860282786,
+         2034.589860282786,
+         2034.589860282786,
+         2034.589860282786,
+         2042.3921408043407,
+         2099.631644364645,
+         2099.631644364645,
+         2099.631644364645,
+         2099.631644364645,
+         2085.5692773601586,
+         2085.5692773601586,
+         2529.2953784463807,
+         2220.0031735033776,
+         2220.0031735033776,
+         2155.7739179155137,
+         4421.544636935666,
+         2131.5937000765125,
+         2131.5937000765125,
+         2131.5937000765125,
+         2171.3093593098406,
+         2171.3093593098406,
+         2171.3093593098406,
+         2196.8772973959954,
+         2196.8772973959954,
+         2196.8772973959954,
+         2196.8772973959954,
+         2206.6998759215458,
+         2122.7328615896363,
+         2122.7328615896363,
+         2122.7328615896363,
+         2223.3666190499866,
+         2122.7328615896363,
+         2223.3666190499866,
+         2143.581928743031,
+         2143.581928743031,
+         2146.610599364743,
+         2146.610599364743,
+         2143.581928743031,
+         2261.3988928561675,
+         2305.1907644774283,
+         2305.1907644774283,
+         2119.8036187526586,
+         2180.7927680250264,
+         2180.7927680250264,
+         2180.7927680250264,
+         2250.834027756869,
+         2250.834027756869,
+         2250.834027756869,
+         2233.5490780958717,
+         2233.5490780958717,
+         2279.341235937699,
+         2279.341235937699,
+         2279.341235937699,
+         2290.3130571582765,
+         2308.9555485841897,
+         2308.9555485841897,
+         2320.3611406388063,
+         2351.619250325074,
+         2351.619250325074,
+         2351.619250325074,
+         2339.750532221859,
+         2339.750532221859,
+         2339.750532221859,
+         2339.750532221859,
+         2367.7278332522933,
+         2371.806784348204,
+         2371.806784348204,
+         2371.806784348204,
+         2384.17084228439,
+         2384.17084228439,
+         2335.833908768952,
+         2335.833908768952,
+         2418.1076599360817,
+         2405.212821681887,
+         2405.212821681887,
+         2435.6267287423198,
+         2435.6267287423198,
+         2440.0661095316113,
+         2440.0661095316113,
+         2440.0661095316113,
+         2453.530823069733,
+         2453.530823069733,
+         2476.474259570562,
+         2476.474259570562,
+         2509.7002236383883,
+         2490.552097037868,
+         2490.552097037868,
+         2490.552097037868,
+         2514.55642957662,
+         2514.55642957662,
+         2590.944742997691,
+         2554.444966659882,
+         2554.444966659882,
+         2554.444966659882,
+         2569.8984423861702,
+         2569.8984423861702,
+         2554.444966659882,
+         2596.287345670689,
+         2596.287345670689,
+         2596.287345670689,
+         2596.287345670689,
+         3525.557479364014,
+         3525.557479364014,
+         2891.7965005936157,
+         3898.498454275159,
+         3898.498454275159,
+         2657.3171889646205,
+         2640.248467572712,
+         2634.631343867193,
+         2634.631343867193,
+         2780.216374838771,
+         2680.5974121784952,
+         2680.5974121784952,
+         2704.4984304429504,
+         2686.5133995457877,
+         2686.5133995457877,
+         2686.5133995457877,
+         2735.2906607903583,
+         2735.2906607903583,
+         2735.2906607903583,
+         2754.27702624353,
+         2754.27702624353,
+         2754.27702624353,
+         2806.900383050335,
+         2786.8161873053273,
+         2786.8161873053273,
+         2834.36537617482,
+         2834.36537617482,
+         2841.3581479349523,
+         2841.3581479349523,
+         2862.650209717787,
+         2862.650209717787,
+         2862.650209717787,
+         2921.8488846818404,
+         2899.222836481577,
+         2899.222836481577,
+         3423.1113330495114,
+         2960.7619360824137,
+         2960.7619360824137,
+         2984.867330269994,
+         3017.940522102423,
+         3026.3815502917523,
+         3026.3815502917523,
+         3026.3815502917523,
+         3052.134834358421,
+         3087.515073617171,
+         3096.5535321954735,
+         3096.5535321954735,
+         3096.5535321954735,
+         3096.5535321954735,
+         3124.1514153765634,
+         3171.829836225958,
+         3201.5035475560685,
+         3252.860894496036,
+         3252.860894496036,
+         3284.8843818395344,
+         3284.8843818395344,
+         3340.4194232210425,
+         3340.4194232210425,
+         3375.1200648746476,
+         3375.1200648746476,
+         3435.431663461544,
+         3435.431663461544,
+         3473.204455892042,
+         3473.204455892042,
+         3539.018965510869,
+         3539.018965510869,
+         3539.018965510869,
+         3580.3456038457934,
+         3652.554024334346,
+         3652.554024334346,
+         3698.0290028158342,
+         3777.7382852691558,
+         3916.7106330742868,
+         3916.7106330742868,
+         3972.914381403918,
+         3972.914381403918,
+         4072.203495451169,
+         4072.203495451169,
+         4072.203495451169,
+         4135.465451414353,
+         4247.7729199799505,
+         4319.705010285727,
+         4448.147974678044,
+         4448.147974678044,
+         4530.929152506572,
+         4679.780258714469,
+         4679.780258714469,
+         4776.441508666897,
+         4776.441508666897,
+         4951.74479689743,
+         5066.651152620727,
+         5277.293010976643,
+         5277.293010976643,
+         5417.0065629951005,
+         5676.7006947578475,
+         5676.7006947578475,
+         5851.639879981193,
+         6182.91724152141,
+         6410.854577641287,
+         6853.989038838146,
+         7168.396748088191
+        ],
+        "weighted_square_sum": 11610.568495627911,
+        "width_ratio": 1.073917130307528
+       },
+       {
+        "centroid_shift": 0.15521482667645614,
+        "intensity_ratio": 0.9818981633372816,
+        "phase_id": "si",
+        "position": 14342.369904584824,
+        "weighted_square_sum": 225.2022446108111,
+        "width_ratio": 0.9881861893053732
+       },
+       {
+        "centroid_shift": 0.3022851178284327,
+        "intensity_ratio": 0.9980177576427458,
+        "phase_id": "si",
+        "position": 12230.688171356152,
+        "weighted_square_sum": 195.45238979354392,
+        "width_ratio": 0.990298993024991
+       },
+       {
+        "centroid_shift": 0.3333385640689812,
+        "intensity_ratio": 1.022593238355626,
+        "phase_id": "si",
+        "position": 8278.399873004406,
+        "weighted_square_sum": 138.84446253405733,
+        "width_ratio": 1.0115362228540197
+       },
+       {
+        "centroid_shift": 0.273657637040742,
+        "intensity_ratio": 1.0069003960510308,
+        "phase_id": "si",
+        "position": 9304.897362480015,
+        "weighted_square_sum": 99.86380203714549,
+        "width_ratio": 0.9931898685022467
+       }
+      ],
+      "x_max": 29995,
+      "x_min": 2000
+     }
+    ],
+    "parameters": [],
+    "presentation_complete": true,
+    "reduced_chi_square": 3.610940724273852,
+    "report": {
+     "banks": [],
+     "degrees_of_freedom": 5577,
+     "family": "powder_tof",
+     "n_free": 23,
+     "n_points": 5600,
+     "parameters": [
+      {
+       "label": "cell_length_a",
+       "name": "si.cell.length_a",
+       "path": "structure.cell.length_a",
+       "stage": "scale",
+       "start": 5.431,
+       "su": 5.958931180360637e-05,
+       "unit": "angstroms",
+       "value": 5.430881061125811
+      },
+      {
+       "label": "Si.adp_iso",
+       "name": "si.atom_site.Si.adp_iso",
+       "path": "structure.atom_sites[Si].adp_iso",
+       "stage": "adp",
+       "start": 0.5,
+       "su": 0.004294647839027205,
+       "unit": "angstrom_squared",
+       "value": 0.5293998753799372
+      },
+      {
+       "label": "calib_d_to_tof_offset",
+       "name": "sepd.instrument.calib_d_to_tof_offset",
+       "path": "experiment.instrument.calib_d_to_tof_offset",
+       "stage": "scale",
+       "start": 0,
+       "su": 0.08186299491193934,
+       "unit": "microseconds",
+       "value": -8.415251059325719
+      },
+      {
+       "label": "decay_beta_0",
+       "name": "sepd.peak.decay_beta_0",
+       "path": "experiment.peak.decay_beta_0",
+       "stage": "asymmetry",
+       "start": 0.04,
+       "su": 0.00023078931005178366,
+       "unit": "microseconds",
+       "value": 0.040462865323808335
+      },
+      {
+       "label": "decay_beta_1",
+       "name": "sepd.peak.decay_beta_1",
+       "path": "experiment.peak.decay_beta_1",
+       "stage": "asymmetry",
+       "start": 0.01,
+       "su": 0.0002159125115945177,
+       "unit": "microseconds_per_angstrom",
+       "value": 0.012261789022197836
+      },
+      {
+       "label": "broad_gauss_sigma_0",
+       "name": "sepd.peak.broad_gauss_sigma_0",
+       "path": "experiment.peak.broad_gauss_sigma_0",
+       "stage": "profile",
+       "start": 3,
+       "su": 0.4360244393913736,
+       "unit": "microseconds_squared",
+       "value": 5.253044063670802
+      },
+      {
+       "label": "broad_gauss_sigma_1",
+       "name": "sepd.peak.broad_gauss_sigma_1",
+       "path": "experiment.peak.broad_gauss_sigma_1",
+       "stage": "profile",
+       "start": 30,
+       "su": 0.7603704850042613,
+       "unit": "microseconds_per_angstrom",
+       "value": 34.16307289191034
+      },
+      {
+       "label": "broad_lorentz_gamma_1",
+       "name": "sepd.peak.broad_lorentz_gamma_1",
+       "path": "experiment.peak.broad_lorentz_gamma_1",
+       "stage": "profile",
+       "start": 3,
+       "su": 0.09629092283962105,
+       "unit": "microseconds_per_angstrom",
+       "value": 2.020625649984434
+      },
+      {
+       "label": "intensity",
+       "name": "sepd.background.1.intensity",
+       "path": "experiment.background[1].intensity",
+       "stage": "background",
+       "start": 120,
+       "su": 0.4719648665634344,
+       "unit": "arbitrary",
+       "value": 205.37050839049414
+      },
+      {
+       "label": "intensity",
+       "name": "sepd.background.2.intensity",
+       "path": "experiment.background[2].intensity",
+       "stage": "background",
+       "start": 120,
+       "su": 0.46140526930605963,
+       "unit": "arbitrary",
+       "value": 104.22227619324015
+      },
+      {
+       "label": "intensity",
+       "name": "sepd.background.3.intensity",
+       "path": "experiment.background[3].intensity",
+       "stage": "background",
+       "start": 120,
+       "su": 0.8755044363908088,
+       "unit": "arbitrary",
+       "value": 125.71611924898276
+      },
+      {
+       "label": "intensity",
+       "name": "sepd.background.4.intensity",
+       "path": "experiment.background[4].intensity",
+       "stage": "background",
+       "start": 120,
+       "su": 0.9540253078243083,
+       "unit": "arbitrary",
+       "value": 119.8006821545668
+      },
+      {
+       "label": "intensity",
+       "name": "sepd.background.5.intensity",
+       "path": "experiment.background[5].intensity",
+       "stage": "background",
+       "start": 120,
+       "su": 2.9462394846450497,
+       "unit": "arbitrary",
+       "value": 131.8348556094802
+      },
+      {
+       "label": "intensity",
+       "name": "sepd.background.6.intensity",
+       "path": "experiment.background[6].intensity",
+       "stage": "background",
+       "start": 120,
+       "su": 1.6597619717204146,
+       "unit": "arbitrary",
+       "value": 123.09604473154658
+      },
+      {
+       "label": "intensity",
+       "name": "sepd.background.7.intensity",
+       "path": "experiment.background[7].intensity",
+       "stage": "background",
+       "start": 120,
+       "su": 1.7435030644976492,
+       "unit": "arbitrary",
+       "value": 121.4574052670883
+      },
+      {
+       "label": "intensity",
+       "name": "sepd.background.8.intensity",
+       "path": "experiment.background[8].intensity",
+       "stage": "background",
+       "start": 120,
+       "su": 3.5862593245855963,
+       "unit": "arbitrary",
+       "value": 147.18177530241718
+      },
+      {
+       "label": "intensity",
+       "name": "sepd.background.9.intensity",
+       "path": "experiment.background[9].intensity",
+       "stage": "background",
+       "start": 120,
+       "su": 2.412827853913331,
+       "unit": "arbitrary",
+       "value": 134.94102703639612
+      },
+      {
+       "label": "intensity",
+       "name": "sepd.background.10.intensity",
+       "path": "experiment.background[10].intensity",
+       "stage": "background",
+       "start": 120,
+       "su": 1.3246251084111098,
+       "unit": "arbitrary",
+       "value": 129.79537157200332
+      },
+      {
+       "label": "intensity",
+       "name": "sepd.background.11.intensity",
+       "path": "experiment.background[11].intensity",
+       "stage": "background",
+       "start": 120,
+       "su": 2.114396656661882,
+       "unit": "arbitrary",
+       "value": 143.7760630719736
+      },
+      {
+       "label": "intensity",
+       "name": "sepd.background.12.intensity",
+       "path": "experiment.background[12].intensity",
+       "stage": "background",
+       "start": 120,
+       "su": 4.7151045193138685,
+       "unit": "arbitrary",
+       "value": 179.2343620612986
+      },
+      {
+       "label": "intensity",
+       "name": "sepd.background.13.intensity",
+       "path": "experiment.background[13].intensity",
+       "stage": "background",
+       "start": 120,
+       "su": 5.071075076422569,
+       "unit": "arbitrary",
+       "value": 164.66218691441284
+      },
+      {
+       "label": "intensity",
+       "name": "sepd.background.14.intensity",
+       "path": "experiment.background[14].intensity",
+       "stage": "background",
+       "start": 120,
+       "su": 10.676154523171986,
+       "unit": "arbitrary",
+       "value": 205.00865133925927
+      },
+      {
+       "label": "scale",
+       "name": "sepd.linked_structure.si.scale",
+       "path": "experiment.linked_structures[si].scale",
+       "stage": "scale",
+       "start": 600,
+       "su": 1.1551053637861717,
+       "unit": "",
+       "value": 383.15265623299547
+      }
+     ],
+     "project_restored": false,
+     "reason": "plateau",
+     "reduced_chi_square": 3.610940724273852,
+     "relations_added": [],
+     "rexp": 0.036526843173990416,
+     "rp": 0.08194636875088662,
+     "rwp": 0.06941004399104177,
+     "schema": "edi.fit-sequence-report/1",
+     "stages": [
+      {
+       "accepted": [
+        "structure.cell.length_a",
+        "experiment.instrument.calib_d_to_tof_offset",
+        "experiment.linked_structures[si].scale"
+       ],
+       "chi_square_after": 33.65180961333034,
+       "chi_square_before": null,
+       "name": "scale",
+       "pair": {
+        "first": "structure.cell.length_a",
+        "r": -0.8903288520613362,
+        "second": "experiment.instrument.calib_d_to_tof_offset"
+       },
+       "reason": "",
+       "scope": "",
+       "status": "accepted",
+       "stopping_rule": "chi_square_change",
+       "tried": [
+        "structure.cell.length_a",
+        "experiment.instrument.calib_d_to_tof_offset",
+        "experiment.linked_structures[si].scale"
+       ],
+       "undone": false
+      },
+      {
+       "accepted": [
+        "experiment.background[1].intensity",
+        "experiment.background[2].intensity",
+        "experiment.background[3].intensity",
+        "experiment.background[4].intensity",
+        "experiment.background[5].intensity",
+        "experiment.background[6].intensity",
+        "experiment.background[7].intensity",
+        "experiment.background[8].intensity",
+        "experiment.background[9].intensity",
+        "experiment.background[10].intensity",
+        "experiment.background[11].intensity",
+        "experiment.background[12].intensity",
+        "experiment.background[13].intensity",
+        "experiment.background[14].intensity"
+       ],
+       "chi_square_after": 3.8891627209938995,
+       "chi_square_before": 33.65180961333034,
+       "name": "background",
+       "pair": {
+        "first": "structure.cell.length_a",
+        "r": -0.8901468735724417,
+        "second": "experiment.instrument.calib_d_to_tof_offset"
+       },
+       "reason": "",
+       "scope": "",
+       "status": "accepted",
+       "stopping_rule": "chi_square_change",
+       "tried": [
+        "experiment.background[1].intensity",
+        "experiment.background[2].intensity",
+        "experiment.background[3].intensity",
+        "experiment.background[4].intensity",
+        "experiment.background[5].intensity",
+        "experiment.background[6].intensity",
+        "experiment.background[7].intensity",
+        "experiment.background[8].intensity",
+        "experiment.background[9].intensity",
+        "experiment.background[10].intensity",
+        "experiment.background[11].intensity",
+        "experiment.background[12].intensity",
+        "experiment.background[13].intensity",
+        "experiment.background[14].intensity"
+       ],
+       "undone": false
+      },
+      {
+       "accepted": [],
+       "chi_square_after": null,
+       "chi_square_before": null,
+       "name": "calibration",
+       "pair": null,
+       "reason": "no_eligible_parameter",
+       "scope": "",
+       "status": "skipped",
+       "stopping_rule": "",
+       "tried": [],
+       "undone": false
+      },
+      {
+       "accepted": [
+        "experiment.peak.broad_gauss_sigma_0",
+        "experiment.peak.broad_gauss_sigma_1",
+        "experiment.peak.broad_lorentz_gamma_1"
+       ],
+       "chi_square_after": 3.7263718960937178,
+       "chi_square_before": 3.8891627209938995,
+       "name": "profile",
+       "pair": {
+        "first": "structure.cell.length_a",
+        "r": -0.888661045492394,
+        "second": "experiment.instrument.calib_d_to_tof_offset"
+       },
+       "reason": "",
+       "scope": "",
+       "status": "accepted",
+       "stopping_rule": "chi_square_change",
+       "tried": [
+        "experiment.peak.broad_gauss_sigma_0",
+        "experiment.peak.broad_gauss_sigma_1",
+        "experiment.peak.broad_lorentz_gamma_1"
+       ],
+       "undone": false
+      },
+      {
+       "accepted": [
+        "experiment.peak.decay_beta_0",
+        "experiment.peak.decay_beta_1"
+       ],
+       "chi_square_after": 3.6372806718175594,
+       "chi_square_before": 3.7263718960937178,
+       "name": "asymmetry",
+       "pair": {
+        "first": "structure.cell.length_a",
+        "r": -0.8795581979084891,
+        "second": "experiment.instrument.calib_d_to_tof_offset"
+       },
+       "reason": "",
+       "scope": "",
+       "status": "accepted",
+       "stopping_rule": "chi_square_change",
+       "tried": [
+        "experiment.peak.decay_beta_0",
+        "experiment.peak.decay_beta_1"
+       ],
+       "undone": false
+      },
+      {
+       "accepted": [
+        "structure.atom_sites[Si].adp_iso"
+       ],
+       "chi_square_after": 3.61094082327987,
+       "chi_square_before": 3.6372806718175594,
+       "name": "adp",
+       "pair": {
+        "first": "structure.cell.length_a",
+        "r": -0.8806040824637612,
+        "second": "experiment.instrument.calib_d_to_tof_offset"
+       },
+       "reason": "",
+       "scope": "",
+       "status": "accepted",
+       "stopping_rule": "chi_square_change",
+       "tried": [
+        "structure.atom_sites[Si].adp_iso"
+       ],
+       "undone": false
+      },
+      {
+       "accepted": [],
+       "chi_square_after": null,
+       "chi_square_before": null,
+       "name": "coordinates",
+       "pair": null,
+       "reason": "no_eligible_parameter",
+       "scope": "",
+       "status": "skipped",
+       "stopping_rule": "",
+       "tried": [],
+       "undone": false
+      }
+     ],
+     "status": "completed"
+    },
+    "report_table": "Fit: completed (plateau)\nReduced chi-square: 3.611  N 5600  P 23\nRp 8.19 %  Rwp 6.94 %  Rexp 3.65 %\n\nParameter | Start | Value | Stage\nsi.cell.length_a | 5.431 | 5.43088(6) | scale\nsi.atom_site.Si.adp_iso | 0.5 | 0.529(5) | adp\nsepd.instrument.calib_d_to_tof_offset | 0 | -8.42(9) | scale\nsepd.peak.decay_beta_0 | 0.04 | 0.0405(3) | asymmetry\nsepd.peak.decay_beta_1 | 0.01 | 0.0123(3) | asymmetry\nsepd.peak.broad_gauss_sigma_0 | 3 | 5.3(5) | profile\nsepd.peak.broad_gauss_sigma_1 | 30 | 34.2(8) | profile\nsepd.peak.broad_lorentz_gamma_1 | 3 | 2.02(10) | profile\nsepd.background.1.intensity | 120 | 205.4(5) | background\nsepd.background.2.intensity | 120 | 104.2(5) | background\nsepd.background.3.intensity | 120 | 125.7(9) | background\nsepd.background.4.intensity | 120 | 119.8(10) | background\nsepd.background.5.intensity | 120 | 132(3) | background\nsepd.background.6.intensity | 120 | 123.1(17) | background\nsepd.background.7.intensity | 120 | 121.5(18) | background\nsepd.background.8.intensity | 120 | 147(4) | background\nsepd.background.9.intensity | 120 | 135(3) | background\nsepd.background.10.intensity | 120 | 129.8(14) | background\nsepd.background.11.intensity | 120 | 144(3) | background\nsepd.background.12.intensity | 120 | 179(5) | background\nsepd.background.13.intensity | 120 | 165(6) | background\nsepd.background.14.intensity | 120 | 205(11) | background\nsepd.linked_structure.si.scale | 600 | 383.2(12) | scale\n\nStage | Status | Chi-square after | Note\nscale | accepted | 33.6518 | \nbackground | accepted | 3.88916 | \ncalibration | skipped | \u2014 | no_eligible_parameter\nprofile | accepted | 3.72637 | \nasymmetry | accepted | 3.63728 | \nadp | accepted | 3.61094 | \ncoordinates | skipped | \u2014 | no_eligible_parameter\n",
+    "schema": "edi.assistant.outgoing/1",
+    "status": "done"
+   }
+  },
+  {
+   "tool": "save_project",
+   "arguments": {},
+   "reply": {
+    "active": true,
+    "committed": true,
+    "message": "Project saved.",
+    "path": "/tmp/EasyDiffraction-zHUheq/pd-neut-tof_si-sepd/project",
+    "presentation_complete": true,
+    "reopened": false,
+    "saved": true,
+    "schema": "edi.assistant.outgoing/1",
+    "status": "succeeded",
+    "uncertain": false
+   }
+  },
+  {
+   "tool": "inspect_project",
+   "arguments": {},
+   "reply": {
+    "datasets": [
+     {
+      "absorption_type": "none",
+      "absorption_type_options": [
+       "none",
+       "cylinder"
+      ],
+      "axis": {
+       "count": 5600,
+       "kind": "time_of_flight",
+       "max": 29995,
+       "min": 2000,
+       "unit": "\u00b5s"
+      },
+      "background": {
+       "anchors": [
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "1",
+         "intensity": 205.37,
+         "position": 2000,
+         "uncertainty": 0.48
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "2",
+         "intensity": 104.22,
+         "position": 9035,
+         "uncertainty": 0.47
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "3",
+         "intensity": 125.72,
+         "position": 9335,
+         "uncertainty": 0.88
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "4",
+         "intensity": 119.8,
+         "position": 11915,
+         "uncertainty": 0.96
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "5",
+         "intensity": 131.8,
+         "position": 12315,
+         "uncertainty": 3
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "6",
+         "intensity": 123.1,
+         "position": 12695,
+         "uncertainty": 1.7
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "7",
+         "intensity": 121.5,
+         "position": 13745,
+         "uncertainty": 1.8
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "8",
+         "intensity": 147.2,
+         "position": 14410,
+         "uncertainty": 3.6
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "9",
+         "intensity": 134.9,
+         "position": 14875,
+         "uncertainty": 2.5
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "10",
+         "intensity": 129.8,
+         "position": 15660,
+         "uncertainty": 1.4
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "11",
+         "intensity": 143.8,
+         "position": 23075,
+         "uncertainty": 2.2
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "12",
+         "intensity": 179.2,
+         "position": 23515,
+         "uncertainty": 4.8
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "13",
+         "intensity": 164.7,
+         "position": 28100,
+         "uncertainty": 5.1
+        },
+        {
+         "dependence": "independent",
+         "free": true,
+         "id": "14",
+         "intensity": 205,
+         "position": 29995,
+         "uncertainty": 11
+        }
+       ],
+       "estimate": {
+        "in_peaks": "move",
+        "max_terms": null,
+        "method": "auto",
+        "mode": "manual",
+        "n_points": null,
+        "smoothness": null,
+        "tolerance": null,
+        "use_model": "auto",
+        "width": null
+       },
+       "origin": null,
+       "terms": [],
+       "type": "line-segment",
+       "x_max": null,
+       "x_min": null
+      },
+      "beam_mode": "time-of-flight",
+      "calculation_only": false,
+      "cutoff_fwhm": 8.2,
+      "data_status": "present",
+      "dataset_weight": 1,
+      "excluded_regions": [],
+      "extinction_type": null,
+      "extinction_type_options": [],
+      "id": "sepd",
+      "mosaic_distribution": null,
+      "mosaic_distribution_options": [],
+      "observations": {
+       "intensity_count": 5600,
+       "sigma_count": 5600,
+       "weighting": "measured_standard_uncertainty"
+      },
+      "peak_profile": "tof-jorgensen-von-dreele",
+      "peak_profile_options": [
+       "tof-jorgensen",
+       "tof-jorgensen-von-dreele",
+       "tof-pseudo-voigt"
+      ],
+      "phases": [
+       {
+        "enabled": true,
+        "structure_id": "si"
+       }
+      ],
+      "probe": "neutron",
+      "sample_form": "powder"
+     }
+    ],
+    "diagnostics": [
+     {
+      "code": "edi.assistant.diagnostics_unavailable",
+      "message": "A general engine diagnostic/action catalog is not available",
+      "path": "",
+      "severity": "info"
+     }
+    ],
+    "native_actions": [
+     "create_project",
+     "show_report",
+     "inspect_project",
+     "inspect_data",
+     "list_parameters",
+     "diagnostics",
+     "set_parameters",
+     "set_free",
+     "run_fit",
+     "undo_fit",
+     "load_structure",
+     "create_experiment",
+     "set_experiment_type",
+     "load_data",
+     "read_selected_file",
+     "create_structure",
+     "edit_structure",
+     "edit_atom",
+     "edit_experiment",
+     "acquire_inputs",
+     "save_project",
+     "add_relations",
+     "edit_relation",
+     "edit_background",
+     "estimate_background",
+     "research",
+     "run_fit_sequence"
+    ],
+    "native_state": {
+     "calculating": false,
+     "calculations": [
+      {
+       "calculated_available": true,
+       "calculated_points": 5600,
+       "calculation_error": "",
+       "calculation_error_complete": true,
+       "calculation_error_present": false,
+       "dataset_id": "sepd",
+       "pattern_available": true,
+       "stale": false
+      }
+     ],
+     "creation_timestamp_utc": "20261202-082637",
+     "fit_result_current": true,
+     "fit_undo_available": false,
+     "fitting": false,
+     "interface_groups": [
+      {
+       "admitted": true,
+       "category_id": "space_group",
+       "member_id": "si",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "cell",
+       "member_id": "si",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "atom_site",
+       "member_id": "si",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "atom_site_aniso",
+       "member_id": "si",
+       "page": "structure",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "scattering_length",
+       "member_id": "si",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "geom",
+       "member_id": "si",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "space_group_symop",
+       "member_id": "si",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "expanded_atom_site",
+       "member_id": "si",
+       "page": "structure",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "instrument",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "excluded_region",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "background",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "linked_structure",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "peak",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Basic"
+      },
+      {
+       "admitted": true,
+       "category_id": "background_estimate",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "peak",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "absorption",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "scattering_source",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "data",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Extras"
+      },
+      {
+       "admitted": true,
+       "category_id": "refln",
+       "member_id": "sepd",
+       "page": "experiment",
+       "tier": "Extras"
+      }
+     ],
+     "project_modified": false,
+     "selected_experiment_id": "sepd",
+     "selected_structure_id": "si",
+     "show_actions": false
+    },
+    "parameters": [
+     {
+      "dependence": "independent",
+      "file_su": "0.000060",
+      "file_value": "5.430881",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "structure.cell.length_a",
+      "refinable": true,
+      "uncertainty": 6e-05,
+      "unique_name": "si.cell.length_a",
+      "unit": "angstroms",
+      "value": 5.430881
+     },
+     {
+      "dependence": "symmetry_tied",
+      "file_su": null,
+      "file_value": "5.43088",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.length_b",
+      "refinable": false,
+      "uncertainty": 6e-05,
+      "unique_name": "si.cell.length_b",
+      "unit": "angstroms",
+      "value": 5.430881
+     },
+     {
+      "dependence": "symmetry_tied",
+      "file_su": null,
+      "file_value": "5.43088",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.length_c",
+      "refinable": false,
+      "uncertainty": 6e-05,
+      "unique_name": "si.cell.length_c",
+      "unit": "angstroms",
+      "value": 5.430881
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.angle_alpha",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "si.cell.angle_alpha",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.angle_beta",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "si.cell.angle_beta",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "90",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.cell.angle_gamma",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "si.cell.angle_gamma",
+      "unit": "degrees",
+      "value": 90
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.125",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Si].fract_x",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "si.atom_site.Si.fract_x",
+      "unit": "dimensionless",
+      "value": 0.125
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.125",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Si].fract_y",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "si.atom_site.Si.fract_y",
+      "unit": "dimensionless",
+      "value": 0.125
+     },
+     {
+      "dependence": "symmetry_fixed",
+      "file_su": null,
+      "file_value": "0.125",
+      "fit_reason": "set by symmetry",
+      "fittable": false,
+      "free": false,
+      "path": "structure.atom_sites[Si].fract_z",
+      "refinable": false,
+      "uncertainty": 0,
+      "unique_name": "si.atom_site.Si.fract_z",
+      "unit": "dimensionless",
+      "value": 0.125
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "1",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "structure.atom_sites[Si].occupancy",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "si.atom_site.Si.occupancy",
+      "unit": "dimensionless",
+      "value": 1
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.0043",
+      "file_value": "0.5294",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "structure.atom_sites[Si].adp_iso",
+      "refinable": true,
+      "uncertainty": 0.0043,
+      "unique_name": "si.atom_site.Si.adp_iso",
+      "unit": "angstrom_squared",
+      "value": 0.5294
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "144.845",
+      "fit_reason": "a descriptor, never fitted",
+      "fittable": false,
+      "free": false,
+      "path": "experiment.instrument.setup_twotheta_bank",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "",
+      "unit": "degrees",
+      "value": 144.845
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.082",
+      "file_value": "-8.415",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.instrument.calib_d_to_tof_offset",
+      "refinable": true,
+      "uncertainty": 0.082,
+      "unique_name": "sepd.instrument.calib_d_to_tof_offset",
+      "unit": "microseconds",
+      "value": -8.415
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "7.48\u00d710\u00b3",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.instrument.calib_d_to_tof_linear",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.instrument.calib_d_to_tof_linear",
+      "unit": "microseconds_per_angstrom",
+      "value": 7476.91
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "-1.54",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.instrument.calib_d_to_tof_quadratic",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.instrument.calib_d_to_tof_quadratic",
+      "unit": "microseconds_per_angstrom_squared",
+      "value": -1.54
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "the fit cannot vary it yet (crysta has no derivative for it)",
+      "fittable": false,
+      "free": false,
+      "path": "experiment.instrument.calib_d_to_tof_reciprocal",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.instrument.calib_d_to_tof_reciprocal",
+      "unit": "microsecond_angstroms",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.rise_alpha_0",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.peak.rise_alpha_0",
+      "unit": "microseconds",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0.5971",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.rise_alpha_1",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.peak.rise_alpha_1",
+      "unit": "microseconds_per_angstrom",
+      "value": 0.5971
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.00024",
+      "file_value": "0.04046",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.peak.decay_beta_0",
+      "refinable": true,
+      "uncertainty": 0.00024,
+      "unique_name": "sepd.peak.decay_beta_0",
+      "unit": "microseconds",
+      "value": 0.04046
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.00022",
+      "file_value": "0.01226",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.peak.decay_beta_1",
+      "refinable": true,
+      "uncertainty": 0.00022,
+      "unique_name": "sepd.peak.decay_beta_1",
+      "unit": "microseconds_per_angstrom",
+      "value": 0.01226
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.44",
+      "file_value": "5.25",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.peak.broad_gauss_sigma_0",
+      "refinable": true,
+      "uncertainty": 0.44,
+      "unique_name": "sepd.peak.broad_gauss_sigma_0",
+      "unit": "microseconds_squared",
+      "value": 5.25
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.77",
+      "file_value": "34.16",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.peak.broad_gauss_sigma_1",
+      "refinable": true,
+      "uncertainty": 0.77,
+      "unique_name": "sepd.peak.broad_gauss_sigma_1",
+      "unit": "microseconds_per_angstrom",
+      "value": 34.16
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.broad_gauss_sigma_2",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.peak.broad_gauss_sigma_2",
+      "unit": "microseconds_squared_per_angstrom_squared",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.broad_gauss_size",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.peak.broad_gauss_size",
+      "unit": "microseconds_squared_per_angstrom_squared",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.broad_gauss_strain",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.peak.broad_gauss_strain",
+      "unit": "microseconds_per_angstrom",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.broad_lorentz_gamma_0",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.peak.broad_lorentz_gamma_0",
+      "unit": "microseconds",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.097",
+      "file_value": "2.021",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.peak.broad_lorentz_gamma_1",
+      "refinable": true,
+      "uncertainty": 0.097,
+      "unique_name": "sepd.peak.broad_lorentz_gamma_1",
+      "unit": "microseconds_per_angstrom",
+      "value": 2.021
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.broad_lorentz_gamma_2",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.peak.broad_lorentz_gamma_2",
+      "unit": "microseconds_squared_per_angstrom_squared",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.broad_lorentz_size",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.peak.broad_lorentz_size",
+      "unit": "microseconds_squared_per_angstrom_squared",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": null,
+      "file_value": "0",
+      "fit_reason": "",
+      "fittable": true,
+      "free": false,
+      "path": "experiment.peak.broad_lorentz_strain",
+      "refinable": true,
+      "uncertainty": 0,
+      "unique_name": "sepd.peak.broad_lorentz_strain",
+      "unit": "microseconds_per_angstrom",
+      "value": 0
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.48",
+      "file_value": "205.37",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[1].intensity",
+      "refinable": true,
+      "uncertainty": 0.48,
+      "unique_name": "sepd.background.1.intensity",
+      "unit": "arbitrary",
+      "value": 205.37
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.47",
+      "file_value": "104.22",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[2].intensity",
+      "refinable": true,
+      "uncertainty": 0.47,
+      "unique_name": "sepd.background.2.intensity",
+      "unit": "arbitrary",
+      "value": 104.22
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.88",
+      "file_value": "125.72",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[3].intensity",
+      "refinable": true,
+      "uncertainty": 0.88,
+      "unique_name": "sepd.background.3.intensity",
+      "unit": "arbitrary",
+      "value": 125.72
+     },
+     {
+      "dependence": "independent",
+      "file_su": "0.96",
+      "file_value": "119.80",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[4].intensity",
+      "refinable": true,
+      "uncertainty": 0.96,
+      "unique_name": "sepd.background.4.intensity",
+      "unit": "arbitrary",
+      "value": 119.8
+     },
+     {
+      "dependence": "independent",
+      "file_su": "3.0",
+      "file_value": "131.8",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[5].intensity",
+      "refinable": true,
+      "uncertainty": 3,
+      "unique_name": "sepd.background.5.intensity",
+      "unit": "arbitrary",
+      "value": 131.8
+     },
+     {
+      "dependence": "independent",
+      "file_su": "1.7",
+      "file_value": "123.1",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[6].intensity",
+      "refinable": true,
+      "uncertainty": 1.7,
+      "unique_name": "sepd.background.6.intensity",
+      "unit": "arbitrary",
+      "value": 123.1
+     },
+     {
+      "dependence": "independent",
+      "file_su": "1.8",
+      "file_value": "121.5",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[7].intensity",
+      "refinable": true,
+      "uncertainty": 1.8,
+      "unique_name": "sepd.background.7.intensity",
+      "unit": "arbitrary",
+      "value": 121.5
+     },
+     {
+      "dependence": "independent",
+      "file_su": "3.6",
+      "file_value": "147.2",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[8].intensity",
+      "refinable": true,
+      "uncertainty": 3.6,
+      "unique_name": "sepd.background.8.intensity",
+      "unit": "arbitrary",
+      "value": 147.2
+     },
+     {
+      "dependence": "independent",
+      "file_su": "2.5",
+      "file_value": "134.9",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[9].intensity",
+      "refinable": true,
+      "uncertainty": 2.5,
+      "unique_name": "sepd.background.9.intensity",
+      "unit": "arbitrary",
+      "value": 134.9
+     },
+     {
+      "dependence": "independent",
+      "file_su": "1.4",
+      "file_value": "129.8",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[10].intensity",
+      "refinable": true,
+      "uncertainty": 1.4,
+      "unique_name": "sepd.background.10.intensity",
+      "unit": "arbitrary",
+      "value": 129.8
+     },
+     {
+      "dependence": "independent",
+      "file_su": "2.2",
+      "file_value": "143.8",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[11].intensity",
+      "refinable": true,
+      "uncertainty": 2.2,
+      "unique_name": "sepd.background.11.intensity",
+      "unit": "arbitrary",
+      "value": 143.8
+     },
+     {
+      "dependence": "independent",
+      "file_su": "4.8",
+      "file_value": "179.2",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[12].intensity",
+      "refinable": true,
+      "uncertainty": 4.8,
+      "unique_name": "sepd.background.12.intensity",
+      "unit": "arbitrary",
+      "value": 179.2
+     },
+     {
+      "dependence": "independent",
+      "file_su": "5.1",
+      "file_value": "164.7",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[13].intensity",
+      "refinable": true,
+      "uncertainty": 5.1,
+      "unique_name": "sepd.background.13.intensity",
+      "unit": "arbitrary",
+      "value": 164.7
+     },
+     {
+      "dependence": "independent",
+      "file_su": "11",
+      "file_value": "205",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.background[14].intensity",
+      "refinable": true,
+      "uncertainty": 11,
+      "unique_name": "sepd.background.14.intensity",
+      "unit": "arbitrary",
+      "value": 205
+     },
+     {
+      "dependence": "independent",
+      "file_su": "1.2",
+      "file_value": "383.2",
+      "fit_reason": "",
+      "fittable": true,
+      "free": true,
+      "path": "experiment.linked_structures[si].scale",
+      "refinable": true,
+      "uncertainty": 1.2,
+      "unique_name": "sepd.linked_structure.si.scale",
+      "unit": "dimensionless",
+      "value": 383.2
+     }
+    ],
+    "project": {
+     "fitting_mode": "single",
+     "id": "76fbf79b-7a41-4df1-8490-c9a3240504a7",
+     "revision": "2"
+    },
+    "relations": {
+     "aliases": [],
+     "constraints": []
+    },
+    "schema": "edi.assistant.outgoing/1",
+    "selected_files": {
+     "collection_id": "",
+     "files": [],
+     "generation": "0"
+    },
+    "skills": [
+     {
+      "id": "fullprof-intake",
+      "sha256": "4e553b2d88ec435279d2df4b050907cb1a17f030761afa40c3569e3a6412018d"
+     },
+     {
+      "id": "gsas-intake",
+      "sha256": "85f6a98a74e2b0eed97af15e3a21fc1c3abafb75463406e2dc8a1767c3cd556c"
+     },
+     {
+      "id": "project-assistance",
+      "sha256": "3d5201dc87335ddc059aa96c54550f52340dcb2b1f158de18da48cbdff167846"
+     },
+     {
+      "id": "refinement-strategy",
+      "sha256": "6bb39cb5700bf6b2c15bdbdcd8b397d1eb269c599f9a0c7a1bcf610bab1eb4e9"
+     }
+    ],
+    "structures": [
+     {
+      "anisotropic_site_ids": [],
+      "id": "si",
+      "sites": [
+       {
+        "adp_type": "Biso",
+        "id": "Si",
+        "type_symbol": "Si",
+        "wyckoff": "a"
+       }
+      ],
+      "space_group": {
+       "hm": "F d -3 m",
+       "it_number": null,
+       "setting": "2"
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "report": {
+  "banks": [],
+  "degrees_of_freedom": 5577,
+  "family": "powder_tof",
+  "n_free": 23,
+  "n_points": 5600,
+  "parameters": [
+   {
+    "label": "cell_length_a",
+    "name": "si.cell.length_a",
+    "path": "structure.cell.length_a",
+    "stage": "scale",
+    "start": 5.431,
+    "su": 5.958931180360637e-05,
+    "unit": "angstroms",
+    "value": 5.430881061125811
+   },
+   {
+    "label": "Si.adp_iso",
+    "name": "si.atom_site.Si.adp_iso",
+    "path": "structure.atom_sites[Si].adp_iso",
+    "stage": "adp",
+    "start": 0.5,
+    "su": 0.004294647839027205,
+    "unit": "angstrom_squared",
+    "value": 0.5293998753799372
+   },
+   {
+    "label": "calib_d_to_tof_offset",
+    "name": "sepd.instrument.calib_d_to_tof_offset",
+    "path": "experiment.instrument.calib_d_to_tof_offset",
+    "stage": "scale",
+    "start": 0,
+    "su": 0.08186299491193934,
+    "unit": "microseconds",
+    "value": -8.415251059325719
+   },
+   {
+    "label": "decay_beta_0",
+    "name": "sepd.peak.decay_beta_0",
+    "path": "experiment.peak.decay_beta_0",
+    "stage": "asymmetry",
+    "start": 0.04,
+    "su": 0.00023078931005178366,
+    "unit": "microseconds",
+    "value": 0.040462865323808335
+   },
+   {
+    "label": "decay_beta_1",
+    "name": "sepd.peak.decay_beta_1",
+    "path": "experiment.peak.decay_beta_1",
+    "stage": "asymmetry",
+    "start": 0.01,
+    "su": 0.0002159125115945177,
+    "unit": "microseconds_per_angstrom",
+    "value": 0.012261789022197836
+   },
+   {
+    "label": "broad_gauss_sigma_0",
+    "name": "sepd.peak.broad_gauss_sigma_0",
+    "path": "experiment.peak.broad_gauss_sigma_0",
+    "stage": "profile",
+    "start": 3,
+    "su": 0.4360244393913736,
+    "unit": "microseconds_squared",
+    "value": 5.253044063670802
+   },
+   {
+    "label": "broad_gauss_sigma_1",
+    "name": "sepd.peak.broad_gauss_sigma_1",
+    "path": "experiment.peak.broad_gauss_sigma_1",
+    "stage": "profile",
+    "start": 30,
+    "su": 0.7603704850042613,
+    "unit": "microseconds_per_angstrom",
+    "value": 34.16307289191034
+   },
+   {
+    "label": "broad_lorentz_gamma_1",
+    "name": "sepd.peak.broad_lorentz_gamma_1",
+    "path": "experiment.peak.broad_lorentz_gamma_1",
+    "stage": "profile",
+    "start": 3,
+    "su": 0.09629092283962105,
+    "unit": "microseconds_per_angstrom",
+    "value": 2.020625649984434
+   },
+   {
+    "label": "intensity",
+    "name": "sepd.background.1.intensity",
+    "path": "experiment.background[1].intensity",
+    "stage": "background",
+    "start": 120,
+    "su": 0.4719648665634344,
+    "unit": "arbitrary",
+    "value": 205.37050839049414
+   },
+   {
+    "label": "intensity",
+    "name": "sepd.background.2.intensity",
+    "path": "experiment.background[2].intensity",
+    "stage": "background",
+    "start": 120,
+    "su": 0.46140526930605963,
+    "unit": "arbitrary",
+    "value": 104.22227619324015
+   },
+   {
+    "label": "intensity",
+    "name": "sepd.background.3.intensity",
+    "path": "experiment.background[3].intensity",
+    "stage": "background",
+    "start": 120,
+    "su": 0.8755044363908088,
+    "unit": "arbitrary",
+    "value": 125.71611924898276
+   },
+   {
+    "label": "intensity",
+    "name": "sepd.background.4.intensity",
+    "path": "experiment.background[4].intensity",
+    "stage": "background",
+    "start": 120,
+    "su": 0.9540253078243083,
+    "unit": "arbitrary",
+    "value": 119.8006821545668
+   },
+   {
+    "label": "intensity",
+    "name": "sepd.background.5.intensity",
+    "path": "experiment.background[5].intensity",
+    "stage": "background",
+    "start": 120,
+    "su": 2.9462394846450497,
+    "unit": "arbitrary",
+    "value": 131.8348556094802
+   },
+   {
+    "label": "intensity",
+    "name": "sepd.background.6.intensity",
+    "path": "experiment.background[6].intensity",
+    "stage": "background",
+    "start": 120,
+    "su": 1.6597619717204146,
+    "unit": "arbitrary",
+    "value": 123.09604473154658
+   },
+   {
+    "label": "intensity",
+    "name": "sepd.background.7.intensity",
+    "path": "experiment.background[7].intensity",
+    "stage": "background",
+    "start": 120,
+    "su": 1.7435030644976492,
+    "unit": "arbitrary",
+    "value": 121.4574052670883
+   },
+   {
+    "label": "intensity",
+    "name": "sepd.background.8.intensity",
+    "path": "experiment.background[8].intensity",
+    "stage": "background",
+    "start": 120,
+    "su": 3.5862593245855963,
+    "unit": "arbitrary",
+    "value": 147.18177530241718
+   },
+   {
+    "label": "intensity",
+    "name": "sepd.background.9.intensity",
+    "path": "experiment.background[9].intensity",
+    "stage": "background",
+    "start": 120,
+    "su": 2.412827853913331,
+    "unit": "arbitrary",
+    "value": 134.94102703639612
+   },
+   {
+    "label": "intensity",
+    "name": "sepd.background.10.intensity",
+    "path": "experiment.background[10].intensity",
+    "stage": "background",
+    "start": 120,
+    "su": 1.3246251084111098,
+    "unit": "arbitrary",
+    "value": 129.79537157200332
+   },
+   {
+    "label": "intensity",
+    "name": "sepd.background.11.intensity",
+    "path": "experiment.background[11].intensity",
+    "stage": "background",
+    "start": 120,
+    "su": 2.114396656661882,
+    "unit": "arbitrary",
+    "value": 143.7760630719736
+   },
+   {
+    "label": "intensity",
+    "name": "sepd.background.12.intensity",
+    "path": "experiment.background[12].intensity",
+    "stage": "background",
+    "start": 120,
+    "su": 4.7151045193138685,
+    "unit": "arbitrary",
+    "value": 179.2343620612986
+   },
+   {
+    "label": "intensity",
+    "name": "sepd.background.13.intensity",
+    "path": "experiment.background[13].intensity",
+    "stage": "background",
+    "start": 120,
+    "su": 5.071075076422569,
+    "unit": "arbitrary",
+    "value": 164.66218691441284
+   },
+   {
+    "label": "intensity",
+    "name": "sepd.background.14.intensity",
+    "path": "experiment.background[14].intensity",
+    "stage": "background",
+    "start": 120,
+    "su": 10.676154523171986,
+    "unit": "arbitrary",
+    "value": 205.00865133925927
+   },
+   {
+    "label": "scale",
+    "name": "sepd.linked_structure.si.scale",
+    "path": "experiment.linked_structures[si].scale",
+    "stage": "scale",
+    "start": 600,
+    "su": 1.1551053637861717,
+    "unit": "",
+    "value": 383.15265623299547
+   }
+  ],
+  "project_restored": false,
+  "reason": "plateau",
+  "reduced_chi_square": 3.610940724273852,
+  "relations_added": [],
+  "rexp": 0.036526843173990416,
+  "rp": 0.08194636875088662,
+  "rwp": 0.06941004399104177,
+  "schema": "edi.fit-sequence-report/1",
+  "stages": [
+   {
+    "accepted": [
+     "structure.cell.length_a",
+     "experiment.instrument.calib_d_to_tof_offset",
+     "experiment.linked_structures[si].scale"
+    ],
+    "chi_square_after": 33.65180961333034,
+    "chi_square_before": null,
+    "name": "scale",
+    "pair": {
+     "first": "structure.cell.length_a",
+     "r": -0.8903288520613362,
+     "second": "experiment.instrument.calib_d_to_tof_offset"
+    },
+    "reason": "",
+    "scope": "",
+    "status": "accepted",
+    "stopping_rule": "chi_square_change",
+    "tried": [
+     "structure.cell.length_a",
+     "experiment.instrument.calib_d_to_tof_offset",
+     "experiment.linked_structures[si].scale"
+    ],
+    "undone": false
+   },
+   {
+    "accepted": [
+     "experiment.background[1].intensity",
+     "experiment.background[2].intensity",
+     "experiment.background[3].intensity",
+     "experiment.background[4].intensity",
+     "experiment.background[5].intensity",
+     "experiment.background[6].intensity",
+     "experiment.background[7].intensity",
+     "experiment.background[8].intensity",
+     "experiment.background[9].intensity",
+     "experiment.background[10].intensity",
+     "experiment.background[11].intensity",
+     "experiment.background[12].intensity",
+     "experiment.background[13].intensity",
+     "experiment.background[14].intensity"
+    ],
+    "chi_square_after": 3.8891627209938995,
+    "chi_square_before": 33.65180961333034,
+    "name": "background",
+    "pair": {
+     "first": "structure.cell.length_a",
+     "r": -0.8901468735724417,
+     "second": "experiment.instrument.calib_d_to_tof_offset"
+    },
+    "reason": "",
+    "scope": "",
+    "status": "accepted",
+    "stopping_rule": "chi_square_change",
+    "tried": [
+     "experiment.background[1].intensity",
+     "experiment.background[2].intensity",
+     "experiment.background[3].intensity",
+     "experiment.background[4].intensity",
+     "experiment.background[5].intensity",
+     "experiment.background[6].intensity",
+     "experiment.background[7].intensity",
+     "experiment.background[8].intensity",
+     "experiment.background[9].intensity",
+     "experiment.background[10].intensity",
+     "experiment.background[11].intensity",
+     "experiment.background[12].intensity",
+     "experiment.background[13].intensity",
+     "experiment.background[14].intensity"
+    ],
+    "undone": false
+   },
+   {
+    "accepted": [],
+    "chi_square_after": null,
+    "chi_square_before": null,
+    "name": "calibration",
+    "pair": null,
+    "reason": "no_eligible_parameter",
+    "scope": "",
+    "status": "skipped",
+    "stopping_rule": "",
+    "tried": [],
+    "undone": false
+   },
+   {
+    "accepted": [
+     "experiment.peak.broad_gauss_sigma_0",
+     "experiment.peak.broad_gauss_sigma_1",
+     "experiment.peak.broad_lorentz_gamma_1"
+    ],
+    "chi_square_after": 3.7263718960937178,
+    "chi_square_before": 3.8891627209938995,
+    "name": "profile",
+    "pair": {
+     "first": "structure.cell.length_a",
+     "r": -0.888661045492394,
+     "second": "experiment.instrument.calib_d_to_tof_offset"
+    },
+    "reason": "",
+    "scope": "",
+    "status": "accepted",
+    "stopping_rule": "chi_square_change",
+    "tried": [
+     "experiment.peak.broad_gauss_sigma_0",
+     "experiment.peak.broad_gauss_sigma_1",
+     "experiment.peak.broad_lorentz_gamma_1"
+    ],
+    "undone": false
+   },
+   {
+    "accepted": [
+     "experiment.peak.decay_beta_0",
+     "experiment.peak.decay_beta_1"
+    ],
+    "chi_square_after": 3.6372806718175594,
+    "chi_square_before": 3.7263718960937178,
+    "name": "asymmetry",
+    "pair": {
+     "first": "structure.cell.length_a",
+     "r": -0.8795581979084891,
+     "second": "experiment.instrument.calib_d_to_tof_offset"
+    },
+    "reason": "",
+    "scope": "",
+    "status": "accepted",
+    "stopping_rule": "chi_square_change",
+    "tried": [
+     "experiment.peak.decay_beta_0",
+     "experiment.peak.decay_beta_1"
+    ],
+    "undone": false
+   },
+   {
+    "accepted": [
+     "structure.atom_sites[Si].adp_iso"
+    ],
+    "chi_square_after": 3.61094082327987,
+    "chi_square_before": 3.6372806718175594,
+    "name": "adp",
+    "pair": {
+     "first": "structure.cell.length_a",
+     "r": -0.8806040824637612,
+     "second": "experiment.instrument.calib_d_to_tof_offset"
+    },
+    "reason": "",
+    "scope": "",
+    "status": "accepted",
+    "stopping_rule": "chi_square_change",
+    "tried": [
+     "structure.atom_sites[Si].adp_iso"
+    ],
+    "undone": false
+   },
+   {
+    "accepted": [],
+    "chi_square_after": null,
+    "chi_square_before": null,
+    "name": "coordinates",
+    "pair": null,
+    "reason": "no_eligible_parameter",
+    "scope": "",
+    "status": "skipped",
+    "stopping_rule": "",
+    "tried": [],
+    "undone": false
+   }
+  ],
+  "status": "completed"
+ }
+}
