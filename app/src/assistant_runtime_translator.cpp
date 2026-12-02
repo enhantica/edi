@@ -250,7 +250,7 @@ void AssistantRuntimeTranslator::clearState() {
     identity_ = {};
     skills_.clear();
     models_ = {};
-    models_known_ = false;
+    models_known_ = catalogue_complete_ = false;
     models_answered_ = false;
     usage_ = {};
     usage_reported_ = false;
@@ -613,7 +613,7 @@ QJsonObject AssistantRuntimeTranslator::modelResult() const {
                                 {"defaultReasoningEffort",
                                  defaultEffort.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(defaultEffort)}});
     }
-    return {{"data", data}, {"nextCursor", QJsonValue::Null}};
+    return {{"data", data}, {"nextCursor", QJsonValue::Null}, {"catalogueComplete", catalogue_complete_}};
 }
 
 QJsonObject AssistantRuntimeTranslator::skillResult(const QJsonObject& params) const {
@@ -901,7 +901,7 @@ void AssistantRuntimeTranslator::onSignInFinished(bool success, const QString& m
     identity_ = {};
     skills_.clear();
     models_ = {};
-    models_known_ = false;
+    models_known_ = catalogue_complete_ = false;
     models_answered_ = false;
     const QPointer<AssistantRuntimeTranslator> self(this);
     const auto scope = generation_;
@@ -942,11 +942,12 @@ void AssistantRuntimeTranslator::onSignedOut() {
     if (!logout_rpc_.isEmpty()) respond(std::exchange(logout_rpc_, {}), QStringLiteral("account/logout"), {});
 }
 
-void AssistantRuntimeTranslator::onModelsListed(const QJsonArray& models) {
+void AssistantRuntimeTranslator::onModelsListed(const QJsonArray& models, bool catalogueComplete) {
     if (!live_ || failed_) return;
-    const bool changed = models_known_ && models_ != models;
+    const bool changed = models_known_ && (models_ != models || catalogue_complete_ != catalogueComplete);
     models_ = models;
     models_known_ = true;
+    catalogue_complete_ = catalogueComplete;
     // A provider may change its offered models after edi read them (Copilot's config_option_update): edi's own
     // notification hands the view model the new list, which it reads as it reads model/list.
     if (changed && models_answered_) notify(QStringLiteral("edi/models/updated"), modelResult());

@@ -456,6 +456,11 @@ void CopilotSession::retire() {
     commands_.clear();
     identity_text_.clear();
     probe_options_ = {};
+    listed_options_ = {};
+    model_efforts_.clear();
+    model_default_efforts_.clear();
+    complete_model_ids_.clear();
+    models_emitted_ = false;
 }
 
 quint64 CopilotSession::generation() const noexcept { return process_.generation(); }
@@ -1020,28 +1025,30 @@ void CopilotSession::readbackExpired() {
 void CopilotSession::readModelEfforts(const QJsonArray& models) {
     // ACP's own answer stays for the current model: it is the one that sets the effort.
     const auto current = optionOf(listed_options_, QStringLiteral("model")).value(QStringLiteral("currentValue")).toString();
-    bool changed = false;
+    if (models.isEmpty()) return;
+    QHash<QString, QString> defaults;
+    QHash<QString, QJsonArray> efforts_by_model;
     int offered = 0;
     for (const auto& value : models) {
         const auto model = value.toObject();
         const auto id = model.value(QStringLiteral("id")).toString();
-        if (!model.value(QStringLiteral("supportedReasoningEfforts")).toArray().isEmpty()) ++offered;
-        if (id.isEmpty()) continue;
-        // Every model's default, the current one's too: Auto returns to it (configure).
-        const auto fallback = model.value(QStringLiteral("defaultReasoningEffort")).toString();
-        // A model the catalogue newly lists is a change even when it offers no effort and no default.
-        changed = changed || !model_default_efforts_.contains(id) || model_default_efforts_.value(id) != fallback;
-        model_default_efforts_.insert(id, fallback);
-        if (id == current) continue;
-        const auto efforts = model.value(QStringLiteral("supportedReasoningEfforts")).toArray();
-        changed = changed || model_efforts_.value(id) != efforts;
-        model_efforts_.insert(id, efforts);
+        const auto levels = model.value(QStringLiteral("supportedReasoningEfforts"));
+        if (id.isEmpty() || (!levels.isUndefined() && !levels.isArray())) return;
+        const auto efforts = levels.toArray();
+        if (std::any_of(efforts.cbegin(), efforts.cend(), [](const auto& level) {
+            return !level.isString() || level.toString().isEmpty();
+        })) return;
+        if (!efforts.isEmpty()) ++offered;
+        defaults.insert(id, model.value(QStringLiteral("defaultReasoningEffort")).toString());
+        if (id != current) efforts_by_model.insert(id, efforts);
     }
+    model_default_efforts_ = std::move(defaults);
+    model_efforts_ = std::move(efforts_by_model);
     qInfo().noquote() << "copilot:" << offered << "of" << models.size() << "models offer a reasoning effort";
-    if (ready_ && (changed || !models_emitted_)) emitModels(listed_options_);
+    if (ready_) emitModels(listed_options_, true);
 }
 
-void CopilotSession::emitModels(const QJsonArray& configOptions) {
+void CopilotSession::emitModels(const QJsonArray& configOptions, bool effortsRead) {
     const auto model = optionOf(configOptions, QStringLiteral("model"));
     if (model.isEmpty()) return;
     listed_options_ = configOptions;
@@ -1054,6 +1061,7 @@ void CopilotSession::emitModels(const QJsonArray& configOptions) {
     const auto current = model.value(QStringLiteral("currentValue")).toString();
     if (!current.isEmpty()) model_efforts_.insert(current, efforts);
     QJsonArray rows;
+    bool effortsKnown = true;
     QStringList seen, names;
     for (const auto& value : selectValues(model)) {
         const auto option = value.toObject();
@@ -1063,6 +1071,7 @@ void CopilotSession::emitModels(const QJsonArray& configOptions) {
         if (id.isEmpty() || seen.contains(id) || (!name.isEmpty() && names.contains(name))) continue;
         seen.append(id);
         names.append(name);
+        if (id != current && !model_efforts_.contains(id)) effortsKnown = false;
         // A few names come as slugs ("MAI-Code-1.1-Flash"); they read like the others with spaces.
         if (!name.contains(QLatin1Char(' ')) && name.count(QLatin1Char('-')) >= 2) name.replace(QLatin1Char('-'), QLatin1Char(' '));
         rows.append(QJsonObject{{"id", id},
@@ -1072,7 +1081,9 @@ void CopilotSession::emitModels(const QJsonArray& configOptions) {
                                 {"defaultEffort", model_efforts_.value(id).contains(model_default_efforts_.value(id))
                                                       ? model_default_efforts_.value(id) : QString()}});
     }
-    emit modelsListed(rows);
+    seen.sort();
+    if (effortsRead && effortsKnown) complete_model_ids_ = seen;
+    emit modelsListed(rows, effortsKnown && !seen.isEmpty() && seen == complete_model_ids_);
 }
 
 void CopilotSession::openThread(const QString& resumeId, const QString& model, const QString& effort) {

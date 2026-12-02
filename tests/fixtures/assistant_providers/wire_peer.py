@@ -47,7 +47,9 @@ EFFORT_LEVELS = ['low', 'medium', 'high']
 def copilot_options(state):
     # The configuration options as ACP reports them for this process's current selection.
     scenario = os.environ.get('EDI_PROVIDER_TEST_SCENARIO', '')
-    if scenario in {'copilot-listed-default', 'copilot-model-refresh'}:
+    if scenario in {'copilot-listed-default', 'copilot-model-refresh'} or (
+        scenario == 'copilot-late-default' and state.get('catalogue_refreshed')
+    ):
         effort_model = {'value': 'gpt-6.2-sol', 'name': 'GPT-6.2 Sol'}
     elif scenario.startswith('copilot-settings-'):
         effort_model = {'value': EFFORT_MODEL, 'name': 'Fixture Effort'}
@@ -394,7 +396,11 @@ def copilot_headless(identity, argv):
             # The pinned CLI's shape: a model without effort levels has neither field.
             observe('copilot-models-read')
             models = [{'id': 'gpt-4.1', 'name': 'GPT-4.1', 'capabilities': {}}]
-            if scenario in {'copilot-listed-default', 'copilot-model-refresh'}:
+            if scenario in {
+                'copilot-listed-default',
+                'copilot-model-refresh',
+                'copilot-late-default',
+            }:
                 models.append({
                     'id': 'gpt-6.2-sol',
                     'name': 'GPT-6.2 Sol',
@@ -415,7 +421,7 @@ def copilot_headless(identity, argv):
                         else {'defaultReasoningEffort': 'medium'}
                     ),
                 })
-            result = {'models': models}
+            result = {'models': [] if scenario == 'copilot-partial-catalogue' else models}
         elif request.get('method') == 'session.create' and scenario == 'copilot-headless-trial':
             observe('copilot-headless-session-create', params=request.get('params', {}))
             session = f'{identity}-headless'
@@ -673,10 +679,16 @@ def copilot_question(session, mcp_request, arguments, *, ending='receipt'):
 
 
 def publish_copilot_model_refresh(session, scenario, state):
-    if scenario == 'copilot-model-refresh' and not state.get('catalogue_refreshed'):
+    if scenario in {'copilot-model-refresh', 'copilot-late-default'} and not state.get(
+        'catalogue_refreshed'
+    ):
         state['catalogue_refreshed'] = True
         fresh = copilot_options(state)
-        fresh[0]['options'].append({'value': 'fixture-added-model', 'name': 'New catalogue model'})
+        if scenario == 'copilot-model-refresh':
+            fresh[0]['options'].append({
+                'value': 'fixture-added-model',
+                'name': 'New catalogue model',
+            })
         observe('copilot-catalogue-refresh', session=session)
         acp_update(session, sessionUpdate='config_option_update', configOptions=fresh)
 

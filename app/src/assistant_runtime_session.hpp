@@ -83,7 +83,7 @@ signals:
     /// The account's home was deleted; the runtime's sign-in may stay, e.g. in the system keychain.
     void removedOnly();
     /// Catalogue rows {id, displayName, efforts: [..], defaultEffort} (defaultEffort may be empty).
-    void modelsListed(const QJsonArray& models);
+    void modelsListed(const QJsonArray& models, bool catalogueComplete);
     void threadOpened(const QString& thread);
     /// An organisation's policy the runtime found after it reported ready (Claude: managed settings, or hooks that
     /// ran), so the account's acknowledgement covers the process that takes the input too.
