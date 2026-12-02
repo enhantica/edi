@@ -31,6 +31,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
+      # Updates fetch every archive through the host's redirects, so a host that stopped applying them stops the
+      # release before it attaches anything (tools/release/redirect_check.py).
+      - name: Check that the download host applies its redirect rules
+        shell: bash
+        run: python tools/release/redirect_check.py
       - name: Check the distribution builder on a fixture release
         shell: bash
         run: python tools/release/distribution.py --dry-run --output dry-run
