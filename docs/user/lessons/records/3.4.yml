@@ -380,9 +380,9 @@ steps:
     tab: tools
   - title: Match the s.u. with the report
     text: 'In the CIF, the `_atom_site` rows give `B_iso_or_equiv` 0.52(3) for La and Ba, and 1.392(17) for O. The report''s
-      **Atom sites** table, at the top of the preview, shows the same Ba 0.52(3) and O 1.392(17) Å². La is the row above Ba,
-      and **Cell** above that table gives a = 3.89079(4) Å, as `_cell.length_a` in the CIF. Next: lesson 3.5, **3.5. Correlations
-      and ties**, in **Home → Tutorials**.'
+      **Atom sites** table, at the top of the preview, shows the same Ba 0.52(3) and O 1.392(17) Å². Scroll the preview up
+      a little: the La row above Ba reads 0.52(3), and the **Cell** table above gives a = 3.89079(4) Å, as `_cell.length_a`
+      in the CIF. Next: lesson 3.5, **3.5. Correlations and ties**, in **Home → Tutorials**.'
     page: report
     target: report.preview
 results:
