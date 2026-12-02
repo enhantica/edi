@@ -2321,14 +2321,49 @@ Popup {
                 name: qsTr("Connect assistant"),
                 rect: ItemLocator.visibleRect(connectionDialog)
             });
-        const names = ["appBar", "statusBar", "project.title", "chart.toolbar", "mainArea.tab.correlations", "parameters.filters", "parameters.header"];
-        for (const name of names) {
+        for (const name of ["appBar", "statusBar", "mainArea.tab.correlations"]) {
             const control = ItemLocator.find(window, name);
             if (control)
                 controls.push({
                     name,
                     rect: ItemLocator.visibleRect(control)
                 });
+        }
+        // Protect the displayed project name. The editable metadata Title is protected when a step uses it.
+        const heading = ItemLocator.find(window, "project.name") as TextInput;
+        if (heading) {
+            const rect = ItemLocator.visibleRect(heading);
+            const usedWidth = Math.min(rect.width, Math.ceil(heading.contentWidth + heading.leftPadding + heading.rightPadding));
+            controls.push({
+                name: "project.name",
+                rect: Qt.rect(rect.x, rect.y, usedWidth, rect.height)
+            });
+        }
+        for (const name of ["chart.toolbar", "parameters.filters"]) {
+            const group = ItemLocator.find(window, name);
+            const parts = [];
+            panel.placementItems(group, [], parts);
+            for (const rect of parts)
+                controls.push({
+                    name,
+                    rect
+                });
+        }
+        const header = ItemLocator.find(window, "parameters.header");
+        if (header) {
+            for (const child of header.children) {
+                const label = child as T.Label;
+                if (!label || !label.text || !ItemLocator.shown(label))
+                    continue;
+                const bounds = ItemLocator.visibleRect(label);
+                const usedWidth = Math.min(bounds.width, Math.ceil(label.contentWidth + label.leftPadding + label.rightPadding));
+                const unused = bounds.width - usedWidth;
+                const offset = label.horizontalAlignment === Text.AlignRight ? unused : label.horizontalAlignment === Text.AlignHCenter ? unused / 2 : 0;
+                controls.push({
+                    name: label.objectName || label.text,
+                    rect: Qt.rect(bounds.x + offset, bounds.y, usedWidth, bounds.height)
+                });
+            }
         }
         const next = panel.steps[panel.step + 1];
         const reads = (panel.current.reads ?? []).slice();
@@ -2456,7 +2491,7 @@ Popup {
             for (const r of keepClear) {
                 const start = vertical ? r.x : r.y;
                 const end = start + (vertical ? r.width : r.height);
-                positions.push(clamp(start - size, minimum, maximum), clamp(end, minimum, maximum));
+                positions.push(clamp(start - size - 1, minimum, maximum), clamp(end + 1, minimum, maximum));
             }
             for (const pos of positions) {
                 const origin = panel.originAtEdge(side, anchor, pos, cardWidth, cardHeight);
@@ -2488,10 +2523,10 @@ Popup {
             const columns = new Set([minX, maxX, clamp(cx - cardWidth / 2, minX, maxX)]);
             const rows = new Set([minY, maxY, clamp(cy - cardHeight / 2, minY, maxY)]);
             for (const r of keepClear) {
-                columns.add(clamp(r.x - cardWidth, minX, maxX));
-                columns.add(clamp(r.x + r.width, minX, maxX));
-                rows.add(clamp(r.y - cardHeight, minY, maxY));
-                rows.add(clamp(r.y + r.height, minY, maxY));
+                columns.add(clamp(r.x - cardWidth - 1, minX, maxX));
+                columns.add(clamp(r.x + r.width + 1, minX, maxX));
+                rows.add(clamp(r.y - cardHeight - 1, minY, maxY));
+                rows.add(clamp(r.y + r.height + 1, minY, maxY));
             }
             for (const x of columns) {
                 for (const y of rows) {
