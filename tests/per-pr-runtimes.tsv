@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-02T07:25:59Z
+# measured_utc = 2026-12-02T07:31:44Z
 #
-# Recorded from: banked rows and scoped edi dev 2c0c4d02 tutorial collection (1 new measured, 2286 new unmeasured, 1257 stale dropped)
-# Collected tests: 274389; with a reported duration: 90523
+# Recorded from: banked rows and edi dev 2c0c4d02 focused tutorial replay and runtime audit (3 additional measured, 84 additional unmeasured)
+# Collected tests: 274476; with a reported duration: 90524
 # Module-scoped fixture costs recorded: 229
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 274389
+# inventory_python = 274476
 # inventory_cpp = 13
-# inventory_measured = 192515
-# inventory_unmeasured = 81887
+# inventory_measured = 192518
+# inventory_unmeasured = 81971
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 95601
+# inventory_pr_python = 95688
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -190257,6 +190257,7 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_tutorial_interface_subse
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_lbco-hrpt]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_lbco_simulation]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_lmo-echidna]
+0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_nio-d20_synthetic]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_y2o3-spodi]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-cwl_yalo3-al2o3-spodi]
 0.000	tests/integration/py/test_tutorial_notebook_contract.py::test_every_existing_notebook_starts_with_the_exact_guarded_install_cell[pd-neut-tof_cecoal-polaris]
@@ -190707,26 +190708,31 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_all_tabs.py::test_ci_
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-main-structure-structure]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-analysis-basic]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-analysis-extras]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-analysis-info]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-analysis-settings]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-analysis-text]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-analysis-tools]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-experiment-basic]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-experiment-extras]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-experiment-info]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-experiment-settings]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-experiment-text]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-experiment-tools]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-project-basic]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-project-extras]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-project-info]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-project-settings]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-project-text]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-project-tools]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-report-basic]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-report-extras]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-report-info]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-report-settings]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-report-text]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-report-tools]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-structure-basic]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-structure-extras]
+UNMEASURED:failed-in-this-run	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-structure-info]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-structure-settings]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-structure-text]
 0.010	tests/integration/py/test_ui_all_tabs.py::test_no_declared_page_main_tab_or_sidebar_tab_can_be_skipped[tab-sidebar-structure-tools]
@@ -193791,6 +193797,7 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_c34_t24_cli_variants.p
 0.180	tests/system/py/test_c34_t24_cli_variants.py::test_complete_manifest_dispatches_every_declared_variant[pd-neut-cwl_lbco-hrpt_start-4]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_c34_t24_cli_variants.py::test_complete_manifest_dispatches_every_declared_variant[pd-neut-cwl_lbco_simulation]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_c34_t24_cli_variants.py::test_complete_manifest_dispatches_every_declared_variant[pd-neut-cwl_lmo-echidna]
+0.130	tests/system/py/test_c34_t24_cli_variants.py::test_complete_manifest_dispatches_every_declared_variant[pd-neut-cwl_nio-d20_synthetic]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_c34_t24_cli_variants.py::test_complete_manifest_dispatches_every_declared_variant[pd-neut-cwl_y2o3-spodi]
 0.270	tests/system/py/test_c34_t24_cli_variants.py::test_complete_manifest_dispatches_every_declared_variant[pd-neut-cwl_y2o3_beta-adp]
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_c34_t24_cli_variants.py::test_complete_manifest_dispatches_every_declared_variant[pd-neut-cwl_yalo3-al2o3-spodi]
@@ -265513,6 +265520,42 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::tes
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_built_tables.py::test_no_built_user_document_links_to_the_developer_site
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_actual_callout_renders_bold_and_code_instead_of_stripping_them
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[interface]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-1.1]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-1.2]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-1.3]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-2.1]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-2.2]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-2.3]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-2.4]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-2.5]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.10]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.11]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.1]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.2]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.3]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.4]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.5]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.6]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.7]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.8]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-3.9]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-4.1]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-4.2]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-4.3]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-5.1]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-5.2]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-5.3]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-5.4]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-5.5]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-6.1]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-6.2]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-6.3]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-6.4]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-6.5]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-6.6]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-7.1]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-7.2]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[lesson-7.3]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[pd-neut-cwl_cosio-d20]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[pd-neut-cwl_cosio-d20_2k]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[pd-neut-cwl_cosio-d20_scan-213f]
@@ -265520,6 +265563,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::t
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[pd-neut-cwl_lbco-hrpt]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[pd-neut-cwl_lbco_simulation]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[pd-neut-cwl_lmo-echidna]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[pd-neut-cwl_nio-d20_synthetic]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[pd-neut-cwl_y2o3-spodi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[pd-neut-cwl_yalo3-al2o3-spodi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[pd-neut-tof_cecoal-polaris]
@@ -265537,6 +265581,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::t
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[sc-neut-cwl_tb2ti2o7-heidi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[sc-neut-cwl_tb2ti2o7-heidi_simulation]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[sc-neut-tof_taurine-senju]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[tour-preferences]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::test_every_manifest_title_and_callout_renders_emphasis_without_raw_markers[tour-sidebar]
 0.000	tests/system/py/test_tutorial_callout_markup.py::test_real_renderer_positive_and_literal_strip_title_escape_controls
 0.000	tests/system/py/test_tutorial_case_ownership.py::test_a_missing_manual_construction_action_cannot_be_replaced_by_an_example[0]
 0.000	tests/system/py/test_tutorial_case_ownership.py::test_a_missing_manual_construction_action_cannot_be_replaced_by_an_example[1]
@@ -265575,6 +265621,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_callout_markup.py::t
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_lbco-hrpt]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_lbco_simulation]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_lmo-echidna]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_nio-d20_synthetic]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_y2o3-spodi]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-cwl_yalo3-al2o3-spodi]
 0.000	tests/system/py/test_tutorial_clean_wheel.py::test_every_tutorial_executes_to_the_end_in_its_own_wheel_only_environment[pd-neut-tof_cecoal-polaris]
@@ -265599,6 +265646,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_lbco-hrpt]
 0.300	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_lbco_simulation]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_lmo-echidna]
+UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_nio-d20_synthetic]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_y2o3-spodi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-cwl_yalo3-al2o3-spodi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_tutorial_clean_wheel.py::test_executed_notebook_outputs_also_use_official_addresses[pd-neut-tof_cecoal-polaris]
@@ -270799,6 +270847,42 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_untitled_recovery.py::test_un
 0.000	tests/system/py/test_visible_tutorial_actions.py::test_deleting_any_visible_web_action_keeps_the_independent_recipe[2]
 0.000	tests/system/py/test_visible_tutorial_actions.py::test_deleting_any_visible_web_action_keeps_the_independent_recipe[3]
 0.000	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[interface]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-1.1]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-1.2]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-1.3]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-2.1]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-2.2]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-2.3]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-2.4]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-2.5]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.10]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.11]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.1]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.2]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.3]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.4]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.5]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.6]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.7]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.8]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-3.9]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-4.1]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-4.2]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-4.3]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-5.1]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-5.2]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-5.3]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-5.4]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-5.5]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-6.1]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-6.2]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-6.3]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-6.4]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-6.5]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-6.6]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-7.1]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-7.2]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[lesson-7.3]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[pd-neut-cwl_cosio-d20]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[pd-neut-cwl_cosio-d20_2k]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[pd-neut-cwl_cosio-d20_scan-213f]
@@ -270806,6 +270890,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[pd-neut-cwl_lbco-hrpt]
 0.000	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[pd-neut-cwl_lbco_simulation]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[pd-neut-cwl_lmo-echidna]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[pd-neut-cwl_nio-d20_synthetic]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[pd-neut-cwl_y2o3-spodi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[pd-neut-cwl_yalo3-al2o3-spodi]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[pd-neut-tof_cecoal-polaris]
@@ -270823,6 +270908,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[sc-neut-cwl_tb2ti2o7-heidi]
 0.000	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[sc-neut-cwl_tb2ti2o7-heidi_simulation]
 UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[sc-neut-tof_taurine-senju]
+UNMEASURED:failed-in-this-run	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[tour-preferences]
+0.000	tests/system/py/test_visible_tutorial_actions.py::test_every_authored_step_is_one_visible_operation[tour-sidebar]
 0.000	tests/system/py/test_visible_tutorial_actions.py::test_hidden_multi_control_action_is_detected_even_when_its_target_exists[aliases:a=site.x]
 0.000	tests/system/py/test_visible_tutorial_actions.py::test_hidden_multi_control_action_is_detected_even_when_its_target_exists[background-estimated:points=21]
 0.000	tests/system/py/test_visible_tutorial_actions.py::test_hidden_multi_control_action_is_detected_even_when_its_target_exists[download:structure:sample=sample]
