@@ -565,7 +565,6 @@ AppDialog {
                 sourceComponent: Component {
                     DataTable {
                         id: listView
-                        objectName: "magnetic.candidates"
                         objectName: "magnetic.list"
                         clickMarksRow: true
                         clip: true

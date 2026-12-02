@@ -1901,7 +1901,7 @@ Popup {
             "background": "background.list",
             "excludedRegion": "excludedRegions.list",
             "singleCrystal.reflections": "singleCrystal.reflections",
-            "magnetic": "magnetic.candidates"
+            "magnetic": "magnetic.list"
         })
     // A table row's control below what its list shows ("background.intensity.4"), or a parameter's row
     // ("parameters.name@La.adp_iso"): the list scrolled to the row, which builds it.
