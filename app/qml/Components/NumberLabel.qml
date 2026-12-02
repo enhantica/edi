@@ -40,7 +40,7 @@ CellLabel {
     Component.onCompleted: refit()
 
     text: shown
-    implicitWidth: Math.ceil(Math.max(NumberText.renderedWidth(number, metrics), NumberText.renderedWidth(narrow, metrics))) + leftPadding + rightPadding
+    readonly property real measuredNumberWidth: Math.ceil(Math.max(NumberText.renderedWidth(number, metrics), NumberText.renderedWidth(narrow, metrics)))
     font.pixelSize: shown.includes("×10") ? NumberText.fittedPixelSize(shown, width - leftPadding - rightPadding, metrics) : EaStyle.Sizes.fontPixelSize
     // The base's tooltip shows the number in full while the cell shows it shorter or elided.
     fullText: full

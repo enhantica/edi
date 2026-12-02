@@ -6817,6 +6817,8 @@ double tableFreshMeasure(QJSEngine* engine, QQuickItem* cell, const QString& kin
         if (auto* indicator = cell->property("indicator").value<QQuickItem*>())
             return (padded ? left : 0) + indicator->width() + tableFreshNumber(cell, "rightPadding");
     }
+    if (tableFreshHas(cell, "measuredNumberWidth"))
+        return tableFreshPadded(cell, tableFreshNumber(cell, "measuredNumberWidth"));
     if (tableFreshHas(cell, "number")) {
         // The number as script text, as the metrics' advanceWidth receives it from QML.
         const QString text = engine->toScriptValue(cell->property("number")).toString();

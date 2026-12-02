@@ -164,7 +164,9 @@ EaComponents.ListViewParameter {
         "name": item.name,
         "url": Session.documentationUrl(item.uid).toString(),
         "units": item.displayUnits
-    } : ({})
+    } : ({
+            "value": ""
+        })
 
     warned: warningText !== ""
     // A help text set as `ToolTip.text` shows in the cell's popup above (never the attached tooltip Qt draws in its
