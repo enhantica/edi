@@ -132,10 +132,8 @@ std::string stage_of(FitSequenceFamily family, bool xray, const ParameterEntry& 
     if (item == "instrument.calib_twotheta_offset" || item == "instrument.calib_d_to_tof_offset") return "scale";
     if (category == "instrument" && name.starts_with("calib_d_to_tof_")) return "calibration";
     if (category == "peak") {
-        // A joint fit fits each dataset's peak shape, asymmetry included, in its one profile stage (ADR-0118).
-        const char* asymmetry = family == FitSequenceFamily::PowderJoint ? "profile" : "asymmetry";
-        if (name.starts_with("asym_") && name != "asym_beba_limit") return asymmetry;
-        if (name.starts_with("rise_") || name.starts_with("decay_")) return asymmetry;
+        if (name.starts_with("asym_") && name != "asym_beba_limit") return "asymmetry";
+        if (name.starts_with("rise_") || name.starts_with("decay_")) return "asymmetry";
         if (name.starts_with("broad_") || name.starts_with("mixing_")) return "profile";
         return {};
     }
@@ -150,7 +148,9 @@ std::vector<std::string> stage_order(FitSequenceFamily family, bool xray) {
         case FitSequenceFamily::SingleCrystalTof: return {"scale", "extinction", "coordinates", "adp"};
         case FitSequenceFamily::PowderTof:
             return {"scale", "background", "calibration", "profile", "asymmetry", "adp", "coordinates"};
-        case FitSequenceFamily::PowderJoint: return {"scale", "background", "calibration", "profile", "adp", "coordinates"};
+        case FitSequenceFamily::PowderJoint:
+            return {"scale", "background", "calibration", "profile", "asymmetry", "wavelength_ratio", "absorption",
+                    "adp", "coordinates"};
         case FitSequenceFamily::PowderCw:
             if (xray) return {"scale", "background", "profile", "asymmetry", "wavelength_ratio", "absorption", "adp",
                               "coordinates"};
