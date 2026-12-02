@@ -75,6 +75,8 @@ struct FitSequenceStageOutcome {
     std::string first_stopping_rule;
     double chi_square_trial = std::numeric_limits<double>::quiet_NaN();
     std::vector<std::string> retry_removed;
+    std::optional<std::size_t> retry_n_free;
+    std::optional<double> retry_max_abs_correlation;  ///< absent when fewer than two parameters were fitted
     std::vector<std::string> residual_windows;  ///< one structured powder residual summary per bank
     std::vector<FitSequenceCellAnchor> cell_anchors;
 };

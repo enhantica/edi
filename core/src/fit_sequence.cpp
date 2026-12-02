@@ -1082,7 +1082,8 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
         covariance = covariance_of(fitted, path_of);
         if (!covariance.available) return "missing_covariance";
         for (const auto& pair : covariance.pairs)
-            if (!std::isfinite(outcome.pair_correlation) || std::abs(pair.correlation) > std::abs(outcome.pair_correlation)) {
+            if (!outcome.undone &&
+                (!std::isfinite(outcome.pair_correlation) || std::abs(pair.correlation) > std::abs(outcome.pair_correlation))) {
                 outcome.pair_first = pair.first;
                 outcome.pair_second = pair.second;
                 outcome.pair_correlation = pair.correlation;
@@ -1131,7 +1132,13 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
                 if (group.empty()) return fell_back("no_remaining_subset", outcome);
                 failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
                 if (failure == "cancelled") return restore("cancelled", failure);
-                if (failure.empty() && strong_pair(covariance)) failure = "correlation_after_retry";
+                if (failure.empty()) {
+                    outcome.retry_n_free = covariance.population.size();
+                    for (const auto& pair : covariance.pairs)
+                        outcome.retry_max_abs_correlation = std::max(
+                            outcome.retry_max_abs_correlation.value_or(0.0), std::abs(pair.correlation));
+                    if (strong_pair(covariance)) failure = "correlation_after_retry";
+                }
                 if (!failure.empty()) return fell_back("reduced_set_failed:" + failure, outcome);
             }
         } catch (const std::domain_error& error) {
@@ -1261,7 +1268,7 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         for (const auto& anchor : stage.cell_anchors)
             anchors.emplace_back(json::Object{{"bank", anchor.bank}, {"paths", strings(anchor.paths)}});
         auto& rows = stage.name == "reintroduction" || stage.name == "plateau" ? terminal : stages;
-        rows.emplace_back(json::Object{
+        json::Object row{
             {"name", stage.name}, {"scope", stage.scope}, {"tried", strings(stage.tried)},
             {"accepted", strings(stage.accepted)}, {"status", stage.status},
             {"chi_square_before", number_or_null(stage.chi_square_before)},
@@ -1273,7 +1280,12 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
             {"undone", stage.undone}, {"reason", stage.reason}, {"stopping_rule", stage.stopping_rule},
             {"first_stopping_rule", stage.first_stopping_rule}, {"chi_square_trial", number_or_null(stage.chi_square_trial)},
             {"retry_removed", strings(stage.retry_removed)}, {"residual_windows", std::move(windows)},
-            {"cell_anchors", std::move(anchors)}});
+            {"cell_anchors", std::move(anchors)}};
+        if (stage.retry_n_free) {
+            row.emplace_back("retry_n_free", static_cast<double>(*stage.retry_n_free));
+            row.emplace_back("retry_max_abs_correlation", optional_number(stage.retry_max_abs_correlation));
+        }
+        rows.emplace_back(std::move(row));
     }
     const double dof = static_cast<double>(report.n_points) - static_cast<double>(report.n_free);
     json::Object result{
