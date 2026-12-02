@@ -685,9 +685,7 @@ std::vector<std::string> tie_mixed_sites(Project& trial, const FitSequenceOption
                 const auto& second = path(b.adp_iso);
                 if (!in_scope(trial, first, experiments) ||
                     (!contains(group, first.path) && !contains(group, second.path)) ||
-                    contains(options.fixed, first.path) || contains(options.fixed, second.path) ||
-                    (!options.subset.empty() &&
-                     (!contains(options.subset, first.path) || !contains(options.subset, second.path)))) continue;
+                    contains(options.fixed, first.path) || contains(options.fixed, second.path)) continue;
                 if (a.wyckoff_letter != b.wyckoff_letter || !(a.occupancy.value > 0) || !(b.occupancy.value > 0) ||
                     a.occupancy.value.get() + b.occupancy.value.get() > 1.0 + 1e-6)
                     throw std::invalid_argument("the mixed site identity is ambiguous");
@@ -720,6 +718,7 @@ std::vector<std::string> tie_mixed_sites(Project& trial, const FitSequenceOption
                         aliases.push_back({id, entry.path});
                     return id;
                 };
+                // The subset chooses the independent direction. The peer becomes dependent and is never freed.
                 const bool keep_second = !contains(group, first.path) && contains(group, second.path);
                 const auto owner = alias(keep_second ? second : first);
                 const auto dependent = alias(keep_second ? first : second);
@@ -1240,7 +1239,7 @@ std::pair<const char*, const char*> suggested_action(const FitSequenceReport& re
 }  // namespace
 
 std::string fit_sequence_report_json(const FitSequenceReport& report) {
-    json::Array banks, parameters, stages, relations;
+    json::Array banks, parameters, stages, terminal, relations;
     for (const auto& bank : report.banks) {
         json::Object item{{"name", bank.name}, {"n_points", static_cast<double>(bank.n_points)},
                           {"rwp", number_or_null(bank.rwp)}, {"chi_square", number_or_null(bank.chi_square)}};
@@ -1261,7 +1260,8 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         for (const auto& window : stage.residual_windows) windows.push_back(json::parse(window));
         for (const auto& anchor : stage.cell_anchors)
             anchors.emplace_back(json::Object{{"bank", anchor.bank}, {"paths", strings(anchor.paths)}});
-        stages.emplace_back(json::Object{
+        auto& rows = stage.name == "reintroduction" || stage.name == "plateau" ? terminal : stages;
+        rows.emplace_back(json::Object{
             {"name", stage.name}, {"scope", stage.scope}, {"tried", strings(stage.tried)},
             {"accepted", strings(stage.accepted)}, {"status", stage.status},
             {"chi_square_before", number_or_null(stage.chi_square_before)},
@@ -1295,7 +1295,8 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         {"relations", std::move(relations)},
         {"relations_added", strings(report.relations_added)},
         {"parameters", std::move(parameters)},
-        {"stages", std::move(stages)}};
+        {"stages", std::move(stages)},
+        {"terminal_trials", std::move(terminal)}};
     if (single_crystal(report)) {
         result.emplace_back("rf_squared", optional_number(report.rp));
         result.emplace_back("wrf_squared", optional_number(report.rwp));

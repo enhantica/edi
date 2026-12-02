@@ -81,10 +81,12 @@ sequence.
   remaining subset, a failed or unavailable check, missing prerequisites or an engine refusal stop the sequence at the
   last accepted state with a typed reason.
 - **Stop.** Every stage is completed or skipped. After the last, at most one more same-set fit tests
-  `|χ²ᵣ,new − χ²ᵣ,old| ≤ 0.001 × max(1, |χ²ᵣ,old|)`. The final reintroduction and plateau fits each have their own row and stopping rule. A rejected plateau fit leaves
+  `|χ²ᵣ,new − χ²ᵣ,old| ≤ 0.001 × max(1, |χ²ᵣ,old|)`. The final reintroduction and plateau fits each have their own
+  `terminal_trials` row and stopping rule. The `stages` list describes the plan. A rejected plateau fit leaves
   the accepted result in place and ends at the pass limit.
 - **Mixed sites.** Before the ADP stage, atoms sharing a site in one phase get one shared isotropic displacement
-  relation, reusing a matching one; occupancies stay fixed; a request to keep distinct ADPs wins.
+  relation, reusing a matching one. Only the selected independent direction is freed. The peer follows as a dependent
+  parameter unless explicitly fixed. Occupancies stay fixed and a request to keep distinct ADPs wins.
 - **Result.** One structured report: the summary (scope, stop reason, N, P, N − P, χ²ᵣ, Rp, Rwp and Rexp for powder,
   R(F²) and wR(F²) for single crystal, pooled and per dataset for joint fits), the free parameters with s.u. or the
   reason one is missing, the relations, and every stage. The desktop panel shows it as its own card, the same for every

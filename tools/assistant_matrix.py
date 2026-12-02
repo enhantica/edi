@@ -432,16 +432,7 @@ def sequence_problems(case: str, report: dict) -> list[str]:
     problems = []
     status = report.get('status')
     reason = report.get('reason')
-    stages = report.get('stages', [])
-    split = next(
-        (
-            i
-            for i, stage in enumerate(stages)
-            if stage.get('name') in {'reintroduction', 'plateau'}
-        ),
-        len(stages),
-    )
-    planned, terminal = stages[:split], stages[split:]
+    planned, terminal = report.get('stages', []), report.get('terminal_trials', [])
     states = [stage.get('status') for stage in planned]
     completed = status == 'completed' and reason in {'plateau', 'pass_limit'}
     hand_back_reasons = {
@@ -485,7 +476,9 @@ def sequence_problems(case: str, report: dict) -> list[str]:
     if not finite(report.get('reduced_chi_square')):
         problems.append('the standard fit has no finite reduced chi-square')
     stage_problems = [
-        accepted_stage_problem(stage) for stage in stages if stage.get('status') in accepted_states
+        accepted_stage_problem(stage)
+        for stage in planned + terminal
+        if stage.get('status') in accepted_states
     ]
     problems.extend(problem for problem in stage_problems if problem)
     return problems

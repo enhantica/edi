@@ -43,6 +43,8 @@ def fit():
                 'chi_square_after': 3.2,
             },
             *[{'name': name, 'scope': '', 'status': 'skipped'} for name in SCHEDULE[1:]],
+        ],
+        'terminal_trials': [
             {
                 'name': 'plateau',
                 'scope': '',
@@ -68,8 +70,8 @@ def test_standard_fit_requires_order_and_a_real_correlation_retry(fit):
         first_stopping_rule='chi_square_change',
         chi_square_trial=3.1,
     )
-    fit['stages'].insert(
-        -1, {'name': 'reintroduction', 'scope': '', 'status': 'rejected', 'tried': ['c']}
+    fit['terminal_trials'].insert(
+        0, {'name': 'reintroduction', 'scope': '', 'status': 'rejected', 'tried': ['c']}
     )
     assert matrix.sequence_problems(CASE, fit) == []
     fit['stages'][1:3] = fit['stages'][1:3][::-1]
@@ -92,6 +94,7 @@ def test_joint_opening_requires_each_released_cell_to_have_one_seed_bank():
 def test_hand_back_requires_a_matching_terminal_reason(fit):
     fit.update(status='handed_back', reason='missing_covariance')
     fit['stages'] = fit['stages'][:2]
+    fit['terminal_trials'] = []
     fit['stages'][-1].update(status='handed_back', reason='missing_covariance')
     assert matrix.sequence_problems(CASE, fit) == []
     fit['stages'][-1]['reason'] = 'different_reason'
