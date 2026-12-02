@@ -227,6 +227,8 @@ def test_beer_requires_the_weighted_fullprof_objective(beer_report, beer_objecti
 def test_beer_rejects_a_lower_objective_on_different_inputs(
     tmp_path, monkeypatch, beer_report, relative, original, replacement, reason
 ):
+    checkout_cases = matrix.CASES
+    expected_inputs = matrix.fixture_hashes(matrix.BEER_CASE)
     example = tmp_path / matrix.BEER_CASE
     shutil.copytree(matrix.CASES / matrix.BEER_CASE, example)
     target = example / 'project' / relative
@@ -239,6 +241,34 @@ def test_beer_rejects_a_lower_objective_on_different_inputs(
         'An equal count or lower objective must never hide a changed BEER input'
     )
     assert 'below_reference' not in numbers
+
+    oracles = matrix.reference_oracles()
+    alternate_banks = {}
+    oracles.beer_project_problems(
+        example / 'project', oracles.beer_reference_banks(), evidence=alternate_banks
+    )
+    assert all(
+        bank['edi']['count'] == bank['fullprof']['count'] for bank in alternate_banks.values()
+    )
+    alternate_inputs = {
+        name: matrix.hashlib.sha256((example / 'project' / name).read_bytes()).hexdigest()
+        for name in expected_inputs
+    }
+    monkeypatch.setattr(matrix, 'CASES', checkout_cases)
+    monkeypatch.setattr(matrix, 'provenance_problems', lambda *_args: [])
+    monkeypatch.setattr(matrix, 'compliance', lambda *_args: [])
+    call = {'tool': 'run_fit_sequence', 'arguments': {}, 'reply': {'report': beer_report}}
+    monkeypatch.setattr(matrix, 'tool_calls', lambda *_args: [call])
+    (tmp_path / 'project-inputs.json').write_text(json.dumps(expected_inputs))
+    record = tmp_path / 'record.json'
+    args = argparse.Namespace(judge=False)
+    record.write_text(json.dumps({'outcome': 'ended', 'project_inputs': expected_inputs}))
+    assert matrix.check_run(matrix.BEER_CASE, tmp_path, 0, args, show=False)['green']
+    record.write_text(json.dumps({'outcome': 'ended', 'project_inputs': alternate_inputs}))
+    row = matrix.check_run(matrix.BEER_CASE, tmp_path, 0, args, show=False)
+    assert not row['green'] and not row['numbers']['failed']
+    assert 'below_reference' not in row['numbers']
+    assert 'copied project inputs differ from the matrix checkout' in row['compliance']
 
 
 def test_beer_lower_objective_still_checks_every_parameter(beer_report, beer_objective):
@@ -465,11 +495,12 @@ def test_judge_requires_a_successful_process_and_boolean(monkeypatch, returncode
 
 
 def test_process_exit_is_part_of_each_row_verdict(monkeypatch, tmp_path):
-    monkeypatch.setattr(
-        matrix,
-        'load',
-        lambda path, fallback: {'outcome': 'ended'} if path.name == 'record.json' else fallback,
+    inputs = {'project.edi': 'a' * 64}
+    (tmp_path / 'project-inputs.json').write_text(json.dumps(inputs))
+    (tmp_path / 'record.json').write_text(
+        json.dumps({'outcome': 'ended', 'project_inputs': inputs})
     )
+    monkeypatch.setattr(matrix, 'fixture_hashes', lambda *_args: inputs)
     monkeypatch.setattr(matrix, 'compliance', lambda *_args: [])
     monkeypatch.setattr(matrix, 'provenance_problems', lambda *_args: [])
     monkeypatch.setattr(matrix, 'recording', lambda *_args, **_kwargs: {})

@@ -158,6 +158,8 @@ For a fit admitted below the FullProf interval, the summary retains the objectiv
 counts and free counts, each bank's included mask and weight on both sides, and each fitted value with its
 reference and absolute limit or reference question. The mask digest is SHA-256 over the sorted included
 coordinates encoded as big-endian binary64 values.
+The runner records the checkout's project file hashes before launch. The desktop checks its private copy against
+those hashes before opening it, and the runner admits its result when the copy and the checked inputs agree.
 
 Capture uses ChatGPT GPT-6.2 Sol at medium effort through the bundled Codex 0.172.0 runtime
 (owner, 2026-12-02). `tools/assistant_matrix.py --capture --approve` runs the seven comparison cases with

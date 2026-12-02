@@ -18,6 +18,7 @@
 // record lists each question and the answer given.
 #include <QCryptographicHash>
 #include <QDir>
+#include <QDirIterator>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QGuiApplication>
@@ -66,6 +67,23 @@ QString sha256(const QByteArray& bytes) {
     return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
 }
 
+QJsonObject project_inputs(const QString& path) {
+    const QDir root(path);
+    QDirIterator files(path, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
+                       QDirIterator::Subdirectories);
+    QJsonObject hashes;
+    while (files.hasNext()) {
+        const auto info = files.nextFileInfo();
+        if (info.isSymLink()) return {};
+        if (info.isDir()) continue;
+        QFile file(info.filePath());
+        QCryptographicHash hash(QCryptographicHash::Sha256);
+        if (!info.isFile() || !file.open(QIODevice::ReadOnly) || !hash.addData(&file)) return {};
+        hashes.insert(root.relativeFilePath(info.filePath()), QString::fromLatin1(hash.result().toHex()));
+    }
+    return hashes;
+}
+
 QJsonObject runtime_identity() {
     const QString executable = CodexAgent::executable();
     QFile file(executable);
@@ -99,7 +117,14 @@ class MatrixRun : public QObject {
         assistant_->setShowActions(qEnvironmentVariableIntValue("EDI_MATRIX_SHOW") != 0);
         const QString project = qEnvironmentVariable("EDI_MATRIX_PROJECT");
         const QString copy = copies_.isValid() ? copy_cli_project(project, QDir(copies_.path())) : QString();
-        if (project.isEmpty() || copy.isEmpty() || !session_->openProject(QUrl::fromLocalFile(copy)))
+        if (project.isEmpty() || copy.isEmpty())
+            return finish(QStringLiteral("refused"), QStringLiteral("cannot copy ") + project);
+        project_inputs_ = project_inputs(copy);
+        QFile expected(dir_.filePath(QStringLiteral("project-inputs.json")));
+        if (project_inputs_.isEmpty() || !expected.open(QIODevice::ReadOnly) ||
+            QJsonDocument::fromJson(expected.readAll()).object() != project_inputs_)
+            return finish(QStringLiteral("refused"), QStringLiteral("copied project inputs differ from the matrix checkout"));
+        if (!session_->openProject(QUrl::fromLocalFile(copy)))
             return finish(QStringLiteral("refused"), QStringLiteral("cannot open ") + project);
         clock_.start();
         step_.setInterval(250);
@@ -235,6 +260,7 @@ class MatrixRun : public QObject {
         QJsonObject record{{"outcome", outcome},
                            {"message", message},
                            {"project", qEnvironmentVariable("EDI_MATRIX_PROJECT")},
+                           {"project_inputs", project_inputs_},
                            {"show_actions", qEnvironmentVariableIntValue("EDI_MATRIX_SHOW") != 0},
                            {"edi_revision", QString::fromUtf8(edi::build_commit())},
                            {"instructions_sha256", sha256(QByteArray::fromStdString(edi::assistant::instructions()))},
@@ -266,6 +292,7 @@ class MatrixRun : public QObject {
     QSet<QString> answered_;
     QJsonArray questions_;
     QJsonObject runtime_;
+    QJsonObject project_inputs_;
     QString prompt_, model_, effort_;
 };
 

@@ -96,6 +96,7 @@ def run_app(app: Path, case: str, out: Path, args: argparse.Namespace, *, show: 
         shutil.rmtree(out)
     settings = out / 'settings'
     (settings / 'EasyDiffraction/EasyDiffraction').mkdir(parents=True)
+    (out / 'project-inputs.json').write_text(json.dumps(fixture_hashes(case)), encoding='utf-8')
     env = dict(os.environ)
     env.update({
         'EDI_MATRIX_DIR': str(out),
@@ -722,8 +723,8 @@ def crysta_revision() -> str:
     return found[1] if found else 'unknown'
 
 
-def fixture_digest(case: str) -> str:
-    """SHA-256 of the compact sorted JSON of each tracked project file's SHA-256 by path."""
+def fixture_hashes(case: str) -> dict[str, str]:
+    """Each tracked project input's SHA-256, keyed by its relative path."""
     project = CASES / case / 'project'
     listed = subprocess.run(
         ['git', 'ls-files', '-z', '--', str(project)],
@@ -732,13 +733,18 @@ def fixture_digest(case: str) -> str:
         check=True,
     ).stdout
     # Tracked files only: a scan's analysis/results*.csv is an output, not an input of the case.
-    files = {
+    return {
         (ROOT / name).relative_to(project).as_posix(): hashlib.sha256(
             (ROOT / name).read_bytes()
         ).hexdigest()
         for name in listed.decode().split('\0')
         if name
     }
+
+
+def fixture_digest(case: str, *, hashes: dict[str, str] | None = None) -> str:
+    """SHA-256 of the compact sorted project input hashes."""
+    files = fixture_hashes(case) if hashes is None else hashes
     text = json.dumps(files, sort_keys=True, separators=(',', ':'))
     return hashlib.sha256(text.encode()).hexdigest()
 
@@ -883,7 +889,15 @@ def provenance_problems(record: dict, exchange: dict) -> list[str]:
     return problems
 
 
-def recording(case: str, exchange: dict, calls: list[dict], report: dict, *, show: bool) -> dict:
+def recording(
+    case: str,
+    exchange: dict,
+    calls: list[dict],
+    report: dict,
+    *,
+    show: bool,
+    project_inputs: dict[str, str] | None = None,
+) -> dict:
     """The normalized exchange CI replays: no paths, accounts or ids."""
     return {
         'schema': 'edi.assistant-matrix-recording/1',
@@ -899,7 +913,7 @@ def recording(case: str, exchange: dict, calls: list[dict], report: dict, *, sho
         'runtime': exchange['runtime'],
         'instruction_digest': instruction_digest(),
         'instructions_sha256': exchange['instructions_sha256'],
-        'fixture_digest': fixture_digest(case),
+        'fixture_digest': fixture_digest(case, hashes=project_inputs),
         'submitted_prompt': exchange['submitted_prompt'],
         'assistant_terminal': exchange['assistant_terminal'],
         # The standard fit's report format version, which names the sequence's rules (ADR-0118).
@@ -952,15 +966,32 @@ def check_run(case: str, out: Path, code: int, args: argparse.Namespace, *, show
     )
     row['compliance'] = compliance(case, calls, transcript, report)
     row['compliance'].extend(provenance_problems(record, exchange))
+    expected_inputs = load(out / 'project-inputs.json', {})
+    copied_inputs = record.get('project_inputs')
+    inputs_match = bool(expected_inputs) and expected_inputs == copied_inputs == fixture_hashes(
+        case
+    )
+    if not inputs_match:
+        row['compliance'].append('copied project inputs differ from the matrix checkout')
     row['judge'] = (
         judge(transcript, case, reply.get('report_table', ''), args)
         if args.judge
         else {'verdict': 'not run', 'notes': ''}
     )
-    saved = recording(case, exchange, calls, report, show=show)
+    saved = recording(
+        case,
+        exchange,
+        calls,
+        report,
+        show=show,
+        project_inputs=copied_inputs if isinstance(copied_inputs, dict) else None,
+    )
     if evidence := row['numbers'].get('below_reference'):
-        evidence['edi_revision'] = saved['edi_revision']
-        evidence['fixture_digest'] = saved['fixture_digest']
+        if inputs_match:
+            evidence['edi_revision'] = saved['edi_revision']
+            evidence['fixture_digest'] = saved['fixture_digest']
+        else:
+            del row['numbers']['below_reference']
     (out / 'recording.json').write_text(
         json.dumps(saved, indent=1) + '\n',
         encoding='utf-8',
