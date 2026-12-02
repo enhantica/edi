@@ -154,6 +154,7 @@ nav:
           - "ADR-0118 The Info tab": dev/adrs/0118-the-info-tab.md
           - "ADR-0119 Lesson records and the learning path": dev/adrs/0119-lesson-records.md
           - "ADR-0120 Tutorial inspection before every release": dev/adrs/0120-tutorial-inspection-before-a-release.md
+          - "ADR-0121 CI builds once per platform, then runs balanced test shards": dev/adrs/0121-ci-builds-once-then-balanced-shards.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md

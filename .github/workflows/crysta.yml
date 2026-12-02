@@ -48,6 +48,7 @@ jobs:
       probe: ${{ steps.plan.outputs.probe }}
       performance: ${{ steps.plan.outputs.performance }}
       python_full: ${{ steps.plan.outputs.python_full }}
+      python_shards: ${{ steps.plan.outputs.python_shards }}
       edi: ${{ steps.plan.outputs.edi }}
       pr: ${{ steps.plan.outputs.pr }}
     steps:
@@ -131,6 +132,8 @@ jobs:
           nightly='{"group":"nightly","select":"nightly","part":"1/4"},{"group":"nightly","select":"nightly","part":"2/4"},{"group":"nightly","select":"nightly","part":"3/4"},{"group":"nightly","select":"nightly","part":"4/4"}'
           case "$set_" in night | release | probe) python_full="[$nightly,$others]" ;; *) python_full="[$others]" ;; esac
           json=$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1].split()))' "$rows")
+          # The Linux shard count of the one committed table (ADR-0121).
+          python_shards=$(python3 -c 'import json; n = json.load(open("tools/ci/ci-shards.json"))["shards"]["Linux"]; print(json.dumps([f"{k}/{n}" for k in range(1, n + 1)]))')
           echo "crysta rows ($set_): ${rows:-none}; inputs changed: $INPUTS_CHANGED"
           {
             echo "rows=$json"
@@ -138,6 +141,7 @@ jobs:
             echo "probe=$([ "$set_" = probe ] && echo true || echo false)"
             echo "performance=$performance"
             echo "python_full=$python_full"
+            echo "python_shards=$python_shards"
             echo "edi=$EDI"
             echo "pr=$PR"
           } >> "$GITHUB_OUTPUT"
@@ -483,8 +487,13 @@ jobs:
   python:
     needs: plan
     if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && contains(fromJSON(needs.plan.outputs.rows), 'python')
-    name: python · Linux
+    # Shards balanced by crysta's committed test times (tools/ci/crysta_pytest.py, ADR-0121).
+    name: python · Linux · ${{ matrix.shard }}
     environment: crysta-sdk
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.python_shards) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     defaults:
@@ -530,6 +539,7 @@ jobs:
         if: needs.plan.outputs.skip != 'true'
         env:
           COVERAGE_CORE: sysmon
+          CRYSTA_PYTEST_SHARD: ${{ matrix.shard }}
           CRYSTA_PYTEST_RECORD: ${{ runner.temp }}/findings/pytest.jsonl
           # A failed test's message and traceback can quote crysta's tests or corpus. The temp root sits
           # outside /tmp/pytest-of-*, which a crysta workflow step its tests run empties.

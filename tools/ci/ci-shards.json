@@ -1,0 +1,9 @@
+{
+  "about": "Test shards per platform for ci.yml and crysta.yml (ADR-0121): each platform builds once, then runs this many shards balanced by committed test times.",
+  "shards": {
+    "Linux": 4,
+    "Windows": 3,
+    "macOS": 2,
+    "WebAssembly": 1
+  }
+}
