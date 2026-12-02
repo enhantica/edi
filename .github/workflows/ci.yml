@@ -1,10 +1,11 @@
 # edi's CI for a public repository, on GitHub-hosted runners. The runner of each platform is named
 # once, as a YAML anchor: `&linux` and `&macos` on the `changes` job.
 #
-# Each platform's jobs start only once that platform's inputs exist: its crysta SDK (the `sdk-*` jobs)
-# and its native build (`native`, `native-macos`; Windows builds in its own one job). A job that started first would hold
-# its runner while it waited, and the hosted macOS runners are few: jobs waiting in all of them once kept
-# the macOS SDK build they waited for from ever starting.
+# Each platform has one job (`Linux`, `macOS`, `Windows`) that builds the native code once and runs the native, core,
+# CLI and app checks on it. A platform's jobs start only once its inputs exist: its crysta SDK (the `sdk-*` jobs), and
+# for the macOS static and system jobs the whole `macOS` job. A job that started first would hold its runner while it
+# waited, and the hosted macOS runners are few: jobs waiting in all of them once kept the macOS SDK build they waited
+# for from ever starting. The Linux jobs that reuse the native build wait for its upload instead (edi-native).
 #
 # A pull request into `dev` is a task's round and runs the Linux jobs only; a pull request into
 # `main` (the release from `dev`), a push to `main` or `dev` and a dispatch run every platform (ADR-0115), and
@@ -175,22 +176,25 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash tools/ci/lint.sh policy
 
-  native:
-    name: native · ${{ matrix.platform }}
-    if: github.event.pull_request.head.repo.fork == false
+  # Each platform in one job (owner record 2026-11-30): the native build once, then the native, core, CLI and app
+  # checks, each running even when one before it failed, so one run names every red of the platform. audit, docs,
+  # notebooks, static and the WebAssembly app restore this native build; the system jobs this app.
+  linux:
+    name: Linux
+    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false }}
     environment: crysta-sdk
     needs: [changes, sdk-linux]
     env:
+      APP_PLATFORM: Linux
+      PLATFORM_SDK: linux-64
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-    strategy:
-      matrix:
-        include:
-          - {platform: Linux, runner: *linux, sdk: linux-64}
-    runs-on: ${{ matrix.runner }}
+      # edi's own C++ builds without a warning (ADR-0093).
+      EDI_WERROR: 'ON'
+    runs-on: *linux
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
-    steps: &native-steps
+    steps: &platform-steps
       - &windows-git
         name: Enable long paths on Windows
         if: runner.os == 'Windows'
@@ -207,21 +211,25 @@ jobs:
         with:
           toolset: '14.44'
       - uses: ./.github/actions/setup-pixi
-      # The compiler cache (core), between runs: this job keeps it for the next run.
+      - name: Keep the selected Bash available to test subprocesses
+        shell: bash
+        run: python tools/ci/native_shell.py "$BASH"
+      # One compiler cache for the whole build, native code and app, kept right after the app build below.
       - id: ccache
         uses: ./.github/actions/ccache
         with:
-          max-size: 400M
-      - uses: actions/cache/restore@v4
+          max-size: 1G
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.cache/edi-ccache
-          key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ccache2-core-${{ steps.ccache.outputs.key-prefix }}
-            ccache2-core-${{ runner.os }}-${{ runner.arch }}-
+            ccache2-app-${{ steps.ccache.outputs.key-prefix }}
+            ccache2-app-${{ runner.os }}-${{ runner.arch }}-
       - uses: ./.github/actions/crysta-sdk
         with:
-          platform: ${{ matrix.sdk }}
+          platform: ${{ env.PLATFORM_SDK }}
       - &crysta-source
         name: crysta's source, whose lines no later step prints or stores
         uses: ./.github/actions/crysta-source
@@ -238,7 +246,7 @@ jobs:
         run: pixi run python tools/ci/edi_native.py pack --out build/edi-native-artifact
       - uses: ./.github/actions/store
         with:
-          artifact: edi-native-${{ matrix.sdk }}
+          artifact: edi-native-${{ env.PLATFORM_SDK }}
           path: build/edi-native-artifact
           retention-days: 7
           if-no-files-found: error
@@ -249,120 +257,6 @@ jobs:
       - name: Standalone and Python fit output agree
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: pixi run --skip-deps cli-stream-parity
-      - name: Save the native compiler cache after the attempt
-        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
-        uses: ./.github/actions/store
-        with:
-          ccache: pixi run --skip-deps python
-          path: ~/.cache/edi-ccache
-          key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
-
-  native-macos:
-    name: native · ${{ matrix.platform }}
-    if: github.event.pull_request.head.repo.fork == false && needs.changes.outputs.full == 'true'
-    environment: crysta-sdk
-    needs: [changes, sdk-macos]
-    env:
-      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-    strategy:
-      matrix:
-        include:
-          - {platform: macOS, runner: *macos, sdk: osx-arm64}
-    runs-on: ${{ matrix.runner }}
-    defaults:
-      run:
-        shell: python3 tools/ci/public_log.py {0}
-    steps: *native-steps
-
-  audit:
-    name: audit
-    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
-    environment: crysta-sdk
-    # After this platform's native build, which it restores. It runs even when the native tests or core fail,
-    # so one round lists every failure.
-    needs: [changes, native]
-    defaults:
-      run:
-        shell: python3 tools/ci/public_log.py {0}
-    runs-on: *linux
-    env:
-      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-pixi
-      # The compiler cache (core), between runs: the native job keeps it; this job only reads it.
-      - id: ccache
-        uses: ./.github/actions/ccache
-        with:
-          max-size: 400M
-      - uses: actions/cache/restore@v4
-        with:
-          path: ~/.cache/edi-ccache
-          key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ccache2-core-${{ steps.ccache.outputs.key-prefix }}
-            ccache2-core-${{ runner.os }}-${{ runner.arch }}-
-      - uses: ./.github/actions/crysta-sdk
-        with:
-          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
-      - uses: ./.github/actions/edi-native
-        with:
-          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
-      - *crysta-source
-      - name: Build the native code
-        run: pixi run core-build
-      - name: Runtime-manifest equality audit
-        run: pixi run per-pr-audit
-
-  core:
-    name: core · ${{ matrix.platform }}
-    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false }}
-    environment: crysta-sdk
-    needs: [changes, native]
-    env:
-      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-      # edi's own C++ builds without a warning (ADR-0093), MSVC's /W4 set included.
-      EDI_WERROR: 'ON'
-    strategy:
-      matrix:
-        include:
-          - {platform: Linux, runner: *linux, sdk: linux-64}
-    runs-on: ${{ matrix.runner }}
-    defaults:
-      run:
-        shell: python3 tools/ci/public_log.py {0}
-    steps: &core-steps
-      - *windows-git
-      - *native-checkout
-      - *windows-compiler
-      - uses: ./.github/actions/setup-pixi
-      - name: Keep the selected Bash available to test subprocesses
-        shell: bash
-        run: python tools/ci/native_shell.py "$BASH"
-      # The compiler cache (core), between runs: the native job keeps it; this job only reads it.
-      - id: ccache
-        uses: ./.github/actions/ccache
-        with:
-          max-size: 400M
-      - uses: actions/cache/restore@v4
-        with:
-          path: ~/.cache/edi-ccache
-          key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ccache2-core-${{ steps.ccache.outputs.key-prefix }}
-            ccache2-core-${{ runner.os }}-${{ runner.arch }}-
-      - uses: ./.github/actions/crysta-sdk
-        with:
-          platform: ${{ matrix.sdk }}
-      - uses: ./.github/actions/edi-native
-        with:
-          platform: ${{ matrix.sdk }}
-      - *crysta-source
-      - name: Build the native code
-        id: build
-        run: pixi run core-build
       # Each check and test tier below needs only the build, so it runs and reports even when an earlier one failed.
       - name: The crysta consumer proof
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -381,11 +275,7 @@ jobs:
       # integration here, and the system tier in the three `system` jobs below, which pull requests skip.
       - name: Tests (declared group, C++ unit, unit and integration)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: |
-          status=0
-          pixi run cpp-test || status=1
-          pixi run core-tests || status=1
-          exit $status
+        run: pixi run --skip-deps core-tests
         env:
           # Name every test over a second, so a slow one shows in the log.
           PYTEST_ADDOPTS: --durations=0 --durations-min=1
@@ -393,592 +283,24 @@ jobs:
           EDI_RUN_WEEKLY_ONLY: ${{ github.event.schedule == '15 2 * * 0' }}
       # It takes about 8 minutes, so it runs on main pushes, the nightly and manual runs, not on pull requests.
       - name: The two-thread witness (ThreadSanitizer)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.platform == 'Linux' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && env.APP_PLATFORM == 'Linux' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) }}
         # A hang must fail the step instead of holding the run.
         timeout-minutes: 20
         run: pixi run --skip-deps tsan-worker
-
-  core-macos:
-    name: core · ${{ matrix.platform }}
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false }}
-    environment: crysta-sdk
-    needs: [changes, native-macos]
-    env:
-      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-      EDI_WERROR: 'ON'
-    strategy:
-      matrix:
-        include:
-          - {platform: macOS, runner: *macos, sdk: osx-arm64}
-    runs-on: ${{ matrix.runner }}
-    defaults:
-      run:
-        shell: python3 tools/ci/public_log.py {0}
-    steps: *core-steps
-
-  # The declared group's system tier, split into three parts by pytest-split on recorded test times
-  # (tools/ci/system-tests-part.sh). A test with no recorded time counts as the average. Each part
-  # keeps its durations as an artifact, and on main the `system durations` job merges them for the
-  # next run's split.
-  system:
-    name: system · ${{ matrix.platform }} · ${{ matrix.part }}/3
-    # The system tier takes 15 to 25 minutes a part, so only the nightly and manual runs take it.
-    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && (github.event_name == 'schedule' || inputs.release == true) }}
-    environment: crysta-sdk
-    # The tests that drive the app run the app and its test runner the app job built (edi-app-<platform>), so no
-    # system job compiles them. Each platform waits for its own app job only (system-macos below).
-    needs: [changes, app]
-    env:
-      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: Linux
-            part: 1
-            runner: *linux
-            sdk: linux-64
-          - platform: Linux
-            part: 2
-            runner: *linux
-            sdk: linux-64
-          - platform: Linux
-            part: 3
-            runner: *linux
-            sdk: linux-64
-    defaults:
-      run:
-        shell: python3 tools/ci/public_log.py {0}
-    runs-on: ${{ matrix.runner }}
-    steps: &system-steps
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/setup-pixi
-      # The compiler cache (core), between runs: the native job keeps it; this job only reads it.
-      - id: ccache
-        uses: ./.github/actions/ccache
-        with:
-          max-size: 400M
-      - uses: actions/cache/restore@v4
-        with:
-          path: ~/.cache/edi-ccache
-          key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ccache2-core-${{ steps.ccache.outputs.key-prefix }}
-            ccache2-core-${{ runner.os }}-${{ runner.arch }}-
-      - uses: ./.github/actions/crysta-sdk
-        with:
-          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
-      - uses: ./.github/actions/edi-native
-        with:
-          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
-      - *crysta-source
-      - name: Build the native code
-        run: pixi run core-build
-      # Each platform's app job keeps its app as soon as it is built. Whenever that job ran, each part restores its
-      # own platform's app, and a part whose app was never built fails here.
-      - name: Fetch the app and its test runner the app job built
-        if: (matrix.platform == 'Linux' && needs.app.result || needs.app-macos.result) != 'skipped'
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            build/app/app/edi_app
-            build/app/app/edi_app_tests
-            build/app/app/edi_assistant_guard
-          key: edi-app-${{ matrix.platform }}-${{ github.run_id }}
-          fail-on-cache-miss: true
-      # Without it the tests that need it say so themselves.
-      - name: Fetch the tutorial transaction observer the app job built
-        if: (matrix.platform == 'Linux' && needs.app.result || needs.app-macos.result) != 'skipped'
-        uses: actions/cache/restore@v4
-        with:
-          path: build/tutorial-transactions
-          key: edi-observer-${{ matrix.platform }}-${{ github.run_id }}
-      - name: Make them executable
-        if: (matrix.platform == 'Linux' && needs.app.result || needs.app-macos.result) != 'skipped'
-        run: chmod +x build/app/app/edi_app build/app/app/edi_app_tests build/app/app/edi_assistant_guard
-      # The app loads Qt and its other libraries from the app environment, which this job does not
-      # otherwise install.
-      - name: Install the app's environment
-        if: (matrix.platform == 'Linux' && needs.app.result || needs.app-macos.result) != 'skipped'
-        run: pixi install -e app
-      - name: Restore the recorded test durations
-        uses: actions/cache/restore@v4
-        with:
-          path: build/test-durations.json
-          key: test-durations-${{ runner.os }}-${{ github.run_id }}
-          restore-keys: test-durations-${{ runner.os }}-
-      - name: Tests (declared group, system part)
-        run: pixi run system-tests-part ${{ matrix.part }} 3
-        env:
-          # Name every test over a second, so a slow one shows in the log.
-          PYTEST_ADDOPTS: --durations=0 --durations-min=1
-          # The nightly-only group's files (tests/test-groups.json) run on the nightly schedule and on a full manual
-          # run, so a branch can show the nightly before it merges.
-          EDI_RUN_NIGHTLY_ONLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
-      - name: Seeded series (slow cadence)
-        if: ${{ !cancelled() && matrix.part == 1 && (github.event_name == 'schedule' || inputs.release == true) }}
-        run: pixi run slow-seeded-series
-      - name: Keep the nightly project-opening frame report
-        if: ${{ !cancelled() && github.event_name == 'schedule' }}
-        uses: ./.github/actions/store
-        with:
-          artifact: project-opening-${{ matrix.platform }}-${{ matrix.part }}
-          withhold: 'true'
-          path: build/project-opening/*.json
-          if-no-files-found: ignore
-      - name: Keep the part's durations
-        if: ${{ !cancelled() }}
-        uses: ./.github/actions/store
-        with:
-          artifact: system-${{ matrix.platform }}-${{ matrix.part }}
-          withhold: 'true'
-          path: build/test-durations-${{ matrix.part }}.json
-          if-no-files-found: warn
-
-          retention-days: 7  # durations read from recent runs
-
-  # The macOS parts, after the macOS app job only; their steps are the Linux parts'.
-  system-macos:
-    name: system · ${{ matrix.platform }} · ${{ matrix.part }}/3
-    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && (github.event_name == 'schedule' || inputs.release == true) }}
-    environment: crysta-sdk
-    needs: [changes, app-macos]
-    env:
-      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: macOS
-            part: 1
-            runner: *macos
-            sdk: osx-arm64
-          - platform: macOS
-            part: 2
-            runner: *macos
-            sdk: osx-arm64
-          - platform: macOS
-            part: 3
-            runner: *macos
-            sdk: osx-arm64
-    defaults:
-      run:
-        shell: python3 tools/ci/public_log.py {0}
-    runs-on: ${{ matrix.runner }}
-    steps: *system-steps
-
-  # At night, each system shard may take at most 1.2 times as long as the same shard in the newest earlier nightly
-  # run with the same shards, all passed. The first night with no such run records "no baseline" and judges nothing.
-  # Advisory: a slow night is reported, never blocking.
-  system-time:
-    name: system time
-    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.system.result == 'success' && needs.system-macos.result == 'success' }}
-    needs: [changes, system, system-macos]
-    runs-on: *linux
-    continue-on-error: true
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - uses: actions/checkout@v5
-      - uses: ./.github/actions/setup-pixi
-      - run: mkdir -p "$RUNNER_TEMP/system-time"
-      - name: Fetch this run's and the last nightly's job records
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: >-
-          pixi run python tools/ci/system_shard_time.py --nightly --repo "$GITHUB_REPOSITORY"
-          --run-id "$GITHUB_RUN_ID" --head-sha '${{ github.sha }}' --save "$RUNNER_TEMP/system-time/history.json"
-          --fetch-only
-      - name: Compare the system shards with the last nightly
-        run: >-
-          pixi run python tools/ci/system_shard_time.py --nightly --history "$RUNNER_TEMP/system-time/history.json"
-          --run-id "$GITHUB_RUN_ID" --head-sha '${{ github.sha }}' --record "$RUNNER_TEMP/system-time/record.json"
-      - name: Keep the comparison record
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: system-time
-          path: ${{ runner.temp }}/system-time/
-          if-no-files-found: ignore
-          retention-days: 30
-
-  # At night, the three parts' durations become the recorded times the next runs split by.
-  system-durations:
-    name: system durations · ${{ matrix.platform }}
-    if: github.event_name == 'schedule'
-    needs: [system, system-macos]
-    strategy:
-      matrix:
-        include:
-          - platform: Linux
-            runner: *linux
-          - platform: macOS
-            runner: *macos
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - uses: actions/checkout@v5
-      - name: Restore the recorded test durations
-        uses: actions/cache/restore@v4
-        with:
-          path: build/test-durations.json
-          key: test-durations-${{ runner.os }}-${{ github.run_id }}
-          restore-keys: test-durations-${{ runner.os }}-
-      - uses: actions/download-artifact@v6
-        with:
-          pattern: system-${{ matrix.platform }}-*
-          path: build/parts
-          merge-multiple: true
-      - name: Merge the parts' durations
-        run: |
-          python3 tools/ci/merge_test_durations.py --recorded build/test-durations.json \
-            --out build/merged/test-durations.json build/parts/test-durations-*.json
-          mv build/merged/test-durations.json build/test-durations.json
-      - name: Record the durations for the next runs
-        uses: actions/cache/save@v4
-        with:
-          path: build/test-durations.json
-          key: test-durations-${{ runner.os }}-${{ github.run_id }}
-
-  notebooks:
-    name: notebooks
-    # Runs for every result-changing surface. It runs even when native or core fails, so one round lists
-    # every failure; a fork's pull request skips it, as it skips the native job.
-    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
-    environment: crysta-sdk
-    # After this run's native build, which it validates and restores before notebook execution.
-    needs: [changes, native]
-    env:
-      # Pull requests and main pushes run only the marker step below; the nightly and manual runs do the work.
-      NIGHTLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
-      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-    defaults:
-      run:
-        shell: python3 tools/ci/public_log.py {0}
-    runs-on: *linux
-    steps:
-      - name: Notebooks run at night and in the release run
-        if: env.NIGHTLY != 'true'
-        shell: bash
-        run: echo "Notebooks run at night and in the release run; this $GITHUB_EVENT_NAME run does not."
-      - uses: actions/checkout@v5
-        if: env.NIGHTLY == 'true'
-      - uses: ./.github/actions/setup-pixi
-        if: env.NIGHTLY == 'true'
-      # The compiler cache (core), between runs: the native job keeps it; this job only reads it.
-      - id: ccache
-        if: env.NIGHTLY == 'true'
-        uses: ./.github/actions/ccache
-        with:
-          max-size: 400M
-      - uses: actions/cache/restore@v4
-        if: env.NIGHTLY == 'true'
-        with:
-          path: ~/.cache/edi-ccache
-          key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ccache2-core-${{ steps.ccache.outputs.key-prefix }}
-            ccache2-core-${{ runner.os }}-${{ runner.arch }}-
-      - uses: ./.github/actions/crysta-sdk
-        if: env.NIGHTLY == 'true'
-        with:
-          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
-      - uses: ./.github/actions/edi-native
-        if: env.NIGHTLY == 'true'
-        with:
-          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
-      - name: crysta's source, whose lines no later step prints or stores
-        if: env.NIGHTLY == 'true'
-        uses: ./.github/actions/crysta-source
-        with:
-          sha: ${{ env.CRYSTA_SOURCE_SHA }}
-          app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
-      - name: Build the native code
-        if: ${{ env.NIGHTLY == 'true' && (github.event.pull_request.head.repo.fork == false) }}
-        run: pixi run core-build
-      - name: Execute the verification notebooks
-        if: ${{ env.NIGHTLY == 'true' && (github.event.pull_request.head.repo.fork == false) }}
-        run: pixi run notebook-tests
-        env:
-          # Name every test over a second, so a slow one shows in the log.
-          PYTEST_ADDOPTS: --durations=0 --durations-min=1
-
-  cli-python:
-    name: cli-python · ${{ matrix.platform }}
-    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
-    environment: crysta-sdk
-    # After this platform's native build, which it restores. It runs even when the native tests or core fail,
-    # so one round lists every failure.
-    needs: [changes, native]
-    env:
-      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-    strategy:
-      matrix:
-        include:
-          - {platform: Linux, runner: *linux, sdk: linux-64}
-    runs-on: ${{ matrix.runner }}
-    defaults:
-      run:
-        shell: python3 tools/ci/public_log.py {0}
-    steps: &cli-python-steps
-      - *windows-git
-      - *native-checkout
-      - *windows-compiler
-      - uses: ./.github/actions/setup-pixi
-      # The compiler cache (core), between runs: the native job keeps it; this job only reads it.
-      - id: ccache
-        uses: ./.github/actions/ccache
-        with:
-          max-size: 400M
-      - uses: actions/cache/restore@v4
-        with:
-          path: ~/.cache/edi-ccache
-          key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ccache2-core-${{ steps.ccache.outputs.key-prefix }}
-            ccache2-core-${{ runner.os }}-${{ runner.arch }}-
-      - uses: ./.github/actions/crysta-sdk
-        with:
-          platform: ${{ matrix.sdk }}
-      - uses: ./.github/actions/edi-native
-        with:
-          platform: ${{ matrix.sdk }}
-      - *crysta-source
-      - name: Build the native code
-        run: pixi run core-build
       - name: Execute the CLI projects through python -m edi fit
-        run: pixi run cli-projects
-
-  cli-python-macos:
-    name: cli-python · ${{ matrix.platform }}
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
-    environment: crysta-sdk
-    needs: [changes, native-macos]
-    env:
-      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-    strategy:
-      matrix:
-        include:
-          - {platform: macOS, runner: *macos, sdk: osx-arm64}
-    runs-on: ${{ matrix.runner }}
-    defaults:
-      run:
-        shell: python3 tools/ci/public_log.py {0}
-    steps: *cli-python-steps
-
-  cli-native:
-    name: cli-native · ${{ matrix.platform }}
-    if: github.event_name == 'workflow_dispatch'
-    needs: changes
-    env:
-      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: Linux
-            runner: *linux
-          - platform: macOS
-            runner: *macos
-    runs-on: ${{ matrix.runner }}
-    steps:
-      - name: Native CLI placeholder
-        run: echo "Placeholder - the native easydiffraction CLI route is not yet exercised; the CLI projects run only through python -m edi fit (cli-python)."
-
-  docs:
-    name: docs
-    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
-    environment: crysta-sdk
-    # After this platform's native build, which it restores. It runs even when the native tests or core fail,
-    # so one round lists every failure.
-    needs: [changes, native]
-    env:
-      # Pull requests and main pushes run only the marker step below; the nightly and manual runs do the work.
-      NIGHTLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
-      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-    defaults:
-      run:
-        shell: python3 tools/ci/public_log.py {0}
-    runs-on: *linux
-    steps:
-      - name: The docs build runs at night and in the release run
-        if: env.NIGHTLY != 'true'
-        shell: bash
-        run: echo "The docs build runs at night and in the release run; this $GITHUB_EVENT_NAME run does not."
-      - uses: actions/checkout@v5
-        if: env.NIGHTLY == 'true'
-      - uses: ./.github/actions/setup-pixi
-        if: env.NIGHTLY == 'true'
-      # The compiler cache (core), between runs: the native job keeps it; this job only reads it.
-      - id: ccache
-        if: env.NIGHTLY == 'true'
-        uses: ./.github/actions/ccache
-        with:
-          max-size: 400M
-      - uses: actions/cache/restore@v4
-        if: env.NIGHTLY == 'true'
-        with:
-          path: ~/.cache/edi-ccache
-          key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ccache2-core-${{ steps.ccache.outputs.key-prefix }}
-            ccache2-core-${{ runner.os }}-${{ runner.arch }}-
-      - uses: ./.github/actions/crysta-sdk
-        if: env.NIGHTLY == 'true'
-        with:
-          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
-      - uses: ./.github/actions/edi-native
-        if: env.NIGHTLY == 'true'
-        with:
-          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
-      - name: crysta's source, whose lines no later step prints or stores
-        if: env.NIGHTLY == 'true'
-        uses: ./.github/actions/crysta-source
-        with:
-          sha: ${{ env.CRYSTA_SOURCE_SHA }}
-          app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
-      - name: Prepare notebooks
-        if: env.NIGHTLY == 'true'
-        run: pixi run notebook-prepare
-      - name: Build the native code
-        if: env.NIGHTLY == 'true'
-        id: build
-        run: pixi run core-build
-      - name: Execute notebooks for rendering
-        if: env.NIGHTLY == 'true'
-        run: pixi run notebook-exec-ci
-        env:
-          # Name every test over a second, so a slow one shows in the log.
-          PYTEST_ADDOPTS: --durations=0 --durations-min=1
-      - name: Strict docs build
-        if: env.NIGHTLY == 'true'
-        run: pixi run docs-build
-      # The repository keeps tutorial notebooks without outputs: run them, then build the public site from them.
-      - name: Run the tutorial notebooks
-        id: tutorials
-        if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
-        run: pixi run notebooks-run
-      # The learning path's lessons (edi ADR-0119), each notebook written from its record and run the same way.
-      - name: Run the lesson notebooks
-        if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
-        run: pixi run lessons-run
-      - name: Build the public site
-        if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.tutorials.outcome == 'success') }}
-        run: pixi run site-build --require-outputs
-
-  # The desktop app, one job per platform with a static name, so a skipped or cancelled job still shows its
-  # platform. Linux and macOS share one step list (the `app-steps` anchor); Windows builds with MSVC below.
-  app:
-    name: app · Linux
-    if: &app-if ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
-    environment: crysta-sdk
-    # It starts as soon as the native build and the SDK are ready, beside the core tests, so one round lists every
-    # failure sooner.
-    needs: &app-needs [changes, native]
-    env:
-      APP_PLATFORM: Linux
-      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
-      # edi's own C++ builds without a warning (ADR-0093).
-      EDI_WERROR: 'ON'
-    defaults:
-      run:
-        shell: python3 tools/ci/public_log.py {0}
-    runs-on: *linux
-    steps: &app-steps
-      - *windows-git
-      - *native-checkout
-      - uses: ./.github/actions/setup-pixi
-        if: runner.os != 'Windows'
-      # Windows compiles the sources the Windows installer compiles, through the installer's own Qt, SDK and
-      # compiler settings (tools/ci/app-windows-build.py). Of the app's tests it runs only the cases
-      # tests/windows-app-cases.txt lists; the rest run on Linux and macOS.
-      - name: Set up the locked packaging environment
-        if: runner.os == 'Windows'
-        uses: ./.github/actions/setup-pixi
-        with:
-          manifest-path: tools/installer/pixi.toml
-      - *windows-compiler
-      - name: Turn on the compiler cache (Windows)
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          {
-            echo "CCACHE_DIR=${{ runner.temp }}/edi-ccache"
-            echo "CCACHE_MAXSIZE=2G"
-            echo "CCACHE_COMPILERCHECK=content"
-            echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
-            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
-          } >>"$GITHUB_ENV"
-      - name: Restore the compiler cache (Windows)
-        if: runner.os == 'Windows'
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/edi-ccache
-          key: ccache2-app-windows-${{ hashFiles('tools/installer/pixi.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ccache2-app-windows-${{ hashFiles('tools/installer/pixi.lock') }}-
-            ccache2-app-windows-
-      # The compiler cache (app), between runs: this job keeps it for the next run.
-      - id: ccache
-        if: runner.os != 'Windows'
-        uses: ./.github/actions/ccache
-        with:
-          max-size: 1G
-      - uses: ./.github/actions/crysta-sdk
-        with:
-          platform: ${{ runner.os == 'Windows' && 'win-64' || runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
-      - uses: ./.github/actions/edi-native
-        if: runner.os != 'Windows'
-        with:
-          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
-      - *crysta-source
-      - name: Unpack the pinned crysta source
-        if: runner.os == 'Windows'
-        run: |
-          pixi run --manifest-path tools/installer/pixi.toml python tools/ci/crysta_source_export.py "$CRYSTA_SRC" "$CRYSTA_SOURCE_SHA" .crysta
-          printf '%s\n' "$CRYSTA_SOURCE_SHA" >.crysta/CRYSTA_SOURCE_SHA
-      - name: Build the app with MSVC, warnings as errors
-        id: windows-build
-        if: runner.os == 'Windows'
-        run: pixi run --manifest-path tools/installer/pixi.toml python tools/ci/app-windows-build.py --crysta-source .crysta --work build/app-windows
-      - name: Save the compiler cache (Windows)
-        if: ${{ always() && runner.os == 'Windows' }}
-        uses: ./.github/actions/store
-        with:
-          ccache: pixi run --manifest-path tools/installer/pixi.toml python
-          path: ${{ runner.temp }}/edi-ccache
-          key: ccache2-app-windows-${{ hashFiles('tools/installer/pixi.lock') }}-${{ github.run_id }}-${{ github.run_attempt }}
-      # Under the packaging environment, whose Qt the runner loads. A crash leaves a minidump, and each call's log
-      # names every click and step (tools/ci/windows_app_cases.py).
-      - name: App cases on Windows
-        id: windows-cases
-        if: ${{ runner.os == 'Windows' && !cancelled() && steps.windows-build.outcome == 'success' }}
-        timeout-minutes: 60
-        run: >-
-          pixi run --manifest-path tools/installer/pixi.toml python tools/ci/windows_app_cases.py
-          --runner build/app-windows/app/edi_app_tests.exe --cases tests/windows-app-cases.txt
-          --dumps build/app-windows/cases/dumps --logs build/app-windows/cases/logs
-      - name: Upload the Windows app cases' logs and crash dumps
-        if: ${{ runner.os == 'Windows' && !cancelled() && steps.windows-cases.outcome != 'skipped' }}
-        uses: ./.github/actions/store
-        with:
-          artifact: app-windows-cases
-          withhold: 'true'
-          path: build/app-windows/cases
-          if-no-files-found: ignore
-          retention-days: 7
-      # A pull request builds and tests the app only when it changes an app input (tools/ci/app_inputs.py) or runs
-      # paired with a crysta branch; main pushes, the nightly and manual runs always do (owner record 2026-11-09).
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && inputs.core_only != true }}
+        run: pixi run --skip-deps cli-projects
       - name: Decide whether this run builds and tests the app
-        if: runner.os != 'Windows'
+        if: ${{ !cancelled() }}
         id: inputs
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
+          CORE_ONLY: ${{ inputs.core_only == true }}
         run: |
+          if [ "$CORE_ONLY" = true ]; then
+            echo run=false >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
             echo run=true >> "$GITHUB_OUTPUT"
             exit 0
@@ -986,39 +308,25 @@ jobs:
           pixi run python tools/ci/app_inputs.py "$BASE" HEAD >> "$GITHUB_OUTPUT"
       # The CI evidence accepts this job's skipped build and test steps only after this step succeeded.
       - name: App inputs unchanged, so the app is not built or tested
-        if: ${{ runner.os != 'Windows' && (steps.inputs.outputs.run == 'false') }}
+        if: ${{ !cancelled() && (runner.os != 'Windows' && (steps.inputs.outputs.run == 'false')) }}
         run: echo "No app input changed since ${{ github.event.pull_request.base.sha }}; main's last run tested this app."
-      # The compiler cache is saved right after the build, so a run whose tests fail still leaves it for the next run
-      # (actions/cache saves only when the whole job succeeds, which left every red run's successor cold).
-      - name: Restore the compiler cache
-        if: ${{ runner.os != 'Windows' && (steps.inputs.outputs.run == 'true') }}
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.cache/edi-ccache
-          key: ccache2-app-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ccache2-app-${{ steps.ccache.outputs.key-prefix }}
-            ccache2-app-${{ runner.os }}-${{ runner.arch }}-
       - name: Zero the compiler cache's statistics
-        if: ${{ runner.os != 'Windows' && (steps.inputs.outputs.run == 'true') }}
+        if: ${{ !cancelled() && (runner.os != 'Windows' && (steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app ccache --zero-stats
-      - name: Build the native code
-        if: ${{ runner.os != 'Windows' && (steps.inputs.outputs.run == 'true') }}
-        run: pixi run core-build
       - name: Build the app host, the test runner and the image comparator
         id: apphost
-        if: ${{ runner.os != 'Windows' && (steps.inputs.outputs.run == 'true') }}
+        if: ${{ !cancelled() && (runner.os != 'Windows' && (steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app app-build
       # The voice input tests read the tiny Whisper model and the Silero speech detector from build/voice-models; both
       # are downloaded and checked here, never inside a test (ADR-0107).
       - name: Fetch the tiny speech model for the voice input tests
-        if: ${{ runner.os != 'Windows' && (steps.inputs.outputs.run == 'true') }}
+        if: ${{ !cancelled() && (runner.os != 'Windows' && (steps.inputs.outputs.run == 'true')) }}
         run: pixi run --skip-deps voice-models --test
       - name: Compiler cache statistics
-        if: ${{ runner.os != 'Windows' && (steps.inputs.outputs.run == 'true') }}
+        if: ${{ !cancelled() && (runner.os != 'Windows' && (steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app ccache --show-stats
       - name: Save the compiler cache
-        if: ${{ runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true') }}
+        if: ${{ !cancelled() && steps.ccache.outcome == 'success' }}
         uses: ./.github/actions/store
         with:
           ccache: pixi run -e app --skip-deps python
@@ -1029,7 +337,7 @@ jobs:
       # tests (tools/ci/tutorial_transaction_inputs.py).
       - name: Build the tutorial transaction observer for the system jobs
         id: observer
-        if: ${{ runner.os != 'Windows' && (((github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true)) && steps.inputs.outputs.run == 'true') }}
+        if: ${{ !cancelled() && (runner.os != 'Windows' && (((github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true)) && steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app --skip-deps tutorial-transactions
       # The system jobs run this app and its test runner rather than building their own. They go through this run's
       # cache, not an artifact: anyone can download a public repository's artifacts, and these are binaries.
@@ -1261,20 +569,461 @@ jobs:
         if: ${{ runner.os != 'Windows' && (!cancelled() && env.APP_PLATFORM == 'Linux') }}
         run: echo "WebAssembly builds and browser checks run in the dedicated app · WebAssembly job."
 
-  app-macos:
-    name: app · macOS
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
+
+
+  macos:
+    name: macOS
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false }}
     environment: crysta-sdk
-    needs: &app-macos-needs [changes, native-macos]
+    needs: [changes, sdk-macos]
     env:
       APP_PLATFORM: macOS
+      PLATFORM_SDK: osx-arm64
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+      # edi's own C++ builds without a warning (ADR-0093).
       EDI_WERROR: 'ON'
+    runs-on: *macos
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
-    runs-on: *macos
-    steps: *app-steps
+    steps: *platform-steps
+
+
+  audit:
+    name: audit
+    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
+    environment: crysta-sdk
+    # After this platform's native build, which it restores. It runs even when the native tests or core fail,
+    # so one round lists every failure.
+    needs: [changes, sdk-linux]
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    runs-on: *linux
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-pixi
+      # The compiler cache (core), between runs: the native job keeps it; this job only reads it.
+      - id: ccache
+        uses: ./.github/actions/ccache
+        with:
+          max-size: 400M
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/edi-ccache
+          key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache2-core-${{ steps.ccache.outputs.key-prefix }}
+            ccache2-core-${{ runner.os }}-${{ runner.arch }}-
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
+      - uses: ./.github/actions/edi-native
+        with:
+          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
+      - *crysta-source
+      - name: Build the native code
+        run: pixi run core-build
+      - name: Runtime-manifest equality audit
+        run: pixi run per-pr-audit
+
+
+  # The declared group's system tier, split into three parts by pytest-split on recorded test times
+  # (tools/ci/system-tests-part.sh). A test with no recorded time counts as the average. Each part
+  # keeps its durations as an artifact, and on main the `system durations` job merges them for the
+  # next run's split.
+  system:
+    name: system · ${{ matrix.platform }} · ${{ matrix.part }}/3
+    # The system tier takes 15 to 25 minutes a part, so only the nightly and manual runs take it.
+    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && (github.event_name == 'schedule' || inputs.release == true) }}
+    environment: crysta-sdk
+    # The tests that drive the app run the app and its test runner the app job built (edi-app-<platform>), so no
+    # system job compiles them. Each platform waits for its own app job only (system-macos below).
+    needs: [changes, linux]
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Linux
+            part: 1
+            runner: *linux
+            sdk: linux-64
+          - platform: Linux
+            part: 2
+            runner: *linux
+            sdk: linux-64
+          - platform: Linux
+            part: 3
+            runner: *linux
+            sdk: linux-64
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    runs-on: ${{ matrix.runner }}
+    steps: &system-steps
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-pixi
+      # The compiler cache (core), between runs: the native job keeps it; this job only reads it.
+      - id: ccache
+        uses: ./.github/actions/ccache
+        with:
+          max-size: 400M
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/edi-ccache
+          key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache2-core-${{ steps.ccache.outputs.key-prefix }}
+            ccache2-core-${{ runner.os }}-${{ runner.arch }}-
+      - uses: ./.github/actions/crysta-sdk
+        with:
+          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
+      - uses: ./.github/actions/edi-native
+        with:
+          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
+      - *crysta-source
+      - name: Build the native code
+        run: pixi run core-build
+      # Each platform's app job keeps its app as soon as it is built. Whenever that job ran, each part restores its
+      # own platform's app, and a part whose app was never built fails here.
+      - name: Fetch the app and its test runner the app job built
+        if: (matrix.platform == 'Linux' && needs.linux.result || needs.macos.result) != 'skipped'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/app/app/edi_app
+            build/app/app/edi_app_tests
+            build/app/app/edi_assistant_guard
+          key: edi-app-${{ matrix.platform }}-${{ github.run_id }}
+          fail-on-cache-miss: true
+      # Without it the tests that need it say so themselves.
+      - name: Fetch the tutorial transaction observer the app job built
+        if: (matrix.platform == 'Linux' && needs.linux.result || needs.macos.result) != 'skipped'
+        uses: actions/cache/restore@v4
+        with:
+          path: build/tutorial-transactions
+          key: edi-observer-${{ matrix.platform }}-${{ github.run_id }}
+      - name: Make them executable
+        if: (matrix.platform == 'Linux' && needs.linux.result || needs.macos.result) != 'skipped'
+        run: chmod +x build/app/app/edi_app build/app/app/edi_app_tests build/app/app/edi_assistant_guard
+      # The app loads Qt and its other libraries from the app environment, which this job does not
+      # otherwise install.
+      - name: Install the app's environment
+        if: (matrix.platform == 'Linux' && needs.linux.result || needs.macos.result) != 'skipped'
+        run: pixi install -e app
+      - name: Restore the recorded test durations
+        uses: actions/cache/restore@v4
+        with:
+          path: build/test-durations.json
+          key: test-durations-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: test-durations-${{ runner.os }}-
+      - name: Tests (declared group, system part)
+        run: pixi run system-tests-part ${{ matrix.part }} 3
+        env:
+          # Name every test over a second, so a slow one shows in the log.
+          PYTEST_ADDOPTS: --durations=0 --durations-min=1
+          # The nightly-only group's files (tests/test-groups.json) run on the nightly schedule and on a full manual
+          # run, so a branch can show the nightly before it merges.
+          EDI_RUN_NIGHTLY_ONLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
+      - name: Seeded series (slow cadence)
+        if: ${{ !cancelled() && matrix.part == 1 && (github.event_name == 'schedule' || inputs.release == true) }}
+        run: pixi run slow-seeded-series
+      - name: Keep the nightly project-opening frame report
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        uses: ./.github/actions/store
+        with:
+          artifact: project-opening-${{ matrix.platform }}-${{ matrix.part }}
+          withhold: 'true'
+          path: build/project-opening/*.json
+          if-no-files-found: ignore
+      - name: Keep the part's durations
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/store
+        with:
+          artifact: system-${{ matrix.platform }}-${{ matrix.part }}
+          withhold: 'true'
+          path: build/test-durations-${{ matrix.part }}.json
+          if-no-files-found: warn
+
+          retention-days: 7  # durations read from recent runs
+
+  # The macOS parts, after the macOS app job only; their steps are the Linux parts'.
+  system-macos:
+    name: system · ${{ matrix.platform }} · ${{ matrix.part }}/3
+    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && (github.event_name == 'schedule' || inputs.release == true) }}
+    environment: crysta-sdk
+    needs: [changes, macos]
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macOS
+            part: 1
+            runner: *macos
+            sdk: osx-arm64
+          - platform: macOS
+            part: 2
+            runner: *macos
+            sdk: osx-arm64
+          - platform: macOS
+            part: 3
+            runner: *macos
+            sdk: osx-arm64
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    runs-on: ${{ matrix.runner }}
+    steps: *system-steps
+
+  # At night, each system shard may take at most 1.2 times as long as the same shard in the newest earlier nightly
+  # run with the same shards, all passed. The first night with no such run records "no baseline" and judges nothing.
+  # Advisory: a slow night is reported, never blocking.
+  system-time:
+    name: system time
+    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.system.result == 'success' && needs.system-macos.result == 'success' }}
+    needs: [changes, system, system-macos]
+    runs-on: *linux
+    continue-on-error: true
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup-pixi
+      - run: mkdir -p "$RUNNER_TEMP/system-time"
+      - name: Fetch this run's and the last nightly's job records
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          pixi run python tools/ci/system_shard_time.py --nightly --repo "$GITHUB_REPOSITORY"
+          --run-id "$GITHUB_RUN_ID" --head-sha '${{ github.sha }}' --save "$RUNNER_TEMP/system-time/history.json"
+          --fetch-only
+      - name: Compare the system shards with the last nightly
+        run: >-
+          pixi run python tools/ci/system_shard_time.py --nightly --history "$RUNNER_TEMP/system-time/history.json"
+          --run-id "$GITHUB_RUN_ID" --head-sha '${{ github.sha }}' --record "$RUNNER_TEMP/system-time/record.json"
+      - name: Keep the comparison record
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: system-time
+          path: ${{ runner.temp }}/system-time/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # At night, the three parts' durations become the recorded times the next runs split by.
+  system-durations:
+    name: system durations · ${{ matrix.platform }}
+    if: github.event_name == 'schedule'
+    needs: [system, system-macos]
+    strategy:
+      matrix:
+        include:
+          - platform: Linux
+            runner: *linux
+          - platform: macOS
+            runner: *macos
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore the recorded test durations
+        uses: actions/cache/restore@v4
+        with:
+          path: build/test-durations.json
+          key: test-durations-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: test-durations-${{ runner.os }}-
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: system-${{ matrix.platform }}-*
+          path: build/parts
+          merge-multiple: true
+      - name: Merge the parts' durations
+        run: |
+          python3 tools/ci/merge_test_durations.py --recorded build/test-durations.json \
+            --out build/merged/test-durations.json build/parts/test-durations-*.json
+          mv build/merged/test-durations.json build/test-durations.json
+      - name: Record the durations for the next runs
+        uses: actions/cache/save@v4
+        with:
+          path: build/test-durations.json
+          key: test-durations-${{ runner.os }}-${{ github.run_id }}
+
+  notebooks:
+    name: notebooks
+    # Runs for every result-changing surface. It runs even when native or core fails, so one round lists
+    # every failure; a fork's pull request skips it, as it skips the native job.
+    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
+    environment: crysta-sdk
+    # After this run's native build, which it validates and restores before notebook execution.
+    needs: [changes, sdk-linux]
+    env:
+      # Pull requests and main pushes run only the marker step below; the nightly and manual runs do the work.
+      NIGHTLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    runs-on: *linux
+    steps:
+      - name: Notebooks run at night and in the release run
+        if: env.NIGHTLY != 'true'
+        shell: bash
+        run: echo "Notebooks run at night and in the release run; this $GITHUB_EVENT_NAME run does not."
+      - uses: actions/checkout@v5
+        if: env.NIGHTLY == 'true'
+      - uses: ./.github/actions/setup-pixi
+        if: env.NIGHTLY == 'true'
+      # The compiler cache (core), between runs: the native job keeps it; this job only reads it.
+      - id: ccache
+        if: env.NIGHTLY == 'true'
+        uses: ./.github/actions/ccache
+        with:
+          max-size: 400M
+      - uses: actions/cache/restore@v4
+        if: env.NIGHTLY == 'true'
+        with:
+          path: ~/.cache/edi-ccache
+          key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache2-core-${{ steps.ccache.outputs.key-prefix }}
+            ccache2-core-${{ runner.os }}-${{ runner.arch }}-
+      - uses: ./.github/actions/crysta-sdk
+        if: env.NIGHTLY == 'true'
+        with:
+          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
+      - uses: ./.github/actions/edi-native
+        if: env.NIGHTLY == 'true'
+        with:
+          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
+      - name: crysta's source, whose lines no later step prints or stores
+        if: env.NIGHTLY == 'true'
+        uses: ./.github/actions/crysta-source
+        with:
+          sha: ${{ env.CRYSTA_SOURCE_SHA }}
+          app-id: ${{ vars.ENHANTICA_APP_ID }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+      - name: Build the native code
+        if: ${{ env.NIGHTLY == 'true' && (github.event.pull_request.head.repo.fork == false) }}
+        run: pixi run core-build
+      - name: Execute the verification notebooks
+        if: ${{ env.NIGHTLY == 'true' && (github.event.pull_request.head.repo.fork == false) }}
+        run: pixi run notebook-tests
+        env:
+          # Name every test over a second, so a slow one shows in the log.
+          PYTEST_ADDOPTS: --durations=0 --durations-min=1
+
+
+  cli-native:
+    name: cli-native · ${{ matrix.platform }}
+    if: github.event_name == 'workflow_dispatch'
+    needs: changes
+    env:
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Linux
+            runner: *linux
+          - platform: macOS
+            runner: *macos
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Native CLI placeholder
+        run: echo "Placeholder - the native easydiffraction CLI route is not yet exercised; the CLI projects run only through python -m edi fit (cli-python)."
+
+  docs:
+    name: docs
+    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
+    environment: crysta-sdk
+    # After this platform's native build, which it restores. It runs even when the native tests or core fail,
+    # so one round lists every failure.
+    needs: [changes, sdk-linux]
+    env:
+      # Pull requests and main pushes run only the marker step below; the nightly and manual runs do the work.
+      NIGHTLY: ${{ github.event_name == 'schedule' || inputs.release == true }}
+      CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
+    defaults:
+      run:
+        shell: python3 tools/ci/public_log.py {0}
+    runs-on: *linux
+    steps:
+      - name: The docs build runs at night and in the release run
+        if: env.NIGHTLY != 'true'
+        shell: bash
+        run: echo "The docs build runs at night and in the release run; this $GITHUB_EVENT_NAME run does not."
+      - uses: actions/checkout@v5
+        if: env.NIGHTLY == 'true'
+      - uses: ./.github/actions/setup-pixi
+        if: env.NIGHTLY == 'true'
+      # The compiler cache (core), between runs: the native job keeps it; this job only reads it.
+      - id: ccache
+        if: env.NIGHTLY == 'true'
+        uses: ./.github/actions/ccache
+        with:
+          max-size: 400M
+      - uses: actions/cache/restore@v4
+        if: env.NIGHTLY == 'true'
+        with:
+          path: ~/.cache/edi-ccache
+          key: ccache2-core-${{ steps.ccache.outputs.key-prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache2-core-${{ steps.ccache.outputs.key-prefix }}
+            ccache2-core-${{ runner.os }}-${{ runner.arch }}-
+      - uses: ./.github/actions/crysta-sdk
+        if: env.NIGHTLY == 'true'
+        with:
+          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
+      - uses: ./.github/actions/edi-native
+        if: env.NIGHTLY == 'true'
+        with:
+          platform: ${{ runner.os == 'macOS' && 'osx-arm64' || 'linux-64' }}
+      - name: crysta's source, whose lines no later step prints or stores
+        if: env.NIGHTLY == 'true'
+        uses: ./.github/actions/crysta-source
+        with:
+          sha: ${{ env.CRYSTA_SOURCE_SHA }}
+          app-id: ${{ vars.ENHANTICA_APP_ID }}
+          private-key: ${{ secrets.CRYSTA_READ_KEY }}
+      - name: Prepare notebooks
+        if: env.NIGHTLY == 'true'
+        run: pixi run notebook-prepare
+      - name: Build the native code
+        if: env.NIGHTLY == 'true'
+        id: build
+        run: pixi run core-build
+      - name: Execute notebooks for rendering
+        if: env.NIGHTLY == 'true'
+        run: pixi run notebook-exec-ci
+        env:
+          # Name every test over a second, so a slow one shows in the log.
+          PYTEST_ADDOPTS: --durations=0 --durations-min=1
+      - name: Strict docs build
+        if: env.NIGHTLY == 'true'
+        run: pixi run docs-build
+      # The repository keeps tutorial notebooks without outputs: run them, then build the public site from them.
+      - name: Run the tutorial notebooks
+        id: tutorials
+        if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
+        run: pixi run notebooks-run
+      # The learning path's lessons (edi ADR-0119), each notebook written from its record and run the same way.
+      - name: Run the lesson notebooks
+        if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.build.outcome == 'success') }}
+        run: pixi run lessons-run
+      - name: Build the public site
+        if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.tutorials.outcome == 'success') }}
+        run: pixi run site-build --require-outputs
+
 
   # Windows in one job (owner record 2026-11-30): the native build once, then the native, core, CLI and app checks.
   # Each check after the build runs even when one before it failed, so one run names every Windows red.
@@ -1424,9 +1173,9 @@ jobs:
   # cppcheck's three calls. Each keeps the files its analyzers report they processed, for `static · <platform>`.
   static-linux:
     name: static · Linux · ${{ matrix.part }}/3
-    if: *app-if
+    if: ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
     environment: crysta-sdk
-    needs: *app-needs
+    needs: [changes, sdk-linux]
     env:
       APP_PLATFORM: Linux
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -1507,7 +1256,7 @@ jobs:
     name: static · macOS · ${{ matrix.part }}/2
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
     environment: crysta-sdk
-    needs: *app-macos-needs
+    needs: [changes, macos]
     env:
       APP_PLATFORM: macOS
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
@@ -1528,7 +1277,7 @@ jobs:
   static-linux-join:
     name: static · Linux
     if: &static-join-if ${{ !cancelled() && needs.changes.result == 'success' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
-    needs: [changes, app, static-linux]
+    needs: [changes, linux, static-linux]
     runs-on: *linux
     env:
       APP_PLATFORM: Linux
@@ -1572,7 +1321,7 @@ jobs:
   static-macos-join:
     name: static · macOS
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.event.pull_request.head.repo.fork == false && inputs.core_only != true }}
-    needs: [changes, app-macos, static-macos]
+    needs: [changes, macos, static-macos]
     runs-on: *linux
     env:
       APP_PLATFORM: macOS
@@ -1591,7 +1340,7 @@ jobs:
     environment: crysta-sdk
     # Browser qualification restores the native producer artifact, so it starts after the native build;
     # its own scientific checks remain independent of the native test outcome.
-    needs: [changes, native]
+    needs: [changes, sdk-linux]
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
