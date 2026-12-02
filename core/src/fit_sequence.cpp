@@ -2,6 +2,7 @@
 #include "edi/fit_sequence.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 #include <memory>
@@ -499,6 +500,23 @@ std::map<std::string, double> values_of(Project& project) {
     return out;
 }
 
+bool nonnegative_quadratic(double xx, double yy, double zz, double xy, double xz, double yz) {
+    const std::array coefficients{xx, yy, zz, xy, xz, yz};
+    double scale = 0;
+    for (const double value : coefficients) {
+        if (!std::isfinite(value)) return false;
+        scale = std::max(scale, std::abs(value));
+    }
+    if (scale == 0) return true;
+    // A real symmetric matrix is positive semidefinite exactly when all its principal minors are nonnegative.
+    const long double a = static_cast<long double>(xx) / scale, b = static_cast<long double>(yy) / scale,
+                      c = static_cast<long double>(zz) / scale, d = static_cast<long double>(xy) / scale,
+                      e = static_cast<long double>(xz) / scale, f = static_cast<long double>(yz) / scale;
+    const long double xy_minor = a * b - d * d, xz_minor = a * c - e * e, yz_minor = b * c - f * f;
+    const long double determinant = a * yz_minor - d * (d * c - e * f) + e * (d * f - e * b);
+    return a >= 0 && b >= 0 && c >= 0 && xy_minor >= 0 && xz_minor >= 0 && yz_minor >= 0 && determinant >= 0;
+}
+
 // The physical checks on every value the candidate changed (ADR-0118). Empty when all hold, else the failed check.
 std::string physical_check(Project& accepted, Project& candidate) {
     const auto before = values_of(accepted);
@@ -544,9 +562,9 @@ std::string physical_check(Project& accepted, Project& candidate) {
         const auto& model = bank->extinction;
         const auto coefficient = [](const OptionalParameter& term) { return term ? term->value.get() : 0.0; };
         // The polynomial uses x12*h*k, so its symmetric matrix has x12/2 in both off-diagonal entries.
-        if (!fit_sequence_rules::positive_definite(coefficient(model.coefficient_11), coefficient(model.coefficient_22),
-                                                   coefficient(model.coefficient_33), coefficient(model.coefficient_12) / 2,
-                                                   coefficient(model.coefficient_13) / 2, coefficient(model.coefficient_23) / 2))
+        if (!nonnegative_quadratic(coefficient(model.coefficient_11), coefficient(model.coefficient_22),
+                                   coefficient(model.coefficient_33), coefficient(model.coefficient_12) / 2,
+                                   coefficient(model.coefficient_13) / 2, coefficient(model.coefficient_23) / 2))
             return "extinction:" + name;
     }
     for (const auto& structure : candidate.structures) {

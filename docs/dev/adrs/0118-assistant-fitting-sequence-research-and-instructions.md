@@ -76,7 +76,7 @@ sequence.
   that comparison. A stage fit that finds no step lowering the objective leaves the values unchanged and its group free.
 - **Stage checks.** Every value the stage changed, free or driven through a relation (ADR-0024), must be physical:
   scales > 0, Biso ≥ 0, a changed anisotropic tensor positive definite, occupancy in [0, 1], cell lengths > 0 with a
-  positive-definite metric and scalar extinction ≥ 0. The anisotropic Larson quadratic must stay positive in every
+  positive-definite metric and scalar extinction ≥ 0. The anisotropic Larson quadratic must stay nonnegative in every
   direction and uses signed cross coefficients, with half the polynomial coefficient in each symmetric matrix entry.
   At every listed reflection the active profile must have a positive width. Gaussian Jorgensen uses positive Gaussian
   variance. Mixed Thompson-Cox-Hastings profiles use nonnegative Gaussian variance and positive combined width, which
