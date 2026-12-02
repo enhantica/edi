@@ -446,14 +446,20 @@ the pattern cannot tell their thermal motions apart. Give each an alias and cons
 follow Co1's, starting again from 0.5 Å², then fit again; the shared displacement is positive and
 its s.u. smaller than either had alone.
 
-In `analysis/analysis.edi`, add these rows to its alias and constraint loops:
+In `analysis/analysis.edi`, add an alias loop and a constraint loop with these rows:
 
 ```edi
+loop_
+_alias.id
+_alias.parameter_unique_name
 biso_Co1 cosio.atom_site.Co1.adp_iso
 biso_Co2 cosio.atom_site.Co2.adp_iso
-```
 
-The same for every other row (1 more).
+loop_
+_constraint.id
+_constraint.expression
+biso_Co2 "biso_Co2 = biso_Co1"
+```
 
 In `structures/cosio.edi`, set the values the stage starts again from:
 

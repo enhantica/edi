@@ -294,14 +294,20 @@ opposite signs: they share one site and scatter neutrons similarly, so the patte
 them apart, and their s.u. are large. Give each an alias and constrain Ba's to follow La's, then
 fit again. Ba's displacement is no longer fitted on its own.
 
-In `analysis/analysis.edi`, add these rows to its alias and constraint loops:
+In `analysis/analysis.edi`, add an alias loop and a constraint loop with these rows:
 
 ```edi
+loop_
+_alias.id
+_alias.parameter_unique_name
 biso_La lbco.atom_site.La.adp_iso
 biso_Ba lbco.atom_site.Ba.adp_iso
-```
 
-The same for every other row (1 more).
+loop_
+_constraint.id
+_constraint.expression
+biso_Ba "biso_Ba = biso_La"
+```
 
 === "Standalone executable"
 
