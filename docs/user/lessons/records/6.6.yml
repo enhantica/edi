@@ -56,7 +56,11 @@ steps:
     # 100 points, five bank files each
 
     print(len(list(Path(project.location, ''data'').iterdir())), ''data files'')'
-  cli: 'python -m edi download-data pd-neut-tof_ncaf-wish-5bank_synthetic-100p -d downloads
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    # To repeat the lesson, start again in another new empty folder.
+
+    python -m edi download-data pd-neut-tof_ncaf-wish-5bank_synthetic-100p -d downloads
 
     mv downloads/*/pd-neut-tof_ncaf-wish-5bank_synthetic-100p wishscan
 
@@ -196,7 +200,7 @@ steps:
 
     cp wishscan/data/p00[0-5]_* wishscan/first6/
 
-    sed -i ''s/^_sequential_fit.data_dir data$/_sequential_fit.data_dir first6/'' wishscan/analysis/analysis.edi
+    perl -pi -e ''s/^_sequential_fit\.data_dir data$/_sequential_fit.data_dir first6/'' wishscan/analysis/analysis.edi
 
     python -m edi fit wishscan'
   interfaces:
