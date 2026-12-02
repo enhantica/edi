@@ -160,6 +160,9 @@ class ApplicationInfo : public QObject {
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(QString name READ name CONSTANT)
+    // The system asks for reduced motion (macOS Reduce motion, Windows animations off, GNOME animations off, a
+    // browser's prefers-reduced-motion): attention animations only appear, without moving. Read once at start.
+    Q_PROPERTY(bool reducedMotion READ reducedMotion CONSTANT)
     Q_PROPERTY(QString namePrefixForLogo READ namePrefixForLogo CONSTANT)
     Q_PROPERTY(QString nameSuffixForLogo READ nameSuffixForLogo CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
@@ -994,6 +997,7 @@ class ApplicationInfo : public QObject {
     /// Read on the owning QObject thread. Browser builds remain unavailable.
     bool assistantAvailable() const;
     bool assistantBuilt() const;
+    bool reducedMotion() const;
     /// Localized desktop-only explanation, or empty when available. No network access.
     QString assistantUnavailableReason() const;
     QStringList assistantPublicProviders() const;

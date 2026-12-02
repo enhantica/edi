@@ -544,7 +544,6 @@ instrument.setup_wavelength_2_to_1_ratio	Intensity ratio 2/1		radiation
 joint_fit	Joint-fit weights		link
 joint_fit.weight	Weight		
 kSearch.findK	Find k		search
-likes.never	Don't ask again		
 likes.no	Not really		thumbs-down
 likes.unsure	Not sure		question
 likes.yes	Yes		thumbs-up
