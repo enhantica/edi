@@ -2092,6 +2092,125 @@ private slots:
                                       assistant->lastError().contains(notice),
                                   qPrintable(seen()), 10000);
     }
+
+    // A provider that refuses to start sends no failure signal: Connect and the automatic reopen both leave Connecting,
+    // show the reason (and the card notice at the reopen), keep the message box and its draft, and offer Try again,
+    // and connecting again works once the cause is gone. An added ChatGPT account whose home folder is missing is such a refusal.
+    void refusedStartOffersTryAgain() {
+        const auto choice = [](const QString& label) { return QJsonObject{{"label", label}, {"description", ""}}; };
+        const QJsonArray sequence{QJsonObject{{"tool", "request_user_input"}, {"arguments", QJsonObject{{"questions", QJsonArray{
+            QJsonObject{{"id", "probe"}, {"header", "Probe"}, {"question", "Which probe?"}, {"isOther", true}, {"isSecret", false},
+                        {"options", QJsonArray{choice("Neutrons"), choice("X-rays")}}}}}}}}};
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const auto path = storage.filePath("instructions.txt");
+        qputenv("EDI_UI_HOLD_LAST_RECEIPT", "1");
+        qputenv("EDI_UI_RESUMABLE", "1");
+        const auto unhold = qScopeGuard([] { qunsetenv("EDI_UI_HOLD_LAST_RECEIPT"); qunsetenv("EDI_UI_RESUMABLE"); });
+        const auto restore = offlinePeer(sequence, path);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        // The added account is this test's only: the record and the active choice go back afterwards.
+        edi_app::AssistantAccounts store(edi_app::settings_file_path(), edi_app::AssistantAccounts::defaultAccountsRoot());
+        const auto previousActive = QSettings(edi_app::settings_file_path(), QSettings::IniFormat).value("Assistant/activeAccount");
+        auto record = store.create(edi_app::AssistantProviderId::ChatGpt, {});
+        record.email = "ui@example.invalid";
+        store.save(record);
+        store.setActive(edi_app::AssistantProviderId::ChatGpt, record.id);
+        const auto forget = qScopeGuard([&] {
+            store.remove(edi_app::AssistantProviderId::ChatGpt, record.id);
+            (void)store.removeHome(record.home);
+            QSettings settings(edi_app::settings_file_path(), QSettings::IniFormat);
+            if (previousActive.isValid()) settings.setValue("Assistant/activeAccount", previousActive);
+            else settings.remove("Assistant/activeAccount");
+        });
+        const auto homeGone = [&] { return QDir(record.home).removeRecursively() && !QFileInfo::exists(record.home); };
+        const auto homeBack = [&] {
+            return QDir().mkpath(record.home) &&
+                   QFile::setPermissions(record.home, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        };
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && (session->hasProject() || session->startUntitledProject()));
+        QQuickItem* projectTab = nullptr;
+        QTRY_VERIFY(take(projectTab, namedItem(window->contentItem(), "appBar.tab.project")) && projectTab->isEnabled());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, projectTab->mapToScene(projectTab->boundingRect().center()).toPoint());
+        auto* assistant = session->assistant();
+        const auto shown = [&](const char* name) {
+            auto* item = namedItem(window->contentItem(), name);
+            return item && item->isVisible() && item->isEnabled() ? item : nullptr;
+        };
+        const QString notice("What you typed in the question card is in the message box.");
+        const auto seen = [&] {
+            return QStringLiteral("question '%1', connected %2, state %3, error '%4'")
+                .arg(assistant->pendingQuestion().question_id).arg(assistant->connected()).arg(assistant->state(), assistant->lastError());
+        };
+        // 1. Connect while the account's home is missing: the start is refused, Connecting ends with the reason and
+        // Try again, and Try again connects once the home is back.
+        // The panel is opened if an earlier run closed it: Try again is one of its controls.
+        if (!shown("assistant.connection")) {
+            QQuickItem* toggle = nullptr;
+            QTRY_VERIFY(take(toggle, namedItem(window->contentItem(), "assistant.toggle")) && toggle->isEnabled());
+            QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+            QTRY_VERIFY(shown("assistant.connection"));
+        }
+        QVERIFY(homeGone());
+        assistant->switchAccount("chatgpt", record.id);
+        QTRY_VERIFY2(std::any_of(assistant->accounts().cbegin(), assistant->accounts().cend(),
+                                 [&](const auto& entry) { return entry.id == record.id && entry.active; }),
+                     "The added account is the active one");
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->state() != "connecting" && !assistant->connected() &&
+                                      assistant->lastError().contains("could not be started"),
+                                  qPrintable(seen()), 10000);
+        QQuickItem* tryAgain = nullptr;
+        QTRY_VERIFY2_WITH_TIMEOUT(take(tryAgain, shown("assistant.tryAgain")), qPrintable(seen()), 10000);
+        // This test connected without the consent dialog, so Try again would open it; the retry is the dialog's own
+        // sign-in, once the home is back.
+        QVERIFY(homeBack());
+        assistant->signIn();
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(seen()), 10000);
+        // 2. A card answer is held when the transport ends, and the home is gone again: the automatic reopen's start is
+        // refused. Connecting ends with its reason and the card notice, the text stays in the message box and the
+        // draft, and Try again is offered.
+        QQuickItem* composer = nullptr;
+        QTRY_VERIFY2_WITH_TIMEOUT(take(composer, shown("assistant.composer")), "The composer is shown", 10000);
+        assistant->send("Set up a powder measurement.");
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Which probe?" && shown("assistant.question.answer"),
+                                  qPrintable(seen()), 10000);
+        auto* field = shown("assistant.question.answer");
+        QVERIFY(field->setProperty("text", QString("typed before the refused reopen")));
+        QVERIFY(QMetaObject::invokeMethod(field, "accepted"));
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().sending, qPrintable(seen()), 10000);
+        QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(path + ".held-seen"), "edi reads the usage after the other resolution", 10000);
+        QVERIFY(homeGone());
+        bool ended = false;
+        QDir tasks(QStringLiteral("/proc/self/task"));
+        for (const auto& task : tasks.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            QFile children(tasks.filePath(task + "/children"));
+            if (!children.open(QIODevice::ReadOnly)) continue;
+            for (const auto& id : children.readAll().split(' ')) {
+                const auto pid = id.trimmed().toLongLong();
+                if (pid > 0 && fileText(QStringLiteral("/proc/%1/cmdline").arg(pid)).contains("--listen"))
+                    ended = ::kill(static_cast<pid_t>(pid), SIGKILL) == 0 || ended;
+            }
+        }
+        QVERIFY2(ended, "The local ChatGPT peer must be found and ended");
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->state() != "connecting" && !assistant->connected() &&
+                                      assistant->lastError().contains("could not reconnect") && assistant->lastError().contains(notice),
+                                  qPrintable(seen()), 10000);
+        QTRY_VERIFY2_WITH_TIMEOUT(take(tryAgain, shown("assistant.tryAgain")), qPrintable(seen()), 10000);
+        QCOMPARE(composer->property("text").toString(), QString("typed before the refused reopen"));
+        QCOMPARE(assistant->sessionDraft(), QString("typed before the refused reopen"));
+        QVERIFY(homeBack());
+    }
 #endif
 #if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
     // A new Copilot account's host, typed one key at a time or pasted: Connect is on whenever the field holds a valid
