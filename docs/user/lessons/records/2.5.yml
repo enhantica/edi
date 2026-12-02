@@ -257,8 +257,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit result
-    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **2.39**, down
-      from 82.54 before the fit: the closer to 1, the better the model matches the data.'
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **2.39**, down from
+      82.54 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they agree.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
