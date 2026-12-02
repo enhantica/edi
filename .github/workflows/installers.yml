@@ -689,24 +689,23 @@ jobs:
         run: python tools/release/prepare.py --repo "$GITHUB_REPOSITORY" --withdraw preview
 
   publish-installers:
-    name: Deploy testing installer components
+    name: Publish a test build
     needs: installers
     if: >-
       ${{ !cancelled() && github.event_name == 'workflow_dispatch' && !inputs.windows_only
       && inputs.publish_components && inputs.release_plan_run == '' && !github.event.repository.private
-      && github.ref == 'refs/heads/main'
+      && github.ref == 'refs/heads/dev' && (inputs.prepare_preview_release || inputs.preview_run != '')
       && (needs.installers.result == 'success' || (inputs.preview_run != '' && needs.installers.result == 'skipped')) }}
     runs-on: ubuntu-24.04
-    # The public site's queue and reviewed environment, shared with pages.yml's publishers: the testing repositories
-    # join the site behind easydiffraction.org (edi-sites' deploy-docs). GitHub Pages is the developers' test site,
-    # deployed from edi's dev branch (the owner, 2026-11-17). Main only, the branch that environment admits.
+    # A test build is a pre-release of enhantica/edi-test-builds holding the component archives it changed and each
+    # platform's repository index, which the download host serves at repository/testing/ (edi ADR-0071). Built from
+    # dev only, one at a time.
     concurrency:
-      group: pages-publication
+      group: test-build-publication
       cancel-in-progress: false
     permissions:
       contents: read
       actions: read
-    environment: public-site
     defaults:
       run:
         shell: python3 tools/ci/public_log.py {0}
@@ -714,6 +713,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
       - name: Download tested platform repositories
         if: inputs.preview_run == ''
         uses: actions/download-artifact@v4
@@ -721,7 +723,13 @@ jobs:
           pattern: installer-components-*-${{ github.run_attempt }}
           merge-multiple: true
           path: components
-      - name: Recover qualified preview repositories
+      - name: Download the installers' identities
+        if: inputs.preview_run == ''
+        uses: actions/download-artifact@v4
+        with:
+          pattern: installer-{Linux,macOS,Windows}-${{ github.run_attempt }}
+          path: preview-delivery
+      - name: Recover qualified preview repositories and identities
         if: inputs.preview_run != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -731,8 +739,9 @@ jobs:
           python3 tools/release/preview.py --repo "$GITHUB_REPOSITORY" --branch "$GITHUB_REF_NAME" \
             --run "$PREVIEW_RUN" --output preview
           mv preview/components components
-      - name: Require the selected platforms from this successful attempt
-        if: inputs.preview_run == ''
+          python3 tools/release/preview.py --repo "$GITHUB_REPOSITORY" --branch "$GITHUB_REF_NAME" \
+            --run "$PREVIEW_RUN" --output preview-delivery --deliveries
+      - name: Require the selected platforms from one successful attempt
         shell: bash
         run: |
           python3 - <<'PYTHON'
@@ -745,47 +754,23 @@ jobs:
               if not (root / platform / 'Updates.xml').is_file():
                   raise RuntimeError('Platform repository metadata is missing')
           PYTHON
-      - name: Download installed calendar preview identities
-        if: inputs.prepare_preview_release && inputs.preview_run == ''
-        uses: actions/download-artifact@v4
-        with:
-          pattern: installer-{Linux,macOS,Windows}-${{ github.run_attempt }}
-          path: preview-delivery
-      - name: Prepare the testing update feed
-        if: inputs.prepare_preview_release && inputs.preview_run == ''
-        shell: bash
-        run: |
-          python3 - <<'PYTHON'
-          import json
-          import xml.etree.ElementTree as ET
-          from pathlib import Path
-          root = Path('components/testing')
-          histories = sorted(Path('preview-delivery').glob('installer-*/preview-history.json'))
-          if len(histories) != 3 or any(path.read_bytes() != histories[0].read_bytes() for path in histories[1:]):
-              raise RuntimeError('Preview release histories differ')
-          payload = histories[0].read_bytes()
-          version = json.loads(payload)['releases'][0]['version']
-          for metadata in root.glob('*/Updates.xml'):
-              versions = {item.findtext('Version') for item in ET.parse(metadata).findall('PackageUpdate')}
-              if versions != {version}:
-                  raise RuntimeError('Testing repositories do not match the preview feed')
-          (root / 'feed.json').write_bytes(payload)
-          PYTHON
-      - name: Mint a token for edi-sites
-        id: sites-token
-        uses: actions/create-github-app-token@v2
-        with:
-          app-id: ${{ vars.ENHANTICA_APP_ID }}
-          private-key: ${{ secrets.CRYSTA_READ_KEY }}
-          owner: enhantica
-          repositories: edi-sites
-      - name: Preserve documentation, web app and previous components
+      # Each archive this build changed, the indexes and the record; an unchanged component keeps the files of the
+      # newer of the latest release and the latest test build (edi ADR-0111).
+      - name: Stage the test build
+        id: stage
         env:
-          SITES_TOKEN: ${{ steps.sites-token.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: tools/release
         shell: bash
         run: |
-          bash tools/ci/fetch_deploy_branch.sh deploy-docs "$RUNNER_TEMP/deployed"
-          python3 tools/ci/pages_update.py --repo "$GITHUB_REPOSITORY" --component installers --incoming components --site site --base "$RUNNER_TEMP/deployed"
+          python3 -m pip install --quiet pyyaml
+          version=$(python3 tools/release/test_build.py --repo "$GITHUB_REPOSITORY" --components components \
+            --deliveries preview-delivery --output test-build | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')
+          # The shared counter gives each number to one repository: a release holding it is a fault.
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json isDraft --jq 'select(.isDraft | not)' | grep -q .; then
+            echo "::error::v$version is already an edi release"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: The pinned crysta commit
         id: crysta
         shell: bash
@@ -804,11 +789,20 @@ jobs:
           app-id: ${{ vars.ENHANTICA_APP_ID }}
           private-key: ${{ secrets.CRYSTA_READ_KEY }}
           history: 'true'
-          site: site
           receipts: source-checks
       - name: Check every file that is published
-        run: python3 tools/ci/stored_source.py --receipt source-checks site
-      - name: Update the deploy-docs branch
+        run: python3 tools/ci/stored_source.py --receipt source-checks test-build/release
+      - name: Publish the pre-release
         env:
-          SITES_TOKEN: ${{ steps.sites-token.outputs.token }}
-        run: bash tools/ci/push_deploy_branch.sh site deploy-docs
+          GH_TOKEN: ${{ secrets.GH_API_PERSONAL_ACCESS_TOKEN }}
+          VERSION: ${{ steps.stage.outputs.version }}
+        run: >-
+          gh release create "v$VERSION" --repo enhantica/edi-test-builds --prerelease --latest=false
+          --title "Test build $VERSION" --notes "Unsigned test build of edi $GITHUB_SHA, offered to installations
+          that include test builds." test-build/release/*
+      # Kept: every test build the new index still names, and the newest two (edi ADR-0071).
+      - name: Prune old test builds
+        env:
+          GH_TOKEN: ${{ secrets.GH_API_PERSONAL_ACCESS_TOKEN }}
+          PYTHONPATH: tools/release
+        run: python3 tools/release/test_build.py --prune test-build/release/components.json
