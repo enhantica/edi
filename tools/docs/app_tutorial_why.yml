@@ -1,8 +1,9 @@
 # Why each step on an Extra tab is taken, one short sentence per action, by case (the owner, 2026-11-11). The
 # generator (app_builtin_tutorials.py) adds the sentence to the step and refuses an Extra-tab step without one.
 # Keys: constraint:<id> (also given to the aliases the constraint uses), descent, stop-rule, chi-tolerance,
-# background-estimate, fitting-mode:<mode>, joint-weights, reflection-cutoff.
+# background-estimate, fitting-mode:<mode>, joint-weights, reflection-cutoff, peak-cutoff.
 pd-neut-cwl_lbco-hrpt:
+  peak-cutoff: The case's project calculates each peak out to 30 widths from its centre; a new experiment's window of 8 cuts the long tails short and gives other reduced χ² values.
   constraint:biso_Ba: La and Ba share one site and scatter neutrons similarly, so the pattern cannot tell their displacements apart.
 pd-neut-cwl_cosio-d20:
   constraint:biso_Co2: The two Co sites scatter alike, so the pattern cannot tell their displacements apart.
