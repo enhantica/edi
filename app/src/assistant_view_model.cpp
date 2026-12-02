@@ -15317,6 +15317,7 @@ struct AssistantViewModel::State {
         work_cancel_failure();work_reports.retireScope();work_scope_bound=work_reports.available() && !work_reports.scope().isEmpty();work_registration={};
         work_terminal.clear();work_first_cause.clear();work_automatic_terminal=false;
         genuine_objective_row.clear();genuine_objective_project.clear();generic_thread_has_input=false;
+        generic_card_text_notice=false;  // the card's text went with the cleared composer
         clear_scope = std::move(remaining); generic_context_reuse = false;
         generic_clear_reports();
         generic_context_retention_pending = false; generic_context_retention_error.clear();
@@ -16465,6 +16466,7 @@ struct AssistantViewModel::State {
             if(resumed)restore_runtime_history(actual_thread);
             if(!publication.input_current() || !generic_authenticated || generic_retiring || generic_thread!=actual_thread)return;
             error.clear();
+            generic_card_text_notice=false;  // connected again: a later failure is not about that card's text
             // Required skills/thread bootstrap has finished. A same-callback
             // required write can no longer preempt this initial observation.
             usage_refresh();
@@ -21718,7 +21720,8 @@ bool AssistantViewModel::resumeConnection() {
     }catch(...) {
         if(receiver && state_.get()==s){
             const auto reason=tr("The session could not reconnect. Its task and files are kept; nothing was repeated.");
-            s->error=reason;s->fail_session_operation(operation,target,reason);
+            s->error=s->generic_card_text_notice ? reason+tr(" What you typed in the question card is in the message box.") : reason;
+            s->fail_session_operation(operation,target,reason);
             if(receiver && state_.get()==s)s->notify();
         }
         return true;
