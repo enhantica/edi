@@ -105,6 +105,7 @@ Popup {
     readonly property real arrowHalfBase: EaStyle.Sizes.fontPixelSize * 0.6
     readonly property real cardRadius: 4
     readonly property real arrowMargin: panel.cardRadius + 0.5 + panel.arrowHalfBase
+    property real cardWidthLimit: Infinity
     // The header row's small text and the instruction's larger one.
     readonly property real headerSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.86)
     // The instruction at the app's own text size (the owner, 2026-12-02); only the header row is smaller.
@@ -2571,6 +2572,13 @@ Popup {
         };
         const r = geometry.rect;
         const popup = item ? panel.popupOf(item) : null;
+        const dialogRect = popup ? ItemLocator.visibleRect(popup) : null;
+        const gap = panel.arrowReach - 0.5;
+        const leftRail = dialogRect ? Math.min(dialogRect.x, r.x - gap) : Infinity;
+        const rightRail = dialogRect ? width - Math.max(dialogRect.x + dialogRect.width, r.x + r.width + gap) : Infinity;
+        const railWidth = Math.max(leftRail, rightRail) - 1;
+        // Wrap the same instruction in the available space beside modal controls at narrow window sizes.
+        panel.cardWidthLimit = railWidth >= 12 * panel.instructionSize ? railWidth : Infinity;
         const sidebar = ItemLocator.find(window, `workflow.${panel.current.page}.sidebarHost`);
         const main = ItemLocator.find(window, `workflow.${panel.current.page}.mainContent`);
         const sidebarRect = sidebar ? ItemLocator.visibleRect(sidebar) : Qt.rect(0, 0, 0, 0);
@@ -2633,7 +2641,7 @@ Popup {
     modal: introducing
     dim: introducing
     closePolicy: Popup.NoAutoClose
-    width: EaStyle.Sizes.fontPixelSize * 26
+    width: Math.min(EaStyle.Sizes.fontPixelSize * 26, panel.cardWidthLimit)
     padding: EaStyle.Sizes.fontPixelSize
     // Measure the top padding from the heading's ink.
     topPadding: Math.max(0, padding - headingInk.inkTop)
