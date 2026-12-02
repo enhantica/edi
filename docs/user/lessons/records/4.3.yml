@@ -203,9 +203,7 @@ steps:
     # Its charts load their libraries from the web, so they need an internet connection.
 
     project.display.fit.results()'
-  cli: 'python -m edi fit taurine
-
-    '
+  cli: python -m edi fit taurine | tee taurine-fit.txt
   callouts:
   - title: Open the Analysis page
     text: Open the **Analysis** page.
@@ -239,7 +237,8 @@ steps:
     page: analysis
     target: singleCrystal.points
   explain: 'The fit uses every bank, not only bank 1: 947 of the 1540 reflections have F² above 3 times its s.u. (`_refine_ls.threshold_sigma
-    3`), with 135 free parameters. The reduced χ² drops from 6566.11 to 30.27 in 4 iterations, with wR(F²) 12.19 %.'
+    3`), with 135 free parameters. The reduced χ² drops from 6566.11 to 30.27 in 4 iterations, with wR(F²) 12.19 %. The CLI
+    keeps the fit-time statistics in `taurine-fit.txt`.'
 - id: step-07
   action: Save the project and inspect the bank 1 extinction result.
   interfaces:
@@ -283,8 +282,8 @@ steps:
     tab: basic
   explain: 'Bank 1 keeps the `larson-anisotropic` model, with x11 0.0584(36), x22 0.0139(15) and x33 0.0076(15). The command
     line fit has already saved the project. The saved fit summary does not match this fit: its `_fit_result` rows in `analysis/analysis.edi`
-    count all 1540 reflections, not the 947 above the threshold, and give a reduced χ² of about 14704.8. Take the reduced
-    χ² from the fit results of step 6, 30.27.'
+    count all 1540 reflections, not the 947 above the threshold, and give a reduced χ² of about 14704.8. Use the fit-time
+    result from step 6 for the 3σ fit: 947 reflections and reduced χ² 30.27.'
 results:
 - 'The joint fit of the six banks: reduced χ² 30.27 and wR(F²) 12.19 %, over 947 of 1540 reflections, with 135 free parameters.'
 - Bank 1 keeps `_extinction.type larson-anisotropic`, with `coefficient_11` 0.0584(36), `coefficient_22` 0.0139(15) and `coefficient_33`
