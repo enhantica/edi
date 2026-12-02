@@ -119,28 +119,28 @@
         },
         {
           "title": "Show the sidebar again",
-          "text": "Click the columns button at the top right: the sidebar with the **Parameters** table comes back in place of the assistant.",
+          "text": "Click the columns button at the top right to return to the sidebar. The **Parameters** table becomes visible.",
           "page": "analysis",
           "target": "assistant.toggle",
           "check": "hidden:assistant.panel"
         },
         {
           "title": "Check the cell length",
-          "text": "Find **a** of **lbco** in the **Parameters** table. After **Undo**, its **Value** is 3.88 Å again, the value the example opens with, not the fitted 3.8908 Å of lessons 3.3 and 3.4. Each B iso reads 0.5 Å² again. If a value still shows the fit, press **Undo** again.",
+          "text": "In **Parameters**, check **a** of **lbco**. Undo should restore 3.88 Å; the fitted value was about 3.8908 Å.",
           "page": "analysis",
           "target": "parameters.value@structure.cell.length_a",
           "tab": "basic"
         },
         {
           "title": "Check the constraint",
-          "text": "**Constraints** has one row, `biso_Ba = biso_La`, as the example opens with. If the assistant changed or removed it, press **Undo** again.",
+          "text": "Under **Constraints**, check that **Expression** reads `biso_Ba = biso_La`. This restores the tie between the Ba and La displacements.",
           "page": "analysis",
-          "target": "constraints.list",
+          "target": "constraint.expression.0",
           "tab": "extras"
         },
         {
           "title": "Check the parameter counts",
-          "text": "The status bar reads 21 in this fit, 15 free and 6 fixed, as before your request. Matching counts alone do not prove the same model: the values and the constraint above do. If the assistant freed or fixed a parameter, these counts differ: press **Undo** again until they read 15 free and 6 fixed. Next: lesson 7.3, Use your own assistant.",
+          "text": "The status bar should read 21 parameters, with 15 free and 6 fixed. Check the cell value and the constraint as well. If the fit is still present, go back to **Undo**. Next: lesson 7.3, Use your own assistant.",
           "page": "analysis",
           "target": "statusBar.parameters"
         }
