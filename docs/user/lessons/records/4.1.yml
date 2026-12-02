@@ -142,7 +142,7 @@ steps:
 
     tail -n +2 data/sc-neut-cwl_tb2ti2o7-heidi-heidi.hkl >> tb/experiments/heidi.edi
 
-    sed -i ''/^_data_range\./d'' tb/experiments/heidi.edi
+    perl -ni -e ''print unless /^_data_range\./'' tb/experiments/heidi.edi
 
     # Wavelength in Å and the linked structure with its scale
 
