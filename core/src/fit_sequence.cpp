@@ -292,9 +292,6 @@ FitSequenceOptions fit_sequence_options(const std::string& scope, const std::str
         else if (key == "subset") options.subset = list(item, "subset");
         else options.anchors = list(item, "anchors");
     }
-    for (const auto& anchor : options.anchors)
-        if (anchor != "calibration" && anchor != "wavelength_ratio" && anchor != "absorption")
-            throw std::invalid_argument("invalid_given: unknown anchor " + anchor);
     return options;
 }
 
@@ -314,6 +311,15 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
         for (const auto& path : *list)
             if (!known.contains(path)) throw std::invalid_argument("invalid_given: no parameter has the path " + path);
     const bool joint = experiments.size() > 1;
+    for (const auto& anchor : options.anchors) {
+        const auto separator = anchor.rfind('.');
+        if (separator == std::string::npos && !joint && needs_anchor(anchor)) continue;
+        if (separator == std::string::npos || !needs_anchor(anchor.substr(separator + 1)) ||
+            std::none_of(experiments.begin(), experiments.end(), [&](const auto* experiment) {
+                return experiment->name.value() == anchor.substr(0, separator);
+            }))
+            throw std::invalid_argument("invalid_given: an anchor must name its fitted experiment and stage: " + anchor);
+    }
     const bool declared = std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
         return fittable(entry.walk) && entry.walk.parameter->free && in_scope(project, entry.walk, experiments) &&
                !generated_backgrounds.contains(entry.walk.path);
@@ -350,12 +356,17 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
                }));
     };
     const auto calibration_anchor = [&](const BraggPdExperiment& bank) {
-        for (const auto& link : bank.linked_structures) {
-            const std::string structure(link->structure_id.value());
-            const bool fixed_cell = std::none_of(entries.begin(), entries.end(), [&](const Entry& entry) {
-                return entry.walk.block_name == structure && entry.walk.category == "cell" && !fixed_as_anchor(entry.walk);
-            });
-            if (fixed_cell) return true;
+        for (const auto& phase : project.structures) {
+            const std::string structure(phase->name.value());
+            if (!links(project, bank, structure)) continue;
+            bool present = false, fixed_cell = true;
+            for (const auto& entry : entries) {
+                if (entry.walk.block_kind != "structure" || entry.walk.block_name != structure ||
+                    entry.walk.category != "cell") continue;
+                present = true;
+                fixed_cell = fixed_cell && std::isfinite(entry.walk.parameter->value.get()) && fixed_as_anchor(entry.walk);
+            }
+            if (present && fixed_cell) return true;
             for (const auto* other : experiments)
                 if (other != &bank && links(project, *other, structure) && anchored_axis(*other, false)) return true;
         }
@@ -387,7 +398,9 @@ FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& option
                     continue;
                 planned.paths.push_back(walk.path);
             }
-            if (needs_anchor(stage) && !planned.paths.empty() && !contains(options.anchors, stage) &&
+            const bool given_anchor = bank && (contains(options.anchors, std::string(bank->name.value()) + "." + stage) ||
+                                               (!joint && contains(options.anchors, stage)));
+            if (needs_anchor(stage) && !planned.paths.empty() && !given_anchor &&
                 !(stage == "calibration" && bank && calibration_anchor(*bank))) {
                 planned.paths.clear();
                 planned.skipped = "no_anchor";
@@ -444,9 +457,20 @@ FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, b
     FitOutcome outcome;
     // The project's own fitting mode picks the entry: a single-crystal project with several datasets fits jointly too.
     candidate.fitting_mode = joint ? "joint" : "single";
+    // Native fit eligibility inspects all free flags, including those outside the selected experiments.
+    const auto experiments = fitted_experiments(candidate);
+    std::set<std::string> held_outside_scope;
+    for (auto& entry : parameter_entries(candidate)) {
+        if (!entry.parameter->free || in_scope(candidate, entry, experiments)) continue;
+        held_outside_scope.insert(entry.path);
+        entry.parameter->free = false;
+    }
     outcome.result = joint
                          ? candidate.fit_joint(callbacks.on_iteration, {}, callbacks.should_cancel)
                          : candidate.fit(callbacks.on_iteration, {}, callbacks.should_cancel);
+    if (!held_outside_scope.empty())
+        for (auto& entry : parameter_entries(candidate))
+            if (held_outside_scope.contains(entry.path)) entry.parameter->free = true;
     const auto& result = outcome.result;
     outcome.free_count = result.n_free ? result.n_free : result.values.size();
     const auto n = static_cast<double>(result.n_points_fitted);

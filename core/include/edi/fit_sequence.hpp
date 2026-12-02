@@ -23,7 +23,7 @@ struct FitSequenceOptions {
     std::vector<std::string> experiments;  ///< the experiments to fit; empty: every experiment the fit uses
     std::vector<std::string> fixed;        ///< parameters held at their values
     std::vector<std::string> subset;       ///< when not empty, only these may be freed
-    std::vector<std::string> anchors;      ///< groups the user anchors: calibration, wavelength_ratio, absorption
+    std::vector<std::string> anchors;      ///< experiment.stage, or a bare stage for one selected experiment
     bool keep_distinct_adp = false;        ///< no shared displacement on a mixed site
 };
 

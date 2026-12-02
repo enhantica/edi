@@ -54,7 +54,10 @@ sequence.
   line-segment background with fewer than two points, or no polynomial terms); a background the project holds is
   the user's and is fitted as it stands. A group with no eligible parameter is
   skipped and the skip is recorded. User-fixed parameters, existing relations, declared calibration and an explicit
-  user subset are respected. The free flags a project already carries are the user's choice of what may be fitted, so
+  user subset are respected. In a joint fit a given anchor names its specific dataset and stage, such as
+  `bank1.wavelength_ratio`. A single selected dataset also accepts a bare stage name. Calibration can use
+  a fixed cell or another anchored dataset only through an enabled link to the same phase.
+  The free flags a project already carries are the user's choice of what may be fitted, so
   the stages free only those; a project with none set stages every fittable parameter of each group.
 - **Advance.** Accepted parameters stay free and the next group is added. A stage is accepted when the fit is
   adopted and converged, the objective is finite, the weighted sum of squares is no larger than the accepted one (plus
