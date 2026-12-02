@@ -104,7 +104,8 @@ Popup {
     readonly property real gap: EaStyle.Sizes.fontPixelSize * 0.9
     // The header row's small text and the instruction's larger one.
     readonly property real headerSize: Math.round(EaStyle.Sizes.fontPixelSize * 0.86)
-    readonly property real instructionSize: Math.round(EaStyle.Sizes.fontPixelSize * 1.14)
+    // The instruction at the app's own text size (the owner, 2026-12-02); only the header row is smaller.
+    readonly property real instructionSize: EaStyle.Sizes.fontPixelSize
     // The callout's colours: the theme's amber tokens (AppColors.callout*).
     readonly property color fill: AppColors.calloutBackground
     readonly property color edge: AppColors.calloutBorder
@@ -3094,7 +3095,9 @@ Popup {
             readonly property Item focused: Window.activeFocusItem
             readonly property bool keysFree: focused === null || (focused.cursorPosition === undefined && focused.currentIndex === undefined && focused.value === undefined)
             width: parent.width
-            height: actions.height
+            // The buttons' own space above their icons is left out, as below them (bottomPadding): the card ends at
+            // its text and buttons, with no empty band between them (the owner, 2026-12-02).
+            height: actions.height - calloutControls.inkBottomInset
 
             Shortcut {
                 sequence: "Left"
@@ -3114,6 +3117,7 @@ Popup {
             Row {
                 id: actions
 
+                y: -calloutControls.inkBottomInset
                 anchors.right: parent.right
                 spacing: EaStyle.Sizes.fontPixelSize * 0.5
 
