@@ -1184,8 +1184,13 @@ std::string reliability_text(const Project& project, std::size_t experiment) {
     } else {
         factor("fit_result.prof_wr_factor", rwp, std::string());
     }
+    // A fit of several datasets has one χ² over all of them beside each dataset's own Rwp: named joint, so the two
+    // scopes read apart.
     if (const std::optional<double>& chi = project.fit_result.reduced_chi_square) {
-        parts.push_back(label("fit_result.reduced_chi_square") + " " + formatted("fit_result.reduced_chi_square", *chi));
+        const auto held = std::count_if(project.experiments.begin(), project.experiments.end(),
+                                        [](const auto& item) { return item->fit_share_held(); });
+        parts.push_back((held > 1 ? "joint " : "") + label("fit_result.reduced_chi_square") + " " +
+                        formatted("fit_result.reduced_chi_square", *chi));
     }
     std::string text;
     for (const std::string& part : parts) {
