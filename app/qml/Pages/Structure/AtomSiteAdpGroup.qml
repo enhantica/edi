@@ -5,7 +5,6 @@ import QtQuick
 import QtQuick.Controls
 
 import EasyApplication.Gui.Style as EaStyle
-import EasyApplication.Gui.Globals as EaGlobals
 import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
@@ -33,6 +32,11 @@ Column {
 
     spacing: AppSizes.groupContentSpacing
 
+    component DisplacementCell: ParameterCell {
+        significantDigits: 5
+        fitDigits: true
+    }
+
     DataTable {
         id: table
         objectName: "atomSiteAdps.list"
@@ -41,10 +45,8 @@ Column {
 
         // Equal-width numeric columns (the owner, 2026-10-24), each as wide as its number type (ADR-0103 rule 4), in
         // their natural order ID, type, iso, 11, 22, 33, 12, 13, 23; the six components show whenever there is room, an
-        // all-isotropic structure included (the owner, 2026-11-22). Spare width goes to the number columns. A beta
-        // component shows five significant digits, in smaller text where it would not fit.
-        // Each number column at the displacement type's minimal estimate plus one cell padding; a value wider than
-        // that is written to fit (ADR-0051), the owner, 2026-11-22.
+        // all-isotropic structure included (the owner, 2026-11-22). Spare width goes to the number columns.
+        // Displacement cells scale the font to fit their formatted digits (ADR-0027).
         readonly property real isoWidth: typeColumnWidth("displacement", Session.label("atom_site.adp_iso"))
         readonly property real componentWidth: typeColumnWidth("displacement", Session.label("atom_site_aniso.adp_11"))
         // Widths from column types, not rows (ADR-0103 rule 4): short label and type, then numbers.
@@ -153,9 +155,7 @@ Column {
             }
             // The isotropic value in the site's type; an anisotropic site's equivalent value, which follows its
             // tensor, and a value a constraint sets are shown disabled.
-            ParameterCell {
-                columnAlignment: Text.AlignHCenter
-                significantDigits: 5
+            DisplacementCell {
                 objectName: `atomSiteAdp.iso.${row.index}`
                 item: row.adpIso
                 enabled: !row.anisotropic && refinable
@@ -163,9 +163,7 @@ Column {
                 // Help, hidden while the cell shows why its value is red.
                 helpToolTip: true
             }
-            ParameterCell {
-                columnAlignment: Text.AlignHCenter
-                significantDigits: 5
+            DisplacementCell {
                 objectName: `atomSiteAdp.ani11.${row.index}`
                 enabled: row.anisotropic && !!row.ani11 && refinable
                 item: row.ani11 ? row.ani11 : null
@@ -173,9 +171,7 @@ Column {
                 ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")).arg("_atom_site_aniso.adp_11") : ""
                 helpToolTip: true
             }
-            ParameterCell {
-                columnAlignment: Text.AlignHCenter
-                significantDigits: 5
+            DisplacementCell {
                 objectName: `atomSiteAdp.ani22.${row.index}`
                 enabled: row.anisotropic && !!row.ani22 && refinable
                 item: row.ani22 ? row.ani22 : null
@@ -183,9 +179,7 @@ Column {
                 ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")).arg("_atom_site_aniso.adp_22") : ""
                 helpToolTip: true
             }
-            ParameterCell {
-                columnAlignment: Text.AlignHCenter
-                significantDigits: 5
+            DisplacementCell {
                 objectName: `atomSiteAdp.ani33.${row.index}`
                 enabled: row.anisotropic && !!row.ani33 && refinable
                 item: row.ani33 ? row.ani33 : null
@@ -193,9 +187,7 @@ Column {
                 ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")).arg("_atom_site_aniso.adp_33") : ""
                 helpToolTip: true
             }
-            ParameterCell {
-                columnAlignment: Text.AlignHCenter
-                significantDigits: 5
+            DisplacementCell {
                 objectName: `atomSiteAdp.ani12.${row.index}`
                 enabled: row.anisotropic && !!row.ani12 && refinable
                 item: row.ani12 ? row.ani12 : null
@@ -203,9 +195,7 @@ Column {
                 ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")).arg("_atom_site_aniso.adp_12") : ""
                 helpToolTip: true
             }
-            ParameterCell {
-                columnAlignment: Text.AlignHCenter
-                significantDigits: 5
+            DisplacementCell {
                 objectName: `atomSiteAdp.ani13.${row.index}`
                 enabled: row.anisotropic && !!row.ani13 && refinable
                 item: row.ani13 ? row.ani13 : null
@@ -213,9 +203,7 @@ Column {
                 ToolTip.text: item !== null ? qsTr("%1, %2 (%3)").arg(item.shortName).arg(item.displayUnits !== "" ? item.displayUnits : qsTr("dimensionless")).arg("_atom_site_aniso.adp_13") : ""
                 helpToolTip: true
             }
-            ParameterCell {
-                columnAlignment: Text.AlignHCenter
-                significantDigits: 5
+            DisplacementCell {
                 objectName: `atomSiteAdp.ani23.${row.index}`
                 enabled: row.anisotropic && !!row.ani23 && refinable
                 item: row.ani23 ? row.ani23 : null
