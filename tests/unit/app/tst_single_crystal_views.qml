@@ -121,9 +121,7 @@ TestCase {
             compare(expected[i].intensityMeasSu, inputs[i][4], "The app reflection model must expose each standard uncertainty exactly");
             verify(Number.isFinite(expected[i].intensityCalc), "The app reflection model must carry each computed F squared");
         }
-        const chart = Review.find(Ui.page(appWindow), "singleCrystal.chart");
-        verify(chart !== null && chart.width > 0 && chart.height > 0, "Both single-crystal pages must display their real chart");
-        verify(waitForRendering(chart), "The populated single-crystal chart must reach a rendered frame");
+        const chart = selectComparison();
         const layer = Review.find(chart, "singleCrystal.points");
         verify(layer !== null, "The single-crystal chart must contain its rendered measured layer");
         const points = SettingsProof.points(layer);
@@ -140,9 +138,9 @@ TestCase {
         verify(/F² calc/.test(Ui.text(chart)) && /F² meas/.test(Ui.text(chart)), "The chart must label both axes with their plotted quantities");
         verify(!Ui.text(chart).includes("Not calculated yet"), "A complete single-crystal project must already be calculated on load");
         const initial = [layer.xMin, layer.xMax, layer.yMin, layer.yMax];
-        const pointer = Review.descendants(chart).find(item => typeof item.pressX === "number" && typeof item.pressY === "number");
+        const pointer = Review.find(chart, "singleCrystal.pointer");
         const reset = toolbarControl(chart, "reset");
-        verify(pointer !== undefined && reset !== null && Ui.exposed(reset), "The scatter chart must expose the shared zoom surface and reset control");
+        verify(pointer !== null && reset !== null && Ui.exposed(reset), "The scatter chart must expose the shared zoom surface and reset control");
         verify(waitForPolish(chart), "The chart pointer geometry must finish layout before a real drag");
         verify(Ui.exposed(pointer), "The actual chart pointer must be exposed before a zoom drag");
         mouseDrag(pointer, pointer.width * .2, pointer.height * .2, pointer.width * .3, pointer.height * .4, Qt.LeftButton, Qt.NoModifier, 20);
@@ -308,12 +306,15 @@ TestCase {
                 });
         return cases;
     }
-    function openSingle(data, location) {
+    function openSingleProject(data, location) {
         Style.Colors.theme = data.dark ? Style.Colors.DarkTheme : Style.Colors.LightTheme;
         verify(Session.openProject(location || Probe.referenceUrl("projects/sc-neut-cwl_tbti_basic")), "The independent single-crystal witness must open through the normal app loader: " + Session.lastError);
         tryVerify(() => !Session.project.calculating && Session.project.currentExperiment.singleCrystalReflections.calculatedShown, 10000, "Opening a complete single-crystal project must calculate before any user calculation request");
         Ui.click(test, Probe, appWindow, "appBar.tab." + data.page);
         tryVerify(() => Math.abs(Ui.page(appWindow).mapToItem(appWindow.contentItem, 0, 0).x) < 1, 3000, "The requested chart page must enter the real viewport");
+    }
+    function openSingle(data, location) {
+        openSingleProject(data, location);
         const chart = Review.find(Ui.page(appWindow), "singleCrystal.chart");
         verify(chart !== null && Ui.rendered(chart), "The selected workflow page must render its single-crystal chart");
         verify(waitForRendering(chart), "The populated single-crystal witness must reach a rendered frame");
@@ -615,18 +616,30 @@ TestCase {
     function toolbarControl(chart, name) {
         return Review.find(chart, "singleCrystal.toolbar." + name) || Review.find(chart, "chart.toolbar." + name);
     }
+    function selectComparison() {
+        Ui.click(test, Probe, appWindow, "mainArea.tab.measCalc");
+        let chart = null;
+        tryVerify(() => {
+            chart = Review.find(Ui.page(appWindow), "singleCrystal.measCalc");
+            return chart !== null && chart.shown && Ui.rendered(chart);
+        }, 3000, "The Meas vs calc tab must render its own single-crystal chart");
+        appWindow.update();
+        verify(waitForRendering(chart), "The selected Meas vs calc chart must reach a rendered frame");
+        return chart;
+    }
     function test_zoom_selection_and_shared_pointer_modes_data() {
         return pageCases();
     }
     function test_zoom_selection_and_shared_pointer_modes(data) {
-        const chart = openSingle(data);
+        openSingleProject(data);
+        const chart = selectComparison();
         const pan = toolbarControl(chart, "pan"), zoom = toolbarControl(chart, "zoom"), reset = toolbarControl(chart, "reset");
         verify(pan !== null && zoom !== null && reset !== null && Ui.exposed(pan) && Ui.exposed(zoom), "The single-crystal chart must expose working move, box zoom and reset buttons as the pattern chart does");
         compare(Preferences.patternPointerMode, "zoom", "The single-crystal chart must expose the shared remembered pointer setting");
         verify(zoom.checked && !pan.checked, "The shared initial chart pointer mode must enable box zoom and exclude move");
         const layer = Review.find(chart, "singleCrystal.points");
-        const pointer = Review.find(chart, "singleCrystal.pointer") || Review.descendants(chart).find(item => typeof item.pressX === "number");
-        verify(pointer !== undefined && pointer !== null && Ui.exposed(pointer), "The zoom and move acceptance must reach the actual exposed chart pointer surface");
+        const pointer = Review.find(chart, "singleCrystal.pointer");
+        verify(pointer !== null && Ui.exposed(pointer), "The zoom and move acceptance must reach the exposed Meas vs calc pointer surface");
         verify(waitForPolish(chart), "The chart's pointer and axis geometry must settle before a box gesture");
         const initial = [layer.xMin, layer.xMax, layer.yMin, layer.yMax];
         const x0 = Math.round(pointer.width * .17), x1 = Math.round(pointer.width * .61);
@@ -638,7 +651,7 @@ TestCase {
         try {
             verify(pointer.pressed, "A real left press must grab the single-crystal box-zoom surface");
             mouseMove(pointer, x1, y1, 20);
-            box = Review.find(chart, "singleCrystal.zoom.box") || Review.find(chart, "chart.zoom.box");
+            box = Review.find(chart, "singleCrystal.zoom.box");
             verify(box !== null && Ui.rendered(box), "A box-zoom drag must display a real selection rectangle before release");
             const corner = box.mapToItem(pointer, 0, 0);
             verify(Math.abs(corner.x - x0) <= 1 && Math.abs(corner.y - y0) <= 1 && Math.abs(box.width - (x1 - x0)) <= 1 && Math.abs(box.height - (y1 - y0)) <= 1, "The visible selection rectangle must follow the actual pointer endpoints in both dimensions");
@@ -675,12 +688,14 @@ TestCase {
         tryVerify(() => [layer.xMin, layer.xMax, layer.yMin, layer.yMax].every((value, i) => Math.abs(value - initial[i]) < 1e-6), 2000, "Reset must restore the full single-crystal axes after box zoom and move");
         verify(Session.openProject(Probe.referenceUrl("powder")), "The pointer-mode parity control must open the unchanged powder project");
         Ui.click(test, Probe, appWindow, "appBar.tab." + data.page);
+        Ui.click(test, Probe, appWindow, "mainArea.tab.pattern");
         const pattern = Review.find(Ui.page(appWindow), "chart");
         const patternPan = Review.find(pattern, "chart.toolbar.pan"), patternZoom = Review.find(pattern, "chart.toolbar.zoom");
         verify(patternPan !== null && patternZoom !== null && patternPan.checked && !patternZoom.checked, "The pattern chart must restore the move mode selected on the single-crystal chart");
         mouseClick(patternZoom, patternZoom.width / 2, patternZoom.height / 2);
         compare(Preferences.patternPointerMode, "zoom", "The pattern chart's zoom button must update the same saved pointer setting");
-        const reopened = openSingle(data);
+        openSingleProject(data);
+        const reopened = selectComparison();
         verify(toolbarControl(reopened, "zoom").checked && !toolbarControl(reopened, "pan").checked, "Reopening single crystal must restore the box-zoom mode selected on the pattern chart");
     }
     function exampleRows(compound) {
