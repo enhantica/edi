@@ -9,7 +9,9 @@ import EasyApplication.Gui.Elements as EaElements
 Column {
     id: card
     property var payload: ({})
-    readonly property var outcome: payload && payload.tool === "run_fit_sequence" && payload.nativeOutcome ? payload.nativeOutcome : null
+    // Claude's and Copilot's rows may name the tool with their own prefix (mcp__edi__…, edi-…).
+    readonly property var outcome: payload && typeof payload.tool === "string" && payload.tool.endsWith("run_fit_sequence")
+                                   && payload.nativeOutcome ? payload.nativeOutcome : null
     readonly property string table: outcome && typeof outcome.report_table === "string" ? outcome.report_table : ""
     readonly property bool shown: table.length > 0
     visible: shown
