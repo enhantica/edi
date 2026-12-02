@@ -51,6 +51,10 @@ steps:
 
     project = edi.Project.load(path)
 
+    # Work in a copy, so the downloaded example stays as it came for later lessons
+
+    project.save_as(''lbco_report'')
+
     result = project.analysis.fit()'
   cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
@@ -88,7 +92,8 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   explain: The example comes with its parameters free but not fitted, and with Ba B iso tied to La B iso. The fit uses 15
-    free parameters and ends at reduced χ² 1.30.
+    free parameters and ends at reduced χ² 1.30. In Python, the project is saved first as a copy in `lbco_report`, so the
+    fit and the report go there and the download in `data` stays unchanged for lessons that open it again.
 - id: step-02
   action: Inspect reduced χ².
   interfaces:
@@ -221,10 +226,10 @@ steps:
     target: report.writesPdf
     check: checked:report.writesPdf=true
     tab: tools
-  explain: Only the app writes the PDF. In Python, save the fitted project with `project.save()` first; the command line has
-    saved it already. Then, in the app, open the **Project** page, press **Load project** under **Get started**, choose **Open
-    project folder…** and pick the project folder. On the **Report** page, tick **PDF** under **Export** and press **Save
-    report**.
+  explain: 'Only the app writes the PDF. In Python, save the fitted project with `project.save()` first: it writes to the
+    `lbco_report` copy of step 1. The command line has saved it in `lbco` already. Then, in the app, open the **Project**
+    page, press **Load project** under **Get started**, choose **Open project folder…** and pick that folder, `lbco_report`
+    or `lbco`. On the **Report** page, tick **PDF** under **Export** and press **Save report**.'
 - id: step-08
   action: Select CIF output.
   interfaces:
