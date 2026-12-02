@@ -2741,11 +2741,9 @@ Popup {
                 }
             }
         }
-        if (!panel.settling && item && !popup && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0) && panel.makeSpaceForTarget(target, item, r, keepClear, preferredWidth, window)) {
-            panel.anchored = false;
+        // Keep the readable fallback visible while the view makes room for the centred arrow.
+        if (!panel.settling && item && !popup && panel.draggedStep !== panel.step && (!position?.side || position.covered > 0) && panel.makeSpaceForTarget(target, item, r, keepClear, preferredWidth, window))
             Qt.callLater(panel.place);
-            return;
-        }
         panel.placedWidth = cardWidth;
         const margin = EaStyle.Sizes.fontPixelSize;
         const moved = panel.draggedStep === panel.step && (panel.dragOffset.x !== 0 || panel.dragOffset.y !== 0);
