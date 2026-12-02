@@ -36,7 +36,7 @@ formatting & static analysis (Python + C++)". The owner asked for the same check
 2. **`EDI_WERROR=ON` makes each of those warnings an error.** It is off for a local build and on in CI: the build scripts
    (`core-build.sh`, `app-build.sh`, `wasm-build.sh`) pass the `EDI_WERROR` environment variable to CMake. CI sets it
    in the core jobs on Linux, macOS and Windows, where MSVC takes `/W4 /WX`, in the app jobs on Linux and macOS, in the
-   WebAssembly app job, and in the `app · Windows` job, which compiles the app with MSVC on every run through the
+   WebAssembly app job, and in the `Windows` job, which compiles the app with MSVC on every run through the
    Windows installer's own Qt, SDK and compiler settings (`tools/ci/app-windows-build.py`). The Windows installer build
    of a pull request takes it too (`tools/installer/build.py` passes `EDI_WERROR` on).
 3. **clang-tidy runs with the Clang Static Analyzer** over the same sources (`pixi run -e cpp-lint cpp-tidy`,

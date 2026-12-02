@@ -103,15 +103,10 @@ CACHES = {
         ],
         CORE,
     ),
-    # The macOS and Windows jobs of the per-platform native, core and CLI builds.
-    **dict.fromkeys(
-        [
-            f'ci.yml/{job}-{platform}'
-            for job in ('native', 'core', 'cli-python')
-            for platform in ('macos', 'windows')
-        ],
-        CORE,
-    ),
+    # The macOS jobs of the per-platform native, core and CLI builds.
+    **dict.fromkeys([f'ci.yml/{job}-macos' for job in ('native', 'core', 'cli-python')], CORE),
+    # Windows is one job: the core build's cache, then the MSVC app build's.
+    'ci.yml/windows': {**CORE, '${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-'},
     'ci.yml/system': {
         **CORE,
         **DURATIONS,
@@ -123,9 +118,7 @@ CACHES = {
         **{path: key for path, key in APP.items() if not key.startswith('ccache2-')},
     },
     'ci.yml/system-durations': DURATIONS,
-    **dict.fromkeys(
-        [f'ci.yml/{job}' for job in ('app', 'app-macos', 'app-windows')], APP | SCAN_ARCHIVE
-    ),
+    **dict.fromkeys([f'ci.yml/{job}' for job in ('app', 'app-macos')], APP | SCAN_ARCHIVE),
     **dict.fromkeys(['ci.yml/static-linux', 'ci.yml/static-macos'], STATIC),
     'ci.yml/app-wasm': WASM,
     'pages.yml/wasm': WASM,
