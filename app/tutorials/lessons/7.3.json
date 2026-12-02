@@ -29,13 +29,13 @@
         },
         {
           "title": "Run the analysis",
-          "text": "Run the notebook or script it gave you in Python, so the fitted project is written to its folder. If it gave you a saved project folder instead, go on: the next step opens it, and step 7 fits it. The next step opens that folder in the app.",
+          "text": "If the assistant gave you a notebook or script, run it to create `lbco_ai`. If it gave you an unfitted project folder, open it in the next step and fit it in step 7.",
           "page": "home",
           "target": "workflow.home.mainContent"
         },
         {
           "title": "Open your assistant's project",
-          "text": "Back in the app, **Load project** opens the folder your assistant saved, the one holding its `project.edi`: the button opens a menu. **Location** then shows that folder. This tutorial has no assistant's folder, so it opens the example with the same structure and data in its place.",
+          "text": "The **Load project** menu lets you open `lbco_ai`, the folder with your assistant’s `project.edi`. In this walkthrough use the catalogue example as the stand-in.",
           "page": "project",
           "target": "project.load"
         },
@@ -62,7 +62,7 @@
         },
         {
           "title": "Run the fit",
-          "text": "The example standing in for your project is not fitted yet, so press **Fit** in the status bar. With your own fitted project, press it only to check that it ends at the same result. The stand-in is the reference example itself, so every comparison below agrees here. With your own project, any difference is a finding.",
+          "text": "Press **Fit** for this example or an unfitted `lbco_ai`. Save a new fit to `lbco_ai` before verifying it. If your assistant already fitted the project, compare its saved result directly.",
           "page": "analysis",
           "target": "statusBar.fit.button",
           "check": "fit-done"
@@ -81,8 +81,8 @@
           "check": "results-closed"
         },
         {
-          "title": "Count the free parameters",
-          "text": "The **Free** column ticks the parameters the fit varied: 15, as in the reference fit. Compare the names, not only the count: **a** of **lbco**, B iso of La, Co and O, the scale, the 2θ offset, U, V, W and Y, and the intensities of the 5 background points. A different name means a different fit.",
+          "title": "Compare the free parameters",
+          "text": "Check the names with a tick under **Free**. Expect 15: a, B iso of La, Co and O, the scale, the 2θ offset, U, V, W and Y, and the five background intensities. A different name means a different fit.",
           "page": "analysis",
           "target": "parameters.freeHeader",
           "tab": "basic"
@@ -96,9 +96,9 @@
         },
         {
           "title": "Compare the constraint",
-          "text": "**Constraints** has one row, `biso_Ba = biso_La`, the reference fit's constraint. A missing or different row means a different model.",
+          "text": "Under **Constraints**, compare the **Expression** with `biso_Ba = biso_La` from the reference fit.",
           "page": "analysis",
-          "target": "constraints.list",
+          "target": "constraint.expression.0",
           "tab": "extras"
         },
         {
@@ -117,7 +117,7 @@
         },
         {
           "title": "Compare the measured data",
-          "text": "**Measured data** lists 3098 points, as the reference fit has. Row 1 is 10° with 167 and s.u. 12.6, the last row 164.85° with 109 and 41.2. A changed point between them does not show here: the Python and command-line checks of this step compare all 3098. On **Structure**, the space group is `P m -3 m` with La, Ba, Co and O, as in the reference fit. This is the last lesson of the path.",
+          "text": "**Measured data** has 3098 points. Run the Python or command-line verifier in this step on `lbco_ai` to compare all 3098 rows with the reference, including each intensity and its uncertainty. The row count alone cannot show whether a measurement changed.",
           "page": "experiment",
           "target": "data.list",
           "tab": "info"

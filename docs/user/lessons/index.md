@@ -65,6 +65,7 @@ The learning path, section by section. Each lesson also runs in the app, from **
 | 6.4. Shared parameters | Advanced |
 | 6.5. Sequential fits | Advanced |
 | 6.6. Series of joint fits | Advanced |
+| 6.7. Magnetic order over a temperature scan | Advanced |
 
 ## 7. AI assistant
 

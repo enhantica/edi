@@ -48,7 +48,7 @@
         },
         {
           "title": "Read the fitting mode",
-          "text": "**Mode** in **Fitting mode** reads **Joint: all patterns as one fit**: both experiments are fitted at once, against one structure. The selector offers no other mode here: a project with several separate experiments fits them all at once. A scan of many files can also fit them one by one, as lesson 6.5 shows.",
+          "text": "For this project, **Mode** in **Fitting mode** reads **Joint: all patterns as one fit**. The fit uses both experiments to refine the same structure.",
           "page": "analysis",
           "target": "fittingMode.type",
           "tab": "extras"
@@ -69,7 +69,7 @@
         },
         {
           "title": "Read the fit results",
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.96 (it was 242.73 before this fit). Then close the results with **OK** in the dialog.",
+          "text": "Find **Success** in **Overall status**. The joint reduced χ² is about 1.96, down from 242.73. Press **OK** to close the dialog.",
           "page": "analysis",
           "target": "fit.results.list",
           "check": "results-closed"
@@ -90,13 +90,13 @@
         },
         {
           "title": "Read the neutron R values",
-          "text": "The **d1a** pattern, with the R values of the neutron data alone above it: Rwp, the weighted misfit between the measured and calculated patterns, is about 4.5 %.",
+          "text": "The **d1a** pattern has an Rwp of 4.50 %, the weighted misfit for the neutron data alone. The joint reduced χ² of 1.96 refers to both patterns.",
           "page": "report",
           "target": "report.pattern.0"
         },
         {
           "title": "Read the X-ray R values",
-          "text": "The **lab** pattern, with the R values of the X-ray data: Rwp about 8.7 %, higher than the neutron one. Next: lesson 6.3, Several detector banks.",
+          "text": "The **lab** pattern has an Rwp of 8.71 %, the weighted misfit for the X-ray data alone. The joint reduced χ² of 1.96 is the same on both charts. Next: lesson 6.3, Several detector banks.",
           "page": "report",
           "target": "report.pattern.1"
         }

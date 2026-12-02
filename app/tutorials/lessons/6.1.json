@@ -61,10 +61,31 @@
         },
         {
           "title": "Read the shared peak profile",
-          "text": "**Peak profile** holds one set of peak widths for the experiment. Both phases are measured on the same instrument, so they share it.",
+          "text": "This model uses one **Peak profile** for both phases. They share the instrument contribution. Different crystallite sizes or strain could give the phases different widths.",
           "page": "experiment",
           "target": "group.peak",
           "tab": "basic"
+        },
+        {
+          "title": "Open Extra",
+          "text": "Open the **Extra** tab of the Experiment sidebar.",
+          "page": "experiment",
+          "target": "sideBar.tab.extras",
+          "check": "open:sideBar.tab.extras"
+        },
+        {
+          "title": "Read the absorption model",
+          "text": "Under **Absorption**, read the Hewat cylinder model in **Type**. It accounts for neutrons absorbed in the cylindrical sample.",
+          "page": "experiment",
+          "target": "absorption.type",
+          "tab": "extras"
+        },
+        {
+          "title": "Read μR",
+          "text": "**μR** is fixed at 0.0221. It is the absorption coefficient times the radius of the sample.",
+          "page": "experiment",
+          "target": "absorption.mu_r",
+          "tab": "extras"
         },
         {
           "title": "Open the Analysis page",
@@ -114,10 +135,86 @@
           "target": "chart.view.main"
         },
         {
+          "title": "Interpret the minor phase",
+          "text": "The negative B iso of Al in Al₂O₃, −0.39(25) Å², has no physical meaning. This pattern has too few strong Al₂O₃ peaks to determine that displacement.",
+          "page": "experiment",
+          "target": "chart.view.main"
+        },
+        {
           "title": "Find the curve setting",
-          "text": "**Show each structure's curve**, under **⋯** in the chart toolbar, turns this shading off and on. With it off, the peak at about 25.7° shows only the measured and total curves. It is an app setting, kept for every project, and on at first. Next: lesson 6.2, Joint fit of neutron and X-ray data.",
+          "text": "**Show each structure's curve**, under **⋯** in the chart toolbar, turns this shading off and on. With it off, the peak at about 25.7° shows only the measured and total curves. It is an app setting, kept for every project, and on at first.",
           "page": "experiment",
           "target": "chart.toolbar.more"
+        },
+        {
+          "title": "Open Extra",
+          "text": "Open the **Extra** tab of the Experiment sidebar.",
+          "page": "experiment",
+          "target": "sideBar.tab.extras",
+          "check": "open:sideBar.tab.extras"
+        },
+        {
+          "title": "Turn off the correction",
+          "text": "Choose **None** as the **Type** under **Absorption**. The **μR** field disappears.",
+          "page": "experiment",
+          "target": "absorption.type",
+          "tab": "extras",
+          "check": "token:absorption.type=none"
+        },
+        {
+          "title": "Open Analysis",
+          "text": "Open the **Analysis** page.",
+          "page": "experiment",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Refit the pattern",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Compare the fit",
+          "text": "The reduced χ² is still about 9.73. The correction changes the intensity by almost the same factor at every angle.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Press **OK** to close the fit results.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Open Experiment",
+          "text": "Open the **Experiment** page.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Open Main",
+          "text": "Open the **Main** tab of the Experiment sidebar.",
+          "page": "experiment",
+          "target": "sideBar.tab.basic",
+          "check": "open:sideBar.tab.basic"
+        },
+        {
+          "title": "Compare the phase scales",
+          "text": "Both **Scale** values fall by about 3.7 %. For YAlO3 the scale goes from about 27.92 to 26.88. For Al2O3 it goes from 0.187 to 0.180.",
+          "page": "experiment",
+          "target": "linkedStructure.list",
+          "tab": "basic"
+        },
+        {
+          "title": "Compare the weight fractions",
+          "text": "**Weight fraction** stays about 0.9922 for YAlO3 and 0.0078 for Al2O3. The similar change in both scales leaves the phase fractions nearly the same. Next: lesson 6.2, Joint fit of neutron and X-ray data.",
+          "page": "experiment",
+          "target": "linkedStructure.list",
+          "tab": "basic"
         }
       ]
     }

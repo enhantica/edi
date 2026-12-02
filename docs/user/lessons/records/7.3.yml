@@ -117,9 +117,9 @@ steps:
     target: workflow.home.mainContent
 - id: step-04
   action: Ask for a notebook or saved project.
-  explain: The lesson gives the prompt and one answer an assistant may give, written out so the lesson runs the same without
-    an assistant. Your own assistant's answer replaces it. Start in a clean directory that holds only the inputs folder of
-    steps 2 and 3. The worked answer saves to lbco_worked, a fresh folder, and your own assistant saves to lbco_ai.
+  explain: Use a clean directory with the two inputs in `inputs`. Ask the assistant to save your project to `lbco_ai`. The
+    worked answer saves to `lbco_worked` so you can run it first without changing your project. Step 7 compares either folder
+    with a separate reference fit.
   python: "# What you ask your assistant, with the instructions and the two files attached\nprompt = '''Use the edi instructions\
     \ I gave you. Fit the HRPT data in inputs/pd-neut-cwl_lbco-hrpt-hrpt.xye\n(PSI, constant-wavelength neutrons, 1.494 Å)\
     \ with the structure in inputs/tutorial-lbco.cif.\nFree the cell length a, the scale, the 2θ zero, the peak widths U,\
@@ -375,15 +375,16 @@ steps:
     target: workflow.home.mainContent
 - id: step-05
   action: Run the produced analysis.
-  python: 'result = project.analysis.fit()
+  python: |-
+    from pathlib import Path
 
-    # The results view is HTML that loads a library from the internet. Open the notebook
+    if Path('lbco_worked').exists():
+        raise FileExistsError('lbco_worked exists. Run the worked answer in a fresh directory.')
 
-    # in Jupyter or VS Code with an internet connection to see it.
-
+    result = project.analysis.fit()
+    project.save_as('lbco_worked')
+    print('Saved the worked fit to lbco_worked')
     project.display.fit.results()
-
-    project.save_as(''lbco_worked'')'
   cli: python -m edi fit lbco_worked
   interfaces:
   - app
@@ -391,9 +392,8 @@ steps:
   - cli
   callouts:
   - title: Run the analysis
-    text: 'Run the notebook or script it gave you in Python, so the fitted project is written to its folder. If it gave you
-      a saved project folder instead, go on: the next step opens it, and step 7 fits it. The next step opens that folder in
-      the app.'
+    text: If the assistant gave you a notebook or script, run it to create `lbco_ai`. If it gave you an unfitted project
+      folder, open it in the next step and fit it in step 7.
     page: home
     target: workflow.home.mainContent
 - id: step-06
@@ -435,9 +435,8 @@ steps:
   - examples.open.pd-neut-cwl_lbco-hrpt
   callouts:
   - title: Open your assistant's project
-    text: 'Back in the app, **Load project** opens the folder your assistant saved, the one holding its `project.edi`: the
-      button opens a menu. **Location** then shows that folder. This tutorial has no assistant''s folder, so it opens the
-      example with the same structure and data in its place.'
+    text: The **Load project** menu lets you open `lbco_ai`, the folder with your assistant’s `project.edi`. In this walkthrough
+      use the catalogue example as the stand-in.
     page: project
     target: project.load
   - title: Search the examples
@@ -461,93 +460,195 @@ steps:
     V, W and Y within 0.003, 0.007, 0.003 and 0.002, the scale within 0.05 and each background intensity within 1. The rest
     must match exactly: the space group, the atom sites with their displacement type, the wavelength, the peak type, the background
     positions, every measured point, the constraint and the parameter each alias names. The step ends with an error if any
-    check differs.'
-  python: "from pathlib import Path\n\n# The folder to check: the worked answer's; for your own assistant's project, lbco_ai\n\
-    folder = 'lbco_worked'\nreopened = edi.Project.load(folder)\n\n\ndef saved(folder):\n    \"\"\"The _fit_result values\
-    \ and the _fit_parameter ids that a project folder's analysis.edi holds.\"\"\"\n    stats, ids, in_ids = {}, [], False\n\
-    \    for line in Path(folder, 'analysis', 'analysis.edi').read_text(encoding='utf-8').splitlines():\n        fields =\
-    \ line.split()\n        if line.startswith('_fit_parameter.'):\n            in_ids = True\n        elif in_ids and fields:\n\
-    \            ids.append(fields[0])\n        else:\n            in_ids = False\n        if len(fields) == 2 and fields[0].startswith('_fit_result.'):\n\
-    \            try:\n                stats[fields[0].removeprefix('_fit_result.')] = float(fields[1])\n            except\
-    \ ValueError:\n                pass\n    return stats, sorted(ids)\n\n\n# The reference fit: the catalogue project, fitted\
-    \ as it comes and saved to control\ncontrol = edi.Project.load(edi.download_data('pd-neut-cwl_lbco-hrpt', destination='data'))\n\
-    control.analysis.fit()\ncontrol.save_as('control')\n# The fitted result each folder saved; opening a project does not\
-    \ fit it again\n(mine, mine_free), (theirs, theirs_free) = saved(folder), saved('control')\nfor name, stats in ((folder,\
-    \ mine), ('control', theirs)):\n    print(f'{name}: reduced χ² {stats.get(\"reduced_chi_square\")}, free {stats.get(\"\
-    n_free_parameters\", 0):.0f},',\n          f'Rwp {stats.get(\"prof_wr_factor\")}')\n# Each check prints \"same ...\" or\
-    \ \"different ...\"; the cell ends with an error if any check differs\ndifferent = []\n\n\ndef check(what, same):\n  \
-    \  print(('same ' if same else 'different ') + what)\n    if not same:\n        different.append(what)\n\n\ndef near(what,\
-    \ a, b, tolerance):\n    check(f'{what}: {a} and {b}', a is not None and b is not None and abs(a - b) <= tolerance)\n\n\
-    \n# Reduced χ² within 0.01, Rwp within 0.001 (0.1 %), the same numbers of fitted points and free parameters\nnear('reduced\
-    \ χ²', mine.get('reduced_chi_square'), theirs.get('reduced_chi_square'), 0.01)\nnear('Rwp', mine.get('prof_wr_factor'),\
-    \ theirs.get('prof_wr_factor'), 0.001)\nnear('fitted points', mine.get('n_data_points'), theirs.get('n_data_points'),\
-    \ 0)\nnear('free parameter count', mine.get('n_free_parameters'), theirs.get('n_free_parameters'), 0)\n# The parameters\
-    \ each fit varied, by their full ids\ncheck('free parameters', mine_free == theirs_free)\n# The same structure: cell length\
-    \ a within 0.0001 Å, the space group, the atom sites with\n# occupancy and displacement type, and the fitted B iso of\
-    \ each site within 0.02 Å²\na, b = reopened.structures['lbco'], control.structures['lbco']\nnear('cell length a in Å',\
-    \ a.cell.length_a.value, b.cell.length_a.value, 0.0001)\ncheck(f'space group: {a.space_group.name_h_m}', a.space_group.name_h_m\
-    \ == b.space_group.name_h_m)\n\n\ndef sites(structure):\n    return [(s.id, s.type_symbol, s.fract_x.value, s.fract_y.value,\
-    \ s.fract_z.value, s.occupancy.value, str(s.adp_type))\n            for s in structure.atom_sites]\n\n\ncheck('atom sites',\
-    \ sites(a) == sites(b))\nfor site in b.atom_sites:\n    near(f'B iso of {site.id} in Å²', a.atom_sites[site.id].adp_iso.value,\
-    \ site.adp_iso.value, 0.02)\n# The same instrument and peak profile: the wavelength and peak type exactly, each fitted\
-    \ value\n# within about its s.u. in the reference fit\ne, f = reopened.experiments['hrpt'], control.experiments['hrpt']\n\
-    near('wavelength in Å', e.instrument.setup_wavelength.value, f.instrument.setup_wavelength.value, 0)\nnear('2θ offset\
-    \ in degrees', e.instrument.calib_twotheta_offset.value, f.instrument.calib_twotheta_offset.value, 0.001)\ncheck(f'peak\
-    \ type: {e.peak.type}', str(e.peak.type) == str(f.peak.type))\nfor name, tolerance in (('broad_gauss_u', 0.003), ('broad_gauss_v',\
-    \ 0.007), ('broad_gauss_w', 0.003),\n                        ('broad_lorentz_x', 0), ('broad_lorentz_y', 0.002)):\n  \
-    \  near(f'peak {name}', getattr(e.peak, name).value, getattr(f.peak, name).value, tolerance)\nnear('scale', e.linked_structures['lbco'].scale.value,\
-    \ f.linked_structures['lbco'].scale.value, 0.05)\ncheck('background positions', [p.position for p in e.background] ==\
-    \ [p.position for p in f.background])\nfor mine_point, point in zip(e.background, f.background):\n    near(f'background\
-    \ at {point.position}°', mine_point.intensity.value, point.intensity.value, 1)\n# The same measured data: every 2θ, intensity\
-    \ and its s.u., which weights the fit\ndata, control_data = e.data, f.data\nprint(len(data.two_theta), 'points')\ncheck('measured\
-    \ data', all(list(getattr(data, name)) == list(getattr(control_data, name))\n                           for name in ('two_theta',\
-    \ 'intensity_meas', 'intensity_meas_su')))\n# And the same constraint, with its aliases naming the same parameters\nexpressions\
-    \ = [[c.expression for c in project.analysis.constraints.values()] for project in (reopened, control)]\nprint(expressions[0])\n\
-    check('constraints', expressions[0] == expressions[1])\naliases = [sorted((x.id, x.parameter_unique_name) for x in project.analysis.aliases.values())\n\
-    \           for project in (reopened, control)]\nprint(aliases[0])\ncheck('aliases', aliases[0] == aliases[1])\nassert\
-    \ not different, f'the project differs from the reference fit: {different}'\n"
-  cli: "# the folder to check: the worked answer's; for your own assistant's project, lbco_ai\nfolder=lbco_worked\n# the fitted\
-    \ result: reduced χ², free parameters and Rwp\ngrep '_fit_result.reduced_chi_square\\|_fit_result.n_free_parameters\\\
-    |^_fit_result.prof_wr_factor' $folder/analysis/analysis.edi\n# the reference fit: the catalogue project, fitted as it\
-    \ comes\npython -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads\nmv downloads/*/pd-neut-cwl_lbco-hrpt control\n\
-    python -m edi fit control --verbosity off\ngrep '_fit_result.reduced_chi_square\\|_fit_result.n_free_parameters\\|^_fit_result.prof_wr_factor'\
-    \ control/analysis/analysis.edi\n# compare: each check prints \"same ...\" or \"different ...\" with the first differing\
-    \ lines,\n# and the step ends with an error if any check differs\nfailed=0\nsame() {\n  if diff <(\"$2\" $folder) <(\"\
-    $2\" control) > /dev/null; then echo \"same $1\"\n  else echo \"different $1:\"; diff <(\"$2\" $folder) <(\"$2\" control)\
-    \ | head -6 || true; failed=1; fi\n}\n# one value: its number without the s.u. in brackets\nvalue() { awk -v k=\"$2\"\
-    \ '$1 == k {sub(/\\(.*/, \"\", $2); print $2}' \"$1\"; }\nnear() {\n  a=$(value \"$folder/$2\" \"$3\"); b=$(value \"control/$2\"\
-    \ \"$3\")\n  if [ -n \"$a\" ] && [ -n \"$b\" ] && awk -v a=\"$a\" -v b=\"$b\" -v t=\"$4\" 'BEGIN {d = a - b; if (d < 0)\
-    \ d = -d; exit !(d <= t)}'\n  then echo \"same $1: $a and $b\"; else echo \"different $1: $a and $b\"; failed=1; fi\n\
-    }\n# rows of \"key value\": the same keys in the same order, each value within the tolerance\nnear_rows() {\n  if paste\
-    \ -d ' ' <(\"$2\" $folder) <(\"$2\" control) |\n     awk -v t=\"$3\" '{d = $2 - $4; if (d < 0) d = -d; if ($1 != $3 ||\
-    \ NF != 4 || d > t) bad = 1; n++} END {exit !(n && !bad)}'\n  then echo \"same $1\"; else echo \"different $1:\"; paste\
-    \ -d ' ' <(\"$2\" $folder) <(\"$2\" control) | head -6; failed=1; fi\n}\n# the fit statistics: reduced χ² within 0.01,\
-    \ Rwp within 0.001 (0.1 %),\n# the same numbers of fitted points and free parameters\nnear 'reduced χ²' analysis/analysis.edi\
-    \ _fit_result.reduced_chi_square 0.01\nnear 'Rwp' analysis/analysis.edi _fit_result.prof_wr_factor 0.001\nnear 'fitted\
-    \ points' analysis/analysis.edi _fit_result.n_data_points 0\nnear 'free parameter count' analysis/analysis.edi _fit_result.n_free_parameters\
-    \ 0\n# the parameters each fit varied\nfree() { sed -n '/^_fit_parameter.id/,/^$/p' \"$1/analysis/analysis.edi\" | awk\
-    \ 'NR > 4 && NF {print $1}' | sort; }\nsame 'free parameters' free\n# the structure: cell length a within 0.0001 Å, the\
-    \ space group, the atom sites from id to\n# occupancy with their displacement type (fields 1 to 8 and 10 of a site row),\
-    \ and the fitted\n# B iso of each site (field 9) within 0.02 Å²\nnear 'cell length a in Å' structures/lbco.edi _cell.length_a\
-    \ 0.0001\ngroup() { grep '^_space_group.name_h_m' \"$1/structures/lbco.edi\"; }\nsame 'space group' group\nsites() { grep\
-    \ -E '^(La|Ba|Co|O) ' \"$1/structures/lbco.edi\" | cut -d ' ' -f 1-8,10; }\nsame 'atom sites' sites\nbiso() { grep -E\
-    \ '^(La|Ba|Co|O) ' \"$1/structures/lbco.edi\" | awk '{sub(/\\(.*/, \"\", $9); print $1, $9}'; }\nnear_rows 'B iso in Å²'\
-    \ biso 0.02\n# the instrument and peak profile: the wavelength and peak type exactly, each fitted value\n# within about\
-    \ its s.u. in the reference fit\nnear 'wavelength in Å' experiments/hrpt.edi _instrument.setup_wavelength 0\nnear '2θ\
-    \ offset in degrees' experiments/hrpt.edi _instrument.calib_twotheta_offset 0.001\npeak() { grep '^_peak.type' \"$1/experiments/hrpt.edi\"\
-    ; }\nsame 'peak type' peak\nnear 'peak U' experiments/hrpt.edi _peak.broad_gauss_u 0.003\nnear 'peak V' experiments/hrpt.edi\
-    \ _peak.broad_gauss_v 0.007\nnear 'peak W' experiments/hrpt.edi _peak.broad_gauss_w 0.003\nnear 'peak X' experiments/hrpt.edi\
-    \ _peak.broad_lorentz_x 0\nnear 'peak Y' experiments/hrpt.edi _peak.broad_lorentz_y 0.002\n# the scale of the linked structure,\
-    \ and the background: its positions exactly, each intensity within 1\nscale() { awk '/^_linked_structure\\./ {on = 1;\
-    \ next} !NF {on = 0} on {sub(/\\(.*/, \"\", $2); print $1, $2}' \"$1/experiments/hrpt.edi\"; }\nnear_rows 'scale' scale\
-    \ 0.05\nbackground() { awk '/^_background\\./ {on = 1; next} !NF {on = 0} on && NF == 3 {sub(/\\(.*/, \"\", $3); print\
-    \ $2, $3}' \"$1/experiments/hrpt.edi\"; }\nnear_rows 'background' background 1\n# the measured data: 2θ, intensity and\
-    \ its s.u. of every point,\n# fields 1, 4 and 5 of a _data row (after the point id and the d spacing)\nmeas() { awk '/^_data\\\
-    ./ {on = 1; next} /^(_|loop_)/ {on = 0} on && NF {print $1, $4, $5}' \"$1/experiments/hrpt.edi\"; }\nmeas $folder | wc\
-    \ -l\nsame 'measured data' meas\n# and the constraint, with the parameters its aliases name\nconstraints() { sed -n '/^_constraint.id/,/^$/p'\
-    \ \"$1/analysis/analysis.edi\"; }\nsame 'constraints' constraints\ngrep -h '\"biso_Ba' $folder/analysis/analysis.edi control/analysis/analysis.edi\n\
-    aliases() { sed -n '/^_alias.id/,/^$/p' \"$1/analysis/analysis.edi\" | sort; }\nsame 'aliases' aliases\naliases $folder\n\
-    test \"$failed\" -eq 0"
+    check differs. To check your own assistant’s project, set the folder to `lbco_ai` in the verification code, then run it
+    in a fresh working directory with that folder present. A positive verdict for `lbco_worked` checks the worked answer only.'
+  python: |
+    from pathlib import Path
+
+    # The folder to check: the worked answer's; for your own assistant's project, lbco_ai
+    folder = 'lbco_worked'
+    reopened = edi.Project.load(folder)
+
+
+    def saved(folder):
+        """The _fit_result values and the _fit_parameter ids that a project folder's analysis.edi holds."""
+        stats, ids, in_ids = {}, [], False
+        for line in Path(folder, 'analysis', 'analysis.edi').read_text(encoding='utf-8').splitlines():
+            fields = line.split()
+            if line.startswith('_fit_parameter.'):
+                in_ids = True
+            elif in_ids and fields:
+                ids.append(fields[0])
+            else:
+                in_ids = False
+            if len(fields) == 2 and fields[0].startswith('_fit_result.'):
+                try:
+                    stats[fields[0].removeprefix('_fit_result.')] = float(fields[1])
+                except ValueError:
+                    pass
+        return stats, sorted(ids)
+
+
+    # The reference fit: the catalogue project, fitted as it comes and saved to control
+    if Path('control').exists():
+        raise FileExistsError('control exists. Verify in a fresh directory with the folder to check.')
+    control = edi.Project.load(edi.download_data('pd-neut-cwl_lbco-hrpt', destination='data'))
+    control.analysis.fit()
+    control.save_as('control')
+    # The fitted result each folder saved; opening a project does not fit it again
+    (mine, mine_free), (theirs, theirs_free) = saved(folder), saved('control')
+    for name, stats in ((folder, mine), ('control', theirs)):
+        print(f'{name}: reduced χ² {stats.get("reduced_chi_square")}, free {stats.get("n_free_parameters", 0):.0f},',
+              f'Rwp {stats.get("prof_wr_factor")}')
+    # Each check prints "same ..." or "different ..."; the cell ends with an error if any check differs
+    different = []
+
+
+    def check(what, same):
+        print(('same ' if same else 'different ') + what)
+        if not same:
+            different.append(what)
+
+
+    def near(what, a, b, tolerance):
+        check(f'{what}: {a} and {b}', a is not None and b is not None and abs(a - b) <= tolerance)
+
+
+    # Reduced χ² within 0.01, Rwp within 0.001 (0.1 %), the same numbers of fitted points and free parameters
+    near('reduced χ²', mine.get('reduced_chi_square'), theirs.get('reduced_chi_square'), 0.01)
+    near('Rwp', mine.get('prof_wr_factor'), theirs.get('prof_wr_factor'), 0.001)
+    near('fitted points', mine.get('n_data_points'), theirs.get('n_data_points'), 0)
+    near('free parameter count', mine.get('n_free_parameters'), theirs.get('n_free_parameters'), 0)
+    # The parameters each fit varied, by their full ids
+    check('free parameters', mine_free == theirs_free)
+    print('Expected free parameters:', *theirs_free, sep='\n  ')
+    if mine_free != theirs_free:
+        print('Missing:', sorted(set(theirs_free) - set(mine_free)))
+        print('Unexpected:', sorted(set(mine_free) - set(theirs_free)))
+    # The same structure: cell length a within 0.0001 Å, the space group, the atom sites with
+    # occupancy and displacement type, and the fitted B iso of each site within 0.02 Å²
+    a, b = reopened.structures['lbco'], control.structures['lbco']
+    near('cell length a in Å', a.cell.length_a.value, b.cell.length_a.value, 0.0001)
+    check(f'space group: {a.space_group.name_h_m}', a.space_group.name_h_m == b.space_group.name_h_m)
+
+
+    def sites(structure):
+        return [(s.id, s.type_symbol, s.fract_x.value, s.fract_y.value, s.fract_z.value, s.occupancy.value, str(s.adp_type))
+                for s in structure.atom_sites]
+
+
+    check('atom sites', sites(a) == sites(b))
+    for site in b.atom_sites:
+        near(f'B iso of {site.id} in Å²', a.atom_sites[site.id].adp_iso.value, site.adp_iso.value, 0.02)
+    # The same instrument and peak profile: the wavelength and peak type exactly, each fitted value
+    # within about its s.u. in the reference fit
+    e, f = reopened.experiments['hrpt'], control.experiments['hrpt']
+    near('wavelength in Å', e.instrument.setup_wavelength.value, f.instrument.setup_wavelength.value, 0)
+    near('2θ offset in degrees', e.instrument.calib_twotheta_offset.value, f.instrument.calib_twotheta_offset.value, 0.001)
+    check(f'peak type: {e.peak.type}', str(e.peak.type) == str(f.peak.type))
+    for name, tolerance in (('broad_gauss_u', 0.003), ('broad_gauss_v', 0.007), ('broad_gauss_w', 0.003),
+                            ('broad_lorentz_x', 0), ('broad_lorentz_y', 0.002)):
+        near(f'peak {name}', getattr(e.peak, name).value, getattr(f.peak, name).value, tolerance)
+    near('scale', e.linked_structures['lbco'].scale.value, f.linked_structures['lbco'].scale.value, 0.05)
+    check('background positions', [p.position for p in e.background] == [p.position for p in f.background])
+    for mine_point, point in zip(e.background, f.background):
+        near(f'background at {point.position}°', mine_point.intensity.value, point.intensity.value, 1)
+    # The same measured data: every 2θ, intensity and its s.u., which weights the fit
+    data, control_data = e.data, f.data
+    print(len(data.two_theta), 'points')
+    check('measured data', all(list(getattr(data, name)) == list(getattr(control_data, name))
+                               for name in ('two_theta', 'intensity_meas', 'intensity_meas_su')))
+    # And the same constraint, with its aliases naming the same parameters
+    expressions = [[c.expression for c in project.analysis.constraints.values()] for project in (reopened, control)]
+    print(expressions[0])
+    check('constraints', expressions[0] == expressions[1])
+    aliases = [sorted((x.id, x.parameter_unique_name) for x in project.analysis.aliases.values())
+               for project in (reopened, control)]
+    print(aliases[0])
+    check('aliases', aliases[0] == aliases[1])
+    if different:
+        raise ValueError(f'The project differs from the reference fit: {different}')
+  cli: |-
+    # the folder to check: the worked answer's; for your own assistant's project, lbco_ai
+    folder=lbco_worked
+    # the fitted result: reduced χ², free parameters and Rwp
+    grep '_fit_result.reduced_chi_square\|_fit_result.n_free_parameters\|^_fit_result.prof_wr_factor' $folder/analysis/analysis.edi
+    # the reference fit: the catalogue project, fitted as it comes
+    test ! -e control || { echo "control exists: verify in a fresh directory"; exit 1; }
+    python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
+    mv downloads/*/pd-neut-cwl_lbco-hrpt control
+    python -m edi fit control --verbosity off
+    grep '_fit_result.reduced_chi_square\|_fit_result.n_free_parameters\|^_fit_result.prof_wr_factor' control/analysis/analysis.edi
+    # compare: each check prints "same ..." or "different ..." with the first differing lines,
+    # and the step ends with an error if any check differs
+    failed=0
+    same() {
+      if diff <("$2" $folder) <("$2" control) > /dev/null; then echo "same $1"
+      else echo "different $1:"; diff <("$2" $folder) <("$2" control) | head -6 || true; failed=1; fi
+    }
+    # one value: its number without the s.u. in brackets
+    value() { awk -v k="$2" '$1 == k {sub(/\(.*/, "", $2); print $2}' "$1"; }
+    near() {
+      a=$(value "$folder/$2" "$3"); b=$(value "control/$2" "$3")
+      if [ -n "$a" ] && [ -n "$b" ] && awk -v a="$a" -v b="$b" -v t="$4" 'BEGIN {d = a - b; if (d < 0) d = -d; exit !(d <= t)}'
+      then echo "same $1: $a and $b"; else echo "different $1: $a and $b"; failed=1; fi
+    }
+    # rows of "key value": the same keys in the same order, each value within the tolerance
+    near_rows() {
+      if paste -d ' ' <("$2" $folder) <("$2" control) |
+         awk -v t="$3" '{d = $2 - $4; if (d < 0) d = -d; if ($1 != $3 || NF != 4 || d > t) bad = 1; n++} END {exit !(n && !bad)}'
+      then echo "same $1"; else echo "different $1:"; paste -d ' ' <("$2" $folder) <("$2" control) | head -6; failed=1; fi
+    }
+    # the fit statistics: reduced χ² within 0.01, Rwp within 0.001 (0.1 %),
+    # the same numbers of fitted points and free parameters
+    near 'reduced χ²' analysis/analysis.edi _fit_result.reduced_chi_square 0.01
+    near 'Rwp' analysis/analysis.edi _fit_result.prof_wr_factor 0.001
+    near 'fitted points' analysis/analysis.edi _fit_result.n_data_points 0
+    near 'free parameter count' analysis/analysis.edi _fit_result.n_free_parameters 0
+    # the parameters each fit varied
+    free() { sed -n '/^_fit_parameter.id/,/^$/p' "$1/analysis/analysis.edi" | awk 'NR > 4 && NF {print $1}' | sort; }
+    same 'free parameters' free
+    echo 'Expected free parameters:'
+    free control
+    # the structure: cell length a within 0.0001 Å, the space group, the atom sites from id to
+    # occupancy with their displacement type (fields 1 to 8 and 10 of a site row), and the fitted
+    # B iso of each site (field 9) within 0.02 Å²
+    near 'cell length a in Å' structures/lbco.edi _cell.length_a 0.0001
+    group() { grep '^_space_group.name_h_m' "$1/structures/lbco.edi"; }
+    same 'space group' group
+    sites() { grep -E '^(La|Ba|Co|O) ' "$1/structures/lbco.edi" | cut -d ' ' -f 1-8,10; }
+    same 'atom sites' sites
+    biso() { grep -E '^(La|Ba|Co|O) ' "$1/structures/lbco.edi" | awk '{sub(/\(.*/, "", $9); print $1, $9}'; }
+    near_rows 'B iso in Å²' biso 0.02
+    # the instrument and peak profile: the wavelength and peak type exactly, each fitted value
+    # within about its s.u. in the reference fit
+    near 'wavelength in Å' experiments/hrpt.edi _instrument.setup_wavelength 0
+    near '2θ offset in degrees' experiments/hrpt.edi _instrument.calib_twotheta_offset 0.001
+    peak() { grep '^_peak.type' "$1/experiments/hrpt.edi"; }
+    same 'peak type' peak
+    near 'peak U' experiments/hrpt.edi _peak.broad_gauss_u 0.003
+    near 'peak V' experiments/hrpt.edi _peak.broad_gauss_v 0.007
+    near 'peak W' experiments/hrpt.edi _peak.broad_gauss_w 0.003
+    near 'peak X' experiments/hrpt.edi _peak.broad_lorentz_x 0
+    near 'peak Y' experiments/hrpt.edi _peak.broad_lorentz_y 0.002
+    # the scale of the linked structure, and the background: its positions exactly, each intensity within 1
+    scale() { awk '/^_linked_structure\./ {on = 1; next} !NF {on = 0} on {sub(/\(.*/, "", $2); print $1, $2}' "$1/experiments/hrpt.edi"; }
+    near_rows 'scale' scale 0.05
+    background() { awk '/^_background\./ {on = 1; next} !NF {on = 0} on && NF == 3 {sub(/\(.*/, "", $3); print $2, $3}' "$1/experiments/hrpt.edi"; }
+    near_rows 'background' background 1
+    # the measured data: 2θ, intensity and its s.u. of every point,
+    # fields 1, 4 and 5 of a _data row (after the point id and the d spacing)
+    meas() { awk '/^_data\./ {on = 1; next} /^(_|loop_)/ {on = 0} on && NF {print $1, $4, $5}' "$1/experiments/hrpt.edi"; }
+    meas $folder | wc -l
+    same 'measured data' meas
+    # and the constraint, with the parameters its aliases name
+    constraints() { sed -n '/^_constraint.id/,/^$/p' "$1/analysis/analysis.edi"; }
+    same 'constraints' constraints
+    grep -h '"biso_Ba' $folder/analysis/analysis.edi control/analysis/analysis.edi
+    aliases() { sed -n '/^_alias.id/,/^$/p' "$1/analysis/analysis.edi" | sort; }
+    same 'aliases' aliases
+    aliases $folder
+    test "$failed" -eq 0
   interfaces:
   - app
   - python
@@ -559,9 +660,8 @@ steps:
     target: appBar.tab.analysis
     check: page:analysis
   - title: Run the fit
-    text: The example standing in for your project is not fitted yet, so press **Fit** in the status bar. With your own fitted
-      project, press it only to check that it ends at the same result. The stand-in is the reference example itself, so every
-      comparison below agrees here. With your own project, any difference is a finding.
+    text: Press **Fit** for this example or an unfitted `lbco_ai`. Save a new fit to `lbco_ai` before verifying it.
+      If your assistant already fitted the project, compare its saved result directly.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
@@ -575,10 +675,9 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  - title: Count the free parameters
-    text: 'The **Free** column ticks the parameters the fit varied: 15, as in the reference fit. Compare the names, not only
-      the count: **a** of **lbco**, B iso of La, Co and O, the scale, the 2θ offset, U, V, W and Y, and the intensities of
-      the 5 background points. A different name means a different fit.'
+  - title: Compare the free parameters
+    text: 'Check the names with a tick under **Free**. Expect 15: a, B iso of La, Co and O, the scale, the 2θ offset, U, V,
+      W and Y, and the five background intensities. A different name means a different fit.'
     page: analysis
     target: parameters.freeHeader
     tab: basic
@@ -589,10 +688,9 @@ steps:
     target: parameters.value@structure.cell.length_a
     tab: basic
   - title: Compare the constraint
-    text: '**Constraints** has one row, `biso_Ba = biso_La`, the reference fit''s constraint. A missing or different row means
-      a different model.'
+    text: Under **Constraints**, compare the **Expression** with `biso_Ba = biso_La` from the reference fit.
     page: analysis
-    target: constraints.list
+    target: constraint.expression.0
     tab: extras
   - title: Open the Experiment page
     text: Open the **Experiment** page.
@@ -605,10 +703,9 @@ steps:
     target: sideBar.tab.info
     check: open:sideBar.tab.info
   - title: Compare the measured data
-    text: '**Measured data** lists 3098 points, as the reference fit has. Row 1 is 10° with 167 and s.u. 12.6, the last row
-      164.85° with 109 and 41.2. A changed point between them does not show here: the Python and command-line checks of this
-      step compare all 3098. On **Structure**, the space group is `P m -3 m` with La, Ba, Co and O, as in the reference fit.
-      This is the last lesson of the path.'
+    text: '**Measured data** has 3098 points. Run the Python or command-line verifier in this step on `lbco_ai` to compare
+      all 3098 rows with the reference, including each intensity and its uncertainty. The row count alone cannot show whether
+      a measurement changed.'
     page: experiment
     target: data.list
     tab: info

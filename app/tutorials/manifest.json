@@ -625,7 +625,7 @@
     {
       "id": "lesson-6.1",
       "title": "6.1. Two phases in one pattern",
-      "description": "Link two phases to one pattern and fit their fractions",
+      "description": "Fit two phases in one pattern and compare a cylinder absorption correction",
       "project": "temporary",
       "start": "aside",
       "completion": [
@@ -748,6 +748,28 @@
         "sampleForm:powder",
         "probe:neutron",
         "beamMode:time-of-flight"
+      ]
+    },
+    {
+      "id": "lesson-6.7",
+      "title": "6.7. Magnetic order over a temperature scan",
+      "description": "Fit a magnetic template, run its scan up in temperature and find where the moments vanish",
+      "project": "temporary",
+      "start": "aside",
+      "completion": [
+        "keep",
+        "discard"
+      ],
+      "stop": "restore-user-project",
+      "tour": "lessons/6.7.json",
+      "tags": [
+        "tutorial:Lesson",
+        "purpose:refinement",
+        "fittingMode:sequential",
+        "sampleForm:powder",
+        "probe:neutron",
+        "beamMode:constant wavelength",
+        "structure:magnetic"
       ]
     },
     {

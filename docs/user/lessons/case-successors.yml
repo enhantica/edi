@@ -32,15 +32,13 @@ successors:
     covered: by 2.4 (β tensors tied by site symmetry) and 3.7 (background estimate), on the same data
   pd-neut-cwl_yalo3-al2o3-spodi:
     lesson: '6.1'
-    covered: by 6.1 (two phases, shared profile), on the same data
-    not covered: the cylinder absorption correction of a powder sample
+    covered: by 6.1 (two phases, shared profile and cylinder absorption), on the same data
   pd-neut-tof_si-sepd:
     lesson: '3.8'
     covered: by 3.8, on the same data
   pd-neut-tof_cecoal-polaris:
-    lesson: '3.8'
-    covered: by 3.8 (time-of-flight structure and profile fit)
-    not covered: a Chebyshev polynomial background (24 terms)
+    lesson: '3.7'
+    covered: by 3.7 (Chebyshev polynomial background), on the same data
   pd-neut-tof_ceo2-pearl:
     lesson: '3.9'
     covered: by 3.9, on the same data
@@ -57,15 +55,14 @@ successors:
     lesson: '3.10'
     covered: by 3.10, on the same data
   pd-xray-cwl_lam7o3-p021:
-    lesson: '3.10'
-    not covered: one site shared by seven cations (a high-entropy perovskite), synchrotron X-ray powder data
+    lesson: '2.5'
+    covered: by 2.5 (one crystal site shared by seven cations), on the same data
   pd-neut-xray-cwl_pbso4-d1a-lab:
     lesson: '6.2'
     covered: by 6.2, on the same data
   pd-neut-cwl_cosio-d20_scan-213f:
-    lesson: '6.5'
-    not covered: a sequential fit of a magnetic structure over a temperature scan (fitted from the lowest temperature
-      up), resuming a stopped scan, the moments against temperature
+    lesson: '6.7'
+    covered: by 6.7 (sequential fitting and magnetic moments against temperature), on the same data
   pd-xray-cwl_latp-bm01_scan:
     lesson: '6.5'
     covered: by 6.5, on the same data
