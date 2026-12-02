@@ -497,7 +497,7 @@ std::string physical_check(Project& accepted, Project& candidate) {
     const auto before = values_of(accepted);
     const auto experiments = fitted_experiments(candidate);
     const auto entries = parameter_entries(candidate);
-    std::set<std::string> changed_cells, changed_profiles, changed_tensors;
+    std::set<std::string> changed_cells, changed_profiles, changed_tensors, changed_extinction;
     std::map<std::string, std::map<std::string, double>> tensors;
     for (const auto& entry : entries) {
         if (!entry.parameter || !in_scope(candidate, entry, experiments)) continue;
@@ -520,7 +520,27 @@ std::string physical_check(Project& accepted, Project& candidate) {
         if (entry.category == "atom_site" && entry.name == "adp_iso" && value < 0) return "adp_iso:" + entry.path;
         if (entry.category == "atom_site" && entry.name == "occupancy" && (value < 0 || value > 1))
             return "occupancy:" + entry.path;
-        if (entry.category == "extinction" && value < 0) return "extinction:" + entry.path;
+        if (entry.category == "extinction") {
+            const auto bank = std::find_if(experiments.begin(), experiments.end(), [&](const auto* experiment) {
+                return experiment->name.value() == entry.block_name;
+            });
+            if (bank != experiments.end() && (*bank)->extinction.type == "larson-anisotropic") {
+                if (entry.name.starts_with("coefficient_")) changed_extinction.insert(entry.block_name);
+            } else if (value < 0) {
+                return "extinction:" + entry.path;
+            }
+        }
+    }
+    for (const auto* bank : experiments) {
+        const std::string name(bank->name.value());
+        if (!changed_extinction.contains(name)) continue;
+        const auto& model = bank->extinction;
+        const auto coefficient = [](const OptionalParameter& term) { return term ? term->value.get() : 0.0; };
+        // The polynomial uses x12*h*k, so its symmetric matrix has x12/2 in both off-diagonal entries.
+        if (!fit_sequence_rules::positive_definite(coefficient(model.coefficient_11), coefficient(model.coefficient_22),
+                                                   coefficient(model.coefficient_33), coefficient(model.coefficient_12) / 2,
+                                                   coefficient(model.coefficient_13) / 2, coefficient(model.coefficient_23) / 2))
+            return "extinction:" + name;
     }
     for (const auto& structure : candidate.structures) {
         if (!changed_cells.contains(structure->name.value())) continue;
@@ -572,7 +592,7 @@ std::string physical_check(Project& accepted, Project& candidate) {
         };
         const bool tof = bank.experiment_type.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
         const std::string profile = effective_peak_type(bank);
-        const bool tch = !tof && cwl_profile_slots(profile).lorentz_xy;
+        const bool tch = tof ? profile != "tof-jorgensen" : cwl_profile_slots(profile).lorentz_xy;
         if (tof) {
             if (!(profile == "tof-jorgensen" || profile == "tof-jorgensen-von-dreele" ||
                   profile == "tof-pseudo-voigt") || !peak.contains("broad_gauss_sigma_0")) return unavailable;
@@ -595,8 +615,9 @@ std::string physical_check(Project& accepted, Project& candidate) {
             if (tof) {
                 gauss2 = term("broad_gauss_sigma_0") + (term("broad_gauss_sigma_1") + term("broad_gauss_strain")) * d * d +
                          (term("broad_gauss_sigma_2") + term("broad_gauss_size")) * d * d * d * d;
-                lorentz = term("broad_lorentz_gamma_0") + (term("broad_lorentz_gamma_1") + term("broad_lorentz_strain")) * d +
-                          (term("broad_lorentz_gamma_2") + term("broad_lorentz_size")) * d * d;
+                if (tch)
+                    lorentz = term("broad_lorentz_gamma_0") + (term("broad_lorentz_gamma_1") + term("broad_lorentz_strain")) * d +
+                              (term("broad_lorentz_gamma_2") + term("broad_lorentz_size")) * d * d;
             } else {
                 if (!bank.instrument.setup_wavelength) return unavailable;
                 const double sine = bank.instrument.setup_wavelength->value.get() / (2 * d);
@@ -604,11 +625,11 @@ std::string physical_check(Project& accepted, Project& candidate) {
                 const double cosine = std::sqrt(1 - sine * sine), tangent = sine / cosine;
                 gauss2 = term("broad_gauss_u") * tangent * tangent + term("broad_gauss_v") * tangent +
                          term("broad_gauss_w");
-                lorentz = term("broad_lorentz_x") * tangent + term("broad_lorentz_y") / cosine;
+                if (tch) lorentz = term("broad_lorentz_x") * tangent + term("broad_lorentz_y") / cosine;
             }
             if (!std::isfinite(gauss2) || !std::isfinite(lorentz)) return unavailable;
-            if (gauss2 < 0 || (!tof && !tch && gauss2 == 0)) return "width:" + name;
-            if (!tof && !tch) continue;
+            if (gauss2 < 0 || (!tch && gauss2 == 0)) return "width:" + name;
+            if (!tch) continue;
             const double hg = std::sqrt((tof ? 8 * std::numbers::ln2 : 1) * gauss2), hl = lorentz;
             const double h5 = std::pow(hg, 5) + 2.69269 * std::pow(hg, 4) * hl + 2.42843 * std::pow(hg, 3) * hl * hl +
                               4.47163 * hg * hg * std::pow(hl, 3) + 0.07842 * hg * std::pow(hl, 4) + std::pow(hl, 5);

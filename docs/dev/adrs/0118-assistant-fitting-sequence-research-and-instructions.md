@@ -73,9 +73,11 @@ sequence.
   that comparison. A stage fit that finds no step lowering the objective leaves the values unchanged and its group free.
 - **Stage checks.** Every value the stage changed, free or driven through a relation (ADR-0024), must be physical:
   scales > 0, Biso ≥ 0, a changed anisotropic tensor positive definite, occupancy in [0, 1], cell lengths > 0 with a
-  positive-definite metric, extinction ≥ 0, and a positive peak width at every listed reflection from the family's
-  closed form: the Gaussian variance is not negative and the combined Thompson-Cox-Hastings width is positive, so a
-  Lorentzian term below zero is allowed while the peak keeps its width. A held, unchanged value is not checked. In a
+  positive-definite metric and scalar extinction ≥ 0. The anisotropic Larson quadratic must stay positive in every
+  direction and uses signed cross coefficients, with half the polynomial coefficient in each symmetric matrix entry.
+  At every listed reflection the active profile must have a positive width. Gaussian Jorgensen uses positive Gaussian
+  variance. Mixed Thompson-Cox-Hastings profiles use nonnegative Gaussian variance and positive combined width, which
+  allows a negative Lorentzian term while the peak keeps its width. A held, unchanged value is not checked. In a
   joint fit a stage is judged by the summed weighted chi-square, which may stay the same or fall, and no dataset's
   chi-square may rise by
   more than 2 % of its value before the stage; a larger rise hands back (owner, 2026-12-02: freeing the lab asymmetry
