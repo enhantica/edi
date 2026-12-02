@@ -9,19 +9,26 @@ import pytest
 from tests.integration.app.native_actor import NativeActor
 
 ROOT = Path(__file__).resolve().parents[3]
-MANIFEST = json.loads((ROOT / 'app/tutorials/manifest.json').read_text())['tutorials']
-TOUR = next(tutorial for tutorial in MANIFEST if tutorial['id'] == 'interface')
-# Accept inline and page-organised scripts; these enumerate the content under
-# test, while real controls and scene geometry supply the independent census.
-STEPS = TOUR.get('steps')
-if STEPS is None:
-    PAGES = json.loads((ROOT / 'app/tutorials' / TOUR['tour']).read_text())['pages']
-    STEPS = [dict(step, page=page['page']) for page in PAGES for step in page['steps']]
-LESSONS = [
-    tutorial
-    for tutorial in json.loads((ROOT / 'app/tutorials/manifest.json').read_text())['tutorials']
-    if tutorial['id'] not in {'interface', 'simulation', 'fitting'}
+TUTORIALS = ROOT / 'app/tutorials'
+
+
+def authored_steps(tutorial):
+    # The script supplies the authored rows. The live controls supply the
+    # independent expectations for navigation and placement.
+    steps = list(tutorial.get('steps', []))
+    if 'tour' in tutorial:
+        pages = json.loads((TUTORIALS / tutorial['tour']).read_text())['pages']
+        steps.extend({'page': page['page'], **card} for page in pages for card in page['steps'])
+    return steps
+
+
+SCRIPTS = [
+    {**tutorial, 'steps': authored_steps(tutorial)}
+    for tutorial in json.loads((TUTORIALS / 'manifest.json').read_text())['tutorials']
+    if tutorial['id'] not in {'simulation', 'fitting'}
 ]
+STEPS = next(tutorial['steps'] for tutorial in SCRIPTS if tutorial['id'] == 'interface')
+LESSONS = [tutorial for tutorial in SCRIPTS if tutorial['id'] != 'interface']
 CASES = [
     *[f'callout_vertical_margins_measure_visible_ink:{theme}' for theme in ('light', 'dark')],
     *[
@@ -124,11 +131,7 @@ CASES = [
             'field_has_an_explicit_group_and_tab_predecessor',
             'field_pointer_aims_at_the_input_center',
         )
-        for lesson in (
-            [*LESSONS, {**TOUR, 'steps': STEPS}]
-            if case == 'field_pointer_aims_at_the_input_center'
-            else LESSONS
-        )
+        for lesson in (SCRIPTS if case == 'field_pointer_aims_at_the_input_center' else LESSONS)
         for (index, step) in enumerate(lesson['steps'])
         if not re.search(
             r'^(appBar|workflow|mainArea|statusBar|group|sideBar)\.|freeHeader$', step['target']
