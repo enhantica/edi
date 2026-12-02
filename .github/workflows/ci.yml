@@ -189,6 +189,14 @@ jobs:
       - name: Static policy checks (weakref, tutorial exclusions, generated regions)
         if: ${{ !cancelled() }}
         run: bash tools/ci/lint.sh policy
+      # The installer workflow's offline release and installer checks, here too so a pull request cannot merge with
+      # them red: installers.yml runs only on main and when dispatched.
+      - name: Release policy checks offline
+        if: ${{ !cancelled() }}
+        run: pixi run --manifest-path tools/installer/pixi.toml python -m pytest tests/fixtures/releases --noconftest -o addopts= -o python_files="check_*.py" --ignore=tests/fixtures/releases/check_notebook_package_origin.py -q
+      - name: Installer boundary checks offline
+        if: ${{ !cancelled() }}
+        run: pixi run --manifest-path tools/installer/pixi.toml python -m pytest tests/fixtures/installer --noconftest -o addopts= -o python_files="check_*.py" -q
 
   # Each platform builds once, then runs its test shards and static parts beside each other, then one report of
   # every red of the platform (ADR-0121; the shard counts are tools/ci/ci-shards.json). audit, docs, notebooks and
