@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-02T09:52:05Z
+# measured_utc = 2026-12-02T12:23:18Z
 #
-# Recorded from: scoped joint pooled objective and relative bank veto checks
-# Collected tests: 273204; with a reported duration: 90751
+# Recorded from: scoped summed joint objective and fixture input inventory
+# Collected tests: 273205; with a reported duration: 90753
 # Module-scoped fixture costs recorded: 234
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 273187
+# inventory_python = 273188
 # inventory_cpp = 17
-# inventory_measured = 192768
-# inventory_unmeasured = 80436
+# inventory_measured = 192771
+# inventory_unmeasured = 80434
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 94399
+# inventory_pr_python = 94400
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -191736,9 +191736,9 @@ UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_
 UNMEASURED:not-completed-in-this-run	tests/system/py/test_assistant_saved_state_reference.py::test_unusable_skill_steps_fail_the_same_running_app_replay[reordered]
 0.000	tests/system/py/test_assistant_sequence_asymmetry_off.py::test_joint_powder_asymmetry_off_matches_fullprof_objective
 0.000	tests/system/py/test_assistant_sequence_asymmetry_off.py::test_joint_powder_asymmetry_off_matches_mapped_fullprof_values
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_component.py::test_joint_stage_vetoes_a_rise_in_pooled_reduced_chi_square
-UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_component.py::test_pooled_gain_can_publish_bank_degradation_within_two_percent
-1.040	tests/system/py/test_assistant_sequence_component.py::test_pooled_gain_cannot_publish_bank_degradation_above_two_percent
+1.210	tests/system/py/test_assistant_sequence_component.py::test_joint_stage_accepts_a_summed_gain_despite_a_reduced_chi_square_rise
+1.860	tests/system/py/test_assistant_sequence_component.py::test_pooled_gain_can_publish_bank_degradation_within_two_percent
+0.980	tests/system/py/test_assistant_sequence_component.py::test_pooled_gain_cannot_publish_bank_degradation_above_two_percent
 0.130	tests/system/py/test_assistant_sequence_family_trials.py::test_absent_parameter_groups_have_a_model_specific_stage_skip[no-5c2-extinction]
 0.130	tests/system/py/test_assistant_sequence_family_trials.py::test_absent_parameter_groups_have_a_model_specific_stage_skip[no-absorption-model]
 0.150	tests/system/py/test_assistant_sequence_family_trials.py::test_absent_parameter_groups_have_a_model_specific_stage_skip[symmetric-beer-peak]
@@ -191796,6 +191796,7 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_magnetic.p
 0.005	tests/system/py/test_assistant_sequence_pbso4_lab.py::test_pbso4_lab_matches_reference_parameters
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_adr_records_provider_as_not_yet_captured[Claude]
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_adr_records_provider_as_not_yet_captured[GitHub Copilot]
+0.000	tests/system/py/test_assistant_sequence_recordings.py::test_capture_binding_ignores_fit_output_but_binds_analysis_inputs
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_capture_binding_refuses_a_common_wrong_scope
 0.000	tests/system/py/test_assistant_sequence_recordings.py::test_capture_manifest_accounts_for_every_prep_case_and_provider
 UNMEASURED:failed-in-this-run	tests/system/py/test_assistant_sequence_recordings.py::test_chatgpt_recording_matches_inputs_and_engine_report[pd-neut-cwl_lbco-hrpt]

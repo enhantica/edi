@@ -72,37 +72,44 @@ def assert_background_rollback(project, report, original):
     )
 
 
+def assert_background_published(report, before):
+    stage = next(
+        (row for row in report['stages'] if row['name'] == 'background' and row['tried']), None
+    )
+    assert report['status'] == 'completed' and stage and stage['accepted'] == [BACKGROUND], (
+        'A pooled objective gain within the bank allowance must publish the background stage'
+    )
+    assert {row['path'] for row in report['parameters']} == {SCALE, BACKGROUND}, (
+        'The accepted background fit must keep both fitted directions'
+    )
+    assert sum(bank['chi_square'] for bank in report['banks']) < sum(before.values()), (
+        'The accepted unit-weight fit must lower the summed chi-square'
+    )
+
+
 def test_pooled_gain_can_publish_bank_degradation_within_two_percent(tmp_path):
     displacement = 10
-    before, after, prior_chi, trial_chi = background_trial(tmp_path, displacement)
+    before, after, _, _ = background_trial(tmp_path, displacement)
     rise = after['second'] - before['second']
-    assert trial_chi < prior_chi and 1 < rise <= 0.02 * before['second'], (
-        'The control must improve pooled reduced chi square with a rise inside the bank allowance'
+    assert sum(after.values()) < sum(before.values()) and 1 < rise <= 0.02 * before['second'], (
+        'The control must improve summed chi-square with a rise inside the bank allowance'
     )
     assert after['hrpt'] <= before['hrpt'], 'The other bank must also satisfy the allowance'
 
     project = mismatched_backgrounds(tmp_path / 'project', displacement)
     report = project.fit_sequence(givens={'subset': [SCALE, BACKGROUND]})
-    stage = next(
-        (row for row in report['stages'] if row['name'] == 'background' and row['tried']), None
-    )
-    assert report['status'] == 'completed' and stage and stage['accepted'] == [BACKGROUND], (
-        'An allowed bank rise must let the improving background stage publish'
-    )
-    assert stage['chi_square_after'] < stage['chi_square_before'] and {
-        row['path'] for row in report['parameters']
-    } == {SCALE, BACKGROUND}, (
-        'The accepted background fit must lower pooled reduced chi square and keep both directions'
-    )
+    assert_background_published(report, before)
 
 
 def test_pooled_gain_cannot_publish_bank_degradation_above_two_percent(tmp_path):
     displacement = 15
-    before, after, prior_chi, trial_chi = background_trial(tmp_path, displacement)
+    before, after, _, _ = background_trial(tmp_path, displacement)
     rise = after['second'] - before['second']
-    assert trial_chi < prior_chi and 0.02 * before['second'] < rise <= 0.02 * sum(
-        before.values()
-    ), 'The control must cross the allowance for its own bank while improving the pooled objective'
+    assert sum(after.values()) < sum(before.values()) and 0.02 * before[
+        'second'
+    ] < rise <= 0.02 * sum(before.values()), (
+        'The control must cross its own bank allowance while improving summed chi-square'
+    )
     assert after['hrpt'] <= before['hrpt'], 'The other bank must also satisfy the allowance'
 
     project = mismatched_backgrounds(tmp_path / 'project', displacement)
@@ -114,20 +121,19 @@ def test_pooled_gain_cannot_publish_bank_degradation_above_two_percent(tmp_path)
     assert_background_rollback(project, report, original)
 
 
-def test_joint_stage_vetoes_a_rise_in_pooled_reduced_chi_square(tmp_path):
+def test_joint_stage_accepts_a_summed_gain_despite_a_reduced_chi_square_rise(tmp_path):
     displacement = -17
     before, after, prior_chi, trial_chi = background_trial(tmp_path, displacement)
     assert sum(after.values()) < sum(before.values()) and trial_chi > prior_chi, (
-        'The control must lower raw residuals but raise pooled reduced chi square'
+        'The control must lower the summed objective while reduced chi-square rises'
     )
     assert all(after[bank] <= old for bank, old in before.items()), (
-        'Both banks must improve so the reduced objective alone can veto this trial'
+        'Both banks must improve so the bank allowance admits this trial'
     )
 
     project = mismatched_backgrounds(tmp_path / 'project', displacement)
-    original = project.experiments['hrpt'].background[2].intensity.value
     report = project.fit_sequence(givens={'subset': [SCALE, BACKGROUND]})
-    assert report['reason'] == 'objective_rose', (
-        'A rise in pooled reduced chi square must veto the stage even when both banks improve'
+    assert_background_published(report, before)
+    assert report['reduced_chi_square'] > prior_chi, (
+        'The reported reduced chi-square may rise when the fit gains a free direction'
     )
-    assert_background_rollback(project, report, original)

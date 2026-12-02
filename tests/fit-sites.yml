@@ -435,4 +435,4 @@ sites:
   - file: tests/system/py/test_assistant_sequence_component.py
     case: lbco-hrpt-s2
     why: A second copy of the measured bank and authored baseline displacements isolate the joint residual checks.
-    assertion_feed: Pooled reduced chi-square and per-bank residuals from ordinary fits of the same competing measurements.
+    assertion_feed: Summed chi-square and per-bank residuals from ordinary fits of the same competing measurements.

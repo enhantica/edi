@@ -15,6 +15,7 @@ CAPTURES = ROOT / 'tests/fixtures/assistant_sequence'
 PROVIDERS = ('chatgpt', 'claude', 'copilot')
 ADR = ROOT / 'docs/dev/adrs/0118-assistant-fitting-sequence-research-and-instructions.md'
 INPUT_FIELDS = {'case', 'fixture_digest', 'scope', 'givens', 'anchors', 'sequence_version'}
+FIT_OUTPUTS = {'analysis/results.csv', 'analysis/results_experiments.csv'}
 
 
 def compare(expected, received):
@@ -44,13 +45,30 @@ def compare(expected, received):
 
 
 def fixture_digest(project):
-    inventory = {
-        file.relative_to(project).as_posix(): hashlib.sha256(file.read_bytes()).hexdigest()
-        for file in sorted(project.rglob('*'))
-        if file.is_file()
-    }
+    inventory = {}
+    for file in project.rglob('*'):
+        relative = file.relative_to(project).as_posix()
+        if file.is_file() and relative not in FIT_OUTPUTS:
+            inventory[relative] = hashlib.sha256(file.read_bytes()).hexdigest()
     encoded = json.dumps(inventory, separators=(',', ':'), sort_keys=True).encode()
     return hashlib.sha256(encoded).hexdigest()
+
+
+def test_capture_binding_ignores_fit_output_but_binds_analysis_inputs(tmp_path):
+    analysis = tmp_path / 'analysis'
+    analysis.mkdir()
+    recipe = analysis / 'analysis.edi'
+    recipe.write_text('_fitting_mode.type joint\n', encoding='utf-8')
+    original = fixture_digest(tmp_path)
+    for name in ('results.csv', 'results_experiments.csv'):
+        (analysis / name).write_text('dataset,chi_square\nfit,7.2\n', encoding='utf-8')
+    assert fixture_digest(tmp_path) == original, (
+        'Generated fit CSVs must leave the capture input digest unchanged'
+    )
+    recipe.write_text('_fitting_mode.type single\n', encoding='utf-8')
+    assert fixture_digest(tmp_path) != original, (
+        'The capture digest must still bind changes to the analysis input'
+    )
 
 
 def assert_canonical_call(call, case, digest):
