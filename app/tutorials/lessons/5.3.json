@@ -214,7 +214,7 @@
         },
         {
           "title": "Compare the new magnetic peaks",
-          "text": "The calculated pattern now has magnetic peaks. Compare them with the measured peaks that the model without moments missed. Next: lesson 5.4, Compare candidates, fits this group against another one.",
+          "text": "On the **Pattern** chart, read the first peak near 2θ 10.70°. The candidate now gives a calculated peak there. Next: lesson 5.4, Compare candidates, fits this group against another one.",
           "page": "experiment",
           "target": "chart.view.main"
         }
