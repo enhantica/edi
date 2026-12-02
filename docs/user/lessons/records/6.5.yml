@@ -46,7 +46,9 @@ steps:
     print(project.metadata.title)
 
     print(project.structures.names, project.experiments.names)'
-  cli: 'python -m edi download-data pd-xray-cwl_latp-bm01_scan -d downloads
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-xray-cwl_latp-bm01_scan -d downloads
 
     mv downloads/*/pd-xray-cwl_latp-bm01_scan latp
 
@@ -163,7 +165,9 @@ steps:
 
     print(''2θ'', data.two_theta[tallest], ''intensity'', data.intensity_meas[tallest], ''s.u.'', data.intensity_meas_su[tallest])
 
-    # So χ² and Rwp, which weigh by the s.u., do not test the model here
+    # The reduced χ² is huge because the s.u. are tiny; Rwp, about 4.5 %, stays the same
+
+    # if every s.u. is multiplied by one factor
 
     print(''reduced χ²'', f''{template.reduced_chi_square:.3g}'', ''Rwp'', round(template.rwp * 100, 2), ''%'')
 
@@ -184,13 +188,15 @@ steps:
     project.save_as(''latp'')'
   cli: '# fit the template alone: set the mode to single
 
-    sed -i ''s/^_fitting_mode.type sequential$/_fitting_mode.type single/'' latp/analysis/analysis.edi
+    perl -pi -e ''s/^_fitting_mode\.type sequential$/_fitting_mode.type single/'' latp/analysis/analysis.edi
 
     python -m edi fit latp
 
     # columns: experiment, points fitted, Rwp as a fraction, χ², Rp, Rexp, ...: 3114 points;
 
-    # Rp, about 0.039 (3.9 %), does not use the s.u.; χ² and Rwp weigh by them
+    # Rwp, about 0.045 (4.5 %), weighs by the s.u., but one factor on every s.u. cancels in it;
+
+    # Rp, about 0.039 (3.9 %), does not use them; χ² is huge because the s.u. are tiny
 
     sed -n ''/^_fit_result_bank.experiment_id/,/^$/p'' latp/analysis/analysis.edi | grep ''^bm01 ''
 
@@ -222,8 +228,9 @@ steps:
   - title: Fit the template
     text: 'The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.42×10⁸, the same as before:
       the template comes fitted, so one iteration ends the fit. In the **bm01** row below, **Rexp** is about 4×10⁻⁴ %: the
-      uncertainties in these files are tiny, so χ² and **Rwp**, which weigh by them, do not test the model. Judge this fit
-      by **Rp**, about 3.9 %, which does not use them, and by the residual: its largest misfit is on the tallest peak, near
+      uncertainties in these files are tiny, so the reduced χ² is huge even for a close fit. **Rwp**, about 4.5 %, weighs
+      by them too, but multiplying every uncertainty by one factor leaves it unchanged. Judge this fit by **Rwp**, by **Rp**,
+      about 3.9 %, which does not use the uncertainties, and by the residual: its largest misfit is on the tallest peak, near
       11.07°.'
     page: analysis
     target: fit.results.agreement
@@ -233,10 +240,13 @@ steps:
     target: fit.results.ok
     check: results-closed
   explain: 'The template fits 3114 of the 3163 points it loads: the others are in the excluded regions, 0° to 3.8° and 62.3°
-    to 180°. The s.u. in these files are tiny, about 1.8×10³ on an intensity near 10⁹, so the reduced χ² is about 1.42×10⁸
-    even for a fit that follows the data. χ² and Rwp both weigh each point by its s.u., so neither tests the model here. Rp,
-    about 3.9 %, does not use the s.u.: it is the sum of |measured − calculated| over the sum of measured. Read it with the
-    residual, whose largest value, about 1.0×10⁸, is on the tallest peak near 11.07°.'
+    to 180°. The s.u. in these files are tiny, about 1.8×10³ on an intensity near 10⁹. The reduced χ², about 1.42×10⁸, compares
+    the misfit with the s.u.: the typical misfit is about 1.2×10⁴ times the s.u., the square root of 1.42×10⁸. It grows as
+    the s.u. shrink, so here it says that the s.u. are much smaller than the misfit, not how good the model is. Rwp, about
+    4.5 %, also weighs each point by its s.u., but one common factor on every s.u. cancels in its ratio: it depends only on
+    how the s.u. compare from point to point. Rp, about 3.9 %, does not use the s.u.: it is the sum of |measured − calculated|
+    over the sum of measured. Judge the fit by Rwp and Rp together with the residual, whose largest value, about 1.0×10⁸,
+    is on the tallest peak near 11.07°.'
 - id: step-05
   action: Select the series fitting mode.
   python: '# Each file in turn, starting from the template: set the mode back to sequential
@@ -246,7 +256,7 @@ steps:
     print(project.analysis.fitting_mode)'
   cli: '# each file in turn, starting from the template: set the mode back to sequential
 
-    sed -i ''s/^_fitting_mode.type single$/_fitting_mode.type sequential/'' latp/analysis/analysis.edi
+    perl -pi -e ''s/^_fitting_mode\.type single$/_fitting_mode.type sequential/'' latp/analysis/analysis.edi
 
     grep ''^_fitting_mode.type'' latp/analysis/analysis.edi'
   interfaces:
@@ -267,9 +277,10 @@ steps:
 - id: step-06
   action: Run the scan.
   explain: All 73 fits converge and give one result row each, so the scan covers every file. That says nothing about how well
-    the model fits. As for the template, χ² and Rwp weigh by the tiny s.u.; read Rp, between about 2.5 % and 4.0 %, which
-    does not use them. Each file also has 195 points with intensity −1 and s.u. 0, 14235 in all. They mark angles with no
-    data, all below 3.7°, inside the excluded region; the scan skips them and lists them in `analysis/scan-notes.csv`.
+    the model fits. As for the template, the reduced χ² is huge because the s.u. are tiny. Read Rwp, between about 2.8 % and
+    4.7 %, and Rp, between about 2.5 % and 4.0 %, which does not use the s.u. Each file also has 195 points with intensity
+    −1 and s.u. 0, 14235 in all. They mark angles with no data, all below 3.7°, inside the excluded region; the scan skips
+    them and lists them in `analysis/scan-notes.csv`.
   python: 'project.analysis.fit()
 
     rows = list(csv.DictReader(open(Path(project.location, ''analysis/results.csv''), encoding=''utf-8'')))
@@ -280,7 +291,7 @@ steps:
 
     print(f''Rwp range {min(rwp):.1f} % to {max(rwp):.1f} %'')
 
-    # Rp does not use the s.u.: the fit quality of the scan
+    # Rp does not use the s.u.; read it with Rwp for the fit quality of the scan
 
     rp = [float(row[''fit_result.r_p'']) * 100 for row in rows]
 
@@ -328,8 +339,8 @@ steps:
     check: fit-done
   - title: Run the scan
     text: 'The scan results open. **Files fitted** reads 73/73, **Converged** 73 and **Failed** 0: every file''s fit ended
-      normally. Converged does not mean the model fits. Read **Rp range**, about 2.5 % to 4.0 %, for the fit quality: Rp does
-      not use the uncertainties. **Rwp range** and the reduced χ² range weigh by the tiny uncertainties, as for the template.'
+      normally. Converged does not mean the model fits. Read **Rwp range**, about 2.8 % to 4.7 %, and **Rp range**, about
+      2.5 % to 4.0 %, for the fit quality. The reduced χ² range is huge because the uncertainties are tiny, as for the template.'
     page: analysis
     target: fit.results.list
   - title: Run the scan
@@ -428,8 +439,8 @@ steps:
     check: menu-closed:project.saveAs.folder
   - title: Save the project
     text: In the file dialog that opens, save the project with its scan results as a new folder named `latp_scan`. If a `latp_scan`
-      folder is there from an earlier run, choose another name, such as `latp_scan_2`, so the earlier results stay as they
-      are.
+      folder is there from an earlier run, go to another folder first and save it there, still named `latp_scan`, so the earlier
+      results stay as they are.
     page: project
     target: project.saveAs
     tab: basic
@@ -445,9 +456,9 @@ results:
 - Check the scan's coverage and its fit quality separately.
 - 'Coverage: the saved `latp_scan/analysis/results.csv` has 73 result rows. Line 2 records `experiments/bm01_scan/latp_312.dat`
   and line 74 `experiments/bm01_scan/latp_240.dat`, both with success True.'
-- 'Fit quality: Rp from about 2.5 % to 4.0 % over the scan, the `fit_result.r_p` column, with the template''s largest misfit
-  on the tallest peak near 11.07°. The reduced χ² is about 10⁷ to 10⁸ and Rwp 2.8 % to 4.7 %: both weigh by the tiny uncertainties
-  in these files, so they do not measure the fit here.'
+- 'Fit quality: Rwp from about 2.8 % to 4.7 % and Rp from about 2.5 % to 4.0 % over the scan, the `fit_result.r_wp` and `fit_result.r_p`
+  columns, with the template''s largest misfit on the tallest peak near 11.07°. The reduced χ² is about 10⁷ to 10⁸ because
+  the uncertainties in these files are tiny: it says that they are much smaller than the misfit, not how good the model is.'
 - Each file has 195 points with intensity −1 and no s.u., 14235 in all, which the scan skips and lists in `latp_scan/analysis/scan-notes.csv`.
 data:
 - Catalogue project `pd-xray-cwl_latp-bm01_scan` → `projects/pd-xray-cwl_latp-bm01_scan.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).

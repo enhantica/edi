@@ -60,7 +60,7 @@
         },
         {
           "title": "Fit the template",
-          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.42×10⁸, the same as before: the template comes fitted, so one iteration ends the fit. In the **bm01** row below, **Rexp** is about 4×10⁻⁴ %: the uncertainties in these files are tiny, so χ² and **Rwp**, which weigh by them, do not test the model. Judge this fit by **Rp**, about 3.9 %, which does not use them, and by the residual: its largest misfit is on the tallest peak, near 11.07°.",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.42×10⁸, the same as before: the template comes fitted, so one iteration ends the fit. In the **bm01** row below, **Rexp** is about 4×10⁻⁴ %: the uncertainties in these files are tiny, so the reduced χ² is huge even for a close fit. **Rwp**, about 4.5 %, weighs by them too, but multiplying every uncertainty by one factor leaves it unchanged. Judge this fit by **Rwp**, by **Rp**, about 3.9 %, which does not use the uncertainties, and by the residual: its largest misfit is on the tallest peak, near 11.07°.",
           "page": "analysis",
           "target": "fit.results.agreement"
         },
@@ -88,7 +88,7 @@
         },
         {
           "title": "Run the scan",
-          "text": "The scan results open. **Files fitted** reads 73/73, **Converged** 73 and **Failed** 0: every file's fit ended normally. Converged does not mean the model fits. Read **Rp range**, about 2.5 % to 4.0 %, for the fit quality: Rp does not use the uncertainties. **Rwp range** and the reduced χ² range weigh by the tiny uncertainties, as for the template.",
+          "text": "The scan results open. **Files fitted** reads 73/73, **Converged** 73 and **Failed** 0: every file's fit ended normally. Converged does not mean the model fits. Read **Rwp range**, about 2.8 % to 4.7 %, and **Rp range**, about 2.5 % to 4.0 %, for the fit quality. The reduced χ² range is huge because the uncertainties are tiny, as for the template.",
           "page": "analysis",
           "target": "fit.results.list"
         },
@@ -143,7 +143,7 @@
         },
         {
           "title": "Save the project",
-          "text": "In the file dialog that opens, save the project with its scan results as a new folder named `latp_scan`. If a `latp_scan` folder is there from an earlier run, choose another name, such as `latp_scan_2`, so the earlier results stay as they are.",
+          "text": "In the file dialog that opens, save the project with its scan results as a new folder named `latp_scan`. If a `latp_scan` folder is there from an earlier run, go to another folder first and save it there, still named `latp_scan`, so the earlier results stay as they are.",
           "page": "project",
           "target": "project.saveAs",
           "tab": "basic",
