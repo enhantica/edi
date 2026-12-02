@@ -395,12 +395,14 @@ class FitViewModel : public QObject {
     void showFrame();
     void ended(const edi::FitReport& report);
     void presentEnded(const edi::FitReport& report, bool automatic_results, std::uint64_t attempt);
-    void startImpl(std::uint64_t attempt);
+    void startWithResults(bool showResults);
+    void startImpl(std::uint64_t attempt, bool showResults = true);
     friend class ProjectViewModel;
     // Fixed correlation only: never a history of attempts or a scientific snapshot.
     std::uint64_t beginAttempt() noexcept;
     void invalidateFitUndo() noexcept { undo_attempt_ = history_attempt_ = 0; }
     std::uint64_t attempt_serial_ = 0, latest_attempt_ = 0, submitted_attempt_ = 0;
+    bool submitted_show_results_ = true;
     std::uint64_t undo_attempt_ = 0, history_attempt_ = 0, finished_attempt_ = 0, native_attempt_ = 0;
     // What the assistant's Undo of a rejected fit restores (Edit::undo_fit_to, edi ADR-0055). accepted_fit_ is the
     // project as the latest adopted single or joint fit left it. A starting fit records its attempt, the project as it

@@ -3,6 +3,15 @@
 # for desktop now and WASM later (E07) from this host. The module is a static library so the host and
 # the Qt Quick Test runner load exactly the same types, pages and engine setup.
 
+option(EDI_APP_KAFKA "Build the desktop Kafka input" OFF)
+if(EDI_APP_KAFKA)
+    if(EMSCRIPTEN)
+        message(FATAL_ERROR "The Kafka demo requires a native desktop build")
+    endif()
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(RDKAFKA REQUIRED IMPORTED_TARGET rdkafka>=1.8)
+endif()
+
 set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)
 include(${PROJECT_SOURCE_DIR}/cmake/EdiGuiBase.cmake)
 
@@ -177,6 +186,7 @@ qt_add_qml_module(edi_app_module
         src/rendering_info.hpp src/rendering_info.cpp
         src/correlation_view_model.hpp src/correlation_view_model.cpp
         src/scan_session.hpp src/scan_session.cpp
+        src/live_kafka.hpp src/live_kafka.cpp
         src/experiment_view_model.hpp src/experiment_view_model.cpp
         src/analysis_view_model.hpp src/analysis_view_model.cpp
         src/fit_view_model.hpp src/fit_view_model.cpp
@@ -419,6 +429,10 @@ target_compile_definitions(edi_app_module PUBLIC EDI_UI_INSTRUMENTATION=$<IF:$<B
 target_link_libraries(edi_app_module
     PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::Graphs Qt6::Quick3D Qt6::Concurrent Qt6::Network edi::core
     PRIVATE ${EDI_GUI_BASE_TARGETS} Qt6::CorePrivate Qt6::QuickPrivate Qt6::QmlModelsPrivate)
+if(EDI_APP_KAFKA)
+    target_link_libraries(edi_app_module PRIVATE PkgConfig::RDKAFKA)
+    target_compile_definitions(edi_app_module PRIVATE EDI_APP_KAFKA=1)
+endif()
 find_package(Qt6QmlPrivate REQUIRED)
 target_link_libraries(edi_app_module PRIVATE Qt6::QmlPrivate)
 # A replaced project's popup is closed for good through Qt's own popup state (app/src/popup_retirement.cpp).

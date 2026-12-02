@@ -2869,9 +2869,11 @@ bool Session::replaceProject(ProjectViewModel* project, const QStringList& warni
     // the new state of the others; then each property signals only if it changed.
     if(previous) {
         disconnect(previous,nullptr,this,nullptr);
-        if(!keep) {
+        if (!keep) {
             connect(previous,&QObject::destroyed,this,[this]{releaseTemporaryRoots({});},Qt::QueuedConnection);
             previous->retire();
+        } else {
+            previous->stopLiveKafka();
         }
     }
     if(!current())return false;

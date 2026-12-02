@@ -170,6 +170,8 @@ vcomp14 = { version = "==14.51.36247", build = "habf1de7_42" }
 # for the structure view, and the distributed app is a GPLv3 work while edi's source stays BSD-3 (ADR-0015
 # §6, ADR-0008).
 [feature.app.dependencies]
+librdkafka = ">=2,<3"
+pkg-config = "*"
 edi-assistant-runtime = { path = "tools/deps/assistant-runtime" }
 edi-claude-runtime = { path = "tools/deps/claude-runtime" }
 edi-copilot-runtime = { path = "tools/deps/copilot-runtime" }
@@ -263,6 +265,7 @@ app-test-voice = { cmd = "cmake --build build/app --target edi_voice_input_tests
 app-test-audio-capture = { cmd = "cmake --build build/app --target edi_audio_capture_tests -j 4 && QT_QPA_PLATFORM=offscreen build/app/app/edi_audio_capture_tests", depends-on = ["app-build"] }
 # Build, then start the app: `pixi run -e app app` (arguments pass through: `pixi run -e app app --demo out/`).
 app = { cmd = "EDI_APP_TARGETS=edi_app bash tools/ci/app-build.sh && bash tools/ci/app-run.sh"  }
+app-live-kafka = { cmd = "EDI_APP_KAFKA=ON EDI_APP_TARGETS=edi_app bash tools/ci/app-build.sh && bash tools/ci/app-run.sh" }
 # Start the already-built app with no build and no network check.
 app-run = { cmd = ["bash", "tools/ci/app-run.sh"] }
 # Development only: build crysta from a local checkout, link the app to it and start it
@@ -343,8 +346,16 @@ bash = ">=5.2"
 cpp-tidy = { cmd = ["bash", "tools/ci/cpp-tidy.sh"] }
 cpp-cppcheck = { cmd = ["bash", "tools/ci/cpp-cppcheck.sh"] }
 
+[feature.kafka-replay.dependencies]
+python = "3.14.*"
+python-confluent-kafka = ">=2,<3"
+
+[feature.kafka-replay.tasks]
+kafka-replay = { cmd = ["python", "-u", "tools/demo/kafka_replay.py"] }
+
 [environments]
 app = ["app"]
+kafka = { features = ["kafka-replay"], no-default-feature = true }
 cpp-lint = { features = ["cpp-lint"], no-default-feature = true }
 
 [pypi-dependencies]

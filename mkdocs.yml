@@ -159,6 +159,7 @@ nav:
           - "ADR-0121 CI builds once per platform, then runs balanced test shards": dev/adrs/0121-ci-builds-once-then-balanced-shards.md
           - "ADR-0122 Magnetic analysis from the command line": dev/adrs/0122-magnetic-analysis-from-the-command-line.md
           - "ADR-0123 Publish documentation from the release tag": dev/adrs/0123-publish-documentation-from-the-release-tag.md
+          - "ADR-0124 Live Kafka input for a powder scan": dev/adrs/0124-live-kafka-scan.md
           - dev/adrs/template.md
       - Design:
           - dev/design/api-types.md

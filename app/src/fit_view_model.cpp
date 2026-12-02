@@ -632,7 +632,9 @@ void FitViewModel::startNative(std::function<void(const edi::FitReport&, bool)> 
     if (self) self->discardNativePreparation(token); // A submitted worker keeps its actual completion.
 }
 
-void FitViewModel::start() {
+void FitViewModel::start() { startWithResults(true); }
+
+void FitViewModel::startWithResults(bool showResults) {
     const QPointer<FitViewModel> self(this);
     // With nothing free there is nothing to fit: refused before it starts, so it never reports Failed.
     if (!native_completion_ && !running_ && !project_.anything_to_fit()) {
@@ -649,7 +651,7 @@ void FitViewModel::start() {
         setWaitingForData(true);
         // A listener of the waiting state may close or replace the project: this fit then asks for nothing.
         if (!self || owner_.retired_) return;
-        owner_.fetchCollectionData([self, waiting, revision](const QString& error) {
+        owner_.fetchCollectionData([self, waiting, revision, showResults](const QString& error) {
             if (!self || self->collection_wait_ != waiting) return;  // stopped, or another fit asked meanwhile
             self->setWaitingForData(false);
             if (!self || self->owner_.retired_) return;
@@ -662,12 +664,12 @@ void FitViewModel::start() {
                 emit self->refused(tr("The project changed while its data was downloaded: start the fit again"));
                 return;
             }
-            if (!self->owner_.needsCollectionData()) self->start();
+            if (!self->owner_.needsCollectionData()) self->startWithResults(showResults);
         });
         return;
     }
     const auto attempt = native_completion_ ? native_attempt_ : beginAttempt();
-    try { startImpl(attempt); }
+    try { startImpl(attempt, showResults); }
     catch (...) {
         if (!self) return;
         // Cancellation can throw from Worker tracing after setting its actual
@@ -677,7 +679,7 @@ void FitViewModel::start() {
         // An admitted worker still owns its original real FitReport callback.
     }
 }
-void FitViewModel::startImpl(std::uint64_t attempt) {
+void FitViewModel::startImpl(std::uint64_t attempt, bool showResults) {
     const ProjectViewModel::PublicationScope publication(owner_);
     const QPointer<FitViewModel> writing(this);
     if (native_completion_) ++fit_writing_;
@@ -731,6 +733,7 @@ void FitViewModel::startImpl(std::uint64_t attempt) {
     }
     submitted_single_joint_ = !scan;
     submitted_attempt_ = attempt; // The real submitted job owns this identity even if a later attempt refuses.
+    submitted_show_results_ = showResults;
     if (!scan) starting_ = {attempt, std::make_shared<const edi::Project>(project_), accepted_fit_, !manual_since_accepted_,
                             accepted_history_depth_};
     const bool admitted = job_->start(scan ? owner_.scanTemplate() : nullptr);
@@ -1463,7 +1466,7 @@ void FitViewModel::ended(const edi::FitReport& report) {
     // model. FitJob owns this report through the entire completion invocation.
     auto completion = std::exchange(native_completion_, {});
     // This completed fit owns its origin even if presentation starts another fit.
-    const bool automatic_results = !completion;
+    const bool automatic_results = !completion && submitted_show_results_;
     std::exception_ptr failure;
     const bool visible = !owner_.retired_;
     pending_accept_.reset();

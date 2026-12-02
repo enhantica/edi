@@ -2,6 +2,7 @@
 #include <utility>
 #include "project_view_model.hpp"
 #include "load_attempt.hpp"
+#include "live_kafka.hpp"
 
 #include "edi/project_archive.hpp"
 #include "edi/correlation_matrix.hpp"
@@ -549,6 +550,7 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
 void ProjectViewModel::retire() noexcept {
     if (retired_) return;
     retired_ = true;
+    if (live_kafka_) live_kafka_->close();
     // apply/recalculate own a local shared State and stop when the destructor
     // closes it. No worker request may continue from a retired publication hook.
     preview_.reset();
@@ -561,6 +563,7 @@ void ProjectViewModel::holdPublicationFailure(const QString& warning) noexcept {
 }
 
 ProjectViewModel::~ProjectViewModel() {
+    live_kafka_.reset();
     if (selection_store_timer_.isActive()) {
         selection_store_timer_.stop();
         storeSelection();
@@ -2887,7 +2890,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
 }
 
 bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan,
-                                       bool copy, const QList<CollectionOrigin>& origins) {
+                                       bool copy, const QList<CollectionOrigin>& origins, bool sequential) {
     LoadAttempt attempt(this);  // a refusal while it lasts attaches only this load's failed file (takeRefusedFile)
     const PublicationScope publication(*this);
     const QPointer<ProjectViewModel> self(this);
@@ -3187,7 +3190,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
         next.adopt_experiments();
         next.sequential_fit.data_dir = folder.toStdString();
         if (next.path.empty()) next.scan_data_root = directory.toStdString();
-        next.fitting_mode = "single";  // a single fit until the user switches (the owner, 2026-11-04)
+        next.fitting_mode = sequential ? "sequential" : "single";
         next.sequential_fit.file_pattern = "*";
         next.sequential_fit.reverse = false;
         next.sequential_fit.template_file = names.front().toStdString();
@@ -5486,12 +5489,12 @@ void ProjectViewModel::makeScanSession() {
     });
 }
 
-void ProjectViewModel::followScanDeclaration() {
+void ProjectViewModel::followScanDeclaration(bool appended) {
     // The scan as the project declares it now, whichever door the edit came through (a page, an applied text, an
     // undo): a changed declaration lists its datasets, reads its results and extraction and is admitted again, as
     // opening the edited project does. A read the previous listing asked for delivers nothing (ScanSession::load).
     const std::string declared = scanDeclaration(*project_);
-    if (declared == scan_declaration_) {
+    if (!appended && declared == scan_declaration_) {
         return;
     }
     scan_declaration_ = declared;
@@ -5528,14 +5531,15 @@ void ProjectViewModel::followScanDeclaration() {
     emit missingDataFolderChanged();
     // Other files at the same rows (another folder or pattern, the order reversed): the shown dataset is read from its
     // new file. Rules that only extract other values keep the files, and the shown dataset only takes its new row.
-    if (scan_session_->datasets().files != listed.files || scan_session_->datasets().directory != listed.directory) {
+    if (!appended &&
+        (scan_session_->datasets().files != listed.files || scan_session_->datasets().directory != listed.directory)) {
         forgetProjection();
     }
     syncScanAdmission();
     showScanResults();
     // The dataset shown is read again from the new listing, the first one if the listing no longer reaches it.
     const int count = scan_ ? static_cast<int>(scan_session_->datasets().files.size()) : 0;
-    if (current_dataset_ >= 0 && count > 0) {
+    if (!appended && current_dataset_ >= 0 && count > 0) {
         viewDataset(std::min(current_dataset_, count - 1), true);
     }
 }

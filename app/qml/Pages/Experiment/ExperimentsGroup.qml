@@ -497,6 +497,30 @@ SideBarGroup {
             project: group.project
         }
 
+        Row {
+            id: liveKafkaStatus
+            width: EaStyle.Sizes.sideBarContentWidth
+            spacing: AppSizes.groupContentSpacing
+            visible: group.project !== null && group.project.liveKafkaStatus !== ""
+
+            EaElements.Label {
+                objectName: "experiments.kafka.status"
+                width: liveKafkaStatus.width - (disconnectKafka.visible ? disconnectKafka.width + liveKafkaStatus.spacing : 0)
+                anchors.verticalCenter: liveKafkaStatus.verticalCenter
+                text: group.project ? group.project.liveKafkaStatus : ""
+                wrapMode: Text.Wrap
+            }
+
+            EaElements.SideBarButton {
+                id: disconnectKafka
+                objectName: "experiments.kafka.disconnect"
+                visible: group.project !== null && group.project.liveKafkaActive
+                fontIcon: "stop"
+                text: qsTr("Disconnect")
+                onClicked: group.project.stopLiveKafka()
+            }
+        }
+
         ExperimentTypeGroup {
             visible: group.project !== null && group.project.currentExperiment !== null
             project: group.project
@@ -681,6 +705,90 @@ SideBarGroup {
             onTriggered: {
                 const target = dataMenu.target;
                 group.confirmScanReplacement(() => onlineLoad.openFor("data", target));
+            }
+        }
+        LoadMenuItem {
+            objectName: "experiments.load.dataKafka"
+            visible: group.project !== null && group.project.liveKafkaSupported
+            enabled: visible && !group.project.liveKafkaActive && group.project.experiments.count === 1 && dataMenu.target !== null && dataMenu.target.sampleForm === ExperimentViewModel.Powder
+            labelWidth: dataMenu.labelWidth
+            fontIcon: "broadcast-tower"
+            text: qsTr("Live from Kafka…")
+            hint: qsTr("Fit as data arrives")
+            toolTip: qsTr("Subscribe to a Kafka topic and fit each received powder diffraction pattern")
+            onTriggered: {
+                const target = dataMenu.target;
+                group.confirmScanReplacement(() => {
+                    const dialog = liveKafkaDialog.createObject(group, {
+                        owner: group.project,
+                        experiment: target
+                    }) as AppDialog;
+                    dialog.open();
+                });
+            }
+        }
+    }
+
+    Component {
+        id: liveKafkaDialog
+        AppDialog {
+            id: kafka
+            objectName: "experiments.kafka.connection"
+            required property ProjectViewModel owner
+            required property ExperimentViewModel experiment
+            title: qsTr("Live from Kafka")
+            contentWidth: AppSizes.messagesDialogContentWidth
+            onClosed: destroy()
+
+            Column {
+                width: kafka.contentWidth
+                spacing: AppSizes.groupContentSpacing
+                EaElements.Label {
+                    text: qsTr("Kafka server")
+                }
+                EaElements.TextField {
+                    id: brokerField
+                    objectName: "experiments.kafka.broker"
+                    width: parent.width
+                    horizontalAlignment: TextInput.AlignLeft
+                    text: "localhost:9092"
+                }
+                EaElements.Label {
+                    text: qsTr("Topic")
+                }
+                EaElements.TextField {
+                    id: topicField
+                    objectName: "experiments.kafka.topic"
+                    width: parent.width
+                    horizontalAlignment: TextInput.AlignLeft
+                    text: "edi-diffraction"
+                }
+                EaElements.Label {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    text: qsTr("The first pattern starts a new scan. Each new pattern is fitted as it arrives.")
+                }
+                EaElements.Label {
+                    width: parent.width
+                    visible: text !== ""
+                    wrapMode: Text.Wrap
+                    text: kafka.owner && !kafka.owner.liveKafkaActive ? kafka.owner.liveKafkaStatus : ""
+                }
+            }
+
+            footer: EaElements.DialogButtonBox {
+                EaElements.Button {
+                    text: qsTr("Cancel")
+                    DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+                }
+                EaElements.Button {
+                    objectName: "experiments.kafka.connect"
+                    text: qsTr("Connect")
+                    enabled: kafka.owner !== null && kafka.experiment !== null && brokerField.text.trim() !== "" && topicField.text.trim() !== ""
+                    DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                    onClicked: if (kafka.owner.startLiveKafka(kafka.experiment, brokerField.text, topicField.text))
+                        kafka.close()
+                }
             }
         }
     }

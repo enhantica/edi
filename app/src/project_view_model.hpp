@@ -245,6 +245,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A scan project (sequential or independent mode over a declared scan): its experiment list is the scan's
     // datasets, and the current experiment index the shown dataset. `scanColumns`: one heading per extract
     // rule, with its unit ("temperature (K)").
+    Q_PROPERTY(bool liveKafkaSupported READ liveKafkaSupported CONSTANT)
+    Q_PROPERTY(bool liveKafkaActive READ liveKafkaActive NOTIFY liveKafkaActiveChanged)
+    Q_PROPERTY(QString liveKafkaStatus READ liveKafkaStatus NOTIFY liveKafkaStatusChanged)
     Q_PROPERTY(bool scan READ scan NOTIFY scanChanged)
     // A series of joint fits (ADR-0088): a scan whose points each hold one file per experiment, its banks. The
     // Experiments group shows it as one ordinary row; the charts choose a run (the series
@@ -408,6 +411,12 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // A project holds any number of structures (phases); loading one is always possible.
     bool canLoadStructure() const { return true; }
     bool canCreateExperiment() const;
+    bool liveKafkaSupported() const;
+    bool liveKafkaActive() const;
+    QString liveKafkaStatus() const;
+    Q_INVOKABLE bool startLiveKafka(edi_app::ExperimentViewModel* experiment, const QString& brokers,
+                                    const QString& topic);
+    Q_INVOKABLE void stopLiveKafka();
     bool scan() const { return scan_; }
     bool series() const;
     int currentBank() const { return current_experiment_; }
@@ -1032,6 +1041,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     void stackedSpacingChanged();
     void mapDirectionChanged();
     void calculationFinished();
+    void liveKafkaActiveChanged();
+    void liveKafkaStatusChanged();
 
    private:
     // The popup's last found graph, and the search it answers (a newer search drops an older result).
@@ -1548,7 +1559,7 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     static QStringList scanColumns(const edi::Project& project);
     void makeScanSession();
     // A changed declaration lists, reads and admits the scan again (publish).
-    void followScanDeclaration();
+    void followScanDeclaration(bool appended = false);
     // Re-derives whether the scan modes can run (a single template experiment and a listed scan).
     void syncScanAdmission();
     // The project's experiments are the scan's: one for a scan, those a series of joint fits names, in order.
@@ -1672,7 +1683,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool loadDataIntoNewExperimentNow(const QUrl& file, const QString& sampleForm, const QString& beamMode,
                                       const QString& radiationProbe);
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
-                         const QList<CollectionOrigin>& origins);
+                         const QList<CollectionOrigin>& origins, bool sequential = false);
+    class LiveKafka;
+    std::unique_ptr<LiveKafka> live_kafka_;
     std::optional<PendingLoad> pending_load_;
     int load_serial_ = 0;
     int started_load_ = 0;  // the load the latest route call started, 0 when it started none
