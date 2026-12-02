@@ -154,10 +154,11 @@ jobs:
       - name: The published release tag
         id: tag
         run: echo "tag=v$(python3 -c 'import json; print(json.load(open("publication/release.json"))["version"])')" >> "$GITHUB_OUTPUT"
-      - name: Refresh the public release notes
-        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main -f component=docs
+      - name: Publish the release documentation
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG" -f component=docs
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
       # app.easydiffraction.org carries released web apps only: this release's own archive, whose build.json names it.
       - name: Mint a token for edi-sites
         id: sites-token

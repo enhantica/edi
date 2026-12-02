@@ -6,8 +6,8 @@ Line, Physics and About. Each interface has the same menu as the User guide: Sta
 Project, Structure, Experiment, Analysis and Report, then Examples at the bottom. In Application, each stage's entries repeat the app's
 sidebar groups ([ADR-0015](adrs/0015-application-menu-follows-the-sidebar.md)).
 
-The Pages workflow publishes three things together: this site at the root, the contributor documentation (`mkdocs.yml`
-and `docs/` at the repository root) under `/dev/`, and the web application under `/webapp/`.
+The Pages workflow publishes this site from the stable release tag to <https://easydiffraction.org/>.
+It preserves the browser preview at `/webapp/`. See [Building the public site](../docs/dev/public-site.md).
 
 ## Build and preview
 
@@ -71,5 +71,5 @@ pixi run python website/prepare_notebooks.py
 ```
 
 `pixi run notebook-convert` and the public docs build use the same converter.
-The docs add a Colab link to each notebook on the branch's source commit and
-publish notebook-and-project ZIPs for local use.
+Download a notebook from its tutorial page to run it in Jupyter or upload it to Colab.
+The release build pins the setup cell to the same EasyDiffraction version used for the notebook's results.

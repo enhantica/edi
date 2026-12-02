@@ -163,13 +163,18 @@ def _output(output: dict, views: _Views) -> str:
 
 
 def _buttons(name: str, download: str, ref: str) -> str:
-    colab = COLAB.format(ref=quote(ref, safe='')) + quote(name)
-    # One column, Colab on top, both as wide as the wider (site-components.css).
+    colab = ''
+    # Only the case notebooks have a file on GitHub that Colab can open.
+    if not name.startswith('lesson-') and not os.environ.get('EDI_DOCS_TAG'):
+        url = COLAB.format(ref=quote(ref, safe='')) + quote(name)
+        colab = (
+            f'[:simple-googlecolab: Open in Google Colab]({url})'
+            '{ .md-button .ed-tutorial-button target="_blank" rel="noopener" }\n'
+        )
     return (
         '<div class="ed-tutorial-buttons" markdown>\n'
-        f'[:simple-googlecolab: Open in Google Colab]({colab})'
-        '{ .md-button .ed-tutorial-button target="_blank" rel="noopener" }\n'
-        f'[:fa5-download: Download Notebook]({download})'
+        + colab
+        + f'[:fa5-download: Download Notebook]({download})'
         '{ .md-button .ed-tutorial-button download }\n'
         '</div>\n'
     )
