@@ -12,11 +12,18 @@ It frees the parameters your project marks as free, one group at a time, in the 
 | --- | --- |
 | Powder, constant wavelength | scale, zero and cell; background; peak profile; asymmetry; for X-rays the Kα ratio and absorption, only when you give an anchor for them; displacement; coordinates |
 | Powder, time of flight | scale, offset and cell; background; calibration, only when anchored; peak profile; peak rise and decay; displacement; coordinates |
-| Joint powder fits | scales and the shared cell; then background, calibration and peak profile for each dataset; then shared displacement and coordinates |
+| Joint powder fits | scales and the shared cell; then background, calibration (time of flight), peak profile, asymmetry, and for X-rays the Kα ratio and absorption when anchored, for each dataset; then shared displacement and coordinates |
 | Single crystal | scale for each dataset; extinction; coordinates; displacement |
+| Magnetic structures, in any of the above | a last stage after the others: the magnetic moment components you mark free; magnetic form-factor coefficients only when you mark them free |
 
-A project with nothing marked free has every parameter it can fit staged this way. Parameters you hold, relations you
-set and the calibration you declare stay as they are.
+The free flags in your project are your choice of what to fit: the sequence fits those and no others, and the
+assistant does not free more on its own. A project with nothing marked free has every parameter it can fit staged this
+way. Parameters you hold, relations you set and the calibration you declare stay as they are. A stage with nothing to
+fit is skipped, and the skip is listed in the result.
+
+If your project has no background of its own (a line-segment background with fewer than two points, or no polynomial
+terms), the sequence estimates one before the first fit, holds it for the first stage and fits it in the background
+stage. A background you set is used as it is.
 
 After each stage the sequence checks the fit before going on:
 
@@ -25,7 +32,8 @@ After each stage the sequence checks the fit before going on:
   which gets one more try with the whole model at the end;
 - every value it changed is physical: positive scales and cell lengths, displacement not negative, occupancies between
   0 and 1, and a peak that keeps a width over the whole measured range;
-- in a joint fit, no dataset gets worse by more than one unit of chi-square.
+- in a joint fit, the summed chi-square of all datasets fell, and no dataset's chi-square rose by more than 2 % of its
+  value before the stage.
 
 It stops when the last stage is done and one more fit no longer changes the reduced chi-square.
 
