@@ -41,8 +41,12 @@ same class kept coming back in lessons not yet looked at.
    step is about the group itself; when the control is folded or scrolled away, the tutorial unfolds or scrolls first.
    The card's title says the action. A card is laid out as one small muted header row (the section name and Step N of
    M), a thin line, then the instruction as its main, larger text. Its colours are the theme's amber tokens
-   (`AppColors.calloutBackground`, `calloutBorder`, `calloutHeader`, for both themes), never the blue accent; the
-   outline round the target uses the border colour. The card sits above the status bar and below the app bar.
+   (`AppColors.calloutBackground`, `calloutBorder`, `calloutHeader`). The light theme uses cream `#FFF2DC` and
+   the dark theme uses `#5E4522`, a 1 px `#E9A23B` border and `#C9A46A` header text. The instruction uses the
+   ordinary text colour. The target outline and header divider use the border colour. The navigation icons match
+   the status bar's size and use the header's colour. Hover, press and keyboard focus use `calloutButtonHover`
+   (`#F6DEB8` in light, `#785830` in dark). The vertically centred grip says **Drag to move**. The card sits
+   above the status bar and below the app bar.
    It has no arrow or outline when the step uses no visible control. Modal dialogs appear above the card.
 4. **Three inspectors run in parallel**, one per interface: the app captures, the executed notebooks and the command-line
    runs. Each reads what the replay produced and changes nothing. Each checks every lesson and tour against this list,

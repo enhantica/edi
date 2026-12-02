@@ -34,6 +34,7 @@ Control {
     property color frameBorderColor: AppColors.statusButtonBorder
     property color focusBorderColor: EaStyle.Colors.themeAccent
     property bool tintsOnHover: true
+    property bool emphasizePressAndFocus: false
     property bool outlined: true
     readonly property bool hoverTinted: framed && tintsOnHover && clickable && hover.hovered
     // A framed item's word, which one that `dropsWord` gives up while the bar is short of room (`showWord` false),
@@ -190,7 +191,8 @@ Control {
             height: control.frameHeight + 2 * outline
             radius: control.framed ? height / 2 : 2
             visible: control.framed || (control.clickable && hover.hovered)
-            color: !control.framed ? AppColors.hoverHighlight : control.clickable && hover.hovered ? control.frameHoverColor : control.frameColor
+            readonly property bool emphasized: control.clickable && (hover.hovered || control.emphasizePressAndFocus && (tap.pressed || control.visualFocus))
+            color: !control.framed ? AppColors.hoverHighlight : emphasized ? control.frameHoverColor : control.frameColor
             Behavior on color {
                 EaAnimations.ThemeChange {}
             }
@@ -211,6 +213,7 @@ Control {
         cursorShape: control.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor
     }
     TapHandler {
+        id: tap
         enabled: control.clickable
         onTapped: control.clicked()
     }

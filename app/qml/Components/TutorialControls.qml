@@ -36,8 +36,9 @@ Row {
         outlined: controls.round
         tintsOnHover: controls.round
         frameColor: controls.round ? AppColors.statusButtonBackground : "transparent"
-        frameHoverColor: controls.round ? button.frameColor : Qt.alpha(AppColors.calloutBorder, 0.25)
+        frameHoverColor: controls.round ? button.frameColor : AppColors.calloutButtonHover
         focusBorderColor: controls.round ? EaStyle.Colors.themeAccent : AppColors.calloutBorder
+        emphasizePressAndFocus: !controls.round
         iconColor: controls.round ? button.clickable ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled : Qt.alpha(AppColors.calloutHeader, button.clickable ? 1 : 0.45)
     }
 
