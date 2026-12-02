@@ -92,6 +92,7 @@ same class kept coming back in lessons not yet looked at.
 - Card placement and the covering check share one rule, so a card placed by the app cannot fail the check without the
   check naming what it covers.
 - Lesson records carry `reads` for the controls and charts a step asks the learner to look at beyond the one it points at.
+  Measuring those controls uses the current layout without scrolling to them.
 - The inspectors' checklist is this ADR; a new rule for lessons is added here, not only to a brief.
 
 ## Alternatives considered

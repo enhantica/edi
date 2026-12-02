@@ -2021,12 +2021,12 @@ Popup {
         }
         return false;
     }
-    function locate(name) {
+    function locate(name, revealParameter = true) {
         const window = Overlay.overlay ? Overlay.overlay.Window.window : null;
         if (!window || !name)
             return null;
         if (name.includes("@"))
-            return panel.locateByParameter(window, name);
+            return panel.locateByParameter(window, name, revealParameter);
         const host = panel.current ? ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.sidebarHost`) : null;
         if (host && host.parent) {
             // On the step's sidebar tab when it has one (Peak and Background are on Main and on Extra).
@@ -2071,7 +2071,7 @@ Popup {
     // A control found by the parameters it is about, never by its row (the owner, 2026-11-02): `<cell>@<path>` is that
     // cell of the parameters table's row whose path ends with `<path>` ("parameters.su@La.adp_iso"), and
     // `correlations.cell@<path>|<path>` the Correlations square of the two.
-    function locateByParameter(window, spec) {
+    function locateByParameter(window, spec, revealIfHidden) {
         const [base, wanted] = spec.split("@");
         if (base === "correlations.cell") {
             const chart = ItemLocator.find(window, "correlations");
@@ -2101,6 +2101,8 @@ Popup {
                 return cell;
             built = built ?? cell ?? null;
         }
+        if (!revealIfHidden)
+            return null;
         // Its row is not built, the table making rows only as they come into view (DataTable), or it is built but
         // scrolled out of sight. Found by the parameter itself in the rows the filters show, the table is scrolled
         // just enough to show it, and the cell then looked for again. A row the filters hide stays hidden: no header
@@ -2370,7 +2372,7 @@ Popup {
         if (next && next.page === panel.current.page)
             reads.push(...(next.reads ?? []), next.target);
         for (const name of reads) {
-            const control = name ? panel.locate(name) : null;
+            const control = name ? panel.locate(name, false) : null;
             if (control && control !== item && panel.onCurrentTabs(control) && ItemLocator.shown(control))
                 controls.push({
                     name,
