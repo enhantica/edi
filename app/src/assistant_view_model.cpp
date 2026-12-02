@@ -20684,10 +20684,14 @@ QString AssistantViewModel::workAccountNotice() const {
 void AssistantViewModel::markWorkAccountNoticeShown() {
 #ifndef __EMSCRIPTEN__
     if (workAccountNotice().isEmpty()) return;
+    state_->work_account_notice.clear();
     const auto path = settings_file_path();
-    if (path.isEmpty()) return;
-    QSettings settings(path, QSettings::IniFormat);
-    settings.setValue(state_->work_notice_key(workAccountHost()), true);
+    if (!path.isEmpty()) {
+        QSettings settings(path, QSettings::IniFormat);
+        settings.setValue(state_->work_notice_key(workAccountHost()), true);
+    }
+    (void)state_->publish_property(state_->file_projection(), "workAccountNotice", &AssistantViewModel::workAccountNotice,
+                                   &AssistantViewModel::workAccountNoticeChanged);
 #endif
 }
 void AssistantViewModel::refreshSkillSources() {

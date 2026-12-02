@@ -463,13 +463,35 @@ Popup {
                     elide: Text.ElideRight
                 }
                 EdiNotice {
+                    id: workAccountNotice
                     objectName: "assistant.workAccountNotice"
                     Layout.fillWidth: true
-                    noticeText: panel.visible ? panel.assistant.workAccountNotice : ""
-                    onVisibleChanged: {
-                        if (visible && panel.visible)
-                            panel.assistant.markWorkAccountNoticeShown();
+                    noticeText: ""
+                    readonly property AssistantViewModel noticeOwner: panel.assistant
+                    readonly property bool canPresent: panel.visible && chatBody.visible && noticeOwner.workAccountHost.length > 0
+                    function showPending() {
+                        if (!canPresent || !noticeOwner.workAccountNotice.length)
+                            return;
+                        noticeText = noticeOwner.workAccountNotice;
+                        noticeOwner.markWorkAccountNoticeShown();
                     }
+                    onCanPresentChanged: {
+                        if (canPresent)
+                            showPending();
+                        else
+                            noticeText = "";
+                    }
+                    onNoticeOwnerChanged: {
+                        noticeText = "";
+                        showPending();
+                    }
+                    Connections {
+                        target: workAccountNotice.noticeOwner
+                        function onWorkAccountNoticeChanged() {
+                            workAccountNotice.showPending();
+                        }
+                    }
+                    Component.onCompleted: showPending()
                 }
                 ListView {
                     id: conversation

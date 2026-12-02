@@ -600,8 +600,9 @@ switching accounts drops the session's approval, so another account's never stan
 
 A verified GitHub Enterprise Cloud Copilot account shows `Work account · <host>` in the assistant panel. The panel
 shows one notice for that account and host when it connects. “Messages, attachments and project data go to your
-organisation's GitHub Copilot at <host>, under its policies.” On Send the work-account policy approves the exact
-current context and continues through the ordinary Send path. The current draft, account and context must still match
+organisation's GitHub Copilot at <host>, under its policies.” The notice stays visible until the panel closes.
+Reopening the panel on the same connection shows the host label. On Send the work-account policy approves the
+exact current context and continues through the ordinary Send path. The current draft, account and context must still match
 when that Send is admitted. ChatGPT, Claude and personal GitHub Copilot retain the `Approve project information`
 dialog when they send changed context. Connect retains its existing disclosure.
 

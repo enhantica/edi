@@ -616,6 +616,16 @@ private slots:
                 QTRY_VERIFY(shown("assistant.workAccount") && shown("assistant.workAccountNotice"));
                 QCOMPARE(shown("assistant.workAccount")->property("text").toString(), QString("Work account · work.ghe.com"));
                 QCOMPARE(shown("assistant.workAccountNotice")->property("noticeText").toString(), notice);
+                QSignalSpy connectionChanges(assistant, &edi_app::AssistantViewModel::connectedChanged);
+                QTRY_VERIFY(shown("assistant.toggle"));
+                QVERIFY(QMetaObject::invokeMethod(shown("assistant.toggle"), "clicked"));
+                QTRY_VERIFY(!shown("assistant.composer"));
+                QTRY_VERIFY(shown("assistant.toggle"));
+                QVERIFY(QMetaObject::invokeMethod(shown("assistant.toggle"), "clicked"));
+                QTRY_VERIFY(take(editor, shown("assistant.composer")) && shown("assistant.workAccount"));
+                QVERIFY(!shown("assistant.workAccountNotice"));
+                QVERIFY(assistant->connected());
+                QCOMPARE(connectionChanges.size(), 0);
             } else {
                 QVERIFY(!shown("assistant.workAccount") && !shown("assistant.workAccountNotice"));
                 QVERIFY(assistant->workAccountHost().isEmpty());
