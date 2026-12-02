@@ -102,12 +102,29 @@ steps:
     target: project.location
     tab: basic
   - title: Open the assistant
-    text: 'Click the robot button at the top right: the AI assistant opens in place of the sidebar. The next five steps need
-      a connected account, as in lesson 7.1. Without one, the pane reads **No assistant connected** and these cards only describe
-      what happens.'
+    text: Click the robot button at the top right. The AI assistant opens in place of the sidebar.
     page: project
     target: assistant.toggle
-    check: shown:assistant.signedOut
+    check: shown:assistant.connection
+  - title: Open the account table
+    text: Click **Connect** at the top right of the assistant. If you are already connected, the button shows your provider.
+    page: project
+    target: assistant.connection
+    check: shown:assistant.addAccount
+  - title: Choose or add an account
+    text: Select a saved account, or click **Add account**. Choose ChatGPT, Claude or GitHub Copilot and sign in in your browser.
+    page: project
+    target: assistant.addAccount
+  - title: Continue without an account
+    text: If you have no account, click **Close**. Follow the remaining cards as a worked example without sending a request.
+    page: project
+    target: assistant.closeAccounts
+    check: menu-closed:assistant.closeAccounts
+  - title: Check the connected provider
+    text: 'After you sign in, the button shows your provider and the message box appears. Without an account the button
+      still reads **Connect**. You can compare the saved fit in lesson 3.4.'
+    page: project
+    target: assistant.connection
 - id: step-02
   action: Attach the supplied structure.
   interfaces:
@@ -115,14 +132,14 @@ steps:
   note: Desktop App. Python, CLI and web App unsupported.
   callouts:
   - title: Download the two files
-    text: 'Download the two files from EasyDiffraction''s data collection on GitHub, enhantica/edi-data: `structures/tutorial-lbco.cif`,
-      under 1 kB, and `data/pd-neut-cwl_lbco-hrpt-hrpt.xye`, about 45 kB.'
+    text: 'Download [tutorial-lbco.cif](https://raw.githubusercontent.com/enhantica/edi-data/main/structures/tutorial-lbco.cif)
+      and [pd-neut-cwl_lbco-hrpt-hrpt.xye](https://raw.githubusercontent.com/enhantica/edi-data/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye)
+      from [enhantica/edi-data](https://github.com/enhantica/edi-data).'
     page: project
-    target: assistant.signInPrompt
   - title: Attach the structure file
     text: Once connected, this space holds the conversation and a message box. Press its **+** button and attach `tutorial-lbco.cif`.
     page: project
-    target: assistant.signInPrompt
+    target: assistant.files.add
 - id: step-03
   action: Attach the supplied data.
   interfaces:
@@ -132,7 +149,7 @@ steps:
   - title: Attach the data file
     text: Press **+** again and attach `pd-neut-cwl_lbco-hrpt-hrpt.xye`.
     page: project
-    target: assistant.signInPrompt
+    target: assistant.files.add
 - id: step-04
   action: Send the fit request.
   interfaces:
@@ -144,7 +161,7 @@ steps:
       as its **lbco** and **hrpt**, so ask it not to add them again. Type `Fit the open project to the attached data. Do not
       add the files again.` and press **Send**.'
     page: project
-    target: assistant.signInPrompt
+    target: assistant.send
 - id: step-05
   action: Answer the question card.
   interfaces:
@@ -156,7 +173,6 @@ steps:
       that keeps the model of lessons 3.3 and 3.4: the same free parameters, and B iso of Ba tied to that of La. If no option
       matches, choose the one that changes the model least, then check the result at the next step.'
     page: project
-    target: assistant.signInPrompt
 - id: step-06
   action: Inspect the fit result.
   interfaces:
@@ -167,7 +183,6 @@ steps:
     text: Read the result the assistant reports, then check it yourself on the **Analysis** page against the manual fit of
       lessons 3.3 and 3.4.
     page: project
-    target: assistant.signInPrompt
 - id: step-07
   action: Save the result.
   interfaces:

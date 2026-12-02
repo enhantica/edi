@@ -29,11 +29,11 @@
           "text": "Click the robot button at the top right: the AI assistant opens in place of the sidebar. Until an account is connected it shows **No assistant connected**.",
           "page": "project",
           "target": "assistant.toggle",
-          "check": "shown:assistant.signedOut"
+          "check": "shown:assistant.connection"
         },
         {
           "title": "Open the account table",
-          "text": "Click **Connect**: the account table opens.",
+          "text": "Click **Connect** to open the account table. If you are connected, click the button with your provider's name.",
           "page": "project",
           "target": "assistant.connection",
           "check": "shown:assistant.addAccount"
@@ -46,22 +46,21 @@
         },
         {
           "title": "Close the account table",
-          "text": "Signing in needs an online account, so the tutorial does not do it: press **Close**.",
+          "text": "If you have no account, click **Close** and read the connection state on the next card.",
           "page": "project",
           "target": "assistant.closeAccounts",
           "check": "menu-closed:assistant.closeAccounts"
         },
         {
           "title": "Read the connection button",
-          "text": "After a sign-in this button shows the provider's name in place of **Connect**. Here it still reads **Connect**, because the tutorial connects no account.",
+          "text": "After you sign in, this button shows the provider's name in place of **Connect**.",
           "page": "project",
           "target": "assistant.connection"
         },
         {
           "title": "Read the connection state",
-          "text": "Without a sign-in, as in this tutorial, the pane reads **No assistant connected**. After a sign-in, a message box with **+** and **Send** appears at the bottom of the pane in its place. Next: lesson 7.2, Fit a project by asking.",
-          "page": "project",
-          "target": "assistant.signInPrompt"
+          "text": "Without a sign-in, the pane reads **No assistant connected**. After you sign in, a message box with **+** and **Send** appears at the bottom of the pane. Next: lesson 7.2, Fit a project by asking.",
+          "page": "project"
         }
       ]
     }

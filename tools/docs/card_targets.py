@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""List the cards that point at a sidebar group; refuse one whose step acts on a control in it.
+"""Check for overly broad card targets and download text without links.
 
     python tools/docs/card_targets.py           # list the group-targeted cards with their text
     python tools/docs/card_targets.py --check   # fail on a group target of a step that acts
@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -23,6 +24,9 @@ ROOT = Path(__file__).resolve().parents[2]
 TUTORIALS = ROOT / 'app/tutorials'
 # Checks about the group itself: opening it, or the page it is on.
 GROUP_CHECKS = ('open:', 'page:', 'shown:')
+FIT_CHECKS = {'fit-done', 'fitted', 'fit-started'}
+LINK = re.compile(r'\[[^\]]+\]\((?:https?://)?[^)]+\)')
+BARE_DESTINATION = re.compile(r'https?://|\benhantica/edi-data\b')
 
 
 def cards() -> list[tuple[str, int, dict]]:
@@ -44,12 +48,25 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args(argv)
-    listed, wrong = [], []
-    for tutorial, number, card in cards():
+    checked = cards()
+    listed, wrong, destinations = [], [], []
+    for tutorial, number, card in checked:
         target = card.get('target', '')
+        text = card.get('text', '')
+        plain = LINK.sub('', text)
+        location = f'{tutorial} step {number}'
+        check = (card.get('check') or '').split(';')[0].strip()
+        if BARE_DESTINATION.search(plain):
+            destinations.append(f'{location}: use a clickable link for the page or download')
+        if target.startswith('workflow.') and card.get('coversTarget'):
+            destinations.append(f'{location}: remove the placeholder target {target}')
+        if target == 'assistant.signInPrompt' and 'No assistant connected' not in text:
+            destinations.append(f'{location}: the sign-in notice is unrelated to the instruction')
+        starts_fit = target == 'statusBar.fit.button' and check in FIT_CHECKS
+        if starts_fit and card.get('page') != 'analysis':
+            destinations.append(f'{location}: open Analysis before running the fit')
         if not target.startswith('group.'):
             continue
-        check = (card.get('check') or '').split(';')[0].strip()
         text = card.get('text', '')[:120]
         line = f'{tutorial} step {number}: {target} ({check or "no check"}): {text}'
         listed.append(line)
@@ -59,9 +76,13 @@ def main(argv: list[str] | None = None) -> int:
         print('\n'.join(listed))
     for line in wrong:
         print(f'card_targets: a group target for an action: {line}', file=sys.stderr)
+    for line in destinations:
+        print(f'card_targets: {line}', file=sys.stderr)
     count = f'{len(listed)} cards point at a group, {len(wrong)} of them for an action'
-    print(f'card_targets: {count}')
-    return 1 if args.check and wrong else 0
+    print(
+        f'card_targets: {len(checked)} cards checked, {count}, {len(destinations)} other findings'
+    )
+    return 1 if args.check and (wrong or destinations) else 0
 
 
 if __name__ == '__main__':
