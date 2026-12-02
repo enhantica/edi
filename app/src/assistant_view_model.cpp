@@ -5891,6 +5891,26 @@ struct AssistantViewModel::State {
             return false;
         }
     }
+    // Held write calls run again once the project's calculation has ended, or after the minute's bound.
+    QElapsedTimer calculation_wait_clock;
+    bool calculation_wait_timer = false;
+    void schedule_calculation_wait() noexcept {
+        if (calculation_wait_timer) return;
+        try {
+            const QPointer<AssistantViewModel> receiver(&owner);
+            calculation_wait_timer = true;
+            QTimer::singleShot(100, &owner, [this, receiver] {
+                if (!receiver || receiver->state_.get() != this) return;
+                calculation_wait_timer = false;
+                const bool waiting = project && project->calculating() && calculation_wait_clock.isValid() &&
+                                     calculation_wait_clock.elapsed() < 60000;
+                if (waiting) { schedule_calculation_wait(); return; }
+                if (account_confirmation_pending || !agent) return;
+                const QPointer<AssistantProvider> transport(agent.get());
+                if (transport) transport->resumeDeferredRequests(transport->outputGeneration());
+            });
+        } catch (...) { calculation_wait_timer = false; }
+    }
     void schedule_owed_aliases() noexcept {
         if (owed_alias_timer || owed_alias_cleanups.empty()) return;
         try {
@@ -11074,7 +11094,16 @@ struct AssistantViewModel::State {
             reply(false,{{"status","refused"},{"code","invalid_arguments"},
                 {"message","The files were received without a task. Ask what the user wants before changing the project."}});return;
         }
+        // A write waits for a calculation in progress, as a person would (edi I-0353): the call is held and replayed
+        // once the calculation ends, for at most a minute; a running fit still answers busy.
+        if (!readonly && project && !project->fit()->nativeRunning() && project->calculating() && agent &&
+            (!calculation_wait_clock.isValid() || calculation_wait_clock.elapsed() < 60000)) {
+            if (!calculation_wait_clock.isValid()) calculation_wait_clock.start();
+            if (agent->deferServerRequest(rpc, agent->outputGeneration())) { schedule_calculation_wait(); return; }
+        }
+        if (!project || !project->calculating()) calculation_wait_clock.invalidate();
         if (!readonly && project && (project->fit()->nativeRunning() || project->calculating())) {
+            calculation_wait_clock.invalidate();
             reply(false, {{"status", "busy"}, {"code", "calculation_busy"}, {"message", "The current native calculation or fit has not settled."}}); return;
         }
         if (show_actions && !readonly && !individual_app_action(name) && name != "set_parameters" && name != "set_free" && name != "run_fit" && name != "undo_fit" && name != "add_relations" && name != "edit_relation" && name != "create_cwl_project" && name != "create_project" && name != "show_report" && name != "edit_background" && name != "estimate_background" && name != "save_project") {
