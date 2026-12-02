@@ -342,8 +342,12 @@ steps:
     # Keep the fit with the correction for comparison.
     cp -R yap yap-hewat
     # The none model has no μR field.
-    sed -i -e 's/^_absorption.type cylinder-hewat$/_absorption.type none/'   -e '/^_absorption.mu_r /d' yap/experiments/spodi.edi
-    grep '^_absorption\.' yap/experiments/spodi.edi
+    experiment=yap/experiments/spodi.edi
+    sed -e 's/^_absorption\.type cylinder-hewat$/_absorption.type none/' \
+        -e '/^_absorption\.mu_r /d' "$experiment" > "$experiment.tmp"
+    mv "$experiment.tmp" "$experiment"
+    grep '^_absorption\.type none$' "$experiment"
+    if grep -q '^_absorption\.mu_r ' "$experiment"; then exit 1; fi
   interfaces:
   - app
   - python
