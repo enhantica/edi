@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import QtQuick
+import QtTest
+
+import edi.app
+
+TestCase {
+    name: "TutorialCalloutInteraction"
+    when: windowShown
+
+    property var window: null
+
+    function initTestCase() {
+        const component = Qt.createComponent("qrc:/qt/qml/edi/app/qml/Main.qml");
+        verify(component.status === Component.Ready, component.errorString());
+        window = component.createObject(null);
+        window.width = 1440;
+        window.height = 900;
+        window.visible = true;
+    }
+
+    function cleanupTestCase() {
+        window?.destroy();
+    }
+
+    function test_drag_and_modal_keep_the_target_readable() {
+        const lesson = ApplicationInfo.tutorials().find(entry => entry.id === "lesson-2.4");
+        verify(lesson);
+        AppState.tutorialRequested(lesson);
+        let panel = null;
+        tryVerify(() => {
+            panel = findChild(window, "tutorialPanel");
+            return panel?.opened;
+        });
+        panel.forward();
+        tryVerify(() => panel.placedTarget?.objectName === "home.start" && panel.opacity === 1);
+        compare(panel.coverageProblem(), "");
+
+        const grip = findChild(panel.contentItem, "tutorial.grip");
+        const pointer = findChild(panel.background, "tutorial.pointer");
+        const oldX = panel.x;
+        const outline = panel.outlineBox;
+        verify(pointer.visible);
+        mouseDrag(grip, grip.width / 2, grip.height / 2, -120, 85);
+        tryVerify(() => Math.abs(panel.x - oldX) > 10 && !pointer.visible && outline.visible);
+        tryVerify(() => outline.opacity < 1, 200);
+        tryCompare(outline, "opacity", 1, 1500);
+
+        const refusal = findChild(window, "refusal.dialog");
+        refusal.show("Project could not be opened", "Example project failed to load.", "");
+        tryVerify(() => refusal.opened && refusal.modal);
+        verify(refusal.z > panel.z || panel.opacity === 0);
+        refusal.close();
+        tryVerify(() => !refusal.visible);
+
+        const step = panel.step;
+        panel.forward();
+        tryVerify(() => panel.step > step && pointer.visible && panel.opacity === 1);
+        compare(panel.draggedStep, -1);
+    }
+}
