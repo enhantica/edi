@@ -78,6 +78,7 @@ jobs:
           EDI: ${{ github.event.pull_request.head.sha || github.sha }}
           PR: ${{ github.event.pull_request.number }}
           FINAL: ${{ steps.final.outputs.final }}
+          BASE_REF: ${{ github.base_ref }}
           INPUTS_CHANGED: ${{ steps.inputs.outputs.run }}
           SCHEDULE: ${{ github.event.schedule }}
           LINUX_ONLY: ${{ inputs.linux-only }}
@@ -91,7 +92,8 @@ jobs:
             set_="$SET"
           else
             case "$EVENT" in
-              pull_request) if [ "$FINAL" = true ]; then set_=final; else set_=round; fi ;;
+              # A pull request into main is the release from dev: the full set the release guard proves.
+              pull_request) if [ "$FINAL" = true ] || [ "$BASE_REF" = main ]; then set_=final; else set_=round; fi ;;
               push) set_=main ;;
               # The Sunday run beside the daily one is edi's weekly round; crysta's night is the daily one.
               schedule) if [ "$SCHEDULE" = '15 2 * * 0' ]; then set_=none; else set_=night; fi ;;
