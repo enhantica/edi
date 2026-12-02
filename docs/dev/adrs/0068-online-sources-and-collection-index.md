@@ -52,8 +52,9 @@ no database server.
   (`EDI_LOCAL_COLLECTION`, cloned into `build/edi-data` by `tools/ci/app-build.sh` from the edi-data branch
   `EDI_LOCAL_COLLECTION_REF`, default `main`; `EDI_LOCAL_COLLECTION=off` builds without), so it behaves as the
   installed app. The web app, Python and the CLI have no collection copy.
-  A small simulated lesson project can be built into the app from its CLI project files when it needs to open
-  before the collection is published. The Examples row opens that archived start directly in every app build.
+  Small lesson projects can be built into the app from their CLI project files when a lesson needs the current
+  app's version. Examples opens those archives directly. This serves simulated NiO before publication and lets
+  the SENJU lesson open its shared extinction parameters even when the collection still has the earlier aliases.
   A row can be disabled; user rows, a name and a URL, can be added, edited and removed. The table persists in the
   settings file (`Online/sources`); a built-in row's name and URL come from the program, so an update can move them.
 - **The index.** A collection is plain files in a git repository behind one base URL, with one generated
