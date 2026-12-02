@@ -323,7 +323,7 @@ wasm-build = { cmd = ["bash", "tools/ci/wasm-build.sh"], depends-on = [{ task = 
 # environment (so the default environment stays Qt-free).
 # Without app-test and app-ui-test while the owner has them disabled (re-enabling is a revert); `pixi run
 # -e app app-test`, `app-ui-test` and `app-ui-bless` still run by hand.
-app-gates = { depends-on = ["app-test-scan-lines", "app-test-scan-refresh", { task = "app-build", environment = "app" }, "app-lint", "app-format-check"] }
+app-gates = { depends-on = ["app-test-scan-lines", "app-test-scan-refresh", { task = "app-build", environment = "app" }, { task = "display-glyphs-check", environment = "default" }, "app-lint", "app-format-check"] }
 
 # The C++ static checks (edi ADR-0093): clang-tidy at one version on every platform, the version crysta's code-quality
 # rules pin, and cppcheck. They read the compile commands of the app's build tree (build/app), so this environment
@@ -541,6 +541,8 @@ label-registry-check = { cmd = "python tools/checks/label_registry.py && python 
 # ADR-0051: every name and number a surface shows comes from crysta's dictionary through the display bridge. It reads
 # the dictionary from the pinned crysta source, which core-build fetches.
 display-sources-check = { cmd = ["python", "tools/checks/display_sources.py"], depends-on = ["core-build"] }
+# ADR-0033: check authored app text against the font files and dictionary used by the build.
+display-glyphs-check = { cmd = ["python", "tools/checks/display_glyphs.py", "--check"], depends-on = ["core-build", { task = "app-build", environment = "app" }] }
 # The declared tutorial execution-exclusion gate (edi half).
 tutorial-exclusions = { cmd = ["python", "tools/checks/tutorial_execution_exclusions.py"] }
 # Tutorials name every parameter plainly: no getattr/setattr, no loops over written-out names.
@@ -600,6 +602,7 @@ app-verify = { depends-on = [
     { task = "app-test-scan-lines", environment = "app" },
     { task = "app-test-scan-save", environment = "app" },
     "core-build",
+    "display-glyphs-check",
     { task = "app-lint", environment = "app" },
     { task = "app-format-check", environment = "app" },
     "group-app",
