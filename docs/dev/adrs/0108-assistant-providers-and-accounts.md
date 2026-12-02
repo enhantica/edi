@@ -594,6 +594,13 @@ in the connect dialog's words. Connect reconnects within the account's remembere
 unchanged, else that click is the approval of what the sentence names, for that account alone. For the connected
 account the button is Disconnect, which ends the connection without signing out. Approval is remembered per account:
 switching accounts drops the session's approval, so another account's never stands in for the one connecting. It stays the one account surface.
+
+A verified GitHub Enterprise Cloud Copilot account shows `Work account · <host>` in the assistant panel. The panel
+shows one notice for that account and host when it connects. “Messages, attachments and project data go to your
+organisation's GitHub Copilot at <host>, under its policies.” On Send the work-account policy approves the exact
+current context and continues through the ordinary Send path. The current draft, account and context must still match
+when that Send is admitted. ChatGPT, Claude and personal GitHub Copilot retain the `Approve project information`
+dialog when they send changed context. Connect retains its existing disclosure.
 It lists every account once, all providers in one table drawn as the Tutorials list draws its rows (the owner's
 layout H of 2026-11-28): a radio circle, filled in the accent for the active account; a click on the row or its circle
 makes that account active, with the conversation question when it applies, and connects it (disabled with a tooltip

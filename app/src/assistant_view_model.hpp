@@ -172,6 +172,8 @@ class AssistantViewModel : public QObject {
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
     Q_PROPERTY(QVariantMap usage READ usage NOTIFY usageChanged)
     Q_PROPERTY(edi_app::AssistantAccount account READ account NOTIFY accountChanged)
+    Q_PROPERTY(QString workAccountHost READ workAccountHost NOTIFY workAccountHostChanged)
+    Q_PROPERTY(QString workAccountNotice READ workAccountNotice NOTIFY workAccountNoticeChanged)
     /// Every recorded account, grouped by provider in the Account dialog (ADR-0108 §8, §9).
     Q_PROPERTY(QList<edi_app::AssistantAccountEntry> accounts READ accounts NOTIFY accountsChanged)
     /// The providers edi offers, in order.
@@ -252,6 +254,12 @@ class AssistantViewModel : public QObject {
     QString lastError() const;
     QVariantMap usage() const;
     AssistantAccount account() const;
+    QString workAccountHost() const;
+    QString workAccountNotice() const;
+    /// Acknowledge actual panel presentation of the connected work account's notice.
+    Q_INVOKABLE void markWorkAccountNoticeShown();
+    /// Admit the exact pending Send context using the connected work account's policy.
+    Q_INVOKABLE QString acceptWorkAccountSend(const QString& identity);
     RowTableModel* skillSources() const;
     QString skillSourceError() const;
     QString skillSourceRevision() const;
@@ -389,6 +397,8 @@ class AssistantViewModel : public QObject {
     void workReportFinished(QVariantMap receipt);
     void workReportReceiptChanged();
     void accountChanged();
+    void workAccountHostChanged();
+    void workAccountNoticeChanged();
     void accountsChanged();
     void managedSettingsNoticeChanged();
     void activeProviderChanged();

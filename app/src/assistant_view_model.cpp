@@ -1778,6 +1778,30 @@ struct AssistantViewModel::State {
     bool identity_unidentified = false;
     // Set while the active account's managed settings or hooks wait for the user's acknowledgement.
     QString managed_notice;
+    QString work_account_notice;
+    std::optional<quint64> work_account_notice_epoch;
+    QString work_account_host() const {
+        if (!generic_mode || !generic_authenticated || generic_retiring || !agent ||
+            agent->providerId() != AssistantProviderId::Copilot || active_provider_account.id.isEmpty() ||
+            active_provider_account.provider != AssistantProviderId::Copilot ||
+            generic_native.value("accountEpoch").toString() != QString::number(usage_epoch)) return {};
+        const auto host = generic_native.value("account").toObject().value("host").toString();
+        static const QRegularExpression enterprise(QStringLiteral(R"(^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.ghe\.com$)"));
+        return host == active_provider_account.host.trimmed().toLower() && enterprise.match(host).hasMatch() ? host : QString{};
+    }
+    QString work_notice_key(const QString& host) const {
+        return QStringLiteral("Assistant/Providers/copilot/Accounts/%1/workNotice/%2")
+            .arg(QString::fromLatin1(active_provider_account.id.toUtf8().toHex()), host);
+    }
+    void prepare_work_account_notice() {
+        const auto host = work_account_host();
+        if (host.isEmpty() || work_account_notice_epoch == usage_epoch) return;
+        work_account_notice_epoch = usage_epoch;
+        work_account_notice.clear();
+        const auto path = settings_file_path();
+        if (!path.isEmpty() && QSettings(path, QSettings::IniFormat).value(work_notice_key(host)).toBool()) return;
+        work_account_notice = QObject::tr("Messages, attachments and project data go to your organisation's GitHub Copilot at %1, under its policies.").arg(host);
+    }
     static constexpr auto acknowledged_key = "Assistant/Providers/claude/acknowledgedManagedSettings";
     void update_managed_notice(const Object& account) {
         managed_notice.clear();
@@ -16487,6 +16511,7 @@ struct AssistantViewModel::State {
             generic_policy_verified=true;
             generic_native["connection_id"] = generic_thread; generic_native["status"] = "ready";
             generic_connecting = false; generic_authenticated = true; generic_retiring = false; agent->settleOperation();
+            prepare_work_account_notice();
             const bool startupAccepted=resumed && restore_last_target==actual_thread;
             if(startupAccepted) {
                 startup_restore_observation["accepted_method"]=method;
@@ -18666,6 +18691,8 @@ struct AssistantViewModel::State {
             if (!property("conversationAvailable", &AssistantViewModel::conversationAvailable, &AssistantViewModel::conversationAvailableChanged)) return;
             if (!property("connectionLabel", &AssistantViewModel::connectionLabel, &AssistantViewModel::connectionLabelChanged)) return;
             if (!property("account", &AssistantViewModel::account, &AssistantViewModel::accountChanged)) return;
+            if (!property("workAccountHost", &AssistantViewModel::workAccountHost, &AssistantViewModel::workAccountHostChanged)) return;
+            if (!property("workAccountNotice", &AssistantViewModel::workAccountNotice, &AssistantViewModel::workAccountNoticeChanged)) return;
             if (!property("selectedModel", &AssistantViewModel::selectedModel, &AssistantViewModel::selectedModelChanged)) return;
             if (!property("selectedSkill", &AssistantViewModel::selectedSkill, &AssistantViewModel::selectedSkillChanged)) return;
             if (!property("selectedEffort", &AssistantViewModel::selectedEffort, &AssistantViewModel::selectedEffortChanged)) return;
@@ -20670,6 +20697,28 @@ AssistantAccount AssistantViewModel::account() const {
 #endif
     return {};
 }
+QString AssistantViewModel::workAccountHost() const {
+#ifndef __EMSCRIPTEN__
+    if (connected()) return state_->work_account_host();
+#endif
+    return {};
+}
+QString AssistantViewModel::workAccountNotice() const {
+#ifndef __EMSCRIPTEN__
+    if (state_->work_account_notice_epoch == state_->usage_epoch && !workAccountHost().isEmpty())
+        return state_->work_account_notice;
+#endif
+    return {};
+}
+void AssistantViewModel::markWorkAccountNoticeShown() {
+#ifndef __EMSCRIPTEN__
+    if (workAccountNotice().isEmpty()) return;
+    const auto path = settings_file_path();
+    if (path.isEmpty()) return;
+    QSettings settings(path, QSettings::IniFormat);
+    settings.setValue(state_->work_notice_key(workAccountHost()), true);
+#endif
+}
 void AssistantViewModel::refreshSkillSources() {
 #ifndef __EMSCRIPTEN__
     if(QThread::currentThread()!=thread() || canCancel())return;
@@ -21881,6 +21930,10 @@ bool AssistantViewModel::resumeConnection() {
 #else
     return false;
 #endif
+}
+QString AssistantViewModel::acceptWorkAccountSend(const QString& identity) {
+    if (workAccountHost().isEmpty()) return QStringLiteral("stale");
+    return acceptConnectionOffer(identity);
 }
 QString AssistantViewModel::acceptConnectionOffer(const QString& identity) {
     const QPointer<AssistantViewModel> receiver(this);auto* const original=state_.get();

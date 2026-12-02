@@ -454,6 +454,23 @@ Popup {
                 anchors.bottom: parent.bottom
                 anchors.margins: AppSizes.unit
                 spacing: AppSizes.unit * 0.855
+                EaElements.Label {
+                    objectName: "assistant.workAccount"
+                    visible: panel.assistant.workAccountHost.length > 0
+                    Layout.fillWidth: true
+                    text: visible ? qsTr("Work account · %1").arg(panel.assistant.workAccountHost) : ""
+                    font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.85
+                    elide: Text.ElideRight
+                }
+                EdiNotice {
+                    objectName: "assistant.workAccountNotice"
+                    Layout.fillWidth: true
+                    noticeText: panel.visible ? panel.assistant.workAccountNotice : ""
+                    onVisibleChanged: {
+                        if (visible && panel.visible)
+                            panel.assistant.markWorkAccountNoticeShown();
+                    }
+                }
                 ListView {
                     id: conversation
                     objectName: "assistant.messages"
@@ -1212,6 +1229,7 @@ Popup {
         }
         AssistantConnectionDialog {
             id: connectionDialog
+            objectName: "assistant.contextApprovalDialog"
             assistant: panel.assistant
             onRejected: ApplicationInfo.panelConnectionRejected()
             onContextApproved: offer => ApplicationInfo.panelContextApproved(offer)

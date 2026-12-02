@@ -354,6 +354,13 @@ def copilot_title_calls(session, prompt):
         )
 
 
+def copilot_fixture_host(scenario):
+    return {
+        'wrong-host': 'other.ghe.com',
+        'copilot-work-send': 'work.ghe.com',
+    }.get(scenario, 'github.com')
+
+
 def copilot_headless(identity, argv):
     # The CLI's server mode as edi uses it: framed auth.getStatus, account.getQuota and models.list
     # requests.
@@ -370,7 +377,7 @@ def copilot_headless(identity, argv):
         if request.get('method') == 'auth.getStatus':
             # The pinned CLI's shape: the active login and its host, read from the account's home.
             login = 'different-user' if scenario == 'wrong-login' else identity
-            host = 'https://other.ghe.com' if scenario == 'wrong-host' else 'https://github.com'
+            host = f'https://{copilot_fixture_host(scenario)}'
             observe('copilot-auth-status', login=login, host=host)
             result = {
                 'isAuthenticated': True,
@@ -700,7 +707,7 @@ def copilot_prompt(session, identity, mcp_request, prompt, scenario, state):
         observe('account-command', text=prompt, session=session)
         if prompt == '/user show':
             login = 'different-user' if scenario == 'wrong-login' else identity
-            host = 'other.ghe.com' if scenario == 'wrong-host' else 'github.com'
+            host = copilot_fixture_host(scenario)
             observe('copilot-identity', login=login, host=host, session=session)
             acp_update(
                 session,
@@ -851,9 +858,10 @@ def copilot_initialize(argv, identity, params, scenario):
     # copilot-delayed-process-account: it names it 1.5 seconds later; copilot-retiring-log: it
     # names none, while the launch it replaces writes a matching log after it started.
     login = 'different-user' if scenario == 'copilot-other-process-account' else identity
+    host = 'github.com' if scenario == 'wrong-host' else copilot_fixture_host(scenario)
     line = (
         '[INFO] [rust:native_managed_settings::implementation] [managedSettings] '
-        f'self-fetch starting for account https://github.com/{login}'
+        f'self-fetch starting for account https://{host}/{login}'
     )
     if scenario == 'copilot-stale-log':
         earlier = int(time.time() * 1000) - 3_600_000

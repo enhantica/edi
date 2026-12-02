@@ -517,7 +517,23 @@ private slots:
         // The owner's order (attach-after-connect): connect with nothing attached and no project, then attach
         // files and send them in the first turn.
         const bool refuseOpen = scenario == "refused-open";
-        const bool attachLater = scenario == "attach-after-connect" || refuseOpen;
+        const bool checkSendApproval = scenario == "copilot-personal-send" || scenario == "copilot-work-send";
+        const bool attachLater = scenario == "attach-after-connect" || refuseOpen || checkSendApproval;
+        QScopedPointer<QObject> workAccountWindow;
+        if (checkSendApproval) {
+            QQmlComponent component(&engine);
+            component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+            workAccountWindow.reset(component.create());
+            auto* window = qobject_cast<QQuickWindow*>(workAccountWindow.data());
+            QVERIFY2(window, qPrintable(component.errorString()));
+            window->requestActivate();
+            QVERIFY(QTest::qWaitForWindowActive(window));
+            QVERIFY(session->hasProject() || session->startUntitledProject());
+            QQuickItem* projectTab = nullptr;
+            QTRY_VERIFY(take(projectTab, namedItem(window->contentItem(), "appBar.tab.project")) && projectTab->isEnabled());
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                             projectTab->mapToScene(projectTab->boundingRect().center()).toPoint());
+        }
         QString fileId;
         if (!attachLater) {
             const auto selection = assistant->beginFileSelection();
@@ -579,6 +595,67 @@ private slots:
                 QVERIFY2(!child->property("text").toString().contains("fixture-api-key-never-displayed"),
                          "Account details must never display the key value");
             QVERIFY2(showsCredentialSource(), "The Account dialog must identify the active Claude environment key");
+            return;
+        }
+        if (checkSendApproval) {
+            auto* window = qobject_cast<QQuickWindow*>(workAccountWindow.data());
+            const auto shown = [&](const char* name) {
+                auto* item = namedItem(window->contentItem(), name);
+                return item && item->isVisible() && item->isEnabled() ? item : nullptr;
+            };
+            const bool work = scenario == "copilot-work-send";
+            const QString notice = "Messages, attachments and project data go to your organisation's GitHub Copilot at work.ghe.com, under its policies.";
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(assistant->lastError()), 10000);
+            if (!shown("assistant.composer")) {
+                QTRY_VERIFY(shown("assistant.toggle"));
+                QVERIFY(QMetaObject::invokeMethod(shown("assistant.toggle"), "clicked"));
+            }
+            QQuickItem* editor = nullptr;
+            QTRY_VERIFY(take(editor, shown("assistant.composer")));
+            if (work) {
+                QTRY_VERIFY(shown("assistant.workAccount") && shown("assistant.workAccountNotice"));
+                QCOMPARE(shown("assistant.workAccount")->property("text").toString(), QString("Work account · work.ghe.com"));
+                QCOMPARE(shown("assistant.workAccountNotice")->property("noticeText").toString(), notice);
+            } else {
+                QVERIFY(!shown("assistant.workAccount") && !shown("assistant.workAccountNotice"));
+                QVERIFY(assistant->workAccountHost().isEmpty());
+            }
+            auto* dialog = workAccountWindow->findChild<QObject*>("assistant.contextApprovalDialog");
+            QVERIFY(dialog);
+            QSignalSpy opened(dialog, SIGNAL(opened()));
+            QVERIFY(opened.isValid());
+            const auto selection = assistant->beginFileSelection();
+            QVERIFY(!selection.isEmpty());
+            QVERIFY2(assistant->addSelectedFiles(selection, {QUrl::fromLocalFile(test.value("file").toString())}), qPrintable(assistant->lastError()));
+            const auto attachedId = assistant->selectedFiles()->text(0, "id");
+            QVERIFY(!attachedId.isEmpty() && assistant->contextConsentRequired());
+            const auto draft = "Read the attached sample. fixture-file-id=" + attachedId;
+            QVERIFY(editor->setProperty("text", draft));
+            QTRY_VERIFY(shown("assistant.send"));
+            QVERIFY(QMetaObject::invokeMethod(shown("assistant.send"), "clicked"));
+            const auto sentCount = [&] {
+                const auto* rows = assistant->messages();
+                int sent = 0;
+                for (int i = 0; i < rows->rowCount(); ++i)
+                    if (rows->text(i, "kind") == "user" && rows->text(i, "text") == draft && rows->text(i, "status") == "completed") ++sent;
+                return sent;
+            };
+            if (!work) {
+                QTRY_COMPARE(opened.size(), 1);
+                QCOMPARE(dialog->property("title").toString(), QString("Approve project information"));
+                QCOMPARE(sentCount(), 0);
+                return;
+            }
+            QTRY_COMPARE_WITH_TIMEOUT(sentCount(), 1, 15000);
+            QCOMPARE(opened.size(), 0);
+            QTRY_VERIFY(assistant->state() == "idle" && !assistant->canCancel());
+            assistant->disconnectAccount();
+            QTRY_VERIFY(!assistant->connected());
+            assistant->signIn();
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected(), qPrintable(assistant->lastError()), 10000);
+            QTRY_VERIFY(shown("assistant.workAccount"));
+            QVERIFY(!shown("assistant.workAccountNotice"));
+            QCOMPARE(opened.size(), 0);
             return;
         }
         bool connectionDropped = false;
@@ -1252,14 +1329,15 @@ private slots:
                                      "copilot-question-receipt-then-exit",
                                      "copilot-settings-kept", "copilot-settings-no-default", "copilot-bridge-lost",
                                      "copilot-late-name", "wrong-host", "copilot-partial-catalogue",
-                                     "copilot-late-default"}) {
+                                     "copilot-late-default", "copilot-personal-send", "copilot-work-send"}) {
             const auto folder = scratch.filePath(QString::fromLatin1(scenario));
             QVERIFY(QDir().mkpath(folder + "/home"));
             QFile fixture(folder + "/case.json");
             QVERIFY(fixture.open(QIODevice::WriteOnly));
             fixture.write(QJsonDocument(QJsonObject{
                 {"provider", "copilot"}, {"scenario", scenario},
-                {"account", QJsonObject{{"id", "acct-one"}, {"provider", "copilot"}, {"email", "octo-fixture"}, {"host", "github.com"}}},
+                {"account", QJsonObject{{"id", "acct-one"}, {"provider", "copilot"}, {"email", "octo-fixture"},
+                    {"host", QLatin1StringView(scenario) == "copilot-work-send" ? "work.ghe.com" : "github.com"}}},
                 {"runtimeEmail", "octo-fixture"}, {"otherId", "acct-two"}, {"otherLogin", "other-fixture"},
                 {"file", sample.fileName()}}).toJson(QJsonDocument::Compact));
             fixture.close();
