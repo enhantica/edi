@@ -325,15 +325,28 @@ steps:
     target: chart.kVectorPopup.analyse
     check: shown:magnetic.toolbar
   - title: Select a candidate vector
-    text: 'The **Magnetic symmetry analysis** dialog opens with k (0,0,0) and the magnetic groups it allows. Nothing is applied
-      yet. You can close the dialog with **Cancel**. Next: lesson 5.3, Choose a magnetic group, chooses one of these groups
-      and adds it.'
+    text: The **Magnetic symmetry analysis** dialog opens with k (0,0,0) and the magnetic groups it allows. Lesson 5.3, Choose
+      a magnetic group, chooses one of these groups. Nothing is applied yet.
     page: experiment
     target: magnetic.graph
+  - title: Check a candidate reflection
+    text: Click **Cancel** to close the dialog. You now check k (0,0,0) against one unexplained peak.
+    page: experiment
+    target: magnetic.cancel
+    check: menu-closed:magnetic.cancel
+  - title: Check a candidate reflection
+    text: 'Row 1 is the first unexplained peak: 2θ 10.70°, d 10.32 Å, with the role **forbidden reflection**. With k (0,0,0)
+      a magnetic peak sits at an h k l of the crystal cell. Reflection 1 0 0 has d = a = 10.3 Å, the cell length a on **Structure**,
+      and Pnma forbids it for nuclear scattering. So 1 0 0 falls at 2θ 10.71°, under this peak. Next: lesson 5.3, Choose a
+      magnetic group.'
+    page: experiment
+    tab: tools
+    target: kSearch.list
   explain: 'In Python and on the command line, enter the vector the App search ranks first (step 5). With k = 0,0,0 a magnetic
     peak sits at an h k l of the crystal cell. 1 0 0, which Pnma forbids for nuclear scattering, has d = a = 10.3 Å and falls
     at 2θ 10.71° with the 2θ offset: under the unexplained peak. The calculated pattern does not change yet; the next lesson
-    adds the magnetic group. In the App nothing is applied in this step.'
+    adds the magnetic group. In the App you read the same pair in the **k-vector search** table, and nothing is applied in
+    this step.'
 results:
 - The nuclear model leaves the first measured peak, at 2θ about 10.7°, unexplained.
 - 'In the App: 7 marked peaks, the first at 2θ about 10.70° and d about 10.32 Å; Γ, k = (0,0,0), indexes 6 of them with the
