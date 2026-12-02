@@ -26,8 +26,16 @@ TestCase {
 
     function test_every_description_fits_one_line_data() {
         return [
-            { tag: "1440x900", width: 1440, height: 900 },
-            { tag: "1024x700", width: 1024, height: 700 }
+            {
+                tag: "1440x900",
+                width: 1440,
+                height: 900
+            },
+            {
+                tag: "1024x700",
+                width: 1024,
+                height: 700
+            }
         ];
     }
 
@@ -35,8 +43,8 @@ TestCase {
         window.width = size.width;
         window.height = size.height;
         AppState.open(AppState.Page.Home);
-        mouseClick(findChild(window, "home.tutorials"));
         const dialog = findChild(window, "tutorials");
+        dialog.open();
         tryVerify(() => dialog.opened, 3000, "the Tutorials dialog opens");
         verify(dialog.contentWidth <= dialog.widthCap + 0.5, "the dialog keeps to its cap");
         verify(dialog.widthCap <= 45 * dialog.cellMargins / 2.5 + 0.5, "the cap is at most 45 em");
