@@ -321,7 +321,7 @@ steps:
     text: 'In this project **Mode** reads **Sequential: each from the previous**, so nothing is shared across points: each
       point is fitted on its own, starting from the one before. Within one point, the five banks share the structure through
       their joint fit. Sharing across points uses the **Shared** column of the **Parameters** table, shown only in the **Joint**
-      mode. Next: lesson 7.1, Connect the built-in assistant.'
+      mode. Next: lesson 6.7, Magnetic order over a temperature scan.'
     page: analysis
     target: fittingMode.type
     tab: extras
@@ -334,9 +334,8 @@ results:
 - In the App, the counts are those of the points fitted before **Stop**, five bank rows for each.
 - 'Within a point the five banks share one structure through the joint fit. Across points nothing is shared: the analysis
   has 0 shared-parameter rows, and each point starts from the values of the one before.'
-- Next, on the command line or in Python, go to lesson 7.3. Lessons 7.1 and 7.2 use the built-in assistant, which only the
-  App has.
+- Next, use the same sequential workflow with a magnetic structure in lesson 6.7.
 data:
 - Catalogue project `pd-neut-tof_ncaf-wish-5bank_synthetic-100p` → `projects/pd-neut-tof_ncaf-wish-5bank_synthetic-100p.zip`.
   [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
-next: '7.1'
+next: '6.7'

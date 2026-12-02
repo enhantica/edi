@@ -121,7 +121,7 @@
         },
         {
           "title": "Read the fitting mode",
-          "text": "In this project **Mode** reads **Sequential: each from the previous**, so nothing is shared across points: each point is fitted on its own, starting from the one before. Within one point, the five banks share the structure through their joint fit. Sharing across points uses the **Shared** column of the **Parameters** table, shown only in the **Joint** mode. Next: lesson 7.1, Connect the built-in assistant.",
+          "text": "In this project **Mode** reads **Sequential: each from the previous**, so nothing is shared across points: each point is fitted on its own, starting from the one before. Within one point, the five banks share the structure through their joint fit. Sharing across points uses the **Shared** column of the **Parameters** table, shown only in the **Joint** mode. Next: lesson 6.7, Magnetic order over a temperature scan.",
           "page": "analysis",
           "target": "fittingMode.type",
           "tab": "extras"
