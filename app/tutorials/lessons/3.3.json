@@ -252,7 +252,7 @@
         },
         {
           "title": "Read the displacement-stage result",
-          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. It was 2.86: the isotropic displacements fix the intensities at high angle. Stop adding parameters when a new stage no longer lowers reduced χ² clearly, the residual shows no more structure, or the new values come out with an s.u. (standard uncertainty: how precisely the data fix the value) as large as the value (lesson 3.5).",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. It was 2.86: the isotropic displacements fix the intensities at high angle, a far larger drop than the peak widths gave. Stop adding parameters when a new stage no longer lowers reduced χ² clearly, the residual shows no more structure, or the new values come out with an s.u. (standard uncertainty: how precisely the data fix the value) as large as the value (lesson 3.5).",
           "page": "analysis",
           "target": "fit.results.list"
         },

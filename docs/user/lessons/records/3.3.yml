@@ -463,9 +463,10 @@ steps:
     check: fit-done
   - title: Read the displacement-stage result
     text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. It was
-      2.86: the isotropic displacements fix the intensities at high angle. Stop adding parameters when a new stage no longer
-      lowers reduced χ² clearly, the residual shows no more structure, or the new values come out with an s.u. (standard uncertainty:
-      how precisely the data fix the value) as large as the value (lesson 3.5).'
+      2.86: the isotropic displacements fix the intensities at high angle, a far larger drop than the peak widths gave. Stop
+      adding parameters when a new stage no longer lowers reduced χ² clearly, the residual shows no more structure, or the
+      new values come out with an s.u. (standard uncertainty: how precisely the data fix the value) as large as the value
+      (lesson 3.5).'
     page: analysis
     target: fit.results.list
   - title: Close the fit results
@@ -473,9 +474,12 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: 'The fit varies 15 parameters and ends at reduced χ² 1.30 and Rwp 7.23 %. Each stage lowered reduced χ², by less
-    each time. Stop adding parameters when a new stage no longer lowers it clearly, the residual shows no more structure,
-    or the new values come out with an s.u. as large as the value: the data then cannot determine them (lesson 3.5).'
+  explain: 'The fit varies 15 parameters and ends at reduced χ² 1.30 and Rwp 7.23 %. The stages lowered reduced χ² by different
+    amounts: 3.87 to 2.95 for the background, 2.95 to 2.86 for the peak widths and 2.86 to 1.30 for the displacements. A large
+    drop means the new parameters describe a real misfit; the small drop of the peak widths means they improve the fit only
+    a little. Decide whether to go on from these changes and from the residual in the next step: stop adding parameters when
+    a new stage no longer lowers reduced χ² clearly, the residual shows no more structure, or the new values come out with
+    an s.u. as large as the value: the data then cannot determine them (lesson 3.5).'
 - id: step-12
   action: Inspect the residual, the measured minus the calculated intensity.
   interfaces:
