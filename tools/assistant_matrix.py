@@ -528,9 +528,10 @@ def reports_objective(text: str, objective: float) -> bool:
     labels = (
         r'(?:reduced\s+(?:chi[-\s\u2010\u2011\u2013]?square(?:d)?|χ\s*[²2])|χ\s*[²2]\s*[_ ]?[rᵣ])'
     )
-    number = r'([+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d{1,3})?)(?![\w%]|[.,]\d)'
+    number = r'[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d{1,3})?(?![\w%]|[.,]\d)'
     text = text.replace('*', '').replace('`', '')
-    pattern = labels + r'\s*(?:(?:was|is|of)\s+|[:=≈~]\s*)?' + number
+    change = r'(?:fell|rose|changed|decreased|increased)\s+from\s+' + number + r'\s+to\s+'
+    pattern = labels + r'\s*(?:(?:was|is|of)\s+|[:=≈~]\s*|' + change + r')?(' + number + ')'
     for value in re.findall(pattern, text, re.IGNORECASE):
         shown = Decimal(value)
         rounding = Decimal('0.5').scaleb(shown.as_tuple().exponent)
@@ -780,9 +781,37 @@ def capture_exchange(record: dict, work: dict, transcript: list[dict]) -> dict:
     scope = work.get('scope_coverage', {})
     runtime = identities.get('runtime', {})
     built = identities.get('build', {})
-    terminal = scope.get('turns', [])
+    turns = scope.get('turns', [])
+    terminal = turns[-1] if turns else {}
     users = [row for row in transcript if row.get('kind') == 'user']
     assistants = [row for row in transcript if row.get('kind') == 'assistant']
+    message = assistants[-1] if assistants else {}
+    row_id = message.get('id')
+    attempt = terminal.get('attempt_id')
+    if (
+        row_id
+        and attempt
+        and message.get('status') == 'in_progress'
+        and observed(terminal.get('terminal', {})) == 'completed'
+        and terminal.get('native_settlement') == 'settled'
+    ):
+        # The panel may still be projecting a completed row. Require the exact same row and
+        # text in the native work report from this attempt before using its completion status.
+        for evidence in work.get('history_evidence', []):
+            if (
+                evidence.get('row_id') != row_id
+                or observed(evidence.get('attempt_id', {})) != attempt
+            ):
+                continue
+            reported = evidence.get('row', {})
+            if (
+                reported.get('id') == row_id
+                and reported.get('kind') == 'assistant'
+                and reported.get('status') == 'completed'
+                and reported.get('text') == message.get('text')
+            ):
+                message = reported
+                break
     return {
         'build': observed(built.get('edi_commit', {})),
         'crysta': observed(built.get('sdk_source_commit', {})),
@@ -791,10 +820,10 @@ def capture_exchange(record: dict, work: dict, transcript: list[dict]) -> dict:
         'effort': observed(runtime.get('effective_effort', {})),
         'submitted_prompt': users[0].get('text') if users else None,
         'assistant_terminal': {
-            'status': observed(terminal[-1].get('terminal', {})) if terminal else None,
-            'native_settlement': terminal[-1].get('native_settlement') if terminal else None,
-            'message_status': assistants[-1].get('status') if assistants else None,
-            'text': assistants[-1].get('text') if assistants else None,
+            'status': observed(terminal.get('terminal', {})),
+            'native_settlement': terminal.get('native_settlement'),
+            'message_status': message.get('status'),
+            'text': message.get('text'),
         },
         'runtime': record.get('runtime', {}),
         'instructions_sha256': record.get('instructions_sha256'),

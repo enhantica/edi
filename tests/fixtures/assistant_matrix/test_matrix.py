@@ -403,3 +403,52 @@ def test_capture_rejects_runtime_or_model_drift(monkeypatch):
     exchange['model'] = 'default-model'
     exchange['runtime']['version'] = 'codex-cli 0.1.0'
     assert len(matrix.provenance_problems(record, exchange)) == 2
+
+
+def test_objective_change_uses_the_reported_destination():
+    message = 'The reduced χ² fell from **241.50 to 1.958**.'
+    assert matrix.reports_objective(message, 1.9578)
+    assert not matrix.reports_objective(message, 241.50)
+
+
+def test_capture_checks_native_completion_of_the_current_projected_row():
+    visible = {
+        'id': 'message',
+        'kind': 'assistant',
+        'status': 'in_progress',
+        'text': 'Fit finished.',
+    }
+    native = {**visible, 'status': 'completed'}
+    work = {
+        'scope_coverage': {
+            'turns': [
+                {
+                    'attempt_id': 'current',
+                    'terminal': {'state': 'observed', 'value': 'completed'},
+                    'native_settlement': 'settled',
+                }
+            ]
+        },
+        'history_evidence': [
+            {
+                'row_id': 'message',
+                'attempt_id': {'state': 'observed', 'value': 'current'},
+                'row': native,
+            }
+        ],
+    }
+    assert (
+        matrix.capture_exchange({}, work, [visible])['assistant_terminal']['message_status']
+        == 'completed'
+    )
+    native['text'] = 'Different text.'
+    assert (
+        matrix.capture_exchange({}, work, [visible])['assistant_terminal']['message_status']
+        == 'in_progress'
+    )
+    native['text'] = visible['text']
+    work['history_evidence'][0]['attempt_id']['value'] = 'previous'
+    assert (
+        matrix.capture_exchange({}, work, [visible])['assistant_terminal']['message_status']
+        == 'in_progress'
+    )
