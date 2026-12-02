@@ -14,11 +14,14 @@
 
 #include "edi/selectors.hpp"
 #include "edi/background_estimate.hpp"
+#include "edi/calculation.hpp"
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
 #include "edi/presentation.hpp"
 #include "edi/su_text.hpp"
+#include "assistant_relation_edits.hpp"
+#include "canonical_encoding.hpp"
 #include "json.hpp"
 
 namespace edi {
@@ -640,66 +643,98 @@ Covariance covariance_of(const FitOutcome& fit, const std::map<std::string, std:
     return covariance;
 }
 
-// A mixed site: atoms of one structure on the same coordinates with isotropic displacements; ties the later atom's
-// Biso to the first's through an alias pair and a constraint, unless a constraint already sets one of them.
-std::vector<std::string> tie_mixed_sites(Project& project) {
+std::vector<std::string> tie_mixed_sites(Project& trial, const FitSequenceOptions& options,
+                                         const std::vector<std::string>& group) {
+    using namespace assistant::detail;
+    const auto experiments = fitted_experiments(trial);
+    const auto entries = parameter_entries(trial);
+    std::vector<NativeAliasInput> aliases;
+    std::vector<NativeConstraintInput> constraints;
     std::vector<std::string> added;
-    for (auto& structure : project.structures) {
-        const auto& sites = structure->atom_sites;
-        for (std::size_t i = 0; i < sites.size(); ++i)
-            for (std::size_t j = i + 1; j < sites.size(); ++j) {
-                const auto& a = *sites[i];
-                const auto& b = *sites[j];
-                const auto same = [](double x, double y) { return std::fabs(x - y) < 1e-6; };
-                if (!same(a.fract_x.value, b.fract_x.value) || !same(a.fract_y.value, b.fract_y.value) ||
-                    !same(a.fract_z.value, b.fract_z.value))
+    const auto compact = [](const std::string& expression) {
+        auto result = expression;
+        std::erase_if(result, [](unsigned char ch) { return std::isspace(ch); });
+        return result;
+    };
+    for (const auto& structure : trial.structures) {
+        for (std::size_t i = 0; i < structure->atom_sites.size(); ++i)
+            for (std::size_t j = i + 1; j < structure->atom_sites.size(); ++j) {
+                const auto& a = *structure->atom_sites[i];
+                const auto& b = *structure->atom_sites[j];
+                if (is_anisotropic_adp_type(a.adp_type) || a.adp_type != b.adp_type || a.type_symbol == b.type_symbol)
                     continue;
+                const auto same = [](double x, double y) { return std::abs(std::remainder(x - y, 1.0)) < 1e-6; };
+                if (!same(a.fract_x.value, b.fract_x.value) || !same(a.fract_y.value, b.fract_y.value) ||
+                    !same(a.fract_z.value, b.fract_z.value)) continue;
+                const auto path = [&](const Parameter& parameter) -> const ParameterEntry& {
+                    const auto found = std::find_if(entries.begin(), entries.end(), [&](const ParameterEntry& entry) {
+                        return entry.parameter == &parameter;
+                    });
+                    if (found == entries.end()) throw std::invalid_argument("the mixed site has no ADP path");
+                    return *found;
+                };
+                const auto& first = path(a.adp_iso);
+                const auto& second = path(b.adp_iso);
+                if (!in_scope(trial, first, experiments) ||
+                    (!contains(group, first.path) && !contains(group, second.path)) ||
+                    contains(options.fixed, first.path) || contains(options.fixed, second.path) ||
+                    (!options.subset.empty() &&
+                     (!contains(options.subset, first.path) || !contains(options.subset, second.path)))) continue;
+                if (a.wyckoff_letter != b.wyckoff_letter || !(a.occupancy.value > 0) || !(b.occupancy.value > 0) ||
+                    a.occupancy.value.get() + b.occupancy.value.get() > 1.0 + 1e-6)
+                    throw std::invalid_argument("the mixed site identity is ambiguous");
+                const auto first_name = edi_name_of(first), second_name = edi_name_of(second);
+                const auto existing = std::any_of(trial.constraints.begin(), trial.constraints.end(), [&](const auto& rule) {
+                    if (!rule->enabled.get()) return false;
+                    const auto expression = compact(rule->expression);
+                    for (const auto& left : trial.aliases) {
+                        if (left->parameter_unique_name != first_name) continue;
+                        for (const auto& right : trial.aliases) {
+                            if (right->parameter_unique_name != second_name) continue;
+                            const std::string x(left->id.value()), y(right->id.value());
+                            if (expression == x + "=" + y || expression == y + "=" + x) return true;
+                        }
+                    }
+                    return false;
+                });
+                if (existing) continue;
                 if (a.adp_iso.dependence != Dependence::Independent || b.adp_iso.dependence != Dependence::Independent)
-                    continue;  // a relation already sets one of them
-                const std::string s(structure->name.value());
-                const std::string first(a.id.value()), second(b.id.value());
-                const auto alias = [&](const std::string& atom) {
-                    std::string id = "biso_";
-                    id += s;
-                    id += '_';
-                    id += atom;
+                    throw std::invalid_argument("a mixed-site ADP already has a different dependency");
+                const auto alias = [&](const ParameterEntry& entry) {
+                    const std::string id = "biso_" + entry.block_name + "_" + entry.row_label;
+                    for (const auto& row : trial.aliases)
+                        if (row->id.value() == id) {
+                            if (row->parameter_unique_name != edi_name_of(entry))
+                                throw std::invalid_argument("a mixed-site alias names a different parameter");
+                            return id;
+                        }
+                    if (std::none_of(aliases.begin(), aliases.end(), [&](const auto& row) { return row.id == id; }))
+                        aliases.push_back({id, entry.path});
                     return id;
                 };
-                for (const auto& atom : {first, second}) {
-                    const bool exists = std::any_of(project.aliases.begin(), project.aliases.end(), [&](const auto& row) {
-                        return row->id.value() == alias(atom);
-                    });
-                    if (exists) continue;
-                    ParameterAlias row;
-                    row.id = alias(atom);
-                    std::string unique_name = s;
-                    unique_name += ".atom_site.";
-                    unique_name += atom;
-                    unique_name += ".adp_iso";
-                    row.parameter_unique_name = unique_name;
-                    project.aliases.push_back(row);
-                }
-                ParameterConstraint constraint;
-                constraint.id = alias(second);
-                std::string expression = alias(second);
-                expression += " = ";
-                expression += alias(first);
-                constraint.expression = expression;
-                project.constraints.push_back(constraint);
+                const bool keep_second = !contains(group, first.path) && contains(group, second.path);
+                const auto owner = alias(keep_second ? second : first);
+                const auto dependent = alias(keep_second ? first : second);
+                if (std::any_of(constraints.begin(), constraints.end(), [&](const auto& rule) {
+                        return rule.id == owner || rule.id == dependent;
+                    })) continue;
+                const auto expression = dependent + " = " + owner;
+                constraints.push_back({dependent, expression, true});
                 added.push_back(expression);
             }
     }
-    if (!added.empty()) refresh_relations(project);
+    if (!constraints.empty()) {
+        prepare_relation_append(trial, aliases, constraints)();
+        complete_relations(trial);
+    }
     return added;
 }
 
-// Writes the accepted state onto the caller's project in place, keeping its identity-bearing rows: the relations, then
-// every parameter's value, s.u. and fit start, the free flags and the fit record.
-// The background a sequence estimated goes with its values: the points or terms the project did not have.
 void publish_backgrounds(Project& to, const Project& from) {
-    for (std::size_t i = 0; i < to.experiments.size() && i < from.experiments.size(); ++i) {
+    for (std::size_t i = 0; i < to.experiments.size(); ++i) {
         auto& target = *to.experiments[i];
         const auto& source = *from.experiments[i];
+        if (target.name.value() != source.name.value()) throw std::logic_error("The fitted experiments do not match");
         if (target.background.size() != source.background.size()) target.background = source.background;
         if (target.background_terms.size() != source.background_terms.size())
             target.background_terms = source.background_terms;
@@ -732,16 +767,85 @@ std::set<std::string> estimate_missing_backgrounds(Project& project) {
     return added;
 }
 
-void publish(Project& to, Project& from, const std::set<std::string>& free) {
-    publish_backgrounds(to, from);
-    to.aliases = from.aliases;
-    to.constraints = from.constraints;
-    refresh_relations(to);
-    if (!copy_parameter_states(to, from)) throw std::logic_error("The accepted fit does not map onto the project");
-    for (auto& entry : parameter_entries(to))
-        if (entry.parameter) entry.parameter->free = free.contains(entry.path);
-    to.fit_result = from.fit_result;
-}
+// Validate the full fit image before exchanging any live state. The same prepared exchange can undo a refused
+// computed publication. Parameter and block handles stay attached where the fit keeps their rows.
+struct SequenceAdoption {
+    Project image;
+    Project& live;
+    std::vector<std::pair<Parameter*, Parameter*>> parameters;
+    std::vector<std::size_t> background_points, background_terms, extracted;
+    bool relations;
+
+    SequenceAdoption(Project& target, Project& source)
+        : image(target), live(target),
+          relations(detail::relation_inputs(target.aliases, target.constraints) !=
+                    detail::relation_inputs(source.aliases, source.constraints)) {
+        if (image.experiments.size() != source.experiments.size())
+            throw std::logic_error("The fitted experiments do not match");
+        publish_backgrounds(image, source);
+        if (relations) {
+            image.aliases = source.aliases;
+            image.constraints = source.constraints;
+            refresh_relations(image);
+        }
+        if (!copy_parameter_states(image, source))
+            throw std::logic_error("The accepted fit does not map onto the project");
+        image.fit_result = source.fit_result;
+        std::map<std::string, Parameter*> live_paths;
+        for (const auto& entry : parameter_entries(target)) live_paths.emplace(entry.path, entry.parameter);
+        const auto source_entries = parameter_entries(source);
+        const auto image_entries = parameter_entries(image);
+        for (std::size_t i = 0; i < image.experiments.size(); ++i) {
+            if (live.experiments[i]->background.size() != image.experiments[i]->background.size())
+                background_points.push_back(i);
+            if (live.experiments[i]->background_terms.size() != image.experiments[i]->background_terms.size())
+                background_terms.push_back(i);
+            if (!live.experiments[i]->extracted_intensities.empty() || !image.experiments[i]->extracted_intensities.empty())
+                extracted.push_back(i);
+        }
+        for (std::size_t i = 0; i < image_entries.size(); ++i) {
+            const auto& entry = image_entries[i];
+            entry.parameter->free = source_entries[i].parameter->free.get();
+            if (entry.category == "background" &&
+                std::any_of(background_points.begin(), background_points.end(), [&](std::size_t index) {
+                    return image.experiments[index]->name.value() == entry.block_name;
+                })) continue;
+            if (entry.category == "background" &&
+                std::any_of(background_terms.begin(), background_terms.end(), [&](std::size_t index) {
+                    return image.experiments[index]->name.value() == entry.block_name;
+                })) continue;
+            const auto found = live_paths.find(entry.path);
+            if (found == live_paths.end() || !found->second)
+                throw std::logic_error("The fit image has a parameter outside its prepared rows");
+            parameters.emplace_back(found->second, entry.parameter);
+        }
+    }
+
+    void exchange() noexcept {
+        const auto exchange_written = [](auto& lhs, auto& rhs) noexcept {
+            if (lhs.get() == rhs.get()) return;
+            const auto old = lhs.get();
+            lhs = rhs.get();
+            rhs = old;
+        };
+        for (const auto& [target, source] : parameters) {
+            exchange_written(target->value, source->value);
+            exchange_written(target->uncertainty, source->uncertainty);
+            exchange_written(target->start_value, source->start_value);
+            exchange_written(target->start_uncertainty, source->start_uncertainty);
+            exchange_written(target->free, source->free);
+            std::swap(target->dependence, source->dependence);
+        }
+        for (const auto i : background_points) std::swap(live.experiments[i]->background, image.experiments[i]->background);
+        for (const auto i : background_terms) std::swap(live.experiments[i]->background_terms, image.experiments[i]->background_terms);
+        for (const auto i : extracted) std::swap(live.experiments[i]->extracted_intensities, image.experiments[i]->extracted_intensities);
+        if (relations) {
+            std::swap(live.aliases, image.aliases);
+            std::swap(live.constraints, image.constraints);
+        }
+        std::swap(live.fit_result, image.fit_result);
+    }
+};
 
 }  // namespace
 
@@ -779,11 +883,6 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
 
     const auto finish = [&](const std::string& status, const std::string& reason) {
         if (!any_accepted && status != "completed") return restore(status, reason);
-        try {
-            adopt_fit_sequence(project, *accepted);
-        } catch (const std::exception& error) {
-            return restore("refused", std::string("internal_error: ") + error.what());
-        }
         report.result = accepted_result;
         report.status = status;
         report.reason = reason;
@@ -794,12 +893,12 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             report.reduced_chi_square = r.reduced_chi_square;
             report.rwp = r.rwp;
             report.banks = r.banks;
-            report.rp = project.fit_result.prof_r_factor;
-            report.rexp = project.fit_result.prof_wr_expected;
+            report.rp = accepted->fit_result.prof_r_factor;
+            report.rexp = accepted->fit_result.prof_wr_expected;
         }
         // The label the machine report gives a parameter: a structure's cell and site values by themselves, an
         // experiment's by its name only when the project has several (the structure's name likewise).
-        const auto structures = project.structures.size(), experiments = project.experiments.size();
+        const auto structures = accepted->structures.size(), experiments = accepted->experiments.size();
         const auto label_of = [&](const std::string& name) {
             std::vector<std::string> parts;
             for (std::size_t at = 0; at <= name.size();) {
@@ -814,8 +913,8 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             return (experiments > 1 ? parts[0] + "." : std::string()) + parts.back();
         };
         // Only the directions the fit varied: a flagged component fixed by site symmetry or a relation is not one.
-        refresh_fittability(project);
-        for (auto& entry : parameter_entries(project)) {
+        refresh_fittability(*accepted);
+        for (auto& entry : parameter_entries(*accepted)) {
             if (!entry.parameter || !accepted_free.count(entry.path) || !fittable(entry)) continue;
             // The engine's own record of the directions it varied, when it gives one.
             if (accepted_result && !accepted_result->values.empty() && !accepted_result->values.count(entry.path) &&
@@ -835,6 +934,20 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             if (su && std::isfinite(*su) && *su > 0.0) row.su = su;
             else row.su_reason = "not_estimated";
             report.parameters.push_back(std::move(row));
+        }
+        try {
+            adopt_fit_sequence(project, *accepted);
+        } catch (const std::exception& error) {
+            report.result.reset();
+            report.parameters.clear();
+            report.n_points = report.n_free = 0;
+            report.rp.reset();
+            report.rwp.reset();
+            report.rexp.reset();
+            report.banks.clear();
+            report.relations_added.clear();
+            report.reduced_chi_square = std::numeric_limits<double>::quiet_NaN();
+            return restore("refused", std::string("internal_error: ") + error.what());
         }
         return report;
     };
@@ -865,12 +978,19 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
     const auto cancelled = [&] { return callbacks.should_cancel && callbacks.should_cancel(); };
     const auto attempt = [&](const FitSequenceStage& stage, const std::vector<std::string>& group,
                              FitOutcome& fitted, Covariance& covariance, std::unique_ptr<Project>& candidate,
-                             FitSequenceStageOutcome& outcome) -> std::string {
+                             FitSequenceStageOutcome& outcome, std::vector<std::string>& ties) -> std::string {
         if (cancelled()) return "cancelled";
         auto free = accepted_free;
         free.insert(group.begin(), group.end());
         candidate = std::make_unique<Project>(*accepted);
         set_free(*candidate, free);
+        if (stage.name == "adp" && !options.keep_distinct_adp) {
+            try {
+                ties = tie_mixed_sites(*candidate, options, group);
+            } catch (const std::exception&) {
+                return "mixed_site_relation_refused";
+            }
+        }
         try {
             if (stage.name == "cell") {
                 Project seed(*candidate);
@@ -947,19 +1067,12 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             record(outcome);
             continue;
         }
-        if (stage.name == "adp" && !options.keep_distinct_adp) {
-            try {
-                const auto ties = tie_mixed_sites(*accepted);
-                report.relations_added.insert(report.relations_added.end(), ties.begin(), ties.end());
-            } catch (const std::exception&) {
-                return fell_back("mixed_site_relation_refused", outcome);
-            }
-        }
         FitOutcome fitted;
         Covariance covariance;
         std::unique_ptr<Project> candidate;
         auto group = stage.paths;
-        auto failure = attempt(stage, group, fitted, covariance, candidate, outcome);
+        std::vector<std::string> ties;
+        auto failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
         if (failure == "cancelled") return restore("cancelled", failure);
         if (!failure.empty()) return fell_back(failure, outcome);
         try {
@@ -970,7 +1083,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
                 dropped_in[report.stages.size()] = drops;
                 std::erase_if(group, [&](const std::string& path) { return contains(drops, path); });
                 if (group.empty()) return fell_back("no_remaining_subset", outcome);
-                failure = attempt(stage, group, fitted, covariance, candidate, outcome);
+                failure = attempt(stage, group, fitted, covariance, candidate, outcome, ties);
                 if (failure == "cancelled") return restore("cancelled", failure);
                 if (failure.empty() && strong_pair(covariance)) failure = "correlation_after_retry";
                 if (!failure.empty()) return fell_back("reduced_set_failed:" + failure, outcome);
@@ -980,6 +1093,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
         }
         outcome.status = outcome.undone ? "reduced" : "accepted";
         outcome.accepted = group;
+        report.relations_added.insert(report.relations_added.end(), ties.begin(), ties.end());
         adopt(std::move(candidate), std::move(fitted), std::move(covariance), group, stage.name);
         record(outcome);
     }
@@ -992,7 +1106,8 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
         FitOutcome fitted;
         Covariance covariance;
         std::unique_ptr<Project> candidate;
-        auto failure = attempt({name, {}, group, {}}, group, fitted, covariance, candidate, outcome);
+        std::vector<std::string> ties;
+        auto failure = attempt({name, {}, group, {}}, group, fitted, covariance, candidate, outcome, ties);
         if (failure.empty() && strong_pair(covariance)) failure = "correlation_after_retry";
         if (failure.empty() && name == "plateau" && covariance.population != accepted_population)
             failure = "fitted_population_changed";
@@ -1031,11 +1146,29 @@ json::Value strings(const std::vector<std::string>& list) {
 
 }  // namespace
 
-void adopt_fit_sequence(Project& live, Project& fitted) {
-    std::set<std::string> free;
-    for (auto& entry : parameter_entries(fitted))
-        if (entry.parameter && entry.parameter->free) free.insert(entry.path);
-    publish(live, fitted, free);
+void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns) {
+    SequenceAdoption prepared(live, fitted);
+    if (!publish_patterns) {
+        prepared.exchange();
+        return;
+    }
+    auto calculated = stage_computed(fitted, {});
+    if (!calculated.refusal.empty())
+        throw std::logic_error("The fitted pattern is unavailable");
+    auto previous = stage_computed(live, {});
+    prepared.exchange();
+    try {
+        calculated.stamps = work_stamps(live);
+        if (publish(live, std::move(calculated)) != PublishOutcome::Published)
+            throw std::logic_error("The fitted pattern did not map onto the live project");
+    } catch (...) {
+        prepared.exchange();
+        if (previous.refusal.empty()) {
+            previous.stamps = work_stamps(live);
+            (void)publish(live, std::move(previous));
+        }
+        throw;
+    }
 }
 
 std::string fit_sequence_report_json(const FitSequenceReport& report) {

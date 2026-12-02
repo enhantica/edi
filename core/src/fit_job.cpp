@@ -214,19 +214,27 @@ struct FitJob::State {
         report.sequence = outcome.sequence;
         const auto& sequence = *outcome.sequence;
         if (sequence.project_restored || !outcome.fitted) {
-            report.status = FitStatus::ERROR;
+            report.status = sequence.status == "cancelled" ? FitStatus::CANCELLED : FitStatus::ERROR;
             report.refusal = sequence.reason.empty() ? sequence.status : sequence.reason;
         } else if (!unchanged_since(self->live, outcome.stamps) || inputs_of(self->live) != outcome.inputs) {
             report.status = FitStatus::SUPERSEDED;
         } else {
             try {
-                adopt_fit_sequence(self->live, *outcome.fitted);
-                publish(self->live, stage_computed(*outcome.fitted, work_stamps(self->live)));
-                report.result = sequence.result;
+                auto result = sequence.result;
+                adopt_fit_sequence(self->live, *outcome.fitted, true);
+                report.result = std::move(result);
                 report.status = FitStatus::DONE;
             } catch (const std::exception&) {
                 report.status = FitStatus::SUPERSEDED;
             }
+        }
+        if (report.status == FitStatus::SUPERSEDED) {
+            auto superseded = std::make_shared<FitSequenceReport>();
+            superseded->status = "superseded";
+            superseded->reason = "project_changed_or_publication_failed";
+            superseded->project_restored = true;
+            superseded->family = sequence.family;
+            report.sequence = std::move(superseded);
         }
         self->completed = std::move(report);
         if (self->hooks.finished) {

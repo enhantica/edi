@@ -110,7 +110,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
 
 /// Writes onto `live` what a sequence left on `fitted`, the copy it ran on: the relations, every parameter's value,
 /// s.u. and free flag, and the fit record. Throws std::logic_error when the two projects do not map.
-void adopt_fit_sequence(Project& live, Project& fitted);
+void adopt_fit_sequence(Project& live, Project& fitted, bool publish_patterns = false);
 
 /// The report as canonical JSON, and as the plain-text table the panel and Python show.
 std::string fit_sequence_report_json(const FitSequenceReport& report);
