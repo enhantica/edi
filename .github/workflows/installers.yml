@@ -703,66 +703,55 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python tools/release/prepare.py --repo "$GITHUB_REPOSITORY" --withdraw preview
 
-  macos-test-build-round-trip:
-    name: Assess the quarantined macOS test build after updating
+  macos-test-build-assessment:
+    name: Assess the qualified macOS test build
     needs: [pin, preview-version, installers]
     if: needs.pin.outputs.notarise_app == '1'
     runs-on: macos-15
-    timeout-minutes: 40
+    timeout-minutes: 30
     permissions:
       contents: read
       actions: read
     steps:
       - uses: actions/checkout@v5
+        timeout-minutes: 2
         with:
           persist-credentials: false
       - name: Download the qualified macOS repository
-        timeout-minutes: 5
+        timeout-minutes: 4
         uses: actions/download-artifact@v4
         with:
           name: installer-components-macOS-${{ github.run_attempt }}
           path: macos-test-build-components
-      - name: Install 26.18, update, and assess the quarantined app
-        id: assess
-        timeout-minutes: 24
+      - name: Verify the quarantined app's signature and notarisation
+        timeout-minutes: 22
         env:
-          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.preview-version.outputs.version }}
         shell: bash
         run: |
-          mkdir -p macos-test-build-evidence
-          bash tools/installer/macos-test-build-roundtrip.sh "$VERSION" \
-            macos-test-build-components/testing/macos-arm64 macos-test-build-evidence \
-            2>&1 | tee macos-test-build-evidence/round-trip.log
-      - name: Try first launch and whole-screen capture
-        # A hosted runner can deny screen access. Only the assessment gates publication.
-        if: steps.assess.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 3
-        env:
-          APP: ${{ steps.assess.outputs.app }}
-          EXECUTABLE: ${{ steps.assess.outputs.executable }}
-        shell: bash
-        run: python3 tools/installer/macos_first_launch.py "$APP" "$EXECUTABLE" macos-test-build-evidence
-      - name: Upload the first-launch screen and verification results
+          bash tools/installer/macos-test-build-roundtrip.sh "$VERSION" macos-test-build-assessment \
+            --qualified-repository macos-test-build-components/testing/macos-arm64
+      - name: Upload the Gatekeeper assessment log
         if: always()
         continue-on-error: true
         timeout-minutes: 2
         uses: actions/upload-artifact@v4
         with:
-          name: macos-test-build-evidence-${{ github.run_attempt }}
-          path: macos-test-build-evidence/
+          name: macos-test-build-assessment-${{ github.run_attempt }}
+          path: macos-test-build-assessment/
           if-no-files-found: warn
 
   publish-installers:
     name: Publish a test build
-    needs: [installers, macos-test-build-round-trip]
+    needs: [installers, macos-test-build-assessment]
     if: >-
       ${{ !cancelled() && github.event_name == 'workflow_dispatch' && !inputs.windows_only
       && inputs.publish_components && inputs.release_plan_run == '' && !github.event.repository.private
       && github.ref == 'refs/heads/dev' && (inputs.prepare_preview_release || inputs.preview_run != '')
-      && ((needs.installers.result == 'success' && needs.macos-test-build-round-trip.result == 'success')
+      && ((needs.installers.result == 'success' && needs.macos-test-build-assessment.result == 'success')
       || (inputs.preview_run != '' && needs.installers.result == 'skipped')) }}
+    outputs:
+      version: ${{ steps.stage.outputs.version }}
     runs-on: ubuntu-24.04
     # A test build is a pre-release of enhantica/edi-test-builds holding the component archives it changed and each
     # platform's repository index, which the download host serves at repository/testing/ (edi ADR-0071). Built from
@@ -796,6 +785,26 @@ jobs:
         with:
           pattern: installer-{Linux,macOS,Windows}-${{ github.run_attempt }}
           path: preview-delivery
+      - name: Require Gatekeeper acceptance of the recovered attempt
+        if: inputs.preview_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_RUN: ${{ inputs.preview_run }}
+          PYTHONPATH: tools/release
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          from preview import api, qualified_run
+
+          repo = os.environ['GITHUB_REPOSITORY']
+          run = int(os.environ['PREVIEW_RUN'])
+          _, _, attempt = qualified_run(repo, os.environ['GITHUB_REF_NAME'], run)
+          jobs = api(repo, f'actions/runs/{run}/attempts/{attempt}/jobs?per_page=100')['jobs']
+          proof = [job['conclusion'] for job in jobs if job['name'] == 'Assess the qualified macOS test build']
+          if proof != ['success']:
+              raise SystemExit('The recovered installer attempt has no successful Gatekeeper assessment')
+          PYTHON
       - name: Recover qualified preview repositories and identities
         if: inputs.preview_run != ''
         env:
@@ -879,6 +888,54 @@ jobs:
         run: python3 tools/release/test_build.py --prune test-build/release/components.json
       # The download host serves the new test build's indexes and feed once edi-download rebuilds it.
       - name: Rebuild the download site
+        continue-on-error: true
+        timeout-minutes: 2
         env:
           GH_TOKEN: ${{ secrets.GH_API_PERSONAL_ACCESS_TOKEN }}
         run: gh workflow run publish.yml --repo enhantica/edi-download
+
+  wait-for-test-feed:
+    name: Wait for the published testing feed
+    needs: publish-installers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 23
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        timeout-minutes: 2
+        with:
+          persist-credentials: false
+      - name: Wait for the public feed and macOS repository to offer this build
+        timeout-minutes: 21
+        env:
+          VERSION: ${{ needs.publish-installers.outputs.version }}
+        shell: bash
+        run: bash tools/installer/macos-test-build-roundtrip.sh "$VERSION" test-feed-readback --wait-for-feed
+
+  macos-test-build-round-trip:
+    name: Update through the public testing feed and capture the macOS app
+    needs: [publish-installers, wait-for-test-feed]
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        timeout-minutes: 2
+        with:
+          persist-credentials: false
+      - name: Install 26.18, select testing, update and launch
+        timeout-minutes: 25
+        env:
+          VERSION: ${{ needs.publish-installers.outputs.version }}
+        shell: bash
+        run: bash tools/installer/macos-test-build-roundtrip.sh "$VERSION" macos-test-build-evidence
+      - name: Upload the app's capture and startup receipt
+        if: always()
+        timeout-minutes: 2
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-test-build-evidence-${{ github.run_attempt }}
+          path: macos-test-build-evidence/
+          if-no-files-found: warn
