@@ -12,7 +12,7 @@ Current slice: parameter inspection, diagnostics, explicit plan approval, typed 
 
 
 The app environment declares two genuine local Pixi source dependencies. The runtime recipe
-wraps the exact official 0.162.1 standalone app-server archive, its executable/resource closure and
+wraps the exact official 0.172.0 standalone app-server archive, with the exec-server and platform helpers, and
 original notices. The math source recipe installs only the pinned Common/MathText/XITS closure;
 the original app compiler and Qt kit still compile those subtargets. Pixi installs/reuses packages
 before tasks execute. No assistant provision task or task dependency hook remains. Recipe SHA256

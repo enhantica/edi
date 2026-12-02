@@ -145,8 +145,9 @@ error or a refused call, the standard fit's numbers meet the example's reference
 instructions, a judge (the same model at high effort) reads the transcript, and both modes reach the same result. It
 writes a summary table and the logs; CI replays the recorded exchanges only.
 
-The recordings are ChatGPT's for now (owner, 2026-12-02): `tools/assistant_matrix.py --capture --approve` runs the
-seven comparison cases with Show actions off and writes each normalized exchange to
+Capture uses ChatGPT GPT-6.2 Sol at medium effort through the bundled Codex 0.172.0 runtime
+(owner, 2026-12-02). `tools/assistant_matrix.py --capture --approve` runs the seven comparison cases with
+Show actions off and writes each normalized exchange to
 `tests/fixtures/assistant_sequence/<case>/chatgpt.json`: model and effort; `edi_revision`, the edi commit the app
 was built from; `crysta_revision`, edi's crysta SDK pin; the runtime pin; the instruction digest; `fixture_digest`,
 SHA-256 of the compact, key-sorted JSON that maps each tracked project file's relative path to its SHA-256 (a scan's

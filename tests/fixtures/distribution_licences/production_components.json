@@ -95,11 +95,10 @@
       ]
     },
     {
-      "witness": "cmake/assistant_runtime.cmake publishes the complete locked native Codex package. data/assistant/runtime/PROVENANCE.md binds source 092d3acd and the actual server, code-mode host, rg and platform helpers; tools/deps/assistant-runtime/recipe.yaml fixes the package inputs. This native-only inclusion ceiling does not qualify any delivered package or corresponding-source release.",
+      "witness": "cmake/assistant_runtime.cmake publishes the complete locked native Codex package. data/assistant/runtime/PROVENANCE.md binds source 3d86e43 and the actual app-server, exec-server, code-mode host, rg and platform helpers; tools/deps/assistant-runtime/recipe.yaml fixes the package inputs. This native-only inclusion ceiling does not qualify any delivered package or corresponding-source release.",
       "components": [
         "OpenAI Codex",
         "ripgrep",
-        "zsh",
         "bubblewrap",
         "rusty-v8",
         "V8 (Codex code-mode host)",

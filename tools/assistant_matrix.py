@@ -1005,6 +1005,8 @@ def matrix_options() -> tuple[argparse.Namespace, list[str], list[str], bool]:
     if sorted(modes) not in (['on'], ['off'], ['off', 'on']):
         parser.error('--modes must be on, off or both, without duplicates')
     if args.capture:
+        if (args.model, args.effort) != (RELEASE_MODEL, RELEASE_EFFORT):
+            parser.error('recordings require GPT-6.2 Sol at medium effort')
         args.examples = args.examples or ','.join(PREP_CASES)
         modes = ['off']
     cases = examples(args.examples)

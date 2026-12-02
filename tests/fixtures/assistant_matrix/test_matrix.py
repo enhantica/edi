@@ -242,6 +242,30 @@ def test_release_cannot_request_only_one_mode(monkeypatch, tmp_path, capsys):
     assert 'requires both Show actions modes' in capsys.readouterr().err
 
 
+def test_recordings_require_the_approved_model(monkeypatch, tmp_path, capsys):
+    app = tmp_path / 'app'
+    app.touch()
+    monkeypatch.setattr(
+        sys,
+        'argv',
+        [
+            'matrix',
+            '--approve',
+            '--capture',
+            '--app',
+            str(app),
+            '--output',
+            str(tmp_path),
+            '--model',
+            'gpt-6-luna',
+        ],
+    )
+    with pytest.raises(SystemExit) as stopped:
+        matrix.matrix_options()
+    assert stopped.value.code == 2
+    assert 'recordings require GPT-6.2 Sol at medium effort' in capsys.readouterr().err
+
+
 @pytest.mark.parametrize(
     ('returncode', 'reply', 'verdict'),
     [
@@ -296,7 +320,7 @@ def test_process_exit_is_part_of_each_row_verdict(monkeypatch, tmp_path):
 def test_capture_rejects_runtime_or_model_drift(monkeypatch):
     revision = 'a' * 40
     monkeypatch.setattr(matrix, 'edi_revision', lambda: revision)
-    monkeypatch.setattr(matrix, 'runtime_pin', lambda: 'codex 0.162.1')
+    monkeypatch.setattr(matrix, 'runtime_pin', lambda: 'codex 0.172.0')
     record = {
         'edi_revision': revision,
         'model': 'gpt-6.2-sol',
@@ -309,7 +333,7 @@ def test_capture_rejects_runtime_or_model_drift(monkeypatch):
         'instructions_sha256': matrix.hashlib.sha256(
             data.replace(b'{{build_commit}}', revision.encode())
         ).hexdigest(),
-        'runtime': {'version': 'codex-app-server 0.162.1', 'sha256': 'b' * 64},
+        'runtime': {'version': 'codex-app-server 0.172.0', 'sha256': 'b' * 64},
         'model': record['model'],
         'effort': record['effort'],
         'submitted_prompt': record['submitted_prompt'],
