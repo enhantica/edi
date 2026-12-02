@@ -162,9 +162,9 @@ steps:
 
     # It starts from the inputs folder of steps 2 and 3 and writes its own folder, lbco_worked, so it
 
-    # never replaces the lbco_worked folder your own assistant writes. To check your assistant''s
+    # never replaces the lbco_ai folder your own assistant writes. To check your assistant''s
 
-    # project, use lbco_worked in place of lbco_worked from step 5 on.
+    # project, use lbco_ai in place of lbco_worked from step 5 on.
 
     test ! -e lbco_worked || { echo ''lbco_worked exists: start in a clean directory''; exit 1; }
 
@@ -388,8 +388,9 @@ steps:
   - cli
   callouts:
   - title: Run the analysis
-    text: Run the notebook or script it gave you in Python, so the fitted project is written to its folder. The next step
-      opens that folder in the app.
+    text: 'Run the notebook or script it gave you in Python, so the fitted project is written to its folder. If it gave you
+      a saved project folder instead, go on: the next step opens it, and step 7 fits it. The next step opens that folder in
+      the app.'
     page: home
     target: workflow.home.mainContent
 - id: step-06
@@ -459,31 +460,32 @@ steps:
     positions, every measured point, the constraint and the parameter each alias names. The step ends with an error if any
     check differs.'
   python: "from pathlib import Path\n\n# The folder to check: the worked answer's; for your own assistant's project, lbco_ai\n\
-    folder = 'lbco_worked'\n\n\ndef saved(folder):\n    \"\"\"The _fit_result values and the _fit_parameter ids that a project\
-    \ folder's analysis.edi holds.\"\"\"\n    stats, ids, in_ids = {}, [], False\n    for line in Path(folder, 'analysis',\
-    \ 'analysis.edi').read_text(encoding='utf-8').splitlines():\n        fields = line.split()\n        if line.startswith('_fit_parameter.'):\n\
-    \            in_ids = True\n        elif in_ids and fields:\n            ids.append(fields[0])\n        else:\n      \
-    \      in_ids = False\n        if len(fields) == 2 and fields[0].startswith('_fit_result.'):\n            try:\n     \
-    \           stats[fields[0].removeprefix('_fit_result.')] = float(fields[1])\n            except ValueError:\n       \
-    \         pass\n    return stats, sorted(ids)\n\n\n# The reference fit: the catalogue project, fitted as it comes and\
-    \ saved to control\ncontrol = edi.Project.load(edi.download_data('pd-neut-cwl_lbco-hrpt', destination='data'))\ncontrol.analysis.fit()\n\
-    control.save_as('control')\n# The fitted result each folder saved; opening a project does not fit it again\n(mine, mine_free),\
-    \ (theirs, theirs_free) = saved(folder), saved('control')\nfor name, stats in ((folder, mine), ('control', theirs)):\n\
-    \    print(f'{name}: reduced χ² {stats.get(\"reduced_chi_square\")}, free {stats.get(\"n_free_parameters\", 0):.0f},',\n\
-    \          f'Rwp {stats.get(\"prof_wr_factor\")}')\n# Each check prints \"same ...\" or \"different ...\"; the cell ends\
-    \ with an error if any check differs\ndifferent = []\n\n\ndef check(what, same):\n    print(('same ' if same else 'different\
-    \ ') + what)\n    if not same:\n        different.append(what)\n\n\ndef near(what, a, b, tolerance):\n    check(f'{what}:\
-    \ {a} and {b}', a is not None and b is not None and abs(a - b) <= tolerance)\n\n\n# Reduced χ² within 0.01, Rwp within\
-    \ 0.001 (0.1 %), the same numbers of fitted points and free parameters\nnear('reduced χ²', mine.get('reduced_chi_square'),\
-    \ theirs.get('reduced_chi_square'), 0.01)\nnear('Rwp', mine.get('prof_wr_factor'), theirs.get('prof_wr_factor'), 0.001)\n\
-    near('fitted points', mine.get('n_data_points'), theirs.get('n_data_points'), 0)\nnear('free parameter count', mine.get('n_free_parameters'),\
-    \ theirs.get('n_free_parameters'), 0)\n# The parameters each fit varied, by their full ids\ncheck('free parameters', mine_free\
-    \ == theirs_free)\n# The same structure: cell length a within 0.0001 Å, the space group, the atom sites with\n# occupancy\
-    \ and displacement type, and the fitted B iso of each site within 0.02 Å²\na, b = reopened.structures['lbco'], control.structures['lbco']\n\
-    near('cell length a in Å', a.cell.length_a.value, b.cell.length_a.value, 0.0001)\ncheck(f'space group: {a.space_group.name_h_m}',\
-    \ a.space_group.name_h_m == b.space_group.name_h_m)\n\n\ndef sites(structure):\n    return [(s.id, s.type_symbol, s.fract_x.value,\
-    \ s.fract_y.value, s.fract_z.value, s.occupancy.value, str(s.adp_type))\n            for s in structure.atom_sites]\n\n\
-    \ncheck('atom sites', sites(a) == sites(b))\nfor site in b.atom_sites:\n    near(f'B iso of {site.id} in Å²', a.atom_sites[site.id].adp_iso.value,\
+    folder = 'lbco_worked'\nreopened = edi.Project.load(folder)\n\n\ndef saved(folder):\n    \"\"\"The _fit_result values\
+    \ and the _fit_parameter ids that a project folder's analysis.edi holds.\"\"\"\n    stats, ids, in_ids = {}, [], False\n\
+    \    for line in Path(folder, 'analysis', 'analysis.edi').read_text(encoding='utf-8').splitlines():\n        fields =\
+    \ line.split()\n        if line.startswith('_fit_parameter.'):\n            in_ids = True\n        elif in_ids and fields:\n\
+    \            ids.append(fields[0])\n        else:\n            in_ids = False\n        if len(fields) == 2 and fields[0].startswith('_fit_result.'):\n\
+    \            try:\n                stats[fields[0].removeprefix('_fit_result.')] = float(fields[1])\n            except\
+    \ ValueError:\n                pass\n    return stats, sorted(ids)\n\n\n# The reference fit: the catalogue project, fitted\
+    \ as it comes and saved to control\ncontrol = edi.Project.load(edi.download_data('pd-neut-cwl_lbco-hrpt', destination='data'))\n\
+    control.analysis.fit()\ncontrol.save_as('control')\n# The fitted result each folder saved; opening a project does not\
+    \ fit it again\n(mine, mine_free), (theirs, theirs_free) = saved(folder), saved('control')\nfor name, stats in ((folder,\
+    \ mine), ('control', theirs)):\n    print(f'{name}: reduced χ² {stats.get(\"reduced_chi_square\")}, free {stats.get(\"\
+    n_free_parameters\", 0):.0f},',\n          f'Rwp {stats.get(\"prof_wr_factor\")}')\n# Each check prints \"same ...\" or\
+    \ \"different ...\"; the cell ends with an error if any check differs\ndifferent = []\n\n\ndef check(what, same):\n  \
+    \  print(('same ' if same else 'different ') + what)\n    if not same:\n        different.append(what)\n\n\ndef near(what,\
+    \ a, b, tolerance):\n    check(f'{what}: {a} and {b}', a is not None and b is not None and abs(a - b) <= tolerance)\n\n\
+    \n# Reduced χ² within 0.01, Rwp within 0.001 (0.1 %), the same numbers of fitted points and free parameters\nnear('reduced\
+    \ χ²', mine.get('reduced_chi_square'), theirs.get('reduced_chi_square'), 0.01)\nnear('Rwp', mine.get('prof_wr_factor'),\
+    \ theirs.get('prof_wr_factor'), 0.001)\nnear('fitted points', mine.get('n_data_points'), theirs.get('n_data_points'),\
+    \ 0)\nnear('free parameter count', mine.get('n_free_parameters'), theirs.get('n_free_parameters'), 0)\n# The parameters\
+    \ each fit varied, by their full ids\ncheck('free parameters', mine_free == theirs_free)\n# The same structure: cell length\
+    \ a within 0.0001 Å, the space group, the atom sites with\n# occupancy and displacement type, and the fitted B iso of\
+    \ each site within 0.02 Å²\na, b = reopened.structures['lbco'], control.structures['lbco']\nnear('cell length a in Å',\
+    \ a.cell.length_a.value, b.cell.length_a.value, 0.0001)\ncheck(f'space group: {a.space_group.name_h_m}', a.space_group.name_h_m\
+    \ == b.space_group.name_h_m)\n\n\ndef sites(structure):\n    return [(s.id, s.type_symbol, s.fract_x.value, s.fract_y.value,\
+    \ s.fract_z.value, s.occupancy.value, str(s.adp_type))\n            for s in structure.atom_sites]\n\n\ncheck('atom sites',\
+    \ sites(a) == sites(b))\nfor site in b.atom_sites:\n    near(f'B iso of {site.id} in Å²', a.atom_sites[site.id].adp_iso.value,\
     \ site.adp_iso.value, 0.02)\n# The same instrument and peak profile: the wavelength and peak type exactly, each fitted\
     \ value\n# within about its s.u. in the reference fit\ne, f = reopened.experiments['hrpt'], control.experiments['hrpt']\n\
     near('wavelength in Å', e.instrument.setup_wavelength.value, f.instrument.setup_wavelength.value, 0)\nnear('2θ offset\
@@ -555,7 +557,8 @@ steps:
     check: page:analysis
   - title: Run the fit
     text: The example standing in for your project is not fitted yet, so press **Fit** in the status bar. With your own fitted
-      project, press it only to check that it ends at the same result.
+      project, press it only to check that it ends at the same result. The stand-in is the reference example itself, so every
+      comparison below agrees here. With your own project, any difference is a finding.
     page: analysis
     target: statusBar.fit.button
     check: fit-done
@@ -570,8 +573,9 @@ steps:
     target: fit.results.ok
     check: results-closed
   - title: Count the free parameters
-    text: 'The **Free** column ticks the parameters the fit varied: 15 of them, the same 15 the reference fit frees. Matching
-      Free boxes alone do not prove the same model, so the next cards compare the structure, the constraint and the data.'
+    text: 'The **Free** column ticks the parameters the fit varied: 15, as in the reference fit. Compare the names, not only
+      the count: **a** of **lbco**, B iso of La, Co and O, the scale, the 2θ offset, U, V, W and Y, and the intensities of
+      the 5 background points. A different name means a different fit.'
     page: analysis
     target: parameters.freeHeader
     tab: basic
@@ -598,10 +602,10 @@ steps:
     target: sideBar.tab.info
     check: open:sideBar.tab.info
   - title: Compare the measured data
-    text: '**Measured data** lists 3098 points, as the reference fit has, each with its 2θ, intensity and s.u. The first row
-      is 10° with 167 and an s.u. of 12.6. The Python and command-line pages compare every point. On the **Structure** page,
-      the space group is `P m -3 m` with the sites La, Ba, Co and O, as in the reference fit. This is the last lesson of the
-      path.'
+    text: '**Measured data** lists 3098 points, as the reference fit has. Row 1 is 10° with 167 and s.u. 12.6, the last row
+      164.85° with 109 and 41.2. A changed point between them does not show here: the Python and command-line checks of this
+      step compare all 3098. On **Structure**, the space group is `P m -3 m` with La, Ba, Co and O, as in the reference fit.
+      This is the last lesson of the path.'
     page: experiment
     target: data.list
     tab: info
