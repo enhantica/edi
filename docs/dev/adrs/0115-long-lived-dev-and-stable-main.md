@@ -46,6 +46,8 @@ and no backmerges of hotfixes; the labels and the release plan still read pull r
    changes reach `dev` the same way, as further merges of the task branch.
 3. **`dev` may be red, and each task fixes its own reds.** A full CI run on `dev` is requested at its head when tasks
    have merged into it. Every red goes to the task that owns it, which fixes it on its branch and merges again.
+   Pushes to `dev` queue every run in a group of their own. Of the push-triggered test runs, only `main` shares the
+   queue with installer release qualification, so a `dev` test run cannot hold that slot.
 4. **The review is unchanged.** Each task still needs its own review accept, given on its code and its green Linux jobs
    at the accepted head. A task merged into `dev` and not yet accepted holds the next release, nothing else.
 5. **What `dev` may contain.** Following first parents from `dev`'s head back to the last promoted `dev` head exactly
