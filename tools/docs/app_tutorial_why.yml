@@ -32,7 +32,7 @@ pd-xray-cwl_lam7o3-p021:
   descent: With the default, Fast descent and ladder, the fit stops in a shallower minimum, with O1 x stuck near 0.5.
   background-estimate: With the peaks fitted, an estimate with the calculated peaks subtracted follows the low-angle background better.
 sc-neut-tof_taurine-senju:
-  reflection-cutoff: The project fits only the reflections stronger than three times their s.u., as FullProf does for this case.
+  reflection-cutoff: "The project fits only the reflections whose F² is above three times its s.u. FullProf 8.40 uses the same cutoff in this case's reference project, taurine.pcr, so both fit the same 947 reflections from the same start: edi ends at reduced χ² 30.27, and FullProf prints 30.1."
   shared: Every bank measures the same crystal, so banks 2 to 6 share bank 1's extinction.
 pd-neut-cwl_yalo3-al2o3-spodi:
   stop-rule: With χ² change each fit ends close to the reduced χ² its result card gives; under Shift/s.u. this fit ends on a knife edge and can stop earlier or later on another computer.

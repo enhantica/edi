@@ -652,13 +652,13 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
                 0,
                 step(
                     'Correlations first',
-                    'Open **Correlations** before adding the constraint: it shows how strongly '
-                    'the fitted parameters move together. Note the cells of the parameters the '
-                    'next steps tie, to compare after the fit.',
+                    'Before the constraint is added, the tutorial opens **Correlations** above '
+                    'the chart: it shows how strongly the fitted parameters move together. Note '
+                    'the cells of the parameters the next steps tie, to compare after the fit.',
                     'analysis',
-                    'mainArea.tab.correlations',
+                    'correlations.grid',
                     '',
-                    open=True,
+                    mainTab='mainArea.tab.correlations',
                 ),
             )
         if title != full and steps:
@@ -921,16 +921,35 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
                 else []
             ),
             close_results(),
+            # A fitted value the stage is about, read in the table once the results are closed
+            # (`after fit <n>`: its parameter's path and the sentence).
+            *(
+                [
+                    step(
+                        'After the fit',
+                        after['text'],
+                        'analysis',
+                        f'parameters.value@{after["read"]}',
+                        '',
+                        tab='basic',
+                    )
+                ]
+                if number and (after := NOTES.get(case, {}).get(f'after fit {number.group(1)}'))
+                else []
+            ),
             *evolution,
         ]
     if ident == 'correlations':
-        text = 'The **Correlations** view shows which fitted parameters move together.'
+        text = (
+            'The **Correlations** view, opened above the chart, shows which fitted parameters '
+            'move together. Each cell pairs two parameters: blue is a positive correlation, red a '
+            'negative one, and the stronger the colour, the stronger the link.'
+        )
         if context.get('tied'):
             text += (
                 ' Compare it with the matrix before the constraint: the tied parameter now '
                 'follows its alias, so it has no row or column of its own.'
             )
-        tab = 'mainArea.tab.correlations'
         # A single crystal's fit is judged reflection by reflection first (Meas vs calc).
         judged = (
             [
@@ -947,8 +966,18 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
             if case.startswith('sc-')
             else []
         )
-        # Opened as the step shows, as the tour opens its tabs: it shows the matrix it explains.
-        return [*judged, step('Correlations', text, 'analysis', tab, '', open=True)]
+        # The tab opened for the card, which points at the matrix it explains, as the tour does.
+        return [
+            *judged,
+            step(
+                'Correlations',
+                text,
+                'analysis',
+                'correlations.grid',
+                '',
+                mainTab='mainArea.tab.correlations',
+            ),
+        ]
     if ident == 'calculated':
         if case.startswith('sc-'):
             # A single crystal's chart sets measured against calculated F²: with nothing measured
@@ -1022,6 +1051,28 @@ def tutorial_steps(case: str) -> list[dict]:
         # Keyed by the step's check, or by its title for a card without one.
         if isinstance(note := notes.get(item.get('check') or item['title']), str):
             item['text'] += f' {note}'
+    # Cards that show a setting the case depends on (its profile, background, k...), placed
+    # before or after the first step with that check: `before <check>` or `after <check>`.
+    for key, cards in notes.items():
+        place, _, check = str(key).partition(' ')
+        if place not in {'before', 'after'} or check.startswith('fit '):
+            continue
+        at = next((i for i, s in enumerate(steps) if s.get('check') == check), None)
+        if at is None:
+            raise SystemExit(f'{case}: app_tutorial_notes.yml {key!r} names no step')
+        at += place == 'after'
+        steps[at:at] = [
+            step(
+                c['title'],
+                c['text'],
+                c['page'],
+                c['target'],
+                '',
+                **({'tab': c['tab']} if 'tab' in c else {}),
+            )
+            for c in cards
+        ]
+    for item in steps:
         if len(item['title']) > TITLE_LIMIT:
             # A title is a few words on one line of the popup (owner record, 2026-11-11, item 10).
             raise SystemExit(f'{case}: step title {item["title"]!r} is longer than {TITLE_LIMIT}')
@@ -1408,12 +1459,21 @@ def build() -> dict:
             kept_tags[:1] + lesson_pages.time_tag(minutes.get(entry['id'])) + kept_tags[1:]
         )
     tutorials += lesson_pages.builtin_entries()
+    titles = {case: case_title(metadata['examples'][case]) for case in cases}
     for case in cases:
         entry = metadata['examples'][case]
-        origin = f' · {entry["origin"]}' if entry.get('origin') else ''
+        title = titles[case]
+        if list(titles.values()).count(title) > 1:
+            # Two cases of one sample on one instrument: the calculation and the scan say
+            # what they are.
+            values = entry.get('values', {})
+            if 'simulation' in values.get('purpose', []):
+                title += ', calculated'
+            elif 'sequential' in values.get('fittingMode', []):
+                title += ', scan'
         tutorials.append({
             'id': case,
-            'title': ' / '.join(entry['samples']) + origin,
+            'title': title,
             'description': entry.get('detail', ''),
             'project': 'temporary',
             'start': 'aside',
@@ -1423,6 +1483,12 @@ def build() -> dict:
             'steps': tutorial_steps(case),
         })
     return {'schema': current['schema'], 'tutorials': tutorials}
+
+
+def case_title(entry: dict) -> str:
+    """A case tutorial's title: its samples, then where it was measured."""
+    origin = f' · {entry["origin"]}' if entry.get('origin') else ''
+    return ' / '.join(entry['samples']) + origin
 
 
 def main() -> int:
