@@ -242,17 +242,7 @@ def compare_reference_parameter(case, parameter, actual, expected, objectives):
 
 
 def match_beer_observations(tmp_path, case):
-    start = CASES / case / 'project'
-    destination = tmp_path / 'project'
-    shutil.copytree(start, destination)
-    experiment = destination / 'experiments/expt_n2.edi'
-    text = experiment.read_text(encoding='utf-8')
-    # The published project supplies sigma=1 here; the original observation has no usable sigma.
-    experiment.write_text(
-        text.replace('2 130000.00 180000.00\n', '2 130000.00 180000.00\n3 40221.938 40221.940\n'),
-        encoding='utf-8',
-    )
-    project = edi.Project.load(destination)
+    project = load_case(tmp_path, case)
     raw = ROOT / 'tests/fixtures/multiphase/beer/data'
     observations = {}
     for bank in ('s2', 'n2'):
@@ -267,8 +257,6 @@ def match_beer_observations(tmp_path, case):
         }
         data = project.experiments[name].data
         masks = [(float(lo), float(hi)) for lo, hi in regions]
-        if bank == 'n2':
-            masks.append((40221.938, 40221.940))
         admitted = {
             float(x)
             for x, sigma in zip(data.time_of_flight, data.intensity_meas_su, strict=True)
