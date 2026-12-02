@@ -15,6 +15,7 @@ files of the newer of the latest release and the latest test build (edi ADR-0111
 import argparse
 import json
 import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 
@@ -29,7 +30,7 @@ from promote import (
     release_asset_from,
     repository_path,
 )
-from versions import TEST_BUILDS, is_version
+from versions import TEST_BUILDS, is_version, version_key
 
 
 def test_build_versions() -> frozenset[str]:
@@ -91,13 +92,56 @@ def stage(repo: str, components: Path, deliveries: Path, output: Path) -> str:
     return version
 
 
+def prunable(releases: list[dict], record: dict, newest: int = 2) -> list[str]:
+    """The test-build tags to delete once `record` (the new test build's) is served.
+
+    A test build stays while the testing index names one of its archives, or while it is one of
+    the `newest` test builds; the rest are deleted with their tags (edi ADR-0071).
+    """
+    named = {
+        entry['version']
+        for components in record['platforms'].values()
+        for entry in components.values()
+    }
+    builds = sorted(
+        (
+            item['tag_name']
+            for item in releases
+            if not item.get('draft') and is_version(item['tag_name'].removeprefix('v'))
+        ),
+        key=lambda tag: version_key(tag.removeprefix('v')),
+        reverse=True,
+    )
+    return [tag for tag in builds[newest:] if tag.removeprefix('v') not in named]
+
+
+def prune(record_path: Path) -> list[str]:
+    """Delete the test builds `prunable` names, with their tags; return them."""
+    record = json.loads(record_path.read_text(encoding='utf-8'))
+    tags = prunable(listed_releases(TEST_BUILDS), record)
+    for tag in tags:
+        subprocess.run(
+            ['gh', 'release', 'delete', tag, '--repo', TEST_BUILDS, '--cleanup-tag', '--yes'],
+            check=True,
+        )
+    return tags
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--repo', required=True)
-    parser.add_argument('--components', required=True, type=Path)
-    parser.add_argument('--deliveries', required=True, type=Path)
-    parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--repo')
+    parser.add_argument('--components', type=Path)
+    parser.add_argument('--deliveries', type=Path)
+    parser.add_argument('--output', type=Path)
+    parser.add_argument(
+        '--prune', type=Path, help="the published test build's components.json: delete the old"
+    )
     args = parser.parse_args()
+    if args.prune:
+        print(json.dumps({'deleted': prune(args.prune)}))
+        return
+    if not (args.repo and args.components and args.deliveries and args.output):
+        parser.error('--repo, --components, --deliveries and --output stage a test build')
     print(json.dumps({'version': stage(args.repo, args.components, args.deliveries, args.output)}))
 
 
