@@ -2046,19 +2046,32 @@ Popup {
         }
         return null;
     }
-    // The controls of the dialog or popup holding `target` other than `target`: what the callout keeps clear of.
-    function dialogControls(target) {
-        const popup = panel.popupOf(target);
+    function dialogOwner(popup) {
+        return popup ? ItemLocator.findUnder(popup, "tutorial.dialogOwner")?.owner ?? null : null;
+    }
+
+    function labelInkRect(label) {
+        const bounds = ItemLocator.visibleRect(label);
+        const usedWidth = Math.min(bounds.width, Math.ceil(label.contentWidth + label.leftPadding + label.rightPadding));
+        const unused = bounds.width - usedWidth;
+        const offset = label.horizontalAlignment === Text.AlignRight ? unused : label.horizontalAlignment === Text.AlignHCenter ? unused / 2 : 0;
+        return Qt.rect(bounds.x + offset, bounds.y, usedWidth, bounds.height);
+    }
+
+    // The controls of the dialog or popup holding the target, and the text the learner can read in a modeless tool.
+    function dialogControls(target, popup, emptyArea) {
         const found = [];
         if (popup === null)
             return found;
         const walk = item => {
             if (!item.visible)
                 return;
-            if (item !== target && ((item as T.AbstractButton) !== null || item instanceof TextInput || item instanceof TextEdit || (item as T.ComboBox) !== null) && ItemLocator.shown(item)) {
+            const label = emptyArea ? item as T.Label : null;
+            const occupied = item.tutorialKeepClear === true || (item as T.AbstractButton) !== null || item instanceof TextInput || item instanceof TextEdit || (item as T.ComboBox) !== null;
+            if (item !== target && (occupied || label) && ItemLocator.shown(item)) {
                 found.push({
                     name: item.objectName || qsTr("a dialog control"),
-                    rect: ItemLocator.visibleRect(item),
+                    rect: label && !occupied ? panel.labelInkRect(label) : ItemLocator.visibleRect(item),
                     popup
                 });
                 return;
@@ -2310,9 +2323,11 @@ Popup {
     }
 
     function protectedControls(window, item) {
-        const controls = item ? panel.dialogControls(item) : [];
         const dialog = item ? panel.popupOf(item) : null;
-        if (dialog)
+        const owner = panel.dialogOwner(dialog);
+        const emptyArea = owner?.tutorialAllowsEmptyArea && !owner.modal;
+        const controls = item ? panel.dialogControls(item, dialog, emptyArea) : [];
+        if (dialog && !emptyArea)
             controls.push({
                 name: qsTr("the open dialog"),
                 rect: ItemLocator.visibleRect(dialog),
@@ -2359,13 +2374,9 @@ Popup {
                 const label = child as T.Label;
                 if (!label || !label.text || !ItemLocator.shown(label))
                     continue;
-                const bounds = ItemLocator.visibleRect(label);
-                const usedWidth = Math.min(bounds.width, Math.ceil(label.contentWidth + label.leftPadding + label.rightPadding));
-                const unused = bounds.width - usedWidth;
-                const offset = label.horizontalAlignment === Text.AlignRight ? unused : label.horizontalAlignment === Text.AlignHCenter ? unused / 2 : 0;
                 controls.push({
                     name: label.objectName || label.text,
-                    rect: Qt.rect(bounds.x + offset, bounds.y, usedWidth, bounds.height)
+                    rect: panel.labelInkRect(label)
                 });
             }
         }
@@ -2631,7 +2642,7 @@ Popup {
     }
 
     function makeSpaceBesideDialog(popup, rect, dialogRect, controls) {
-        const owner = ItemLocator.findUnder(popup, "tutorial.dialogOwner")?.owner ?? null;
+        const owner = panel.dialogOwner(popup);
         if (!owner || panel.dockedDialog === owner)
             return false;
         const gap = panel.arrowReach - 0.5;

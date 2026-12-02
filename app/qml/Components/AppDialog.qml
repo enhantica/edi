@@ -16,6 +16,8 @@ EaElements.Dialog {
     // of their own, where Enter has nothing else to do.
     property bool enterAccepts: false
     property real tutorialX: NaN
+    // A modeless tool can designate its empty interior as available for a tutorial card.
+    property bool tutorialAllowsEmptyArea: false
 
     // Keep a modal dialog's contents above any running tutorial card.
     z: modal ? 2000 : 0
