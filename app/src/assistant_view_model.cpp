@@ -11096,8 +11096,8 @@ struct AssistantViewModel::State {
             reply(false,{{"status","refused"},{"code","invalid_arguments"},
                 {"message","The files were received without a task. Ask what the user wants before changing the project."}});return;
         }
-        // A write waits for a calculation in progress, as a person would (edi I-0353): the call is held and replayed
-        // once the calculation ends, for at most a minute; a running fit still answers busy.
+        // A write waits for a calculation in progress, as a person would: the call is held and replayed once the
+        // calculation ends, for at most a minute; a running fit still answers busy.
         if (!readonly && project && !project->fit()->nativeRunning() && project->calculating() && agent &&
             (!calculation_wait_clock.isValid() || calculation_wait_clock.elapsed() < 60000)) {
             if (!calculation_wait_clock.isValid()) calculation_wait_clock.start();
