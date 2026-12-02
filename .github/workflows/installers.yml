@@ -67,9 +67,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.pin.outputs.sha }}
-      linux_signing: ${{ steps.signing.outputs.linux }}
-      macos_signing: ${{ steps.signing.outputs.macos }}
-      windows_signing: ${{ steps.signing.outputs.windows }}
+      signing: ${{ steps.signing.outputs.runners }}
       notarise_app: ${{ steps.signing.outputs.notarise_app }}
     steps:
       - uses: actions/checkout@v5
@@ -89,12 +87,16 @@ jobs:
           WINDOWS_TEST_SIGNING: ${{ vars.CODESIGN_WIN_TEST_BUILDS }}
         run: |
           if [[ "$RELEASE" == true ]]; then
-            printf 'linux=1\nmacos=1\nwindows=1\n' >> "$GITHUB_OUTPUT"
+            printf 'runners={"ubuntu-24.04":true,"macos-15":true,"windows-2022":true}\n' >> "$GITHUB_OUTPUT"
           elif [[ "$TEST_BUILD" == true ]]; then
-            printf 'macos=1\nnotarise_app=1\n' >> "$GITHUB_OUTPUT"
             if [[ "$WINDOWS_TEST_SIGNING" == true ]]; then
-              printf 'windows=1\n' >> "$GITHUB_OUTPUT"
+              printf 'runners={"macos-15":true,"windows-2022":true}\n' >> "$GITHUB_OUTPUT"
+            else
+              printf 'runners={"macos-15":true}\n' >> "$GITHUB_OUTPUT"
             fi
+            echo 'notarise_app=1' >> "$GITHUB_OUTPUT"
+          else
+            echo 'runners={}' >> "$GITHUB_OUTPUT"
           fi
 
   # The crysta SDK, built once per crysta commit (edi ADR-0083).
@@ -152,7 +154,7 @@ jobs:
       && (github.event_name != 'pull_request' || github.base_ref == 'main')
     name: installer · ${{ matrix.runner == 'windows-2022' && 'Windows' || matrix.runner == 'macos-15' && 'macOS' || 'Linux' }}
     # Select the environment and signing flag from the same route (edi ADR-0091).
-    environment: ${{ needs.pin.outputs[matrix.signing] == '1' && 'codesign' || 'crysta-sdk' }}
+    environment: ${{ fromJSON(needs.pin.outputs.signing)[matrix.runner] && 'codesign' || 'crysta-sdk' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
@@ -160,13 +162,6 @@ jobs:
       # Every platform is written out; a Windows diagnostic (windows_only) drops Linux and macOS.
       matrix:
         runner: [ubuntu-24.04, macos-15, windows-2022]
-        include:
-          - runner: ubuntu-24.04
-            signing: linux_signing
-          - runner: macos-15
-            signing: macos_signing
-          - runner: windows-2022
-            signing: windows_signing
         exclude:
           - runner: ${{ inputs.windows_only && 'ubuntu-24.04' || 'none' }}
           - runner: ${{ inputs.windows_only && 'macos-15' || 'none' }}
@@ -175,7 +170,7 @@ jobs:
       EDI_INSTALLER_PREVIEW_DATE: ${{ needs.preview-version.outputs.date }}
       EDI_RELEASE_PLAN: ${{ inputs.release_plan_run && format('{0}/build/release-plan', github.workspace) || '' }}
       EDI_INSTALLER_VERSION: 0.0.${{ github.run_number }}.${{ github.run_attempt }}
-      EDI_CODESIGN: ${{ needs.pin.outputs[matrix.signing] }}
+      EDI_CODESIGN: ${{ fromJSON(needs.pin.outputs.signing)[matrix.runner] && '1' || '' }}
       EDI_NOTARISE_APP: ${{ matrix.runner == 'macos-15' && needs.pin.outputs.notarise_app || '' }}
     defaults:
       run:
@@ -708,14 +703,51 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python tools/release/prepare.py --repo "$GITHUB_REPOSITORY" --withdraw preview
 
+  macos-test-build-round-trip:
+    name: Open the quarantined macOS test build after updating
+    needs: [pin, preview-version, installers]
+    if: needs.pin.outputs.notarise_app == '1'
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Download the qualified macOS repository
+        uses: actions/download-artifact@v4
+        with:
+          name: installer-components-macOS-${{ github.run_attempt }}
+          path: macos-test-build-components
+      - name: Install 26.18, update, and open the quarantined app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.preview-version.outputs.version }}
+        shell: bash
+        run: |
+          mkdir -p macos-test-build-evidence
+          bash tools/installer/macos-test-build-roundtrip.sh "$VERSION" \
+            macos-test-build-components/testing/macos-arm64 macos-test-build-evidence \
+            2>&1 | tee macos-test-build-evidence/round-trip.log
+      - name: Upload the first-launch screen and verification results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-test-build-evidence-${{ github.run_attempt }}
+          path: macos-test-build-evidence/
+          if-no-files-found: warn
+
   publish-installers:
     name: Publish a test build
-    needs: installers
+    needs: [installers, macos-test-build-round-trip]
     if: >-
       ${{ !cancelled() && github.event_name == 'workflow_dispatch' && !inputs.windows_only
       && inputs.publish_components && inputs.release_plan_run == '' && !github.event.repository.private
       && github.ref == 'refs/heads/dev' && (inputs.prepare_preview_release || inputs.preview_run != '')
-      && (needs.installers.result == 'success' || (inputs.preview_run != '' && needs.installers.result == 'skipped')) }}
+      && ((needs.installers.result == 'success' && needs.macos-test-build-round-trip.result == 'success')
+      || (inputs.preview_run != '' && needs.installers.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     # A test build is a pre-release of enhantica/edi-test-builds holding the component archives it changed and each
     # platform's repository index, which the download host serves at repository/testing/ (edi ADR-0071). Built from

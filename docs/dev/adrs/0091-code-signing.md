@@ -187,6 +187,13 @@ kept on the bundle. This lets Gatekeeper assess the app delivered by a component
 the existing `codesign` environment, whose branch policy must allow `dev` for this exception. Pull requests, pushes and
 diagnostic dispatches keep their ordinary signing rules.
 
+The hosted macOS round trip installs the released 26.18 offline installer per user and updates it with that
+installation's Maintenance Tool. It uses the same run's qualified local component repository, so the first
+test build can be checked before the public testing feed exists. The job verifies the updated app's signature
+and Gatekeeper assessment, then opens the app with quarantine set. It uploads the full screen after ten
+seconds, the tool log, and the launch and screen capture statuses. A fresh test-build publication waits for
+the updated app to pass assessment and run.
+
 Windows test builds can use the existing DigiCert KeyLocker signer when the maintainers confirm capacity and set the
 repository variable `CODESIGN_WIN_TEST_BUILDS` to `true`. DigiCert documents an allowance of 1,000 signatures per
 certificate or renewal, with additional units available. Azure Artifact Signing includes 5,000 signatures per month

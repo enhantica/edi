@@ -68,6 +68,13 @@ PUBLISHERS = {
             'build/installer/pages/pages\nbuild/installer/pages/*.log',
         )
     },
+    'installers.yml/macos-test-build-round-trip': {
+        (
+            'artifact',
+            'macos-test-build-evidence-${{ github.run_attempt }}',
+            'macos-test-build-evidence/',
+        )
+    },
     'installers.yml/qualify-release': {
         ('artifact', 'qualified-release-plan-${{ github.run_attempt }}', 'release-plan')
     },
