@@ -2047,7 +2047,10 @@ Popup {
         return null;
     }
     function dialogOwner(popup) {
-        return popup ? ItemLocator.findUnder(popup, "tutorial.dialogOwner")?.owner ?? null : null;
+        if (!popup)
+            return null;
+        // Online search supplies its own content item and its own owner reference.
+        return ItemLocator.findUnder(popup, "onlineLoad.content")?.owner ?? ItemLocator.findUnder(popup, "tutorial.dialogOwner")?.owner ?? null;
     }
 
     function labelInkRect(label) {
@@ -2728,6 +2731,9 @@ Popup {
             if (!header)
                 return false;
             edge = ItemLocator.visibleRect(header);
+        } else if (target === "onlineLoad.source" || target === "onlineLoad.field.id" || target === "onlineLoad.search") {
+            above = target !== "onlineLoad.search";
+            bar = above ? "onlineFields" : "onlineResults";
         } else {
             const pickers = ItemLocator.find(window, "parameters.pickers");
             if (!pickers || !panel.isWithin(item, pickers))

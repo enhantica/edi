@@ -23,6 +23,7 @@ EaComponents.SideBarColumn {
     // False on a page without Continue (Report), or while the Continue area is hidden: nothing is drawn over the
     // text view's bottom.
     property bool underContinue: AppState.continueAreaShown
+    readonly property real tutorialSpaceAboveView: shown ? AppState.tutorialSpaceFor("textView") : 0
 
     readonly property bool everything: Preferences.textShow === "everything"
     // Everything shows the whole file; Editable only the categories the user sets.
@@ -89,12 +90,16 @@ EaComponents.SideBarColumn {
     // width, from the top of the tab's view — under the tab bar, or under the shared block selector — down to
     // the sidebar's bottom, with no border of its own. Continue, a pill with its own background, floats over
     // it, and the text scrolls clear of it.
+    Item {
+        width: tab.width
+        height: tab.tutorialSpaceAboveView
+    }
+
     Rectangle {
         id: container
 
-        y: tab.shown ? AppState.tutorialSpaceFor("textView") : 0
         width: tab.width
-        height: Math.max(AppSizes.textViewMinimumHeight, tab.height - y)
+        height: Math.max(AppSizes.textViewMinimumHeight, tab.height - tab.tutorialSpaceAboveView)
         color: EaStyle.Colors.textViewBackground
         Behavior on color {
             EaAnimations.ThemeChange {}

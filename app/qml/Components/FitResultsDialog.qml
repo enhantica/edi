@@ -275,7 +275,8 @@ AppDialog {
 
         readonly property bool shown: agreementTable.sourceModel !== null && agreementTable.sourceModel.count > 0
         // A long dataset list scrolls inside the table, so the dialog stays on the screen.
-        readonly property int maxRows: AppState.tutorialRunning && Window.window && Window.window.height <= 50 * EaStyle.Sizes.fontPixelSize ? 6 : 8
+        // Leave the summary and OK above the status bar when many banks fill a short window.
+        readonly property int maxRows: AppState.tutorialRunning && Window.window && Window.window.height <= 50 * EaStyle.Sizes.fontPixelSize && (dialog.agreement?.count ?? 0) >= 6 ? 3 : 8
         readonly property real tableHeight: Math.min(agreementTable.contentHeight, agreementTable.headerItem ? agreementTable.headerItem.height + EaStyle.Sizes.tableRowHeight * maxRows : agreementTable.contentHeight)
 
         // The table at its full width: the dataset column sized as a text (ADR-0103 rule 4), each factor its own
