@@ -41,7 +41,9 @@ steps:
     # The shared extinction coefficients: one value each for all six banks\nextinction = project.experiments['senju_1'].extinction\n\
     for name in ('coefficient_11', 'coefficient_22', 'coefficient_33'):\n    print(name, 'shared' if getattr(extinction, name).shared\
     \ else 'not shared')"
-  cli: 'python -m edi download-data sc-neut-tof_taurine-senju -d downloads
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data sc-neut-tof_taurine-senju -d downloads
 
     mv downloads/*/sc-neut-tof_taurine-senju senju
 
@@ -146,7 +148,7 @@ steps:
 
     # clear Shared for x11: remove its row, so each bank has its own x11 again
 
-    sed -i ''/^senju_1.extinction.coefficient_11$/d'' senju/analysis/analysis.edi
+    perl -ni -e ''print unless /^senju_1\.extinction\.coefficient_11$/'' senju/analysis/analysis.edi
 
     echo ''after clearing x11:''
 
@@ -154,7 +156,7 @@ steps:
 
     # tick it again: put the row back, banks 2 to 6 use bank 1''s x11 once more
 
-    sed -i ''/^_parametric_fit_shared.parameter_unique_name$/a senju_1.extinction.coefficient_11'' senju/analysis/analysis.edi
+    perl -pi -e ''$_ .= "senju_1.extinction.coefficient_11\n" if /^_parametric_fit_shared\.parameter_unique_name$/'' senju/analysis/analysis.edi
 
     echo ''after ticking x11 again:''
 
@@ -306,8 +308,8 @@ steps:
     \      aliases.append(f'x{c}_{b} senju_{b}.extinction.coefficient_{c}')\n        if b > 1:\n            constraints.append(f'x{c}_{b}\
     \ \"x{c}_{b} = x{c}_1\"')\ntied = ('loop_\\n_alias.id\\n_alias.parameter_unique_name\\n' + '\\n'.join(aliases) + '\\n\\\
     n'\n        'loop_\\n_constraint.id\\n_constraint.expression\\n' + '\\n'.join(constraints) + '\\n')\np.write_text(text[:start]\
-    \ + tied + text[end:])\nPY\n# banks 2 to 6 take their coefficients from the constraints, so they are fixed\nsed -i 's/^\\\
-    (_extinction.coefficient_\\(11\\|22\\|33\\)\\) 0()$/\\1 0/' ties/experiments/senju_[2-6].edi\n# the first two alias rows\
+    \ + tied + text[end:])\nPY\n# banks 2 to 6 take their coefficients from the constraints, so they are fixed\nperl -pi -e\
+    \ 's/^(_extinction\\.coefficient_(11|22|33)) 0\\(\\)$/$1 0/' ties/experiments/senju_[2-6].edi\n# the first two alias rows\
     \ and the first constraint row\nsed -n '/^_alias.id/,/^$/p' ties/analysis/analysis.edi | head -4\nsed -n '/^_constraint.id/,/^$/p'\
     \ ties/analysis/analysis.edi | head -3\npython -m edi fit ties\n# the same fit: x11 about 0.0584 and reduced χ² 30.27\n\
     grep -H '_extinction.coefficient_11' ties/experiments/senju_1.edi ties/experiments/senju_2.edi"
