@@ -237,17 +237,20 @@ def report_parameters(case: str, report: dict) -> dict:
     return parameters
 
 
-def beer_comparison(case: str, report: dict) -> tuple[list[str], list[str]]:
+def beer_comparison(case: str, report: dict) -> tuple[list[str], list[str], dict]:
     try:
         oracles = reference_oracles()
         reference = oracles.beer_reference_banks()
-        problems = oracles.beer_project_problems(CASES / case / 'project', reference)
+        evidence: dict = {'banks': {}}
+        problems = oracles.beer_project_problems(
+            CASES / case / 'project', reference, evidence=evidence['banks']
+        )
         failed, questions = oracles.compare_beer_report(
-            report, reference, comparable_inputs=not problems
+            report, reference, comparable_inputs=not problems, evidence=evidence
         )
     except (ImportError, OSError, ValueError, KeyError, TypeError, StopIteration) as error:
-        return [f'independent BEER comparison unavailable: {error}'], []
-    return problems + failed, questions
+        return [f'independent BEER comparison unavailable: {error}'], [], {}
+    return problems + failed, questions, evidence if 'parameters' in evidence else {}
 
 
 def compare(case: str, report: dict) -> dict:
@@ -263,7 +266,9 @@ def compare(case: str, report: dict) -> dict:
         'n_points_fitted': report.get('n_points'),
         **{f'bank.{bank["name"]}.rwp': bank.get('rwp') for bank in report.get('banks', [])},
     }
-    failed, questions = beer_comparison(case, report) if case == BEER_CASE else ([], [])
+    failed, questions, evidence = (
+        beer_comparison(case, report) if case == BEER_CASE else ([], [], {})
+    )
     pins, unmatched = [], []
     if expected.get('schema') != 1:
         failed.append('missing or invalid example expectations')
@@ -294,12 +299,15 @@ def compare(case: str, report: dict) -> dict:
             failed.append(f'{key} {value} vs {spec["value"]}')
         else:
             pins.append(f'{key} {value} vs {spec["value"]}')
-    return {
+    result = {
         'failed': failed,
         'pins_differ': pins,
         'not_compared': unmatched,
         'reference_questions': questions,
     }
+    if evidence and not failed:
+        result['below_reference'] = evidence
+    return result
 
 
 def planned_stages(case: str, family: str) -> list[tuple[str, str]]:
@@ -949,8 +957,12 @@ def check_run(case: str, out: Path, code: int, args: argparse.Namespace, *, show
         if args.judge
         else {'verdict': 'not run', 'notes': ''}
     )
+    saved = recording(case, exchange, calls, report, show=show)
+    if evidence := row['numbers'].get('below_reference'):
+        evidence['edi_revision'] = saved['edi_revision']
+        evidence['fixture_digest'] = saved['fixture_digest']
     (out / 'recording.json').write_text(
-        json.dumps(recording(case, exchange, calls, report, show=show), indent=1) + '\n',
+        json.dumps(saved, indent=1) + '\n',
         encoding='utf-8',
     )
     row['green'] = (
@@ -1011,6 +1023,8 @@ def summary(rows: list[dict], output: Path, pairs: dict, *, release: bool, green
         questions = row['numbers'].get('reference_questions', [])
         if questions:
             numbers += f' ({len(questions)} reference question{"s" if len(questions) > 1 else ""})'
+        if row['numbers'].get('below_reference'):
+            numbers += ' · [below-reference evidence](summary.json)'
         rules = 'ok' if not row['compliance'] else '; '.join(row['compliance'])[:120]
         shown = f'{chi:.4g}' if isinstance(chi, float) else '—'
         cells = [

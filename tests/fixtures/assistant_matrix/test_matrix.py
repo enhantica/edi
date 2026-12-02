@@ -160,9 +160,28 @@ def beer_report_at(report, objective):
 
 
 def test_beer_requires_the_weighted_fullprof_objective(beer_report, beer_objective):
-    assert not matrix.compare(matrix.BEER_CASE, beer_report)['failed'], (
+    numbers = matrix.compare(matrix.BEER_CASE, beer_report)
+    assert not numbers['failed'], (
         'The recorded lower BEER fit must pass on the matched observations and weights'
     )
+    evidence = numbers['below_reference']
+    assert evidence['observation_count'] == dict.fromkeys(
+        ('edi', 'fullprof'), beer_report['n_points']
+    )
+    assert evidence['free_parameter_count'] == dict.fromkeys(
+        ('edi', 'fullprof'), beer_report['n_free']
+    )
+    assert (
+        evidence['reduced_chi_square']['edi']
+        < evidence['reduced_chi_square']['accepted_interval'][0]
+    )
+    for row in beer_report['banks']:
+        bank = evidence['banks'][row['name']]
+        assert bank['fullprof'] == bank['edi']
+        assert bank['edi']['count'] == row['n_points']
+        assert len(bank['edi']['mask_sha256']) == 64
+        assert bank['observations_and_uncertainties_match']
+    assert set(evidence['parameters']) == {row['name'] for row in beer_report['parameters']}
     for changed in (
         {'n_points': beer_report['n_points'] + 1},
         {'n_free': beer_report['n_free'] - 1},
@@ -181,9 +200,11 @@ def test_beer_requires_the_weighted_fullprof_objective(beer_report, beer_objecti
         )
     upper = 1.01 * beer_objective.upper
     boundary = beer_report_at(beer_report, upper)
-    assert not matrix.compare(matrix.BEER_CASE, boundary)['failed'], (
+    boundary_numbers = matrix.compare(matrix.BEER_CASE, boundary)
+    assert not boundary_numbers['failed'], (
         'The widened FullProf upper bound is included in the comparison'
     )
+    assert 'below_reference' not in boundary_numbers
     high = beer_report_at(beer_report, upper + 0.0001)
     assert any(
         'above' in problem for problem in matrix.compare(matrix.BEER_CASE, high)['failed']
@@ -217,6 +238,7 @@ def test_beer_rejects_a_lower_objective_on_different_inputs(
     assert any(reason in problem for problem in numbers['failed']), (
         'An equal count or lower objective must never hide a changed BEER input'
     )
+    assert 'below_reference' not in numbers
 
 
 def test_beer_lower_objective_still_checks_every_parameter(beer_report, beer_objective):
@@ -226,7 +248,13 @@ def test_beer_lower_objective_still_checks_every_parameter(beer_report, beer_obj
     assert not numbers['failed'], 'A finite difference at the lower comparable fit is a question'
     (question,) = numbers['reference_questions']
     reference = matrix.load(matrix.ROOT / 'tests/fixtures/cwl_family/beer-fullprof.json', {})
-    expected, _ = reference['parameters'][first['name']]
+    expected, tolerance = reference['parameters'][first['name']]
+    assert numbers['below_reference']['parameters'][first['name']] == {
+        'edi': changed['value'],
+        'fullprof': expected,
+        'absolute_limit': tolerance,
+        'reference_question': question,
+    }
     observed_objective = beer_report['reduced_chi_square']
     reference_objective = beer_objective.value
     assert all(

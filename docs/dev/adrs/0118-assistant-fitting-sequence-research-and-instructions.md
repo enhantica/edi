@@ -154,6 +154,10 @@ asks the signed-in ChatGPT account (GPT-6.2 Sol at medium effort) to fit it, and
 error or a refused call, the standard fit's numbers meet the example's references, the tool calls follow the
 instructions, a judge (the same model at high effort) reads the transcript, and both modes reach the same result. It
 writes a summary table and the logs; CI replays the recorded exchanges only.
+For a fit admitted below the FullProf interval, the summary retains the objective and interval, the observation
+counts and free counts, each bank's included mask and weight on both sides, and each fitted value with its
+reference and absolute limit or reference question. The mask digest is SHA-256 over the sorted included
+coordinates encoded as big-endian binary64 values.
 
 Capture uses ChatGPT GPT-6.2 Sol at medium effort through the bundled Codex 0.172.0 runtime
 (owner, 2026-12-02). `tools/assistant_matrix.py --capture --approve` runs the seven comparison cases with

@@ -1,5 +1,6 @@
 """Read the independent FullProf results used by the assistant sequence checks."""
 
+import hashlib
 import json
 import math
 import struct
@@ -182,11 +183,17 @@ def beer_banks():
     return [(bank.weight, 0.0005, bank.residual_rows) for bank in beer_reference_banks().values()]
 
 
-def beer_project_problems(project, reference_banks):
+def observation_mask_sha256(observations):
+    """Hash the sorted included coordinates as big-endian binary64 values."""
+    return hashlib.sha256(b''.join(struct.pack('!d', x) for x in sorted(observations))).hexdigest()
+
+
+def beer_project_problems(project, reference_banks, *, evidence=None):
     """Compare the matrix's actual project inputs to the archived fitted observations."""
     problems = []
     expected_weights = {name: bank.weight for name, bank in reference_banks.items()}
-    if joint_weights(project / 'analysis/analysis.edi') != expected_weights:
+    weights = joint_weights(project / 'analysis/analysis.edi')
+    if weights != expected_weights:
         problems.append('BEER project weights differ from the FullProf W_PAT weights')
     for name, bank in reference_banks.items():
         path = project / f'experiments/{name}.edi'
@@ -197,10 +204,25 @@ def beer_project_problems(project, reference_banks):
             (tuple(map(float, line.split())) for line in lines[start:end]),
             experiment_exclusions(path),
         )
-        if observed != bank.observations:
+        observations_match = observed == bank.observations
+        if not observations_match:
             problems.append(
                 f'BEER {name} fitted observations differ from the FullProf mask or data'
             )
+        if evidence is not None:
+            evidence[name] = {
+                'edi': {
+                    'count': len(observed),
+                    'mask_sha256': observation_mask_sha256(observed),
+                    'weight': weights.get(name),
+                },
+                'fullprof': {
+                    'count': len(bank.observations),
+                    'mask_sha256': observation_mask_sha256(bank.observations),
+                    'weight': bank.weight,
+                },
+                'observations_and_uncertainties_match': observations_match,
+            }
     return problems
 
 
@@ -217,11 +239,10 @@ def finite_number(value):
     return type(value) in {int, float} and math.isfinite(value)
 
 
-def compare_beer_report(report, reference_banks, *, comparable_inputs):
+def compare_beer_report(report, reference_banks, *, comparable_inputs, evidence=None):
     """Admit a lower objective only after checking population, weights and fitted directions."""
-    catalogue = json.loads(
-        (ROOT / 'tests/fixtures/cwl_family/beer-fullprof.json').read_text(encoding='utf-8')
-    )
+    catalogue_path = 'tests/fixtures/cwl_family/beer-fullprof.json'
+    catalogue = json.loads((ROOT / catalogue_path).read_text(encoding='utf-8'))
     free = catalogue['n_free']
     reference = reduced_reference(
         [(bank.weight, 0.0005, bank.residual_rows) for bank in reference_banks.values()], free
@@ -231,12 +252,30 @@ def compare_beer_report(report, reference_banks, *, comparable_inputs):
     )
     if failed:
         return failed, []
-    return compare_beer_parameters(
+    objective = report['reduced_chi_square']
+    lower, upper = reference.lower * 0.99, reference.upper * 1.01
+    parameters = {} if evidence is not None and objective < lower else None
+    failed, questions = compare_beer_parameters(
         report.get('parameters', []),
         catalogue['parameters'],
-        (report['reduced_chi_square'], reference.value),
+        (objective, reference.value),
         comparable_inputs=comparable_inputs,
+        evidence=parameters,
     )
+    if parameters is not None and not failed:
+        evidence.update({
+            'fullprof_input': str(BEER_ARCHIVE.relative_to(ROOT) / 'duplex_mode6-IRF.pcr'),
+            'fullprof_parameters': catalogue_path,
+            'reduced_chi_square': {
+                'edi': objective,
+                'fullprof': reference.value,
+                'accepted_interval': [lower, upper],
+            },
+            'observation_count': {'edi': report['n_points'], 'fullprof': reference.points},
+            'free_parameter_count': {'edi': report['n_free'], 'fullprof': free},
+            'parameters': parameters,
+        })
+    return failed, questions
 
 
 def beer_report_metric_problems(
@@ -294,7 +333,7 @@ def beer_report_metric_problems(
     return failed
 
 
-def compare_beer_parameters(rows, expected, objectives, *, comparable_inputs):
+def compare_beer_parameters(rows, expected, objectives, *, comparable_inputs, evidence=None):
     values = {row['name']: row.get('value') for row in rows}
     tied = {'ferrite.atom_site.Fe.adp_iso', 'austenite.atom_site.Fe.adp_iso'}
     if (
@@ -310,6 +349,7 @@ def compare_beer_parameters(rows, expected, objectives, *, comparable_inputs):
     failed, questions = [], []
     for name, value in values.items():
         target, uncertainty = expected[name]
+        comparison = {'edi': value, 'fullprof': target, 'absolute_limit': uncertainty}
         if not finite_number(value):
             failed.append(f'BEER {name} is missing a finite reference quantity')
         elif abs(value - target) > uncertainty:
@@ -317,9 +357,13 @@ def compare_beer_parameters(rows, expected, objectives, *, comparable_inputs):
                 f'{BEER_CASE} {name}: edi {value}, FullProf {target}; '
                 f'reduced chi-square edi {objective:.6g}, FullProf {reference_value:.6g}'
             )
-            (questions if comparable_inputs and objective <= reference_value else failed).append(
-                detail
-            )
+            if comparable_inputs and objective <= reference_value:
+                questions.append(detail)
+                comparison['reference_question'] = detail
+            else:
+                failed.append(detail)
+        if evidence is not None:
+            evidence[name] = comparison
     return failed, questions
 
 
