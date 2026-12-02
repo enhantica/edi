@@ -17,10 +17,10 @@ class QTimer;
 
 namespace edi_app {
 
-/// A release's place in the order (edi ADR-0106): year, form, then the numbers. Old YYYY.MM.N releases come before
-/// the YY.N releases of their year, which plain numbers would not give (26.17 < 2026.11.31).
+/// A release's place in the order (edi ADR-0106): year, form, release counter and preview counter.
+/// For example, 2026.11.31 < 26.18 < 26.18.1 < 26.19.
 using ReleaseKey = std::array<quint64, 4>;
-/// The key of a YY.N or old YYYY.MM.N version, or none for anything else.
+/// The key of a YY.N, YY.N.P or old YYYY.MM.N version, or none for other forms.
 std::optional<ReleaseKey> release_version_key(const QString& value);
 /// An update stopped between moving the installed Maintenance Tool's files aside and moving the new ones in leaves the
 /// only usable copy as `<item>.old` (ADR-0109): the bundle holding `executable` on macOS, `installer-runtime` beside

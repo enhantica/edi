@@ -28,7 +28,7 @@ from plan import (
     validate_history,
     version_key,
 )
-from versions import TEST_BUILDS
+from versions import TEST_BUILDS, is_preview, next_preview_version
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -79,7 +79,8 @@ def merged_requests(repo: str) -> list[dict]:
     return [json.loads(line) for line in content.splitlines()]
 
 
-def calendar_tags(repo: str) -> list[str]:
+def calendar_tags(repo: str, *, prerelease: bool = False) -> list[str]:
+    """Versions held by a tag or draft in the selected channel."""
     content = subprocess.check_output([
         'gh',
         'api',
@@ -93,21 +94,27 @@ def calendar_tags(repo: str) -> list[str]:
     tags.extend(
         item['tag_name'].removeprefix('v')
         for item in list_releases(repo)
-        if item['draft'] and item['tag_name'].startswith('v')
+        if item['draft'] and item['prerelease'] == prerelease and item['tag_name'].startswith('v')
     )
-    return [tag for tag in tags if is_version(tag)]
+    return [tag for tag in tags if is_version(tag) and is_preview(tag) == prerelease]
 
 
-def counter_tags(repo: str) -> list[str]:
-    """The versions the next number must pass: this repository's and the test builds' (ADR-0071).
+def allocate_preview(repo: str) -> str:
+    """Advance the preview sequence of the latest published stable release."""
+    latest = json.loads(subprocess.check_output(['gh', 'api', f'repos/{repo}/releases/latest']))
+    tag = latest['tag_name']
+    if latest['draft'] or latest['prerelease'] or not tag.startswith('v'):
+        raise ValueError('Preview numbering requires the latest published stable release')
+    return next_preview_version(
+        tag[1:],
+        [
+            *calendar_tags(repo, prerelease=True),
+            *calendar_tags(TEST_BUILDS, prerelease=True),
+        ],
+    )
 
-    A test build's pre-release holds its number once its reservation draft here is withdrawn.
-    """
-    tags = calendar_tags(repo)
-    return tags if repo == TEST_BUILDS else [*tags, *calendar_tags(TEST_BUILDS)]
 
-
-# A release tag in either form, old YYYY.MM.N or YY.N (versions.py).
+# A release or preview tag (versions.py).
 CALENDAR_TAG = re.compile('v' + PATTERN)
 
 
@@ -179,12 +186,14 @@ def reserve_identity(
     lag behind a draft just created, so read it again with up to three minutes of retry pauses.
     """
     for _ in range(attempts):
+        releases = list_releases(repo)
         own = [
             item
-            for item in list_releases(repo)
+            for item in releases
             if item['target_commitish'] == commit
             and item['prerelease'] == prerelease
             and CALENDAR_TAG.fullmatch(item['tag_name'])
+            and is_preview(item['tag_name'][1:]) == prerelease
         ]
         published = [item['tag_name'] for item in own if not item['draft']]
         if published:
@@ -197,7 +206,17 @@ def reserve_identity(
                 raise ValueError('The draft for this source records no release date')
             date = datetime.date.fromisoformat(recorded)
         else:
-            date, version = today, next_calendar_version(counter_tags(repo), today)
+            date = today
+            version = (
+                allocate_preview(repo)
+                if prerelease
+                else next_calendar_version(calendar_tags(repo), today)
+            )
+            if not prerelease and any(
+                item['draft'] and item['prerelease'] and item['tag_name'] == 'v' + version
+                for item in releases
+            ):
+                raise ValueError(f'Legacy preview draft v{version} holds the next stable tag')
             payload = {
                 'tag_name': 'v' + version,
                 'target_commitish': commit,

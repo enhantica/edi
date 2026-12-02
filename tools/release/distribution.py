@@ -67,7 +67,7 @@ from promote import (  # noqa: E402
     withheld,
 )
 from render_package_index import RELEASES, write_package_index  # noqa: E402
-from versions import PATTERN, TEST_BUILDS, version_key  # noqa: E402
+from versions import STABLE_PATTERN, TEST_BUILDS, version_key  # noqa: E402
 
 PROJECT = 'easydiffraction'
 
@@ -236,7 +236,7 @@ def redirect_rules(where: str, platform: str, test_builds: list[str] = ()) -> st
     if test_builds:
         versions = '|'.join(re.escape(version) for version in test_builds)
         rules.append((f'({versions})', f'https://github.com/{TEST_BUILDS}/releases/download'))
-    rules.append((f'({PATTERN})', RELEASES))
+    rules.append((f'({STABLE_PATTERN})', RELEASES))
     return ''.join(
         'RewriteCond %{REQUEST_FILENAME} !-f\n'
         f'RewriteRule ^{where}/({COMPONENT_ID})/{versions}({ARCHIVE_NAME})$'
