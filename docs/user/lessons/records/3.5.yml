@@ -79,33 +79,24 @@ steps:
     result = project.analysis.fit()
 
     free_before, chi2_before = len(result.values), result.reduced_chi_square'
-  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
-
+  cli: |-
+    # Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
     python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
-
     mv downloads/*/pd-neut-cwl_lbco-hrpt lbco
-
-    # The case ties Ba''s B iso to La''s: rewrite the analysis file without its aliases and constraint
-
-    cat > lbco/analysis/analysis.edi <<''EOF''
-
+    # The case ties Ba's B iso to La's: rewrite the analysis file without its aliases and constraint
+    cat > lbco/analysis/analysis.edi <<'EOF'
     _edi.schema_version 3
-
 
     _fitting_mode.type single
 
-
     _minimizer.type crysta
-
     EOF
-
-    # Free Ba''s B iso
-
-    perl -pi -e ''s/^(Ba .* [0-9.]+) Biso$/${1}() Biso/'' lbco/structures/lbco.edi
-
-    grep ''Biso$'' lbco/structures/lbco.edi
-
-    python -m edi fit lbco'
+    # Free Ba's B iso
+    perl -pi -e 's/^(Ba .* [0-9.]+) Biso$/${1}() Biso/' lbco/structures/lbco.edi
+    grep 'Biso$' lbco/structures/lbco.edi
+    # Save the full-precision fit output separately from the rounded project file.
+    python -m edi fit lbco --report machine --verbosity full > untied-fit.txt
+    grep -E '^(converged|n_free|reduced_chi_square|rwp)=' untied-fit.txt
   callouts:
   - title: Start on the Project page
     text: 'Before this: lessons 2.5 and 3.4. This lesson opens the HRPT fitting example, so it needs nothing saved from them.
@@ -213,13 +204,13 @@ steps:
     print(f''Ba: {ba.value:.2f} ± {ba.uncertainty:.2f} Å²'')
 
     la_su_before = la.uncertainty'
-  cli: '# B iso of La and Ba, with its s.u. in brackets in units of the last digit,
-
-    # and the fit''s free count and reduced χ²; keep a copy to compare in step 8
-
-    grep -E ''^(La|Ba) '' lbco/structures/lbco.edi | tee before.txt
-
-    grep -E ''^_fit_result.(n_free_parameters|reduced_chi_square) '' lbco/analysis/analysis.edi | tee -a before.txt'
+  cli: |-
+    # B iso of La and Ba, with its s.u. in brackets in units of the last digit,
+    # and the fit's free count and reduced χ²; keep a copy to compare in step 8
+    grep -E '^(La|Ba) ' lbco/structures/lbco.edi | tee before.txt
+    grep -E '^_fit_result.(n_free_parameters|reduced_chi_square) ' lbco/analysis/analysis.edi | tee -a before.txt
+    # The machine output retains more digits for the values and their uncertainties.
+    grep -E '^param\.(La|Ba)\.adp_iso\.(value|uncertainty)=' untied-fit.txt
   callouts:
   - title: Read the La uncertainty
     text: The **s.u.** of La B iso, its standard uncertainty (how precisely the data fix the value), is 15 Å². The **Value**
@@ -235,7 +226,8 @@ steps:
     tab: basic
   explain: The fitted values are about 0.5 Å². The s.u. are about 15 Å² for La and 25 Å² for Ba, so the data separate them
     poorly. The CLI saves the values rounded to their uncertainties as 1(15) and 1(25). It recalculates reduced χ² for the
-    saved model as 1.70092. The in-memory fit ended at 1.30.
+    saved model as 1.70092. The in-memory fit ended at 1.30. The CLI also records the fit before rounding in `untied-fit.txt`.
+    Use those B iso values to start the tied fit.
 - id: step-04
   action: Fix the Ba displacement.
   interfaces:
@@ -243,11 +235,20 @@ steps:
   - python
   - cli
   python: ba.free = False
-  cli: '# Fix Ba''s B iso: remove the s.u. bracket after its value; the value stays
-
-    perl -pi -e ''s/^(Ba .* [0-9.]+)\([0-9]*\) Biso$/$1 Biso/'' lbco/structures/lbco.edi
-
-    grep ''^Ba '' lbco/structures/lbco.edi'
+  cli: |-
+    # Restore La and Ba B iso from the fit output before fixing Ba.
+    # La keeps its free flag. Ba has no brackets because it is fixed.
+    la=$(awk -F= '$1 == "param.La.adp_iso.value" {print $2}' untied-fit.txt)
+    ba=$(awk -F= '$1 == "param.Ba.adp_iso.value" {print $2}' untied-fit.txt)
+    test -n "$la" && test -n "$ba"
+    structure=lbco/structures/lbco.edi
+    awk -v la="$la" -v ba="$ba" '
+        $1 == "La" && $2 == "La" && $NF == "Biso" {$9 = la "()"}
+        $1 == "Ba" && $2 == "Ba" && $NF == "Biso" {$9 = ba}
+        {print}
+    ' "$structure" > "$structure.tmp"
+    mv "$structure.tmp" "$structure"
+    grep -E '^(La|Ba) ' "$structure"
   callouts:
   - title: Fix the Ba displacement
     text: Clear **Free** for **Ba B iso**.
@@ -256,7 +257,8 @@ steps:
     check: untick:structure.atom_sites.Ba.adp_iso
     tab: basic
   explain: 'Fixing Ba holds it at its present value. The equation of the next step is a different operation: it sets Ba from
-    La at every fit iteration.'
+    La at every fit iteration. The CLI first restores both B iso values from the fit output because the saved project rounded
+    them to 1 Å².'
 - id: step-05
   action: Apply the biso_Ba = biso_La equation using 2.5.
   interfaces:
@@ -362,7 +364,8 @@ steps:
   python: "def read_tie_start(preamble):\n    print(f'Tied start, reduced χ²: {preamble.pre_fit.reduced_chi_square:.6f}')\n\
     \nresult = project.analysis.fit(on_start=read_tie_start)\nprint(f'Tied end, reduced χ²: {result.reduced_chi_square:.6f}')\n\
     project.display.fit.results()"
-  cli: python -m edi fit lbco
+  cli: |-
+    python -m edi fit lbco | tee tied-fit.txt
   callouts:
   - title: Return to the Pattern view
     text: Open **Pattern** in Analysis to see the fitted curve and the residual.
@@ -386,8 +389,8 @@ steps:
     page: analysis
     target: fit.results.ok
     check: results-closed
-  explain: The App and Python retain the untied fit in memory. Reduced χ² starts and ends at 1.30. The CLI starts at 1.70
-    because it reloads the rounded values from step 1. It ends at 1.30 with the same 15 free parameters.
+  explain: The App and Python retain the untied fit in memory. The CLI starts from its saved project with La and Ba B iso
+    restored from the untied fit output. In each interface reduced χ² starts and ends at about 1.30, with 15 free parameters.
 - id: step-07
   action: Check that the La/Ba pair has left the correlations.
   interfaces:
@@ -438,8 +441,8 @@ steps:
     page: analysis
     target: parameters.su@structure.atom_sites.La.adp_iso
     tab: basic
-  explain: With the tie in place, the fit has 15 free parameters instead of 16. Both fits end at reduced χ² 1.30. The CLI
-    start of 1.70 comes from reloading the files after the first fit. The La s.u. falls from about 15 Å² to 0.028 Å².
+  explain: With the tie in place, the fit has 15 free parameters instead of 16. Both fits end at reduced χ² 1.30. On the CLI,
+    compare the live fit outputs in `untied-fit.txt` and `tied-fit.txt`. The La s.u. falls from about 15 Å² to 0.028 Å².
 results:
 - 'Before the tie: 16 free parameters, reduced χ² 1.30 at the end of the fit, La/Ba correlation −1.00, La B iso 0.51 ± 15
   Å². The saved files give `La La 0 0 0 a 1 0.5 1(15) Biso` and `_fit_result.reduced_chi_square 1.70092`, for the values rounded
