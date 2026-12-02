@@ -484,6 +484,9 @@ private slots:
                           QJsonDocument(QJsonObject{{"version", 1}, {"accounts", QJsonArray{other, account}}})
                               .toJson(QJsonDocument::Compact));
         settings.setValue("Assistant/activeAccount", provider + "/" + id);
+        if (scenario == "copilot-partial-catalogue")
+            settings.setValue(key + "/Accounts/" + QString::fromLatin1(id.toUtf8().toHex()) + "/selection",
+                              QStringList{"unlisted-model", "high"});
         const auto foreignThread = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const QJsonObject foreign{
             {"thread", foreignThread}, {"originator", "edi"}, {"account", otherId},
@@ -658,6 +661,13 @@ private slots:
         }
         QTRY_VERIFY2_WITH_TIMEOUT(assistant->state() == "idle" && assistant->draftAdmissionReady(),
                                  qPrintable(assistant->lastError()), 3000);
+        if (scenario == "copilot-partial-catalogue") {
+            QCOMPARE(assistant->selectedModel(), QString("gpt-4.1"));
+            QVERIFY2(assistant->lastError().isEmpty(), qPrintable(assistant->lastError()));
+            return;
+        }
+        if (scenario == "copilot-late-default")
+            QCOMPARE(assistant->selectedModel(), QString("gpt-4.1"));
         if (provider == "claude" && !attachLater) {
             assistant->setSelectedModel("sonnet");
             QVERIFY2(assistant->selectedModel() == "sonnet", "The selected model must come from Claude's readback");
@@ -1020,6 +1030,10 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(assistant->state(), QString("idle"), 3000);
         QVERIFY2(!connectionDropped && assistant->connected(),
                  "The account must stay connected through the tool reply");
+        if (scenario == "copilot-late-default") {
+            QCOMPARE(assistant->selectedModel(), QString("gpt-6.2-sol"));
+            QCOMPARE(assistant->selectedEffort(), QString("medium"));
+        }
         if (provider == "copilot") {
             // The plan's premium-request quota, read through the CLI's server mode: 52 % remaining is 48 % used.
             const auto planUsed = [&] {
@@ -1237,7 +1251,8 @@ private slots:
                                      "copilot-question-at-limit", "copilot-question-exit-before-receipt", "copilot-question-late-output",
                                      "copilot-question-receipt-then-exit",
                                      "copilot-settings-kept", "copilot-settings-no-default", "copilot-bridge-lost",
-                                     "copilot-late-name", "wrong-host"}) {
+                                     "copilot-late-name", "wrong-host", "copilot-partial-catalogue",
+                                     "copilot-late-default"}) {
             const auto folder = scratch.filePath(QString::fromLatin1(scenario));
             QVERIFY(QDir().mkpath(folder + "/home"));
             QFile fixture(folder + "/case.json");
@@ -2802,6 +2817,58 @@ private slots:
         settings.sync();
         QCOMPARE(settings.value(key).toStringList(), explicitChoice);
     }
+#ifndef __EMSCRIPTEN__
+    void legacyModelPreferenceUsesTheSavedAccount() {
+        edi_app::use_fresh_settings();
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        const auto path = edi_app::settings_file_path();
+        QSettings settings(path, QSettings::IniFormat);
+        settings.beginGroup("Assistant");
+        QVariantMap previous;
+        for (const auto& key : settings.allKeys()) previous.insert(key, settings.value(key));
+        settings.remove("");
+        settings.endGroup();
+        settings.sync();
+        const auto restore = qScopeGuard([&] {
+            settings.beginGroup("Assistant");
+            settings.remove("");
+            for (auto it = previous.cbegin(); it != previous.cend(); ++it) settings.setValue(it.key(), it.value());
+            settings.endGroup();
+            settings.sync();
+        });
+        edi_app::AssistantAccounts accounts(path, {});
+        const edi_app::AssistantAccountRecord original{"original", edi_app::AssistantProviderId::ChatGpt,
+                                                       {}, "original@example.invalid", {}, {}};
+        const edi_app::AssistantAccountRecord first{"first", edi_app::AssistantProviderId::Copilot,
+                                                    "/first", "first@example.invalid", {}, "github.com"};
+        const edi_app::AssistantAccountRecord second{"second", edi_app::AssistantProviderId::Copilot,
+                                                     "/second", "second@example.invalid", {}, "github.com"};
+        accounts.save(original);
+        accounts.save(first);
+        accounts.save(second);
+        const QString chatgpt = "Assistant/Providers/chatgpt/selection";
+        const QString copilot = "Assistant/Providers/copilot/selection";
+        const QStringList pair{"legacy-model", "high"};
+        settings.setValue(chatgpt, pair);
+        settings.setValue(copilot, pair);
+        settings.sync();
+        const auto scoped = [](const QString& provider, const QString& id) {
+            return QString("Assistant/Providers/%1/Accounts/%2/selection")
+                .arg(provider, QString::fromLatin1(id.toUtf8().toHex()));
+        };
+        { const edi_app::AssistantViewModel assistant; }
+        settings.sync();
+        QCOMPARE(settings.value(scoped("chatgpt", original.id)).toStringList(), pair);
+        QVERIFY(!settings.contains(chatgpt));
+        QVERIFY(!settings.contains(scoped("copilot", first.id)));
+        accounts.remove(second.provider, second.id);
+        { const edi_app::AssistantViewModel assistant; }
+        settings.sync();
+        QVERIFY(!settings.contains(scoped("copilot", first.id)));
+        QCOMPARE(settings.value(copilot).toStringList(), pair);
+    }
+#endif
     void downloadLinkMatchesOrdinaryStyle_data() {
         QTest::addColumn<bool>("dark");
         QTest::newRow("light") << false;

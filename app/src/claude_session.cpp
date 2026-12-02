@@ -824,7 +824,7 @@ void ClaudeSession::maybeReadbacksDone() {
     }
     switch (purpose_) {
     case Purpose::Probe:
-        emit modelsListed(models_);
+        emit modelsListed(models_, true);
         emit ready(identity_, tools_, launch_.skills);
         break;
     case Purpose::Thread: {

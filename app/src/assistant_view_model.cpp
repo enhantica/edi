@@ -1814,6 +1814,7 @@ struct AssistantViewModel::State {
     // Codex login, which may change outside edi, so its record follows it (ADR-0108 §8).
     void record_signed_in_account(const QString& email, const QString& plan_type) {
         auto store = account_store();
+        migrate_legacy_choice(store, active_provider_account.provider);
         if (pending_account) {
             auto record = *pending_account;
             // Re-adding the existing ChatGPT login: an identity already saved takes it, no duplicate row.
@@ -16323,7 +16324,8 @@ struct AssistantViewModel::State {
             if (cursor.isString() && !cursor.toString().isEmpty())
                 generic_request("model/list", {{"includeHidden", true}, {"cursor", cursor}});
             else {
-                generic_catalog_complete = cursor.isNull() || cursor.isString();
+                generic_catalog_complete = (cursor.isNull() || cursor.isString()) &&
+                    (agent->providerId() == AssistantProviderId::ChatGpt || result.value("catalogueComplete") == true);
                 native = generic_native; sync();
                 if (!publication.input_current()) return;
                 if (!usage_epoch_exhausted && usage_read_epoch == usage_epoch) usage_account_ready = true;
@@ -16996,8 +16998,7 @@ struct AssistantViewModel::State {
             const char* reason_code = "MODEL_CAPACITY";
             generic_size(params, Limits::http_json_bytes);
             const auto choices = model_choices(params.value("data").toArray(), {}, reason_code);
-            // A runtime update can describe only the currently offered options.
-            generic_catalog_complete = false;
+            generic_catalog_complete = params.value("catalogueComplete") == true;
             generic_native["models"] = choices; native["models"] = choices; sync();
             return;
         }
@@ -18838,7 +18839,13 @@ struct AssistantViewModel::State {
             }, Qt::QueuedConnection);
         };
         if (dependencies) connection = std::make_unique<NativeChatGptProvider>(sink, std::move(*dependencies));
-        else { generic_mode = true; generic_initialize(); }
+        else {
+            const auto store = account_store();
+            for (const auto provider : {AssistantProviderId::ChatGpt, AssistantProviderId::Claude, AssistantProviderId::Copilot})
+                migrate_legacy_choice(store, provider);
+            generic_mode = true;
+            generic_initialize();
+        }
 #endif
         timer.setInterval(200);
         QObject::connect(&timer, &QTimer::timeout, &owner, [this] {
@@ -19063,13 +19070,39 @@ struct AssistantViewModel::State {
         return "chatgpt";
 #endif
     }
+#ifndef __EMSCRIPTEN__
+    static QString choice_key(AssistantProviderId provider, const QString& id) {
+        const auto key = QStringLiteral("Assistant/Providers/%1").arg(assistant_provider_key(provider));
+        if (id.isEmpty()) return key + QStringLiteral("/selection");
+        return key + QStringLiteral("/Accounts/%1/selection").arg(QString::fromLatin1(id.toUtf8().toHex()));
+    }
+    void migrate_legacy_choice(const AssistantAccounts& store, AssistantProviderId provider) noexcept {
+        try {
+            const auto path = settings_file_path();
+            if (path.isEmpty()) return;
+            const auto legacy = choice_key(provider, {});
+            const auto unassigned = legacy + QStringLiteral("Unassigned");
+            QSettings settings(path, QSettings::IniFormat);
+            settings.sync();
+            if (settings.status() != QSettings::NoError || !settings.contains(legacy) || settings.contains(unassigned))
+                return;
+            // Bind before a new sign-in adds or replaces an account in the saved list.
+            const auto accounts = store.accounts(provider);
+            if (accounts.size() == 1 && (!accounts.front().email.isEmpty() || store.ownsHomeOf(accounts.front()))) {
+                const auto key = choice_key(provider, accounts.front().id);
+                if (!settings.contains(key)) settings.setValue(key, settings.value(legacy));
+                settings.remove(legacy);
+            } else {
+                // A later account removal cannot establish who made an older choice.
+                settings.setValue(unassigned, true);
+            }
+            settings.sync();
+        } catch (...) {}
+    }
+#endif
     QString choice_key() const {
 #ifndef __EMSCRIPTEN__
-        if (!active_provider_account.id.isEmpty())
-            return QStringLiteral("Assistant/Providers/%1/Accounts/%2/selection")
-                .arg(assistant_provider_key(active_provider_account.provider),
-                     QString::fromLatin1(active_provider_account.id.toUtf8().toHex()));
-        return QStringLiteral("Assistant/Providers/%1/selection").arg(assistant_provider_key(active_provider_account.provider));
+        return choice_key(active_provider_account.provider, active_provider_account.id);
 #else
         return QStringLiteral("Assistant/Providers/chatgpt/selection");
 #endif
@@ -19198,6 +19231,7 @@ struct AssistantViewModel::State {
             return Object{};
         };
         saved_choice_warning.clear();
+        bool prefer_default = restore_choice_pending && remembered_model.isEmpty();
         const bool showing_saved_choice = model == remembered_model && effort == remembered_effort;
         if (!remembered_model.isEmpty() && (restore_choice_pending || showing_saved_choice)) {
             const auto saved = available(remembered_model);
@@ -19210,6 +19244,7 @@ struct AssistantViewModel::State {
                     saved_choice_warning = QObject::tr("The saved reasoning effort is unavailable, so the provider default is used. Your setting is kept.");
             } else {
                 restore_choice_pending = true;
+                prefer_default = true;
                 if (complete)
                     saved_choice_warning = QObject::tr("The saved model is unavailable. Check the model and effort before sending; your setting is kept.");
             }
@@ -19221,6 +19256,7 @@ struct AssistantViewModel::State {
             const auto offered=available(savedModel);
             if(!savedModel.isEmpty() && !offered.isEmpty()) {
                 restore_choice_pending = false;
+                prefer_default = false;
                 model=savedModel;effort=savedEffort.isEmpty() || offered.value("efforts").toArray().contains(savedEffort)?savedEffort:QString();
                 if(effort!=savedEffort)preference_error=QObject::tr("The conversation's previous reasoning effort is unavailable, so the provider default is used.");
             } else if(!savedModel.isEmpty())preference_error=QObject::tr("The conversation's previous model is unavailable. Check the selected model before continuing.");
@@ -19228,7 +19264,10 @@ struct AssistantViewModel::State {
 #endif
         if (available(model).isEmpty()) {
             model.clear(); effort.clear();
-            // The provider's edi default when its catalogue offers it (ADR-0118), else the first offered model.
+            prefer_default = true;
+        }
+        if (prefer_default) {
+            // A default can arrive with a later catalogue update (ADR-0118).
             if (const auto fallback = edi::assistant::default_model(provider_key_text())) {
                 const auto named = [&](const QJsonObject& row) {
                     if (row.value("id").toString() == QString::fromStdString(fallback->model)) return true;
@@ -19242,7 +19281,7 @@ struct AssistantViewModel::State {
                     if (!row.value("available").toBool() || !named(row)) continue;
                     model = row.value("id").toString();
                     const auto wanted = QString::fromStdString(fallback->effort);
-                    if (row.value("efforts").toArray().contains(wanted)) effort = wanted;
+                    effort = row.value("efforts").toArray().contains(wanted) ? wanted : QString();
                     break;
                 }
             }
