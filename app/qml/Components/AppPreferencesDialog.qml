@@ -184,8 +184,14 @@ AppDialog {
     objectName: "preferences"
     visible: Preferences.dialogShown
     onClosed: ApplicationInfo.preferencesClosed()
-    onOpened: if (ApplicationInfo.assistantBuilt)
-        Session.assistant.refreshSkillSources()
+    onOpened: {
+        // OK by name, so a tutorial step can point at it and Next can press it.
+        const ok = standardButton(Dialog.Ok);
+        if (ok)
+            ok.objectName = "preferences.ok";
+        if (ApplicationInfo.assistantBuilt)
+            Session.assistant.refreshSkillSources();
+    }
     // A page's Performance line opens the dialog on that tab.
     onAboutToShow: {
         for (let index = 0; index < bar.count; ++index) {
