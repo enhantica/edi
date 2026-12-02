@@ -347,10 +347,12 @@ void DesktopUpdates::setTestBuilds(bool on) {
     test_builds_ = on;
     feeds_ = feed_urls(on);
     available_version_.clear();
+    available_test_build_ = false;
     available_changes_.clear();
     emit testBuildsChanged();
     emit availableChanged();
     emit availableVersionChanged();
+    emit availableTestBuildChanged();
     emit availableChangesChanged();
     emit changed();
     checkNow(true);
@@ -437,12 +439,14 @@ void DesktopUpdates::fetchNext() {
         reply->deleteLater();
         if (!success) { fetchNext(); return; }
         available_version_.clear();
+        available_test_build_ = false;
         available_changes_.clear();
         const auto latest = history.isEmpty() ? QString{} :
             history.first().toMap().value(QStringLiteral("version")).toString();
         if (!latest.isEmpty()) {
             if (newerVersion(latest, version_)) {
                 available_version_ = latest;
+                available_test_build_ = history.first().toMap().value(QStringLiteral("preview")).toBool();
                 for (const auto& change : history) {
                     if (newerVersion(change.toMap().value(QStringLiteral("version")).toString(), version_))
                         available_changes_.append(change_day(change));
@@ -451,13 +455,15 @@ void DesktopUpdates::fetchNext() {
         }
         checking_ = false;
         status_ = history.isEmpty() ? tr("No published releases are available.") :
-                  available() ? tr("EasyDiffraction %1 is available.").arg(available_version_) :
+                  available() ? (available_test_build_ ? tr("Test build %1 is available.") :
+                                                         tr("EasyDiffraction %1 is available.")).arg(available_version_) :
                                 latest == version_ ? tr("You are using the latest release, %1.").arg(version_) :
                                        tr("You are using release %1.").arg(version_);
         const bool manual = manual_;
         emit checkingChanged();
         emit availableChanged();
         emit availableVersionChanged();
+        emit availableTestBuildChanged();
         emit availableChangesChanged();
         emit statusChanged();
         emit changed();
