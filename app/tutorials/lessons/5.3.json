@@ -184,11 +184,18 @@
           "target": "magnetic.listRow.7"
         },
         {
-          "title": "Choose Pnma",
-          "text": "Tick the row of **Pnma**, BNS **62.441**, to choose it.",
+          "title": "Go back to the graph",
+          "text": "Click the graph button, beside the list button, to show the groups as a graph again.",
           "page": "structure",
-          "target": "magnetic.row.15",
-          "check": "checked:magnetic.row.15=true"
+          "target": "magnetic.graphView",
+          "check": "checked:magnetic.graphView=true"
+        },
+        {
+          "title": "Choose Pnma",
+          "text": "Click the **Pnma** box, **62.441 · type I**, to choose it. A chosen box turns blue.",
+          "page": "structure",
+          "target": "magnetic.node.15.card",
+          "check": "checked:magnetic.node.15.card=true"
         },
         {
           "title": "Add the chosen group",
