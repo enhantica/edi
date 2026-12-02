@@ -74,7 +74,9 @@ sequence.
   positive-definite metric, extinction ≥ 0, and a positive peak width at every listed reflection from the family's
   closed form: the Gaussian variance is not negative and the combined Thompson-Cox-Hastings width is positive, so a
   Lorentzian term below zero is allowed while the peak keeps its width. A held, unchanged value is not checked. In a
-  joint fit no dataset's chi-square may rise by more than one (a standard deviation), even when the pooled one falls. Residual windows without a measured limit are recorded in the report and gate nothing.
+  joint fit a stage is judged by the pooled reduced chi-square, which must fall, and no dataset's chi-square may rise by
+  more than 2 % of its value before the stage; a larger rise hands back (owner, 2026-12-02: freeing the lab asymmetry
+  of the PbSO₄ D1A and lab case raises D1A by 1.46 % while the pooled value falls). Residual windows without a measured limit are recorded in the report and gate nothing.
 - **Hand-back.** A strong pair between two accepted parameters, missing covariance, a failed reduced-set fit, no
   remaining subset, a failed or unavailable check, missing prerequisites or an engine refusal stop the sequence at the
   last accepted state with a typed reason.
@@ -144,8 +146,10 @@ The recordings are ChatGPT's for now (owner, 2026-12-02): `tools/assistant_matri
 seven comparison cases with Show actions off and writes each normalized exchange to
 `tests/fixtures/assistant_sequence/<case>/chatgpt.json`: model and effort; `edi_revision`, the edi commit the app
 was built from; `crysta_revision`, edi's crysta SDK pin; the runtime pin; the instruction digest; `fixture_digest`,
-SHA-256 over the example project's tracked files (each path, a zero byte and its bytes, in path order);
-`sequence_version`, the report's format id; the tool calls without their per-run call ids or the model's free-text `purpose`; and the report.
+SHA-256 of the compact, key-sorted JSON that maps each tracked project file's relative path to its SHA-256 (a scan's
+`analysis/results*.csv` is an output and left out); `sequence_version`, the N of the report's
+`edi.fit-sequence-report/N`; the tool calls without per-run call ids, the model's free-text `purpose`, or a scope
+naming every experiment of the case; and the report.
 
 Claude is not yet captured, and GitHub Copilot is not yet captured: their recordings, Copilot's signed-in trial of the
 headless route and both providers' signed-in web-tool checks are a later extension. Their offline adapter checks still
