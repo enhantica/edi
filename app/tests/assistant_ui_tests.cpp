@@ -175,9 +175,13 @@ static int assistantToolPeer() {
                     skills.append(Object{{"name", name}, {"path", root.filePath(name + "/SKILL.md")}, {"enabled", true}});
                 result = {{"data", QJsonArray{Object{{"cwd", folder}, {"skills", skills}, {"errors", QJsonArray{}}}}}};
             }
-        } else if (method == "thread/start") {
+        } else if (method == "thread/read" && qEnvironmentVariableIsSet("EDI_UI_RESUMABLE")) {
+            // EDI_UI_RESUMABLE: this peer confirms edi's own conversation, so an automatic reopen succeeds.
+            result = {{"thread", Object{{"id", params.value("threadId")}, {"originator", "edi"}, {"updatedAt", 1764000000},
+                {"status", Object{{"type", "idle"}}}}}};
+        } else if (method == "thread/start" || method == "thread/resume") {
             const auto receipt = qEnvironmentVariable("EDI_UI_POLICY_RECEIPT");
-            if (!receipt.isEmpty()) {
+            if (!receipt.isEmpty() && method == "thread/start") {
                 QFile file(receipt);
                 if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) return 1;
                 file.write(params.value("developerInstructions").toString().toUtf8());
@@ -1993,6 +1997,100 @@ private slots:
         // The conversation's draft, the text its record is saved with before the teardown (the local peer's conversation
         // is not one edi keeps a record for, so the reopen itself is not exercised here).
         QCOMPARE(assistant->sessionDraft(), QString("typed when the transport failed"));
+    }
+
+    // The question card notice belongs to the conversation whose card text went to the composer. A successful automatic
+    // reopen ends it, so after New session an unrelated failure says nothing about card text; and a reopen that fails
+    // while it starts keeps the notice beside its own reason.
+    void questionCardNoticeFollowsItsConversation() {
+        const auto choice = [](const QString& label) { return QJsonObject{{"label", label}, {"description", ""}}; };
+        const QJsonArray sequence{QJsonObject{{"tool", "request_user_input"}, {"arguments", QJsonObject{{"questions", QJsonArray{
+            QJsonObject{{"id", "probe"}, {"header", "Probe"}, {"question", "Which probe?"}, {"isOther", true}, {"isSecret", false},
+                        {"options", QJsonArray{choice("Neutrons"), choice("X-rays")}}}}}}}}};
+        QTemporaryDir storage;
+        QVERIFY(storage.isValid());
+        const auto path = storage.filePath("instructions.txt");
+        qputenv("EDI_UI_HOLD_LAST_RECEIPT", "1");
+        qputenv("EDI_UI_RESUMABLE", "1");
+        const auto unhold = qScopeGuard([] { qunsetenv("EDI_UI_HOLD_LAST_RECEIPT"); qunsetenv("EDI_UI_RESUMABLE"); });
+        const auto restore = offlinePeer(sequence, path);
+        QQmlApplicationEngine engine;
+        edi_app::configure_engine(engine);
+        edi_app::test::assistant_defaults();
+        QQmlComponent component(&engine);
+        component.setData("import edi.app\nMain { width: 1400; height: 1000; visible: true }", QUrl());
+        QScopedPointer<QObject> root(component.create());
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY2(window, qPrintable(component.errorString()));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        auto* session = engine.singletonInstance<edi_app::Session*>("edi.app", "Session");
+        QVERIFY(session && (session->hasProject() || session->startUntitledProject()));
+        QQuickItem* projectTab = nullptr;
+        QTRY_VERIFY(take(projectTab, namedItem(window->contentItem(), "appBar.tab.project")) && projectTab->isEnabled());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, projectTab->mapToScene(projectTab->boundingRect().center()).toPoint());
+        auto* assistant = session->assistant();
+        const auto shown = [&](const char* name) {
+            auto* item = namedItem(window->contentItem(), name);
+            return item && item->isVisible() && item->isEnabled() ? item : nullptr;
+        };
+        const QString notice("What you typed in the question card is in the message box.");
+        const auto seen = [&] {
+            return QStringLiteral("question '%1', connected %2, state %3, error '%4'")
+                .arg(assistant->pendingQuestion().question_id).arg(assistant->connected()).arg(assistant->state(), assistant->lastError());
+        };
+        // The card's answer is sent and never acknowledged, so it is still the card's when the transport ends.
+        const auto cardSending = [&](const QString& text) {
+            assistant->signIn();
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady(), qPrintable(seen()), 10000);
+            assistant->send("Set up a powder measurement.");
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().text == "Which probe?" && shown("assistant.question.answer"),
+                                      qPrintable(seen()), 10000);
+            auto* field = shown("assistant.question.answer");
+            QVERIFY(field->setProperty("text", text));
+            QVERIFY(QMetaObject::invokeMethod(field, "accepted"));
+            QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().sending, qPrintable(seen()), 10000);
+            QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(path + ".held-seen"), "edi reads the usage after the other resolution", 10000);
+            QFile::remove(path + ".held-seen");
+        };
+        const auto endPeer = [&] {
+            bool ended = false;
+            QDir tasks(QStringLiteral("/proc/self/task"));
+            for (const auto& task : tasks.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+                QFile children(tasks.filePath(task + "/children"));
+                if (!children.open(QIODevice::ReadOnly)) continue;
+                for (const auto& id : children.readAll().split(' ')) {
+                    const auto pid = id.trimmed().toLongLong();
+                    if (pid > 0 && fileText(QStringLiteral("/proc/%1/cmdline").arg(pid)).contains("--listen"))
+                        ended = ::kill(static_cast<pid_t>(pid), SIGKILL) == 0 || ended;
+                }
+            }
+            return ended;
+        };
+        // 1. The transport fails with the card's text in the composer; the peer confirms the conversation, so edi's
+        // automatic reopen succeeds and the notice ends with it.
+        cardSending("typed before the reopen");
+        QVERIFY2(endPeer(), "The local ChatGPT peer must be found and ended");
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->pendingQuestion().question_id.isEmpty() && assistant->connected() &&
+                                      assistant->draftAdmissionReady() && assistant->lastError().isEmpty(),
+                                  qPrintable(seen()), 10000);
+        // 2. New session, then a failure that has nothing to do with any card: its message says nothing about card text.
+        QQuickItem* clear = nullptr;
+        QTRY_VERIFY(take(clear, shown("assistant.clear")));
+        QVERIFY(QMetaObject::invokeMethod(clear, "clicked"));
+        QTRY_VERIFY2_WITH_TIMEOUT(assistant->connected() && assistant->draftAdmissionReady() && assistant->lastError().isEmpty(),
+                                  qPrintable(seen()), 10000);
+        QVERIFY2(endPeer(), "The local ChatGPT peer of the new session must be found and ended");
+        QTRY_VERIFY2_WITH_TIMEOUT(!assistant->connected() && !assistant->lastError().isEmpty(), qPrintable(seen()), 10000);
+        QVERIFY2(!assistant->lastError().contains(notice), qPrintable(seen()));
+        // 3. Again a card's text goes to the composer, and the reopen fails while it starts (the agent can no longer be
+        // launched): its reason and the notice both show.
+        cardSending("typed before the failed reopen");
+        qputenv("EDI_CODEX_DEVELOPMENT_EXECUTABLE", "/nonexistent/edi-ui-peer");
+        QVERIFY2(endPeer(), "The local ChatGPT peer must be found and ended again");
+        QTRY_VERIFY2_WITH_TIMEOUT(!assistant->connected() && assistant->lastError().contains("could not reconnect") &&
+                                      assistant->lastError().contains(notice),
+                                  qPrintable(seen()), 10000);
     }
 #endif
 #if defined(Q_OS_LINUX) || defined(Q_OS_MACOS)
