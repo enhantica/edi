@@ -73,29 +73,17 @@ test "$(shasum -a 256 "$executable")" != "$stable_checksum"
 xattr -w com.apple.quarantine "$quarantine" "$app"
 xattr -p com.apple.quarantine "$app"
 spctl --status
-signature=0
-assessment=0
-launch=0
-codesign --verify --deep --strict --verbose=2 "$app" || signature=$?
-spctl --assess --type execute --verbose=4 "$app" || assessment=$?
-open -n "$app" || launch=$?
-sleep 10
-capture=0
-screencapture -x "$evidence/first-launch.png" || capture=$?
-if [[ "$capture" == 0 && ! -s "$evidence/first-launch.png" ]]; then
-    capture=1
-fi
-
-running=no
-if ps -axo command= | awk -v executable="$executable" '
-    $0 == executable || index($0, executable " ") == 1 { found = 1 }
-    END { exit !found }
-'; then
-    running=yes
+codesign --verify --deep --strict --verbose=2 "$app"
+assessment_status=0
+assessment=$(LC_ALL=C spctl --assess --type execute --verbose=4 "$app" 2>&1) || assessment_status=$?
+printf '%s\n' "$assessment"
+if [[ "$assessment_status" != 0 ]] || ! grep -Fxq 'source=Notarized Developer ID' <<< "$assessment"; then
+    echo 'Gatekeeper did not accept the updated app as a notarized Developer ID build.'
+    exit 1
 fi
 {
     printf 'Stable version: %s\nUpdated version: %s\n' "$installed" "$updated"
-    printf 'codesign status: %s\nspctl status: %s\nopen status: %s\n' "$signature" "$assessment" "$launch"
-    printf 'App process running: %s\nscreencapture status: %s\n' "$running" "$capture"
+    printf 'codesign status: 0\nspctl status: 0\n'
+    printf '%s\n' "$assessment"
 } | tee "$evidence/result.txt"
-[[ "$signature" == 0 && "$assessment" == 0 && "$launch" == 0 && "$running" == yes ]]
+printf 'app=%s\nexecutable=%s\n' "$app" "$executable" >> "${GITHUB_OUTPUT:?}"

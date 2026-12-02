@@ -704,11 +704,11 @@ jobs:
         run: python tools/release/prepare.py --repo "$GITHUB_REPOSITORY" --withdraw preview
 
   macos-test-build-round-trip:
-    name: Open the quarantined macOS test build after updating
+    name: Assess the quarantined macOS test build after updating
     needs: [pin, preview-version, installers]
     if: needs.pin.outputs.notarise_app == '1'
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 40
     permissions:
       contents: read
       actions: read
@@ -717,11 +717,14 @@ jobs:
         with:
           persist-credentials: false
       - name: Download the qualified macOS repository
+        timeout-minutes: 5
         uses: actions/download-artifact@v4
         with:
           name: installer-components-macOS-${{ github.run_attempt }}
           path: macos-test-build-components
-      - name: Install 26.18, update, and open the quarantined app
+      - name: Install 26.18, update, and assess the quarantined app
+        id: assess
+        timeout-minutes: 24
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.preview-version.outputs.version }}
@@ -731,8 +734,20 @@ jobs:
           bash tools/installer/macos-test-build-roundtrip.sh "$VERSION" \
             macos-test-build-components/testing/macos-arm64 macos-test-build-evidence \
             2>&1 | tee macos-test-build-evidence/round-trip.log
+      - name: Try first launch and whole-screen capture
+        # A hosted runner can deny screen access. Only the assessment gates publication.
+        if: steps.assess.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          APP: ${{ steps.assess.outputs.app }}
+          EXECUTABLE: ${{ steps.assess.outputs.executable }}
+        shell: bash
+        run: python3 tools/installer/macos_first_launch.py "$APP" "$EXECUTABLE" macos-test-build-evidence
       - name: Upload the first-launch screen and verification results
         if: always()
+        continue-on-error: true
+        timeout-minutes: 2
         uses: actions/upload-artifact@v4
         with:
           name: macos-test-build-evidence-${{ github.run_attempt }}
@@ -821,7 +836,11 @@ jobs:
           if gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json isDraft --jq 'select(.isDraft | not)' | grep -q .; then
             echo "::error::v$version is already an edi release"; exit 1
           fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          commit=$GITHUB_SHA
+          if [[ -f preview-delivery/commit ]]; then
+            commit=$(cat preview-delivery/commit)
+          fi
+          printf 'version=%s\ncommit=%s\n' "$version" "$commit" >> "$GITHUB_OUTPUT"
       - name: The pinned crysta commit
         id: crysta
         shell: bash
@@ -847,9 +866,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GH_API_PERSONAL_ACCESS_TOKEN }}
           VERSION: ${{ steps.stage.outputs.version }}
+          EDI_COMMIT: ${{ steps.stage.outputs.commit }}
         run: >-
           gh release create "v$VERSION" --repo enhantica/edi-test-builds --prerelease --latest=false
-          --title "Test build $VERSION" --notes "Test build of edi $GITHUB_SHA, offered to installations
+          --title "Test build $VERSION" --notes "Test build of edi $EDI_COMMIT, offered to installations
           that include test builds." test-build/release/*
       # Kept: every test build the new index still names, and the newest two (edi ADR-0071).
       - name: Prune old test builds

@@ -190,9 +190,11 @@ diagnostic dispatches keep their ordinary signing rules.
 The hosted macOS round trip installs the released 26.18 offline installer per user and updates it with that
 installation's Maintenance Tool. It uses the same run's qualified local component repository, so the first
 test build can be checked before the public testing feed exists. The job verifies the updated app's signature
-and Gatekeeper assessment, then opens the app with quarantine set. It uploads the full screen after ten
-seconds, the tool log, and the launch and screen capture statuses. A fresh test-build publication waits for
-the updated app to pass assessment and run.
+and requires Gatekeeper to accept it as a Notarized Developer ID build. It then tries to open the quarantined
+app and capture the full screen after ten seconds. Each GUI command has a 60-second limit. The job uploads
+the tool log, launch and capture statuses, and the PNG when the runner can capture the screen. A fresh
+test-build publication requires the signature and Gatekeeper checks. Launch and screen capture supply
+additional evidence.
 
 Windows test builds can use the existing DigiCert KeyLocker signer when the maintainers confirm capacity and set the
 repository variable `CODESIGN_WIN_TEST_BUILDS` to `true`. DigiCert documents an allowance of 1,000 signatures per
