@@ -120,7 +120,7 @@ struct TutorialStep {
     QString kind{};
     QString mainTab{};
     QStringList reads{};
-    QString showText;
+    QString showText{};
 };
 
 // A built-in tutorial, as app/tutorials/manifest.json gives it (ADR-0064).
