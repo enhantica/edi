@@ -2579,14 +2579,20 @@ Popup {
         const railWidth = Math.max(leftRail, rightRail) - 1;
         // Wrap the same instruction in the available space beside modal controls at narrow window sizes.
         panel.cardWidthLimit = railWidth >= 12 * panel.instructionSize ? railWidth : Infinity;
-        const sidebar = ItemLocator.find(window, `workflow.${panel.current.page}.sidebarHost`);
-        const main = ItemLocator.find(window, `workflow.${panel.current.page}.mainContent`);
+        const activePage = Object.keys(panel.pages).find(key => panel.pages[key] === EaGlobals.Vars.appBarCurrentIndex);
+        const sidebar = ItemLocator.find(window, `workflow.${activePage}.sidebarHost`);
+        const view = AppState.mainView as MainView;
+        // Charts live in a view beside the workflow content item. Use the view that actually draws on screen.
+        const main = view?.shown && view.pageKey === activePage ? view : ItemLocator.find(window, `workflow.${activePage}.mainContent`);
         const sidebarRect = sidebar ? ItemLocator.visibleRect(sidebar) : Qt.rect(0, 0, 0, 0);
-        const inSidebar = item && sidebarRect.width > 0 && (panel.isWithin(item, sidebar) || r.x >= sidebarRect.x - 1 && r.x + r.width <= sidebarRect.x + sidebarRect.width + 1);
+        const withinSidebar = r.x >= sidebarRect.x - 1 && r.x + r.width <= sidebarRect.x + sidebarRect.width + 1 && r.y >= sidebarRect.y - 1 && r.y + r.height <= sidebarRect.y + sidebarRect.height + 1;
+        const inSidebar = item && sidebarRect.width > 0 && (panel.isWithin(item, sidebar) || withinSidebar);
         let sides = [];
         if (item) {
-            if (target.startsWith("appBar.") || target.startsWith("mainArea.tab.") || target === "assistant.toggle")
+            if (target.startsWith("appBar.") || target === "assistant.toggle")
                 sides = ["below"];
+            else if (target.startsWith("mainArea.tab."))
+                sides = ["below", "right", "left", "above"];
             else if (target.startsWith("statusBar."))
                 sides = ["above"];
             else if (inSidebar)
