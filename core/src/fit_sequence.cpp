@@ -176,8 +176,40 @@ bool needs_anchor(const std::string& stage) {
 
 std::vector<const BraggPdExperiment*> fitted_experiments(const Project& project) {
     std::vector<const BraggPdExperiment*> out;
-    for (const auto index : fit_context(project)) out.push_back(project.experiments[index].get());
+    for (const auto index : fit_context(project))
+        if (!project.experiments[index]->calculation_only) out.push_back(project.experiments[index].get());
     return out;
+}
+
+void select_scope(Project& project, const FitSequenceOptions& options) {
+    if (project.sequential_fit.declared() || (fit_kind(project) != "single" && fit_kind(project) != "joint"))
+        throw std::invalid_argument("unsupported_fit_kind: the standard sequence fits a single or joint project");
+    const auto experiments = fitted_experiments(project);
+    for (const auto& name : options.experiments)
+        if (std::none_of(experiments.begin(), experiments.end(), [&](const auto* experiment) {
+                return experiment->name.value() == name;
+            }))
+            throw std::invalid_argument("invalid_scope: no fitted experiment is named " + name);
+    if (!options.experiments.empty())
+        for (auto& experiment : project.experiments)
+            if (!contains(options.experiments, experiment->name.value())) experiment->calculation_only = true;
+}
+
+bool links(const Project& project, const BraggPdExperiment& experiment, const std::string& structure) {
+    return std::any_of(experiment.linked_structures.begin(), experiment.linked_structures.end(),
+                       [&](const auto& link) {
+                           const auto& name = link->structure_id.value();
+                           return link->enabled.get() && (name == structure ||
+                               (name.empty() && project.structures.size() == 1 &&
+                                project.structures.front()->name.value() == structure));
+                       });
+}
+
+bool in_scope(const Project& project, const ParameterEntry& entry, const std::vector<const BraggPdExperiment*>& experiments) {
+    return std::any_of(experiments.begin(), experiments.end(), [&](const auto* experiment) {
+        return entry.block_kind == "experiment" ? experiment->name.value() == entry.block_name
+                                                : links(project, *experiment, entry.block_name);
+    });
 }
 
 FitSequenceFamily family_of(const Project& project, bool& xray) {
@@ -262,71 +294,130 @@ FitSequenceOptions fit_sequence_options(const std::string& scope, const std::str
     return options;
 }
 
-FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& options) {
+namespace {
+
+FitSequencePlan plan_selected(Project& project, const FitSequenceOptions& options,
+                              const std::set<std::string>& generated_backgrounds) {
     refresh_fittability(project);
     bool xray = false;
     FitSequencePlan plan;
     plan.family = family_of(project, xray);
     const auto experiments = fitted_experiments(project);
-    std::set<std::string> names;
-    for (const auto* experiment : experiments) names.insert(experiment->name.value());
-    for (const auto& name : options.experiments)
-        if (!names.count(name)) throw std::invalid_argument("invalid_scope: no fitted experiment is named " + name);
     const auto entries = entries_of(project);
     std::set<std::string> known;
     for (const auto& entry : entries) known.insert(entry.walk.path);
     for (const auto* list : {&options.fixed, &options.subset})
         for (const auto& path : *list)
-            if (!known.count(path)) throw std::invalid_argument("invalid_given: no parameter has the path " + path);
-    const bool joint = plan.family == FitSequenceFamily::PowderJoint || fit_kind(project) == "joint";
-    // The free flags a project already carries are the user's choice of what may be fitted: the sequence stages those.
-    // A project with none set stages every fittable parameter of each group.
-    const bool declared = std::any_of(entries.begin(), entries.end(), [](const Entry& entry) {
-        return entry.walk.parameter && entry.walk.parameter->free && fittable(entry.walk);
+            if (!known.contains(path)) throw std::invalid_argument("invalid_given: no parameter has the path " + path);
+    const bool joint = experiments.size() > 1;
+    const bool declared = std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+        return fittable(entry.walk) && entry.walk.parameter->free && in_scope(project, entry.walk, experiments) &&
+               !generated_backgrounds.contains(entry.walk.path);
     });
-    const bool any_tof = std::any_of(experiments.begin(), experiments.end(), [](const auto* experiment) {
-        return experiment->experiment_type.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
-    });
-    const bool magnetic = std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
-        return stage_of(plan.family, xray, entry.walk) == "magnetic";
-    });
-    for (const auto& stage : stage_order(plan.family, xray)) {
-        if (stage == "calibration" && !any_tof) continue;  // a constant-wavelength joint fit has no TOF calibration
-        if (stage == "magnetic" && !magnetic) continue;    // a structure without moments has no magnetic stage
-        std::vector<std::string> scopes{std::string()};
-        if (joint && data_local(stage)) {
-            scopes.clear();
-            for (const auto* experiment : experiments) scopes.emplace_back(experiment->name.value());
+    const auto requested = [&](const ParameterEntry& walk) {
+        if (!fittable(walk) || contains(options.fixed, walk.path)) return false;
+        if ((walk.category == "atom_site_moment" || walk.category == "magnetic_form_factor") &&
+            !walk.parameter->free) return false;
+        if (!options.subset.empty()) return contains(options.subset, walk.path);
+        return !declared || walk.parameter->free || generated_backgrounds.contains(walk.path);
+    };
+    const auto tof = [](const BraggPdExperiment& experiment) {
+        return experiment.experiment_type.effective_beam_mode() == BeamModeEnum::TIME_OF_FLIGHT;
+    };
+    const auto xray_bank = [](const BraggPdExperiment& experiment) {
+        return experiment.experiment_type.effective_radiation_probe() == RadiationProbeEnum::XRAY;
+    };
+    const auto anchored_axis = [&](const BraggPdExperiment& bank, bool hold_calibration) {
+        if (!tof(bank)) return bank.instrument.setup_wavelength && bank.instrument.setup_wavelength->value.get() > 0;
+        const auto coefficient = [&](const Entry& entry) {
+            return entry.walk.block_name == bank.name.value() && entry.walk.category == "instrument" &&
+                   entry.walk.name.starts_with("calib_d_to_tof_");
+        };
+        return std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+                   return coefficient(entry) && entry.walk.name == "calib_d_to_tof_linear" &&
+                          entry.walk.parameter->value.get() > 0;
+               }) &&
+               (hold_calibration || std::none_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+                   return coefficient(entry) && requested(entry.walk);
+               }));
+    };
+    const auto calibration_anchor = [&](const BraggPdExperiment& bank) {
+        for (const auto& link : bank.linked_structures) {
+            const std::string structure(link->structure_id.value());
+            const bool fixed_cell = std::none_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+                return entry.walk.block_name == structure && entry.walk.category == "cell" && requested(entry.walk);
+            });
+            if (fixed_cell) return true;
+            for (const auto* other : experiments)
+                if (other != &bank && links(project, *other, structure) && anchored_axis(*other, false)) return true;
         }
-        for (const auto& scope : scopes) {
+        return false;
+    };
+    const bool any_tof = std::any_of(experiments.begin(), experiments.end(), [&](const auto* exp) { return tof(*exp); });
+    const bool magnetic = std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+        return entry.walk.category == "atom_site_moment" && in_scope(project, entry.walk, experiments);
+    });
+    const auto add_stage = [&](FitSequenceStage stage) {
+        if (stage.paths.empty() && stage.skipped.empty()) stage.skipped = "no_eligible_parameter";
+        plan.stages.push_back(std::move(stage));
+    };
+    for (const auto& stage : stage_order(plan.family, xray)) {
+        if (stage == "calibration" && !any_tof) continue;
+        if (stage == "magnetic" && !magnetic) continue;
+        std::vector<const BraggPdExperiment*> scopes{nullptr};
+        if (data_local(stage)) scopes = experiments;
+        for (const auto* bank : scopes) {
+            if (bank && stage == "calibration" && !tof(*bank)) continue;
+            const std::string scope = bank && joint ? std::string(bank->name.value()) : std::string();
             FitSequenceStage planned{stage, scope, {}, {}};
             for (const auto& entry : entries) {
                 const auto& walk = entry.walk;
-                if (stage_of(plan.family, xray, walk) != stage) continue;
-                if (walk.block_kind == "experiment") {
-                    if (!scope.empty() && walk.block_name != scope) continue;
-                    if (!options.experiments.empty() && !contains(options.experiments, walk.block_name)) continue;
-                }
-                if (!fittable(walk) || contains(options.fixed, walk.path)) continue;
-                if (!options.subset.empty()) {
-                    if (!contains(options.subset, walk.path)) continue;
-                } else if (declared && !walk.parameter->free) {
+                const bool bank_xray = bank ? xray_bank(*bank) : xray;
+                if (stage_of(plan.family, bank_xray, walk) != stage || !in_scope(project, walk, experiments) ||
+                    !requested(walk) || (bank && walk.block_name != bank->name.value()) ||
+                    (joint && stage == "scale" && walk.category == "cell"))
                     continue;
-                } else if (walk.category == "magnetic_form_factor" && !walk.parameter->free) {
-                    continue;  // tabulated coefficients are fitted only where the project frees them
-                }
                 planned.paths.push_back(walk.path);
             }
-            if (needs_anchor(stage) && !planned.paths.empty() && !contains(options.anchors, stage)) {
+            if (needs_anchor(stage) && !planned.paths.empty() && !contains(options.anchors, stage) &&
+                !(stage == "calibration" && bank && calibration_anchor(*bank))) {
                 planned.paths.clear();
                 planned.skipped = "no_anchor";
-            } else if (planned.paths.empty()) {
-                planned.skipped = "no_eligible_parameter";
             }
-            plan.stages.push_back(std::move(planned));
+            if (stage == "calibration" && !planned.paths.empty()) {
+                std::map<int, std::vector<std::string>> ordered;
+                for (const auto& path : planned.paths) ordered[fit_sequence_rules::term_order(path)].push_back(path);
+                for (auto& term : ordered) add_stage({stage, scope, std::move(term.second), {}});
+            } else {
+                add_stage(std::move(planned));
+            }
+        }
+        if (joint && stage == "scale") {
+            for (const auto& structure : project.structures) {
+                std::vector<std::string> cell;
+                for (const auto& entry : entries)
+                    if (entry.walk.category == "cell" && entry.walk.block_name == structure->name.value() &&
+                        in_scope(project, entry.walk, experiments) && requested(entry.walk) &&
+                        stage_of(plan.family, xray, entry.walk) == "scale")
+                        cell.push_back(entry.walk.path);
+                if (cell.empty()) continue;
+                const auto anchor = std::find_if(experiments.begin(), experiments.end(), [&](const auto* bank) {
+                    return links(project, *bank, structure->name.value()) && anchored_axis(*bank, true);
+                });
+                if (anchor == experiments.end()) add_stage({"cell", {}, {}, "no_anchor"});
+                else add_stage({"cell", std::string((*anchor)->name.value()), std::move(cell), {}});
+            }
         }
     }
     return plan;
+}
+
+}  // namespace
+
+FitSequencePlan plan_fit_sequence(Project& project, const FitSequenceOptions& options) {
+    Project selected(project);
+    select_scope(selected, options);
+    return plan_selected(selected, options, {});
 }
 
 namespace {
@@ -340,7 +431,8 @@ struct FitOutcome {
 FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, bool joint) {
     FitOutcome outcome;
     // The project's own fitting mode picks the entry: a single-crystal project with several datasets fits jointly too.
-    outcome.result = joint || fit_kind(candidate) == "joint"
+    candidate.fitting_mode = joint ? "joint" : "single";
+    outcome.result = joint
                          ? candidate.fit_joint(callbacks.on_iteration, {}, callbacks.should_cancel)
                          : candidate.fit(callbacks.on_iteration, {}, callbacks.should_cancel);
     const auto& result = outcome.result;
@@ -352,8 +444,9 @@ FitOutcome fit_once(Project& candidate, const FitSequenceCallbacks& callbacks, b
 }
 
 void set_free(Project& project, const std::set<std::string>& free) {
+    const auto experiments = fitted_experiments(project);
     for (auto& entry : parameter_entries(project))
-        if (entry.parameter) entry.parameter->free = free.count(entry.path) > 0;
+        if (entry.parameter && in_scope(project, entry, experiments)) entry.parameter->free = free.contains(entry.path);
 }
 
 std::map<std::string, double> values_of(Project& project) {
@@ -542,7 +635,8 @@ void publish_backgrounds(Project& to, const Project& from) {
 // Before the first fit, a powder experiment whose project holds no background of its own (a line-segment background
 // with fewer than two points, or no polynomial terms) gets the engine's estimate, freed for the background stage and
 // held until then (ADR-0118). A background the project holds is the user's and stays as it is.
-void estimate_missing_backgrounds(Project& project) {
+std::set<std::string> estimate_missing_backgrounds(Project& project) {
+    std::set<std::string> added;
     for (const auto index : fit_context(project)) {
         auto& experiment = *project.experiments[index];
         if (!experiment.data || experiment.calculation_only) continue;
@@ -559,8 +653,9 @@ void estimate_missing_backgrounds(Project& project) {
         for (auto& entry : parameter_entries(project))
             if (entry.parameter && entry.category == "background" &&
                 (entry.block_name == experiment.name.value() || project.experiments.size() == 1))
-                entry.parameter->free = true;
+                added.insert(entry.path);
     }
+    return added;
 }
 
 void publish(Project& to, Project& from, const std::set<std::string>& free) {
@@ -569,7 +664,8 @@ void publish(Project& to, Project& from, const std::set<std::string>& free) {
     to.constraints = from.constraints;
     refresh_relations(to);
     if (!copy_parameter_states(to, from)) throw std::logic_error("The accepted fit does not map onto the project");
-    set_free(to, free);
+    for (auto& entry : parameter_entries(to))
+        if (entry.parameter) entry.parameter->free = free.contains(entry.path);
     to.fit_result = from.fit_result;
 }
 
@@ -586,21 +682,16 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
         return report;
     };
     auto accepted = std::make_unique<Project>(project);
-    estimate_missing_backgrounds(*accepted);
     FitSequencePlan plan;
     try {
-        plan = plan_fit_sequence(*accepted, options);
+        select_scope(*accepted, options);
+        const auto generated = estimate_missing_backgrounds(*accepted);
+        plan = plan_selected(*accepted, options, generated);
     } catch (const std::invalid_argument& error) {
         return restore("refused", error.what());
     }
     report.family = plan.family;
-    const bool joint = plan.family == FitSequenceFamily::PowderJoint;
-
-    // A scope fits only the named experiments: on the working copy the others carry no measured data, so the engine
-    // leaves their points out (it fits the measured experiments of a mixed project).
-    if (!options.experiments.empty())
-        for (auto& experiment : accepted->experiments)
-            if (!contains(options.experiments, experiment->name.value())) experiment->calculation_only = true;
+    const bool joint = fitted_experiments(*accepted).size() > 1;
     const auto starts = values_of(*accepted);  // the report's Start column: the values before the sequence
     std::set<std::string> accepted_free;
     std::optional<FitResultBase> accepted_result;
@@ -612,7 +703,7 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
     const auto finish = [&](const std::string& status, const std::string& reason) {
         if (!any_accepted && status != "completed") return restore(status, reason);
         try {
-            publish(project, *accepted, accepted_free);
+            adopt_fit_sequence(project, *accepted);
         } catch (const std::exception& error) {
             return restore("refused", std::string("internal_error: ") + error.what());
         }
@@ -703,6 +794,25 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             candidate = std::make_unique<Project>(*accepted);
             set_free(*candidate, free);
             try {
+                if (stage.name == "cell") {
+                    Project seed(*candidate);
+                    FitSequenceOptions anchor;
+                    anchor.experiments = {stage.scope};
+                    select_scope(seed, anchor);
+                    // Fit this cell with the anchor's own scales/offsets before admitting the full joint trial.
+                    const auto anchor_scope = fitted_experiments(seed);
+                    for (auto& entry : parameter_entries(seed))
+                        if (entry.parameter && !in_scope(seed, entry, anchor_scope)) entry.parameter->free = false;
+                    const auto seeded = fit_once(seed, callbacks, false);
+                    if (seeded.result.status == FitStatus::CANCELLED) { failure = "cancelled"; return false; }
+                    if (seeded.result.status == FitStatus::ERROR)
+                        throw std::runtime_error("the anchored cell fit failed");
+                    for (auto& entry : parameter_entries(*candidate))
+                        if (contains(group, entry.path)) {
+                            const auto value = seeded.result.values.find(entry.path);
+                            if (value != seeded.result.values.end()) entry.parameter->value = value->second;
+                        }
+                }
                 fitted = fit_once(*candidate, callbacks, joint);
             } catch (const std::exception& error) {
                 failure = std::string("engine_refusal: ") + error.what();
