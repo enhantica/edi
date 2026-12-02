@@ -16,8 +16,8 @@ interfaces:
 interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
   views in CLI.
 learn:
-- Manage a second structure.
-- Inspect and fit two phases linked to one experiment, and read their phase fractions with a shared profile.
+- Read how two structures are linked to one experiment, and where a link is added.
+- Fit both phases with one shared peak profile and read their phase fractions.
 start:
   note: Use the SPODI YAlO₃ and Al₂O₃ case. Both structures come linked to the experiment already.
   cases:
@@ -36,7 +36,9 @@ steps:
     project = edi.Project.load(path)
 
     experiment = project.experiments[''spodi'']'
-  cli: 'python -m edi download-data pd-neut-cwl_yalo3-al2o3-spodi -d downloads
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data pd-neut-cwl_yalo3-al2o3-spodi -d downloads
 
     mv downloads/*/pd-neut-cwl_yalo3-al2o3-spodi yap
 
