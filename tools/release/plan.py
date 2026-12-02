@@ -83,6 +83,10 @@ INTERFACE_LABELS = {
 
 # edi has no develop branch, so its only bot pull request is the release one (ADR-0101).
 BOT_LABELS = frozenset(name for name, (group, _) in LABELS.items() if group == 'bot')
+# Scopes users never see: their pull requests stay out of the notes and What's new (ADR-0072).
+INTERNAL_SCOPES = frozenset({'🧹 maintenance'})
+# The title of a release pull request itself, which is no change of its own.
+RELEASE_TITLE = re.compile(r'(?i)release\s+v?[0-9]+\.[0-9]+')
 
 # The names the labels had before. GitHub renames a label on every pull request that has it, merged
 # ones too, so an old name comes only from before the rename: the labels themselves, or a re-run of
@@ -338,7 +342,7 @@ def request_notes(request: dict, next_notes: str | None) -> dict:
     problem = label_problem(labels)
     if problem:
         raise ValueError(f'Pull request {number} {problem}')
-    if labels & BOT_LABELS:
+    if labels & (BOT_LABELS | INTERNAL_SCOPES):
         return {}
     entry = {'title': check_title(request['title']), 'pull_request': number}
     entry['interfaces'] = note_interfaces({
@@ -396,12 +400,48 @@ def release_plan(  # noqa: PLR0913 - the notes file joins the existing inputs
             notes[group].extend(entries)
     if not any(notes.values()):
         raise ValueError('No user-facing merged changes are included in this release')
-    return {
+    release = {
         'version': version,
         'date': today.isoformat(),
         'commit': commit,
         'notes': notes,
     }
+    problems = feed_problems(release, pull_requests)
+    if problems:
+        raise ValueError('The release notes carry internal changes: ' + '; '.join(problems))
+    return release
+
+
+def feed_problems(release: dict, pull_requests: list[dict]) -> list[str]:
+    """The notes of a release that users should not see in What's new.
+
+    Read against the merged pull requests, not the way the notes were made: the release pull
+    request's own title, a maintenance or bot pull request, or a release from dev whose notes did
+    not come from the notes file.
+    """
+    requests = {request['number']: request for request in pull_requests}
+    problems = []
+    for group, entries in release['notes'].items():
+        for entry in entries:
+            title, number = entry['title'], entry['pull_request']
+            where = f'{group} "{title}" (#{number})'
+            if RELEASE_TITLE.fullmatch(title.strip()):
+                problems.append(f'{where} is the release itself')
+                continue
+            if entry.get('link', True) is False:
+                continue  # a line of the notes file, under the release's number
+            request = requests.get(number, {})
+            labels = current_names({
+                label['name'] if isinstance(label, dict) else label
+                for label in request.get('labels', [])
+            })
+            if (request.get('head') or {}).get('ref') == 'dev':
+                problems.append(
+                    f'{where} is a release from dev, whose notes come from {NEXT_NOTES}'
+                )
+            elif internal := sorted(labels & (BOT_LABELS | INTERNAL_SCOPES)):
+                problems.append(f'{where} is labelled {", ".join(internal)}')
+    return problems
 
 
 def notes_since(releases: list[dict], previous: str, current: str) -> list[dict]:
