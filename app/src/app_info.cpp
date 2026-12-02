@@ -506,8 +506,12 @@ QList<Tutorial> ApplicationInfo::tutorials() const {
                 }
             }
             TutorialStep opening = introduction;
-            if (empty && !text(intro, "textEmpty").isEmpty()) {
-                opening.text = text(intro, "textEmpty");
+            // A tour that opens no project (its project is not a temporary one) changes none: its own sentence.
+            const QString own = tutorial.project != QLatin1String("temporary") ? text(intro, "textTour")
+                                : empty                                         ? text(intro, "textEmpty")
+                                                                                : QString();
+            if (!own.isEmpty()) {
+                opening.text = own;
                 if (assistantBuilt() && !text(intro, "assistant").isEmpty())
                     opening.text += QLatin1Char(' ') + text(intro, "assistant");
             }
