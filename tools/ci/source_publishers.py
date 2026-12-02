@@ -161,7 +161,10 @@ RUNS = {
     'release': re.compile(
         r'publish_assets\.py\b[^\n]*--folder +(?P<folder>[^\s"]+)'
         r'|preview_draft\.py\b[\s\S]*?(?P<drafts>preview-delivery)/'
-        r'|\bgh release (?:create|upload)\b|uploads\.github\.com'
+        # gh release create or upload, and the folder whose every file it attaches (folder/*).
+        r'|\bgh release (?:create|upload)\b'
+        r'(?:[^\n]*?\s(?P<assets>[\w.-]+(?:/[\w.-]+)*)/\*(?=\s|$))?'
+        r'|uploads\.github\.com'
     ),
     'summary': re.compile(r'GITHUB_STEP_SUMMARY'),
 }
