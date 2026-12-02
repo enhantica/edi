@@ -328,7 +328,7 @@ def crysta_revision() -> str:
 
 
 def fixture_digest(case: str) -> str:
-    """SHA-256 over the example project's tracked files, each its path and bytes in path order."""
+    """SHA-256 of the compact sorted JSON of each tracked project file's SHA-256 by path."""
     project = CASES / case / 'project'
     listed = subprocess.run(
         ['git', 'ls-files', '-z', '--', str(project)],
@@ -336,12 +336,42 @@ def fixture_digest(case: str) -> str:
         capture_output=True,
         check=True,
     ).stdout
-    digest = hashlib.sha256()
-    for name in sorted(n for n in listed.decode().split('\0') if n):
-        path = ROOT / name
-        digest.update(path.relative_to(project).as_posix().encode() + b'\0')
-        digest.update(path.read_bytes())
-    return digest.hexdigest()
+    # Tracked files only: a scan's analysis/results*.csv is an output, not an input of the case.
+    files = {
+        (ROOT / name).relative_to(project).as_posix(): hashlib.sha256(
+            (ROOT / name).read_bytes()
+        ).hexdigest()
+        for name in listed.decode().split('\0')
+        if name
+    }
+    text = json.dumps(files, sort_keys=True, separators=(',', ':'))
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def experiment_names(case: str) -> set[str]:
+    """The case's experiments, each named by its file's data_ block."""
+    names = set()
+    for path in (CASES / case / 'project' / 'experiments').glob('*.edi'):
+        first = path.read_text(encoding='utf-8').split('\n', 1)[0]
+        if first.startswith('data_'):
+            names.add(first.removeprefix('data_').strip())
+    return names
+
+
+def canonical_arguments(case: str, tool: str, arguments: dict) -> dict:
+    """The call's inputs: no purpose text (the model's words), no scope naming every experiment."""
+    # The purpose is the model's own words, different in every run: not an input.
+    out = {k: v for k, v in arguments.items() if k != 'purpose'}
+    scope = out.get('scope')
+    if (
+        tool.endswith('run_fit_sequence')
+        and isinstance(scope, dict)
+        and set(scope) <= {'experiments'}
+    ):
+        named = scope.get('experiments')
+        if named is None or (isinstance(named, list) and set(named) == experiment_names(case)):
+            out.pop('scope')  # the whole case is the implicit scope
+    return out
 
 
 def without_ids(value: object) -> object:
@@ -351,6 +381,12 @@ def without_ids(value: object) -> object:
     if isinstance(value, list):
         return [without_ids(v) for v in value]
     return value
+
+
+def sequence_version(report: dict) -> int | None:
+    """The N of the report's edi.fit-sequence-report/N schema; None for a run with no report."""
+    found = re.fullmatch(r'edi\.fit-sequence-report/([1-9][0-9]*)', str(report.get('schema', '')))
+    return int(found[1]) if found else None
 
 
 def recording(case: str, record: dict, calls: list[dict], report: dict, *, show: bool) -> dict:
@@ -367,13 +403,12 @@ def recording(case: str, record: dict, calls: list[dict], report: dict, *, show:
         'runtime_pin': runtime_pin(),
         'instruction_digest': instruction_digest(),
         'fixture_digest': fixture_digest(case),
-        # The standard fit's report format, which names the sequence's rules (ADR-0118).
-        'sequence_version': report.get('schema', 'none'),
+        # The standard fit's report format version, which names the sequence's rules (ADR-0118).
+        'sequence_version': sequence_version(report),
         'tool_calls': [
             {
                 'tool': c['tool'],
-                # The purpose is the model's own words, different in every run: not an input.
-                'arguments': {k: v for k, v in c['arguments'].items() if k != 'purpose'},
+                'arguments': canonical_arguments(case, c['tool'], c['arguments']),
                 'reply': without_ids(c['reply']),
             }
             for c in calls
