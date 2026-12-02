@@ -6,8 +6,8 @@
 // Qt on it (edi #150). This is ChatGPT's component; its form has a row for each assistant component (edi ADR-0108)
 // and voice input for them last (edi ADR-0107).
 
-// Each optional component and its row, as Installer.qs lists them (componentRows), which also gives each row its
-// name, description and size from the component; ChatGPT starts ticked when installing, the others do not. A
+// Each optional component and its row, as Installer.qs lists them (componentRows).
+// ChatGPT starts ticked when installing, the others do not. A
 // component the installer does not carry (Claude or GitHub Copilot until its distribution is public, voice input in a
 // marker installer) has no row.
 var CHOICES = [{row: "Assistant", name: "org.easydiffraction.app.assistant", ticked: true},
@@ -35,6 +35,42 @@ function hideFrameworkProgress(pageId) {
         var widget = gui.findChild(page, name);
         if (widget)
             widget.visible = false;
+    });
+}
+
+function choiceSizeText(bytes) {
+    var units = ["B", "KB", "MB", "GB"];
+    var unit = 0;
+    while (bytes >= 1000 && unit < units.length - 1) {
+        bytes /= 1000;
+        ++unit;
+    }
+    return (unit === 0 ? bytes : bytes.toFixed(2)) + " " + units[unit];
+}
+
+function showMaintenanceSizes(form) {
+    var appBytes = 0;
+    installer.components().forEach(function (entry) {
+        var optional = CHOICES.some(function (choice) { return entry.name === choice.name; });
+        if (!optional && entry.name !== "org.easydiffraction.app.maintenancetool")
+            appBytes += Number(entry.value("UncompressedSize") || 0);
+    });
+    function show(row, bytes, download) {
+        var name = row + "SizeLabel";
+        var label = gui.findChild(form, "Change" + name) || gui.findChild(form, name);
+        if (!label)
+            return;
+        // A retained controller still looks up the old label names when the page opens or a choice changes.
+        label.objectName = "Change" + name;
+        label.styleSheet = "QLabel { qproperty-indent: 0; margin-right: 6px; }";
+        label.text = choiceSizeText(bytes) + (download > 0 ? " · " + choiceSizeText(download) + " download" : "");
+    }
+    show("App", appBytes, 0);
+    CHOICES.forEach(function (choice) {
+        var entry = choice.name === component.name ? component : installer.componentByName(choice.name);
+        if (entry)
+            show(choice.row, Number(entry.value("UncompressedSize") || 0),
+                entry.installed ? 0 : Number(entry.value("CompressedSize") || 0));
     });
 }
 
@@ -83,6 +119,7 @@ function Component() {
         ["LicenseBox", "ShortcutBox", "NoticeBox"].forEach(function (name) {
             part(name).visible = false;
         });
+        showMaintenanceSizes(added || form);
     }
     CHOICES.forEach(function (choice) {
         var box = part(choice.row + "CheckBox");

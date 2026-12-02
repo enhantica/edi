@@ -1153,16 +1153,12 @@ function choiceSizes(page) {
         return;
     describeChoices(page);
     var sizes = {App: 0, Maintenance: 0};
-    // What a choice not yet installed downloads when the Maintenance Tool adds it, by row.
-    var downloads = {};
-    assistantChoices.forEach(function (choice) { sizes[choice.row] = 0; downloads[choice.row] = 0; });
+    assistantChoices.forEach(function (choice) { sizes[choice.row] = 0; });
     var all = installer.components();
     for (var i = 0; i < all.length; ++i) {
         var choice = assistantChoice(all[i].name);
         var part = choice ? choice.row : all[i].name === maintenanceComponent ? "Maintenance" : "App";
         sizes[part] += componentBytes(all[i]);
-        if (choice && !installer.isInstaller() && !all[i].installed)
-            downloads[part] += Number(all[i].value("CompressedSize") || 0);
     }
     // The maintenance tool, which a script does not see among the components (summaryEntries).
     if (sizes.Maintenance === 0)
@@ -1170,7 +1166,7 @@ function choiceSizes(page) {
     Object.keys(sizes).forEach(function (row) {
         var size = gui.findChild(page, row + "SizeLabel");
         if (size)
-            size.text = sizeText(sizes[row]) + (downloads[row] > 0 ? " · " + sizeText(downloads[row]) + " download" : "");
+            size.text = sizeText(sizes[row]);
     });
     return sizes;
 }
