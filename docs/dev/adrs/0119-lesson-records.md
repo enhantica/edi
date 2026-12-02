@@ -36,6 +36,10 @@ and a lesson must be checkable: that its steps still run on the build, and how l
    prerequisites and next lessons that exist, a section that lists the lesson) and writes the App, Python and CLI
    pages of a lesson with the same headings and the same step anchors, a step one interface lacks marked as such. It
    writes the App plan of a lesson's replayable steps and counts the words of its App page for the timing model.
+   The website build (`website/render_lessons.py`) publishes them under each interface's Tutorials as the
+   Learning path: the App and Command line pages from the records, a file written by a heredoc shown as that file
+   in an Edi block, and the Python page rendered from the lesson's notebook as run by `pixi run lessons-run`,
+   with its download. The published build refuses a lesson notebook that was not run.
 5. **Unreleased features.** A lesson for a feature not yet released is written like the others, and ships only once its
    replay and notebook pass on the release build; until then the index leaves it out.
 
