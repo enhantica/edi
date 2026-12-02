@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "edi/selectors.hpp"
+#include "edi/background_estimate.hpp"
 #include "edi/fittability.hpp"
 #include "edi/io.hpp"
 #include "edi/parameter_walk.hpp"
@@ -517,7 +518,43 @@ std::vector<std::string> tie_mixed_sites(Project& project) {
 
 // Writes the accepted state onto the caller's project in place, keeping its identity-bearing rows: the relations, then
 // every parameter's value, s.u. and fit start, the free flags and the fit record.
+// The background a sequence estimated goes with its values: the points or terms the project did not have.
+void publish_backgrounds(Project& to, const Project& from) {
+    for (std::size_t i = 0; i < to.experiments.size() && i < from.experiments.size(); ++i) {
+        auto& target = *to.experiments[i];
+        const auto& source = *from.experiments[i];
+        if (target.background.size() != source.background.size()) target.background = source.background;
+        if (target.background_terms.size() != source.background_terms.size())
+            target.background_terms = source.background_terms;
+    }
+}
+
+// Before the first fit, a powder experiment whose project holds no background of its own (a line-segment background
+// with fewer than two points, or no polynomial terms) gets the engine's estimate, freed for the background stage and
+// held until then (ADR-0118). A background the project holds is the user's and stays as it is.
+void estimate_missing_backgrounds(Project& project) {
+    for (const auto index : fit_context(project)) {
+        auto& experiment = *project.experiments[index];
+        if (!experiment.data || experiment.calculation_only) continue;
+        const bool line_segment = experiment.background_type == "line-segment";
+        if (line_segment ? experiment.background.size() >= 2 : !experiment.background_terms.empty()) continue;
+        try {
+            const auto options = background_estimate_options(experiment);
+            const auto estimate = estimate_background(experiment, options);
+            if (estimate.points.empty() && estimate.terms.empty()) continue;
+            apply_background_estimate(experiment, estimate, options);
+        } catch (const std::exception&) {
+            continue;  // an estimate the engine refuses leaves the background as it was
+        }
+        for (auto& entry : parameter_entries(project))
+            if (entry.parameter && entry.category == "background" &&
+                (entry.block_name == experiment.name.value() || project.experiments.size() == 1))
+                entry.parameter->free = true;
+    }
+}
+
 void publish(Project& to, Project& from, const std::set<std::string>& free) {
+    publish_backgrounds(to, from);
     to.aliases = from.aliases;
     to.constraints = from.constraints;
     refresh_relations(to);
@@ -538,16 +575,17 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
         report.project_restored = true;
         return report;
     };
+    auto accepted = std::make_unique<Project>(project);
+    estimate_missing_backgrounds(*accepted);
     FitSequencePlan plan;
     try {
-        plan = plan_fit_sequence(project, options);
+        plan = plan_fit_sequence(*accepted, options);
     } catch (const std::invalid_argument& error) {
         return restore("refused", error.what());
     }
     report.family = plan.family;
     const bool joint = plan.family == FitSequenceFamily::PowderJoint;
 
-    auto accepted = std::make_unique<Project>(project);
     // A scope fits only the named experiments: on the working copy the others carry no measured data, so the engine
     // leaves their points out (it fits the measured experiments of a mixed project).
     if (!options.experiments.empty())
