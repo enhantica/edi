@@ -229,6 +229,13 @@
           "check": "results-closed"
         },
         {
+          "title": "Reopen the Correlations view",
+          "text": "Open **Correlations** to see the matrix for the new fit.",
+          "page": "analysis",
+          "target": "mainArea.tab.correlations",
+          "check": "open:mainArea.tab.correlations"
+        },
+        {
           "title": "Check that the pair is gone",
           "text": "The **Correlations** view now has no row or column for Ba B iso, so no La/Ba cell: Ba follows La and is no longer free.",
           "page": "analysis",

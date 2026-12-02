@@ -278,7 +278,7 @@ steps:
       cell to the next.
     page: experiment
     target: kSearch.findK
-    check: shown:chart.kVectors
+    check: shown:chart.kVector.0
     tab: tools
   explain: A propagation vector k says how the magnetic order repeats from one crystal cell to the next. Search using the
     7 marks from the previous step. The full results include vectors that need cells too large for the App to build.

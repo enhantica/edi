@@ -1663,7 +1663,7 @@ Popup {
             panel.heldAtStart = panel.holds(panel.current.check) && !panel.doneAhead;
         const name = panel.current.target;
         let item = panel.locate(name);
-        if (!item && (panel.revealExampleRow(window, name) || panel.revealListRow(window, name)))
+        if (!ItemLocator.shown(item) && (panel.revealExampleRow(window, name) || panel.revealListRow(window, name)))
             item = panel.locate(name);
         // A control on the step's sidebar tab not built yet: that tab opened. Never the tabs in turn: a control not on
         // the page (a dialog's field, gone once it closed) left the sidebar on whichever tab was tried last.
@@ -1899,7 +1899,8 @@ Popup {
             "alias": "aliases.list",
             "constraint": "constraints.list",
             "background": "background.list",
-            "excludedRegion": "excludedRegions.list"
+            "excludedRegion": "excludedRegions.list",
+            "singleCrystal.reflections": "singleCrystal.reflections"
         })
     // A table row's control below what its list shows ("background.intensity.4"), or a parameter's row
     // ("parameters.name@La.adp_iso"): the list scrolled to the row, which builds it.
@@ -1912,7 +1913,7 @@ Popup {
             const row = table.sourceModel.rowOf(parameter);
             return row >= 0 && table.revealRow !== undefined && table.revealRow(row);
         }
-        const match = /^(\w+)\.\w+\.(\d+)$/.exec(name);
+        const match = /^(.*)\.\w+\.(\d+)$/.exec(name);
         const listName = match !== null ? panel.rowLists[match[1]] : undefined;
         const table = listName !== undefined ? ItemLocator.findAnywhere(window, listName) : null;
         return table !== null && table.revealRow !== undefined && table.revealRow(Number(match[2]));

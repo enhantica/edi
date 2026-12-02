@@ -90,6 +90,8 @@ Item {
     // project; the k dialog, the analysis and Add receive its identity and Add refuses it once anything in it
     // changed.
     function openKVectors() {
+        if (ItemLocator.find(chart.Window.window, "chart.kVectors"))
+            return;
         const snapshot = chart.axisProject.kSnapshot();
         if (!snapshot.id)  // refused: nothing marked, or the parent no longer the experiment's one crystal
             return;

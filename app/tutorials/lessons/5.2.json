@@ -164,7 +164,7 @@
           "text": "Click **Find k**. It looks for propagation vectors k, which say how the magnetic order repeats from one crystal cell to the next.",
           "page": "experiment",
           "target": "kSearch.findK",
-          "check": "shown:chart.kVectors",
+          "check": "shown:chart.kVector.0",
           "tab": "tools"
         },
         {
