@@ -185,8 +185,9 @@ steps:
     print(''Y2:'', y2.adp_type, f''B eq = {y2.adp_iso.value:.4f} Å²'')'
   cli: "python -m edi download-data pd-neut-cwl_lbco_simulation -d downloads\nmv downloads/*/pd-neut-cwl_lbco_simulation sim\n\
     \n# La is isotropic: adp_type Biso and one value, adp_iso 0.5.\ngrep '^La ' sim/structures/lbco.edi\n# Y2's B eq from\
-    \ its tensor: in a cubic cell, B eq = 4 β11 a².\nawk '/^_cell.length_a/ {a = $2 + 0} /^Y2 [0-9]/ {b = $2 + 0}\n     END\
-    \ {printf \"Y2 B eq = %.4f Å²\\n\", 4 * b * a * a}' y2o3/structures/y2o3.edi"
+    \ its tensor: in a cubic cell, B eq = (4/3) a² (β11 + β22 + β33).\n# The Y2 site symmetry makes β11 = β22 = β33, so here\
+    \ B eq = 4 a² β11.\nawk '/^_cell.length_a/ {a = $2 + 0} /^Y2 [0-9]/ {b = $2 + 0}\n     END {printf \"Y2 B eq = %.4f Å²\\\
+    n\", 4 * b * a * a}' y2o3/structures/y2o3.edi"
   callouts:
   - title: Compare with an isotropic site
     text: An isotropic site has **Biso** as its **Type** and one number, its **Iso/eq** in Å². La in the LBCO example of lessons
@@ -202,8 +203,9 @@ steps:
     target: atomSiteAdp.type.1
     tab: basic
   explain: 'La is isotropic: its ADP type is Biso, with one value, B iso = 0.5 Å². For Y2, edi gives the equivalent B eq from
-    the tensor: 0.4998 Å². In a cubic cell B eq = 4 β11 a², with a = 10.61 Å. edi writes displacements as B, in Å²; some programs
-    use U, with B = 8π²U.'
+    the tensor: 0.4998 Å². In a cubic cell B eq = (4/3) a² (β11 + β22 + β33), with a = 10.61 Å. The site symmetry of Y2 makes
+    β11 = β22 = β33, so here B eq = 4 a² β11. A cubic cell alone does not make the three equal at every site. edi saves each
+    site''s displacement in its own type: La as B iso in Å², Y2 as its β tensor. Some programs use U instead, with B = 8π²U.'
 - id: step-06
   action: Run the prepared Y₂O₃ fit.
   interfaces:
@@ -228,8 +230,9 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit result
-    text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **1.20**, down
-      from 127.71 before the fit: the closer to 1, the better the model matches the data.'
+    text: In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** reads **1.20**, down from
+      127.71 before the fit. Reduced χ² compares the misfit with the measurement uncertainties; a value near 1 means they
+      agree.
     page: analysis
     target: fit.results.list
   - title: Close the fit results
