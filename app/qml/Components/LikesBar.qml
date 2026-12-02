@@ -97,6 +97,8 @@ Rectangle {
 
     visible: stage !== ""
     height: visible ? controlHeight + EaStyle.Sizes.fontPixelSize * 0.5 : 0
+    // While the bar slides in; its place is final once this is false.
+    readonly property bool entering: entrance.running
     transform: Translate {
         id: lift
     }
