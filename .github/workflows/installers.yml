@@ -805,3 +805,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_API_PERSONAL_ACCESS_TOKEN }}
           PYTHONPATH: tools/release
         run: python3 tools/release/test_build.py --prune test-build/release/components.json
+      # The download host serves the new test build's indexes and feed once edi-download rebuilds it.
+      - name: Rebuild the download site
+        env:
+          GH_TOKEN: ${{ secrets.GH_API_PERSONAL_ACCESS_TOKEN }}
+        run: gh workflow run publish.yml --repo enhantica/edi-download
