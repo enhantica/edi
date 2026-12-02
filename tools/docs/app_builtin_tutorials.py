@@ -797,7 +797,7 @@ def plan_step(  # noqa: PLR0911, PLR0912, PLR0914, PLR0915 - one branch per docs
                 'Fitting mode',
                 text,
                 'analysis',
-                'group.fitting_mode',
+                'fittingMode.type',
                 f'fitting-mode:{mode}',
                 tab='extras',
             )

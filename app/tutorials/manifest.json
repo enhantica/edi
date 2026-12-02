@@ -16399,7 +16399,7 @@
           "title": "Fitting mode",
           "text": "On **Analysis → Extra**, choose the **single** fitting mode. The template pattern is fitted alone first, so the scan starts from a good model.",
           "page": "analysis",
-          "target": "group.fitting_mode",
+          "target": "fittingMode.type",
           "check": "fitting-mode:single",
           "tab": "extras",
           "why": "The template pattern is fitted alone first, so the scan starts from a good model."
@@ -16921,7 +16921,7 @@
           "title": "Fitting mode",
           "text": "On **Analysis → Extra**, choose the **sequential** fitting mode. Back to the scan, each pattern fitted in turn from the one before it.",
           "page": "analysis",
-          "target": "group.fitting_mode",
+          "target": "fittingMode.type",
           "check": "fitting-mode:sequential",
           "tab": "extras",
           "why": "Back to the scan, each pattern fitted in turn from the one before it."
@@ -17099,7 +17099,7 @@
           "title": "Fitting mode",
           "text": "On **Analysis → Extra**, choose the **single** fitting mode. The template pattern is fitted alone first, so the scan starts from a good model.",
           "page": "analysis",
-          "target": "group.fitting_mode",
+          "target": "fittingMode.type",
           "check": "fitting-mode:single",
           "tab": "extras",
           "why": "The template pattern is fitted alone first, so the scan starts from a good model."
@@ -17822,7 +17822,7 @@
           "title": "Fitting mode",
           "text": "On **Analysis → Extra**, choose the **sequential** fitting mode. Back to the scan, each pattern fitted in turn from the one before it.",
           "page": "analysis",
-          "target": "group.fitting_mode",
+          "target": "fittingMode.type",
           "check": "fitting-mode:sequential",
           "tab": "extras",
           "why": "Back to the scan, each pattern fitted in turn from the one before it."
@@ -19932,7 +19932,7 @@
           "title": "Fitting mode",
           "text": "On **Analysis → Extra**, choose the **independent** fitting mode. Each experiment is fitted on its own, against the structure it links.",
           "page": "analysis",
-          "target": "group.fitting_mode",
+          "target": "fittingMode.type",
           "check": "fitting-mode:independent",
           "tab": "extras",
           "why": "Each experiment is fitted on its own, against the structure it links."
