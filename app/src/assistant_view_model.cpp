@@ -1432,7 +1432,7 @@ struct AssistantViewModel::State {
     QString model, effort, error, preference_error, preference_save_error, saved_choice_warning;
     // Edi preferences are scoped to the account, independent of the conversation.
     QString choice_store, remembered_model, remembered_effort;
-    bool restore_choice_pending = true, choice_read_complete = false, automatic_choice = false;
+    bool restore_choice_pending = true, choice_read_complete = false;
 
     bool auth_pending = false;
     unsigned session_attachment_depth = 0;
@@ -19079,7 +19079,7 @@ struct AssistantViewModel::State {
             const auto path = settings_file_path();
             const auto key = choice_key();
             // Retire the previous account's pair before accessing the new settings.
-            const auto store = path.isEmpty() ? QString() : path + QLatin1Char('\n') + key;
+            const auto store = path + QLatin1Char('\n') + key;
             if (store != choice_store) {
                 remembered_model.clear(); remembered_effort.clear();
                 preference_error.clear(); preference_save_error.clear();
@@ -19139,7 +19139,7 @@ struct AssistantViewModel::State {
             preference_error.clear(); // A valid explicit choice resolves only selection-owned diagnostics.
             load_choice_preference();
             remembered_model = model; remembered_effort = effort;
-            restore_choice_pending = false; automatic_choice = false; saved_choice_warning.clear();
+            restore_choice_pending = false; saved_choice_warning.clear();
             const auto path = settings_file_path();
             if (path.isEmpty()) { preference_error.clear(); preference_save_error.clear(); return; } // No personal/default-store fallback.
             QSettings settings(path, QSettings::IniFormat);
@@ -19198,12 +19198,11 @@ struct AssistantViewModel::State {
             return Object{};
         };
         saved_choice_warning.clear();
-        const bool showing_saved_choice = !automatic_choice && model == remembered_model && effort == remembered_effort;
+        const bool showing_saved_choice = model == remembered_model && effort == remembered_effort;
         if (!remembered_model.isEmpty() && (restore_choice_pending || showing_saved_choice)) {
             const auto saved = available(remembered_model);
             if (!saved.isEmpty()) {
                 model = remembered_model;
-                automatic_choice = false;
                 const bool supported = remembered_effort.isEmpty() || saved.value("efforts").toArray().contains(remembered_effort);
                 effort = supported ? remembered_effort : QString();
                 restore_choice_pending = !supported;
@@ -19221,15 +19220,13 @@ struct AssistantViewModel::State {
             const auto savedModel=association.value("model").toString();const auto savedEffort=association.value("effort").toString();
             const auto offered=available(savedModel);
             if(!savedModel.isEmpty() && !offered.isEmpty()) {
-                automatic_choice = false;
                 restore_choice_pending = false;
                 model=savedModel;effort=savedEffort.isEmpty() || offered.value("efforts").toArray().contains(savedEffort)?savedEffort:QString();
                 if(effort!=savedEffort)preference_error=QObject::tr("The conversation's previous reasoning effort is unavailable, so the provider default is used.");
             } else if(!savedModel.isEmpty())preference_error=QObject::tr("The conversation's previous model is unavailable. Check the selected model before continuing.");
         }
 #endif
-        if (automatic_choice || available(model).isEmpty()) {
-            automatic_choice = true;
+        if (available(model).isEmpty()) {
             model.clear(); effort.clear();
             // The provider's edi default when its catalogue offers it (ADR-0118), else the first offered model.
             if (const auto fallback = edi::assistant::default_model(provider_key_text())) {
