@@ -51,7 +51,7 @@ TestCase {
         const room = dialog.contentWidth - dialog.cellMargins;
         const long = dialog.tutorials.filter(tutorial => dialog.textWidth(tutorial.description) > room);
         compare(long.map(tutorial => tutorial.id).join(", "), "", "descriptions wider than one line");
-        verify(!dialog.wraps, "the list draws its descriptions on one line");
+        verify(!dialog.wraps, `the list draws its descriptions on one line (measured ${dialog.longestDetail}, room ${room})`);
         verify(dialog.height <= window.height, "the dialog fits vertically");
         dialog.close();
         tryVerify(() => !dialog.visible, 3000);

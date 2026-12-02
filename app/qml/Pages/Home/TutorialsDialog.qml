@@ -33,7 +33,11 @@ AppDialog {
     // 80 % of the window and never wider than 45 em, where every description fits one line (the owner, 2026-12-02;
     // tst_tutorials_one_line.qml). Below that a description wraps (the owner, 2026-11-10) and so do the tags, a line
     // lower, rather than being cut short (the owner, 2026-11-11).
-    readonly property real longestDetail: Math.max(0, ...dialog.tutorials.map(tutorial => detailMetrics.advanceWidth(tutorial.description ?? "")))
+    readonly property real longestDetail: {
+        if (detailMetrics.font.pixelSize <= 0)
+            return 0;
+        return Math.max(0, ...dialog.tutorials.map(tutorial => dialog.textWidth(tutorial.description)));
+    }
     readonly property real cellMargins: EaStyle.Sizes.fontPixelSize * 2.5
     readonly property real neededWidth: Math.max(dialog.longestDetail, tagWidths.widest) + dialog.cellMargins
     property real widthCap: AppSizes.messagesDialogContentWidth
