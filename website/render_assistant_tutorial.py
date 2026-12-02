@@ -59,8 +59,8 @@ def main() -> None:
             'and ask it to fit the structure: it asks for what the files do not say, then sets '
             'up the project and fits it in stages, as the tutorials do by hand. This page '
             'follows one run on '
-            'La₀.₅Ba₀.₅CoO₃ measured on HRPT, the case of the '
-            '[La₀.₅Ba₀.₅CoO₃ on HRPT](cases/pd-neut-cwl_lbco-hrpt.md) tutorial.\n'
+            'La₀.₅Ba₀.₅CoO₃ measured on HRPT, the data of lesson '
+            '[3.3. Your first fit](lessons/3.3.md).\n'
         ),
         '## Get the two files\n',
         (
@@ -107,8 +107,8 @@ def main() -> None:
         '## What it did\n',
         (
             f'{args.result} Tried with {args.model} on {record["date"]}; another run can take '
-            'other steps, so check the result against the '
-            '[La₀.₅Ba₀.₅CoO₃ on HRPT](cases/pd-neut-cwl_lbco-hrpt.md) tutorial.\n'
+            'other steps, so check the result against lesson '
+            '[3.3. Your first fit](lessons/3.3.md).\n'
         ),
     ]
     out = DOCS / 'application/tutorials/assistant.md'

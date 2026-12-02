@@ -4,7 +4,7 @@ template: gui.html
 
 # Fit with the AI assistant
 
-The app has an AI assistant built in. Give it a structure and a measured pattern and ask it to fit the structure: it asks for what the files do not say, then sets up the project and fits it in stages, as the tutorials do by hand. This page follows one run on La₀.₅Ba₀.₅CoO₃ measured on HRPT, the case of the [La₀.₅Ba₀.₅CoO₃ on HRPT](cases/pd-neut-cwl_lbco-hrpt.md) tutorial.
+The app has an AI assistant built in. Give it a structure and a measured pattern and ask it to fit the structure: it asks for what the files do not say, then sets up the project and fits it in stages, as the tutorials do by hand. This page follows one run on La₀.₅Ba₀.₅CoO₃ measured on HRPT, the data of lesson [3.3. Your first fit](lessons/3.3.md).
 
 ## Get the two files
 
@@ -100,4 +100,4 @@ The pattern does not say which radiation or wavelength was used, so the assistan
 
 ## What it did
 
-It asked whether the data were neutron or X-ray and for the wavelength, built the project from the two files, fitted in stages and shared one displacement between La and Ba. It ended at a = 3.890787(37) Å, within the tutorial's result, with La/Ba B iso 0.410(34) Å² against the tutorial's 0.55(6) Å², Rwp 6.91 % and reduced χ² 1.19, freeing 32 parameters where the tutorial frees 15. Its last step, saving the project, returned no confirmation. Tried with gpt-6.1-sol on 2026-11-09; another run can take other steps, so check the result against the [La₀.₅Ba₀.₅CoO₃ on HRPT](cases/pd-neut-cwl_lbco-hrpt.md) tutorial.
+It asked whether the data were neutron or X-ray and for the wavelength, built the project from the two files, fitted in stages and shared one displacement between La and Ba. It ended at a = 3.890787(37) Å, within the tutorial's result, with La/Ba B iso 0.410(34) Å² against the tutorial's 0.55(6) Å², Rwp 6.91 % and reduced χ² 1.19, freeing 32 parameters where the tutorial frees 15. Its last step, saving the project, returned no confirmation. Tried with gpt-6.1-sol on 2026-11-09; another run can take other steps, so check the result against lesson [3.3. Your first fit](lessons/3.3.md).
