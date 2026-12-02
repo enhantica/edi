@@ -2896,7 +2896,7 @@ private slots:
         QCOMPARE(settings.value(key).toStringList(), explicitChoice);
     }
 #ifndef __EMSCRIPTEN__
-    void legacyModelPreferenceUsesTheSavedAccount() {
+    void ownerlessLegacyModelPreferenceStaysUnassigned() {
         edi_app::use_fresh_settings();
         QQmlApplicationEngine engine;
         edi_app::configure_engine(engine);
@@ -2937,13 +2937,20 @@ private slots:
         };
         { const edi_app::AssistantViewModel assistant; }
         settings.sync();
-        QCOMPARE(settings.value(scoped("chatgpt", original.id)).toStringList(), pair);
-        QVERIFY(!settings.contains(chatgpt));
+        QVERIFY(!settings.contains(scoped("chatgpt", original.id)));
+        QCOMPARE(settings.value(chatgpt).toStringList(), pair);
         QVERIFY(!settings.contains(scoped("copilot", first.id)));
         accounts.remove(second.provider, second.id);
         { const edi_app::AssistantViewModel assistant; }
         settings.sync();
         QVERIFY(!settings.contains(scoped("copilot", first.id)));
+        QCOMPARE(settings.value(copilot).toStringList(), pair);
+        const QStringList attributed{"account-model", "medium"};
+        settings.setValue(scoped("copilot", first.id), attributed);
+        settings.sync();
+        { const edi_app::AssistantViewModel assistant; }
+        settings.sync();
+        QCOMPARE(settings.value(scoped("copilot", first.id)).toStringList(), attributed);
         QCOMPARE(settings.value(copilot).toStringList(), pair);
     }
 #endif

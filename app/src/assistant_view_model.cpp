@@ -1838,7 +1838,6 @@ struct AssistantViewModel::State {
     // Codex login, which may change outside edi, so its record follows it (ADR-0108 §8).
     void record_signed_in_account(const QString& email, const QString& plan_type) {
         auto store = account_store();
-        migrate_legacy_choice(store, active_provider_account.provider);
         if (pending_account) {
             auto record = *pending_account;
             // Re-adding the existing ChatGPT login: an identity already saved takes it, no duplicate row.
@@ -18867,9 +18866,6 @@ struct AssistantViewModel::State {
         };
         if (dependencies) connection = std::make_unique<NativeChatGptProvider>(sink, std::move(*dependencies));
         else {
-            const auto store = account_store();
-            for (const auto provider : {AssistantProviderId::ChatGpt, AssistantProviderId::Claude, AssistantProviderId::Copilot})
-                migrate_legacy_choice(store, provider);
             generic_mode = true;
             generic_initialize();
         }
@@ -19097,42 +19093,16 @@ struct AssistantViewModel::State {
         return "chatgpt";
 #endif
     }
-#ifndef __EMSCRIPTEN__
-    static QString choice_key(AssistantProviderId provider, const QString& id) {
-        const auto key = QStringLiteral("Assistant/Providers/%1").arg(assistant_provider_key(provider));
-        if (id.isEmpty()) return key + QStringLiteral("/selection");
-        return key + QStringLiteral("/Accounts/%1/selection").arg(QString::fromLatin1(id.toUtf8().toHex()));
-    }
-    void migrate_legacy_choice(const AssistantAccounts& store, AssistantProviderId provider) noexcept {
-        try {
-            const auto path = settings_file_path();
-            if (path.isEmpty()) return;
-            const auto legacy = choice_key(provider, {});
-            const auto unassigned = legacy + QStringLiteral("Unassigned");
-            QSettings settings(path, QSettings::IniFormat);
-            settings.sync();
-            if (settings.status() != QSettings::NoError || !settings.contains(legacy) || settings.contains(unassigned))
-                return;
-            // Bind before a new sign-in adds or replaces an account in the saved list.
-            const auto accounts = store.accounts(provider);
-            if (accounts.size() == 1 && (!accounts.front().email.isEmpty() || store.ownsHomeOf(accounts.front()))) {
-                const auto key = choice_key(provider, accounts.front().id);
-                if (!settings.contains(key)) settings.setValue(key, settings.value(legacy));
-                settings.remove(legacy);
-            } else {
-                // A later account removal cannot establish who made an older choice.
-                settings.setValue(unassigned, true);
-            }
-            settings.sync();
-        } catch (...) {}
-    }
-#endif
     QString choice_key() const {
 #ifndef __EMSCRIPTEN__
-        return choice_key(active_provider_account.provider, active_provider_account.id);
-#else
-        return QStringLiteral("Assistant/Providers/chatgpt/selection");
+        if (generic_mode) {
+            if (active_provider_account.id.isEmpty()) return {};
+            const auto id = QString::fromLatin1(active_provider_account.id.toUtf8().toHex());
+            return QStringLiteral("Assistant/Providers/%1/Accounts/%2/selection")
+                .arg(assistant_provider_key(active_provider_account.provider), id);
+        }
 #endif
+        return QStringLiteral("Assistant/Providers/chatgpt/selection");
     }
     void load_choice_preference() noexcept {
         try {
@@ -19147,7 +19117,7 @@ struct AssistantViewModel::State {
                 restore_choice_pending = true; saved_choice_warning.clear();
                 choice_store = store;
             }
-            if (path.isEmpty()) return; // Retired store ownership; never use a personal/default store.
+            if (path.isEmpty() || key.isEmpty()) return;
             if (choice_read_complete) return;
             QSettings settings(path, QSettings::IniFormat);
             settings.sync(); // Import actual same-path recovery before interpreting absence.
@@ -19201,10 +19171,11 @@ struct AssistantViewModel::State {
             remembered_model = model; remembered_effort = effort;
             restore_choice_pending = false; saved_choice_warning.clear();
             const auto path = settings_file_path();
-            if (path.isEmpty()) { preference_error.clear(); preference_save_error.clear(); return; } // No personal/default-store fallback.
+            const auto key = choice_key();
+            if (path.isEmpty() || key.isEmpty()) { preference_error.clear(); preference_save_error.clear(); return; }
             QSettings settings(path, QSettings::IniFormat);
             // A single value binds the effort to its actual model; fallback never writes this value.
-            settings.setValue(choice_key(), QStringList{model, effort});
+            settings.setValue(key, QStringList{model, effort});
             settings.sync();
             if (settings.status() != QSettings::NoError) {
                 preference_save_error = QObject::tr("The assistant selection changed, but its preference could not be saved.");

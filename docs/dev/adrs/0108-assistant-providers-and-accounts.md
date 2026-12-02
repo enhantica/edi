@@ -577,6 +577,9 @@ edi keeps the account list; a runtime only says who is signed in.
 - **Switching** retires the current process as sign-out does, without logging out, advances the usage epoch every
   queued reply already checks, starts the other account's runtime and opens an empty conversation. It is refused while
   a turn or trial runs, with Clear's rule and wording.
+- **Model and effort preferences.** Desktop saves the choice under its provider and account identity. Earlier
+  provider-wide settings stay in their existing entries without an account assignment. The desktop restores a saved
+  preference from the selected account's own settings entry.
 - **Private roots.** Beside today's roots, the file tools refuse the new runtimes' credential stores: `~/.claude`,
   `~/.claude.json`, `$CLAUDE_CONFIG_DIR`, the Anthropic profile folder (`~/.config/anthropic`, `%APPDATA%\Anthropic` or
   `$ANTHROPIC_CONFIG_DIR`), `~/.copilot`, `$COPILOT_HOME`, and the `gh` folder (`~/.config/gh`, `$XDG_CONFIG_HOME/gh`,
@@ -601,6 +604,7 @@ organisation's GitHub Copilot at <host>, under its policies.” On Send the work
 current context and continues through the ordinary Send path. The current draft, account and context must still match
 when that Send is admitted. ChatGPT, Claude and personal GitHub Copilot retain the `Approve project information`
 dialog when they send changed context. Connect retains its existing disclosure.
+
 It lists every account once, all providers in one table drawn as the Tutorials list draws its rows (the owner's
 layout H of 2026-11-28): a radio circle, filled in the accent for the active account; a click on the row or its circle
 makes that account active, with the conversation question when it applies, and connects it (disabled with a tooltip
