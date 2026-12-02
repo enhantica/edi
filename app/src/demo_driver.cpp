@@ -5011,6 +5011,9 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             what = QStringLiteral("could not check the card geometry");
         } else {
             what = problem.toString();
+            const auto measured = panel->property("inspectedControls").toString();
+            std::fprintf(stderr, "edi_app --demo: card-protected %s %d %s\n", qPrintable(id), now + 1 - first,
+                         qPrintable(measured));
         }
         // Next-only replay measures geometry but cannot exercise real account or outside assistant actions.
         const bool needs_assistant = id.startsWith(QLatin1String("lesson-7."));

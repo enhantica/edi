@@ -2430,6 +2430,7 @@ Popup {
 
     property Item placedTarget: null
     property string targetHelp: ""
+    property string inspectedControls: ""
     property int draggedStep: -1
     property point dragOffset: Qt.point(0, 0)
 
@@ -2460,27 +2461,32 @@ Popup {
 
     // Inspect the painted outline and the path's tip in the same scene as the resolved control.
     function coverageProblem() {
+        panel.inspectedControls = "";
         if (!panel.opened || !panel.current)
             return "the card was not shown";
+        const outer = Qt.rect(panel.x, panel.y, panel.width, panel.height);
+        const window = Overlay.overlay.Window.window;
+        const protectedRects = panel.introducing ? [] : panel.protectedControls(window, panel.placedTarget);
+        const covered = protectedRects.filter(entry => panel.intersects(entry.rect, outer)).map(entry => `the card covers ${entry.name}`);
+        panel.inspectedControls = JSON.stringify(protectedRects.map(entry => [entry.name, entry.rect.x, entry.rect.y, entry.rect.width, entry.rect.height]));
         const previous = panel.steps[panel.step - 1];
         const view = AppState.mainView as MainView;
         const page = panel.current.page;
         if (previous && previous.page !== page && ["structure", "experiment", "analysis"].includes(page) && !(previous.target.startsWith("mainArea.tab.") && previous.check.startsWith("open:"))) {
             if (!view || !view.shown || view.pageKey !== page)
-                return `${page} did not open its main view`;
-            if (view.currentKey !== view.defaultKey || view.displayedKey !== view.defaultKey)
-                return `${view.pageKey} opened on ${view.displayedKey || view.currentKey}, expected ${view.defaultKey}`;
+                covered.push(`${page} did not open its main view`);
+            else if (view.currentKey !== view.defaultKey || view.displayedKey !== view.defaultKey)
+                covered.push(`${view.pageKey} opened on ${view.displayedKey || view.currentKey}, expected ${view.defaultKey}`);
         }
-        const outer = Qt.rect(panel.x, panel.y, panel.width, panel.height);
-        const window = Overlay.overlay.Window.window;
-        const covered = panel.introducing ? [] : panel.protectedControls(window, panel.placedTarget).filter(entry => panel.intersects(entry.rect, outer)).map(entry => `the card covers ${entry.name}`);
         if (!panel.stepTarget()) {
             if (pointer.visible || (panel.outlineBox && panel.outlineBox.visible))
                 covered.push("an untargeted card has an outline or arrow");
             return [...new Set(covered)].join("; ");
         }
-        if (!panel.placedTarget || !panel.outlineBox || !panel.outlineBox.visible)
-            return `no outline for ${panel.current.target}`;
+        if (!panel.placedTarget || !panel.outlineBox || !panel.outlineBox.visible) {
+            covered.push(`no outline for ${panel.current.target}`);
+            return [...new Set(covered)].join("; ");
+        }
         const geometry = panel.targetGeometry(panel.placedTarget);
         const r = geometry.rect;
         const o = ItemLocator.sceneRect(panel.outlineBox);
