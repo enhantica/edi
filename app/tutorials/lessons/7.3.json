@@ -20,7 +20,7 @@
         },
         {
           "title": "Ask for a notebook or project",
-          "text": "Ask it for a notebook, or for a project saved to a fresh folder. The Python and command-line pages of this lesson give a prompt you can use.",
+          "text": "Ask for a notebook or a project in a fresh folder. Copy the prompt from the Python or command-line page. It gives the peak profile, cutoff, excluded intervals and all five background positions.",
           "page": "home"
         },
         {
