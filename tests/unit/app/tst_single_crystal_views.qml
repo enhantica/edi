@@ -85,12 +85,16 @@ TestCase {
     function matchesDisplayed(raw, value, tolerance) {
         if (typeof raw !== "string")
             return false;
-        const match = raw.replace(/−/g, "-").match(/^([-+]?[0-9]+(?:\.[0-9]+)?)(?:[eE]([-+]?[0-9]+))?$/);
+        const superscripts = "⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹";
+        const text = raw.replace(/−/g, "-").replace(/×10([⁺⁻⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/, (_, exponent) => {
+            return "e" + Array.from(exponent, character => "+-0123456789"[superscripts.indexOf(character)]).join("");
+        });
+        const match = text.match(/^([-+]?[0-9]+(?:\.[0-9]+)?)(?:[eE]([-+]?[0-9]+))?$/);
         if (!match)
             return false;
         const digits = (match[1].split(".")[1] || "").length;
         const rounding = 0.500001 * Math.pow(10, Number(match[2] || 0) - digits);
-        return Math.abs(Number(raw.replace(/−/g, "-")) - value) <= rounding + (tolerance || 0);
+        return Math.abs(Number(text) - value) <= rounding + (tolerance || 0);
     }
     function test_chart_table_and_sidebar_data() {
         let cases = [];
