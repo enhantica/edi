@@ -520,9 +520,9 @@ steps:
     show the folder name or **In this browser only** under **Location**. If the project exists only in the browser,
     retrieve the original output from your assistant and open its folder again.
     Confirm that `project.edi` is directly inside. To copy the full folder path, select the folder in Finder and
-    press Option+Command+C on macOS, copy the address bar in File Explorer on Windows, or run `pwd -P` in a Linux
-    terminal in the folder. Run the check on that computer from a fresh working directory. Replace the `folder`
-    assignment with the path in quotes, such as `folder = r'C:\My Projects\lbco_ai'` in Python or
+    press Option+Command+C on macOS. On Windows, open `lbco_ai` in File Explorer before copying the address bar.
+    On Linux, run `pwd -P` in a terminal in the folder. Run the check on that computer from a fresh working directory.
+    Replace the `folder` assignment with the path in quotes, such as `folder = r'C:\My Projects\lbco_ai'` in Python or
     `folder='/path/to/My Projects/lbco_ai'` in Bash.
     A positive verdict for `lbco_worked` checks the worked answer only.
   python: |
