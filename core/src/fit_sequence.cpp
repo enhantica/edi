@@ -1479,7 +1479,7 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
         } catch (const std::invalid_argument&) {
             value = number(row.value);
         }
-        if (!row.su) value += " (s.u. —)";
+        if (!row.su) value += " (—)";
         out << row.name << " | " << row.start << " | " << value << " | " << row.unit << " | " << row.stage << "\n";
     }
     out << "\nStage | Status | Chi-square before → after | Note\n";
