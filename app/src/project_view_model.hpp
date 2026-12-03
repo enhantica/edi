@@ -1733,6 +1733,8 @@ class ProjectViewModel : public QObject, public ProjectEditor {
         // its worker), and whether the popup is asking or the options job is preparing.
         bool asking = false;
         bool preparing = false;
+        // A job still writes a copied folder: dropped now, the job removes it and only then settles the load.
+        bool job_copies = false;
         std::map<std::string, ReadOutcome> outcomes;
         std::vector<ReadPreview> previews;
         std::optional<LoadPlan> plan;
@@ -1784,6 +1786,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     bool loadDatasetsNow(ExperimentViewModel* experiment, const QList<QUrl>& files, bool asScan, bool copy,
                          const QList<CollectionOrigin>& origins);
     std::optional<PendingLoad> pending_load_;
+    // A failed load's copied folder, held while its refusal is announced: an announced refusal removes it first, so a
+    // listener that retries or saves at the announcement never sees it (edi ADR-0117).
+    ScanCopy settling_copy_;
     int load_serial_ = 0;
     int started_load_ = 0;  // the load the latest route call started, 0 when it started none
     QTimer load_clock_;  // the reading text's seconds

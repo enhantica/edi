@@ -1559,6 +1559,7 @@ void ProjectViewModel::announceBrokenRelations() {
 
 // Every refusal is announced here, with the file it attaches fixed as it starts (RefusalAnnouncement).
 void ProjectViewModel::announceRefused(const QString& message) {
+    settling_copy_.release();
     const RefusalAnnouncement announcement(this);
     emit refused(message);
 }
@@ -2730,6 +2731,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     pending.watch = connect(experiment, &QObject::destroyed, this, [this, id] {
         if (pending_load_ && pending_load_->id == id) dropDataLoad();
     });
+    pending.job_copies = copy;
     pending_load_ = std::move(pending);
     started_load_ = id;
     load_clock_.start();
@@ -2838,7 +2840,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
         if (!error.isEmpty()) discard();
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
-            [self, base, revision, next, error, freshRoot, target, id, produced, firsts, previews]() mutable {
+            [self, base, revision, next, error, freshRoot, target, id, produced, firsts, previews, copy]() mutable {
                 const auto discardCopy = [&] {
                     if (!freshRoot.isEmpty()) edi::remove_archive_directory(freshRoot.toStdString());
                     else if (!target.isEmpty()) QDir(target).removeRecursively();
@@ -2855,9 +2857,11 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     if (error.isEmpty()) discardCopy();
                     return;
                 }
-                // Cancelled, replaced by a newer load or its experiment removed: dropping it settled it as not loaded.
+                // Cancelled, replaced by a newer load or its experiment removed: a copying load settles as not loaded
+                // here, once its folder is gone; dropping one that copies nothing settled it then.
                 if (!self->pending_load_ || self->pending_load_->id != id) {
                     if (error.isEmpty()) discardCopy();
+                    if (copy) emit self->dataLoadSettled(id, false);
                     return;
                 }
                 QString refusal = error;
@@ -2875,6 +2879,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                     // the copied folder, which goes when the load is refused or dropped.
                     PendingLoad series = std::move(*self->pending_load_);
                     self->pending_load_.reset();
+                    series.job_copies = false;
                     if (!target.isEmpty()) {
                         PreparedScan scan;
                         scan.directory = QFileInfo(target).absolutePath();
@@ -4144,6 +4149,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
     pending.text = reading_text(order.files);
     pending.started_ms = QDateTime::currentMSecsSinceEpoch();
     pending.copy.scan = order.scan;  // the job writes it: owned once the job is done (finishDataLoad)
+    pending.job_copies = order.scan.has_value();
     pending.second = std::move(order.second);
     pending.cancelled = std::make_shared<std::atomic<bool>>(false);
     const int id = pending.id;
@@ -4214,8 +4220,10 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
                     self->finishDataLoad(id, std::move(outcomes), copy_error);
                     return;
                 }
-                // Cancelled, replaced or its project gone: the folder it copied into goes, now that nothing writes it.
+                // Cancelled, replaced or its project gone: the folder it copied into goes, now that nothing writes it,
+                // and only then is the dropped load settled.
                 removeScanCopy(scan);
+                if (scan && self && !self->retired_) emit self->dataLoadSettled(id, false);
             },
             Qt::QueuedConnection);
     });
@@ -4237,9 +4245,11 @@ void ProjectViewModel::finishDataLoad(int id, std::map<std::string, ReadOutcome>
     PendingLoad pending = std::move(*pending_load_);
     pending_load_.reset();
     pending.copy.own();  // the job is done writing: the copy goes with this load unless a publication takes it
+    pending.job_copies = false;
     load_clock_.stop();
     const QPointer<ProjectViewModel> self(this);
     if (!copy_error.isEmpty()) {
+        pending.copy.release();
         disconnect(pending.watch);
         emit loadingDataChanged();
         emit readingDataChanged();
@@ -4290,6 +4300,7 @@ void ProjectViewModel::proceedDataLoad(PendingLoad pending, std::map<std::string
             second_phase_ = false;
         });
         bool staged = false;
+        settling_copy_ = std::move(pending.copy);  // a refusal announced while staging removes it first
         try {
             staged = pending.second && pending.second();
         } catch (const std::exception& refusal) {
@@ -4299,9 +4310,11 @@ void ProjectViewModel::proceedDataLoad(PendingLoad pending, std::map<std::string
             }
         }
         if (!self) return;
+        pending.copy = std::move(settling_copy_);
         plan = std::move(staged_plan_);
         staged_plan_.reset();
         if (!staged || !plan) {
+            pending.copy.release();
             disconnect(pending.watch);
             emit loadingDataChanged();
             emit readingDataChanged();
@@ -4376,6 +4389,8 @@ void ProjectViewModel::publishLoadPlan(int id, LoadNotes notes, const QString& e
     emit loadingDataChanged();
     emit readingDataChanged();
     if (!self || retired_) return;
+    // Held here while the publication runs: a refusal announced on the way removes it before anyone hears it.
+    settling_copy_ = std::move(pending.copy);
     bool loaded = false;
     QString refusal = error;
     if (refusal.isEmpty() && revision_ != pending.plan->revision)
@@ -4399,7 +4414,8 @@ void ProjectViewModel::publishLoadPlan(int id, LoadNotes notes, const QString& e
         }
     }
     if (!self) return;
-    if (loaded) pending.copy.transfer();  // else the copy goes with `pending`
+    if (loaded) settling_copy_.transfer();
+    else settling_copy_.release();
     emit dataLoadSettled(id, loaded);
 }
 
@@ -4589,6 +4605,7 @@ void ProjectViewModel::dropDataLoad() {
     pending_load_->cancelled->store(true);  // the job stops between files and only cleans up
     disconnect(pending_load_->watch);
     const bool asking = pending_load_->asking;
+    const bool job_copies = pending_load_->job_copies;
     pending_load_.reset();  // asking or preparing, its ScanCopy removes the copied folder; reading, the job does
     load_clock_.stop();
     if (asking) {
@@ -4599,7 +4616,8 @@ void ProjectViewModel::dropDataLoad() {
     const QPointer<ProjectViewModel> self(this);
     emit loadingDataChanged();
     emit readingDataChanged();
-    if (self) emit dataLoadSettled(id, false);
+    // A job still writing a copied folder settles the load once it has removed it.
+    if (self && !job_copies) emit dataLoadSettled(id, false);
 }
 
 void ProjectViewModel::cancelDataLoad() { dropDataLoad(); }
