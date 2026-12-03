@@ -371,8 +371,9 @@ steps:
     \ tb --offline --output tb-report.html\n"
   callouts:
   - title: Read the Pattern chart
-    text: Read the differences in the lower part of **Pattern** against Q (Å⁻¹), the magnitude of the scattering vector. The
-      largest difference relative to its standard uncertainty is 2 2 0 at Q about 1.75 Å⁻¹.
+    text: 'The lower part of **Pattern** shows measured minus calculated F or F², as named by the y selector.
+      Find 2 2 0 near 1.75 Å⁻¹ with **x: Q**, or 0.139 Å⁻¹ with **x: sin θ/λ**. The notebook and command line
+      show that it has the largest difference when expressed in standard uncertainties.'
     page: analysis
     target: chart.view.main
   - title: Open the Meas vs calc view

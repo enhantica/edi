@@ -350,8 +350,9 @@ steps:
   - close-fit-results
 - id: step-07
   action: Read the fitted 2.5 K reflections along Q.
-  explain: The Pattern view shows measured minus calculated F² along the scattering-vector magnitude Q (Å⁻¹). At Q about 0.611
-    Å⁻¹, 1 0 0 now has calculated F² about 134.2 against measured 130.81. Its difference changes from about +19 to −0.49 standard
+  explain: The Pattern view shows measured minus calculated F or F². The notebook and CLI use F². At Q about 0.611 Å⁻¹
+    (sin θ/λ about 0.0486 Å⁻¹), 1 0 0 now has calculated F² about 134.2 against measured 130.81.
+    Its difference changes from about +19 to −0.49 standard
     uncertainties. Reflection 0 0 1, at Q about 1.315 Å⁻¹, still has a difference of about −3.28 standard uncertainties. Convergence
     leaves individual misfits.
   python: |
@@ -385,9 +386,8 @@ steps:
     PY
   callouts:
   - title: Read the fitted Pattern
-    text: 'In **Pattern**, check the differences along Q, the scattering-vector magnitude in Å⁻¹. The 2.5 K reflection
-      1 0 0 lies near 0.611 Å⁻¹. The calculated value has risen from 0 to about 11.6 with **y: F**, or about 134
-      with **y: F²**.'
+    text: 'In **Pattern**, find the 2.5 K reflection 1 0 0 near 0.611 Å⁻¹ with **x: Q**, or 0.0486 Å⁻¹ with **x: sin θ/λ**.
+      The calculated value has risen from 0 to about 11.6 with **y: F**, or about 134 with **y: F²**.'
     page: analysis
     target: chart.view.main
   page: analysis

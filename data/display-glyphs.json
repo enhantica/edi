@@ -516,9 +516,13 @@
     "app/tutorials/lessons/3.2.json",
     "app/tutorials/lessons/3.3.json",
     "app/tutorials/lessons/3.6.json",
+    "app/tutorials/lessons/4.1.json",
+    "app/tutorials/lessons/4.2.json",
+    "app/tutorials/lessons/4.3.json",
     "app/tutorials/lessons/5.1.json",
     "app/tutorials/lessons/5.2.json",
     "app/tutorials/lessons/5.3.json",
+    "app/tutorials/lessons/5.6.json",
     "app/tutorials/lessons/7.3.json"
    ],
    "drawn_by": "Noto Sans",
@@ -534,7 +538,10 @@
     "app/qml/Components/PatternChart.qml",
     "app/qml/Components/ScanViewChart.qml",
     "app/src/demo_driver.cpp",
-    "app/tutorials/lessons/4.3.json"
+    "app/tutorials/lessons/4.1.json",
+    "app/tutorials/lessons/4.2.json",
+    "app/tutorials/lessons/4.3.json",
+    "app/tutorials/lessons/5.6.json"
    ],
    "drawn_by": "Noto Sans",
    "weight": 400
