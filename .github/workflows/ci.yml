@@ -874,7 +874,7 @@ jobs:
       - name: clang-tidy with the Clang Static Analyzer (zero findings)
         timeout-minutes: 112
         if: ${{ !cancelled() && steps.moc.outcome == 'success' }}
-        run: EDI_TIDY_JOBS="$(getconf _NPROCESSORS_ONLN)" pixi run -e cpp-lint cpp-tidy "$STATIC_PART"
+        run: EDI_TIDY_JOBS="${EDI_TIDY_JOBS:-$(getconf _NPROCESSORS_ONLN)}" pixi run -e cpp-lint cpp-tidy "$STATIC_PART"
       - name: cppcheck (zero findings)
         timeout-minutes: 48
         if: ${{ !cancelled() && steps.moc.outcome == 'success' }}

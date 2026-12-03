@@ -56,3 +56,19 @@ path-filtered so a change only triggers its surface's jobs (a `cli/**` change bu
 Each platform-specific job is named `<area> · <platform>` from one platform matrix per area: `core`,
 `cli-python`, `cli-native` (a dispatch-only placeholder), `app` (plus the dispatch-only `app · WebAssembly`);
 `changes`, `lint`, `audit`, `notebooks` and `docs` run once.
+
+
+## Task PR preflight
+
+On Linux, run this from a clean squash candidate based on the exact `dev` commit the PR targets.
+
+```bash
+pixi run --locked preflight --base <dev-sha> --title "<proposed squash title>"
+```
+
+Pass `--body-file <path>` if the squash has a body. Add `--plan` to print the local checks and
+the hosted checks still due without acquiring the build lock. The command uses the Linux PR
+workflow's shell commands and Pixi environments, runs the native test selection once without
+sharding, and includes the app checks when app inputs changed. It uses four build workers.
+Hosted artifact transfers and proof, any selected macOS or browser jobs, and Crysta qualification
+still run in CI.
