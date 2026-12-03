@@ -289,17 +289,26 @@ steps:
     python -m edi report lbco --offline'
   callouts:
   - title: Embed the chart libraries
-    text: Tick **Embed the chart libraries (works offline)**.
+    text: Tick **Embed the chart libraries (works offline)**. In a narrow sidebar, the label reads **Embed chart libraries
+      (offline)**.
     page: report
     target: report.embedLibraries
     check: checked:report.embedLibraries=true
     tab: tools
   - title: Save the report
-    text: 'Press **Save report**. The HTML, PDF and CIF files go into the project''s `reports` folder, and the box beside
-      each of **HTML**, **PDF** and **CIF** shows its file name instead of *not saved yet*. Saving again writes over the files
-      of the same name. The tutorial cannot check this save, so Next goes on without it: press the button yourself.'
+    text: 'Click **Save report**. On desktop, edi writes the files to the project''s `reports` folder. In the browser, it
+      downloads a ZIP with the three files.'
     page: report
     target: report.save
+    tab: tools
+  - title: Check the exported files
+    text: Wait for the file names beside **HTML**, **PDF** and **CIF** under **Export**. Check that all three files are in
+      the `reports` folder or the downloaded ZIP before going on.
+    page: report
+    target: report.path.html
+    reads:
+    - report.path.pdf
+    - report.path.cif
     tab: tools
   note: Python and the command line save the HTML and the CIF; only the app writes the PDF.
 - id: step-10
