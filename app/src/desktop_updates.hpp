@@ -86,7 +86,7 @@ public:
     /// Watch the shared choice beside the legacy marker at `path` and read it immediately.
     void setChannelFile(const QString& path);
     /// Whether the Maintenance Tool launched for this installation is still running.
-    bool toolOpen() const { return tool_pid_ != 0; }
+    bool toolOpen() const { return tool_open_; }
     /// Check metadata independently of optional notification preferences; ignore overlapping requests.
     Q_INVOKABLE void checkNow(bool manual = false);
     /// Launch the fixed installed updater; call only after the existing unsaved-work guard succeeds.
@@ -114,9 +114,9 @@ signals:
 private:
     bool refreshChannel();
     void fetchNext();
-    bool startTool(const QStringList& arguments);
+    bool startTool(bool updater);
     void refreshTool();
-    void setToolRun(qint64 pid, const QByteArray& birth);
+    void setToolOpen(bool open);
     QNetworkAccessManager network_;
     QNetworkReply* pending_reply_ = nullptr;
 #ifndef __EMSCRIPTEN__
@@ -137,8 +137,7 @@ private:
     bool test_builds_ = false;
     bool test_builds_writable_ = false;
     QString tool_run_path_;
-    qint64 tool_pid_ = 0;
-    QByteArray tool_birth_;
+    bool tool_open_ = false;
     QTimer* tool_watch_ = nullptr;
 };
 

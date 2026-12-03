@@ -517,9 +517,6 @@ def workflows():
 
 
 def nonfork(condition):
-    # Before: every OR and non-status negation refused, including qualification
-    # alternatives dominated by a trusted dispatch guard. After: every admitted
-    # route must carry a positive trusted guard; an unguarded OR arm still refuses.
     condition = str(condition).strip().removeprefix('${{').removesuffix('}}').strip()
     condition = condition.replace('&&', ' and ').replace('||', ' or ')
     condition = re.sub(r'!(?!=)', ' not ', condition)
@@ -530,11 +527,20 @@ def nonfork(condition):
     except SyntaxError:
         return False
 
+    pull_request_route = (
+        "github.event_name != 'pull_request' or "
+        '(github.event.pull_request.head.repo.full_name == github.repository and '
+        'github.event.pull_request.head.repo.fork == False)'
+    )
+
     def guarded(node):
+        expression = ast.unparse(node)
+        if expression == pull_request_route:
+            return True
         if isinstance(node, ast.BoolOp):
             combine = any if isinstance(node.op, ast.And) else all
             return combine(guarded(child) for child in node.values)
-        return ast.unparse(node) in {
+        return expression in {
             'github.event.pull_request.head.repo.fork == False',
             'github.event.pull_request.head.repo.full_name == github.repository',
             "github.event_name == 'push'",
@@ -566,6 +572,18 @@ def runner_values(job):
 
 
 def test_public_ci_uses_hosted_runners_and_guards_private_tokens():
+    non_pr = "github.event_name != 'pull_request'"
+    same_repo = 'github.event.pull_request.head.repo.full_name == github.repository'
+    non_fork = 'github.event.pull_request.head.repo.fork == false'
+    assert nonfork(f'!cancelled() && ({non_pr} || ({same_repo} && {non_fork}))'), (
+        'The authenticated PR alternative still admits non-PR builds'
+    )
+    assert not nonfork(f'!cancelled() && {non_pr}'), (
+        'A non-PR arm alone cannot qualify a credential site'
+    )
+    assert not nonfork(f'{non_pr} || ({same_repo} || {non_fork})'), (
+        'A credential site with a non-PR arm requires both PR qualification checks'
+    )
     findings = public_token_findings(workflows())
     assert not findings, (
         'public CI must use hosted runners; private credentials need a non-fork guard and '

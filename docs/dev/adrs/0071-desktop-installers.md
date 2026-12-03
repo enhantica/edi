@@ -596,7 +596,9 @@ repository options, so the installer transport check can supply a local reposito
 
 **No downgrade.** Unticking only stops reading the testing repository and feed. Previews add a sequence to the
 latest published stable version ([ADR-0106](0106-versions-and-checksum-updates.md)). For example, 26.18.1 follows
-26.18 and the next stable release, 26.19, supersedes it. The framework never installs a lower version.
+26.18 and the next stable release, 26.19, supersedes it. Qt IFW can offer an older component when its content
+checksum differs. Before the graphical updater resolves dependencies, its controller excludes candidates with a
+lower version in the current numbering scheme. The checksum-based upgrade from `2026.11.x` still applies.
 
 **Where test builds live.** A test build's changed component archives are assets of a **pre-release** in the public
 repository `enhantica/edi-test-builds` (tag `v<version>`), named as stable assets are

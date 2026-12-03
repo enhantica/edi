@@ -516,12 +516,19 @@ def assert_local_app_checks(manifest):
         for script in ('app-lint', 'app-format-check', 'group-app'):
             assert script in commands, f'gate 6/7: {task} must actually reach {script}'
             if script == 'group-app':
-                assert shlex.split(commands[script])[:4] == [
+                assert shlex.split(commands[script]) == [
+                    'pixi',
+                    'run',
+                    '-e',
+                    'app',
+                    '--skip-deps',
                     'python',
                     '-m',
                     'pytest',
                     'tests/integration/app',
-                ], 'gate 6/7: reachable group-app must execute its Python app suite'
+                    'tests/system/app',
+                    '-q',
+                ], 'gate 6/7: group-app must execute both app tiers in the locked app environment'
             else:
                 assert f'tools/ci/{script}.sh' in commands[script], (
                     f'gate 6/7: reachable {script} must execute its native app checker'
@@ -560,7 +567,13 @@ WINDOWS_APP_TITLE = 'build · Windows'
 WINDOWS_BUILD_TITLE = 'Build the app with MSVC, warnings as errors'
 WINDOWS_BUILD_COMMAND = (
     'pixi run --manifest-path tools/installer/pixi.toml python '
-    'tools/ci/app-windows-build.py --crysta-source .crysta --work build/app-windows'
+    'tools/ci/app-windows-build.py --crysta-source .crysta --work build/app-windows '
+    '--artifact build/edi-windows-app-artifact'
+)
+WINDOWS_PACK_COMMAND = (
+    'pixi run --manifest-path tools/installer/pixi.toml python '
+    'tools/ci/windows_app_artifact.py --pack --artifact build/edi-windows-app-artifact '
+    '--work build/app-windows'
 )
 
 
@@ -574,8 +587,20 @@ def assert_windows_app_build(job):
     steps = job.get('steps', [])
     builds = [step for step in steps if step.get('name') == WINDOWS_BUILD_TITLE]
     assert len(builds) == 1, 'gate 7: Windows has exactly one MSVC warnings-as-errors app build'
-    assert shlex.split(builds[0].get('run', '')) == shlex.split(WINDOWS_BUILD_COMMAND), (
-        'gate 7: Windows executes the declared build-only MSVC app command'
+    build = builds[0]
+    assert build.get('env', {}).get('REUSED') == (
+        "${{ steps.previous-app-verify.outcome == 'success' }}"
+    ), 'gate 7: Windows repacks only a verified earlier app artifact'
+    commands = build.get('run', '').replace('\\\n', '').strip().splitlines()
+    assert [shlex.split(command) for command in commands] == [
+        shlex.split('if [ "$REUSED" = true ]; then'),
+        shlex.split(WINDOWS_PACK_COMMAND),
+        ['else'],
+        shlex.split(WINDOWS_BUILD_COMMAND),
+        ['fi'],
+    ], (
+        'gate 7: Windows executes the declared MSVC app build on a cold path '
+        'and repacks the verified executables on reuse'
     )
     forbidden = {APP_GROUP_TITLE, APP_IMAGE_UPLOAD_TITLE, *(title for title, _ in APP_TIER_STEPS)}
     for event in APP_EVENTS:
@@ -831,16 +856,32 @@ def test_local_and_ci_gates_reach_app_tests():
             'steps.shard.outputs.app_tiers': 'true',
             'steps.shard.outputs.qml': 'true',
         }
-        for script, stage in (
-            ('app-build', job),
-            ('app-lint', shards),
-            ('app-format-check', shards),
-            ('group-app', shards),
-        ):
+        build_steps = [step for step in job['steps'] if step.get('id') == 'apphost']
+        assert len(build_steps) == 1, f'gate 6/7: {name} has a single app executable producer'
+        build = build_steps[0]
+        assert build.get('env', {}).get('REUSED') == (
+            "${{ steps.previous-app-verify.outcome == 'success' }}"
+        ), f'gate 6/7: {name} reuses only a verified earlier app artifact'
+        assert active(
+            build,
+            'schedule',
+            outputs={**APP_OUTPUTS, ('build', 'outcome'): 'success'},
+            bindings=bindings,
+        ), f'gate 6/7: {name} reaches the producer after a successful core build'
+        commands = build.get('run', '').splitlines()
+        assert [line.strip() for line in commands[:6]] == [
+            'if [ "$REUSED" = true ]; then',
+            'echo "Using the verified app and test executables from the same commit."',
+            'exit 0',
+            'fi',
+            'app_targets="$(python3 tools/ci/app_test_artifact.py targets)"',
+            'EDI_APP_TARGETS="$app_targets" pixi run -e app app-build',
+        ], f'gate 6/7: {name} invokes the shared app-build task on the cold path'
+        for script in ('app-lint', 'app-format-check', 'group-app'):
             assert any(
                 step.get('run', '').endswith(f' {script}')
                 and active(step, 'schedule', outputs=APP_OUTPUTS, bindings=bindings)
-                for step in stage['steps']
+                for step in shards['steps']
             ), f'gate 6/7: {name} invokes the shared {script} task'
     assert jobs['build-linux']['steps'] == jobs['build-macos']['steps'], (
         'gate 7: Linux and macOS share the same desktop build steps'

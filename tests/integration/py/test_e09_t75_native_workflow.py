@@ -389,8 +389,11 @@ def public_system_app_route(job, platform, needed):
     ]
     assert len(transfers) == 1, 'System restores exactly one app cache'
     transfer = transfers[0]
-    assert transfer['with']['key'] == 'edi-app-${{ matrix.platform }}-${{ github.run_id }}', (
-        'System restores the current run app for its own platform'
+    assert transfer['with']['key'] == (
+        'edi-app-${{ matrix.platform }}-${{ github.run_id }}-${{ env.APP_ATTEMPT }}'
+    ), 'System restores the current run and attempt app for its own platform'
+    assert job['env'].get('APP_ATTEMPT') == '${{ needs.' + needed + '.outputs.app_attempt }}', (
+        'Each system shard takes the attempt from its own app producer'
     )
     assert transfer['with'].get('fail-on-cache-miss') is True, (
         'A missing app cache fails its shard'
@@ -459,8 +462,14 @@ def test_public_system_boundary_proves_every_part_and_sdk(damage):
             for step in damaged['system-macos']['steps']
             if step.get('with', {}).get('key', '').startswith('edi-app-')
         )
-        app_cache['if'] = "needs.linux.result != 'skipped'"
+        app_cache['if'] = "needs.build-linux.result != 'skipped'"
         with pytest.raises(AssertionError, match='its own app result'):
+            public_build_boundary(damaged, 'system', 'osx-arm64')
+        damaged = copy.deepcopy(data)
+        damaged['system-macos']['env']['APP_ATTEMPT'] = (
+            '${{ needs.build-linux.outputs.app_attempt }}'
+        )
+        with pytest.raises(AssertionError, match='its own app producer'):
             public_build_boundary(damaged, 'system', 'osx-arm64')
 
 
@@ -1105,25 +1114,38 @@ def test_native_artifact_scheduling_accepts_real_transitive_edges_and_refuses_gr
 
 
 def test_browser_diagnostics_wait_for_native_completion_without_requiring_native_test_success():
-    job = copy.deepcopy(jobs()['app-wasm'])
-    assert set(job['needs']) == {'changes', 'build-linux'}, (
-        'The browser job waits for Linux native completion and source resolution'
+    workflow = jobs()
+    producer = workflow['build-webassembly']
+    browser = workflow['test-webassembly']
+    assert set(producer['needs']) == {'changes'} and set(browser['needs']) == {
+        'changes',
+        'build-webassembly',
+    }, 'The WebAssembly build starts beside Linux and its tests wait for the browser artifact'
+    assert not active(producer, 'pull_request', states={'changes': 'success'}), (
+        'The browser producer requires owed inputs on a trusted pull request'
     )
-    selector = 'needs.changes.outputs.wasm_build'
-    assert selector in job['if'], 'The actual browser diagnostic retains its owed-input selector'
-    job['if'] = job['if'].replace(selector, "'true'")
-    states = {'changes': 'success', 'build-linux': 'failure'}
-    assert active(job, 'pull_request', states=states), (
+    assert active(producer, 'pull_request', states={'changes': 'success'}, wasm_build=True), (
+        'Owed WebAssembly inputs select the browser producer'
+    )
+    assert not active(
+        producer, 'pull_request', states={'changes': 'success'}, wasm_build=True, core_only=True
+    ), 'The browser producer retains the explicit core-only selection'
+    states = {'changes': 'success', 'build-webassembly': 'success', 'build-linux': 'failure'}
+    assert active(browser, 'pull_request', states=states), (
         'Native test failure after upload must still permit independent browser diagnostics'
     )
-    assert not active(job, 'pull_request', states=states, cancelled=True), (
+    assert not active(browser, 'pull_request', states=states, cancelled=True), (
         'A cancelled workflow must not launch independent browser diagnostics'
     )
-    assert not active(job, 'pull_request', states=states, fork=True), (
+    assert not active(browser, 'pull_request', states=states, fork=True), (
         'Native diagnostic independence must retain the trusted-repository boundary'
     )
-    assert not active(job, 'pull_request', states=states, core_only=True), (
-        'Native diagnostic independence must retain the explicit core-only selection'
+    assert not active(
+        browser, 'pull_request', states={**states, 'build-webassembly': 'failure'}
+    ), 'A failed browser producer must prevent its test job from starting'
+    waiter = next(step for step in browser['steps'] if 'crysta_sdk_wait.py' in step.get('run', ''))
+    assert "--job edi-native-linux-64 'build · Linux'" in waiter['run'], (
+        'The browser step waits for the Linux native artifact from its named producer'
     )
 
 
