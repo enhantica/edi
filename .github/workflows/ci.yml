@@ -477,6 +477,9 @@ jobs:
       - name: Execute the CLI projects through python -m edi fit
         if: ${{ steps.shard.outputs.cli_projects == 'true' && (!cancelled() && steps.build.outcome == 'success' && inputs.core_only != true) }}
         run: pixi run --skip-deps cli-projects
+      - name: Run all CLI lessons and their declared result checks
+        if: ${{ steps.shard.outputs.cli_projects == 'true' && !cancelled() && steps.build.outcome == 'success' && env.APP_PLATFORM == 'Linux' && inputs.core_only != true }}
+        run: pixi run python tools/docs/lesson_cli.py build/cli-lessons
       # The checks and test tiers below need the app build, not each other: each runs and reports even when an
       # earlier one failed (owner, 2026-11-15).
       - name: Check assistant edits, controls and runtime lifetime
@@ -815,6 +818,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Execute the CLI projects through python -m edi fit'
+      - name: Run all CLI lessons and their declared result checks
+        if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && inputs.core_only != true }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Run all CLI lessons and their declared result checks'
       - name: qmllint over edi's QML (zero warnings)
         if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
         env:

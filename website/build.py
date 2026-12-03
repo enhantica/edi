@@ -43,7 +43,7 @@ from render_parameter_reference import anchor
 from render_parameter_reference import render as render_parameter_reference
 from render_release_notes import latest_release
 from render_release_notes import render as render_release_notes
-from render_tutorials import render_tutorials
+from render_tutorials import render_lesson_tutorials, render_tutorials
 from render_workflow import render as render_workflow
 
 ROOT = Path(__file__).resolve().parent
@@ -1329,7 +1329,6 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
                     skip=args.no_notebooks,
                 )
             )
-            render_tutorials(ROOT / 'surfaces/docs/assets/tutorials', ROOT / '.tutorials')
         if args.github_releases:
             releases = json.loads(args.github_releases.read_bytes())
             _render_release_pages(originals, releases)
@@ -1343,8 +1342,14 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
             path.write_text(original, encoding='utf-8')
     if 'surfaces' in names:
         _publish_package_index(output, releases if args.github_releases else [])
-        # What list_tutorials and download_tutorial read, at the site's tutorials/ (ADR-0075).
-        shutil.copytree(ROOT / '.tutorials', output / 'tutorials', dirs_exist_ok=True)
+        # Older binaries keep the historical endpoint. Current clients take the learning path.
+        tutorials = output / 'tutorials'
+        render_tutorials(None, tutorials)
+        render_lesson_tutorials(
+            tutorials / 'lessons',
+            ROOT.parent / 'build/lessons',
+            require_receipts=os.environ.get('EDI_REQUIRE_RELEASED_LESSONS') == '1',
+        )
     _check_links(output.resolve(), args.base_url)
     command = f'python -m http.server 8873 --bind 127.0.0.1 --directory {output}'
     print(f'Preview: {command}', flush=True)

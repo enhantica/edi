@@ -38,6 +38,12 @@ and a lesson must be checkable: that its steps still run on the build, and how l
    writes the App plan of a lesson's replayable steps and counts the words of its App page for the timing model.
    Mark lessons that teach the built-in assistant with `requires_assistant: true`. The App catalogue offers
    those lessons on builds with the assistant.
+   A card that reads a completed fit can declare `expectChi2`. Replay checks Success and the displayed
+   reduced chi-square when the result card appears, including on the final card.
+   The dev runner exercises these lessons through the built-in App cards and requires every card and every
+   numerical checkpoint in the recorded order. Card geometry is checked in the separate inspection walk.
+   A Command line lesson can add `cli_verify` to check its saved result after the ordered commands. The
+   CLI runner and the published Result section use the same check.
    The website build (`website/render_lessons.py`) publishes them under each interface's Tutorials as the
    Learning path: the App and Command line pages from the records, a file written by a heredoc shown as that file
    in an Edi block, and the Python page rendered from the lesson's notebook as run by `pixi run lessons-run`,
@@ -50,6 +56,13 @@ A lesson that continues from a saved fitted result may name a published project 
 gives learners who changed computers the same fitted state. A fresh replay unpacks the archive in its
 isolated working directory, then follows the lesson without repeating the prerequisite fit. The archive
 includes the saved fit statistics and the project files needed to open it.
+
+Before publication the lesson runner installs the qualified wheel for the exact release commit in a fresh
+environment, then runs the full notebook set in that environment. When Pages publishes lesson notebooks,
+it runs them with the current stable wheel first. The downloaded notebook installs that same version
+and checks its build commit. An already installed version is kept. If it differs, the notebook asks for
+a fresh kernel. The execution metadata records whether the run used a source build, the candidate wheel
+or the released wheel. Public Pages require the released-wheel receipt.
 
 ## Consequences
 
