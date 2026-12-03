@@ -43,6 +43,12 @@ and a lesson must be checkable: that its steps still run on the build, and how l
 5. **Unreleased features.** A lesson for a feature not yet released is written like the others, and ships only once its
    replay and notebook pass on the release build; until then the index leaves it out.
 
+A lesson that continues from a saved fitted result may name a published project archive in
+`start.prepared`. Learners open the result they saved in the prerequisite lesson. The prepared archive
+gives learners who changed computers the same fitted state. A fresh replay unpacks the archive in its
+isolated working directory, then follows the lesson without repeating the prerequisite fit. The archive
+includes the saved fit statistics and the project files needed to open it.
+
 ## Consequences
 
 - The Tutorials list in the app and the docs index come from the same sections file (ADR-0064).

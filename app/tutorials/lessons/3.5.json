@@ -5,24 +5,42 @@
       "steps": [
         {
           "title": "Start on the Project page",
-          "text": "Before this: lessons 2.5 and 3.4. This lesson opens the HRPT fitting example, so it needs nothing saved from them. Click **Start** to begin on the Project page.",
+          "text": "Click **Start** to return to the Project page. Have the `lbco_hrpt_fitted` folder from lesson 3.3 ready.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
-          "title": "Search the examples",
-          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
+          "title": "Open the Load project menu",
+          "text": "Click **Load project** to see how to open the saved project.",
           "page": "project",
-          "target": "examples.search",
-          "check": "examples-search:pd-neut-cwl_lbco-hrpt"
+          "target": "project.load",
+          "check": "menu:project.load.folder",
+          "tab": "basic"
         },
         {
-          "title": "Open the LBCO fitting example",
-          "text": "Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Fitting** to open it: the example with its structure and measured data already set up.",
+          "title": "Open the fitted project",
+          "text": "Choose **Open project folder…** and select `lbco_hrpt_fitted`, the folder that contains `project.edi`.",
           "page": "project",
-          "target": "examples.open.pd-neut-cwl_lbco-hrpt",
-          "check": "example:pd-neut-cwl_lbco-hrpt"
+          "target": "project.load.folder",
+          "check": "opened-local:lbco_hrpt_fitted",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Save project as menu",
+          "text": "Click **Save project as** to make a working copy.",
+          "page": "project",
+          "target": "project.saveAs",
+          "check": "menu:project.saveAs.folder",
+          "tab": "basic"
+        },
+        {
+          "title": "Save a working copy",
+          "text": "Choose **As project folder…** and save a new folder named `lbco_correlations`. Keep `lbco_hrpt_fitted` for the other lesson.",
+          "page": "project",
+          "target": "project.saveAs.folder",
+          "check": "menu-closed:project.saveAs.folder;saved-as:lbco_correlations",
+          "tab": "basic"
         },
         {
           "title": "Open the Analysis page",
@@ -33,7 +51,7 @@
         },
         {
           "title": "Remove the La/Ba constraint",
-          "text": "The example already ties Ba's B iso to La's. This lesson builds that tie itself, so first remove the example's: on the **Extra** tab, in **Constraints**, click the remove button of constraint **biso_Ba**.",
+          "text": "The saved fit ties Ba's B iso to La's. To fit both separately, remove the tie: on the **Extra** tab, in **Constraints**, click the remove button of constraint **biso_Ba**.",
           "page": "analysis",
           "target": "constraint.remove.0",
           "check": "rows-at-most:constraints.append=0",
@@ -106,14 +124,14 @@
         },
         {
           "title": "Read the La uncertainty",
-          "text": "The **s.u.** of La B iso, its standard uncertainty (how precisely the data fix the value), is 15 Å². The **Value** column rounds La B iso to that s.u. and shows 1 Å²; the fitted value is about 0.5 Å², far smaller than its s.u.",
+          "text": "The **s.u.** of La B iso is far larger than 10 Å². Compare it with the fitted value.",
           "page": "analysis",
           "target": "parameters.su@structure.atom_sites.La.adp_iso",
           "tab": "basic"
         },
         {
           "title": "Read the Ba uncertainty",
-          "text": "The **s.u.** of Ba B iso is 25 Å². Both are far larger than the values, because the pattern cannot tell the two apart.",
+          "text": "The **s.u.** of Ba B iso is also far larger than 10 Å². The pattern cannot separate the two displacements.",
           "page": "analysis",
           "target": "parameters.su@structure.atom_sites.Ba.adp_iso",
           "tab": "basic"
@@ -243,7 +261,7 @@
         },
         {
           "title": "Compare the La uncertainty",
-          "text": "The **s.u.** of La B iso is now 0.028 Å², on a value of 0.515 Å², against 15 Å² before the tie. Ba B iso has left this table: it follows La and is no longer a free parameter. Next: lesson 3.6, **3.6. Peak profile and asymmetry**, in **Home → Tutorials**.",
+          "text": "The **s.u.** of La B iso is now 0.028 Å², on a value of 0.515 Å², against more than 10 Å² before the tie. Ba B iso has left this table: it follows La and is no longer a free parameter. Next: lesson 3.6, **3.6. Peak profile and asymmetry**, in **Home → Tutorials**.",
           "page": "analysis",
           "target": "parameters.su@structure.atom_sites.La.adp_iso",
           "tab": "basic"

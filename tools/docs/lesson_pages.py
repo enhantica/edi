@@ -21,6 +21,7 @@ import argparse
 import json
 import re
 import sys
+import zipfile
 from pathlib import Path
 
 import yaml
@@ -164,6 +165,21 @@ def starting_state(record: dict) -> list[str]:
     for case in record['start'].get('cases', []):
         lines += [f'- Case `{case["case"]}`: ' + ', '.join(f'`{f}`' for f in case['files'])]
     return lines
+
+
+def prepare_start(record: dict, destination: Path) -> Path | None:
+    """Extract the published saved starting project into an isolated replay folder."""
+    if not (name := record['start'].get('prepared')):
+        return None
+    if not re.fullmatch(r'[a-z0-9_]+', name):
+        raise RecordError(f'invalid prepared project name {name!r}')
+    archive = ROOT / 'website/surfaces/docs/assets/lessons' / f'{name}.zip'
+    with zipfile.ZipFile(archive) as prepared:
+        members = [Path(member) for member in prepared.namelist()]
+        if any(member.parts[:1] != (name,) or '..' in member.parts for member in members):
+            raise RecordError(f'{archive.name}: unexpected file outside {name}/')
+        prepared.extractall(destination)
+    return destination / name
 
 
 def notebook_link(other: dict, interface: str, label: str = '') -> str:
@@ -466,7 +482,7 @@ def words(text: str) -> int:
     return len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'\u2019.,_/-]*", text))
 
 
-def app_plan(record: dict) -> str:
+def app_plan(record: dict, prepared: Path | None = None) -> str:
     """The schema 2 plan of a lesson's replayable App steps (ADR-0060), one shot per step."""
     cases = record['start'].get('cases', [])
     example = cases[0]['case'] if cases else ''
@@ -475,7 +491,12 @@ def app_plan(record: dict) -> str:
             'id': step['id'],
             'page': step.get('page', 'project'),
             'description': step_text(step),
-            'actions': step['app'],
+            'actions': [
+                f'open-project:{prepared}'
+                if prepared is not None and action == f'open-project:{prepared.name}'
+                else action
+                for action in step['app']
+            ],
             'highlights': [],
             'sidebar': '',
             'capture': False,
@@ -495,9 +516,12 @@ def app_plan(record: dict) -> str:
     )
 
 
-def write_notebooks(records: dict[str, dict], folder: Path) -> None:
+def write_notebooks(
+    records: dict[str, dict], folder: Path, selected: list[str] | None = None
+) -> None:
     """Every lesson with Python code has a notebook; a record with none yet has no notebook."""
-    for record in records.values():
+    for lesson in selected or records:
+        record = records[lesson]
         if any(step.get('python') for step in record['steps']):
             path = folder / f'lesson-{record["id"]}.py'
             path.parent.mkdir(parents=True, exist_ok=True)

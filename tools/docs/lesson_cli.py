@@ -63,6 +63,7 @@ def run_lesson(record: dict, folder: Path, env: dict[str, str]) -> tuple[bool, i
         shutil.rmtree(folder)
     work = folder / 'work'
     work.mkdir(parents=True)
+    lesson_pages.prepare_start(record, work)
     title = lesson_pages.lesson_title(record)
     steps = record['steps']
     with_cli = [s for s in steps if s.get('cli')]
