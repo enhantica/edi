@@ -135,7 +135,7 @@
         },
         {
           "title": "Compare with the hand-written ties",
-          "text": "The same ties written by hand need one alias for each bank's coefficient and one constraint for each of banks 2 to 6, such as `x11_2 = x11_1`. That copy is not in **Examples**: step 8 of this lesson's Python and command-line pages builds it and fits it. It gives the same result as sharing: **x11** 0.0584(36) and reduced χ² 30.27. Sharing reaches it with these lists empty. Step 9 in the Python and command-line versions checks a shared scale across all six banks. Continue with lesson 6.5, **Sequential fits**.",
+          "text": "The same ties written by hand need one alias for each bank's coefficient and one constraint for each of banks 2 to 6, such as `x11_2 = x11_1`. That copy is not in **Examples**: step 8 of this lesson's Python and command-line pages builds it and fits it. It gives the same result as sharing: **x11** 0.0584(36) and reduced χ² 30.27. Sharing reaches it with these lists empty. To check a shared scale across the banks, follow step 9 in [Python](https://easydiffraction.org/python/tutorials/lessons/6.4/#step-09) or [Command line](https://easydiffraction.org/cli/tutorials/lessons/6.4/#step-09). Continue with lesson 6.5, **Sequential fits**.",
           "page": "analysis",
           "target": "constraints.list",
           "tab": "extras"
