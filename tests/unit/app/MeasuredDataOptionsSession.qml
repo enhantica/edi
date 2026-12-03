@@ -12,6 +12,7 @@ import "UiInteraction.js" as Ui
 ExperimentWorkflowSession {
     id: session
     property bool showInstrument: false
+    property bool showRegions: false
     Component {
         id: loadWindow
         ApplicationWindow {
@@ -29,6 +30,11 @@ ExperimentWorkflowSession {
                     visible: session.showInstrument
                     experiment: visible && Session.project ? Session.project.currentExperiment : null
                 }
+            }
+            ExcludedRegionsGroup {
+                x: surface.width
+                visible: session.showRegions
+                experiment: visible && Session.project ? Session.project.currentExperiment : null
             }
             DataLoadOptionsDialog {}
             AppPreferencesDialog {}
@@ -77,12 +83,6 @@ ExperimentWorkflowSession {
 
     readonly property var steps: ["regions", "background", "scale"]
 
-    function hasStepLabel(text, step) {
-        return typeof text === "string" &&
-            (step === "regions" ? /excluded regions?/i.test(text) :
-             step === "background" ? /background/i.test(text) : /scal(?:e|es|ing)/i.test(text));
-    }
-
     function stepControl(panel, step) {
         const name = step === "regions" ? "excludedRegions" : step;
         return findChild(panel.contentItem, "dataLoad." + name);
@@ -93,7 +93,7 @@ ExperimentWorkflowSession {
         return panel && panel.visible ? panel : undefined;
     }
 
-    function options() {
+    function options(singleCrystal = false) {
         try {
             tryVerify(() => {
                 settle();
@@ -112,13 +112,16 @@ ExperimentWorkflowSession {
         const names = ["Automatic excluded regions", "Automatic background", "Automatic scale"];
         for (let i = 0; i < steps.length; ++i) {
             const box = stepControl(panel, steps[i]);
-            verify(box !== null && box.visible, "The dialog renders the automatic " + steps[i] + " checkbox");
+            const shown = !singleCrystal || steps[i] === "scale";
+            compare(Boolean(box && box.visible), shown,
+                    "Powder offers all three steps and single crystal offers only scale (" + steps[i] + ")");
+            if (!shown)
+                continue;
             compare(box.text, names[i], "The automatic step uses its plain label on every load");
             verify(box.checked, "Measured loading checks the " + steps[i] + " option by default");
         }
-        verify(!labels(panel).some(text => /\b(?:replac\w*|keep\w*)\b/i.test(text) &&
-                   steps.some(step => hasStepLabel(text, step))),
-               "Automatic option text leaves out Replace and Keep wording");
+        verify(!labels(panel).some(text => /^Loading\b.*\binto\b/i.test(text)),
+               "The options omit the redundant Loading into heading");
         return panel;
     }
 
@@ -222,44 +225,61 @@ ExperimentWorkflowSession {
         waitForD20(project);
     }
 
-    function check_automatic_order() {
-        let project = restoreD20("order");
+    function check_record_automatic_order() {
+        const project = restoreD20("order");
         compare(project.currentExperiment.backgroundEstimateUseModel, "subtract",
                 "The order witness makes background estimation sensitive to the phase scale");
         loadForOrder(project, []);
         const combined = estimatedPoints(project.currentExperiment);
-        const combinedScale = project.currentExperiment.scale.value;
+        const scale = project.currentExperiment.scale.value;
         const intervals = Probe.rows(project.currentExperiment.excludedRegions);
         compare(intervals.length, 1, "The order witness has one applied exclusion");
         const excluded = intervals[0];
         verify(combined.length >= 2 && combined.every(row => row[0] < excluded.start || row[0] > excluded.end),
                "Automatic background anchors lie outside the just-detected interval");
+        verify(SettingsProof.write(mailbox, "automatic-order.json",
+                                   JSON.stringify({combined, scale, start: excluded.start, end: excluded.end})),
+               "The order controls share the same combined-transaction receipt");
+    }
 
-        project = restoreD20("order");
-        loadForOrder(project, ["background", "scale"]);
-        verify(project.estimateBackground(), "The standalone Background Estimate runs after the region-only load");
-        compare(estimatedPoints(project.currentExperiment), combined,
-                "The combined load estimates the background as if the regions were installed first");
-        const initialScale = project.currentExperiment.scale.value;
-        project.currentExperiment.linkedStructures.estimateScale();
-        verify(project.currentExperiment.scale.value !== initialScale,
-               "The standalone Scale Estimate changes the held scale after the background");
-        fuzzyCompare(project.currentExperiment.scale.value, combinedScale, 1e-9 * combinedScale,
-                     "The combined scale matches the standalone estimate made after the background");
+    function check_automatic_order_data() {
+        return ["regions-first", "unmasked", "scale-first"].map(tag => ({tag}));
+    }
 
-        project = restoreD20("order");
-        loadForOrder(project, ["regions", "scale"]);
-        const unmasked = estimatedPoints(project.currentExperiment);
-        verify(unmasked.some(row => row[0] >= excluded.start && row[0] <= excluded.end),
-               "Without the region the estimator anchors on the excluded portion of the D20 pattern");
-
-        project = restoreD20("order");
-        loadForOrder(project, ["background"]);
-        verify(project.estimateBackground(), "The reverse-order control estimates after scale has changed");
-        const reversed = estimatedPoints(project.currentExperiment);
-        verify(reversed.length !== combined.length || reversed.some((row, i) =>
-                   Math.abs(row[0] - combined[i][0]) > 1e-8 || Math.abs(row[1] - combined[i][1]) > 1e-6),
-               "Scale-before-background produces a different envelope for this measured pattern");
+    function check_automatic_order(data) {
+        const receipt = SettingsProof.fileObservation(mailbox, "automatic-order.json");
+        verify(receipt.exists, "The combined-transaction setup supplied its background and scale receipt");
+        const reference = JSON.parse(receipt.text);
+        const project = restoreD20("order");
+        if (data.tag === "regions-first") {
+            loadForOrder(project, ["background", "scale"]);
+            tryCompare(project, "calculating", false, 5000,
+                       "The masked calculation finishes before standalone Background Estimate");
+            verify(project.estimateBackground(), "The standalone Background Estimate runs after the region-only load");
+            compare(estimatedPoints(project.currentExperiment), reference.combined,
+                    "The combined load estimates the background as if the regions were installed first");
+            const initialScale = project.currentExperiment.scale.value;
+            project.currentExperiment.linkedStructures.estimateScale();
+            verify(project.currentExperiment.scale.value !== initialScale,
+                   "The standalone Scale Estimate changes the held scale after the background");
+            fuzzyCompare(project.currentExperiment.scale.value, reference.scale, 1e-9 * reference.scale,
+                         "The combined scale matches the standalone estimate made after the background");
+        } else if (data.tag === "unmasked") {
+            loadForOrder(project, ["regions", "scale"]);
+            const unmasked = estimatedPoints(project.currentExperiment);
+            verify(unmasked.some(row => row[0] >= reference.start && row[0] <= reference.end),
+                   "Without the region the estimator anchors on the excluded portion of the D20 pattern");
+        } else {
+            loadForOrder(project, ["background"]);
+            tryCompare(project, "calculating", false, 5000,
+                       "The scale-first calculation finishes before standalone Background Estimate");
+            verify(project.estimateBackground(), "The reverse-order control estimates after scale has changed");
+            const reversed = estimatedPoints(project.currentExperiment);
+            verify(reversed.length !== reference.combined.length || reversed.some((row, i) =>
+                       Math.abs(row[0] - reference.combined[i][0]) > 1e-8 ||
+                       Math.abs(row[1] - reference.combined[i][1]) > 1e-6),
+                   "Scale-before-background produces a different envelope for this measured pattern");
+        }
     }
 
     function check_refused_options() {
@@ -301,24 +321,77 @@ ExperimentWorkflowSession {
         verify(project.currentExperiment.scale.value !== scale, "The scale calculation actually runs in this load");
     }
 
-    function check_copied_series() {
+    function check_copied_series_data() {
+        return [{tag: "copy-cancel", copy: true}, {tag: "linked-cancel", copy: false},
+                {tag: "copy-error", copy: true, missing: true},
+                {tag: "copy-retired", copy: true, retired: true},
+                {tag: "copy-refused", copy: true, refuse: true}];
+    }
+
+    function check_copied_series(data) {
         const project = restoreD20();
         const before = snapshotOf(project);
         const root = inputs().project;
         const copy = "scans/series/beam-1.xye";
+        const source = "beam-1.xye";
+        const receipts = [];
+        const record = (attempt, loaded) => receipts.push({
+            loaded: loaded,
+            copied: SettingsProof.fileObservation(root, copy).exists,
+            linked: SettingsProof.fileObservation(mailbox, source).exists
+        });
         verify(!SettingsProof.fileObservation(root, copy).exists, "The project owns no staged series copy initially");
-        verify(project.loadSeriesOfJointFits(project.currentExperiment, inputs().series, true),
-               "The series route accepts a two-group batch with copying requested");
-        const panel = options();
-        compare(panel.question.experiments.length, 2, "The series question covers both proposed experiments");
-        compare(snapshotOf(project), before, "A staged series owns no live edit while the question is open");
-        compare(settled.count, 0, "A series with an open question is still unsettled");
-        verify(SettingsProof.fileObservation(root, copy).exists, "Reading the series staged a real copy in the project");
-        answer(panel, "Cancel");
-        tryCompare(settled, "count", 1, 5000, "A cancelled series reports its terminal outcome");
-        compare(settled.signalArguments[0][1], false, "Cancel settles the series as unloaded");
-        verify(!SettingsProof.fileObservation(root, copy).exists, "Cancel deletes the staged series copy");
-        compare(snapshotOf(project), before, "Cancel preserves the original one-experiment project and Undo");
+        let retired = false;
+        project.dataLoadSettled.connect(record);
+        try {
+            const members = [...inputs().series];
+            if (data.missing)
+                members.push(Qt.resolvedUrl(mailbox + "/beam-3.xye"));
+            verify(project.loadSeriesOfJointFits(project.currentExperiment, members, data.copy),
+                   "The series route accepts the two measured groups");
+            if (data.missing) {
+                tryVerify(() => receipts.length === 1, 5000, "A missing copy source settles the series once");
+                verify(/beam-3.*could not be copied/i.test(project.lastError),
+                       "The worker reports a copy error after the earlier members could be copied");
+                compare(receipts[0], {loaded: false, copied: false, linked: true},
+                        "The failed copy is gone at settlement and the source survives");
+                compare(snapshotOf(project), before, "A copy error leaves the original experiment and Undo intact");
+                return;
+            }
+            const panel = options();
+            compare(panel.question.experiments.length, 2, "The series question covers both proposed experiments");
+            compare(snapshotOf(project), before, "A staged series owns no live edit while the question is open");
+            compare(receipts.length, 0, "A series with an open question is still unsettled");
+            compare(SettingsProof.fileObservation(root, copy).exists, data.copy,
+                    "Only the copied series stages a member in the project");
+            if (data.retired) {
+                project.dataLoadSettled.disconnect(record);
+                retired = true;
+                Session.closeProject();
+                verify(!SettingsProof.fileObservation(root, copy).exists,
+                       "Retiring the project removes the staged copy before closing returns");
+                verify(SettingsProof.fileObservation(mailbox, source).exists,
+                       "Retiring the project preserves the linked source");
+                return;
+            }
+            if (data.refuse) {
+                const proposal = panel.question.regions[0];
+                verify(proposal !== undefined, "The copied D20 group identifies a proposal to invert");
+                verify(project.applyDataLoad({excludedRegions: true, background: false, scale: false,
+                    regions: [{file: proposal.file, start: proposal.end, end: proposal.start}]}),
+                    "The staged series can reach publication with a deliberately refused region");
+            } else {
+                answer(panel, "Cancel");
+            }
+            tryVerify(() => receipts.length === 1, 5000, "The series reports its terminal outcome once");
+            compare(receipts[0].loaded, false, "The series settlement reports that nothing was loaded");
+            verify(receipts[0].linked, "The original source still exists at failed settlement");
+            verify(!receipts[0].copied, "The provisional copy is gone by the failed settlement callback");
+            compare(snapshotOf(project), before, "The unsuccessful load preserves the original project and Undo");
+        } finally {
+            if (!retired)
+                project.dataLoadSettled.disconnect(record);
+        }
     }
 
     function check_mixed_wavelength() {
@@ -333,7 +406,7 @@ ExperimentWorkflowSession {
         const header = Qt.resolvedUrl("../../fixtures/single_crystal/fullprof/sc-neut-cwl_tbti_basic/tbti.int");
         verify(project.loadDatasets(project.currentExperiment, [header, inputs().reflection], false, false),
                "The batch combines FullProf header calibration and a bare reflection list");
-        const panel = options();
+        const panel = options(true);
         compare(panel.essentials.length, 1, "The mixed batch asks once for the missing wavelength");
         compare(panel.essentials[0].files, ["uncalibrated.hkl"],
                 "Only the file with no header is named by the wavelength question");
@@ -348,22 +421,75 @@ ExperimentWorkflowSession {
         compare(values, [0.793, 1, 1.43], "The answer goes only to the bare file and keeps the independent FullProf header");
     }
 
-    function check_invalid_region_unchecked() {
+    function check_region_suggestion_unchecked() {
         const project = restoreD20("regions");
         const previous = valueOfStep(project.currentExperiment, "regions");
         loadD20(project);
         const panel = options();
-        const field = findChild(panel.contentItem, "dataLoad.region.0.start");
-        verify(field !== null, "The proposed D20 start is editable through the production dialog");
-        field.text = "12";
-        field.editingFinished();
-        verify(!panel.acceptable, "An inverted checked region prevents confirmation");
+        verify(panel.question.regions.length > 0, "The D20 read detects a region before confirmation");
+        for (const edge of ["start", "end"]) {
+            const field = findChild(panel.contentItem, "dataLoad.region.0." + edge);
+            verify(!field || !field.visible, "A detected region has no editable " + edge + " input in the dialog");
+        }
         click(stepControl(panel, "regions"));
-        verify(panel.acceptable, "A declined region cannot prevent confirmation");
         answer(panel, "OK");
         waitForD20(project);
         compare(valueOfStep(project.currentExperiment, "regions"), previous,
                 "Confirmation with regions off preserves the previous intervals");
+    }
+
+    function check_sidebar_estimate() {
+        const project = restoreD20("regions");
+        loadForOrder(project, ["regions", "background", "scale"]);
+        const experiment = project.currentExperiment;
+        const before = valueOfStep(experiment, "regions");
+        compare(before.length, 2, "The earlier hand-entered exclusions are still present");
+        showRegions = true;
+        try {
+            const estimate = findChild(app.contentItem, "excludedRegions.estimate");
+            verify(estimate && estimate.visible && estimate.enabled,
+                   "The measured powder experiment offers an enabled sidebar Estimate button");
+            compare(estimate.text, "Estimate", "The detected regions action has the sidebar Estimate label");
+            click(estimate);
+            const note = findChild(app.contentItem, "excludedRegions.estimateNote");
+            tryVerify(() => Probe.rows(experiment.excludedRegions).length === 3 || (note && note.text !== ""),
+                      2000, "The sidebar click either adds a region or reports a detector refusal");
+            const rows = Probe.rows(experiment.excludedRegions);
+            compare(rows.length, 3, "Estimate adds the D20 exclusion and preserves both earlier regions; note: " + (note ? note.text : ""));
+            const beam = rows.find(row => row.start <= 0.0953);
+            verify(beam !== undefined, "The sidebar Estimate adds the low-angle exclusion");
+            verifyBeamInterval(beam);
+            project.undo();
+            compare(valueOfStep(project.currentExperiment, "regions"), before,
+                    "One Undo removes exactly the Estimate edit");
+            verify(!project.currentExperiment.calculationOnly, "Undo preserves the measured D20 pattern");
+        } finally {
+            showRegions = false;
+        }
+    }
+
+    function check_tof_region_note() {
+        resetProject(false);
+        const project = Session.project;
+        verify(project.createExperiment(), "The measured WISH witness uses a new powder experiment");
+        verify(project.setExperimentType(project.currentExperimentIndex, "beamMode", "time-of-flight"),
+               "The experiment is declared as time-of-flight powder before loading WISH");
+        openPage();
+        verify(project.loadDataInto(project.currentExperiment, inputs().wish),
+               "The load route accepts the raw WISH bank as a TOF pattern");
+        const panel = options();
+        const note = findChild(panel.contentItem, "dataLoad.excludedRegions.note");
+        verify(note && /noisy ends.*time-of-flight/i.test(note.text) && /sidebar.*Excluded regions/i.test(note.text),
+               "The TOF explanation identifies noisy ends and the sidebar control");
+        compare(panel.question.regions.length, 2, "The first WISH bank has two separate unreliable ends");
+        const [start, tail] = [...panel.question.regions].sort((a, b) => a.start - b.start);
+        // Median adjacent jumps in blocks of 20, divided by median counts, settle near 6100 µs
+        // and rise again across the irregular tail from roughly 235000 to 244000 µs.
+        verify(start.start <= 4862.5732 && start.end >= 5550 && start.end <= 6455,
+               "The WISH short-TOF mask covers the initial unstable block and preserves the settled signal");
+        verify(tail.start >= 234500 && tail.start <= 244500 && tail.end >= 256691.6094,
+               "The WISH long-TOF mask covers the high-scatter tail through the final measured sample");
+        answer(panel, "Cancel");
     }
 
     function answer(panel, label) {
@@ -575,10 +701,31 @@ ExperimentWorkflowSession {
         const file = data.tag === "file" ? Qt.resolvedUrl(
             "../../fixtures/single_crystal/fullprof/sc-neut-cwl_tbti_basic/tbti.int") : inputs().second;
         verify(project.loadDataInto(project.currentExperiment, file), "The measured file reaches the options review");
-        const panel = options();
+        const panel = options(data.tag === "file");
         const asksWavelength = labels(panel).some(text => /^Wavelength(?:\s*[:(Å]|$)/i.test(text));
         compare(asksWavelength, data.tag === "missing",
                 "The options ask for wavelength only when the file and existing setup cannot supply it");
+        answer(panel, "Cancel");
+    }
+
+    function check_wavelength_refusal() {
+        Session.closeProject();
+        const fixture = inputs().refusal;
+        verify(Session.openProject(fixture.project), "The single-crystal project opens with its known unit cell");
+        const project = Session.project;
+        openPage();
+        verify(project.loadDataInto(project.currentExperiment, fixture.reflection),
+               "The bare reflection file asks for its missing wavelength");
+        const panel = options(true);
+        const field = panel.essentials.find(entry => entry.item.includes("setup_wavelength"));
+        verify(field !== undefined, "The single-crystal project needs its wavelength confirmed");
+        // For the roughly 10 Å cubic cell, Bragg's law gives 2d < 2 Å for (9 7 7).
+        panel.checkEssential(field.item, "10");
+        verify(/10 Å is too long.*reflection \(9 7 7\) cannot be reached/i.test(panel.essentialsRefusal),
+               "The refusal says which reflection is unreachable at the entered wavelength");
+        verify(!panel.standardButton(Dialog.Ok).enabled, "The refused wavelength cannot be accepted");
+        panel.checkEssential(field.item, "0.793");
+        verify(panel.standardButton(Dialog.Ok).enabled, "The feasible wavelength clears the refusal");
         answer(panel, "Cancel");
     }
 
@@ -590,10 +737,13 @@ ExperimentWorkflowSession {
 
     function check_essential_fields_data() {
         return [
-            {tag: "powder-xray", probe: "xray", field: /^(?:wavelength|anode)\b/i},
-            {tag: "powder-tof", tof: true, field: /\bDIFC\b|D.?to.?TOF.*linear|linear.*calibration/i},
-            {tag: "crystal-cwl", crystal: true, field: /^wavelength\b/i},
-            {tag: "crystal-tof", crystal: true, tof: true}
+            {tag: "powder-cwl", ids: ["setup_wavelength"]},
+            {tag: "powder-xray", probe: "xray",
+             ids: ["setup_wavelength", "setup_wavelength_2", "setup_wavelength_2_to_1_ratio"]},
+            {tag: "powder-tof", tof: true,
+             ids: ["calib_d_to_tof_offset", "calib_d_to_tof_linear", "calib_d_to_tof_quadratic"]},
+            {tag: "crystal-cwl", crystal: true, ids: ["setup_wavelength"]},
+            {tag: "crystal-tof", crystal: true, tof: true, ids: []}
         ];
     }
 
@@ -619,10 +769,22 @@ ExperimentWorkflowSession {
         openPage();
         verify(project.loadDataInto(project.currentExperiment, file),
                "The registered type accepts its own measured file format");
-        const panel = options();
+        const panel = options(Boolean(data.crystal));
+        const values = panel.essentials.map(entry => findChild(panel.contentItem, "dataLoad.essential." + entry.item));
+        compare(panel.essentials.map(entry => entry.item.split(".").pop()).sort(), [...data.ids].sort(),
+                "The registered type asks for exactly its missing wavelength or calibration fields");
+        verify(values.every(field => field && field.visible), "Each essential value has a visible input");
+        if (values.length > 1) {
+            for (let i = 1; i < values.length; ++i) {
+                compare(values[i].parent, values[0].parent, "Essential fields share one row");
+                compare(values[i].y, values[0].y, "Essential fields are single-row aligned");
+                fuzzyCompare(values[i].width, values[0].width, 0.01, "Essential fields have equal widths");
+                verify(values[i].x > values[i - 1].x, "Adjacent essential fields are side by side");
+            }
+        }
+        if (data.crystal)
+            compare(panel.question.regions.length, 0, "Single-crystal data gets no region proposals through the caller");
         const fields = labels(panel);
-        if (data.field)
-            verify(fields.some(text => data.field.test(text)), "The type asks for its own essential value");
         if (data.tof && data.crystal)
             verify(!fields.some(text => /^wavelength\b|\bDIFC\b/i.test(text)),
                    "Single-crystal TOF uses the file's per-reflection wavelengths without powder calibration");

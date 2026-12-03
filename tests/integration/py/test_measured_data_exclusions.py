@@ -28,8 +28,11 @@ def load_powder(tmp_path, rows, beam_mode='constant wavelength'):
 def detect(experiment):
     detect_regions = getattr(experiment.excluded_regions, 'auto_detect', None)
     assert callable(detect_regions), 'Powder experiments expose automatic exclusion to Python'
-    detect_regions()
-    return tuple(experiment.excluded_regions)
+    detected = tuple(detect_regions())
+    assert tuple(experiment.excluded_regions) == detected, (
+        'Python publishes the same intervals that automatic exclusion returns'
+    )
+    return detected
 
 
 def test_d20_excludes_the_beam_and_its_low_angle_shoulder(tmp_path):
@@ -71,16 +74,29 @@ def test_synthetic_scan_requires_a_completed_beam_at_its_start(tmp_path, signal)
         assert regions == (), 'A near-start peak or an unfinished tail yields no region'
 
 
-def test_time_of_flight_does_not_exclude_a_beam_shaped_signal(tmp_path):
+@pytest.mark.parametrize('noisy', [False, True], ids=['clean', 'noisy'])
+def test_time_of_flight_excludes_only_unreliable_ends(tmp_path, noisy):
     measured = []
-    for i in range(500):
-        flight_time = 1500 + i * 10
-        intensity = 60 + 1100 * max(0, 1 - i / 20) + 150 * min(1, max(0, (i - 40) / 20))
+    for i in range(600):
+        flight_time = 2000 + i * 40
+        sample_peak = 250 * exp(-(((i - 280) / 14) ** 2))
+        amplitude = 95 if noisy and (i < 90 or i >= 510) else 3
+        intensity = 120 + sample_peak + (-1) ** i * amplitude
         measured.append((flight_time, intensity, 3))
     project = load_powder(tmp_path, measured, beam_mode='time-of-flight')
-    assert detect(project.experiments['pattern']) == (), (
-        'TOF observations with the same intensity shape remain unexcluded'
-    )
+    regions = detect(project.experiments['pattern'])
+    if noisy:
+        assert len(regions) == 2, 'The independently constructed unstable TOF ends are separate'
+        (start, settled), (noisy_tail, end) = regions
+        # The constructed noise switches at 5600 and 22400 microseconds on a 40-microsecond grid.
+        assert start <= 2000 and 5480 <= settled <= 5720, (
+            'The first exclusion stops when the short-TOF pattern settles'
+        )
+        assert 22280 <= noisy_tail <= 22520 and end >= measured[-1][0], (
+            'The last exclusion begins at the noisy long-TOF tail and reaches the last sample'
+        )
+    else:
+        assert regions == (), 'Stable counts at both ends leave the full pattern included'
 
 
 def test_single_crystal_load_does_not_exclude_reflections(tmp_path):

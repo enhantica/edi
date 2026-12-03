@@ -10,6 +10,41 @@ from tests.integration.app.online_load_host import run_online_host
 
 ROOT = Path(__file__).resolve().parents[3]
 D20_PROJECT = ROOT / 'docs/user/cli/pd-neut-cwl_cosio-d20_2k/project'
+WISH_BANK = (
+    ROOT / 'docs/user/cli/pd-neut-tof_ncaf-wish-5bank_start-5/project/experiments/wish_1_10.edi'
+)
+
+
+def write_wish_pattern(mailbox):
+    rows = WISH_BANK.read_text(encoding='utf-8').split('_data.intensity_meas_su\n', 1)[1]
+    measured = mailbox / 'wish.xye'
+    with measured.open('w', encoding='utf-8') as stream:
+        for line in rows.splitlines():
+            if line.strip():
+                tof, _, intensity, uncertainty = line.split()
+                stream.write(f'{tof} {intensity} {uncertainty}\n')
+    return measured.as_uri()
+
+
+def wavelength_refusal_inputs(mailbox):
+    source = ROOT / 'docs/user/cli/sc-neut-cwl_tb2ti2o7-heidi_basic/project'
+    project = mailbox / 'missing-wavelength'
+    shutil.copytree(source, project, ignore=shutil.ignore_patterns('analysis'))
+    experiment = next((project / 'experiments').glob('*.edi'))
+    lines = experiment.read_text(encoding='utf-8').split('loop_\n_refln.id', 1)[0].splitlines()
+    experiment.write_text(
+        '\n'.join(
+            '_instrument.setup_wavelength ?'
+            if line.startswith('_instrument.setup_wavelength ')
+            else line
+            for line in lines
+        )
+        + '\n',
+        encoding='utf-8',
+    )
+    reflection = mailbox / 'wavelength-refusal.hkl'
+    reflection.write_text('9 7 7 41 2\n', encoding='utf-8')
+    return {'project': project.as_uri(), 'reflection': reflection.as_uri()}
 
 
 def prepared_setups(project, before, links, grid):
@@ -82,6 +117,8 @@ def options_host(tmp_path_factory):
             'directory': data_folder.as_uri(),
             'measured': measured.as_uri(),
             'second': second.as_uri(),
+            'wish': write_wish_pattern(mailbox),
+            'refusal': wavelength_refusal_inputs(mailbox),
             'series': series,
             'reflection': reflection.as_uri(),
             'prepared': prepared_setups(project, before, links, grid),
@@ -95,6 +132,8 @@ def options_host(tmp_path_factory):
         failure_entries=False,
         request_timeout=60,
     ) as host:
+        # The three order comparisons reuse the same measured default transaction.
+        host.check('record_automatic_order')
         yield host
 
 
@@ -118,7 +157,9 @@ def test_settings_skip_uses_defaults_when_values_are_available(options_host, rou
     options_host.check('skip_options', route)
 
 
-@pytest.mark.parametrize('kind', ['powder-xray', 'powder-tof', 'crystal-cwl', 'crystal-tof'])
+@pytest.mark.parametrize(
+    'kind', ['powder-cwl', 'powder-xray', 'powder-tof', 'crystal-cwl', 'crystal-tof']
+)
 def test_registered_types_get_their_own_essential_fields(options_host, kind):
     options_host.check('essential_fields', kind)
 
@@ -137,8 +178,9 @@ def test_reload_honors_each_automatic_checkbox_with_earlier_values(options_host,
     options_host.check('reload_choices', f'{kind}-{selection}')
 
 
-def test_load_applies_regions_then_background_then_scale(options_host):
-    options_host.check('automatic_order')
+@pytest.mark.parametrize('control', ['regions-first', 'unmasked', 'scale-first'])
+def test_load_applies_regions_then_background_then_scale(options_host, control):
+    options_host.check('automatic_order', control)
 
 
 def test_refused_options_preserve_measured_data_and_undo(options_host):
@@ -153,16 +195,28 @@ def test_checked_scale_keeps_the_declined_empty_manual_background(options_host):
     options_host.check('empty_manual_background')
 
 
-def test_copied_series_waits_for_options_and_removes_copies_on_cancel(options_host):
-    options_host.check('copied_series')
-    assert not (options_host.mailbox / 'project' / 'scans' / 'series').exists(), (
-        'A cancelled copied series leaves no staged directory or member behind'
-    )
+@pytest.mark.parametrize(
+    'outcome', ['copy-cancel', 'linked-cancel', 'copy-error', 'copy-retired', 'copy-refused']
+)
+def test_unloaded_series_releases_copies_at_settlement(options_host, outcome):
+    options_host.check('copied_series', outcome)
 
 
 def test_batch_wavelength_answer_applies_only_to_the_file_missing_it(options_host):
     options_host.check('mixed_wavelength')
 
 
-def test_disabling_regions_bypasses_an_invalid_suggestion_without_applying_it(options_host):
-    options_host.check('invalid_region_unchecked')
+def test_region_suggestions_have_no_inputs_and_can_be_declined(options_host):
+    options_host.check('region_suggestion_unchecked')
+
+
+def test_sidebar_estimate_adds_detected_regions_in_one_undo(options_host):
+    options_host.check('sidebar_estimate')
+
+
+def test_wish_load_offers_measured_tof_ends(options_host):
+    options_host.check('tof_region_note')
+
+
+def test_popup_wavelength_refusal_names_the_unreachable_reflection(options_host):
+    options_host.check('wavelength_refusal')
