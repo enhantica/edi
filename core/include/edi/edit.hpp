@@ -108,6 +108,7 @@ struct RelationsUndo {
         double value = 0.0;
         std::optional<double> uncertainty;
         bool free = false;
+        bool placeholder = false;  // not yet supplied (edi ADR-0117): Undo of a confirmation restores it
     };
     std::vector<ParameterAlias> aliases;
     std::vector<ParameterConstraint> constraints;
@@ -139,7 +140,8 @@ inline RelationsUndo capture_relations(Project& project) {
     }
     for (const NamedSlot& slot : named_slots(project)) {
         before.parameters.push_back({slot.unique_name, slot.parameter->value.get(),
-                                     slot.parameter->uncertainty.get(), slot.parameter->free.get()});
+                                     slot.parameter->uncertainty.get(), slot.parameter->free.get(),
+                                     slot.parameter->placeholder});
     }
     return before;
 }
@@ -154,7 +156,7 @@ inline void keep_changed(RelationsUndo& before, Project& project) {
         const auto found = now.find(state.unique_name);
         return found != now.end() && found->second->value.get() == state.value &&
                found->second->uncertainty.get() == state.uncertainty &&
-               found->second->free.get() == state.free;
+               found->second->free.get() == state.free && found->second->placeholder == state.placeholder;
     });
 }
 
@@ -1942,7 +1944,7 @@ class Edit {
                 project.aliases=std::move(aliases);project.constraints=std::move(constraints);
                 project.fit_result=std::move(*fit_result);
                 for (const auto& [parameter,state] : targets) {
-                    parameter->value=state->value;parameter->uncertainty=state->uncertainty;parameter->free=state->free;
+                    parameter->value=state->value;parameter->uncertainty=state->uncertainty;parameter->free=state->free;parameter->placeholder=state->placeholder;
                 }
             }
         });
@@ -2289,6 +2291,7 @@ class Edit {
                 parameter->value = state->value;
                 parameter->uncertainty = state->uncertainty;
                 parameter->free = state->free;
+                parameter->placeholder = state->placeholder;
             }
         });
     }

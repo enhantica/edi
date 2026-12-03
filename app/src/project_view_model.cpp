@@ -8523,7 +8523,8 @@ void keep_changed(auto& states, const std::vector<const edi::Parameter*>& target
     for (std::size_t i = 0; i < states.size(); ++i) {
         const edi::Parameter& now = *targets[i];
         const auto& before = states[i];
-        if (now.value.get() != before.value || now.uncertainty.get() != before.uncertainty || now.free.get() != before.free) {
+        if (now.value.get() != before.value || now.uncertainty.get() != before.uncertainty || now.free.get() != before.free ||
+            now.placeholder != before.placeholder) {
             if (kept != i) states[kept] = std::move(states[i]);
             ++kept;
         }
