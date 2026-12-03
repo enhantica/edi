@@ -4795,6 +4795,9 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
                 QObject* popup = item->parent();
                 if (chooses || popup == nullptr || !popup->inherits("QQuickMenu") || !popup->property("opened").toBool()) continue;
                 const QQuickItem* target = current.target.isEmpty() ? nullptr : find(current.target, true);
+                if (const auto* shown = panel->property("placedTarget").value<QQuickItem*>();
+                    shown != nullptr && shown->objectName() == current.target + QStringLiteral(".overflow"))
+                    target = shown;
                 if (target != nullptr && item->isAncestorOf(target)) continue;
                 problems << QStringLiteral("a menu (%1) is still open")
                                 .arg(popup->objectName().isEmpty() ? QString::fromLatin1(popup->metaObject()->className()) : popup->objectName());

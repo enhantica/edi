@@ -320,6 +320,7 @@ Popup {
     // The browser chooser may outlive the card that opened it. Only the exact visit and
     // its paired menu-to-chooser card may accept the result.
     property int projectChooserVisit: 0
+    property int projectChooserContinuation: -1
     function browserChooserGuard(zip) {
         if (!panel.ownsProjectChooser(zip))
             return null;
@@ -328,7 +329,7 @@ Popup {
         const visit = panel.projectChooserVisit;
         const kind = zip ? "zip" : "folder";
         const paired = panel.current.check === "menu-closed:project.load." + kind && panel.checkClauses(panel.steps[step + 1]?.check).some(clause => clause.startsWith("opened:"));
-        return () => panel.run === run && panel.ownsProjectChooser(zip) && (panel.projectChooserVisit === visit || (paired && panel.projectChooserVisit === visit + 1 && panel.step === step + 1));
+        return () => panel.run === run && panel.ownsProjectChooser(zip) && (panel.projectChooserVisit === visit || (paired && panel.projectChooserContinuation === visit + 1 && panel.projectChooserVisit === visit + 1 && panel.step === step + 1));
     }
 
     // The tutorial's files, fetched from the collection into a temporary folder of their own, for Next on a step that
@@ -1159,7 +1160,7 @@ Popup {
                 if (!WebFiles.available)
                     return Session.openedProjectLocation().endsWith("/" + argument);
                 const name = Session.openedWebProjectName();
-                return !!Session.openedWebProjectFingerprint() && (name === argument || name === argument + ".zip");
+                return !!Session.openedWebProjectFingerprint() && (name === argument || (!argument.endsWith(".zip") && name === argument + ".zip"));
             }
         case "page":
             return EaGlobals.Vars.appBarCurrentIndex === panel.pages[argument];
@@ -1644,6 +1645,7 @@ Popup {
         panel.estimatesAtStep = panel.backgroundEstimates;
         const previous = panel.steps[panel.step - 1];
         const fromChooser = panel.arrivedForward && /^menu-closed:project\.load\.(folder|zip)$/.test(previous?.check ?? "") && panel.checkClauses(panel.current?.check).some(clause => clause.startsWith("opened:"));
+        panel.projectChooserContinuation = fromChooser ? panel.projectChooserVisit : -1;
         if (!fromChooser)
             panel.projectAtStep = Session.projectGeneration();
         // An action step goes on only for what is done after it shows, never because it already held on arrival
@@ -2248,6 +2250,12 @@ Popup {
         }
         if (name.includes("@"))
             return panel.locateByParameter(window, name, revealParameter);
+        const visibleControl = ItemLocator.find(window, name);
+        if (!visibleControl) {
+            const menuControl = ItemLocator.find(window, name + ".overflow");
+            if (menuControl)
+                return menuControl;
+        }
         const host = panel.current ? ItemLocator.findAnywhere(window, `workflow.${panel.current.page}.sidebarHost`) : null;
         if (host && host.parent) {
             // On the step's sidebar tab when it has one (Peak and Background are on Main and on Extra).
@@ -2257,7 +2265,7 @@ Popup {
             if (current || copies.length > 0)
                 return current ?? copies[0];
         }
-        return ItemLocator.find(window, name) ?? ItemLocator.find(window, name + ".overflow") ?? (host && host.parent ? ItemLocator.findUnder(host.parent, name) : ItemLocator.findAnywhere(window, name));
+        return visibleControl ?? (host && host.parent ? ItemLocator.findUnder(host.parent, name) : ItemLocator.findAnywhere(window, name));
     }
     // The dialog or popup `item` is in (the item under the overlay holding it), or null; never the callout itself.
     function popupOf(item) {

@@ -129,9 +129,16 @@ TestCase {
             ]
         }, true);
         tryVerify(() => panel.opened);
-        const owns = panel.browserChooserGuard(true);
-        verify(owns());
+        const abandoned = panel.browserChooserGuard(true);
+        verify(abandoned());
         panel.step = 1;
+        panel.show();
+        verify(!abandoned(), "a direct jump does not carry the chooser");
+        panel.step = 0;
+        panel.show();
+        const owns = panel.browserChooserGuard(true);
+        panel.forward();
+        compare(panel.step, 1);
         verify(owns(), "the paired chooser card accepts the pending ZIP");
         panel.step = 2;
         verify(!owns(), "a later eligible card rejects the previous choice");
@@ -140,14 +147,29 @@ TestCase {
     }
 
     function test_resolves_the_visible_toolbar_copy() {
-        const toolbar = narrowToolbar.createObject(window.contentItem);
+        const host = ItemLocator.findAnywhere(window, "workflow.home.sidebarHost");
+        verify(host?.parent);
+        const toolbar = narrowToolbar.createObject(host.parent);
         verify(toolbar);
         tryVerify(() => toolbar.overflow.length > 0);
         const original = toolbar.overflow[0];
         verify(!ItemLocator.shown(original));
+        panel.tutorial = {
+            id: "fixture-toolbar-copy",
+            title: "Test overflow target",
+            completion: [],
+            steps: [
+                {
+                    page: "home",
+                    title: "Turn on an option",
+                    text: "Click the icon.",
+                    target: original.objectName
+                }
+            ]
+        };
+        verify(toolbar.revealTutorialControl(original));
         panel.open();
         tryVerify(() => panel.opened);
-        verify(toolbar.revealTutorialControl(original));
         const copyName = original.objectName + ".overflow";
         tryVerify(() => panel.locate(original.objectName)?.objectName === copyName);
         verify(ItemLocator.shown(panel.locate(original.objectName)));
