@@ -22,6 +22,8 @@ EaElements.Dialog {
     // A full-width form or a row that can align to the left when its leading control is targeted.
     property Item tutorialLeadingContent: null
     property bool tutorialLeadingContentAtEdge: false
+    // A summary value can be brought closer to the trailing edge before the card is placed again.
+    property bool tutorialTrailingContentAtEdge: false
     // A modeless tool can designate its empty interior as available for a tutorial card.
     property bool tutorialAllowsEmptyArea: false
 
