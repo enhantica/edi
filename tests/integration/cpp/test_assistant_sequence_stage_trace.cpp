@@ -72,7 +72,9 @@ void check_trace(bool narrow) {
     auto project = edi::load_project(source.directory.string());
     std::vector<Trial> trials;
     std::vector<std::string> stages;
+    std::vector<std::string> terminal_trials;
     std::size_t visited = 0;
+    std::size_t settled = 0;
     Paths accepted;
     double previous = std::numeric_limits<double>::infinity();
     bool reduced = false;
@@ -89,6 +91,31 @@ void check_trace(bool narrow) {
         trials.back().objective = *record.objective_value;
     };
     callbacks.on_stage = [&](const edi::FitSequenceStageOutcome& stage) {
+        CAPTURE(stage.name);
+        CAPTURE(stage.status);
+        CAPTURE(stage.reason);
+        CAPTURE(stage.pair_correlation);
+        if (stage.name == "reintroduction" || stage.name == "plateau") {
+            terminal_trials.push_back(stage.name);
+            REQUIRE_MESSAGE((stage.status == "accepted" || stage.status == "rejected"),
+                            "Each terminal decision must record whether its fit was adopted");
+            REQUIRE_MESSAGE(trials.size() == visited + 1,
+                            "Each terminal decision must account for one native attempt");
+            CHECK_MESSAGE(trials.back().population == adding(accepted, stage.tried),
+                          "Terminal trials must retain every accepted direction and try only their declared additions");
+            if (stage.name == "reintroduction") {
+                CHECK_MESSAGE(stage.status == "rejected",
+                              "The correlated whole-model retry must leave the reduced fit in place");
+            }
+            if (stage.status == "accepted") {
+                const double objective = trials.back().objective;
+                CHECK_MESSAGE(
+                    (std::isfinite(objective) && objective <= previous + 1e-12 * std::max(1.0, previous)),
+                    "An accepted terminal trial must preserve the weighted objective bound");
+            }
+            visited = trials.size();
+            return;
+        }
         if (stage.status == "skipped") {
             CHECK_MESSAGE(trials.size() == visited,
                           "A skipped group must issue no native attempt");
@@ -116,6 +143,7 @@ void check_trace(bool narrow) {
             "Each accepted trial must preserve the weighted objective bound");
         previous = objective;
         visited = trials.size();
+        settled = visited;
         reduced |= stage.undone;
     };
     const auto report = edi::run_fit_sequence(project, options, callbacks);
@@ -126,10 +154,15 @@ void check_trace(bool narrow) {
                : std::vector<std::string>{"scale", "background", "profile", "adp"};
     CHECK_MESSAGE(stages == expected_stages,
                   "Every eligible group in the selected fixture must run");
-    REQUIRE_MESSAGE(trials.size() == visited + (narrow ? 2 : 1),
+    const auto expected_terminal_trials =
+        narrow ? std::vector<std::string>{"reintroduction", "plateau"}
+               : std::vector<std::string>{"plateau"};
+    CHECK_MESSAGE(terminal_trials == expected_terminal_trials,
+                  "Terminal callbacks must identify reintroduction and plateau separately from the family stages");
+    REQUIRE_MESSAGE(trials.size() == settled + (narrow ? 2 : 1),
                     "One whole-model retry follows an undo and precedes the one plateau fit");
     if (narrow) {
-        CHECK_MESSAGE(trials[visited].population == adding(accepted, {lorentz_y}),
+        CHECK_MESSAGE(trials[settled].population == adding(accepted, {lorentz_y}),
                       "The whole-model retry must restore Y alongside every accepted direction");
     }
     CHECK_MESSAGE(
