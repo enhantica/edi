@@ -459,10 +459,10 @@ class FitViewModel : public QObject {
     // The counts from the files on disk once the driver returned, before the running presentation ends.
     void settleScanCounts();
     struct ScanEnding {
-        edi::FitStatus status;
+        edi::FitStatus status = edi::FitStatus::ERROR;
         QString refusal;
-        double seconds;
-        bool automatic_results;
+        double seconds = 0.0;
+        bool automatic_results = false;
         int projection_dataset = -1;
     };
     bool finishScanProjection(std::uint64_t request, int index, bool published, const QString& refusal = {}) noexcept;
