@@ -268,7 +268,7 @@ class MatrixRun : public QObject {
                            {"model", model_},
                            {"effort", effort_},
                            {"submitted_prompt", prompt_},
-                           {"seconds", clock_.isValid() ? clock_.elapsed() / 1000.0 : 0.0},
+                           {"seconds", clock_.isValid() ? static_cast<double>(clock_.elapsed()) / 1000.0 : 0.0},
                            {"state", assistant_ ? assistant_->state() : QString()},
                            {"questions", questions_}};
         if (assistant_) {
