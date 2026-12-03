@@ -710,6 +710,8 @@ project.load	Load project	Load	upload
 project.load.folder	Open project folder…		folder-open
 project.load.url	Open project from URL…		link
 project.load.zip	Open project zip…		archive
+project.openFolderChooser	Open an edi project folder		
+project.openZipChooser	Open an edi project archive		
 project.saveAs	Save project as		file-export
 project.saveAs.copy	Save a copy		
 project.saveAs.folder	As project folder…		folder-open
