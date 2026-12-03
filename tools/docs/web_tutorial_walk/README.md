@@ -95,8 +95,38 @@ output in 7.3. Record the input snapshot and refer to it in each lesson.
 | 5.5 | Save `nio_type_iv`, then reopen with the changed-then-original folder control. Check the reopened model. |
 | 6.5 | Save `latp_scan` at the named card. Retain the folder before continuing the scan. |
 | 7.2 | Verify the catalogue omits the lesson when the Web App has no built-in assistant. The two saves are desktop steps. |
-| 7.3 | Open `lbco_ai` and continue to the lesson's saved-result check. |
+| 7.3 | Open `lbco_ai` and complete the host Python check below using the same folder. |
 
 Record the observed outcome and evidence filenames beside each lesson's
 `cards.json`. Leave a card unverified if the picker, app state or saved file
 could not be observed. Keep `producer.json` and the browser log with the walk.
+
+## Verify the folder opened in lesson 7.3
+
+Open the outside assistant's `lbco_ai` folder from disk and capture the browser
+advancing past the open card. Set `opened` to the exact full path selected in
+the picker. In a checkout at `compiled_commit` from `producer.json`, record the
+folder before continuing to **Compare the measured data**.
+
+```sh
+opened='/absolute/path/My Projects/lbco_ai'
+receipt="$evidence/lessons/7.3"
+python tools/docs/web_tutorial_walk/walk.py snapshot "$opened" "$receipt/opened.json"
+```
+
+Capture the comparison card. Follow its link to step 7 and use the lesson's
+file-manager instructions to get the full path on the computer running the
+browser. Set `verified` to the path you obtained in that step. With the
+candidate's host Python environment, witness the same folder before running
+the shared verifier.
+
+```sh
+test -f "$verified/project.edi" &&
+    python tools/docs/web_tutorial_walk/walk.py snapshot "$verified" "$receipt/verified.json" &&
+    cmp "$receipt/opened.json" "$receipt/verified.json" &&
+    python tools/docs/verify_outside_lesson.py "$verified" > "$receipt/verifier.log" 2>&1
+```
+
+Record the command status alongside the captures. Leave the comparison
+unverified if the browser card gave no route to the original folder, the
+folder was unavailable, or the verifier did not run.
