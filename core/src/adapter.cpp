@@ -1511,10 +1511,6 @@ void set_magnetic_symmetry(Structure& s, std::vector<std::pair<std::string, std:
         } else if (!keeps_names) {
             magnetic.derived.set_names(crysta::MagneticGroupName{});
             magnetic.group = crysta::MagneticGroupName{};
-            magnetic.parent.name_h_m_alt.clear();
-            magnetic.parent.it_number.clear();
-            // The setting it was inferred in goes with it, or a save would keep a parent setting with no parent.
-            magnetic.parent.reference_setting.clear();
         }
     };
     Structure trial = s;
