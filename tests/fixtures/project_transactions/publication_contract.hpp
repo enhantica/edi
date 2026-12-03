@@ -579,24 +579,40 @@ extern "C" bool operation_file_rename_static(const QString& source, const QStrin
     if (result) sealCommitted(target);
     return result;
 }
+#ifdef _LIBCPP_VERSION
+// libc++ uses a nullable error pointer for both public overloads.
+using PublicationError = std::error_code*;
+constexpr bool publicationAcceptsNullError = true;
+static std::error_code* publicationError(PublicationError error) { return error; }
+#else
+using PublicationError = std::error_code&;
+constexpr bool publicationAcceptsNullError = false;
+static std::error_code* publicationError(PublicationError error) { return &error; }
+#endif
+
 extern "C" bool publication_copy_file(const std::filesystem::path& source,
                                       const std::filesystem::path& target,
                                       std::filesystem::copy_options options,
-                                      std::error_code& error) {
+                                      PublicationError error) {
     ownerCoreAttempt();
     sealBeforeCopy(QString::fromStdString(source.string()),
                    QString::fromStdString(target.string()));
-    const bool result = std::filesystem::copy_file(source, target, options, error);
+    auto* ec = publicationError(error);
+    const bool result = publicationAcceptsNullError && !ec
+                            ? std::filesystem::copy_file(source, target, options)
+                            : std::filesystem::copy_file(source, target, options, *ec);
     if (result) sealAfterCopy(QString::fromStdString(target.string()));
     return result;
 }
 extern "C" void publication_copy(const std::filesystem::path& source,
                                  const std::filesystem::path& target,
-                                 std::filesystem::copy_options options, std::error_code& error) {
+                                 std::filesystem::copy_options options, PublicationError error) {
     ownerCoreAttempt();
     sealBeforeCopy(QString::fromStdString(source.string()),
                    QString::fromStdString(target.string()));
-    std::filesystem::copy(source, target, options, error);
+    auto* ec = publicationError(error);
+    if (publicationAcceptsNullError && !ec) std::filesystem::copy(source, target, options);
+    else std::filesystem::copy(source, target, options, *ec);
     // Recursive standard-library work has no user callbacks inside it. Retain
     // its complete live result before the caller can validate or roll it back.
     auto* p = sealProbe;
@@ -625,20 +641,24 @@ extern "C" void publication_copy(const std::filesystem::path& source,
     }
 }
 extern "C" void publication_rename(const std::filesystem::path& source,
-                                   const std::filesystem::path& target, std::error_code& error) {
+                                   const std::filesystem::path& target, PublicationError error) {
     ownerCoreAttempt();
     sealBeforeRename(QString::fromStdString(source.string()),
                      QString::fromStdString(target.string()));
-    std::filesystem::rename(source, target, error);
-    if (!error) sealCommitted(QString::fromStdString(target.string()));
+    auto* ec = publicationError(error);
+    if (publicationAcceptsNullError && !ec) std::filesystem::rename(source, target);
+    else std::filesystem::rename(source, target, *ec);
+    if (!ec || !*ec) sealCommitted(QString::fromStdString(target.string()));
 }
 
 extern "C" void publication_hard_link(const std::filesystem::path& source,
                                       const std::filesystem::path& target,
-                                      std::error_code& error) {
+                                      PublicationError error) {
     ownerCoreAttempt();
     sealBeforeCopy(QString::fromStdString(source.string()),
                    QString::fromStdString(target.string()));
-    std::filesystem::create_hard_link(source, target, error);
-    if (!error) sealAfterCopy(QString::fromStdString(target.string()));
+    auto* ec = publicationError(error);
+    if (publicationAcceptsNullError && !ec) std::filesystem::create_hard_link(source, target);
+    else std::filesystem::create_hard_link(source, target, *ec);
+    if (!ec || !*ec) sealAfterCopy(QString::fromStdString(target.string()));
 }

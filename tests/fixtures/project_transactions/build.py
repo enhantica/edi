@@ -215,15 +215,23 @@ def observe_file_writes(prefix, observed, observer):
     return names
 
 
+def filesystem_symbols(text, methods):
+    # libc++ inlines the public API and calls double-underscore entry points.
+    spellings = (name for method in methods for name in (method, '__' + method))
+    encoded = '|'.join(f'{len(name)}{name}' for name in spellings)
+    return set(re.findall(rf'_+ZN[A-Za-z0-9_]*filesystem(?:{encoded})E[A-Za-z0-9_]+', text))
+
+
 def observe_publication_files(prefix, command, output, observer, native):
     """Redirect the actual filesystem imports in private copies of every static input."""
     names = {}
-    for receiver, method in [
-        ('publication_copy', 'copy'),
-        ('publication_copy_file', 'copy_file'),
-        ('publication_rename', 'rename'),
-        ('publication_hard_link', 'create_hard_link'),
-    ]:
+    receivers = {
+        'copy': 'publication_copy',
+        'copy_file': 'publication_copy_file',
+        'rename': 'publication_rename',
+        'create_hard_link': 'publication_hard_link',
+    }
+    for method, receiver in receivers.items():
         alias = ('_' if sys.platform == 'darwin' else '') + receiver
         trace = run([
             str(prefix / 'bin/llvm-objdump'),
@@ -231,17 +239,11 @@ def observe_publication_files(prefix, command, output, observer, native):
             '--disassemble-symbols=' + alias,
             str(observer),
         ])
-        typed = set(
-            re.findall(
-                r'_+ZN[A-Za-z0-9_]*filesystem[A-Za-z0-9_]*'
-                + str(len(method))
-                + method
-                + r'E[A-Za-z0-9_]+',
-                trace,
-            )
-        )
+        typed = filesystem_symbols(trace, [method])
         if len(typed) != 1:
-            raise RuntimeError('Every filesystem observer has exactly its compiler-typed delegate')
+            raise RuntimeError(
+                f'{receiver} requires exactly one typed delegate, found {sorted(typed)}'
+            )
         names[next(iter(typed))] = alias
     actual = set()
     originals = {}
@@ -255,13 +257,7 @@ def observe_publication_files(prefix, command, output, observer, native):
         if not path.is_file():
             raise RuntimeError('A static publication input is absent; its imports are unprovable')
         undefined = run([str(prefix / 'bin/llvm-nm'), '--undefined-only', str(path)])
-        used = set(
-            re.findall(
-                r'_+ZN[A-Za-z0-9_]*filesystem[A-Za-z0-9_]*'
-                r'(?:4copy|9copy_file|6rename|16create_hard_link)E[A-Za-z0-9_]+',
-                undefined,
-            )
-        )
+        used = filesystem_symbols(undefined, receivers)
         actual.update(used)
         if not used:
             continue
