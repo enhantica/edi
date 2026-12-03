@@ -21,6 +21,31 @@ TestCase {
         }
     }
 
+    Component {
+        id: narrowToolbar
+
+        ToolbarLines {
+            objectName: "test.chartToolbar"
+            x: 8
+            y: 180
+            width: 65
+            sharesSelectorRow: false
+
+            ChartToolButton {
+                objectName: "test.chart.names"
+                fontIcon: "font"
+            }
+            ChartToolButton {
+                objectName: "test.chart.layout"
+                fontIcon: "th"
+            }
+            ChartToolButton {
+                objectName: "test.chart.export"
+                fontIcon: "camera"
+            }
+        }
+    }
+
     function initTestCase() {
         const component = Qt.createComponent("qrc:/qt/qml/edi/app/qml/Main.qml");
         verify(component.status === Component.Ready, component.errorString());
@@ -112,6 +137,23 @@ TestCase {
         verify(!owns(), "a later eligible card rejects the previous choice");
         panel.step = 0;
         verify(!owns(), "returning to the original card does not revive its choice");
+    }
+
+    function test_resolves_the_visible_toolbar_copy() {
+        const toolbar = narrowToolbar.createObject(window.contentItem);
+        verify(toolbar);
+        tryVerify(() => toolbar.overflow.length > 0);
+        const original = toolbar.overflow[0];
+        verify(!ItemLocator.shown(original));
+        panel.open();
+        tryVerify(() => panel.opened);
+        verify(toolbar.revealTutorialControl(original));
+        const copyName = original.objectName + ".overflow";
+        tryVerify(() => panel.locate(original.objectName)?.objectName === copyName);
+        verify(ItemLocator.shown(panel.locate(original.objectName)));
+        toolbar.closeTutorialControl();
+        tryVerify(() => !ItemLocator.find(window, copyName));
+        toolbar.destroy();
     }
 
     function test_stale_staging_cannot_publish_or_clear_current_request() {

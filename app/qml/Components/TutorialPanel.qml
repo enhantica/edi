@@ -1700,6 +1700,12 @@ Popup {
         if (panel.current && panel.current.check && !panel.heldAtStart && panel.holds(panel.current.check))
             panel.next();
     }
+    property ToolbarLines revealedToolbar: null
+    function closeRevealedToolbar() {
+        panel.revealedToolbar?.closeTutorialControl();
+        panel.revealedToolbar = null;
+    }
+
     // Sets up the step's whole context, the same on Next, Back or a jump (ADR-0064): the step's page, the copy of its
     // control on that page that has content (pages and tabs share names: each category has a group on Main and one on
     // Extra), that copy's sidebar or main-view tab current, every folded group around it unfolded, a group step's own
@@ -1743,6 +1749,13 @@ Popup {
         let item = panel.locate(name);
         if (!ItemLocator.shown(item) && (panel.revealExampleRow(window, name) || panel.revealListRow(window, name)))
             item = panel.locate(name);
+        if (item && !ItemLocator.shown(item)) {
+            const toolbar = panel.ancestors(item.parent).find(ancestor => ancestor instanceof ToolbarLines);
+            if (toolbar?.revealTutorialControl(item)) {
+                panel.revealedToolbar = toolbar;
+                item = panel.locate(name);
+            }
+        }
         // A control on the step's sidebar tab not built yet: that tab opened. Never the tabs in turn: a control not on
         // the page (a dialog's field, gone once it closed) left the sidebar on whichever tab was tried last.
         for (const tab of panel.current.tab ? [`sideBar.tab.${panel.current.tab}`] : []) {
@@ -2244,7 +2257,7 @@ Popup {
             if (current || copies.length > 0)
                 return current ?? copies[0];
         }
-        return ItemLocator.find(window, name) ?? (host && host.parent ? ItemLocator.findUnder(host.parent, name) : ItemLocator.findAnywhere(window, name));
+        return ItemLocator.find(window, name) ?? ItemLocator.find(window, name + ".overflow") ?? (host && host.parent ? ItemLocator.findUnder(host.parent, name) : ItemLocator.findAnywhere(window, name));
     }
     // The dialog or popup `item` is in (the item under the overlay holding it), or null; never the callout itself.
     function popupOf(item) {
@@ -3322,6 +3335,7 @@ Popup {
     onWidthChanged: Qt.callLater(panel.place)
     onStepChanged: {
         ++panel.projectChooserVisit;
+        panel.closeRevealedToolbar();
         panel.releaseDockedDialog();
         panel.afterStaging = null;
         panel.clearWait();
@@ -3346,6 +3360,7 @@ Popup {
     }
     onClosed: {
         panel.anchored = false;
+        panel.closeRevealedToolbar();
         panel.releaseDockedDialog();
         readyAgain.stop();
         readyAgain.tries = 0;

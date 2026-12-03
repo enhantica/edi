@@ -122,7 +122,7 @@
         },
         {
           "title": "Show parameter names",
-          "text": "If the axes are numbered, turn on **Show the parameter names along the axes** (the letter icon in the chart toolbar).",
+          "text": "If the axes are numbered, turn on **Show the parameter names along the axes** (the letter icon in the chart toolbar or in **More chart options**).",
           "page": "analysis",
           "target": "correlations.toolbar.names",
           "check": "checked:correlations.toolbar.names=true"

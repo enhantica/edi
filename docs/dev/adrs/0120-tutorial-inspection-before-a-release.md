@@ -69,6 +69,7 @@ same class kept coming back in lessons not yet looked at.
 3. **Every card points at exactly the control its text names**, outlined and with the pointer on it: a button, field,
    table cell or column, tab, menu, dialog, status-bar item or chart plot. A sidebar group is the target only when the
    step is about the group itself; when the control is folded or scrolled away, the tutorial unfolds or scrolls first.
+   When a chart toolbar moves the control into **More chart options**, reveal that menu and point at the visible copy.
    The card's title says the action. A card is laid out as one small muted header row (the section name and Step N of
    M), a thin line, then the instruction as its main, larger text. Its colours are the theme's amber tokens
    (`AppColors.calloutBackground`, `calloutBorder`, `calloutHeader`). The light theme uses cream `#FFF2DC` and
