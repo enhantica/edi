@@ -336,6 +336,7 @@ def _partition_transport(groups, omitted, *, core=False, weekly_omitted=True):
             'EDI_RUN_NIGHTLY_ONLY': 'false' if omitted else 'true',
             'EDI_RUN_WEEKLY_ONLY': 'false' if weekly_omitted else 'true',
             'EDI_TEST_DURATIONS': str(replay / 'no-prior-durations.json'),
+            'EDI_TEST_SHARD': '',
         }
         result = subprocess.run(
             (

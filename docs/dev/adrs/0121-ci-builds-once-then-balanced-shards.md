@@ -46,6 +46,8 @@ unequal time, since a few files hold most of the run time.
   build driver changed.
 - The Linux and macOS system shards cache the app, test runner and assistant runtimes from the same
   producer attempt. They check the runtime receipts and executable modes before the system tests.
+- The app's Python group runs in the app environment for its Qt and headless display tools. It
+  imports the default environment's core build. CI uses the builds retained by the producer.
 - Every desktop shard runs its pytest-split slice of the core suite. `tools/ci/core_durations.py`
   projects measured Python seconds from the committed `tests/per-pr-runtimes.tsv` through the same
   selectors the shard passes to pytest. It spreads module setup over that module's measured nodes.

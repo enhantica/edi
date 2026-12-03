@@ -332,6 +332,24 @@ function includeTestBuilds(on) {
     useTestingRepositories(on);
 }
 
+var skippedOlderUpdates = false;
+
+function keepInstalledVersions(updates) {
+    // IFW can offer a lower version when the content checksum changes (ADR-0106).
+    var releaseVersion = /^[1-9]\d\.[1-9]\d*(?:\.[1-9]\d*)?$/;
+    skippedOlderUpdates = false;
+    for (var i = 0; i < updates.length; ++i) {
+        var update = updates[i];
+        var installed = update.value("InstalledVersion");
+        var candidate = update.value("Version");
+        if (releaseVersion.test(installed) && releaseVersion.test(candidate)
+            && installer.versionMatches(candidate, "<" + installed)) {
+            update.setUpdateAvailable(false);
+            skippedOlderUpdates = true;
+        }
+    }
+}
+
 // Store the choice; an installation made as administrator asks for those rights first. False when it could not.
 function storeTestBuilds(on) {
     var channel = on ? "testing" : "stable";
@@ -405,8 +423,10 @@ function Controller() {
     installer.setMessageBoxAutomaticAnswer("TargetDirectoryInUse", QMessageBox.Ok);
     // No Settings button: the system proxy is used by default, and nobody needs to edit repositories here.
     gui.showSettingsButton(false);
-    if (!installer.isInstaller())
+    if (!installer.isInstaller()) {
+        installer.finishUpdaterComponentsReset.connect(keepInstalledVersions);
         includeTestBuilds(testBuildsStored());
+    }
     // The licence was accepted when installing; the maintenance tool does not ask again.
     if (!installer.isInstaller())
         installer.setDefaultPageVisible(QInstaller.LicenseCheck, false);
@@ -1130,6 +1150,8 @@ function writeSummary(page) {
     var adding = summaryRows(false, neededBytes, installer.isUpdater() || changing, first);
     var dropping = removing ? summaryRows(true, 0, false, first)
         : (changing ? summaryRows(true, 0, true, adding === "" ? first : 0, true) : "");
+    if (installer.isUpdater() && skippedOlderUpdates && adding === "" && neededBytes === 0)
+        text = logo() + PARA + "No updates available.</p>";
     if (changing && adding + dropping !== "")
         text += summaryTable(adding + dropping);
     else {

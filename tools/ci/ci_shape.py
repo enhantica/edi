@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import tomllib
 from pathlib import Path
 
 import yaml
@@ -41,7 +42,21 @@ def handoff(spec: dict, platform: str) -> list[str]:
         found.append(f'{platform}: a test shard runs {forbidden} instead of the build artifact')
     if not any(step.get('name') == verify and step.get('run') for step in steps):
         found.append(f'{platform}: a test shard does not verify its build artifact')
+    app_group = ['pixi', 'run', '--skip-deps', 'group-app']
+    if platform in {'Linux', 'macOS'} and not any(
+        step.get('run', '').split() == app_group for step in steps
+    ):
+        found.append(f'{platform}: the test shard must run the app group on the retained build')
     return found
+
+
+def sdk_build(spec: dict, platform: str) -> list[str]:
+    """Native builds only start after the SDK for their platform is ready."""
+    sdk = f'sdk-{platform}'
+    success = f"&& needs.{sdk}.result == 'success' &&"
+    if sdk not in needs(spec) or success not in spec.get('if', ''):
+        return [f'build-{platform} must require a successful {sdk}']
+    return []
 
 
 def problems(workflow: dict, table: dict) -> list[str]:
@@ -83,6 +98,8 @@ def problems(workflow: dict, table: dict) -> list[str]:
             f'{role}-{p}' for role in ('build', 'test', 'static', 'report')
         )
         job(build, f'build · {platform}', {'changes'})
+        if p in {'linux', 'macos', 'windows'} and build in jobs:
+            found += sdk_build(jobs[build], p)
         job(test, f'test · {platform}', {build}, shards)
         bounded(test)
         if test in jobs:
@@ -108,6 +125,12 @@ def main(argv: list[str]) -> int:
     path = Path(argv[0]) if argv else ROOT / '.github/workflows/ci.yml'
     table = json.loads(TABLE.read_text(encoding='utf-8'))
     found = problems(yaml.safe_load(path.read_text(encoding='utf-8')), table)
+    tasks = tomllib.loads((ROOT / 'pixi.toml').read_text(encoding='utf-8'))['tasks']
+    task = tasks.get('group-app')
+    command = task.get('cmd') if isinstance(task, dict) else None
+    activation = ['pixi', 'run', '-e', 'app', '--skip-deps', 'python', '-m', 'pytest']
+    if not isinstance(command, list) or command[: len(activation)] != activation:
+        found.append('the app group must run Python in the locked display environment')
     for line in found:
         print(f'ci-shape: {line}', file=sys.stderr)
     if not found:
