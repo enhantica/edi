@@ -10838,6 +10838,14 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 }
             }
 
+            const auto bank_metrics = [&] {
+                std::vector<BankMetric> metrics;
+                for (const crysta::BankMetric& metric : provider.bank_metrics(provider.values())) {
+                    metrics.push_back({metric.name, metric.n_points, metric.rwp, metric.chi_square});
+                }
+                return metrics;
+            };
+            auto starting_banks = bank_metrics();
             const double dof = detail::reduced_chi_square_dof(provider.n_data(), provider.n_free());
             // Pre-fit record at the joint start params — the shared residual seam, no fit.
             const crysta::IterationRecord crysta_pre_fit = crysta::pre_fit_record(provider, dof);
@@ -10878,15 +10886,6 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                                           std::chrono::steady_clock::now() - fit_start)
                                           .count();
 
-            // Per-bank metrics, read from the provider while it is STILL ALIVE — it owns the per-bank
-            // sub-residuals and is destroyed when this scope ends, so this must happen here and cannot
-            // be recovered afterwards from the FitResultBase. Every number is the engine's; edi only
-            // renames the fields into its own value type.
-            std::vector<BankMetric> bank_metrics;
-            for (const crysta::BankMetric& metric : provider.bank_metrics(provider.values())) {
-                bank_metrics.push_back({metric.name, metric.n_points, metric.rwp, metric.chi_square});
-            }
-
             // The rows a Le Bail or Pawley fit made, first: a Pawley intensity's label names its row.
             adopt_extracted_intensities(*this, project);
 
@@ -10921,7 +10920,8 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             outcome.multistart_probe_iterations = result.multistart_probe_iterations;
             outcome.multistart_survivor = result.multistart_survivor;
             outcome.fast_descent = result.fast_descent;
-            outcome.banks = std::move(bank_metrics);
+            outcome.banks = bank_metrics();
+            outcome.pre_fit_banks = std::move(starting_banks);
             outcome.n_points_loaded = n_points_loaded;
             outcome.n_points_fitted = provider.n_data();
             outcome.iterations_history = to_edi(collector.history());

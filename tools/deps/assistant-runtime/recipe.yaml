@@ -1,8 +1,8 @@
 # Sole official standalone runtime version/archive owner; no CLI substitution.
 context:
-  version: "0.162.1"
+  version: "0.172.0"
   target: ${{ "x86_64-unknown-linux-musl" if target_platform == "linux-64" else "aarch64-apple-darwin" if target_platform == "osx-arm64" else "x86_64-pc-windows-msvc" }}
-  archive_sha256: ${{ "8748f9f8b708b3bc5a52b3f0a1ccddb22e6985f0efb4f45dafa1677e324abe0e" if target_platform == "linux-64" else "28c0e2fbfb39a422dcfdd5bb87027a12242da7fa2dc997811bc0a6d2316c4f93" if target_platform == "osx-arm64" else "e67c01033b79e7ee3ec763b85cf5c7b774ba4846d46c0b0920193bd19f835728" }}
+  archive_sha256: ${{ "5dca8bb097be5dc3844d167d6d5276f92be11b2b894a87cfce4332a7514c2731" if target_platform == "linux-64" else "cce65e6b13dad10a7992e1607e52376d37a1f3c2dea53d8ee3c0c42367d07b4b" if target_platform == "osx-arm64" else "3375f63216cbc9584c8244aeef3ec21d89374b57c1174b958cbfdb931ebfc4b7" }}
 package:
   name: edi-assistant-runtime
   version: ${{ version }}

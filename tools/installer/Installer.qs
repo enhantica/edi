@@ -1574,6 +1574,13 @@ function showRemoval(page, bar, label) {
     }
 }
 
+// Shows the first of the page's forms by that name and hides any other: a restart in the same window adds them again.
+function onlyFirst(page, name) {
+    var forms = gui.findChildren(page, name) || [];
+    for (var i = 1; i < forms.length; ++i)
+        forms[i].visible = false;
+}
+
 // The done page's box one group gap under its sentence (what was done, then what to do next): on macOS a box's frame
 // sits below where its row starts, so the page's spacing (that page's only gap) takes up the difference once shown.
 function settleDone(page) {
@@ -1915,9 +1922,15 @@ function headerWordmark() {
             // Removing loads no component, so there is no form of ours to show.
             if (bar && label && !ours)
                 showRemoval(page, bar, label);
-            if (bar && label && ours && status && !progressHooked) {
+            // "Make more changes" restarts the tool in the same window and its component script runs again: one form
+            // shows (the first, which is the one fed), and the Framework's bar stays hidden however often the page
+            // opens.
+            onlyFirst(page, "ProgressForm");
+            if (bar && label && ours) {
                 bar.visible = false;
                 label.visible = false;
+            }
+            if (bar && label && ours && status && !progressHooked) {
                 if (mark) {
                     mark.textFormat = 1;  // Qt.RichText
                     mark.text = headerWordmark();
@@ -1937,6 +1950,7 @@ function headerWordmark() {
             // The Maintenance Tool's last page offers to start it again for another change (the Framework's Restart).
             if (!installer.isInstaller())
                 gui.setWizardPageButtonText(QInstaller.InstallationFinished, buttons.CommitButton, "Make more changes");
+            onlyFirst(page, "DoneForm");
             var done = gui.findChild(page, "MessageLabel");
             // Where it really is: the shortcuts made, and the folder when it is not the usual one.
             var shortcut = installer.value("EdiDesktopShortcut") !== "false";

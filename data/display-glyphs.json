@@ -132,6 +132,7 @@
     "app/tutorials/tour-texts.json",
     "app/tutorials/tour.json",
     "core/src/display.cpp",
+    "core/src/fit_sequence.cpp",
     "core/src/report_html.cpp",
     "core/src/report_model.cpp",
     "core/src/safe_names.cpp"
@@ -199,6 +200,7 @@
     "app/qml/Components/AssistantComposer.qml",
     "app/qml/Components/AssistantConnectionDialog.qml",
     "app/qml/Components/AssistantMessage.qml",
+    "app/qml/Components/AssistantPanel.qml",
     "app/qml/Components/AssistantSkillsDialog.qml",
     "app/qml/Components/AssistantTrial.qml",
     "app/qml/Components/BlockSelector.qml",
@@ -724,6 +726,7 @@
     "core/include/edi/model.hpp",
     "core/include/edi/selectors.hpp",
     "core/src/adapter.cpp",
+    "core/src/fit_sequence.cpp",
     "core/src/io.cpp"
    ],
    "drawn_by": "PT Sans",
@@ -1271,6 +1274,7 @@
     "app/tutorials/tour-preferences.json",
     "app/tutorials/tour-sidebar.json",
     "app/tutorials/tour.json",
+    "core/src/fit_sequence.cpp",
     "data/changelog.md"
    ],
    "drawn_by": "Noto Sans Mono",
@@ -1315,6 +1319,7 @@
     "app/tutorials/lessons/6.1.json",
     "app/tutorials/tour-texts.json",
     "app/tutorials/tour.json",
+    "core/src/fit_sequence.cpp",
     "core/src/presentation.cpp",
     "core/src/report_html.cpp",
     "core/src/report_model.cpp"

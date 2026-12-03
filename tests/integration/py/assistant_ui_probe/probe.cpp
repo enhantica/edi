@@ -696,6 +696,28 @@ int main(int argc,char** argv) {
     QGuiApplication::setApplicationName(test_application_name.isEmpty()?"assistant-"+QUuid::createUuid().toString(QUuid::WithoutBraces):test_application_name);
     edi_app::use_design_font();
     edi_app::use_fresh_settings();
+    const auto fixture_provider = qEnvironmentVariable("EDI_TEST_REPLAY_PROVIDER");
+    if (!fixture_provider.isEmpty()) {
+        if (!codex_mode || (fixture_provider != "claude" && fixture_provider != "copilot")) return 57;
+        const auto id = QStringLiteral("74a19d00-ab57-4efb-9ec0-e7e0cf80ca01");
+        const auto identity = fixture_provider == "claude" ? "offline@example.invalid" : "offline-replay";
+        const auto home = edi_app::app_local_data_location() + "/assistant/accounts/" + fixture_provider + '/' + id;
+        if (!QDir().mkpath(home) ||
+            !QFile::setPermissions(home, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner))
+            return 56;
+        QFile login(home + "/fixture-account.txt");
+        if (!login.open(QIODevice::WriteOnly | QIODevice::NewOnly) || login.write(identity) < 0) return 55;
+        login.close();
+        const Object account{{"id", id}, {"provider", fixture_provider}, {"email", identity},
+                             {"plan", "pro"}, {"host", "github.com"}, {"home", home}};
+        const Object account_set{{"version", 1}, {"accounts", Array{account}}};
+        QSettings settings(edi_app::settings_store_path(), QSettings::IniFormat);
+        settings.setValue("Assistant/Providers/" + fixture_provider + "/accounts", encode(account_set));
+        if (fixture_provider == "copilot" && qEnvironmentVariableIsSet("EDI_TEST_COPILOT_HEADLESS_TRIAL"))
+            settings.setValue("Assistant/Providers/copilot/conversationRoute", "headless");
+        settings.sync();
+        if (settings.status() != QSettings::NoError) return 54;
+    }
     Object settings_restore_info;
     const auto settings_restore_source=qEnvironmentVariable("EDI_TEST_ASSISTANT_RESTORE_SETTINGS");
     if(!settings_restore_source.isEmpty()) {
@@ -1123,6 +1145,16 @@ int main(int argc,char** argv) {
     QObject::connect(observed->assistant(),&edi_app::AssistantViewModel::actionPointerPressed,&ui_inputs,[&]{ui_record("pointer_pressed");});
     QObject::connect(observed->assistant(),&edi_app::AssistantViewModel::actionPointerHidden,&ui_inputs,[&]{ui_record("pointer_hidden");});
     QObject::connect(observed,&edi_app::Session::projectChanged,&ui_inputs,[&]{ui_record("project_changed");});
+    int observed_fit_starts = 0;
+    QMetaObject::Connection fit_start_observation;
+    QObject::connect(observed, &edi_app::Session::projectChanged, &ui_inputs, [&] {
+        QObject::disconnect(fit_start_observation);
+        if (!observed->project()) return;
+        auto* fit = observed->project()->fit();
+        fit_start_observation = QObject::connect(fit, &edi_app::FitViewModel::runningChanged, &ui_inputs, [&, fit] {
+            if (fit->running()) ++observed_fit_starts;
+        });
+    });
     auto ui_snapshot=[&]()->Object {
         if(!observed || !window) return {{"alive",false}};
         QQmlExpression expression(qmlContext(window),window,"Session.assistant");
@@ -1270,7 +1302,7 @@ int main(int argc,char** argv) {
                 {"models",model_rows(assistant->models())},{"pending_plan",pending_plan_snapshot(assistant->pendingPlan())},
                 {"pending_question",pending_question_snapshot(assistant->pendingQuestion())},
                 {"active_job",assistant->activeJobId()},{"can_cancel",assistant->canCancel()},
-                {"project",project},{"texts",texts},{"controls",controls},
+                {"project",project},{"texts",texts},{"controls",controls},{"fit_starts",observed_fit_starts},
                 {"disclosures",disclosures},{"width",window->width()},{"height",window->height()}};
     };
     auto close_owned_session_write=[&](bool stop_process=false) {

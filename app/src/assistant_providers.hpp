@@ -31,7 +31,7 @@ QString assistant_provider_edi_tool(AssistantProviderId provider, const QString&
 /// Text written for ChatGPT (instructions, a skill, a tool description) with each edi tool it names spelled as
 /// `provider` calls it: Claude and Copilot reach edi's tools, the question card's included, through edi's server.
 QString assistant_provider_text(AssistantProviderId provider, const QString& text);
-/// edi's instructions for `provider`: assistant_provider_text, and for a runtime without web tools no research paragraphs.
+/// edi's instructions for `provider`: the one text every provider receives, with edi's tool names spelled for it.
 QString assistant_provider_instructions(AssistantProviderId provider, const QString& text);
 /// edi's tool list for `provider`'s server, every description naming edi's tools by that provider's names.
 QJsonArray assistant_provider_tools(AssistantProviderId provider, const QJsonArray& tools);

@@ -59,7 +59,11 @@ try. A slow scan (a file every few seconds) can show every file and should.
    file is read off the GUI thread everywhere. A file chosen by hand while the scan runs, the newest file
    when Follow is turned on again, and the last file when the interval skipped it are calculated off the GUI thread
    on a copy of the template. A skipped file costs nothing, and choosing it later calculates it then.
-5. When the scan ends, its last finished file is shown, whatever the interval skipped.
+5. When the scan ends, its last finished file is shown, whatever the interval skipped. The ordinary completion
+   signals follow publication of the selected dataset's final fit values and uncertainties. If that view is
+   refused or superseded before publication, the scan stops running and reports the presentation refusal. It
+   keeps the solver outcome and written rows and leaves the results window closed. In the display-catches-up
+   mode, completion can still precede the remaining drawings as described in 8.
 6. The desktop app and both web kits use this same path. The scan's counts, notes, evolution and results do not
    change.
 7. Only the pattern waits. What costs nothing to update follows every finished file at once: the current dataset (the
