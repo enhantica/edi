@@ -94,7 +94,10 @@ def centered_transform(
     width, height = right - left, bottom - top
     if min(width, height) <= 0:
         raise ValueError(f'{file}: the font has a degenerate outline')
-    scale = min(ROCKET_HEIGHT / height, MAX_GLYPH_WIDTH / width) * optical_scale
+    scale = min(
+        min(ROCKET_HEIGHT / height, MAX_GLYPH_WIDTH / width) * optical_scale,
+        MAX_GLYPH_WIDTH / width,
+    )
     dx = (UNITS - (left + right) * scale) / 2
     dy = ASCENT - (UNITS - (top + bottom) * scale) / 2
     return scale, 0, 0, -scale, dx, dy
@@ -137,8 +140,13 @@ def read_mapping() -> dict:
         if target is not None and (target not in names or names[target].get('same_as')):
             raise ValueError(f'{name}: shared artwork must point directly to a source icon')
         optical_scale = entry.get('optical_scale', 1.0)
-        if not isinstance(optical_scale, int | float) or not 0 < optical_scale <= 1:
-            raise ValueError(f'{name}: optical scale must be greater than zero and at most one')
+        if (
+            not isinstance(optical_scale, int | float)
+            or not 0 < optical_scale <= MAX_GLYPH_WIDTH / ROCKET_HEIGHT
+        ):
+            raise ValueError(
+                f'{name}: optical scale must keep the outline inside the drawing area'
+            )
         source = entry.get('slash_of')
         if 'slash_of' in entry and (target is not None or source not in plain):
             raise ValueError(f'{name}: a crossed icon must point directly to plain SVG artwork')

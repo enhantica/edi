@@ -1234,16 +1234,6 @@ Popup {
                             objectName: "assistant.session.archive." + sessionRow.index
                             fontIcon: "ed:project"
                             horizontalAlignment: Text.AlignHCenter
-                            contentItem: EaElements.Label {
-                                readonly property var resolvedIcon: EaStyle.Fonts.icon(archiveSessionButton.fontIcon)
-                                font.family: resolvedIcon.family
-                                font.styleName: resolvedIcon.style
-                                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
-                                text: resolvedIcon.text
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                                color: archiveSessionButton.foregroundColor()
-                            }
                             enabled: sessionRow.canArchive && !panel.assistant.canCancel && !panel.assistant.sessionsLoading
                             ToolTip.text: qsTr("Archive session")
                             onClicked: panel.assistant.archiveSession(sessionRow.threadId)

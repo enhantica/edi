@@ -1754,11 +1754,13 @@
     },
     "pin-pinned": {
       "codepoint": 57932,
-      "fa": "thumbtack"
+      "fa": "thumbtack",
+      "optical_scale": 1.12
     },
     "pin-unpinned": {
       "codepoint": 57931,
-      "fa": "thumbtack"
+      "fa": "thumbtack",
+      "optical_scale": 1.12
     },
     "polarization-coefficient": {
       "codepoint": 58034,

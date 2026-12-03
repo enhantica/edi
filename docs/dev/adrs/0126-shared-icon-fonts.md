@@ -41,7 +41,7 @@ former Font Awesome tabs. Standard controls, group headings, status items
 and view tabs use Medium. Table cells and chart legends use the same Medium
 icons as sidebar headings. Disclosure arrows, selector indicators, sidebar
 pins and dense inline indicators use Small. The fold triangle and group pin
-use normalized Edi glyphs at that size. The feedback strip also uses Edi
+use normalized Edi glyphs at that size. The two pin outlines are slightly larger within the Small glyph cell. The feedback strip also uses Edi
 glyphs so all of its choices share a visible height. Each renderer takes the size for
 its role while text and control hit areas have their own dimensions. Assistant
 toolbar actions and dialog buttons use Medium, including when a custom label

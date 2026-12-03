@@ -1262,7 +1262,6 @@
    "font": "PT Sans",
    "sites": [
     "app/qml/Pages/Analysis/ParametersGroup.qml",
-    "app/qml/Style/AppSizes.qml",
     "app/src/app_info.cpp",
     "app/src/demo_driver.cpp",
     "core/src/report_html.cpp"

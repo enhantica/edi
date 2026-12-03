@@ -473,12 +473,24 @@ def icon_size_findings() -> list[str]:
     findings = []
     for path in sorted((ROOT / 'app/qml').rglob('*.qml')):
         text = strip_comments(path.read_text(encoding='utf-8'))
+        rows = [
+            (row.start(), row.start() + len(block(text, row.start())))
+            for row in re.finditer(r'\b(?:TableRow|ListViewDelegate)\s*\{', text)
+        ]
         for match in labels.finditer(text):
             body = block(text, match.start())
             if not icon_family.search(body):
                 continue
             size = size_binding.search(body)
             if size and shared_size.fullmatch(size[1].strip()):
+                in_table_row = any(start < match.start() < end for start, end in rows)
+                disclosure = 'Fonts.icon("fa-solid:caret-down")' in body
+                table_icon = (in_table_row and not disclosure) or path.name == 'TagChip.qml'
+                if table_icon and size[1].strip() != 'EaStyle.Sizes.mediumIconPixelSize':
+                    line = text.count('\n', 0, match.start()) + 1
+                    findings.append(
+                        f'{path.relative_to(ROOT)}:{line}: use Medium for a table icon'
+                    )
                 continue
             if (
                 path.name == 'IconLine.qml'

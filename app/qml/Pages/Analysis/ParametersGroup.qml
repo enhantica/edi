@@ -474,7 +474,7 @@ SideBarGroup {
             readonly property real typicalValue: Math.ceil(boldMetrics.advanceWidth("-0.00000")) + 2 * AppSizes.tableCellMargin
             readonly property real typicalUncertainty: Math.ceil(unitMetrics.advanceWidth("0.00000")) + 2 * AppSizes.tableCellMargin
             // The word an undefined s.u. reads and its warning icon before it, with a cell's margins.
-            readonly property real undefinedSuWidth: Math.ceil(unitMetrics.advanceWidth(qsTr("undefined")) + EaStyle.Sizes.fontPixelSize * 1.3) + 2 * AppSizes.tableCellMargin
+            readonly property real undefinedSuWidth: Math.ceil(unitMetrics.advanceWidth(qsTr("undefined")) + EaStyle.Sizes.mediumIconPixelSize + EaStyle.Sizes.fontPixelSize * 0.3) + 2 * AppSizes.tableCellMargin
             readonly property real typicalChange: Math.ceil(unitMetrics.advanceWidth("100.0% \u2191")) + 2 * AppSizes.tableCellMargin
             FontMetrics {
                 id: boldMetrics
@@ -955,10 +955,12 @@ SideBarGroup {
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.right: parent.right
                         anchors.rightMargin: parent.rightPadding + parent.contentWidth + EaStyle.Sizes.fontPixelSize * 0.3
-                        font.family: EaStyle.Fonts.iconsFamily
-                        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                        readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:messages")
+                        font.family: resolvedIcon.family
+                        font.styleName: resolvedIcon.style
+                        font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                         color: EaStyle.Colors.orange
-                        text: "exclamation-triangle"
+                        text: resolvedIcon.text
                     }
 
                     HoverHandler {
@@ -986,10 +988,10 @@ SideBarGroup {
                         anchors.right: parent.right
                         anchors.rightMargin: AppSizes.tableCellMargin
                         anchors.verticalCenter: parent.verticalCenter
-                        width: EaStyle.Sizes.fontPixelSize * 0.75
+                        width: EaStyle.Sizes.mediumIconPixelSize
                         horizontalAlignment: Text.AlignHCenter
                         font.family: EaStyle.Fonts.iconsFamily
-                        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
+                        font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                         text: !row.parameter || row.parameter.changeDirection === 0 ? "" : row.parameter.changeDirection > 0 ? "arrow-up" : "arrow-down"
                     }
                     // The room left of the arrow, so a change too long for the column is fitted, in full on hover.
