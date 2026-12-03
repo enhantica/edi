@@ -92,20 +92,6 @@ void check_essential(const Project& project, ExperimentBase& experiment, const s
     }
 }
 
-// The pair as `writes` leave it in `experiment`: each write in place of the held value, an absent item 0.
-void check_doublet_after(const ExperimentBase& experiment, const std::vector<std::pair<std::string, double>>& writes) {
-    if (!carries_doublet(experiment)) return;
-    const auto held = [](const OptionalParameter& parameter) { return parameter ? parameter->value.get() : 0.0; };
-    double wavelength_2 = held(experiment.instrument.setup_wavelength_2);
-    double ratio = held(experiment.instrument.setup_wavelength_2_to_1_ratio);
-    for (const auto& [item, value] : writes) {
-        if (item == kWavelength2Item) wavelength_2 = value;
-        if (item == kWavelengthRatioItem) ratio = value;
-    }
-    if (const std::string refusal = doublet_refusal(wavelength_2, ratio); !refusal.empty())
-        throw std::invalid_argument(refusal);
-}
-
 void check_regions(const DataLoadOptions& options) {
     if (!options.excluded_regions) return;
     for (const auto& [start, end] : options.regions)
@@ -155,16 +141,72 @@ std::string doublet_refusal(double wavelength_2, double ratio) {
            " needs the second wavelength. Enter the second wavelength, or set the ratio to 0 for a single line.";
 }
 
-std::string calibration_refusal(const Project& project, const Parameter& parameter, double value) {
+std::string calibration_item(const ExperimentBase& experiment, const void* field) {
+    if (field == nullptr) return {};
+    const InstrumentBase& instrument = experiment.instrument;
+    const auto is = [field](const OptionalParameter& slot) { return field == &slot || (slot && field == &*slot); };
+    if (carries_wavelength(experiment) && is(instrument.setup_wavelength)) return kWavelengthItem;
+    if (is(instrument.setup_wavelength_2)) return kWavelength2Item;
+    if (is(instrument.setup_wavelength_2_to_1_ratio)) return kWavelengthRatioItem;
+    if (carries_dtof(experiment)) {
+        if (field == &instrument.calib_d_to_tof_offset) return kDtofOffsetItem;
+        if (field == &instrument.calib_d_to_tof_linear) return kDtofLinearItem;
+        if (field == &instrument.calib_d_to_tof_quadratic) return kDtofQuadraticItem;
+    }
+    return {};
+}
+
+std::vector<std::pair<std::string, std::string>> calibration_refusals(const ExperimentBase& experiment,
+                                                                      const CalibrationWrites& writes) {
+    std::vector<std::pair<std::string, std::string>> refusals;
+    const InstrumentBase& instrument = experiment.instrument;
+    const auto spec_of = [&](const std::string& item) -> const ParameterSpec* {
+        if (item == kWavelengthItem) return &spec::instrument_wavelength;
+        if (item == kWavelength2Item) return &spec::instrument_wavelength_2;
+        if (item == kWavelengthRatioItem) return &spec::instrument_wavelength_2_to_1_ratio;
+        if (item == kDtofOffsetItem) return instrument.calib_d_to_tof_offset.spec;
+        if (item == kDtofLinearItem) return instrument.calib_d_to_tof_linear.spec;
+        if (item == kDtofQuadraticItem) return instrument.calib_d_to_tof_quadratic.spec;
+        return nullptr;
+    };
+    // Each value alone: a number, in its admissible range. The stricter entry rule (a wavelength above 0) is the
+    // interactive writers' own (check_essential, assign_value): a model built in Python engages its members at 0.
+    for (const auto& [item, value] : writes) {
+        if (!value) continue;  // cleared: an absent optional item
+        try {
+            if (!std::isfinite(*value)) throw std::invalid_argument("Enter a number");
+            const ParameterSpec* spec = spec_of(item);
+            check_admissible(spec, *value, spec != nullptr ? spec->name : "value");
+        } catch (const std::exception& refusal) {
+            refusals.emplace_back(item, refusal.what());
+        }
+    }
+    // The X-ray pair together, as the writes leave it: the ratio is refused, or the second wavelength when only it is
+    // written.
+    if (carries_doublet(experiment)) {
+        const auto held = [](const OptionalParameter& parameter) { return parameter ? parameter->value.get() : 0.0; };
+        double wavelength_2 = held(instrument.setup_wavelength_2);
+        double ratio = held(instrument.setup_wavelength_2_to_1_ratio);
+        bool ratio_written = false;
+        for (const auto& [item, value] : writes) {
+            if (item == kWavelength2Item) wavelength_2 = value.value_or(0.0);
+            if (item == kWavelengthRatioItem) {
+                ratio = value.value_or(0.0);
+                ratio_written = true;
+            }
+        }
+        if (std::string refusal = doublet_refusal(wavelength_2, ratio); !refusal.empty())
+            refusals.emplace_back(ratio_written ? kWavelengthRatioItem : kWavelength2Item, std::move(refusal));
+    }
+    return refusals;
+}
+
+std::string calibration_refusal(const Project& project, const Parameter& parameter, std::optional<double> value) {
     for (const auto& experiment : project.experiments) {
-        const InstrumentBase& instrument = experiment->instrument;
-        const bool second = instrument.setup_wavelength_2 && &*instrument.setup_wavelength_2 == &parameter;
-        const bool ratio = instrument.setup_wavelength_2_to_1_ratio && &*instrument.setup_wavelength_2_to_1_ratio == &parameter;
-        if (!second && !ratio) continue;
-        if (!carries_doublet(*experiment)) return {};
-        const auto held = [](const OptionalParameter& held) { return held ? held->value.get() : 0.0; };
-        return doublet_refusal(second ? value : held(instrument.setup_wavelength_2),
-                               ratio ? value : held(instrument.setup_wavelength_2_to_1_ratio));
+        const std::string item = calibration_item(*experiment, &parameter);
+        if (item.empty()) continue;
+        const auto refusals = calibration_refusals(*experiment, {{item, value}});
+        return refusals.empty() ? std::string() : refusals.front().second;
     }
     return {};
 }
@@ -244,16 +286,31 @@ void check_load_options(const Project& project, std::size_t index, const DataLoa
     if (index >= project.experiments.size()) throw std::out_of_range("the experiment is not in the project");
     check_regions(options);
     if (options.essentials.empty()) return;
+    const auto refusals = load_option_refusals(project, index, options);
+    if (!refusals.empty()) throw std::invalid_argument(refusals.front().second);
+}
+
+std::vector<std::pair<std::string, std::string>> load_option_refusals(const Project& project, std::size_t index,
+                                                                      const DataLoadOptions& options) {
+    if (index >= project.experiments.size()) throw std::out_of_range("the experiment is not in the project");
+    std::vector<std::pair<std::string, std::string>> refusals;
     // On a copy: the wavelength check engages an absent parameter and reads the project around it.
     Project copy(project);
     ExperimentBase& experiment = *copy.experiments[index];
-    std::vector<std::pair<std::string, double>> writes;
+    CalibrationWrites writes;
     for (const auto& [item, value] : options.essentials) {
         if (item_known(experiment, item)) continue;  // the experiment knows it: the answer is not for it
-        check_essential(copy, experiment, item, value);
+        try {
+            check_essential(copy, experiment, item, value);
+        } catch (const std::exception& refusal) {
+            refusals.emplace_back(item, refusal.what());
+        }
         writes.emplace_back(item, value);
     }
-    check_doublet_after(experiment, writes);
+    for (auto& refusal : calibration_refusals(experiment, writes))
+        if (std::none_of(refusals.begin(), refusals.end(), [&](const auto& held) { return held.first == refusal.first; }))
+            refusals.push_back(std::move(refusal));
+    return refusals;
 }
 
 DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options) {
@@ -268,7 +325,12 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
         check_essential(project, experiment, item, value);
         writes.emplace_back(item, value);
     }
-    check_doublet_after(experiment, writes);
+    // The one calibration check (edi ADR-0117), on all of the answers together, before the first write.
+    {
+        CalibrationWrites checked(writes.begin(), writes.end());
+        if (const auto refusals = calibration_refusals(experiment, checked); !refusals.empty())
+            throw std::invalid_argument(refusals.front().second);
+    }
     for (const auto& [item, value] : writes) assign_value(*essential_parameter(experiment, item), value);
     for (const EssentialValue& value : essential_values(experiment))
         for (const auto& [item, written] : writes)

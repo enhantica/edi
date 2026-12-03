@@ -41,13 +41,30 @@ AppDialog {
     property var essentialRefusals: ({})
     // An optional value (an X-ray tube's second line) may stay empty.
     readonly property bool essentialsOk: essentials.every(e => (essentialRefusals[e.item] ?? "") === "" && (e.optional === true || String(essentialTexts[e.item] ?? "").trim() !== ""))
+    // Every field is checked again whenever one changes: the X-ray pair is valid or not only together.
     function checkEssential(item, text) {
         const texts = Object.assign({}, essentialTexts);
         texts[item] = text;
         essentialTexts = texts;
-        const refusals = Object.assign({}, essentialRefusals);
-        const value = Number(text);
-        refusals[item] = text.trim() === "" ? "" : !isFinite(value) ? qsTr("Enter a number") : project !== null ? project.essentialValueRefusal(item, value) : "";
+        const draft = [];
+        const refusals = {};
+        for (const e of essentials) {
+            const typed = String(texts[e.item] ?? "").trim();
+            refusals[e.item] = "";
+            if (typed === "")
+                continue;
+            if (!isFinite(Number(typed)))
+                refusals[e.item] = qsTr("Enter a number");
+            else
+                draft.push({
+                    "item": e.item,
+                    "value": Number(typed)
+                });
+        }
+        const checked = project !== null ? project.essentialDraftRefusals(draft) : ({});
+        for (const key in checked)
+            if (refusals[key] === "")
+                refusals[key] = checked[key];
         essentialRefusals = refusals;
     }
     // The refusals of the typed values, each named by its field's title when there are several fields.

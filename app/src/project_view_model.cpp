@@ -4516,15 +4516,37 @@ bool ProjectViewModel::applyDataLoadDefaults() {
 }
 
 QString ProjectViewModel::essentialValueRefusal(const QString& item, double value) const {
-    if (!pending_load_ || !pending_load_->asking) return {};
-    if (!std::isfinite(value)) return tr("Enter a number");
-    // Checked against every experiment of the load that lacks the value, each as the load would make it, in a copy
-    // of the project: the Main tab's rule, a wavelength the calculation cannot hold included (check_load_options).
-    const std::string wanted = item.toStdString();
+    return essentialDraftRefusals({QVariantMap{{QStringLiteral("item"), item}, {QStringLiteral("value"), value}}})
+        .value(item)
+        .toString();
+}
+
+QVariantMap ProjectViewModel::essentialDraftRefusals(const QVariantList& draft) const {
+    QVariantMap refused;
+    if (!pending_load_ || !pending_load_->asking) return refused;
+    // The whole draft, checked against every experiment of the load that lacks a value, each as the load would make it,
+    // in a copy of the project: each answer alone (the Main tab's rule, a wavelength the calculation cannot hold
+    // included), then the answers together (the X-ray pair), edi::load_option_refusals, the apply's own check.
+    edi::DataLoadOptions answers;
+    for (const QVariant& entry : draft) {
+        const QVariantMap field = entry.toMap();
+        const double value = field.value(QStringLiteral("value")).toDouble();
+        const QString item = field.value(QStringLiteral("item")).toString();
+        if (!std::isfinite(value)) {
+            refused.insert(item, tr("Enter a number"));
+            continue;
+        }
+        answers.essentials.emplace_back(item.toStdString(), value);
+    }
     for (const ReadPreview& preview : pending_load_->previews) {
-        const bool lacks = std::any_of(preview.missing.begin(), preview.missing.end(),
-                                       [&wanted](const edi::EssentialValue& missing) { return missing.item == wanted; });
-        if (!lacks) continue;
+        edi::DataLoadOptions options;
+        for (const auto& [item, value] : answers.essentials) {
+            const std::string& wanted = item;
+            if (std::any_of(preview.missing.begin(), preview.missing.end(),
+                            [&wanted](const edi::EssentialValue& missing) { return missing.item == wanted; }))
+                options.essentials.emplace_back(item, value);
+        }
+        if (options.essentials.empty()) continue;
         try {
             edi::Project copy(*project_);
             std::vector<edi::ItemVec<edi::BraggPdExperiment>::Ptr> held(copy.experiments.begin(), copy.experiments.end());
@@ -4536,14 +4558,16 @@ QString ProjectViewModel::essentialValueRefusal(const QString& item, double valu
             else held[at] = std::make_shared<edi::BraggPdExperiment>(preview.experiment);
             copy.experiments.assign(std::move(held));
             copy.adopt_experiments();
-            edi::DataLoadOptions options;
-            options.essentials.emplace_back(wanted, value);
-            edi::check_load_options(copy, at, options);
+            for (const auto& [item, refusal] : edi::load_option_refusals(copy, at, options)) {
+                const QString name = QString::fromStdString(item);
+                if (!refused.contains(name)) refused.insert(name, QString::fromUtf8(refusal.c_str()));
+            }
         } catch (const std::exception& refusal) {
-            return QString::fromUtf8(refusal.what());
+            const QString name = QString::fromStdString(options.essentials.front().first);
+            if (!refused.contains(name)) refused.insert(name, QString::fromUtf8(refusal.what()));
         }
     }
-    return {};
+    return refused;
 }
 
 void ProjectViewModel::setAskDataLoadOptions(bool ask) {

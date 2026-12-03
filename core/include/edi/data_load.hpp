@@ -46,9 +46,20 @@ std::vector<EssentialValue> missing_essential_values(const ExperimentBase& exper
 // The X-ray pair's joint rule, the loader's (edi ADR-0117): a non-zero second to first intensity ratio needs a positive
 // second wavelength, an absent one counting as 0. Empty when the pair is valid, else the refusal.
 std::string doublet_refusal(double wavelength_2, double ratio);
-// The pair rule for writing `value` into `parameter`, one of the pair in an experiment of `project`: what the Main tab
-// and Python's setter refuse before writing. Empty for any other parameter.
-std::string calibration_refusal(const Project& project, const Parameter& parameter, double value);
+// The calibration items' one check (edi ADR-0117): every writer of a wavelength, the X-ray pair or a d-to-TOF term
+// (the popup's preflight and apply, the Main tab, Python's setters) passes it before its first write. `writes` are the
+// values the writer gives the items of `experiment`, by item; nullopt clears an optional item, which then counts 0.
+// Each value must be a number in its range, and the X-ray pair valid as the writes leave it together. Returns each
+// refusal with the item it is shown at; none when the writes are valid. The interactive writers add the wavelength
+// reach check (check_essential, the Main tab's) on top.
+using CalibrationWrites = std::vector<std::pair<std::string, std::optional<double>>>;
+std::vector<std::pair<std::string, std::string>> calibration_refusals(const ExperimentBase& experiment,
+                                                                      const CalibrationWrites& writes);
+// The calibration item `field` is in `experiment` (an OptionalParameter, a Parameter or the one an optional holds), or
+// empty for any other field.
+std::string calibration_item(const ExperimentBase& experiment, const void* field);
+// calibration_refusals for one write of `parameter`, wherever in `project` it is; empty when valid or not calibration.
+std::string calibration_refusal(const Project& project, const Parameter& parameter, std::optional<double> value);
 /// The parameter an essential item names, when the experiment's type carries it and it is engaged; null otherwise.
 /// Reads only.
 const Parameter* essential_item(const ExperimentBase& experiment, const std::string& item);
@@ -98,6 +109,10 @@ struct DataLoadOutcome {
 /// each essential value's range and, for a wavelength, whether the calculation can hold it (ADR-0010); each region's
 /// bounds. Throws std::invalid_argument naming the first refusal.
 void check_load_options(const Project& project, std::size_t index, const DataLoadOptions& options);
+/// Every refusal check_load_options could give, each with the essential item it belongs to: the popup's preflight,
+/// which shows each at its field. Each answer alone (range, reach), then the answers together (calibration_refusals).
+std::vector<std::pair<std::string, std::string>> load_option_refusals(const Project& project, std::size_t index,
+                                                                      const DataLoadOptions& options);
 /// Applies `options` to experiment `index` of `project`, in this order: the essential values, the excluded regions,
 /// the background, the scale. Meant for the detached project a load prepares off the GUI thread; the caller publishes
 /// the result as one edit, so a refusal here (std::invalid_argument, as check_load_options) leaves the live project

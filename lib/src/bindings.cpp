@@ -428,6 +428,22 @@ static void refuse_estimated(const edi::detail::RowLink* link) {
     }
 }
 
+// The calibration items' one check (edi::calibration_refusals, edi ADR-0117) for a write of `value` (nullopt clears)
+// into `field` of `experiment`; a field that is no calibration item passes.
+static void check_calibration_write(const edi::ExperimentBase* experiment, const void* field,
+                                    std::optional<double> value) {
+    if (experiment == nullptr) return;
+    const std::string item = edi::calibration_item(*experiment, field);
+    if (item.empty()) return;
+    if (const auto refusals = edi::calibration_refusals(*experiment, {{item, value}}); !refusals.empty())
+        throw std::invalid_argument(refusals.front().second);
+}
+static std::optional<double> incoming_value(const std::optional<ParameterOrNumber>& incoming) {
+    if (!incoming) return std::nullopt;
+    if (const edi::Parameter* parameter = std::get_if<edi::Parameter>(&*incoming)) return parameter->value.get();
+    return std::get<double>(*incoming);
+}
+
 static void assign_parameter_slot(edi::Parameter& field, const ParameterOrNumber& incoming,
                                   const char* name) {
     if (const edi::Parameter* parameter = std::get_if<edi::Parameter>(&incoming)) {
@@ -440,6 +456,7 @@ static void assign_parameter_slot(edi::Parameter& field, const ParameterOrNumber
     const double value = std::get<double>(incoming);
     check_range(field.spec, value, name);
     field.value = value;
+    field.placeholder = false;  // supplied: somebody set it, whatever the value
 }
 
 // The optional twin: None disengages (unchanged); a number on an ENGAGED field updates its value
@@ -462,6 +479,7 @@ static void assign_optional_parameter_slot(edi::OptionalParameter& field,
     check_range(&spec, value, name);
     if (field) {
         field->value = value;
+        field->placeholder = false;  // supplied, as above
     } else {
         edi::Parameter engaged(value);
         engaged.spec = &spec;
@@ -559,6 +577,8 @@ static void def_view_parameter_field(nb::class_<View, Extra...>& cls, const char
         },
         [member, name](View& self, const ParameterOrNumber& incoming) {
             refuse_detached(self.storage().row.detached(), name);
+            if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View>)
+                check_calibration_write(self.experiment, &(self.storage().*member), incoming_value(incoming));
             assign_parameter_slot(self.storage().*member, incoming, name);
         },
         nb::rv_policy::reference_internal);
@@ -581,6 +601,8 @@ static void def_view_optional_parameter_field(nb::class_<View, Extra...>& cls, c
         },
         [member, &spec, name](View& self, std::optional<ParameterOrNumber> incoming) {
             refuse_detached(self.storage().row.detached(), name);
+            if constexpr (std::is_base_of_v<edi::views::InstrumentNode, View>)
+                check_calibration_write(self.experiment, &(self.storage().*member), incoming_value(incoming));
             assign_optional_parameter_slot(self.storage().*member, std::move(incoming), spec,
                                            name);
         },
@@ -2588,10 +2610,14 @@ NB_MODULE(_edi, m) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
                 check_range(p.spec, value, p.spec ? p.spec->name : "value");
-                // The X-ray pair as this value leaves it, the loader's rule (edi ADR-0117).
-                if (const edi::Project* owner = project_of(p); owner != nullptr) {
-                    if (const std::string pair = edi::calibration_refusal(*owner, p, value); !pair.empty())
-                        throw std::invalid_argument(pair);
+                // The calibration items' one check (edi ADR-0117), for this parameter and every member of its shared
+                // group that the value is forwarded to, before anything is written.
+                if (edi::Project* owner = project_of(p); owner != nullptr) {
+                    if (const std::string refusal = edi::calibration_refusal(*owner, p, value); !refusal.empty())
+                        throw std::invalid_argument(refusal);
+                    for (const edi::Parameter* member : edi::shared_group(*owner, p))
+                        if (const std::string refusal = edi::calibration_refusal(*owner, *member, value); !refusal.empty())
+                            throw std::invalid_argument(refusal);
                 }
                 const double before = p.value.get();
                 p.value = value;

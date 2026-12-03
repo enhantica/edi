@@ -706,6 +706,9 @@ class ProjectViewModel : public QObject, public ProjectEditor {
     // Why `value` is refused for the essential `item` of the load that is asking (the Main tab's rule, a wavelength the
     // calculation cannot hold included); empty when it is admitted.
     Q_INVOKABLE QString essentialValueRefusal(const QString& item, double value) const;
+    // The refusals of the popup's whole draft (a list of {item, value}, an empty field left out), by item: each answer
+    // alone and the answers together (the X-ray pair), as the apply will check them; an item absent is admitted.
+    Q_INVOKABLE QVariantMap essentialDraftRefusals(const QVariantList& draft) const;
     QVariantMap dataLoadQuestion() const { return data_load_question_; }
     bool askDataLoadOptions() const { return ask_data_load_options_; }
     void setAskDataLoadOptions(bool ask);
