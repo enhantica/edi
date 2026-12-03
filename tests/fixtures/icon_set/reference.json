@@ -1,5 +1,5 @@
 {
-  "commit": "2c1a655c5fa1c29719200281eab0c72614c883d7",
+  "commit": "2753b38c46839864d7f30070f9b963257abd84a4",
   "glyphs": {
     "absorption": 57956,
     "absorption-parameter": 58078,
@@ -226,11 +226,11 @@
     "x-min": 58053
   },
   "sha256": {
-    "ed-light.ttf": "63fe159363e6287811125436863c1ab5c58a2fa62ff09e122646855c5fc8d3e4",
-    "ed-light.woff2": "b45610dc87a7e8eb9a4d8e4a9617f0528985ec69f1829fb6de9eb7d11fcc0a85",
-    "ed-solid.ttf": "79b0a4376c780fbacb42c5fac1a3573cb821c0c63ee9541bd8bd6cadc9bf651e",
-    "ed-solid.woff2": "b3254ee219279f3af68a1007854bd1952a6b5afcb17c5adcfefcee31c9811749",
-    "ed-tech.ttf": "dded64d0ea5494e70ca35d25633e4a2d97d979d58994f8b4347617926910909c",
-    "ed-tech.woff2": "0861302287006a9ac8ec39998ae06ddb04267dde7530f2ff57c8a3122b7fbb3f"
+    "ed-light.ttf": "8eb707051b81cf589f13892ba3ef3b4603074cf9545758f940bfc0e39650fe09",
+    "ed-light.woff2": "6c75dabf38e81b4759dc713dc2428dbb290189a807e8a7fccbc0e9bb4a7dd2fe",
+    "ed-solid.ttf": "62169377237297c53192843292d8b60b7c857f5308095ebdfdb183b5a6a222be",
+    "ed-solid.woff2": "8a7840fbdca2474c4ab10f9ba476cdf31e13e6c5d05244af5990f8a2fedd6772",
+    "ed-tech.ttf": "8fb3e2a54cc2fe7c333b1eb0edb5a20b2a0f298e37de2c26d58ac747c757dd41",
+    "ed-tech.woff2": "a43f23c6a724ef711a3578d0be5a353d6b585e744fd04dfe25a20b9de98bda6d"
   }
 }
