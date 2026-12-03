@@ -135,8 +135,6 @@ QtObject {
     signal crashReported(string log, string text)
     // Home's "Enjoying EasyDiffraction?": the likes bar now, whatever its timing rule (owner, 2026-11-17).
     signal likesRequested
-    // Home's Update available link: the update dialog the status bar opens on the other pages.
-    signal updateDialogRequested
     // What's new, asked for from Home (Main.qml).
     signal whatsNewRequested
     // A built-in tutorial to run (its manifest entry), asked for from Home's Tutorials; the window's panel runs it.
@@ -150,6 +148,13 @@ QtObject {
     // An entry of an online collection loaded into the project: its kind and its id (the tutorial checks which).
     signal onlineEntryLoaded(string kind, string id)
     property bool tutorialRunning: false
+    // A tutorial callout can make room near a crowded strip of controls.
+    property string tutorialSpaceAt: ""
+    property real tutorialSpaceHeight: 0
+
+    function tutorialSpaceFor(bar) {
+        return tutorialSpaceAt === bar ? tutorialSpaceHeight : 0;
+    }
     // A replacement or a quit brought the user's set-aside project back, which ends the running tutorial.
     signal tutorialEnded
 

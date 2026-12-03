@@ -13,8 +13,8 @@ stay as they are and can be edited (manual) or are estimated again whenever the 
 (auto). In auto mode the table only shows them: choose manual to edit them. You can still free or fix a value from its
 context menu.
 
-The settings are in the **Extra** tab's **Background** group. Leave a field empty to let the estimate choose; the
-grey value is what it would use, and a box set to `auto` shows in grey what auto chose (`auto · arpls`).
+The settings are in the **Tools** tab's **Background estimation** group. Leave a field empty to let the estimate
+choose; the grey value is what it would use, and a box set to `auto` shows in grey what auto chose (`auto · arpls`).
 
 | Setting | What it does |
 | --- | --- |

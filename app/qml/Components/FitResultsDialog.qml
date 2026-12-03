@@ -26,6 +26,9 @@ AppDialog {
     readonly property bool outdated: Session.project !== null && Session.project.fit.outOfDate
 
     objectName: "fit.results"
+    // During a tutorial a press outside, such as the status bar's Next on a card that reads the results, keeps the
+    // dialog open: the step that closes it is its OK (as OnlineLoadDialog).
+    closePolicy: AppState.tutorialRunning ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     title: qsTr("Least-squares fit results")
     standardButtons: Dialog.Ok
     // Its OK, by name, for the tutorial step that closes it.
@@ -186,6 +189,7 @@ AppDialog {
 
         DataTable {
             id: table
+            clickMarksRow: true
 
             objectName: "fit.results.list"
             anchors.fill: parent
@@ -271,7 +275,9 @@ AppDialog {
 
         readonly property bool shown: agreementTable.sourceModel !== null && agreementTable.sourceModel.count > 0
         // A long dataset list scrolls inside the table, so the dialog stays on the screen.
-        readonly property real tableHeight: Math.min(agreementTable.contentHeight, agreementTable.headerItem ? agreementTable.headerItem.height + EaStyle.Sizes.tableRowHeight * 8 : agreementTable.contentHeight)
+        // Leave the summary and OK above the status bar when many banks fill a short window.
+        readonly property int maxRows: AppState.tutorialRunning && Window.window && Window.window.height <= 50 * EaStyle.Sizes.fontPixelSize && (dialog.agreement?.count ?? 0) >= 6 ? 3 : 8
+        readonly property real tableHeight: Math.min(agreementTable.contentHeight, agreementTable.headerItem ? agreementTable.headerItem.height + EaStyle.Sizes.tableRowHeight * maxRows : agreementTable.contentHeight)
 
         // The table at its full width: the dataset column sized as a text (ADR-0103 rule 4), each factor its own
         // width.
@@ -279,9 +285,16 @@ AppDialog {
         // Any room beyond the natural table width belongs to the dataset column.
         readonly property real datasetColumnWidth: datasetWidth + Math.max(0, width - naturalWidth)
         readonly property real naturalWidth: AppSizes.iconOnlyColumnWidth + datasetWidth + dialog.columnWidths.reduce((sum, w) => sum + w, 0) + (dialog.factorColumns.length + 1) * EaStyle.Sizes.tableColumnSpacing + 2 * agreementTable.rowPadding + 2 * EaStyle.Sizes.borderThickness
-        // Never wider than the window: a wider table scrolls sideways, so every column can be reached.
-        // Read the window itself, not the overlay whose layout includes this dialog.
-        readonly property real widthCap: Window.window ? Math.max(0, Window.window.width - dialog.leftPadding - dialog.rightPadding - EaStyle.Sizes.fontPixelSize * 4) : naturalWidth
+        // Scroll wider agreement tables. During a tutorial leave a side rail for the 12 em card and its arrow.
+        // Keep the summary table at its natural width so its labels and values remain visible.
+        readonly property real widthCap: {
+            if (!Window.window)
+                return naturalWidth;
+            const em = EaStyle.Sizes.fontPixelSize;
+            const available = Window.window.width - dialog.leftPadding - dialog.rightPadding;
+            const normal = Math.max(0, available - 4 * em);
+            return AppState.tutorialRunning ? Math.min(normal, Math.max(listArea.naturalWidth, available - 15 * em)) : normal;
+        }
         readonly property bool scrolls: naturalWidth > widthCap
 
         y: listArea.y + listArea.height + (shown ? EaStyle.Sizes.fontPixelSize : 0)
@@ -309,6 +322,7 @@ AppDialog {
 
             DataTable {
                 id: agreementTable
+                clickMarksRow: true
 
                 objectName: "fit.results.agreement"
                 width: Math.max(agreementArea.width, agreementArea.naturalWidth)

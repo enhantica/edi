@@ -13,7 +13,7 @@ Shown: after a fit.
 
 ## Inspect the last starting values
 
-On **Analysis → Extra**, expand **Fit start values**. The read-only table records the free parameters' values and uncertainties before the last fit. Use **Undo** to restore that preceding state when needed.
+On **Analysis → Info**, expand **Fit start values**. The read-only table records the free parameters' values and uncertainties before the last fit. Use **Undo** to restore that preceding state when needed.
 
 See [uncertainties and correlations](../../physics/minimization.md#eq-covariance) when assessing a result.
 

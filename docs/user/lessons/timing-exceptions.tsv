@@ -1,0 +1,13 @@
+# Lessons outside the 10–25 minute band, grouped by the reason for retaining separate starts.
+# These are sizing exceptions from the uncalibrated App estimate. Tour rows are outside the lesson criterion.
+1.1 1.2 1.3	Opening and saving, calculating the first pattern and reading the project file each have an independent starting point.
+2.1 2.2	Hand entry starts with an empty project. CIF import starts with a file and compares with the hand-built structure.
+2.3 2.4 2.5	Symmetry, displacement and user constraints use different structures or starting states so the learner can isolate each edit.
+3.1 3.2 3.3	Loading data, editing background and running the first fit are separately repeatable stages of one powder workflow.
+3.4 3.5	The fitted start is shared, but reporting and correlation checks ask different questions and have distinct results.
+3.6 3.7 3.8 3.9 3.10 3.11	These lessons change one powder technique or data mode at a time, with its own inputs and expected results.
+4.1 4.2 4.3	Loading reflections, fitting them and using time-of-flight data have distinct prepared starts and diagnostics.
+5.1 5.2 5.3 5.4 5.5 5.6	The magnetic examples isolate known models, k search, symmetry selection, candidate comparison and fits in different data modes.
+6.1 6.2 6.3 6.4	The examples test separate fit configurations: phases, datasets, detector banks and parameters shared across banks.
+6.5 6.6 6.7	Sequential, series-of-joint and magnetic scan fits have distinct inputs and outputs. The magnetic-scan wait is unmeasured.
+7.1 7.2 7.3	Connection, assisted fitting and outside-assistant work have separate prerequisites. Sign-in and outside work are not timed.

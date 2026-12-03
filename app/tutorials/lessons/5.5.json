@@ -1,0 +1,270 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Begin on the Project page",
+          "text": "This lesson follows lessons 5.3 and 5.4. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_nio-d20_synthetic**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_nio-d20_synthetic"
+        },
+        {
+          "title": "Open the NiO example",
+          "text": "Click **NiO [C_c2/c] · D20 @ ILL, simulated** to open it: NiO with its magnetic model and a pattern calculated for D20. Its magnetic group is of type IV: some of its translations also reverse the moments.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_nio-d20_synthetic",
+          "check": "example:pd-neut-cwl_nio-d20_synthetic"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Read the magnetic group",
+          "text": "**Name BNS** reads **C_c 2/c** and **Number BNS** reads **15.90**: the magnetic space group of NiO, the symmetry of the atoms together with their moments, in the BNS (Belov–Neronova–Smirnova) notation.",
+          "page": "structure",
+          "target": "magneticSpaceGroup.nameBns",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the propagation vector",
+          "text": "The **Propagation vectors** table gives k = `1/2,1/2,1/2` of the parent cell, the cubic cell of NiO. k says how the magnetic order repeats from cell to cell: here neighbouring Ni planes along the cube diagonal have opposite moments.",
+          "page": "structure",
+          "target": "propagationVector.vector.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the cubic-axis supercell",
+          "text": "**a**, **b** and **c** are 8.35 Å, double the parent cubic cell along each axis. This file uses a cubic-axis supercell for the magnetic model. The conventional setting of C_c2/c is monoclinic.",
+          "page": "structure",
+          "target": "cell.length_a",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the parent space group",
+          "text": "The parent space group, on the **Extra** tab, is the symmetry of the crystal without its magnetic order: **F m -3m**, number **225**, the cubic group of NiO above its ordering temperature.",
+          "page": "structure",
+          "target": "parentSpaceGroup.name",
+          "tab": "extras"
+        },
+        {
+          "title": "Read the cell transform",
+          "text": "On the **Text** tab, find `_parent_space_group.child_transform_Pp_abc 2a,2b,2c;0,0,0`. It gives the change from the parent cell to this file’s cubic-axis supercell.",
+          "page": "structure",
+          "target": "text.view",
+          "tab": "text"
+        },
+        {
+          "title": "Open the centring vectors",
+          "text": "On the **Info** tab, open **Magnetic centring vectors**: 32 translations that move the magnetic structure onto itself.",
+          "page": "structure",
+          "target": "group.space_group_symop_magn_centering",
+          "tab": "info",
+          "check": "open:group.space_group_symop_magn_centering"
+        },
+        {
+          "title": "Find the anti-translations",
+          "text": "The last entry of each vector says whether it also reverses the moments: `+1` keeps them, `-1` reverses them. Scroll the table down: rows 17 to 32 end in `-1`, such as `x+3/4,y+3/4,z,-1`. These anti-translations make the group type IV.",
+          "page": "structure",
+          "target": "generated.space_group_symop_magn_centering.list",
+          "tab": "info"
+        },
+        {
+          "title": "Read the Wyckoff position",
+          "text": "In **Atom sites**, Ni sits at (0, 0, 0) on Wyckoff position **c** of the magnetic group: the letter names a set of points with the same symmetry. This one fixes all three coordinates, so none of them can be fitted.",
+          "page": "structure",
+          "target": "atomSite.wyckoffText.0",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the tied moment",
+          "text": "The **Symmetry** column of the Ni moment reads **My,My,Mz**: Mx always equals My, so only My and Mz are independent. The moment starts at (0.5, 0.5, −1.0) μB, along (1, 1, −2).",
+          "page": "structure",
+          "target": "atomSiteMoments.list",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "structure",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** in the status bar. The project frees four values: the scale, W, and the Ni moment's My and Mz.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the fit results",
+          "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 1.05. Then close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.list",
+          "check": "results-closed"
+        },
+        {
+          "title": "Show the Linked structures parameters",
+          "text": "Choose **Linked structures** as the category filter above **Parameters**.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Linked structures",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the fitted scale",
+          "text": "The NiO **Scale** is 0.0999(3). The simulated pattern used 0.1000.",
+          "page": "analysis",
+          "target": "parameters.value@experiment.linked_structures.nio.scale",
+          "tab": "basic"
+        },
+        {
+          "title": "Show the Peak profile parameters",
+          "text": "Choose **Peak profile** as the category filter above **Parameters**.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Peak profile",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the fitted width term",
+          "text": "The fitted **W** is 0.4093(7) degrees squared. The simulated pattern used 0.4100 degrees squared.",
+          "page": "analysis",
+          "target": "parameters.value@experiment.peak.broad_gauss_w",
+          "tab": "basic"
+        },
+        {
+          "title": "Show the Magnetic moments parameters",
+          "text": "Choose **Magnetic moments** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Magnetic moments",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the fitted moment",
+          "text": "**My** of Ni is about 0.72 μB with an s.u. of about 0.12 μB, and **Mz** about −1.60 μB with an s.u. of about 0.06 μB. Mx is not fitted: it follows My.",
+          "page": "analysis",
+          "target": "parameters.value@structure.atom_site_moment.Ni.crystalaxis_y",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "analysis",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Compare with the true moment",
+          "text": "The fitted moment is about (0.72, 0.72, −1.60) μB, 1.90 μB in size. The pattern was calculated with (0.78, 0.78, −1.56) μB: the differences, 0.06 and 0.04 μB, are each within the s.u. you just read.",
+          "page": "structure",
+          "target": "atomSiteMoments.list",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Project page",
+          "text": "Open the **Project** page.",
+          "page": "structure",
+          "target": "appBar.tab.project",
+          "check": "page:project"
+        },
+        {
+          "title": "Open the Save project as menu",
+          "text": "Click **Save project as**: the button opens a menu.",
+          "page": "project",
+          "target": "project.saveAs",
+          "check": "menu:project.saveAs.folder",
+          "tab": "basic"
+        },
+        {
+          "title": "Save as a project folder",
+          "text": "Choose **As project folder…**. In the file dialog that opens, save the project as a new folder named `nio_type_iv`.",
+          "page": "project",
+          "target": "project.saveAs.folder",
+          "check": "menu-closed:project.saveAs.folder;saved-as:nio_type_iv",
+          "tab": "basic"
+        },
+        {
+          "title": "Check the location",
+          "text": "**Location** now ends in `nio_type_iv`: the fitted project is saved there.",
+          "page": "project",
+          "target": "project.location",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Load project menu",
+          "text": "Click **Load project**: the button opens a menu.",
+          "page": "project",
+          "target": "project.load",
+          "check": "menu:project.load.folder",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the saved folder",
+          "text": "Choose **Open project folder…**. In the file dialog that opens, pick the `nio_type_iv` folder you saved and open it.",
+          "page": "project",
+          "target": "project.load.folder",
+          "check": "menu-closed:project.load.folder;opened:nio_type_iv",
+          "tab": "basic"
+        },
+        {
+          "title": "Check the location",
+          "text": "**Location** ends in `nio_type_iv`: the project you saw is the saved one, read back from disk.",
+          "page": "project",
+          "target": "project.location",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Structure page",
+          "text": "Open the **Structure** page.",
+          "page": "project",
+          "target": "appBar.tab.structure",
+          "check": "page:structure"
+        },
+        {
+          "title": "Check the group again",
+          "text": "**Name BNS** still reads **C_c 2/c** and **Number BNS** **15.90**.",
+          "page": "structure",
+          "target": "magneticSpaceGroup.nameBns",
+          "tab": "basic"
+        },
+        {
+          "title": "Check the cell again",
+          "text": "**a**, **b** and **c** are still 8.35 Å, the doubled cell.",
+          "page": "structure",
+          "target": "cell.length_a",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the centring vectors again",
+          "text": "On the **Info** tab, open **Magnetic centring vectors** again: it still lists 32 translations.",
+          "page": "structure",
+          "target": "group.space_group_symop_magn_centering",
+          "tab": "info",
+          "check": "open:group.space_group_symop_magn_centering"
+        },
+        {
+          "title": "Check the anti-translations",
+          "text": "Scroll the table down. Rows 17 to 32 still end in `-1`, with time reversal. Next is lesson 5.6, Fit a magnetic single crystal.",
+          "page": "structure",
+          "target": "generated.space_group_symop_magn_centering.list",
+          "tab": "info"
+        }
+      ]
+    }
+  ]
+}

@@ -425,7 +425,7 @@ def expanded_jobs(document, root, stack=()):
     return result
 
 
-def require_reporting_step(node, producer=None, *, event='push', outputs=None):
+def require_reporting_step(node, producer=None, *, event='push', outputs=None, bindings=None):
     """Independent checks report after unrelated reds, requiring only their real input."""
     assert not node.get('continue-on-error'), 'A reporting check must retain its red conclusion'
     for earlier in ('success', 'failure', 'skipped'):
@@ -442,6 +442,7 @@ def require_reporting_step(node, producer=None, *, event='push', outputs=None):
                         outputs=selected,
                         states={'earlier': earlier},
                         cancelled=cancelled,
+                        bindings=bindings,
                     )
                     == expected
                 ), (

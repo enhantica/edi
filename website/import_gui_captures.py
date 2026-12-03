@@ -830,7 +830,7 @@ def capture_inventory() -> None:
 
 
 def _import_references(reference: Path | None, joint: Path | None, by_id: dict) -> None:
-    """Copy the scan and joint-fit reference bundles and name their examples in the guides."""
+    """Copy the scan and joint-fit reference bundles; name the joint fit's example in its guide."""
     for folder, provided in (('scan', reference), ('joint', joint)):
         reference_path = provided or DOCS / 'assets/gui' / folder
         if provided is None and not (reference_path / 'manifest.json').is_file():
@@ -843,11 +843,9 @@ def _import_references(reference: Path | None, joint: Path | None, by_id: dict) 
             if scene['id'] in by_id:
                 raise ValueError('Reference and creation scene ids must be distinct')
             by_id[scene['id']] = {**scene, 'asset_folder': folder}
-        source = DOCS / (
-            'application/tutorials/cases/pd-neut-cwl_cosio-d20_scan-213f.md'
-            if folder == 'scan'
-            else 'application/analysis/joint-fit-weights.md'
-        )
+        if folder == 'scan':
+            continue  # the scan's own page went with the case tutorials
+        source = DOCS / 'application/analysis/joint-fit-weights.md'
         text = source.read_text()
         text = re.sub(
             r'<!-- ' + folder + r'-example -->.*?<!-- /' + folder + r'-example -->',

@@ -68,7 +68,7 @@ AppDialog {
     }
 
     objectName: "whatsNew"
-    title: updateMode ? qsTr("EasyDiffraction %1 is available").arg(DesktopUpdates.availableVersion) : qsTr("What's new")
+    title: updateMode ? (DesktopUpdates.availableTestBuild ? qsTr("Test build %1 is available") : qsTr("EasyDiffraction %1 is available")).arg(DesktopUpdates.availableVersion) : qsTr("What's new")
     standardButtons: Dialog.Close
     footer: EaElements.DialogButtonBox {
         buttonLayout: DialogButtonBox.WinLayout
@@ -76,8 +76,8 @@ AppDialog {
         EaElements.Button {
             objectName: dialog.updateMode ? "whatsNew.update" : "whatsNew.showAll"
             fontIcon: dialog.updateMode ? "download" : "list"
-            enabled: dialog.updateMode || !dialog.showAll && dialog.days.length > dialog.newDays.length
-            text: dialog.updateMode ? qsTr("Update") : qsTr("Show all changes")
+            enabled: dialog.updateMode ? !DesktopUpdates.toolOpen : !dialog.showAll && dialog.days.length > dialog.newDays.length
+            text: dialog.updateMode ? (DesktopUpdates.toolOpen ? qsTr("Updater open") : qsTr("Update")) : qsTr("Show all changes")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: {
                 if (dialog.updateMode) {

@@ -18,8 +18,10 @@ edi's CI and to retire crysta's workflows.
 
 1. **One reusable workflow.** `.github/workflows/crysta.yml` takes a crysta commit and a set of rows and runs crysta's
    own checks on it: static checks and builds (`checks`, `tidy`, `cppcheck`, `release`), the sanitizers, the Python
-   tiers (`python`, `python full`), the C++ and macOS full suites, `edi verification`, `performance`, `coverage`,
-   `audit` and `wheels`. Its jobs appear in edi's runs as `crysta / <check> · <platform>`. `ci.yml` calls it with the
+   tiers (`python`, `python full`), the C++ and macOS full suites, `edi verification`, `performance`, `coverage`
+   and `wheels`; the runtime audit is a step of `checks · Linux`. Its jobs appear in edi's runs as
+   `crysta / <check> · <platform>`. On the pull-request route clang-tidy and the Python tiers run whole, one job
+   each on Linux, since in parts each runner spent most of its time installing and building (amended 2026-12-02). `ci.yml` calls it with the
    pinned commit, and `crysta-diagnostic.yml` lets a person run it by hand on any crysta commit, saving no cache.
 2. **Which rows run.** A pull request runs the round rows. They run in full only when a path in
    `tools/ci/crysta-inputs.txt` changed (`tools/ci/crysta_inputs.py`); otherwise each job runs only its marker step.
@@ -37,6 +39,9 @@ edi's CI and to retire crysta's workflows.
    the pull request and its own run and attempt (`tools/ci/crysta_subject.py`). A crysta change is proven by the edi
    pull request that pins it (`pixi run crysta-sdk-pin <sha>`). Before crysta merges it tags that commit
    `build-<sha>`, so the pin still resolves after the squash; edi then merges on its own run.
+7. **One exception, by need.** The ISODISTORT reference runs in its own scheduled workflow,
+   `.github/workflows/isodistort.yml`, because it alone needs a write permission (the day's request counter is a git
+   reference) and a live budget; it is not a row of `crysta.yml`, and no pull request, push or manual run reaches it.
 
 ## Consequences
 

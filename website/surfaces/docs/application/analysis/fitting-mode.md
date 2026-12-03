@@ -35,7 +35,7 @@ A joint fit shows the experiment weights. A scan mode shows its scan declaration
 
 ## Fit a scan
 
-Use **sequential** when each result should seed the next fit, or **independent** when you want each dataset to start from the same template. Follow the [scan guide](../tutorials/cases/pd-neut-cwl_cosio-d20_scan-213f.md) for dataset selection, progress, continuation and evolution charts.
+Use **sequential** when each result should seed the next fit, or **independent** when you want each dataset to start from the same template. Lesson [6.5. Sequential fits](../tutorials/lessons/6.5.md) fits a scan template, runs the sequential fits and reads a parameter's evolution.
 
 <!-- gui-guide:fit-a-scan -->
 <div class="gui-viewer" markdown="1">

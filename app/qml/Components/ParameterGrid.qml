@@ -36,7 +36,9 @@ Grid {
     // A group's grids share one column count (sharedColumns, set by the group), so its fields line up row under row
     // ("one grid per group").
     property int sharedColumns: 0
-    columns: sharedColumns > 0 ? sharedColumns : AppSizes.fieldColumns(Math.max(1, fieldCount), widestColumns, EaStyle.Sizes.sideBarContentWidth, columnSpacing, widestUnit)
+    // The width the fields share: the sidebar's, or less where the grid stands in a row beside a selector.
+    property real rowWidth: EaStyle.Sizes.sideBarContentWidth
+    columns: sharedColumns > 0 ? sharedColumns : AppSizes.fieldColumns(Math.max(1, fieldCount), widestColumns, rowWidth, columnSpacing, widestUnit)
     columnSpacing: AppSizes.inputSpacing
     rowSpacing: AppSizes.groupContentSpacing
 
@@ -54,7 +56,7 @@ Grid {
             visible: model.usedByProfile
             label: grid.labels[model.name] ?? model.shortName
             hint: grid.hints[model.name] ?? ""
-            width: (EaStyle.Sizes.sideBarContentWidth - (grid.columns - 1) * grid.columnSpacing) / grid.columns
+            width: (grid.rowWidth - (grid.columns - 1) * grid.columnSpacing) / grid.columns
         }
     }
 }

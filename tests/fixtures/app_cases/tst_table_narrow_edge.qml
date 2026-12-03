@@ -55,6 +55,19 @@ Item {
         }
     }
 
+    NumberLabel {
+        id: exponentCell
+
+        y: table.height
+        width: 40
+        number: "-2.6×10⁻⁴"
+    }
+
+    FontMetrics {
+        id: displayedNumber
+        font: exponentCell.font
+    }
+
     TestCase {
         name: "TableNarrowEdge"
         when: windowShown
@@ -74,6 +87,11 @@ Item {
                 for (let column = 2; column < 6; ++column)
                     compare(table.columnWidths[column], table.columnWidths[1]);
             }
+        }
+
+        function test_signed_exponent_fits_a_narrow_cell() {
+            tryCompare(exponentCell, "text", "-2.6×10⁻⁴");
+            verify(NumberText.renderedWidth(exponentCell.text, displayedNumber) <= exponentCell.width - exponentCell.leftPadding - exponentCell.rightPadding + 0.5);
         }
     }
 }

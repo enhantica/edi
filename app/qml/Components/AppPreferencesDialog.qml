@@ -182,10 +182,20 @@ AppDialog {
     readonly property real onlineLineHeight: Math.round(EaStyle.Sizes.fontPixelSize * 1.6)
 
     objectName: "preferences"
+    tutorialAllowsEmptyArea: true
+    // Keep the outside controls within arrow reach while a card points into Preferences.
+    leftPadding: EaStyle.Sizes.fontPixelSize * (AppState.tutorialRunning ? 1 : 2)
+    rightPadding: leftPadding
     visible: Preferences.dialogShown
     onClosed: ApplicationInfo.preferencesClosed()
-    onOpened: if (ApplicationInfo.assistantBuilt)
-        Session.assistant.refreshSkillSources()
+    onOpened: {
+        // OK by name, so a tutorial step can point at it and Next can press it.
+        const ok = standardButton(Dialog.Ok);
+        if (ok)
+            ok.objectName = "preferences.ok";
+        if (ApplicationInfo.assistantBuilt)
+            Session.assistant.refreshSkillSources();
+    }
     // A page's Performance line opens the dialog on that tab.
     onAboutToShow: {
         for (let index = 0; index < bar.count; ++index) {
@@ -205,6 +215,27 @@ AppDialog {
     width: 720
     // As tall as the tallest tab's rows need, so no tab's last row is cut.
     contentHeight: ApplicationInfo.preferenceContentHeight()
+
+    property real tutorialSpaceBelowTabs: 0
+
+    function makeTutorialSpace(target, space) {
+        for (let item = target; item; item = item.parent) {
+            if (item === bar) {
+                // The selected page stays usable while the card points into the tab bar.
+                const content = pages.currentItem;
+                const room = pages.availableHeight + tutorialSpaceBelowTabs;
+                if (!content || content.implicitHeight + space > room)
+                    return false;
+                tutorialSpaceBelowTabs = space;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function clearTutorialSpace() {
+        tutorialSpaceBelowTabs = 0;
+    }
 
     EaElements.TabBar {
         id: bar
@@ -270,6 +301,7 @@ AppDialog {
         id: pages
 
         anchors.top: bar.bottom
+        anchors.topMargin: dialog.tutorialSpaceBelowTabs
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -338,6 +370,7 @@ AppDialog {
                         }
                         PaletteStrip {
                             objectName: "preferences.momentColourStrip"
+                            readonly property bool tutorialKeepClear: true
                             width: dialog.columnWidth
                             colours: ApplicationInfo.momentColourSamples(Preferences.momentColours, EaStyle.Colors.isDarkPalette)
                         }
@@ -389,6 +422,7 @@ AppDialog {
                     }
                     PaletteStrip {
                         objectName: "preferences.colourOrder"
+                        readonly property bool tutorialKeepClear: true
                         width: dialog.columnWidth
                         colours: ApplicationInfo.paletteColours(Preferences.colourScheme, EaStyle.Colors.isDarkPalette)
                     }
@@ -409,6 +443,7 @@ AppDialog {
                     }
                     ColourMapBar {
                         objectName: "preferences.mapColourStrip"
+                        readonly property bool tutorialKeepClear: true
                         map: mapBox.choices[mapBox.currentIndex] ?? "blue-red"
                         dark: EaStyle.Colors.isDarkPalette
                         barWidth: dialog.columnWidth
@@ -577,6 +612,7 @@ AppDialog {
             DataTable {
                 id: onlineTable
                 objectName: "preferences.online.sources"
+                clickMarksRow: true
                 width: parent.width
                 maxRowCountShow: 3
                 sourceModel: Session.onlineSources
@@ -811,6 +847,18 @@ AppDialog {
                         onClicked: DesktopUpdates.checkNow(true)
                     }
                 }
+                // The installation's one stored choice, shared with the Maintenance Tool (ADR-0071).
+                NotAvailable {
+                    reason: !DesktopUpdates.managed ? dialog.updatesOff : DesktopUpdates.testBuildsWritable ? qsTr("Unsigned builds made between releases") : qsTr("Installed for all users: change this in the Maintenance Tool")
+                    EaElements.CheckBox {
+                        objectName: "preferences.includeTestBuilds"
+                        leftPadding: 0
+                        enabled: DesktopUpdates.managed && DesktopUpdates.testBuildsWritable
+                        text: qsTr("Include test builds")
+                        checked: DesktopUpdates.testBuilds
+                        onToggled: DesktopUpdates.testBuilds = checked
+                    }
+                }
             }
             TabColumn {
                 Field {
@@ -823,8 +871,9 @@ AppDialog {
                 FieldButton {
                     objectName: "preferences.openMaintenanceTool"
                     visible: DesktopUpdates.managed
+                    enabled: !DesktopUpdates.toolOpen
                     fontIcon: "cogs"
-                    text: qsTr("Open Maintenance Tool")
+                    text: DesktopUpdates.toolOpen ? qsTr("Maintenance Tool open") : qsTr("Open Maintenance Tool")
                     onClicked: dialog.maintenanceRequested()
                 }
             }
@@ -856,6 +905,7 @@ AppDialog {
                 DataTable {
                     id: sourceTable
                     objectName: "preferences.ai.sources"
+                    clickMarksRow: true
                     width: parent.width
                     maxRowCountShow: 5
                     sourceModel: aiPage.original ? aiPage.original.skillSources : null

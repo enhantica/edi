@@ -42,6 +42,7 @@
 #include <numeric>
 #include <memory>
 #include <cctype>
+#include <sstream>
 #include <cmath>
 #include <map>
 #include <set>
@@ -1690,11 +1691,10 @@ QString carried_link_text(const QString& link, const QString& root) {
     return within ? text : QString::fromStdString(reached.string());
 }
 
-// The content of a project record text a save keeps (its own fields aside), hashed.
+// The writer's carried project record, hashed for comparison between planning and publishing.
 QString carried_text_sha256(const std::string& text) {
-    const std::string kept = edi::carried_project_record(text);
-    return QString::fromLatin1(
-        QCryptographicHash::hash(QByteArray::fromStdString(kept), QCryptographicHash::Sha256).toHex());
+    const auto kept = QByteArray::fromStdString(edi::carried_project_record(text));
+    return QString::fromLatin1(QCryptographicHash::hash(kept, QCryptographicHash::Sha256).toHex());
 }
 
 // The same for a record file; empty when it cannot be read.
@@ -4552,6 +4552,8 @@ QThreadPool* magneticPool() {
 }
 }  // namespace
 
+bool ProjectViewModel::magneticSearchRunning() const { return magneticPool()->activeThreadCount() > 0; }
+
 QList<MagneticPreset> ProjectViewModel::magneticPresets(int index) const {
     QList<MagneticPreset> out;
     if (index < 0 || index >= static_cast<int>(project_->structures.size())) return out;
@@ -4657,8 +4659,13 @@ int ProjectViewModel::findMagneticGroups(int index, const QString& k, const QStr
             node.transform = QString::fromStdString(n.transform_to_bns);
             node.moments = QString::fromStdString(n.moments);
             for (const std::size_t s : n.subgroups) node.subgroups.push_back(static_cast<int>(s));
+            for (const std::string& label : n.isotropy) node.isotropy.push_back(QString::fromStdString(label));
+            for (const std::string& label : n.needs) node.needs.push_back(QString::fromStdString(label));
             graph.nodes.push_back(std::move(node));
         }
+        graph.isotropyRefusal = QString::fromStdString(magnetic_graph_->isotropy_refusal);
+        graph.irrepPoint = QString::fromStdString(magnetic_graph_->irrep_point);
+        graph.irrepDimension = magnetic_graph_->irrep_real_dimension;
         emit magneticGroupsFound(graph);
     });
     watcher->setFuture(QtConcurrent::run(magneticPool(), [parent, k = searched.toStdString(), ticked, withZeroMomentGroups]() -> Result {
@@ -6128,7 +6135,16 @@ void ProjectViewModel::viewDataset(int index, bool refresh) {
     // A running parametric fit's iterate is drawn by a read, which calculates the pattern at its values (ADR-0116).
     const bool live = live_iterate_.has_value() && fit_ != nullptr && fit_->running();
     if (!live && index == current_dataset_ && view_applied_ == view_request_ && projected_dataset_ == index) {
-        viewDatasetNow(index, false);
+        if (editing_) {
+            // A declaration can refresh this view during publication. Apply its values once the editor is free.
+            const auto request = view_request_;
+            QMetaObject::invokeMethod(this, [this, index, request] {
+                if (!retired_ && !editing_ && view_request_ == request && current_dataset_ == index)
+                    viewDataset(index, true);
+            }, Qt::QueuedConnection);
+        } else {
+            viewDatasetNow(index, false);
+        }
         return;
     }
     // One read at a time, and only the newest selection waits behind it: holding the selector or a fast Follow
@@ -6297,7 +6313,7 @@ void ProjectViewModel::startViewRead() {
     // A file a followed scan has just fitted, its pattern sent with it, is read here, about a millisecond: the file is
     // applied in this event, with the current dataset it moves, so one frame draws both (edi ADR-0029). The browser
     // reads its files off the page's thread (edi ADR-0030).
-    if (follow_frame_ && follow_frame_->first == index && !shown_from) {
+    if (!editing_ && follow_frame_ && follow_frame_->first == index && !shown_from) {
         const edi::ScanDatasets& datasets = scan_session_->datasets();
         DatasetView view;
         view.values = std::move(values);

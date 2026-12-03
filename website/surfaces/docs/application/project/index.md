@@ -25,7 +25,7 @@ Saving writes the project state and measured data, including the selected analys
 
 A report is separate: saving a project does not create a fresh report. Use [Save report](../report/index.md) to update a document you intend to share.
 
-A project can read measured data from files outside its folder. On **Project → Extra**, expand **Data on save** to choose what a save does with them: copy every file into the project, keep linked files linked, or ask on every save. The choice is kept for this project's folder. Until you choose, a save copies the data when it is small (up to 20 files and 50 MB) and keeps larger data linked.
+A project can read measured data from files outside its folder. On **Project → Settings**, expand **Data on save** to choose what a save does with them: copy every file into the project, keep linked files linked, or ask on every save. The choice is kept for this project's folder. Until you choose, a save copies the data when it is small (up to 20 files and 50 MB) and keeps larger data linked.
 
 <!-- gui-guide:what-is-saved -->
 <div class="gui-viewer" markdown="1">

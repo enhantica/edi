@@ -1,24 +1,20 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Turn the run tutorial notebooks into native site pages, before Zensical builds the site.
+"""Turn a run notebook into a native site page for render_lessons.py, before Zensical builds.
 
 Zensical cannot render notebooks, so each run notebook becomes a Markdown page: text cells as
 they are, code cells as Python blocks, their outputs as text blocks, images and the HTML the
 notebook showed (the report views of ``project.display``). A cell tagged ``hide-in-docs`` (the
 install cell) is left out. Each page opens with Open in Google Colab and Download Notebook
-buttons. The notebooks are run before, by ``pixi run notebooks-run``; this step never runs them
-and refuses a notebook without outputs.
+buttons. The notebooks are run before, by ``pixi run lessons-run``; this step never runs them.
 """
 
 from __future__ import annotations
 
 import base64
 import html
-import json
 import os
 import re
-import shutil
 import subprocess
-import sys
 from pathlib import Path
 from urllib.parse import quote
 
@@ -76,10 +72,6 @@ def _docs_ref() -> str:
         return ref
     command = ['git', '-C', str(ROOT), 'rev-parse', 'HEAD']
     return subprocess.check_output(command, text=True).strip()
-
-
-sys.path.insert(0, str(ROOT / 'tools/checks'))
-from case_records import records  # noqa: E402 - the repository's own check
 
 
 def _text(value: str | list[str]) -> str:
@@ -162,21 +154,42 @@ def _output(output: dict, views: _Views) -> str:
     return _rich(output.get('data', {}), views)
 
 
-def _buttons(name: str, download: str, ref: str) -> str:
-    colab = COLAB.format(ref=quote(ref, safe='')) + quote(name)
-    # One column, Colab on top, both as wide as the wider (site-components.css).
-    return (
+def _buttons(name: str, download: str, ref: str, *, offer_colab_upload: bool = False) -> str:
+    colab_link = ''
+    # Only the case notebooks have a file on GitHub that Colab can open.
+    if (
+        not name.startswith('lesson-')
+        and not offer_colab_upload
+        and not os.environ.get('EDI_DOCS_TAG')
+    ):
+        url = COLAB.format(ref=quote(ref, safe='')) + quote(name)
+        colab_link = (
+            f'[:simple-googlecolab: Open in Google Colab]({url})'
+            '{ .md-button .ed-tutorial-button target="_blank" rel="noopener" }\n'
+        )
+    buttons = (
         '<div class="ed-tutorial-buttons" markdown>\n'
-        f'[:simple-googlecolab: Open in Google Colab]({colab})'
-        '{ .md-button .ed-tutorial-button target="_blank" rel="noopener" }\n'
+        f'{colab_link}'
         f'[:fa5-download: Download Notebook]({download})'
         '{ .md-button .ed-tutorial-button download }\n'
         '</div>\n'
     )
+    if offer_colab_upload:
+        buttons += (
+            '\nTo work in [Google Colab](https://colab.research.google.com/), '
+            'download this notebook and upload it in Colab.\n'
+        )
+    return buttons
 
 
 def page(
-    notebook: dict, record: dict, download: str, views: _Views, ref: str = 'main'
+    notebook: dict,
+    record: dict,
+    download: str,
+    views: _Views,
+    ref: str = 'main',
+    *,
+    offer_colab_upload: bool = False,
 ) -> tuple[str, str]:
     """The page text of one notebook, and its title.
 
@@ -186,7 +199,7 @@ def page(
     """
     name = Path(record['tutorials']['python']).name
     title = record['title'] or record['id']
-    parts = [_buttons(name, download, ref), f'# {title}\n']
+    parts = [_buttons(name, download, ref, offer_colab_upload=offer_colab_upload), f'# {title}\n']
     headed = False
     for cell in notebook['cells']:
         if HIDDEN in cell.get('metadata', {}).get('tags', []):
@@ -214,69 +227,3 @@ SKIPPED = (
     '    This build left out the tutorial notebooks (`--no-notebooks`). A full build shows this '
     'tutorial here.\n'
 )
-
-
-def render_notebook_pages(
-    notebooks: Path, *, require_outputs: bool = False, skip: bool = False
-) -> list[tuple[str, str, str]]:
-    """Write a page for each case notebook under ``notebooks``; return (section, title, page path).
-
-    A notebook without outputs is refused with ``require_outputs`` (the published site), and
-    otherwise shows its code under a note that it was not run. ``skip`` writes a placeholder per
-    tutorial instead, so links and the navigation stay valid in a quick local build.
-
-    The pages, the notebooks they offer for download and their report views are build outputs,
-    under ``python/tutorials/cases/``, ``assets/tutorials/notebooks/`` and
-    ``assets/tutorials/views/<case>/``.
-    """
-    pages = DOCS / 'python/tutorials/cases'
-    downloads = DOCS / 'assets/tutorials/notebooks'
-    shutil.rmtree(DOCS / 'assets/tutorials/views', ignore_errors=True)
-    for folder in (pages, downloads):
-        shutil.rmtree(folder, ignore_errors=True)
-        folder.mkdir(parents=True)
-    written = []
-    ref = _docs_ref()
-    for record in records(ROOT):
-        name = Path(record['tutorials']['python']).name
-        source = notebooks / name
-        if not source.is_file():
-            continue
-        target = pages / f'{record["id"]}.md'
-        entry = (
-            record['section'],
-            record['nav_title'] or record['title'] or record['id'],
-            f'python/tutorials/cases/{record["id"]}.md',
-        )
-        if skip:
-            title = record['title'] or record['id']
-            target.write_text(f'# {title}\n\n{SKIPPED}', encoding='utf-8')
-            written.append(entry)
-            continue
-        notebook = json.loads(source.read_text(encoding='utf-8'))
-        run = any(cell.get('outputs') for cell in notebook['cells'])
-        if not run and require_outputs:
-            raise SystemExit(
-                f'{source.relative_to(ROOT)} has no outputs: run `pixi run notebooks-run` first'
-            )
-        shutil.copyfile(source, downloads / name)
-        text, title = page(
-            notebook,
-            record,
-            f'../../../assets/tutorials/notebooks/{name}',
-            _Views(
-                DOCS / 'assets/tutorials/views' / record['id'],
-                f'../../../assets/tutorials/views/{record["id"]}/',
-            ),
-            ref,
-        )
-        if not run:
-            heading = f'# {title}\n'
-            text = text.replace(heading, heading + '\n' + NOT_RUN, 1)
-        target.write_text(text, encoding='utf-8')
-        written.append((
-            record['section'],
-            record['nav_title'] or title,
-            f'python/tutorials/cases/{record["id"]}.md',
-        ))
-    return written

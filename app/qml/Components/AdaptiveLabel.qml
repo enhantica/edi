@@ -42,10 +42,17 @@ EaComponents.ListViewLabel {
     function choose() {
         form = width > 0 ? formFor(width) : "long";
     }
-    onWidthChanged: Qt.callLater(choose)
-    onLongWidthChanged: Qt.callLater(choose)
-    onShortWidthChanged: Qt.callLater(choose)
-    onIconWidthChanged: Qt.callLater(choose)
+    // A timer of the label's own, not Qt.callLater: a label destroyed in between (a table rebuilt after a fit) takes its
+    // pending choice with it.
+    Timer {
+        id: chooser
+        interval: 0
+        onTriggered: label.choose()
+    }
+    onWidthChanged: chooser.restart()
+    onLongWidthChanged: chooser.restart()
+    onShortWidthChanged: chooser.restart()
+    onIconWidthChanged: chooser.restart()
     Component.onCompleted: choose()
 
     text: form === "long" ? longText : form === "short" ? shortText : ""

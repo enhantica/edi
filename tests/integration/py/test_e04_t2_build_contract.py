@@ -23,7 +23,7 @@ from tests.fixtures.e09_t75_workflow import active
 from tests.fixtures.metadata_transition.source_bytes import read_previous
 from tests.fixtures.native_process import environment_bash, fixture_program
 from tests.fixtures.table_display.metadata_bytes import pre_catalogue_bytes
-from tests.integration.py.test_e04_t1_app_contract import APP_OUTPUTS, NIGHTLY_APP_CONDITION
+from tests.integration.py.test_e04_t1_app_contract import APP_OUTPUTS
 
 ROOT = Path(__file__).resolve().parents[3]
 MANIFEST = tomllib.loads((ROOT / 'pixi.toml').read_text())
@@ -173,6 +173,10 @@ def expanded_jobs():
 
     for key, job in ci_jobs(document['jobs']).items():
         matrix = job.get('strategy', {}).get('matrix', {})
+        if isinstance(matrix.get('shard'), str):
+            # The table-backed matrices are replayed against changed counts in the shard gate.
+            rows.append((key, job['name'], job))
+            continue
         include = matrix.get('include')
         if include:
             variants = include
@@ -199,9 +203,33 @@ def expanded_jobs():
     return rows
 
 
+def require_report(jobs):
+    from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415
+        native_ancestors,
+    )
+
+    reports = [name for name, job in jobs.items() if job.get('name') == 'Report']
+    assert len(reports) == 1, 'The Tests run has one final Report job'
+    report = reports[0]
+    assert native_ancestors(jobs, report) == jobs.keys() - {report}, (
+        'Report waits for every platform and auxiliary job to finish'
+    )
+    for outcome in ('success', 'failure', 'skipped', 'cancelled'):
+        assert active(
+            jobs[report], 'push', states=dict.fromkeys(jobs[report]['needs'], outcome)
+        ), 'Report runs after successful, failed, skipped and cancelled prerequisites'
+    assert not jobs[report].get('continue-on-error'), (
+        'A failed report retains its required outcome'
+    )
+
+
 def test_ci_job_names_state_area_and_platform_and_share_matrices():
     rows = expanded_jobs()
-    names = {name for _, name, _ in rows}
+    names = {
+        name
+        for _, name, _ in rows
+        if not name.startswith(('build · ', 'test · ', 'static · ', 'report · '))
+    }
     from tests.integration.py.test_e09_t75_native_workflow import (  # noqa: PLC0415
         jobs,
         public_profile,
@@ -210,19 +238,7 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
     public = public_profile(jobs())
     required = {
         'crysta-sdk',
-        'native · Windows',
-        'core · Windows',
-        'cli-python · Windows',
-        'native · Linux',
-        'native · macOS',
-        'core · Linux',
-        'core · macOS',
-        'app · Linux',
-        'app · macOS',
-        'app · Windows',
         'app · WebAssembly',
-        'cli-python · Linux',
-        'cli-python · macOS',
         'cli-native · Linux',
         'cli-native · macOS',
         'notebooks',
@@ -246,11 +262,8 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
             }
             | {f'system durations · {platform}' for platform in ('Linux', 'macOS')}
         )
-        required |= {'crysta', 'static · Linux', 'static · macOS'} | {
-            f'static · {platform} · {part}/{count}'
-            for platform, count in [('Linux', 3), ('macOS', 2)]
-            for part in range(1, count + 1)
-        }
+        required |= {'crysta', 'Report'}
+        require_report(jobs())
         pages = yaml.safe_load((ROOT / '.github/workflows/pages.yml').read_text())
         assert {job.get('name') for job in pages['jobs'].values()} == {
             'build documentation',
@@ -264,20 +277,13 @@ def test_ci_job_names_state_area_and_platform_and_share_matrices():
     assert names == required, (
         f'note 18: CI job display names identify area/platform: {names ^ required}'
     )
-    windows = [(key, job) for key, name, job in rows if name == 'app · Windows']
-    assert len(windows) == 1 and windows[0][0] == 'app-windows', (
-        'note 18: the Windows build-only app job keeps its static job identity'
-    )
-    for area in ('native', 'core', 'app', 'cli-python', 'cli-native'):
-        keys = {key for key, name, _ in rows if name in {area + ' · Linux', area + ' · macOS'}}
-        expected = (
-            2
-            if area in ({'native', 'core', 'app', 'cli-python'} if public else {'native', 'core'})
-            else 1
-        )
-        assert len(keys) == expected, (
-            f'{area} uses the declared per-platform jobs or shared matrix'
-        )
+    for key, platform in (('linux', 'Linux'), ('macos', 'macOS'), ('windows', 'Windows')):
+        title = f'build · {platform}'
+        assert [(ident, name) for ident, name, _ in rows if name == title] == [
+            (f'build-{key}', title)
+        ], f'note 18: {platform} has one producer job identity'
+    cli_keys = {key for key, name, _ in rows if name.startswith('cli-native · ')}
+    assert cli_keys == {'cli-native'}, 'The native CLI placeholders share their dispatch matrix'
 
 
 def test_native_cli_placeholder_is_dispatch_only_and_honest():
@@ -361,7 +367,7 @@ def test_analysis_inputs_have_no_calculator_category():
 
 
 def test_desktop_ci_builds_once_and_recovery_is_change_scoped():
-    app = next((job for _, name, job in expanded_jobs() if name == 'app · Linux'), None)
+    app = next((job for _, name, job in expanded_jobs() if name == 'build · Linux'), None)
     assert app is not None, 'notes 20/21: desktop app job exists'
     build_steps = [
         step
@@ -377,7 +383,8 @@ def test_desktop_ci_builds_once_and_recovery_is_change_scoped():
     assert 'tools/ci/app-build.sh' in workflow, (
         'note 21: recovery change filter names its input script'
     )
-    commands = '\n'.join(step.get('run', '') for step in app['steps'])
+    checks = next(job for key, _, job in expanded_jobs() if key == 'test-linux')
+    commands = '\n'.join(step.get('run', '') for step in checks['steps'])
     for check in ('app-lint', 'app-test', 'app-ui-test'):
         assert check in commands, f'note 20: desktop job retains separately named {check} check'
     assert 'group-app' in commands or 'pytest tests/integration/app' in commands, (
@@ -628,12 +635,24 @@ def test_full_sequence_builds_once_before_checks(tmp_path, name):
 )
 def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, event, enabled):
     env = sequence_sandbox(tmp_path, copy_fixtures=False)
-    job = next(job for _, name, job in expanded_jobs() if name == f'app · {platform}')
+    rows = expanded_jobs()
+    producer, job = next((key, job) for key, name, job in rows if name == f'build · {platform}')
+    shard = next(job for key, _, job in rows if key == producer.replace('build-', 'test-'))
+    assert producer in shard['needs'], 'App checks wait for the producer on their own platform'
     # Actions stringifies YAML env values (EDI_NATIVE_ARTIFACT is declared as 1).
     env.update({key: str(value) for key, value in job.get('env', {}).items()})
     release = event == 'workflow_dispatch'
     binding = {'runner.os': platform, 'inputs.release': release}
-    for step in job['steps']:
+    binding.update({'steps.shard.outputs.app_tiers': 'true', 'steps.shard.outputs.qml': 'true'})
+    steps = [
+        *job['steps'],
+        *[
+            step
+            for step in shard['steps']
+            if not re.search(r'\b(?:app-build|core-build)\b', step.get('run', ''))
+        ],
+    ]
+    for step in steps:
         cmd = step.get('run', '')
         if not re.search(
             r'\b(?:app-build|core-build|app-lint|app-format-check|app-test|app-ui-test)'
@@ -641,12 +660,14 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, event
             cmd,
         ):
             continue
+        is_native = cmd.strip() == 'pixi run core-build'
         is_tier = bool(re.search(r'\bapp-(?:ui-)?test(?:\s|$)', cmd))
-        condition = step.get('if')
-        if is_tier:
-            assert condition == NIGHTLY_APP_CONDITION, (
+        if is_native:
+            assert active(step, event), 'The combined job performs the native build first'
+        elif is_tier:
+            assert active(step, event, outputs=APP_OUTPUTS, bindings=binding) == enabled, (
                 'Owner decision: desktop app tiers use the schedule/manual condition; '
-                f'platform={platform}, event={event}, actual condition={condition!r}'
+                f'platform={platform}, event={event}, actual condition={step.get("if")!r}'
             )
         elif re.search(r'\bgroup-app(?:\s|$)', cmd):
             assert active(
@@ -658,28 +679,23 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, event
                 'The app group runs on push, nightly and release'
             )
         else:
-            assert str(condition).removeprefix('${{').removesuffix('}}').strip() == (
-                "runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true')"
-                if re.search(r'\bapp-(?:lint|format-check)\b', cmd)
-                else "runner.os != 'Windows' && (steps.inputs.outputs.run == 'true')"
-            ), (
-                'Build and ordinary app checks keep their input guard on Linux and macOS; '
-                f'platform={platform}, command={cmd}, actual condition={condition!r}'
-            )
-        assert not active(
-            step, event, outputs=APP_OUTPUTS, bindings={**binding, 'runner.os': 'Windows'}
-        ), f'The shared step {cmd} must never run on the build-only Windows job'
+            assert not active(
+                step, event, outputs={**APP_OUTPUTS, ('inputs', 'run'): 'false'}, bindings=binding
+            ), 'Build and ordinary app checks keep their input guard on Linux and macOS'
+        if not is_native:
+            assert not active(
+                step, event, outputs=APP_OUTPUTS, bindings={**binding, 'runner.os': 'Windows'}
+            ), f'The Unix app step {cmd} stays on its own platform'
         if not active(step, event, outputs=APP_OUTPUTS, bindings=binding):
             continue
-        step_env = {
-            **env,
-            'GITHUB_EVENT_NAME': event,
-            **{key: str(value) for key, value in step.get('env', {}).items()},
-        }
         result = subprocess.run(
             [environment_bash(), '-c', cmd],
             cwd=tmp_path,
-            env=step_env,
+            env={
+                **env,
+                'GITHUB_EVENT_NAME': event,
+                **{key: str(value) for key, value in step.get('env', {}).items()},
+            },
             capture_output=True,
             text=True,
             timeout=10,
@@ -689,6 +705,9 @@ def test_desktop_ci_sequence_builds_once_before_checks(tmp_path, platform, event
             f'CI {platform}/{event} completes its declared step {cmd}: {result.stderr}'
         )
     observed = calls(tmp_path)
+    assert observed.count('build:core-build') == 1 and observed.index(
+        'build:core-build'
+    ) < observed.index('build:app-build'), 'The platform builds native once before the app'
     expected_checks = CHECKS if enabled else AUTOMATIC_CHECKS
     if event == 'pull_request':
         expected_checks = tuple(check for check in expected_checks if check != 'group-app')

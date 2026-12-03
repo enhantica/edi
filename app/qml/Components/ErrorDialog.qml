@@ -26,6 +26,7 @@ AppDialog {
     }
 
     parent: Overlay.overlay
+    modal: true
     title: qsTr("Something went wrong")
     contentWidth: AppSizes.messagesDialogContentWidth
     contentHeight: column.implicitHeight

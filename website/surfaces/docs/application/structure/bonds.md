@@ -11,7 +11,7 @@ template: gui.html
 
 ## Use this group
 
-On **Structure → Extra**, expand **Bond settings**. Set the minimum bond distance and the increment over the sites’ covalent radii, then inspect the computed bonds in the read-only table. See [Bond settings](../../physics/parameters.md#geom) and [Bonds](../../physics/parameters.md#geom-bond) in the parameter reference.
+On **Structure → Extra**, expand **Bond settings**. Set the minimum bond distance and the increment over the sites’ covalent radii. The bonds they give are on **Structure → Info**, in the read-only **Bonds** table. See [Bond settings](../../physics/parameters.md#geom) and [Bonds](../../physics/parameters.md#geom-bond) in the parameter reference.
 
 <!-- gui-guide:use-this-group -->
 <div class="gui-viewer" markdown="1">

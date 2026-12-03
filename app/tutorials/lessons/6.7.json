@@ -1,0 +1,180 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Begin on the Project page",
+          "text": "Click **Start** to begin on the Project page. This lesson builds on lessons 5.1 and 6.5.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_cosio-d20_scan-213f**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_cosio-d20_scan-213f"
+        },
+        {
+          "title": "Open the Co₂SiO₄ scan example",
+          "text": "Click **Co₂SiO₄ [Pnma.1] · D20 @ ILL** to open it: Co₂SiO₄ with its magnetic model and 213 patterns measured on cooling from 497.4 K to 2.3 K.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_cosio-d20_scan-213f",
+          "check": "example:pd-neut-cwl_cosio-d20_scan-213f"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Find the template",
+          "text": "The selector above the chart picks one of the 213 files. The first, **01_213_002p3440.dat**, measured at 2.3 K, carries the **Start** mark: it is the template, and the scan runs from it up in temperature.",
+          "page": "analysis",
+          "target": "mainArea.blocks.box"
+        },
+        {
+          "title": "Choose the single-experiment mode",
+          "text": "In **Fitting mode** on the **Extra** tab, choose **Single experiment** as the **Mode**: the template alone is fitted.",
+          "page": "analysis",
+          "target": "fittingMode.type",
+          "check": "fitting-mode:single",
+          "tab": "extras"
+        },
+        {
+          "title": "Fit the template",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the template fit",
+          "text": "The fit results open. **Overall status** reads **Success**, and the reduced χ² falls from about 65.8 to about 6.24.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** at the bottom of the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Show the Magnetic moments parameters",
+          "text": "Choose **Magnetic moments** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Magnetic moments",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the Co2 moment at 2.3 K",
+          "text": "**Co2 My**, the moment of Co2 along b, is about 2.60 μB at 2.3 K.",
+          "page": "analysis",
+          "target": "parameters.value@structure.atom_site_moment.Co2.crystalaxis_y",
+          "tab": "basic"
+        },
+        {
+          "title": "Choose the sequential mode",
+          "text": "Choose **Sequential: each from the previous** as the **Mode**: each file starts from the fit of the file before it, from 2.3 K up.",
+          "page": "analysis",
+          "target": "fittingMode.type",
+          "check": "fitting-mode:sequential",
+          "tab": "extras"
+        },
+        {
+          "title": "Start the scan",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-running"
+        },
+        {
+          "title": "Stop the scan",
+          "text": "Press **Stop** as soon as the scan has fitted a few files.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-stopped"
+        },
+        {
+          "title": "Read the stopped results",
+          "text": "The results of the stopped scan open. **Files fitted** counts the files done out of 213. Their rows stay saved.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the results",
+          "text": "Close the results with **OK** at the bottom of the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Resume the scan",
+          "text": "Press **Fit** in the status bar again.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the scan results",
+          "text": "The scan results open. **Files fitted** reads 213/213, **Converged** 213 and **Failed** 0. The reduced χ² range is about 4.3 to 6.3.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the scan results",
+          "text": "Close the results with **OK** at the bottom of the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Show the Evolution view",
+          "text": "Open **Evolution** if it is closed.",
+          "page": "analysis",
+          "target": "mainArea.tab.evolution",
+          "check": "open:mainArea.tab.evolution"
+        },
+        {
+          "title": "Choose the Co1 moment",
+          "text": "In the parameter selector above the chart, select the row ending in `cosio.atom_site_moment.Co1.spherical_modulus`.",
+          "page": "analysis",
+          "target": "evolution.parameters.box",
+          "check": "pick:evolution.parameters.box=cosio.atom_site_moment.Co1.spherical_modulus"
+        },
+        {
+          "title": "Read the Co1 moment",
+          "text": "Read the size of the Co1 moment against temperature. It is about 3.18 μB at 2.344 K and falls steeply above 45 K.",
+          "page": "analysis",
+          "target": "evolution.view"
+        },
+        {
+          "title": "Read the fall in the Co1 moment",
+          "text": "Near 52 K, the Co1 moment is about 0.8 μB. It was about 1.9 μB at 50.4 K.",
+          "page": "analysis",
+          "target": "evolution.view"
+        },
+        {
+          "title": "Choose the Co2 moment",
+          "text": "Select the row ending in `cosio.atom_site_moment.Co2.crystalaxis_y` to show the Co2 moment along b.",
+          "page": "analysis",
+          "target": "evolution.parameters.box",
+          "check": "pick:evolution.parameters.box=cosio.atom_site_moment.Co2.crystalaxis_y"
+        },
+        {
+          "title": "Find the ordering temperature",
+          "text": "Compare the Co2 curve with Co1. Both moments drop steeply near 52 K and are close to zero by about 54 K. Next: lesson 7.1, Connect the built-in assistant.",
+          "page": "analysis",
+          "target": "evolution.view"
+        }
+      ]
+    }
+  ]
+}

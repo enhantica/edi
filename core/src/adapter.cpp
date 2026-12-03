@@ -53,6 +53,8 @@
 #include "identity_bridge.hpp"  // The loader's reach into crysta's identity rules
 #include "crysta/derived_values.hpp"
 #include "crysta/magnetic.hpp"
+#include "crysta/magnetic_irreps.hpp"
+#include "crysta/magnetic_modes.hpp"
 #include "crysta/magnetic_subgroups.hpp"
 #include "crysta/k_search.hpp"
 #include "crysta/magnetic_type_iv.hpp"
@@ -1491,14 +1493,26 @@ void set_magnetic_symmetry(Structure& s, std::vector<std::pair<std::string, std:
     const bool type_iv = crysta::holds_anti_translation(rows(operations), rows(centerings));
     const bool keeps_names = group.has_value() || (type_iv ? verifies(s.magnetic->group) : is_table(s.magnetic->group));
     const auto replace = [&](MagneticDescription& magnetic) {
+        // A parent filled in from the old group goes, all of it, and admission fills it in from the new one.
+        if (magnetic.derived.parent_inferred) {
+            magnetic.parent.name_h_m_alt.clear();
+            magnetic.parent.it_number.clear();
+            magnetic.parent.reference_setting.clear();
+            magnetic.derived.parent_inferred = false;
+        }
         magnetic.operations = operations;
         magnetic.centerings = centerings;
         if (group) {
+            // Names the program gives (a group picked by its number, a proposal) come from the table: derived, but the
+            // number the user chose.
+            if (!(*group == magnetic.group)) {
+                magnetic.derived.set_names(*group);
+                magnetic.derived.number_bns.clear();
+            }
             magnetic.group = *group;
         } else if (!keeps_names) {
+            magnetic.derived.set_names(crysta::MagneticGroupName{});
             magnetic.group = crysta::MagneticGroupName{};
-            magnetic.parent.name_h_m_alt.clear();
-            magnetic.parent.it_number.clear();
         }
     };
     Structure trial = s;
@@ -1585,6 +1599,16 @@ crysta::MagneticGroupName group_name(const crysta::MagneticSpaceGroupEntry& entr
     return name;
 }
 }  // namespace
+
+TableMagneticSymbols table_magnetic_symbols(const std::string& number_bns) {
+    if (number_bns.empty()) return {};
+    try {
+        const crysta::MagneticSpaceGroupEntry& entry = crysta::magnetic_space_group(number_bns);
+        return {entry.number_og, entry.name_og, entry.transform_bns_to_og, point_group_uni(entry)};
+    } catch (const std::invalid_argument&) {
+        return {};  // a number the table does not have gives nothing
+    }
+}
 
 static void set_magnetic_space_group_checked(Structure& s, const std::string& number_bns) {
     const crysta::MagneticSpaceGroupEntry& entry = crysta::magnetic_space_group(number_bns);
@@ -1831,10 +1855,13 @@ void identify_magnetic_group(Structure& s, const SpaceGroupSettingName& setting)
         const crysta::MagneticGroupName table = group_name(*numbered);
         s.magnetic.modify([&table](MagneticDescription& magnetic) {
             crysta::MagneticGroupName& name = magnetic.group;
-            for (auto [kept, from] : {std::pair{&name.name_bns, &table.name_bns}, std::pair{&name.name_uni, &table.name_uni},
-                                      std::pair{&name.number_og, &table.number_og}, std::pair{&name.name_og, &table.name_og},
-                                      std::pair{&name.point_group_name_uni, &table.point_group_name_uni}}) {
-                if (kept->empty()) *kept = *from;
+            crysta::MagneticGroupName& derived = magnetic.derived;
+            for (auto [kept, from, filled] : {std::tuple{&name.name_bns, &table.name_bns, &derived.name_bns},
+                                              std::tuple{&name.name_uni, &table.name_uni, &derived.name_uni},
+                                              std::tuple{&name.number_og, &table.number_og, &derived.number_og},
+                                              std::tuple{&name.name_og, &table.name_og, &derived.name_og},
+                                              std::tuple{&name.point_group_name_uni, &table.point_group_name_uni, &derived.point_group_name_uni}}) {
+                if (kept->empty()) *kept = *filled = *from;
             }
         });
         return;
@@ -1852,17 +1879,68 @@ void identify_magnetic_group(Structure& s, const SpaceGroupSettingName& setting)
         }
         const crysta::MagneticGroupName name = group_name(entry);
         s.magnetic.modify([&name, &transform](MagneticDescription& magnetic) {
-            const crysta::MagneticGroupName supplied = magnetic.group;
-            magnetic.group = name;
-            // Values a file gave for the point group stay.
-            if (!supplied.point_group_name_uni.empty()) magnetic.group.point_group_name_uni = supplied.point_group_name_uni;
-            magnetic.group.point_group_number_litvin = supplied.point_group_number_litvin;
+            // The table names the group the operations are; every name the file gave stays, and only the ones it left
+            // out are filled, and marked derived.
+            crysta::MagneticGroupName& group = magnetic.group;
+            crysta::MagneticGroupName& derived = magnetic.derived;
+            for (auto [kept, from, filled] : {std::tuple{&group.number_bns, &name.number_bns, &derived.number_bns},
+                                              std::tuple{&group.name_bns, &name.name_bns, &derived.name_bns},
+                                              std::tuple{&group.name_uni, &name.name_uni, &derived.name_uni},
+                                              std::tuple{&group.number_og, &name.number_og, &derived.number_og},
+                                              std::tuple{&group.name_og, &name.name_og, &derived.name_og},
+                                              std::tuple{&group.point_group_name_uni, &name.point_group_name_uni,
+                                                         &derived.point_group_name_uni}}) {
+                if (kept->empty()) *kept = *filled = *from;
+            }
             set_bns_transform(magnetic, transform);
         });
         return;
     }
 }
 }  // namespace
+
+namespace {
+// A group's elements by kind, its translations aside: how many elements of each determinant, trace and time sign.
+using PointGroupKinds = std::map<std::tuple<int, int, int>, int>;
+PointGroupKinds point_group_kinds(const std::set<SignedKey>& group) {
+    std::set<std::pair<std::array<int, 9>, int>> elements;
+    for (const auto& [rotation, translation, theta] : group) elements.emplace(rotation, theta);
+    PointGroupKinds kinds;
+    for (const auto& [r, theta] : elements) {
+        const int det = r[0] * (r[4] * r[8] - r[5] * r[7]) - r[1] * (r[3] * r[8] - r[5] * r[6]) + r[2] * (r[3] * r[7] - r[4] * r[6]);
+        ++kinds[{det, r[0] + r[4] + r[8], theta}];
+    }
+    return kinds;
+}
+}  // namespace
+
+std::string point_group_from_operators(const Structure& structure) {
+    if (structure.magnetic->operations.empty()) return {};
+    PointGroupKinds own;
+    try {
+        own = point_group_kinds(signed_group(texts(structure.magnetic->operations), texts(structure.magnetic->centerings)));
+    } catch (const std::invalid_argument&) {
+        return {};
+    }
+    // Every table group's kinds, worked out once.
+    static const std::vector<std::pair<PointGroupKinds, std::string>> table = [] {
+        std::vector<std::pair<PointGroupKinds, std::string>> out;
+        for (const crysta::MagneticSpaceGroupEntry& entry : crysta::magnetic_space_groups()) {
+            try {
+                out.emplace_back(point_group_kinds(signed_group(entry.operations, entry.centerings)), point_group_uni(entry));
+            } catch (const std::invalid_argument&) {
+            }
+        }
+        return out;
+    }();
+    std::string found;
+    for (const auto& [kinds, symbol] : table) {
+        if (kinds != own || symbol.empty()) continue;
+        if (!found.empty() && found != symbol) return {};  // two point groups of one kind count: no single name
+        found = symbol;
+    }
+    return found;
+}
 
 void identify_declared_magnetic_family(Structure& s) {
     // A file that declares `_space_group` for a magnetic structure without a BNS number: the declared table setting is
@@ -1916,10 +1994,17 @@ bool adopt_magnetic_family_setting(Structure& s, bool reinfer_letters) {
     identify_magnetic_group(s, *setting);
     s.magnetic.modify([&setting](MagneticDescription& magnetic) {
         magnetic.space_group_declared = true;
-        // A structure without a parent space group gets the magnetic group's own (edi ADR-0078); a declared one stays.
-        if (magnetic.parent.name_h_m_alt.empty() && magnetic.parent.it_number.empty()) {
+        // A structure without a parent space group gets the magnetic group's own (edi ADR-0078); a declared one stays,
+        // a parent given only by its reference setting too.
+        if (magnetic.parent.name_h_m_alt.empty() && magnetic.parent.it_number.empty() &&
+            magnetic.parent.reference_setting.empty()) {
             magnetic.parent.name_h_m_alt = setting->name_h_m;
             magnetic.parent.it_number = std::to_string(setting->it_number);
+            magnetic.derived.parent_inferred = true;
+            // Its setting too, which the name alone may not tell (R 3 names a hexagonal and a rhombohedral one): a
+            // save writes it, so a project read back keeps it.
+            if (!setting->coord_system_code.empty())
+                magnetic.parent.reference_setting = std::to_string(setting->it_number) + ":" + setting->coord_system_code;
         }
     });
     // The letters from the table again: every site's after an edit changed the setting, a missing one after a read.
@@ -2134,6 +2219,9 @@ void set_structure_magnetic(Structure& s, bool magnetic) {
             description = MagneticDescription{};
             description.parent.name_h_m_alt = group.name_h_m;
             description.parent.it_number = std::to_string(group.it_number);
+            if (!group.coord_system_code.empty())
+                description.parent.reference_setting = std::to_string(group.it_number) + ":" + group.coord_system_code;
+            description.derived.parent_inferred = true;
             if (!transform.empty()) description.transforms = {{"1", crysta::MagneticTransform{transform, "BNS"}}};
         });
         set_magnetic_symmetry(trial, std::move(operations), std::move(centerings), name);
@@ -2179,9 +2267,20 @@ std::string held_magnetic_setting(const Structure& s) {
     }
 }
 
+namespace {
+bool right_handed(const std::string& pp_abc) {
+    const auto parsed = crysta::parse_setting_transform(pp_abc);
+    if (!parsed) return false;
+    const auto& m = parsed->basis;
+    const double det = m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
+    return det > 0;
+}
+}  // namespace
+
 std::vector<std::string> magnetic_setting_transforms(const Structure& s) {
     // The tabulated settings of the magnetic group's own space group (time reversal ignored), each as its transform
     // from the BNS standard; built here from crysta's setting table, which names settings but gives no transforms.
+    // Only right-handed transforms are offered: a left-handed one (such as b,a,c) mirrors the structure.
     const std::vector<int> numbers = family_numbers(s.magnetic);
     if (numbers.empty()) {
         return {};
@@ -2198,7 +2297,8 @@ std::vector<std::string> magnetic_setting_transforms(const Structure& s) {
             const std::string transform = transform_to_standard(crysta::space_group_from_file(
                 setting.name_h_m,
                 setting.coord_system_code.empty() ? std::nullopt : std::optional<std::string>(setting.coord_system_code)));
-            if (!transform.empty() && std::find(transforms.begin(), transforms.end(), transform) == transforms.end()) {
+            if (!transform.empty() && right_handed(transform) &&
+                std::find(transforms.begin(), transforms.end(), transform) == transforms.end()) {
                 transforms.push_back(transform);
             }
         } catch (const std::invalid_argument&) {
@@ -3236,7 +3336,18 @@ std::string linked_data_file(const std::string& project_root, const std::string&
 
 bool save_regenerates(const std::string& relative) { return crysta::save_regenerates(relative); }
 
-std::string carried_project_record(const std::string& text) { return crysta::carried_project_record(text); }
+std::string carried_project_record(const std::string& text) {
+    // The writer replaces the structure view category. Remove its items before the writer inserts category
+    // separators, so moving that category or omitting its defaults leaves the same carried text.
+    std::string carried;
+    for (const auto& item : crysta::project_record_items(text)) {
+        std::string tag = item.tag;
+        std::transform(tag.begin(), tag.end(), tag.begin(), [](unsigned char ch) { return std::tolower(ch); });
+        if (tag.starts_with("_structure_view.")) continue;
+        for (const auto& line : item.lines) carried += line + '\n';
+    }
+    return crysta::carried_project_record(carried);
+}
 
 std::vector<ProjectRecordItem> project_record_items(const std::string& text) {
     std::vector<ProjectRecordItem> items;
@@ -11764,6 +11875,30 @@ std::vector<MagneticPreset> magnetic_presets(const Structure& parent) {
     return out;
 }
 
+std::vector<SymmetryModeRow> symmetry_modes(const Structure& structure) {
+    const crysta::SymmetryModes modes = crysta::magnetic_modes(to_crysta_structure(structure));
+    std::vector<SymmetryModeRow> out;
+    out.reserve(modes.modes.size());
+    for (const crysta::SymmetryMode& mode : modes.modes) {
+        out.push_back({mode.name, mode.irrep, mode.direction, mode.k_text, mode.orbit, mode.primary,
+                       mode.amplitude_as, mode.amplitude_ap, mode.uncertainty_as, mode.norm});
+    }
+    return out;
+}
+
+std::vector<SymmetryModeMoment> symmetry_mode_moments(const Structure& structure,
+                                                      const std::vector<double>& amplitudes_as) {
+    const crysta::Structure native = to_crysta_structure(structure);
+    const std::vector<std::array<double, 3>> moments = crysta::moments_from_amplitudes(native, amplitudes_as);
+    std::vector<SymmetryModeMoment> out;
+    out.reserve(moments.size());
+    std::size_t r = 0;
+    for (const crysta::AtomSiteMoment& row : native.atom_site_moment) {
+        out.push_back({row.site_id.value(), moments[r++]});
+    }
+    return out;
+}
+
 std::vector<std::string> magnetic_default_sites(const Structure& parent) {
     std::vector<std::string> out;
     for (const auto& site : parent.atom_sites) {
@@ -11857,6 +11992,36 @@ MagneticCandidateGraph magnetic_candidate_graph(const Structure& parent, const s
         } catch (const std::exception& refusal) {
             out.nodes[i].moments = refusal.what();
         }
+    }
+    // A second call after the graph, so a refusal here leaves the graph itself intact: only the popup's
+    // Isotropy mode reads it.
+    try {
+        const crysta::MagneticIrreps irreps = crysta::magnetic_irreps(engine->parent, engine->graph, sites);
+        std::set<std::string> inactive;
+        for (const crysta::MagneticIrrep& irrep : irreps.irreps) {
+            if (std::all_of(irrep.modes_per_orbit.begin(), irrep.modes_per_orbit.end(),
+                            [](std::size_t modes) { return modes == 0; })) {
+                inactive.insert(irrep.label);
+            }
+        }
+        out.irrep_point = irreps.k_label;
+        for (const crysta::MagneticIrrep& irrep : irreps.irreps) {
+            out.irrep_real_dimension = std::max(out.irrep_real_dimension, irrep.real_dimension);
+        }
+        for (std::size_t i = 0; i < out.nodes.size() && i < irreps.needs.size(); ++i) {
+            out.nodes[i].needs = irreps.needs[i];
+        }
+        for (std::size_t i = 0; i < out.nodes.size() && i < irreps.isotropy.size(); ++i) {
+            for (const crysta::IsotropyEntry& entry : irreps.isotropy[i]) {
+                std::string text = entry.irrep + " " + entry.direction;
+                if (inactive.count(entry.irrep) != 0) {
+                    text += " · inactive";
+                }
+                out.nodes[i].isotropy.push_back(std::move(text));
+            }
+        }
+    } catch (const std::exception& refusal) {
+        out.isotropy_refusal = refusal.what();
     }
     return out;
 }
@@ -12266,6 +12431,38 @@ void require_experiment(const Project& project, std::size_t experiment, std::siz
     if (parent >= project.structures.size()) throw std::invalid_argument("the project has no such structure");
 }
 }  // namespace
+
+void prepare_magnetic_bank(Project& model, std::size_t experiment, bool require_residual) {
+    if (experiment >= model.experiments.size()) {
+        throw std::invalid_argument("the project has no such experiment");
+    }
+    const auto bank = model.experiments[experiment];
+    if (!bank->data || bank->data->intensity_meas.get().empty()) {
+        throw std::invalid_argument("the experiment has no measured pattern");
+    }
+    if (!model.constraints.empty() || !model.experiment_sets.empty()) {
+        complete_relations(model);
+    }
+    std::vector<ItemVec<Structure>::Ptr> phases;
+    for (const auto& structure : model.structures) {
+        if (std::ranges::any_of(bank->linked_structures, [&](const auto& link) {
+                return names_structure(model, link->structure_id.value(), structure->name.value());
+            })) {
+            phases.push_back(structure);
+        }
+    }
+    model.experiments.assign({bank});
+    model.structures.assign(std::move(phases));
+    model.constraints.clear();
+    model.aliases.clear();
+    model.experiment_set_members.clear();
+    model.experiment_sets.clear();
+    if (require_residual) {
+        model.calculate();
+    } else {
+        model.refresh_calculated_pattern();
+    }
+}
 
 std::uint64_t magnetic_fit_inputs_hash(const Project& project, std::size_t experiment) {
     if (experiment >= project.experiments.size()) throw std::invalid_argument("the project has no such experiment");

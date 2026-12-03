@@ -7,6 +7,17 @@ from tests.system.py import test_tutorial_navigation as navigation
 from tests.system.py import test_tutorial_ncaf_fields as ncaf
 
 
+def test_file_backed_lesson_enters_the_project_from_home():
+    lesson = next(entry for entry in navigation.LESSONS if entry['id'] == 'lesson-1.1')
+    assert [(card['page'], card['target']) for card in lesson['steps'][:2]] == [
+        ('home', 'home.start'),
+        ('project', 'examples.search'),
+    ], 'The built-in lesson starts on Home before it explains the example search on Project'
+    assert 'field_has_an_explicit_group_and_tab_predecessor:lesson-1.1-1' in navigation.CASES, (
+        'The file-backed Home Start card enters the original native control census'
+    )
+
+
 def test_analysis_context_modules_preserve_every_original_native_row_once():
     owners = navigation.CASES + ncaf.CASES + ferrite.CASES
     assert Counter(owners) == Counter(navigation.ALL_CASES), (
