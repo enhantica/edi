@@ -495,7 +495,8 @@ steps:
     check: menu:project.load.folder
     tab: basic
   - title: Open the assistant's saved folder
-    text: Choose **Open project folder…**. Select the `lbco_ai` folder where the assistant saved `project.edi`.
+    text: Choose **Open project folder…** and select `lbco_ai`, with `project.edi` directly inside. If your assistant
+      gave you a ZIP, extract it on your computer first.
     page: project
     target: project.load.folder
     check: opened-local:lbco_ai
@@ -514,8 +515,15 @@ steps:
     and each background intensity within 1. Check that the fixed model, enabled structure links, Shared settings,
     measurements and uncertainty, the enabled constraint and its aliases all agree with the reference.
     Compare which observations enter the fit. An exclusion outside the measured range changes no observation.
-    In the app, copy the path from **Location** on the **Project** page after opening `lbco_ai`. Set `folder` to
-    that full path in the Python or command-line check below. Run the check from a fresh working directory.
+    In the desktop app, copy the folder path from **Location** on the **Project** page. In the Web App, find the
+    `lbco_ai` folder you selected with **Open project folder…** in your computer's file manager. The browser may
+    show the folder name or **In this browser only** under **Location**. If the project exists only in the browser,
+    retrieve the original output from your assistant and open its folder again.
+    Confirm that `project.edi` is directly inside. To copy the full folder path, select the folder in Finder and
+    press Option+Command+C on macOS. On Windows, open `lbco_ai` in File Explorer before copying the address bar.
+    On Linux, run `pwd -P` in a terminal in the folder. Run the check on that computer from a fresh working directory.
+    Replace the `folder` assignment with the path in quotes, such as `folder = r'C:\My Projects\lbco_ai'` in Python or
+    `folder='/path/to/My Projects/lbco_ai'` in Bash.
     A positive verdict for `lbco_worked` checks the worked answer only.
   python: |
     from math import isclose, sqrt
@@ -952,9 +960,9 @@ steps:
     target: sideBar.tab.info
     check: open:sideBar.tab.info
   - title: Compare the measured data
-    text: '**Measured data** has 3098 points. Run the [Python check](https://easydiffraction.org/python/tutorials/lessons/7.3/#step-07).
-      Set `folder` to the full path under **Location** on the **Project** page. The check compares the opened model,
-      every measured row and the saved fit with the reference.'
+    text: '**Measured data** has 3098 points. For the [Python check](https://easydiffraction.org/python/tutorials/lessons/7.3/#step-07),
+      use the full path to `lbco_ai` on your computer. On the Web App, use the folder you selected with
+      **Open project folder…**. On desktop, copy the path from **Location**. Check that the folder contains `project.edi`.'
     page: experiment
     target: data.list
     tab: info
