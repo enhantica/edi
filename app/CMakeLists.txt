@@ -560,6 +560,8 @@ endif()
 
 qt_add_executable(edi_app main.cpp)
 if(APPLE)
+    target_sources(edi_app_module PRIVATE mac_motion.mm)
+    target_link_libraries(edi_app_module PRIVATE "-framework AppKit")
     target_sources(edi_app PRIVATE mac_titlebar.mm)
     target_link_libraries(edi_app PRIVATE "-framework AppKit")
 endif()

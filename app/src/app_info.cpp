@@ -42,7 +42,6 @@
 #ifndef Q_OS_WASM
 #include <QProcess>
 #endif
-#include <QSettings>
 #include "../../core/src/windows_sdk.hpp"
 #include <QImage>
 #include <QDir>
@@ -321,14 +320,17 @@ bool ApplicationInfo::eventFilter(QObject* watched, QEvent* event) {
 bool ApplicationInfo::assistantAvailable() const { return assistant_available_; }
 bool ApplicationInfo::assistantBuilt() const { return EDI_APP_ASSISTANT != 0; }
 
+#if defined(Q_OS_MACOS)
+bool macosReducedMotion();
+#endif
+
 bool ApplicationInfo::reducedMotion() const {
 #if defined(Q_OS_WASM)
     return emscripten::val::global("window")
         .call<emscripten::val>("matchMedia", std::string("(prefers-reduced-motion: reduce)"))["matches"]
         .as<bool>();
 #elif defined(Q_OS_MACOS)
-    return QSettings(QStringLiteral("com.apple.universalaccess"), QSettings::NativeFormat)
-        .value(QStringLiteral("reduceMotion")).toBool();
+    return macosReducedMotion();
 #elif defined(Q_OS_WIN)
     BOOL animate = TRUE;
     return SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animate, 0) && !animate;
