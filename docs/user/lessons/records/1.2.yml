@@ -219,7 +219,6 @@ steps:
     text: In the file dialog that opens, save the file as `lbco_simulation.zip`. If a `lbco_simulation.zip` from an earlier
       run is there, choose another folder or replace the old file.
     page: project
-    target: project.saveAs
     tab: basic
     check: saved-as:lbco_simulation.zip
   - title: Check the new location
@@ -263,7 +262,6 @@ steps:
   - title: Open lbco_simulation.zip
     text: In the file dialog that opens, pick **lbco_simulation.zip** and open it. **Location** reads the same file as before.
     page: project
-    target: project.location
     check: opened:lbco_simulation.zip
   - title: Open the Experiment page
     text: Open the **Experiment** page.

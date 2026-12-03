@@ -105,9 +105,9 @@
           "title": "Name the copy lbco_hrpt_copy",
           "text": "In the file dialog that opens, save the project as a new folder named `lbco_hrpt_copy`. If a `lbco_hrpt_copy` from an earlier run is there, save it in another folder or delete the old copy first.",
           "page": "project",
-          "target": "project.saveAs",
           "tab": "basic",
-          "check": "saved-as:lbco_hrpt_copy"
+          "check": "saved-as:lbco_hrpt_copy",
+          "target": ""
         },
         {
           "title": "Check the new location",

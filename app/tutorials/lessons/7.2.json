@@ -44,9 +44,9 @@
           "title": "Save the copy as lbco_assistant",
           "text": "In the file dialog that opens, save the project as a new folder named `lbco_assistant`. If that folder is there from an earlier run, go to another folder first and save it there, still named `lbco_assistant`.",
           "page": "project",
-          "target": "project.saveAs",
           "check": "saved-as:lbco_assistant",
-          "tab": "basic"
+          "tab": "basic",
+          "target": ""
         },
         {
           "title": "Check the location",
@@ -109,13 +109,13 @@
         },
         {
           "title": "Attach the structure file",
-          "text": "Once connected, this space holds the conversation and a message box. Press its **+** button and attach `tutorial-lbco.cif`.",
+          "text": "Press **+** beside the message box and attach [tutorial-lbco.cif](https://raw.githubusercontent.com/enhantica/edi-data/main/structures/tutorial-lbco.cif).",
           "page": "project",
           "target": "assistant.files.add"
         },
         {
           "title": "Attach the data file",
-          "text": "Press **+** again and attach `pd-neut-cwl_lbco-hrpt-hrpt.xye`.",
+          "text": "Press **+** again and attach [pd-neut-cwl_lbco-hrpt-hrpt.xye](https://raw.githubusercontent.com/enhantica/edi-data/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye).",
           "page": "project",
           "target": "assistant.files.add"
         },

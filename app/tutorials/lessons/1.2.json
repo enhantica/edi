@@ -86,9 +86,9 @@
           "title": "Name the file lbco_simulation.zip",
           "text": "In the file dialog that opens, save the file as `lbco_simulation.zip`. If a `lbco_simulation.zip` from an earlier run is there, choose another folder or replace the old file.",
           "page": "project",
-          "target": "project.saveAs",
           "tab": "basic",
-          "check": "saved-as:lbco_simulation.zip"
+          "check": "saved-as:lbco_simulation.zip",
+          "target": ""
         },
         {
           "title": "Check the new location",
@@ -116,8 +116,8 @@
           "title": "Open lbco_simulation.zip",
           "text": "In the file dialog that opens, pick **lbco_simulation.zip** and open it. **Location** reads the same file as before.",
           "page": "project",
-          "target": "project.location",
-          "check": "opened:lbco_simulation.zip"
+          "check": "opened:lbco_simulation.zip",
+          "target": ""
         },
         {
           "title": "Open the Experiment page",
