@@ -76,7 +76,7 @@
         },
         {
           "title": "Load with the proposed options",
-          "text": "The **Load measured data** window shows what the data need and the automatic steps for them, each checked. Click **OK** to load the data into `heidi` with these options.",
+          "text": "When **Load measured data** opens, keep the defaults and click **OK**.",
           "page": "experiment",
           "target": "dataLoad.options.ok",
           "check": "web-row:data:sc-neut-cwl_tb2ti2o7-heidi-heidi-data=heidi"
