@@ -70,6 +70,7 @@ tidy() {
     esac
     local tidy_runner=(run-clang-tidy)
     local header_filter="$own" exclude_filter="$skip"
+    local warnings_as_errors='*'
     if [ "${RUNNER_OS:-}" = Windows ]; then
         # Pass a native script path to Pixi's Python, avoiding the MSYS shebang launcher.
         tidy_runner=(python "${CONDA_PREFIX:?run this in the cpp-lint pixi environment}/Library/bin/run-clang-tidy")
@@ -77,12 +78,18 @@ tidy() {
         patterns=("${patterns[@]//\//[/\\\\]}")
         header_filter="${header_filter//\//[/\\\\]}"
         exclude_filter="${exclude_filter//\//[/\\\\]}"
+        # Clang-tidy can report diagnostics in dependency headers when their notes reach edi code.
+        # Check these warnings against their primary locations after the run.
+        warnings_as_errors+=',-clang-analyzer-cplusplus.NewDelete,-clang-analyzer-optin.core.EnumCastOutOfRange'
     fi
     log="$out/clang-tidy-$call.log"
     "${tidy_runner[@]}" -quiet -p "$tree" -j "${EDI_TIDY_JOBS:-4}" \
         -header-filter="$header_filter" -exclude-header-filter="$exclude_filter" \
-        -warnings-as-errors='*' -extra-arg=-Wno-unknown-warning-option "${patterns[@]}" 2>&1 | tee "$log" || s=$?
+        -warnings-as-errors="$warnings_as_errors" -extra-arg=-Wno-unknown-warning-option "${patterns[@]}" 2>&1 | tee "$log" || s=$?
     static_checks processed "$root" clang-tidy "$call" "$tree" "$log" >>"$report" || return 1
+    if [ "${RUNNER_OS:-}" = Windows ] && [ "$s" -eq 0 ]; then
+        static_checks tidy-warnings "$root" "$log" || return 1
+    fi
     return "$s"
 }
 # Each file once: the bindings from the core's tree, everything else from the app's.
