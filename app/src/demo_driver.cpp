@@ -4780,7 +4780,8 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
         step_checked_ = step;
         QStringList problems;
         // The title fits the popup's line (owner record 2026-11-11, item 10).
-        if (QQuickItem* title = find(QStringLiteral("tutorial.title"), false); title != nullptr && title->property("truncated").toBool())
+        if (QQuickItem* title = find(QStringLiteral("tutorial.title"), false);
+            !qEnvironmentVariableIsSet("EDI_DEMO_CHECK_LESSON_RESULTS") && title != nullptr && title->property("truncated").toBool())
             problems << QStringLiteral("the title \"%1\" is cut short").arg(current.title);
         // No menu a step opened is left open when the next step starts, unless that step chooses in it.
         static const QStringList choosing{QStringLiteral("free-choice"), QStringLiteral("web-dialog"), QStringLiteral("menu-closed")};
@@ -5003,8 +5004,18 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             walk(window_.contentItem());
         }
     }
-    // Read opacity on the first presented step after Next. Give the geometry a frame to settle.
-    if (coverage_checked_ != id + u'/' + QString::number(now)) {
+    const bool check_results = qEnvironmentVariableIsSet("EDI_DEMO_CHECK_LESSON_RESULTS");
+    if (check_results && waited_ms < 30000 &&
+        (panel->property("settling").toBool() || panel->property("revealing").toBool() ||
+         panel->property("starting").toBool())) {
+        QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] {
+            tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms);
+        });
+        return;
+    }
+    // Inspection measures the presented card. Result replay exercises the same controls
+    // and checks the result without the additional time spent capturing every card.
+    if (!check_results && coverage_checked_ != id + u'/' + QString::number(now)) {
         const bool moving = panel->property("settling").toBool() || panel->property("revealing").toBool() ||
                             panel->property("starting").toBool();
         if (moving && waited_ms < 30000) {
@@ -5086,6 +5097,8 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             }
             std::fprintf(stderr, "edi_app --demo: MISMATCH %s\n", qPrintable(text));
         }
+        if (check_results)
+            std::fprintf(stderr, "edi_app --demo: tutorial-complete %s %d\n", qPrintable(id), count);
         qInfo().noquote() << QStringLiteral("edi_app --demo: tutorial %1: reached step %2 of %3 by Next alone")
                                  .arg(id).arg(now + 1 - first).arg(count);
         next();

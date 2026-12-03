@@ -14,9 +14,14 @@ estimate is tools/docs/lesson_timing.py's; a lesson's includes reading its App p
 from __future__ import annotations
 
 import argparse
+import json
+import os
+import re
 import shutil
+import signal
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,6 +31,7 @@ import lesson_pages  # noqa: E402
 import lesson_timing  # noqa: E402
 
 PLANS = (ROOT / 'app/docs/y2o3-spodi.js', ROOT / 'app/docs/workflow-reference.js')
+TUTORIALS = ROOT / 'app/tutorials'
 
 
 def replay(plan: Path, folder: Path) -> bool:
@@ -47,6 +53,8 @@ def lesson_plans(output: Path) -> list[tuple[Path, int]]:
     for section in sections:
         for lesson in map(str, section['lessons']):
             record = records[lesson]
+            if any('expectChi2' in card for card in lesson_cards(record)):
+                continue  # These checks must run in the actual App walkthrough.
             if not any(step.get('app') for step in record['steps']):
                 continue
             # The fast replay opens the lesson's start example; a lesson that starts from an empty
@@ -63,11 +71,131 @@ def lesson_plans(output: Path) -> list[tuple[Path, int]]:
     return plans
 
 
+def lesson_cards(record: dict) -> list[dict]:
+    """The authored App cards and their independent expected results."""
+    return [card for step in record['steps'] for card in step.get('callouts', [])]
+
+
+def result_receipt(log: str, tutorial: str, cards: list[dict]) -> None:
+    """Require every authored card in order and every numerical checkpoint once."""
+    lesson = re.escape(tutorial)
+    visited = re.findall(
+        rf'^edi_app --demo: tutorial {lesson} at step (\d+) of (\d+)$', log, re.MULTILINE
+    )
+    count = len(cards)
+    if [(int(num), int(total)) for num, total in visited] != [
+        (num, count) for num in range(1, count + 1)
+    ]:
+        raise ValueError(f'{tutorial}: the App walkthrough did not visit every card in order')
+    finished = re.findall(r'^edi_app --demo: tutorial-complete (\S+) (\d+)$', log, re.MULTILINE)
+    if finished != [(tutorial, str(count))]:
+        raise ValueError(f'{tutorial}: the App walkthrough did not report completion')
+    expected = [
+        (str(step), card['title']) for step, card in enumerate(cards, 1) if 'expectChi2' in card
+    ]
+    got = re.findall(
+        r'^edi_app --demo: fit result verified at step (\d+): (.+)$', log, re.MULTILINE
+    )
+    if not expected or got != expected:
+        raise ValueError(f'{tutorial}: fit result receipts differ: expected {expected}, got {got}')
+
+
+def replay_results(output: Path, selected: list[str] | None = None) -> bool:
+    """Run each lesson that declares fit checkpoints in the App, with a fresh profile."""
+    _, records = lesson_pages.load()
+    manifest = json.loads((TUTORIALS / 'manifest.json').read_text(encoding='utf-8'))['tutorials']
+    positions = {item['id']: index for index, item in enumerate(manifest, 1)}
+    if len(positions) != len(manifest):
+        raise ValueError('The App walkthrough manifest repeats an ID')
+    for lesson in selected or records:
+        cards = lesson_cards(records[lesson])
+        if not any('expectChi2' in card for card in cards):
+            if selected:
+                raise ValueError(f'{lesson}: no numerical App checks are recorded')
+            continue
+        tutorial = f'lesson-{lesson}'
+        selector = f'tutorials-{positions[tutorial]:02d}-'
+        folder = output / f'{tutorial}-result-check'
+        folder.mkdir(parents=True, exist_ok=True)
+        executable = os.environ.get('EDI_DOCS_APP') or str(ROOT / 'build/app/app/edi_app')
+        with tempfile.TemporaryDirectory(prefix='profile-', dir=folder) as temp:
+            profile = Path(temp).resolve()
+            runtime = profile / 'runtime'
+            runtime.mkdir(mode=0o700)
+            (profile / 'tmp').mkdir()
+            env = {
+                **os.environ,
+                'XDG_CONFIG_HOME': str(profile / 'config'),
+                'XDG_DATA_HOME': str(profile / 'data'),
+                'XDG_CACHE_HOME': str(profile / 'cache'),
+                'XDG_RUNTIME_DIR': str(runtime),
+                'TMPDIR': str(profile / 'tmp'),
+                'EDI_DEMO_THEME': 'light',
+                'EDI_DEMO_TUTORIAL_SIZE': '1440x900',
+                'EDI_CAPTURE_WIDTH': '1440',
+                'EDI_CAPTURE_HEIGHT': '900',
+                'EDI_DEMO_CHECK_LESSON_RESULTS': '1',
+                'EDI_TUTORIALS_DIR': str(TUTORIALS),
+            }
+            env.pop('EDI_DEMO_REPORT_ONLY', None)
+            env.pop('EDI_DEMO_STEP_SHOTS', None)
+            env.pop('EDI_DEMO_TUTORIAL_SHOTS', None)
+            log = folder / 'replay.log'
+            with log.open('wb') as stream:
+                proc = subprocess.Popen(
+                    [
+                        'bash',
+                        '-c',
+                        (
+                            'source tools/ci/app-platform.sh; app_capture_platform docs-lessons '
+                            '|| exit; "$1" --demo "$2" --demo-only "$3"'
+                        ),
+                        '--',
+                        executable,
+                        str(profile / 'frames'),
+                        selector,
+                    ],
+                    cwd=ROOT,
+                    env=env,
+                    stdout=stream,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+                try:
+                    code = proc.wait(timeout=240)
+                except subprocess.TimeoutExpired:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait()
+                    print(f'{tutorial}: App walkthrough timed out; see {log}', file=sys.stderr)
+                    return False
+            if code:
+                print(f'{tutorial}: App walkthrough failed ({code}); see {log}', file=sys.stderr)
+                return False
+            try:
+                result_receipt(log.read_text(encoding='utf-8', errors='replace'), tutorial, cards)
+            except ValueError as exc:
+                print(f'{exc}; see {log}', file=sys.stderr)
+                return False
+        print(
+            f'replay_plans: {tutorial} completed {len(cards)} cards and verified its fit results'
+        )
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('output', type=Path)
     parser.add_argument('plans', nargs='*', type=Path)
+    parser.add_argument('--checked-lessons', nargs='+', metavar='LESSON')
     args = parser.parse_args(argv)
+    if args.checked_lessons:
+        if args.plans:
+            parser.error('--checked-lessons and PLAN files cannot be combined')
+        _, records = lesson_pages.load()
+        invalid = set(args.checked_lessons) - records.keys()
+        if invalid or len(args.checked_lessons) != len(set(args.checked_lessons)):
+            parser.error(f'Expected unique lesson IDs, unknown IDs: {sorted(invalid)}')
+        return int(not replay_results(args.output, args.checked_lessons))
     runs = [(plan, 0) for plan in args.plans] or [(plan, 0) for plan in PLANS]
     if not args.plans:
         runs += lesson_plans(args.output)
@@ -81,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:
             f'replay_plans: {plan.name}: {len(steps)} steps, actions '
             f'{estimate["action_minutes"]:.1f} min, reading {estimate["reading_minutes"]:.1f} min'
         )
-    return 0
+    return 0 if args.plans or replay_results(args.output) else 1
 
 
 if __name__ == '__main__':
