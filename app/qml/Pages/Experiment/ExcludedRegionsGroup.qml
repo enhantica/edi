@@ -135,7 +135,7 @@ Column {
         }
     }
 
-    // Append new region, and Estimate: the regions the detector finds in the measured data added (edi ADR-0117), placed
+    // Append new region, and Estimate: the regions the detector finds in the measured data added (edi ADR-0126), placed
     // and styled as the Linked structures group's two. Two at equal widths.
     Row {
         id: regionButtons

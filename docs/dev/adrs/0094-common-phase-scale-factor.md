@@ -18,7 +18,7 @@ overlap. edi decides when to apply it.
 
 ## Decision
 
-1. **When.** Measured data loaded into an experiment, or the explicit Estimate action. **Amended 2026-11-30 (ADR-0117):**
+1. **When.** Measured data loaded into an experiment, or the explicit Estimate action. **Amended 2026-11-30 (ADR-0126):**
    on a load the factor is the load popup's **Automatic scale** box, checked by default; unchecked, the load keeps
    the entered scales. Phase membership/target/enabled
    edits request one preview and keep the entered scales (amended 2026-11-19, feedback 93). A

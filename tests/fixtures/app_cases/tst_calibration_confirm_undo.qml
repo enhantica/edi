@@ -4,7 +4,7 @@ import QtTest
 
 import edi.app
 
-// Undo of a calibration edit restores whether the value was supplied, not only its number (ADR-0117): a new
+// Undo of a calibration edit restores whether the value was supplied, not only its number (ADR-0126): a new
 // experiment's start wavelength confirmed unchanged is one Undo step, and Undo makes it a start value again; after a
 // changed number, Undo restores both.
 TestCase {

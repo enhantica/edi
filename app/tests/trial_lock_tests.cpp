@@ -190,7 +190,7 @@ private slots:
         const QUrl data = QUrl::fromLocalFile(QString::fromUtf8(EDI_SOURCE_DIR) + "/app/tutorials/files/hrpt.xye");
         ProjectViewModel project(lbcoProject(std::nullopt), nullptr);  // HRPT's LBCO wavelength, 1.494 Å
         QSignalSpy notes(&project, &ProjectViewModel::information);
-        // The load's popup answered with its defaults (edi ADR-0117): the background estimated automatically, the scale.
+        // The load's popup answered with its defaults (edi ADR-0126): the background estimated automatically, the scale.
         QVERIFY(wait_for_load_answered(project, project.loadData(0, data)));
         {
             const edi::Project& live = *project.assistantProject();
@@ -345,7 +345,7 @@ private slots:
         QCOMPARE(messages.keys(WarningListModel::fileKey(QStringLiteral("text-apply:"), relative, {})).size(), 1);
     }
     // Several files loaded as separate experiments: each new one takes the scale and its estimated background (edi
-    // ADR-0117's defaults), and one Undo takes all of it back.
+    // ADR-0126's defaults), and one Undo takes all of it back.
     void separateExperimentsKeepTheBackgroundPoint() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -375,13 +375,13 @@ private slots:
             QCOMPARE(edi::background_estimate_mode(*alone.experiments[0]), std::string("auto"));
             QVERIFY(std::abs(peakRatioOf(alone) - 1.0) < 1e-6);
         }
-        // The one Undo takes the batch, the joint mode and the shown experiment back (edi ADR-0117).
+        // The one Undo takes the batch, the joint mode and the shown experiment back (edi ADR-0126).
         project.undo();
         QCOMPARE(project.assistantProject()->experiments.size(), std::size_t(1));
         QCOMPARE(project.assistantProject()->fitting_mode, mode_before);
         QCOMPARE(project.currentExperimentIndex(), 0);
     }
-    // A start value nobody set is one definition across the editor, the file and the popup (edi ADR-0117): a new
+    // A start value nobody set is one definition across the editor, the file and the popup (edi ADR-0126): a new
     // experiment's wavelength is a placeholder, saved as `?` and read back unsupplied; confirming the shown 1 on the Main
     // tab is a write, saved as the number and read back supplied.
     void placeholderWavelengthSurvivesSaveAndOpen() {

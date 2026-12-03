@@ -633,7 +633,7 @@ void set_parametric_shared(Project& project, Parameter& parameter, bool shared) 
     if (shared_row(project, key)) {
         return;
     }
-    // Sharing writes the shown row's value to every other copy, so each copy's experiment must accept it (edi ADR-0117):
+    // Sharing writes the shown row's value to every other copy, so each copy's experiment must accept it (edi ADR-0126):
     // checked before the group, its starts or any value changes.
     if (active(project)) {
         if (const std::string refusal = peer_write_refusal(project, group_members(project, key), parameter);
@@ -751,7 +751,7 @@ std::vector<std::string> settle_parametric_shared(Project& project) {
                 if (member == each.parameter) listed = member;
             }
         }
-        // A group whose value another copy's experiment refuses (edi ADR-0117) is dropped, and no copy is changed.
+        // A group whose value another copy's experiment refuses (edi ADR-0126) is dropped, and no copy is changed.
         if (active(project) && members.size() > 1 && listed != nullptr) {
             if (const std::string refusal = peer_write_refusal(project, members, *listed); !refusal.empty()) {
                 notes.push_back("shared parameter '" + key + "' dropped: " + refusal);

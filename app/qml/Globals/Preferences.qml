@@ -66,7 +66,7 @@ QtObject {
         ApplicationInfo.storeSettings();
     }
     property bool autoCollapse: true
-    // Whether loading measured data shows the popup of its options when it asks no essential value (edi ADR-0117); off,
+    // Whether loading measured data shows the popup of its options when it asks no essential value (edi ADR-0126); off,
     // the defaults apply silently. A missing wavelength or TOF conversion is asked either way.
     property bool askDataLoadOptions: true
     // The folder every Save image starts in, the last one an image was saved to; empty until then, when the

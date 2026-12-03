@@ -1,4 +1,4 @@
-# 0117. Loading measured data: essential values and automatic options
+# 0126. Loading measured data: essential values and automatic options
 
 - **Status:** Proposed
 - **Date:** 2026-11-30

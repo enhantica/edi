@@ -350,7 +350,7 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
         check_essential(project, experiment, item, value);
         writes.emplace_back(item, value);
     }
-    // The one calibration check (edi ADR-0117), on all of the answers together, before the first write.
+    // The one calibration check (edi ADR-0126), on all of the answers together, before the first write.
     {
         CalibrationWrites checked(writes.begin(), writes.end());
         if (const auto refusals = calibration_refusals(experiment, checked); !refusals.empty())

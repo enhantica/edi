@@ -6505,7 +6505,7 @@ bool DemoDriver::perform(const QString& action) {
         auto* session = engine ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
         if (!path.isEmpty() && session != nullptr && session->project() != nullptr) {
             // Read off the GUI thread (edi ADR-0110): the capture after this step shows the loaded data. The load's
-            // options popup (edi ADR-0117) is answered with its defaults, so the step still ends with the data in.
+            // options popup (edi ADR-0126) is answered with its defaults, so the step still ends with the data in.
             ProjectViewModel& project = *session->project();
             LoadWait waited = wait_for_load_question(project, project.loadDataInto(project.currentExperiment(), QUrl::fromLocalFile(path)));
             if (waited == LoadWait::asking) {

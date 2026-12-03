@@ -5,7 +5,7 @@ import QtTest
 import edi.app
 
 // A shared second wavelength typed in one experiment is written to every experiment of its group, so it is checked in
-// each (ADR-0117): a value one experiment accepts (its ratio is 0) is refused when it would leave another's ratio
+// each (ADR-0126): a value one experiment accepts (its ratio is 0) is refused when it would leave another's ratio
 // without a second wavelength, and nothing is written.
 TestCase {
     id: test

@@ -431,7 +431,7 @@ static void refuse_estimated(const edi::detail::RowLink* link) {
     }
 }
 
-// The calibration items' one check (edi::calibration_refusals, edi ADR-0117) for a write of `value` (nullopt clears)
+// The calibration items' one check (edi::calibration_refusals, edi ADR-0126) for a write of `value` (nullopt clears)
 // into `field` of `experiment`; a field that is no calibration item passes.
 static void check_calibration_write(const edi::ExperimentBase* experiment, const void* field,
                                     std::optional<double> value) {
@@ -2845,7 +2845,7 @@ NB_MODULE(_edi, m) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
                 check_range(p.spec, value, p.spec ? p.spec->name : "value");
-                // The calibration items' one check (edi ADR-0117), for this parameter and every member of its shared
+                // The calibration items' one check (edi ADR-0126), for this parameter and every member of its shared
                 // group that the value is forwarded to, before anything is written; outside a project, against the
                 // experiment the handle came from.
                 edi::Project* owner = project_of(p);
@@ -4341,7 +4341,7 @@ NB_MODULE(_edi, m) {
             }
             return nb::tuple(ids);
         })
-        // The regions crysta detects in a measured powder pattern (edi ADR-0117 §4, crysta ADR-0139): a
+        // The regions crysta detects in a measured powder pattern (edi ADR-0126 §4, crysta ADR-0139): a
         // constant-wavelength pattern's direct beam, a time-of-flight pattern's unreliable ends, as (start, end)
         // rows; excluded_regions.auto_detect() writes them.
         .def("_detected_regions", [](const edi::ExperimentBase& self) {
@@ -4367,7 +4367,7 @@ NB_MODULE(_edi, m) {
                 }
                 return nb::tuple(out);
             },
-            "The values this experiment's type needs that a measured-data file cannot supply (edi ADR-0117): the "
+            "The values this experiment's type needs that a measured-data file cannot supply (edi ADR-0126): the "
             "wavelength of constant-wavelength data (with the second line and its ratio for X-ray powder data), the "
             "d-to-TOF conversion of time-of-flight powder data (offset, linear DIFC, quadratic DIFA); each a dict of "
             "item, label, unit, value, known (set by the user, a file or a project, so not the start value a new "

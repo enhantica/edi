@@ -10,7 +10,7 @@ import EasyApplication.Gui.Components as EaComponents
 
 import edi.app
 
-// Loading measured data (edi ADR-0117): after the files are read and before their data goes into the experiments, one
+// Loading measured data (edi ADR-0126): after the files are read and before their data goes into the experiments, one
 // popup asks only what the files cannot supply (the wavelength, the d-to-TOF conversion, for the experiments that lack
 // it), in one row of the sidebar's own fields, then offers the three automatic starting steps as plain check boxes,
 // each checked on every load (the owner, 2026-11-30), each with at most two lines saying what it does and where it is
@@ -167,7 +167,7 @@ AppDialog {
         width: dialog.contentWidth
         spacing: EaStyle.Sizes.fontPixelSize * 0.5
 
-        // The values the files cannot supply, first (ADR-0117 §1), for the experiments that lack them: one row of the
+        // The values the files cannot supply, first (ADR-0126 §1), for the experiments that lack them: one row of the
         // sidebar's fields, title above and unit inside, sharing the row equally from the check boxes' left edge, with no
         // heading above it (the owner, 2026-12-03).
         Row {

@@ -14,7 +14,7 @@ namespace edi_app {
 // result straight away, `wait_for_load(project, project.loadData(...))`, so the load it names is the one that call
 // started. False when the route refused in the call; otherwise whether that load, and no other, ended with the data
 // in the project, waiting at most `timeout_ms`. The refusal, if any, is the project's lastError. A load that stops to
-// ask its options in the popup (edi ADR-0117) settles only once the popup is answered: a caller that needs the data
+// ask its options in the popup (edi ADR-0126) settles only once the popup is answered: a caller that needs the data
 // answers it as a user would, or uses wait_for_load_question below to show it first.
 inline bool wait_for_load(ProjectViewModel& project, bool started, int timeout_ms = 120000) {
     const int load = project.startedDataLoad();
@@ -40,7 +40,7 @@ inline bool wait_for_load(ProjectViewModel& project, bool started, int timeout_m
     return settled && loaded;
 }
 
-// The same wait, ending also when the load stops to ask its options (edi ADR-0117): for a walkthrough that shows the
+// The same wait, ending also when the load stops to ask its options (edi ADR-0126): for a walkthrough that shows the
 // popup and answers it in a later step. Returns `settled` with the data in, `asking` with the popup open, or
 // `refused`; the caller settles an `asking` load itself (the popup's OK, or applyDataLoadDefaults).
 // Waits for load `load`'s settle alone (after a popup was answered), as wait_for_load does for a fresh call.

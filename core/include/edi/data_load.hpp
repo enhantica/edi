@@ -2,7 +2,7 @@
 #ifndef EDI_DATA_LOAD_HPP
 #define EDI_DATA_LOAD_HPP
 
-// Loading measured data (edi ADR-0117): the values an experiment's type needs that a data file cannot supply, and the
+// Loading measured data (edi ADR-0126): the values an experiment's type needs that a data file cannot supply, and the
 // automatic starting steps a load offers, worked out on a detached copy of the project and published with the data
 // in its one undo step.
 
@@ -22,7 +22,7 @@ namespace edi {
 inline constexpr double kStartWavelength = 1.0;
 inline constexpr double kStartDtofLinear = 7000.0;
 
-/// One value an experiment's type needs that a measured-data file cannot supply (ADR-0117 §1). A type's values are a
+/// One value an experiment's type needs that a measured-data file cannot supply (ADR-0126 §1). A type's values are a
 /// set read from one source (an X-ray tube's lines, a bank's d-to-TOF conversion): the first is the one a calculation
 /// cannot do without, and the others are asked with it, so they count as known when it is.
 struct EssentialValue {
@@ -43,10 +43,10 @@ std::vector<EssentialValue> essential_values(const ExperimentBase& experiment);
 /// Those not known: what a load asks.
 std::vector<EssentialValue> missing_essential_values(const ExperimentBase& experiment);
 
-// The X-ray pair's joint rule, the loader's (edi ADR-0117): a non-zero second to first intensity ratio needs a positive
+// The X-ray pair's joint rule, the loader's (edi ADR-0126): a non-zero second to first intensity ratio needs a positive
 // second wavelength, an absent one counting as 0. Empty when the pair is valid, else the refusal.
 std::string doublet_refusal(double wavelength_2, double ratio);
-// The calibration items' one check (edi ADR-0117): every writer of a wavelength, the X-ray pair or a d-to-TOF term
+// The calibration items' one check (edi ADR-0126): every writer of a wavelength, the X-ray pair or a d-to-TOF term
 // (the popup's preflight and apply, the Main tab, Python's setters) passes it before its first write. `writes` are the
 // values the writer gives the items of `experiment`, by item; nullopt clears an optional item, which then counts 0.
 // Each value must be a number in its range, and the X-ray pair valid as the writes leave it together. Returns each
@@ -60,7 +60,7 @@ std::vector<std::pair<std::string, std::string>> calibration_refusals(const Expe
 std::string calibration_item(const ExperimentBase& experiment, const void* field);
 // Value writes by parameter: a number, or nullopt to clear an optional item.
 using ValueWrites = std::vector<std::pair<const Parameter*, std::optional<double>>>;
-// The check every value write passes before its first write, whoever writes (edi ADR-0117): each written calibration
+// The check every value write passes before its first write, whoever writes (edi ADR-0126): each written calibration
 // item against the experiment that holds it, with that experiment's other writes of the same call (calibration_refusals).
 // The experiment is the one in `project` holding the parameter, else the one the parameter's handle reached (an
 // experiment outside any project, as a Python factory returns it). A parameter that is no calibration item passes.
@@ -79,7 +79,7 @@ struct DetectedRegion {
     std::string reason;
 };
 /// The low-angle direct-beam region of a constant-wavelength powder pattern, as crysta detects it (crysta ADR-0139).
-/// None when the edge is not clearly present, and never for time-of-flight or single-crystal data (ADR-0117 §4).
+/// None when the edge is not clearly present, and never for time-of-flight or single-crystal data (ADR-0126 §4).
 std::optional<DetectedRegion> detect_direct_beam(const ExperimentBase& experiment);
 /// Every region the measured powder pattern asks to exclude (crysta ADR-0139): a constant-wavelength pattern's direct
 /// beam, a time-of-flight pattern's unreliable ends (the owner, 2026-12-03). None for single-crystal data.
@@ -89,7 +89,7 @@ std::vector<DetectedRegion> detect_excluded_regions(const ExperimentBase& experi
 std::vector<std::pair<double, double>> direct_beam_regions(bool constant_wavelength, const std::vector<double>& x,
                                                            const std::vector<double>& y);
 
-/// The choices a measured-data load applies with the data (ADR-0117 §2): three plain steps, each on unless unchecked.
+/// The choices a measured-data load applies with the data (ADR-0126 §2): three plain steps, each on unless unchecked.
 struct DataLoadOptions {
     /// Answers to the essential values, item and value; written to an experiment only where it does not know the
     /// value itself, so one answer serves a batch without overwriting a file-supplied value.

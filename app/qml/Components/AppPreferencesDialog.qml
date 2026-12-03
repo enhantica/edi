@@ -604,7 +604,7 @@ AppDialog {
                     }
                 }
             }
-            // Loading measured data (edi ADR-0117): the popup of the automatic options, or the defaults silently.
+            // Loading measured data (edi ADR-0126): the popup of the automatic options, or the defaults silently.
             TabRow {
                 Field {
                     label: qsTr("Loading measured data")

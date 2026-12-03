@@ -64,7 +64,7 @@ bool set_group_free(Project& project, Parameter& parameter, bool free);
 /// ADR-0116: one value per shared group: writes it to every member through write_values.
 void set_group_value(Project& project, Parameter& parameter, double value);
 
-/// The app's value writer (edi ADR-0117): checks every write together (value_write_refusal), then assigns each under
+/// The app's value writer (edi ADR-0126): checks every write together (value_write_refusal), then assigns each under
 /// its range (assign_value, which marks it supplied). A refusal throws before the first write.
 void write_values(Project& project, const std::vector<std::pair<Parameter*, double>>& writes);
 

@@ -132,7 +132,7 @@
 namespace edi {
 namespace {
 
-// A start value nobody set (edi ADR-0117) crosses as the item crysta declares unknown and writes as `?` (crysta
+// A start value nobody set (edi ADR-0126) crosses as the item crysta declares unknown and writes as `?` (crysta
 // ADR-0140): the wavelength of a constant-wavelength experiment, the d-to-TOF conversion of a time-of-flight powder.
 static_assert(kStartWavelength == crysta::kUnknownWavelength);
 static_assert(kStartDtofLinear == crysta::kUnknownDtofLinear);
@@ -8136,7 +8136,7 @@ std::array<int, 3> reflection_class(const Project& project, std::size_t experime
 }
 
 // The direct beam's region, or a time-of-flight pattern's unreliable ends, crysta's rule (crysta ADR-0139; edi
-// ADR-0117 §4), on the pattern's arrays.
+// ADR-0126 §4), on the pattern's arrays.
 std::vector<std::pair<double, double>> direct_beam_regions(bool constant_wavelength, const std::vector<double>& x,
                                                            const std::vector<double>& y) {
     return crysta::detect_direct_beam_regions(

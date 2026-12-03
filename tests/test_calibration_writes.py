@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Every write of an X-ray pair item is checked against the experiment holding it (ADR-0117).
+"""Every write of an X-ray pair item is checked against the experiment holding it (ADR-0126).
 
 A ratio above 0 needs a second wavelength above 0, the same rule a saved file is loaded under.
 These cases are the two writers review found unchecked: a parameter handle of an experiment that

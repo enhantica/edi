@@ -335,7 +335,7 @@ std::optional<bool> DemoDriver::documentationAction(const QString& action) {
         auto* session = session_for(window_);
         const auto file = action.mid(12);
         // The load reads off the GUI thread (edi ADR-0110): the step goes on once it has ended, as the user would, or
-        // once the load's options popup is open (edi ADR-0117), which the next step answers (choose:OK).
+        // once the load's options popup is open (edi ADR-0126), which the next step answers (choose:OK).
         if (!session || !session->project() || !QFileInfo(file).isFile() ||
             wait_for_load_question(*session->project(), session->project()->loadData(0, QUrl::fromLocalFile(file))) ==
                 LoadWait::refused) {

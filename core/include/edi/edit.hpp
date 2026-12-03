@@ -108,7 +108,7 @@ struct RelationsUndo {
         double value = 0.0;
         std::optional<double> uncertainty;
         bool free = false;
-        bool placeholder = false;  // not yet supplied (edi ADR-0117): Undo of a confirmation restores it
+        bool placeholder = false;  // not yet supplied (edi ADR-0126): Undo of a confirmation restores it
     };
     std::vector<ParameterAlias> aliases;
     std::vector<ParameterConstraint> constraints;
@@ -1287,7 +1287,7 @@ class Edit {
     static Edit append_excluded_region(ExperimentBase& experiment, double start, double end) {
         return appending(experiment.excluded_regions, ExcludedRegion(start,end));
     }
-    // Several regions at once, one edit and so one Undo step (a time-of-flight pattern's two detected ends, edi ADR-0117).
+    // Several regions at once, one edit and so one Undo step (a time-of-flight pattern's two detected ends, edi ADR-0126).
     static Edit append_excluded_regions(ExperimentBase& experiment, std::vector<std::pair<double, double>> regions) {
         return Edit(ResultOperation{}, [&experiment, regions = std::move(regions)] {
             ExcludedRegion* last = nullptr;

@@ -5,7 +5,7 @@ import QtTest
 import edi.app
 import edi.app.test
 
-// A copied scan's folder belongs to its own load (ADR-0117). Another load refused while the first one's edit is being
+// A copied scan's folder belongs to its own load (ADR-0126). Another load refused while the first one's edit is being
 // published, here one started by a notification of that publication, does not remove it: the first load settles as
 // loaded and the project keeps every copied file.
 TestCase {

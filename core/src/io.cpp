@@ -682,7 +682,7 @@ void read_spec_into(const Block& block, Parameter& field, const std::string& whe
     const std::string& token = block.require(field.spec->edi_names[0], where);
     if (token == "?") {
         if (const std::optional<double> start = placeholder_start(*field.spec)) {
-            // A start value nobody set (edi ADR-0117): read back as the start, still unsupplied.
+            // A start value nobody set (edi ADR-0126): read back as the start, still unsupplied.
             Parameter parameter(*start);
             parameter.spec = field.spec;
             read_into(field, parameter, where);
@@ -696,7 +696,7 @@ void read_spec_into(const Block& block, Parameter& field, const std::string& whe
 // The two spec-driven reads for presence-CREATED parameters (the CW scalars and the optional
 // absorption pair), which have no pre-attached field to read into. Tag from the spec's canonical
 // first edi name; parsed value range-checked exactly as read_into does.
-// A start value nobody set (edi ADR-0117) is written as CIF's unknown `?` and read back as the start value, still
+// A start value nobody set (edi ADR-0126) is written as CIF's unknown `?` and read back as the start value, still
 // unsupplied; only the two items a new experiment is built with carry one.
 std::optional<double> placeholder_start(const ParameterSpec& spec) {
     if (&spec == &spec::instrument_wavelength) return kStartWavelength;
@@ -2673,7 +2673,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                             "_instrument.setup_wavelength_2 is " + shown(wavelength_2) +
                                 ", outside its domain [0, inf) angstroms");
             }
-            if (!doublet_refusal(wavelength_2, ratio).empty()) {  // the writers' rule (edi ADR-0117)
+            if (!doublet_refusal(wavelength_2, ratio).empty()) {  // the writers' rule (edi ADR-0126)
                 fail_domain(where, "doublet-domain",
                             "_instrument.setup_wavelength_2_to_1_ratio is " + shown(ratio) +
                                 " but _instrument.setup_wavelength_2 is 0: a second component needs "
@@ -3798,7 +3798,7 @@ BraggPdExperiment simulation_experiment(const std::string& name, const Experimen
             text += structure_id + " 1.\n";
         }
     }
-    // The wavelength or the d-to-TOF conversion is a placeholder until somebody sets it (edi ADR-0117).
+    // The wavelength or the d-to-TOF conversion is a placeholder until somebody sets it (edi ADR-0126).
     BraggPdExperiment built = experiment_from_edi_text(text);
     if (constant_wavelength) {
         if (built.instrument.setup_wavelength) built.instrument.setup_wavelength->placeholder = true;

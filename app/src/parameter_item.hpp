@@ -48,7 +48,7 @@ class ParameterItem : public QObject {
     // True for an auto-mode background's point intensity or term coefficient (ADR-0040): the estimate owns the value,
     // so a page shows it locked and a value write refuses; it can still be freed or fixed.
     Q_PROPERTY(bool estimated READ isEstimated NOTIFY estimatedChanged)
-    // A start value nobody set yet (Parameter::placeholder, edi ADR-0117): the editor writes the shown spelling too.
+    // A start value nobody set yet (Parameter::placeholder, edi ADR-0126): the editor writes the shown spelling too.
     Q_PROPERTY(bool placeholder READ isPlaceholder NOTIFY placeholderChanged)
     // Why the value is non-physical though in range (an anisotropic tensor with a negative eigenvalue); empty if not.
     Q_PROPERTY(QString domainWarning READ domainWarning NOTIFY domainWarningChanged)

@@ -554,7 +554,7 @@ ProjectViewModel::ProjectViewModel(edi::Project project, QObject* parent, const 
 void ProjectViewModel::retire() noexcept {
     if (retired_) return;
     retired_ = true;
-    // A load waiting in its popup or preparing its plan owns a copied scan folder (edi ADR-0117): the project closing
+    // A load waiting in its popup or preparing its plan owns a copied scan folder (edi ADR-0126): the project closing
     // removes it, since no job will.
     if (pending_load_) {
         pending_load_->cancelled->store(true);
@@ -1100,7 +1100,7 @@ void ProjectViewModel::finishWidgetCreation(const std::shared_ptr<WidgetCreation
 void ProjectViewModel::noteLoaded(const LoadNotes& notes) {
     for (const auto& [name, outcome] : notes) noteLoaded(QString::fromStdString(name), outcome);
 }
-// What a load's options did to an experiment, in Messages (edi ADR-0117): each essential value set, each region added,
+// What a load's options did to an experiment, in Messages (edi ADR-0126): each essential value set, each region added,
 // the background estimate, and the common scale factor's own notes.
 void ProjectViewModel::noteLoaded(const QString& name, const edi::DataLoadOutcome& outcome) {
     for (const edi::EssentialValue& value : outcome.essentials)
@@ -2757,7 +2757,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
     run_in_background([self, base, revision, folder, names = std::move(names), copy, id, cancelled]() mutable {
         auto next = std::make_shared<edi::Project>(*base);
         QString error, freshRoot, target;
-        // The series' experiments as the load's options path asks about them (edi ADR-0117).
+        // The series' experiments as the load's options path asks about them (edi ADR-0126).
         std::vector<std::size_t> produced;
         std::vector<std::string> firsts;
         std::vector<ReadPreview> previews;
@@ -2884,7 +2884,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                                  "loaded. Load them again.");
                 }
                 if (refusal.isEmpty()) {
-                    // The series through the load's options path (edi ADR-0117): the popup for its experiments, the
+                    // The series through the load's options path (edi ADR-0126): the popup for its experiments, the
                     // options on `next` off the GUI thread, then one undoable replacement; the pending load keeps
                     // the copied folder, which goes when the load is refused or dropped.
                     PendingLoad series = std::move(*self->pending_load_);
@@ -2981,7 +2981,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     }
     const edi::BraggPdExperiment& source = *base.experiments[static_cast<std::size_t>(index)];
     const auto fileName = [](const QUrl& url) { return QFileInfo(url.toLocalFile()).fileName(); };
-    // The replacement as a plan (edi ADR-0117): the options on `next` off the GUI thread, then one undoable change.
+    // The replacement as a plan (edi ADR-0126): the options on `next` off the GUI thread, then one undoable change.
     // `after` runs once it is published; `on_refused` when it is not (a copied scan's folder goes).
     const auto stage = [this, self, refuse](edi::Project next, std::vector<std::size_t> produced,
                                             std::vector<std::string> sources, std::function<void()> after,
@@ -3076,7 +3076,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
     if (!asScan) {
         // One experiment per file, its setup the selected experiment's, its name the file's (unique in the project).
         std::vector<edi::BraggPdExperiment> batch;
-        std::vector<std::string> sources;  // each batch entry's file, for the load's options (edi ADR-0117)
+        std::vector<std::string> sources;  // each batch entry's file, for the load's options (edi ADR-0126)
         for (const QUrl& file : files) {
             edi::PlainDataLoad read;
             try {
@@ -3118,7 +3118,7 @@ bool ProjectViewModel::loadDatasetsNow(ExperimentViewModel* experiment, const QL
                          },
                          nullptr);
         }
-        // The new experiments on a copy of the project (edi ADR-0117): the options there, the addition as one edit
+        // The new experiments on a copy of the project (edi ADR-0126): the options there, the addition as one edit
         // whose undo removes them.
         LoadPlan plan;
         plan.revision = revision_;
@@ -3411,7 +3411,7 @@ bool ProjectViewModel::loadDataIntoNewExperimentNow(const QUrl& file, const QStr
     };
     stage(std::move(read->experiment));
     for (auto& more : read->more) stage(std::move(more));
-    // The new experiments on a copy of the project (edi ADR-0117): the options there, the addition as one edit.
+    // The new experiments on a copy of the project (edi ADR-0126): the options there, the addition as one edit.
     LoadPlan plan;
     plan.revision = revision_;
     plan.next = std::make_shared<edi::Project>(project);
@@ -3730,7 +3730,7 @@ QString ProjectViewModel::replaceData(int index, edi::BraggPdExperiment replacem
     keepUntilModelGone(before, held);
     QString error;
     try {
-        // The replacement arrives prepared (edi ADR-0117: its data, excluded regions, background and scales worked out
+        // The replacement arrives prepared (edi ADR-0126: its data, excluded regions, background and scales worked out
         // on a copy), so the one edit only swaps it in; an undo restores the experiment as it was.
         const EditOutcome result = applyEdit(edi::Edit::load_data(project, *before, std::move(replacement)), true, restoring);
         if (input && input->consumed) input->outcome = result;
@@ -3843,7 +3843,7 @@ bool ProjectViewModel::loadDataNow(int index, const QUrl& file) {
         input->points = load.points; input->skipped = load.skipped; input->nonpositive = load.nonpositive;
         input->duplicates = load.duplicates; input->reordered = load.reordered; input->derived = load.derived;
     }
-    // The project as the load leaves it, on a copy (edi ADR-0117): the options are worked out there, off the GUI
+    // The project as the load leaves it, on a copy (edi ADR-0126): the options are worked out there, off the GUI
     // thread when the route started in the background, and the live project takes the result as one edit.
     LoadPlan plan;
     plan.revision = revision_;
@@ -4206,7 +4206,7 @@ bool ProjectViewModel::startDataLoad(DataLoadOrder order) {
             } catch (const std::exception& refusal) {
                 outcome.error = QString::fromUtf8(refusal.what());
             }
-            // The load as the popup will ask about it (edi ADR-0117), worked out here, off the GUI thread: the
+            // The load as the popup will ask about it (edi ADR-0126), worked out here, off the GUI thread: the
             // experiments the read makes on its base, each with the detector's regions and the values it lacks.
             if (outcome.read && wanted.base && !cancelled->load()) {
                 try {
@@ -4279,7 +4279,7 @@ void ProjectViewModel::finishDataLoad(int id, std::map<std::string, ReadOutcome>
 }
 
 void ProjectViewModel::askOrProceed(PendingLoad pending, std::map<std::string, ReadOutcome> outcomes) {
-    // The load options popup (edi ADR-0117): asking, the load waits here with its reads and its target's removal
+    // The load options popup (edi ADR-0126): asking, the load waits here with its reads and its target's removal
     // still watched; applyDataLoad or cancelDataLoad ends it.
     const QVariantMap question = dataLoadQuestionFor(pending.previews);
     if (!question.isEmpty()) {
@@ -4450,7 +4450,7 @@ void ProjectViewModel::publishLoadPlan(int id, LoadNotes notes, const QString& e
 }
 
 bool ProjectViewModel::stageLoadPlan(LoadPlan plan) {
-    plan.path = project_->path;  // the save location the plan was built against (edi ADR-0117)
+    plan.path = project_->path;  // the save location the plan was built against (edi ADR-0126)
     if (second_phase_) {
         staged_plan_ = std::move(plan);
         return true;
@@ -4593,7 +4593,7 @@ void ProjectViewModel::setAskDataLoadOptions(bool ask) {
     emit askDataLoadOptionsChanged();
 }
 
-// The popup's question (edi ADR-0117): the essential values the experiments lack, each naming the files it is for
+// The popup's question (edi ADR-0126): the essential values the experiments lack, each naming the files it is for
 // (asked whatever the Settings switch says), the three steps (every one on) and the regions the detector proposes,
 // per file.
 QVariantMap ProjectViewModel::dataLoadQuestionFor(const std::vector<ReadPreview>& previews) const {
@@ -8047,7 +8047,7 @@ edi::Edit ProjectViewModel::valueEdit(edi::Parameter& parameter, double value) {
 QString ProjectViewModel::assign_parameter_value(edi::Parameter& parameter, double value) {
     if (const auto refusal = value_refusal(parameter); !refusal.isEmpty()) return refusal;
     // The X-ray pair as this value leaves it in every experiment it reaches (a shared group), refused as loading the
-    // saved file would refuse it (edi ADR-0117). The edit's own write_values checks the same writes again.
+    // saved file would refuse it (edi ADR-0126). The edit's own write_values checks the same writes again.
     edi::ValueWrites writes;
     for (const edi::Parameter* member : edi::shared_group(*project_, parameter)) writes.emplace_back(member, value);
     if (const std::string pair = edi::value_write_refusal(project_.get(), writes); !pair.empty()) {
@@ -8065,7 +8065,7 @@ QString ProjectViewModel::assign_parameter_value(edi::Parameter& parameter, doub
             return pending;
         }
         // Equal values outside the admissible range must still reach the original refusal; confirming a start value
-        // nobody set yet (Parameter::placeholder, edi ADR-0117) is a write, whatever the number.
+        // nobody set yet (Parameter::placeholder, edi ADR-0126) is a write, whatever the number.
         if (parameter.value.get() == value && !parameter.placeholder && (!parameter.spec ||
             !(value < parameter.spec->range.min || value > parameter.spec->range.max))) return {};
         if (const QString refusal = wavelengthRefusal(parameter, value); !refusal.isEmpty()) {
@@ -8223,7 +8223,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
         preview_->apply(change, applied, applied_result);
         result.applied = *applied;
         // A load's publication applied: its copied folder is the project's from here, whatever is announced next
-        // (edi ADR-0117, the copy's states).
+        // (edi ADR-0126, the copy's states).
         if (result.applied && load != 0) settleApplied(load);
         if (result.applied && fit_) fit_->invalidateFitUndo();
         if (!self || retired_) { result.message = applied_warning; return result; }
@@ -8336,7 +8336,7 @@ ProjectViewModel::EditOutcome ProjectViewModel::applyEdit(const edi::Edit& chang
     } catch (...) {
         result.applied = *applied;
         // A load's publication applied: its copied folder is the project's from here, whatever is announced next
-        // (edi ADR-0117, the copy's states).
+        // (edi ADR-0126, the copy's states).
         if (result.applied && load != 0) settleApplied(load);
         if (result.applied && fit_) fit_->invalidateFitUndo();
         if (!self || retired_) {
