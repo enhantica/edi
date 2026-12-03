@@ -289,6 +289,10 @@ def verify_source(source: dict, head: str, route: str, api) -> str | dict | None
     if not match:
         if urlsplit(location).hostname == 'github.com':
             raise ReceiptError('source run on GitHub must identify an edi attempt or artifact')
+        if route in HOSTED_STEPS:
+            raise ReceiptError(
+                f'{route}: the release requires a hosted Tests source for this route'
+            )
         custodian = source.get('custodian')
         if not isinstance(custodian, str) or not custodian.strip():
             raise ReceiptError('private source run needs an approved evidence custodian')

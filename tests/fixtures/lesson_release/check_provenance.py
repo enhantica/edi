@@ -137,7 +137,7 @@ class ReceiptFixture:
     def _make_report(self, route: str, name: str, *, inspector: bool) -> dict:
         key = f'{route}-{name}'
         report, witness = f'{key}.md', f'{key}.json'
-        location = HOSTED if route == 'cli' else PRIVATE
+        location = HOSTED if route in {'cli', NOTEBOOK} else PRIVATE
         result = 'Reference observation matched'
         lines = [
             f'Candidate: {HEAD}',
@@ -188,6 +188,7 @@ class ReceiptFixture:
             if data['mode'] == 'live':
                 lines.append('Mode: live')
         if route == NOTEBOOK:
+            data['source'] |= {'attempt': 2, 'sha256': hashlib.sha256(NOTEBOOK_LOG).hexdigest()}
             data['wheel_run'] = deepcopy(WHEEL_RUN)
             entry['outputs'] = {'step-07': 'measured points: 3098\nsame measured data: True'}
         if inspector:
@@ -228,7 +229,7 @@ class ReceiptFixture:
         return stream.getvalue()
 
     def _notebook_hosted(self, location: str, digest: str) -> None:
-        self.reports[f'{NOTEBOOK}-{LESSON}.md'].remove(f'Source run: {PRIVATE}')
+        self.reports[f'{NOTEBOOK}-{LESSON}.md'].remove(f'Source run: {HOSTED}')
         self.reports[f'{NOTEBOOK}-{LESSON}.md'].append(f'Source run: {location}')
         self._route(NOTEBOOK)['source'] = {'location': location, 'attempt': 2, 'sha256': digest}
 
@@ -327,6 +328,16 @@ class TestReceiptShape(ReceiptFixture):
         else:
             self._route(route, lesson)['tree'] = STALE
         with pytest.raises(lesson_release.ReceiptError, match=message):
+            self._validate()
+
+    @pytest.mark.parametrize('route', ['cli', NOTEBOOK])
+    def test_public_routes_require_a_hosted_tests_source(self, route: str) -> None:
+        self._route(route)['source'] = {
+            'location': PRIVATE,
+            'sha256': HASH,
+            'custodian': 'Documentation',
+        }
+        with pytest.raises(lesson_release.ReceiptError, match='requires a hosted Tests source'):
             self._validate()
 
 

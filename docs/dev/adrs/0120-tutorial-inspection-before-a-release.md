@@ -154,10 +154,10 @@ For lesson 7.3 in the App, keep both the fit checkpoint and the output of the co
 During the manual inspection, use the full Location shown for the open project as the verifier's input
 and check that the verifier confirms the saved fit, the Free and Shared flags, and the measured data.
 
-For hosted CLI evidence, cite the successful Tests attempt and record the digest of the Linux shard's job
-log. The gate requires that shard's lesson step and each lesson's verified completion line. For hosted
-notebook evidence, cite the Tests attempt and its installed notebook job log, or its retained wheel-run
-artifact and digest. The gate checks the candidate, producer, attempt and results. For a restricted source,
+CLI and notebook evidence require a hosted Tests source. For CLI, cite the successful attempt and the
+digest of the Linux shard's job log. The gate requires that shard's lesson step and each lesson's verified
+completion line. For notebooks, cite the Tests attempt and its installed notebook job log, or its retained
+wheel-run artifact and digest. The gate checks the candidate, producer, attempt and results. For a restricted source,
 name its custodian. The inspector compares the source and its digest with the sanitized witness in the
 approved storage, including the assistant provider receipt where required.
 
