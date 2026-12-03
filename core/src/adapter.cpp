@@ -1863,11 +1863,12 @@ void identify_magnetic_group(Structure& s, const SpaceGroupSettingName& setting)
         s.magnetic.modify([&table](MagneticDescription& magnetic) {
             crysta::MagneticGroupName& name = magnetic.group;
             crysta::MagneticGroupName& derived = magnetic.derived;
-            for (auto [kept, from, filled] : {std::tuple{&name.name_bns, &table.name_bns, &derived.name_bns},
-                                              std::tuple{&name.name_uni, &table.name_uni, &derived.name_uni},
-                                              std::tuple{&name.number_og, &table.number_og, &derived.number_og},
-                                              std::tuple{&name.name_og, &table.name_og, &derived.name_og},
-                                              std::tuple{&name.point_group_name_uni, &table.point_group_name_uni, &derived.point_group_name_uni}}) {
+            for (const auto& [kept, from, filled] : {
+                     std::tuple{&name.name_bns, &table.name_bns, &derived.name_bns},
+                     std::tuple{&name.name_uni, &table.name_uni, &derived.name_uni},
+                     std::tuple{&name.number_og, &table.number_og, &derived.number_og},
+                     std::tuple{&name.name_og, &table.name_og, &derived.name_og},
+                     std::tuple{&name.point_group_name_uni, &table.point_group_name_uni, &derived.point_group_name_uni}}) {
                 if (kept->empty()) *kept = *filled = *from;
             }
         });
@@ -1890,13 +1891,13 @@ void identify_magnetic_group(Structure& s, const SpaceGroupSettingName& setting)
             // out are filled, and marked derived.
             crysta::MagneticGroupName& group = magnetic.group;
             crysta::MagneticGroupName& derived = magnetic.derived;
-            for (auto [kept, from, filled] : {std::tuple{&group.number_bns, &name.number_bns, &derived.number_bns},
-                                              std::tuple{&group.name_bns, &name.name_bns, &derived.name_bns},
-                                              std::tuple{&group.name_uni, &name.name_uni, &derived.name_uni},
-                                              std::tuple{&group.number_og, &name.number_og, &derived.number_og},
-                                              std::tuple{&group.name_og, &name.name_og, &derived.name_og},
-                                              std::tuple{&group.point_group_name_uni, &name.point_group_name_uni,
-                                                         &derived.point_group_name_uni}}) {
+            for (const auto& [kept, from, filled] : {
+                     std::tuple{&group.number_bns, &name.number_bns, &derived.number_bns},
+                     std::tuple{&group.name_bns, &name.name_bns, &derived.name_bns},
+                     std::tuple{&group.name_uni, &name.name_uni, &derived.name_uni},
+                     std::tuple{&group.number_og, &name.number_og, &derived.number_og},
+                     std::tuple{&group.name_og, &name.name_og, &derived.name_og},
+                     std::tuple{&group.point_group_name_uni, &name.point_group_name_uni, &derived.point_group_name_uni}}) {
                 if (kept->empty()) *kept = *filled = *from;
             }
             set_bns_transform(magnetic, transform);

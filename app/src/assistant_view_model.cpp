@@ -10775,7 +10775,6 @@ struct AssistantViewModel::State {
         const auto originalCall=*native_call;
         const auto owned=[&]{return receiver && receiver->state_.get()==this && native_call && native_call->record==originalCall.record &&
             native_call->receipt==callReceipt && native_call->rpc==originalCall.rpc;};
-        const auto current=[&]{return owned() && publication.input_current() && native_current(callReceipt);};
         bool adopted=false;
         try {
             if(!source->failure.isEmpty()){outcome["code"]=source->failure;native_finish(false,outcome);return;}
@@ -10793,6 +10792,7 @@ struct AssistantViewModel::State {
                 native_finish(false,outcome);return;
             }
 #if defined(Q_OS_UNIX)
+            const auto current=[&]{return owned() && publication.input_current() && native_current(callReceipt);};
             if(!source->current()){outcome["code"]="source_changed";native_finish(false,outcome);return;}
             // Existing source/cache payload limits are separate from concurrent
             // metadata, native result and transport ownership. Every field here
