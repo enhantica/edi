@@ -133,7 +133,7 @@ std::string stage_of(FitSequenceFamily family, bool xray, const ParameterEntry& 
     if (category == "atom_site" && (name == "fract_x" || name == "fract_y" || name == "fract_z")) return "coordinates";
     if ((category == "atom_site" && name == "adp_iso") || category == "atom_site_aniso") return "adp";
     // The magnetic stage comes last, after the nuclear structure: moment components, and form-factor coefficients
-    // only where the project frees them (ADR-0118).
+    // only where the project frees them (ADR-0124).
     if (category == "atom_site_moment" || category == "magnetic_form_factor") return "magnetic";
     if (single) return category == "extinction" ? "extinction" : std::string();
     if (category == "cell") return "scale";
@@ -174,7 +174,7 @@ bool data_local(const std::string& stage) {
            stage == "wavelength_ratio" || stage == "absorption";
 }
 
-// Groups released only on a user's anchor (ADR-0118: an unanchored release is not identifiable).
+// Groups released only on a user's anchor (ADR-0124: an unanchored release is not identifiable).
 bool needs_anchor(const std::string& stage) {
     return stage == "calibration" || stage == "wavelength_ratio" || stage == "absorption";
 }
@@ -517,7 +517,7 @@ bool nonnegative_quadratic(double xx, double yy, double zz, double xy, double xz
     return a >= 0 && b >= 0 && c >= 0 && xy_minor >= 0 && xz_minor >= 0 && yz_minor >= 0 && determinant >= 0;
 }
 
-// The physical checks on every value the candidate changed (ADR-0118). Empty when all hold, else the failed check.
+// The physical checks on every value the candidate changed (ADR-0124). Empty when all hold, else the failed check.
 std::string physical_check(Project& accepted, Project& candidate) {
     const auto before = values_of(accepted);
     const auto experiments = fitted_experiments(candidate);
@@ -665,7 +665,7 @@ std::string physical_check(Project& accepted, Project& candidate) {
     return {};
 }
 
-// ADR-0118 limits how much a joint stage may raise an individual dataset's weighted sum of squares.
+// ADR-0124 limits how much a joint stage may raise an individual dataset's weighted sum of squares.
 constexpr double kBankAllowance = 0.02;
 
 std::string component_check(const std::vector<std::string>& names, const std::vector<BankMetric>& baseline,
@@ -823,7 +823,7 @@ void publish_backgrounds(Project& to, const Project& from) {
 
 // Before the first fit, a powder experiment whose project holds no background of its own (a line-segment background
 // with fewer than two points, or no polynomial terms) gets the engine's estimate, freed for the background stage and
-// held until then (ADR-0118). A background the project holds is the user's and stays as it is.
+// held until then (ADR-0124). A background the project holds is the user's and stays as it is.
 std::set<std::string> estimate_missing_backgrounds(Project& project) {
     std::set<std::string> added;
     for (const auto index : fit_context(project)) {

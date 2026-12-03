@@ -51,7 +51,7 @@
     },
     "fittingMode": {
       "single": {
-        "label": "Single",
+        "label": "Single dataset",
         "meaning": "Fit one experiment",
         "tone": "mode",
         "anchor": "single-fit",

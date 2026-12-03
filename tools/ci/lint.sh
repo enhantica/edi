@@ -26,6 +26,11 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(source-publishers)
     fi
+    # Every platform's jobs follow one shape (ADR-0121).
+    if ! "${with[@]}" tools/ci/ci_shape.py; then
+        status=1
+        failed+=(ci-shape)
+    fi
     # The workflows take the app key from edi's own secret, CRYSTA_READ_KEY. An older branch must not bring
     # back the organisation secret's name.
     if grep -rn ENHANTICA_APP_KEY .github; then

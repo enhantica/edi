@@ -493,7 +493,7 @@ bool DemoDriver::saveDocumentationFrame(const QString& path, QString* error) {
             return refuse("required annotation target is missing or ambiguous: " + target);
     }
     QJsonArray tabs;
-    for (const auto& name : {"basic", "extras", "text", "settings"}) {
+    for (const auto& name : {"basic", "extras", "info", "text", "tools", "settings"}) {
         auto* item = find(QString("sideBar.tab.") + name, false);
         if (item && on_screen(item))
             tabs.append(QJsonObject{{"id", QString("sideBar.tab.") + name}, {"label", item->property("text").toString()},

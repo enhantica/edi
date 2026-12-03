@@ -210,11 +210,14 @@ EaComponents.ApplicationWindow {
     }
 
     function launchMaintenance(openMaintenanceTool: bool) {
+        // The tool started before still runs: its buttons say so, and a second start would find its cache locked.
+        if (DesktopUpdates.toolOpen)
+            return;
         AppState.afterChanges(() => {
             if (openMaintenanceTool ? DesktopUpdates.startMaintenance() : DesktopUpdates.startUpdate()) {
                 window.quitting = true;
                 window.close();
-            } else {
+            } else if (!DesktopUpdates.toolOpen) {
                 updateLaunchFailed.maintenance = openMaintenanceTool;
                 updateLaunchFailed.open();
             }
@@ -467,6 +470,8 @@ EaComponents.ApplicationWindow {
             id: homePage
             objectName: "workflow.home.mainContent"
             introRunning: homeIntro.running
+            // The outgoing Home page keeps the layout it had before the workflow status bar appeared.
+            statusBarShown: appStatusBar.homeContentsShown
         },
         Loader {
             id: projectLoader
@@ -542,6 +547,13 @@ EaComponents.ApplicationWindow {
             }
         }
     ]
+
+    // A compact app-bar target can need room just under the bar to keep the project heading or controls visible.
+    Binding {
+        target: homePage.SwipeView.view?.anchors ?? null
+        property: "topMargin"
+        value: AppState.tutorialSpaceFor("appBar")
+    }
 
     statusBar: StatusBar {
         id: appStatusBar
@@ -730,9 +742,6 @@ EaComponents.ApplicationWindow {
         target: AppState
         function onFeedbackRequested(kind, log) {
             feedbackDialog.openAs(kind, log);
-        }
-        function onUpdateDialogRequested() {
-            updateAvailableNotice.open();
         }
         function onCrashReported(log, text) {
             feedbackDialog.openAs("problem", log, text, []);

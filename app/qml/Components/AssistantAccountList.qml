@@ -151,6 +151,8 @@ Item {
         height: table.tableRowHeight * Math.max(1, Math.min(list.shownAccounts.length, 6) + (list.shownAccounts.length > 6 ? 0.5 : 0))
         selectable: false
         multiSelection: false
+        // The active account's row carries the marker, as a dialog table's current row (edi ADR-0017 §11).
+        currentRow: list.shownAccounts.findIndex(account => account.active)
         defaultInfoText: qsTr("No signed-in accounts")
         model: list.shownAccounts
         columnWidths: [EaStyle.Sizes.fontPixelSize * 2.5, EaStyle.Sizes.tableColumnFlex, list.signOutWidth]

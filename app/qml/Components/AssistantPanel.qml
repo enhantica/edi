@@ -175,6 +175,7 @@ Popup {
     }
     required property Item toggleControl
     readonly property Item firstFocusItem: connectionButton
+    readonly property bool tutorialAllowsEmptyArea: true
     property bool shown: Preferences.assistantShown
     onShownChanged: ApplicationInfo.panelShownChanged()
     visible: ApplicationInfo.assistantAvailable && shown
@@ -218,6 +219,11 @@ Popup {
     contentItem: Item {
         objectName: "assistant.panel"
         clip: true
+        Item {
+            objectName: "tutorial.dialogOwner"
+            visible: false
+            readonly property QtObject owner: panel
+        }
         // The complete fixed strip remains covered until Popup's actual exit finishes.
         MouseArea {
             anchors.fill: parent
@@ -244,6 +250,8 @@ Popup {
             }
             Item {
                 id: header
+                objectName: "assistant.header"
+                readonly property bool tutorialKeepClear: true
                 width: parent.width
                 height: EaStyle.Sizes.tabBarHeight
                 Rectangle {
@@ -445,6 +453,7 @@ Popup {
             }
             ColumnLayout {
                 id: chatBody
+                readonly property bool tutorialKeepClear: true
                 visible: panel.assistant.conversationAvailable
                 enabled: visible
                 z: 1
@@ -453,6 +462,7 @@ Popup {
                 anchors.top: header.bottom
                 anchors.bottom: parent.bottom
                 anchors.margins: AppSizes.unit
+                anchors.topMargin: AppSizes.unit + AppState.tutorialSpaceFor("assistantHeader")
                 spacing: AppSizes.unit * 0.855
                 EaElements.Label {
                     objectName: "assistant.workAccount"
@@ -981,6 +991,9 @@ Popup {
             id: accountDialog
             objectName: "assistant.accountDialog"
             title: qsTr("Account")
+            // Keep the full-width account table within tutorial arrow reach from the dialog's side.
+            leftPadding: EaStyle.Sizes.fontPixelSize * (AppState.tutorialRunning ? 1.5 : 2)
+            rightPadding: leftPadding
             // The selected account's sentence under the Account table: whose login it uses and which company receives the
             // data, in the connect dialog's words.
             function accountDestination(entry) {
@@ -1136,6 +1149,8 @@ Popup {
                 DataTable {
                     id: sessionsTable
                     objectName: "assistant.sessions.list"
+                    // A click marks the row, as every dialog table's (edi ADR-0017 §11).
+                    clickMarksRow: true
                     width: parent.width
                     maxRowCountShow: 8
                     onContentYChanged: ApplicationInfo.prefetchSessionBrowser(panel, sessionsDialog, sessionsTable)

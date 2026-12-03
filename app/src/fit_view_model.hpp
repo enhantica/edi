@@ -208,7 +208,7 @@ class FitViewModel : public QObject {
     // Internal native adapter: actual worker admission is independent of UI publication.
     bool nativeRunning() const noexcept { return job_ && job_->running(); }
     void startNative(std::function<void(const edi::FitReport&, bool)> completion, std::uint64_t attempt = 0);
-    // The assistant's standard fitting sequence (edi ADR-0118): the same native start, adopted once as one fit.
+    // The assistant's standard fitting sequence (edi ADR-0124): the same native start, adopted once as one fit.
     void startNativeSequence(edi::FitSequenceOptions options, std::function<void(const edi::FitReport&, bool)> completion,
                              std::uint64_t attempt);
     // The project as the last adopted sequence found it, once: its Undo restores that whole state.

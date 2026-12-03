@@ -13,9 +13,9 @@ This ADR extends ADR-0055 (the provider transport behind the controller), ADR-00
 (the panel, the Codex runtime and its account card), ADR-0058 (product skills), ADR-0071 (installers) and ADR-0091
 (code signing). It keeps every rule they set except the clauses named under "What this replaces".
 
-**Amended 2026-12-01 by ADR-0118:** the instructions come from one file, `data/assistant/instructions.md`; Codex takes
+**Amended 2026-12-01 by ADR-0124:** the instructions come from one file, `data/assistant/instructions.md`; Codex takes
 them as base instructions and Claude through `--system-prompt-file`, which replaces Claude Code's own prompt (section 4).
-Section 6 changes when ADR-0118's research work lands: each runtime's own web reading is turned on, while its file,
+Section 6 changes when ADR-0124's research work lands: each runtime's own web reading is turned on, while its file,
 command and agent tools stay off.
 
 ## Context
@@ -510,7 +510,7 @@ prepared workspace. A runtime writes only inside its config home, its cache and 
 ChatGPT account keeps ADR-0057's caveat: its runtime runs in the user's default Codex home and reads the user's own
 Codex configuration there, which edi does not claim to confine.
 
-**Amended 2026-12-01 by ADR-0118:** web reading is on for every provider. Claude runs with `--tools
+**Amended 2026-12-01 by ADR-0124:** web reading is on for every provider. Claude runs with `--tools
 "Skill,WebSearch,WebFetch"` and the same names allowed, and its startup check expects them in `system/init`; Copilot has
 its `web_fetch` with `--allow-all-urls`, and GitHub's `web_search` joins once a signed-in session shows the name it is
 offered under. Tools that read or write files, run commands or start agents stay off, and every provider also has edi's

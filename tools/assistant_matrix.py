@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Run the built-in assistant on every example, with Show actions on and off, and check each run.
 
-The assistant example matrix (edi ADR-0118 §5). For each CLI example and mode the desktop app runs
+The assistant example matrix (edi ADR-0124 §5). For each CLI example and mode the desktop app runs
 headless (``edi_app_assistant_matrix``), opens the example, connects the signed-in ChatGPT account
 with the chosen model and asks the assistant to fit it. Each run leaves its transcript, the work
 report with every tool call and reply, the run log and a record. The checks per run:
@@ -47,7 +47,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / 'docs/user/cli'
 FIXTURES = ROOT / 'tests/fixtures/assistant_matrix'
 CAPTURES = ROOT / 'tests/fixtures/assistant_sequence'
-# The seven cases the comparison replays (edi ADR-0118 §5), one per experiment family.
+# The seven cases the comparison replays (edi ADR-0124 §5), one per experiment family.
 PREP_CASES = [
     'pd-neut-cwl_lbco-hrpt',
     'pd-neut-tof_si-sepd',
@@ -312,7 +312,7 @@ def compare(case: str, report: dict) -> dict:
 
 
 def planned_stages(case: str, family: str) -> list[tuple[str, str]]:
-    """ADR-0118's schedule for an unscoped standard fit."""
+    """ADR-0124's schedule for an unscoped standard fit."""
     project = CASES / case / 'project'
     if family in {'single_crystal_cw', 'single_crystal_tof'}:
         names = ['scale', 'extinction', 'coordinates', 'adp']
@@ -916,7 +916,7 @@ def recording(
         'fixture_digest': fixture_digest(case, hashes=project_inputs),
         'submitted_prompt': exchange['submitted_prompt'],
         'assistant_terminal': exchange['assistant_terminal'],
-        # The standard fit's report format version, which names the sequence's rules (ADR-0118).
+        # The standard fit's report format version, which names the sequence's rules (ADR-0124).
         'sequence_version': sequence_version(report),
         'tool_calls': [
             {

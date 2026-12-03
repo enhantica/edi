@@ -25,7 +25,8 @@ class CategoryListModel : public QAbstractListModel {
     Q_PROPERTY(int count READ count NOTIFY countChanged)
 
    public:
-    enum Tier { Basic, Extras };
+    // The sidebar tab a category's group is on: Main (Basic), Extra, or Info for read-only output (edi ADR-0118).
+    enum Tier { Basic, Extras, Info };
     Q_ENUM(Tier)
     enum Role {
         CategoryIdRole = Qt::UserRole + 1,

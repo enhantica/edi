@@ -2880,8 +2880,22 @@ struct RowTraits<MagneticFormFactor> {
 // through these names, never crysta's own (ADR-0003).
 using MagneticRadialCoefficients = crysta::MagneticRadialCoefficients;
 inline constexpr const auto& kMagneticRadialItems = crysta::kMagneticRadialItems;
+// Where names came from, not what the structure is: two descriptions that differ only in it are the same, so a save
+// read back equals what was saved.
+struct MagneticNameProvenance : crysta::MagneticGroupName {
+    // The parent space group was filled in from the magnetic group (not given by the file or the user): an edit of the
+    // group or its setting replaces it. Not saved: a project read back states its parent as given.
+    bool parent_inferred = false;
+    // The names, keeping where the parent came from.
+    void set_names(const crysta::MagneticGroupName& names) { static_cast<crysta::MagneticGroupName&>(*this) = names; }
+    friend bool operator==(const MagneticNameProvenance&, const MagneticNameProvenance&) { return true; }
+};
 struct MagneticDescription {
     crysta::MagneticGroupName group;
+    // The names of `group` the program filled from crysta's table (a group chosen by its number, or named from its
+    // operators), not the file: the app shows them as derived (edi ADR-0118). A save writes them, so a file read back
+    // states them.
+    MagneticNameProvenance derived;
     std::vector<std::pair<std::string, crysta::MagneticTransform>> transforms;
     std::vector<std::pair<std::string, std::string>> operations;
     std::vector<std::pair<std::string, std::string>> centerings;

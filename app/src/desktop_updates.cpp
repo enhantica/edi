@@ -11,6 +11,7 @@
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <QRegularExpression>
+#include <QSaveFile>
 #include <QSet>
 #include <QTimer>
 #ifndef __EMSCRIPTEN__
@@ -23,6 +24,11 @@
 #include <sys/file.h>
 #include <unistd.h>
 #endif
+#if !defined(__EMSCRIPTEN__) && !defined(Q_OS_WIN)
+#include <csignal>
+#elif defined(Q_OS_WIN)
+#include "../../core/src/windows_sdk.hpp"
+#endif
 #include <algorithm>
 #include <array>
 #include <optional>
@@ -32,7 +38,7 @@
 
 namespace edi_app {
 std::optional<ReleaseKey> release_version_key(const QString& value) {
-    static const QRegularExpression year(QStringLiteral(R"(\A([1-9][0-9])\.([1-9][0-9]*)\z)"));
+    static const QRegularExpression year(QStringLiteral(R"(\A([1-9][0-9])\.([1-9][0-9]*)(?:\.([1-9][0-9]*))?\z)"));
     static const QRegularExpression old(QStringLiteral(R"(\A([0-9]{4})\.(0[1-9]|1[0-2])\.(0|[1-9][0-9]*)\z)"));
     const auto number = [](const QString& text) {
         bool ok = false;
@@ -41,8 +47,9 @@ std::optional<ReleaseKey> release_version_key(const QString& value) {
     };
     if (const auto match = year.match(value); match.hasMatch()) {
         const auto yy = number(match.captured(1)), n = number(match.captured(2));
-        if (!yy || !n) return {};
-        return ReleaseKey{2000 + *yy, 1, *n, 0};
+        const auto preview = match.capturedLength(3) > 0 ? number(match.captured(3)) : std::optional<quint64>(0);
+        if (!yy || !n || !preview) return {};
+        return ReleaseKey{2000 + *yy, 1, *n, *preview};
     }
     const auto match = old.match(value);
     if (!match.hasMatch()) return {};
@@ -213,18 +220,21 @@ QString maintenance_path() {
 #endif
 #endif
 }
-bool testing_channel() {
+// The installation's one stored choice of test builds, which the Maintenance Tool reads and writes too (ADR-0071).
+QString channel_path() {
     const QDir installation(QFileInfo(maintenance_path()).absoluteDir());
 #ifdef Q_OS_MACOS
-    const auto channelPath = installation.absoluteFilePath(QStringLiteral("../../../update-channel.txt"));
+    return QDir::cleanPath(installation.absoluteFilePath(QStringLiteral("../../../update-channel.txt")));
 #else
-    const auto channelPath = installation.absoluteFilePath(QStringLiteral("update-channel.txt"));
+    return installation.absoluteFilePath(QStringLiteral("update-channel.txt"));
 #endif
-    QFile channelFile(channelPath);
+}
+bool channel_is_testing(const QString& path) {
+    QFile channelFile(path);
     return channelFile.open(QIODevice::ReadOnly) && channelFile.read(32).trimmed() == "testing";
 }
-QList<QUrl> feed_urls() {
-    const bool testing = testing_channel();
+bool testing_channel() { return channel_is_testing(channel_path()); }
+QList<QUrl> feed_urls(bool testing) {
     QFile policy(QStringLiteral(":/edi/distribution.json"));
     if (!policy.open(QIODevice::ReadOnly)) return {};
     const auto object = QJsonDocument::fromJson(policy.readAll()).object();
@@ -317,7 +327,42 @@ bool desktop_testing_channel() {
 #endif
 }
 DesktopUpdates::DesktopUpdates(QObject* parent)
-    : DesktopUpdates(QString::fromUtf8(app_version()), maintenance_path(), feed_urls(), true, parent) {}
+    : DesktopUpdates(QString::fromUtf8(app_version()), maintenance_path(), feed_urls(testing_channel()), true, parent) {
+#ifndef __EMSCRIPTEN__
+    if (managed_) setChannelFile(channel_path());
+#endif
+}
+void DesktopUpdates::setChannelFile(const QString& path) {
+    channel_path_ = path;
+    test_builds_ = channel_is_testing(path);
+    // The tool writes the file as the user who installed; an installation made as administrator stays read-only here.
+    const QFileInfo file(path);
+    test_builds_writable_ = file.exists() ? file.isWritable() : QFileInfo(file.absolutePath()).isWritable();
+    emit testBuildsChanged();
+    emit testBuildsWritableChanged();
+}
+void DesktopUpdates::setTestBuilds(bool on) {
+    if (on == test_builds_ || !test_builds_writable_ || channel_path_.isEmpty()) return;
+    QSaveFile file(channel_path_);
+    if (!file.open(QIODevice::WriteOnly) || file.write(on ? "testing\n" : "stable\n") < 0 || !file.commit()) {
+        status_ = tr("The update choice could not be saved: %1").arg(file.errorString());
+        emit statusChanged();
+        emit changed();
+        return;
+    }
+    test_builds_ = on;
+    feeds_ = feed_urls(on);
+    available_version_.clear();
+    available_test_build_ = false;
+    available_changes_.clear();
+    emit testBuildsChanged();
+    emit availableChanged();
+    emit availableVersionChanged();
+    emit availableTestBuildChanged();
+    emit availableChangesChanged();
+    emit changed();
+    checkNow(true);
+}
 DesktopUpdates::DesktopUpdates(QString version, QString maintenance, QList<QUrl> feeds, bool automatic, QObject* parent)
     : QObject(parent), version_(std::move(version)), maintenance_(std::move(maintenance)), feeds_(std::move(feeds)) {
 #ifndef __EMSCRIPTEN__
@@ -400,12 +445,14 @@ void DesktopUpdates::fetchNext() {
         reply->deleteLater();
         if (!success) { fetchNext(); return; }
         available_version_.clear();
+        available_test_build_ = false;
         available_changes_.clear();
         const auto latest = history.isEmpty() ? QString{} :
             history.first().toMap().value(QStringLiteral("version")).toString();
         if (!latest.isEmpty()) {
             if (newerVersion(latest, version_)) {
                 available_version_ = latest;
+                available_test_build_ = history.first().toMap().value(QStringLiteral("preview")).toBool();
                 for (const auto& change : history) {
                     if (newerVersion(change.toMap().value(QStringLiteral("version")).toString(), version_))
                         available_changes_.append(change_day(change));
@@ -414,38 +461,96 @@ void DesktopUpdates::fetchNext() {
         }
         checking_ = false;
         status_ = history.isEmpty() ? tr("No published releases are available.") :
-                  available() ? tr("EasyDiffraction %1 is available.").arg(available_version_) :
+                  available() ? (available_test_build_ ? tr("Test build %1 is available.") :
+                                                         tr("EasyDiffraction %1 is available.")).arg(available_version_) :
                                 latest == version_ ? tr("You are using the latest release, %1.").arg(version_) :
                                        tr("You are using release %1.").arg(version_);
         const bool manual = manual_;
         emit checkingChanged();
         emit availableChanged();
         emit availableVersionChanged();
+        emit availableTestBuildChanged();
         emit availableChangesChanged();
         emit statusChanged();
         emit changed();
         emit checkFinished(manual);
     });
 }
-bool DesktopUpdates::startMaintenance() {
+namespace {
+// Whether the process `pid` is still running.
+bool process_running(qint64 pid) {
+#if defined(__EMSCRIPTEN__)
+    Q_UNUSED(pid);
+    return false;
+#elif defined(Q_OS_WIN)
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, static_cast<DWORD>(pid));
+    if (!process) return false;
+    DWORD code = 0;
+    const bool running = GetExitCodeProcess(process, &code) && code == STILL_ACTIVE;
+    CloseHandle(process);
+    return running;
+#else
+    return ::kill(static_cast<pid_t>(pid), 0) == 0 || errno == EPERM;
+#endif
+}
+}  // namespace
+
+// Starts the tool once: while the one this app started still runs, a second start is refused, because that tool
+// holds its cache lock and the new one would only fail with "another instance is already running".
+bool DesktopUpdates::startTool(const QStringList& arguments) {
 #ifndef __EMSCRIPTEN__
+    if (toolOpen()) return false;
     // The tool may have been left aside since the app started (see restore_kept_maintenance_tool).
     if (managed_) restore_kept_maintenance_tool(maintenance_);
-    if (managed_ && QProcess::startDetached(maintenance_, {}, QFileInfo(maintenance_).absolutePath())) return true;
+    qint64 pid = 0;
+    if (managed_ && QProcess::startDetached(maintenance_, arguments, QFileInfo(maintenance_).absolutePath(), &pid)) {
+        tool_pid_ = pid > 0 ? pid : -1;
+        watchTool();
+        emit toolOpenChanged();
+        emit changed();
+        return true;
+    }
+#else
+    Q_UNUSED(arguments);
 #endif
-    status_ = tr("The Maintenance Tool could not be opened.");
+    return false;
+}
+void DesktopUpdates::watchTool() {
+    if (!tool_watch_) {
+        tool_watch_ = new QTimer(this);
+        tool_watch_->setInterval(500);
+        connect(tool_watch_, &QTimer::timeout, this, [this] {
+            // Without a process number the tool is taken as open until the app restarts.
+            if (tool_pid_ < 0 || process_running(tool_pid_)) return;
+            tool_pid_ = 0;
+            tool_watch_->stop();
+            emit toolOpenChanged();
+            emit changed();
+        });
+    }
+    if (tool_pid_ > 0) tool_watch_->start();
+}
+bool DesktopUpdates::startMaintenance() {
+    if (toolOpen()) {
+        status_ = tr("The Maintenance Tool is already open.");
+    } else if (startTool({})) {
+        return true;
+    } else {
+        status_ = tr("The Maintenance Tool could not be opened.");
+    }
     emit statusChanged();
     emit changed();
     return false;
 }
 
 bool DesktopUpdates::startUpdate() {
-#ifndef __EMSCRIPTEN__
-    // The tool may have been left aside since the app started (see restore_kept_maintenance_tool).
-    if (managed_) restore_kept_maintenance_tool(maintenance_);
-    if (managed_ && available() && QProcess::startDetached(maintenance_, {QStringLiteral("--start-updater")}, QFileInfo(maintenance_).absolutePath())) return true;
-#endif
-    status_ = tr("The updater could not be opened. Your project is still open.");
+    if (toolOpen()) {
+        status_ = tr("The updater is already open.");
+    } else if (available() && startTool({QStringLiteral("--start-updater")})) {
+        return true;
+    } else {
+        status_ = tr("The updater could not be opened. Your project is still open.");
+    }
     emit statusChanged();
     emit changed();
     return false;

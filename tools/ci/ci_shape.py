@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Check that each platform of tools/ci/ci-shards.json has one job shape in ci.yml (ADR-0121).
+
+    python3 tools/ci/ci_shape.py [WORKFLOW]
+
+Each desktop platform P has `build · P`, `test · P · <shard>` over the shards the `changes` job
+gives it, `static · P · <shard>` beside the build when the table lists P under `static` (and only
+then), and
+`report · P` after all of them. WebAssembly is one job, `app · WebAssembly`, so its count must
+stay 1. The run-wide `Report` job needs every one of these jobs. Prints each problem and exits 1.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+TABLE = ROOT / 'tools/ci/ci-shards.json'
+ONE_JOB = {'WebAssembly': 'app · WebAssembly'}
+
+
+def needs(job: dict) -> set[str]:
+    value = job.get('needs') or []
+    return {value} if isinstance(value, str) else set(value)
+
+
+def problems(workflow: dict, table: dict) -> list[str]:
+    """Every way ci.yml departs from the shape the table asks for."""
+    jobs = workflow.get('jobs') or {}
+    outputs = (jobs.get('changes') or {}).get('outputs') or {}
+    found = []
+
+    def job(key: str, name: str, after: set[str], shard: str | None = None) -> None:
+        if key not in jobs:
+            found.append(f'no job {key} ({name})')
+            return
+        spec = jobs[key]
+        title = name if shard is None else f'{name} · ${{{{ matrix.shard }}}}'
+        if spec.get('name') != title:
+            found.append(f'{key} is named {spec.get("name")!r}, not {title!r}')
+        if not after <= needs(spec):
+            found.append(f'{key} does not need {", ".join(sorted(after - needs(spec)))}')
+        if shard is not None:
+            matrix = (spec.get('strategy') or {}).get('matrix') or {}
+            want = f'${{{{ fromJSON(needs.changes.outputs.{shard}) }}}}'
+            if matrix.get('shard') != want:
+                found.append(f'{key} does not take its shards from {shard}')
+
+    platform_jobs = []
+    for platform, count in table['shards'].items():
+        if platform in ONE_JOB:
+            if count != 1:
+                found.append(
+                    f'{platform} is one job ({ONE_JOB[platform]}), so its count is 1, not {count}'
+                )
+            platform_jobs += [
+                key for key, spec in jobs.items() if spec.get('name') == ONE_JOB[platform]
+            ]
+            continue
+        p = platform.lower()
+        shards = f'shards_{p}'
+        if shards not in outputs:
+            found.append(f'the changes job has no output {shards}')
+        build, test, static, report = (
+            f'{role}-{p}' for role in ('build', 'test', 'static', 'report')
+        )
+        job(build, f'build · {platform}', {'changes'})
+        job(test, f'test · {platform}', {build}, shards)
+        keys = [build, test]
+        if platform in table.get('static', []):
+            job(static, f'static · {platform}', {'changes'}, shards)  # beside the build
+            keys.append(static)
+        elif static in jobs:
+            found.append(f'{static} runs, but the table lists no static parts for {platform}')
+        job(report, f'report · {platform}', set(keys))
+        platform_jobs += [*keys, report]
+    report_all = needs(jobs.get('report') or {})
+    found.extend(f'Report does not need {key}' for key in platform_jobs if key not in report_all)
+    return found
+
+
+def main(argv: list[str]) -> int:
+    path = Path(argv[0]) if argv else ROOT / '.github/workflows/ci.yml'
+    table = json.loads(TABLE.read_text(encoding='utf-8'))
+    found = problems(yaml.safe_load(path.read_text(encoding='utf-8')), table)
+    for line in found:
+        print(f'ci-shape: {line}', file=sys.stderr)
+    if not found:
+        print(f'ci-shape: {", ".join(table["shards"])} follow one shape (ADR-0121)')
+    return 1 if found else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

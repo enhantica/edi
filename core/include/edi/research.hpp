@@ -2,7 +2,7 @@
 #ifndef EDI_RESEARCH_HPP
 #define EDI_RESEARCH_HPP
 
-// The assistant's research tool (edi ADR-0118 §2): search and fetch over a versioned catalogue of trusted sources.
+// The assistant's research tool (edi ADR-0124 §2): search and fetch over a versioned catalogue of trusted sources.
 // Pages the build bundles (edi's guides, the physics reference) are served from memory; any other catalogued page is
 // read by an HTTPS GET to its exact origin and path through a transport the interface supplies, and every redirect is
 // checked again. A paper the catalogue only cites answers with its citation.

@@ -190,6 +190,7 @@ SideBarGroup {
         // then the name filter and a button clearing all four. Every count is a number of parameters.
         Column {
             id: filters
+            objectName: "parameters.filters"
 
             // Shown with or without measured data: a calculation-only project filters its parameters too.
             // In the bottom layout there is no name filter, and the reset sits at the end of the pickers' row (the
@@ -198,9 +199,11 @@ SideBarGroup {
             readonly property real resetWidth: below ? datablockPicker.height : 0
             readonly property real third: (EaStyle.Sizes.sideBarContentWidth - 2 * AppSizes.inputSpacing - (below ? AppSizes.inputSpacing + resetWidth : 0)) / 3
 
+            topPadding: AppState.tutorialSpaceFor("parameterPickers")
             spacing: AppSizes.groupContentSpacing
 
             Row {
+                objectName: "parameters.pickers"
                 spacing: AppSizes.inputSpacing
 
                 // Each picker shows the filter the table applies: its index, its closed text with the icon and the
@@ -678,6 +681,7 @@ SideBarGroup {
             }
 
             header: EaComponents.ListViewHeader {
+                objectName: "parameters.header"
                 EaComponents.ListViewLabel {
                     elide: Text.ElideRight
                     visible: table.shows(0)
@@ -1037,7 +1041,13 @@ SideBarGroup {
                             row.parameter.shared = checked;
                             checked = Qt.binding(() => row.parameter ? row.parameter.shared : false);
                         }
-                        ToolTip.text: row.parameter && row.parameter.shareReason !== "" ? qsTr("Cannot be shared: %1").arg(row.parameter.shareReason) : ""
+                    }
+                    HoverHandler {
+                        id: sharedHover
+                    }
+                    EaElements.ToolTip {
+                        text: row.parameter && row.parameter.shareReason !== "" ? qsTr("Cannot be shared: %1").arg(row.parameter.shareReason) : ""
+                        requested: sharedHover.hovered && !sharedBox.enabled && text !== ""
                     }
                 }
                 // Enabled where a fit can vary the value, or while it is free so a flag set before a change can be

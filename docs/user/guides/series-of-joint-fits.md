@@ -30,8 +30,8 @@ In a series every experiment starts as an ordinary experiment with its own param
 - **Shared**, a column of the Parameters table on the Analysis page in the Joint mode: switched on for one
   experiment's parameter, every experiment's copy has one value. It never changes a constraint; see
   [Shared parameters and the parametric fit](shared-parameters-and-the-parametric-fit.md).
-- **Phase ratios shared**, in the Linked structures group of a multi-phase experiment: the other experiments keep their
-  own overall scale and follow this experiment's ratios between the phases.
+- **Share these phase ratios with the set**, in the Phase ratios group on the Extra tab of a multi-phase experiment:
+  the other experiments keep their own overall scale and take this experiment's ratios between the phases.
 
 Each switch is one step that Undo takes back.
 

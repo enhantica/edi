@@ -730,7 +730,7 @@ bool AssistantRuntimeTranslator::providerSkillsCurrent() const {
 }
 
 bool AssistantRuntimeTranslator::writeInstructions(const QString& text) const {
-    // Claude reads them through --system-prompt-file, which replaces its own prompt; Copilot from AGENTS.md (ADR-0118).
+    // Claude reads them through --system-prompt-file, which replaces its own prompt; Copilot from AGENTS.md (ADR-0124).
     const QDir workspace(launch_.workspace);
     const auto path = provider_ == AssistantProviderId::Claude
                           ? workspace.filePath(QStringLiteral(".edi/instructions.md"))
@@ -793,7 +793,7 @@ void AssistantRuntimeTranslator::openThread(const QString& id, const QString& me
         return;
     }
     // The base text, then the skill bodies, as one document with edi's tool names spelled as this provider calls them:
-    // the provider's own prompt is replaced where it allows (edi ADR-0118 §3).
+    // the provider's own prompt is replaced where it allows (edi ADR-0124 §3).
     launch_.instructions = assistant_provider_instructions(
         provider_, string_field(params, "baseInstructions") + string_field(params, "developerInstructions"));
     if (!writeInstructions(launch_.instructions)) {

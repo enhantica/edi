@@ -1518,7 +1518,7 @@ void FitViewModel::ended(const edi::FitReport& report) {
     if (adopted) history_attempt_ = attempt;
     if (attempt == latest_attempt_) undo_attempt_ = adopted ? attempt : 0;
     // A standard sequence changes values, flags and relations over many fits: its Undo puts back the whole project as
-    // the sequence found it, in one step (ADR-0118).
+    // the sequence found it, in one step (ADR-0124).
     sequence_before_ = adopted && report.sequence && starting_.attempt == attempt ? starting_.before : nullptr;
     // Take the callback before any presentation/receiver can throw or replace the
     // model. FitJob owns this report through the entire completion invocation.

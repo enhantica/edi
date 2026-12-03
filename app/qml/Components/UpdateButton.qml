@@ -13,14 +13,15 @@ FitStatusItem {
 
     objectName: "statusBar.button.update"
     shown: updates.available
-    clickable: updates.managed
+    // Once the updater is started it stays disabled until that tool has ended.
+    clickable: updates.managed && !updates.toolOpen
     framed: true
     showKey: false
-    valueText: qsTr("Update")
+    valueText: updates.toolOpen ? qsTr("Updater open") : qsTr("Update")
     valueColor: ink
     tintsOnHover: false
     frameColor: EaStyle.Colors.isDarkPalette ? "#492c2c" : "#fde9e9"
     frameHoverColor: EaStyle.Colors.isDarkPalette ? "#633333" : "#fbd6d6"
     frameBorderColor: EaStyle.Colors.isDarkPalette ? "#684747" : "#e9cbcb"
-    ToolTip.text: qsTr("Update to EasyDiffraction %1").arg(updates.availableVersion)
+    ToolTip.text: updates.toolOpen ? qsTr("The updater is open; Update is available again once it has closed") : (updates.availableTestBuild ? qsTr("Update to test build %1") : qsTr("Update to EasyDiffraction %1")).arg(updates.availableVersion)
 }

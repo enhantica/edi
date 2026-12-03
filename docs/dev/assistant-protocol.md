@@ -36,7 +36,7 @@ Backend channels are declared under package.build.backend, not the deprecated to
 
 ## Fitting, research and model lists
 
-`run_fit_sequence` runs edi's standard fitting sequence (ADR-0118) as a native tool for every provider: the view model
+`run_fit_sequence` runs edi's standard fitting sequence (ADR-0124) as a native tool for every provider: the view model
 starts it through the same FitJob as a fit from the Fit page and adopts it once, with one Undo entry. Its reply carries
 the structured `report` and the verbatim `report_table`; each native row carries edi's own tool name (`ediTool`,
 stripped from provider input), which the panel's fit card and the display projection key on, whatever a provider calls

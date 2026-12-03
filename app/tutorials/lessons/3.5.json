@@ -1,0 +1,254 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Start on the Project page",
+          "text": "Before this: lessons 2.5 and 3.4. This lesson opens the HRPT fitting example, so it needs nothing saved from them. Click **Start** to begin on the Project page.",
+          "page": "home",
+          "target": "home.start",
+          "check": "page:project"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Open the LBCO fitting example",
+          "text": "Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Fitting** to open it: the example with its structure and measured data already set up.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_lbco-hrpt",
+          "check": "example:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Remove the La/Ba constraint",
+          "text": "The example already ties Ba's B iso to La's. This lesson builds that tie itself, so first remove the example's: on the **Extra** tab, in **Constraints**, click the remove button of constraint **biso_Ba**.",
+          "page": "analysis",
+          "target": "constraint.remove.0",
+          "check": "rows-at-most:constraints.append=0",
+          "tab": "extras"
+        },
+        {
+          "title": "Remove the biso_Ba alias",
+          "text": "In **Aliases**, click the remove button of **biso_Ba**.",
+          "page": "analysis",
+          "target": "alias.remove.1",
+          "check": "rows-at-most:aliases.append=1",
+          "tab": "extras"
+        },
+        {
+          "title": "Remove the biso_La alias",
+          "text": "Click the remove button of **biso_La**, the last alias.",
+          "page": "analysis",
+          "target": "alias.remove.0",
+          "check": "rows-at-most:aliases.append=0",
+          "tab": "extras"
+        },
+        {
+          "title": "Show the Atomic displacement parameters",
+          "text": "Choose **Atomic displacement** as the category filter above the **Parameters** table.",
+          "page": "analysis",
+          "target": "parameters.category",
+          "check": "pick:parameters.category=Atomic displacement",
+          "tab": "basic"
+        },
+        {
+          "title": "Free Ba B iso",
+          "text": "Tick **Free** for **Ba B iso**.",
+          "page": "analysis",
+          "target": "parameters.free@structure.atom_sites.Ba.adp_iso",
+          "check": "tick:structure.atom_sites.Ba.adp_iso",
+          "tab": "basic"
+        },
+        {
+          "title": "Fit without the tie",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the untied fit result",
+          "text": "In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Open the Correlations view",
+          "text": "Open the **Correlations** view.",
+          "page": "analysis",
+          "target": "mainArea.tab.correlations",
+          "check": "open:mainArea.tab.correlations"
+        },
+        {
+          "title": "Find the La/Ba correlation",
+          "text": "The row for La B iso and the column for Ba B iso meet at **−1.00** to the displayed precision. Raise one and lower the other and the calculated pattern changes too little for these data to separate the two.",
+          "page": "analysis",
+          "target": "correlations.cell@La.adp_iso|Ba.adp_iso"
+        },
+        {
+          "title": "Read the La uncertainty",
+          "text": "The **s.u.** of La B iso, its standard uncertainty (how precisely the data fix the value), is 15 Å². The **Value** column rounds La B iso to that s.u. and shows 1 Å²; the fitted value is about 0.5 Å², far smaller than its s.u.",
+          "page": "analysis",
+          "target": "parameters.su@structure.atom_sites.La.adp_iso",
+          "tab": "basic"
+        },
+        {
+          "title": "Read the Ba uncertainty",
+          "text": "The **s.u.** of Ba B iso is 25 Å². Both are far larger than the values, because the pattern cannot tell the two apart.",
+          "page": "analysis",
+          "target": "parameters.su@structure.atom_sites.Ba.adp_iso",
+          "tab": "basic"
+        },
+        {
+          "title": "Fix the Ba displacement",
+          "text": "Clear **Free** for **Ba B iso**.",
+          "page": "analysis",
+          "target": "parameters.free@structure.atom_sites.Ba.adp_iso",
+          "check": "untick:structure.atom_sites.Ba.adp_iso",
+          "tab": "basic"
+        },
+        {
+          "title": "Append an alias",
+          "text": "Click **Append new alias** under **Aliases**.",
+          "page": "analysis",
+          "target": "aliases.append",
+          "check": "rows:aliases.append=1",
+          "tab": "extras"
+        },
+        {
+          "title": "Name alias 1 biso_La",
+          "text": "Enter `biso_La` as the id of alias 1.",
+          "page": "analysis",
+          "target": "alias.id.0",
+          "check": "field:alias.id.0=biso_La",
+          "tab": "extras"
+        },
+        {
+          "title": "Pick La B iso for alias 1",
+          "text": "Choose **lbco.atom_site.La.adp_iso** as the parameter of alias 1.",
+          "page": "analysis",
+          "target": "alias.parameter.0",
+          "check": "pick:alias.parameter.0=lbco.atom_site.La.adp_iso",
+          "tab": "extras"
+        },
+        {
+          "title": "Append a second alias",
+          "text": "Click **Append new alias** under **Aliases**.",
+          "page": "analysis",
+          "target": "aliases.append",
+          "check": "rows:aliases.append=2",
+          "tab": "extras"
+        },
+        {
+          "title": "Name alias 2 biso_Ba",
+          "text": "Enter `biso_Ba` as the id of alias 2.",
+          "page": "analysis",
+          "target": "alias.id.1",
+          "check": "field:alias.id.1=biso_Ba",
+          "tab": "extras"
+        },
+        {
+          "title": "Pick Ba B iso for alias 2",
+          "text": "Choose **lbco.atom_site.Ba.adp_iso** as the parameter of alias 2.",
+          "page": "analysis",
+          "target": "alias.parameter.1",
+          "check": "pick:alias.parameter.1=lbco.atom_site.Ba.adp_iso",
+          "tab": "extras"
+        },
+        {
+          "title": "Append a constraint",
+          "text": "Click **Append new constraint** under **Constraints**.",
+          "page": "analysis",
+          "target": "constraints.append",
+          "check": "rows:constraints.append=1",
+          "tab": "extras"
+        },
+        {
+          "title": "Name the constraint biso_Ba",
+          "text": "Enter `biso_Ba` as the id of constraint 1.",
+          "page": "analysis",
+          "target": "constraint.id.0",
+          "check": "field:constraint.id.0=biso_Ba",
+          "tab": "extras"
+        },
+        {
+          "title": "Enter the equation",
+          "text": "Enter `biso_Ba = biso_La` as the expression of constraint 1.",
+          "page": "analysis",
+          "target": "constraint.expression.0",
+          "check": "field:constraint.expression.0=biso_Ba = biso_La",
+          "tab": "extras"
+        },
+        {
+          "title": "Return to the Pattern view",
+          "text": "Open **Pattern** in Analysis to see the fitted curve and the residual.",
+          "page": "analysis",
+          "target": "mainArea.tab.pattern",
+          "check": "open:mainArea.tab.pattern"
+        },
+        {
+          "title": "Refit with the tie",
+          "text": "Press **Fit** in the status bar.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the tied fit result",
+          "text": "**Overall status** reads **Success**. The status bar shows reduced χ² 1.30 → 1.30. The tied fit reaches the same agreement with one fewer free parameter.",
+          "page": "analysis",
+          "target": "fit.results.list",
+          "reads": [
+            "statusBar.fit.values"
+          ]
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Reopen the Correlations view",
+          "text": "Open **Correlations** to see the matrix for the new fit.",
+          "page": "analysis",
+          "target": "mainArea.tab.correlations",
+          "check": "open:mainArea.tab.correlations"
+        },
+        {
+          "title": "Check that the pair is gone",
+          "text": "The **Correlations** view now has no row or column for Ba B iso, so no La/Ba cell: Ba follows La and is no longer free.",
+          "page": "analysis",
+          "target": "correlations.grid"
+        },
+        {
+          "title": "Compare the La uncertainty",
+          "text": "The **s.u.** of La B iso is now 0.028 Å², on a value of 0.515 Å², against 15 Å² before the tie. Ba B iso has left this table: it follows La and is no longer a free parameter. Next: lesson 3.6, **3.6. Peak profile and asymmetry**, in **Home → Tutorials**.",
+          "page": "analysis",
+          "target": "parameters.su@structure.atom_sites.La.adp_iso",
+          "tab": "basic"
+        }
+      ]
+    }
+  ]
+}

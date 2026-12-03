@@ -36,6 +36,6 @@ The standard fit call keeps its `arguments` and complete `reply`, including
 the structured `report` and verbatim `report_table`.
 
 The manifest marks Claude and GitHub Copilot as **not yet captured** for each
-case. ADR-0118 records the same status in its provider comparison section.
+case. ADR-0124 records the same status in its provider comparison section.
 Their offline adapter checks remain part of the suite. Copilot uses ACP by
 default while the headless trial is pending.

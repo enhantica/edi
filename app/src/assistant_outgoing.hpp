@@ -107,7 +107,7 @@ inline const Field* fields(Role role, std::size_t& count) {
     case Role::Fit: { ROWS(T("status"),B("converged"),N("reduced_chi_square"),N("iterations"),B("objective_unavailable")); }
     case Role::FitCorrelations: { ROWS(T("source"),T("fit_attempt"),T("call_id"),T("model_currentness"),B("pairs_available"),A("pairs",FitCorrelation)); }
     case Role::FitCorrelation: { ROWS(T("parameter_unique_name_i"),T("parameter_unique_name_j"),N("correlation")); }
-    // The standard fitting sequence's report (edi ADR-0118 §1) and the research tool's matches (§2).
+    // The standard fitting sequence's report (edi ADR-0124 §1) and the research tool's matches (§2).
     case Role::SequenceReport: { ROWS(T("schema"),T("status"),T("reason"),B("project_restored"),T("family"),Field{"scope",Type::TextArray},N("n_points"),N("n_free"),N("degrees_of_freedom"),N("weighted_sum_of_squares"),N("reduced_chi_square"),N("rp"),N("rwp"),N("rexp"),N("rf_squared"),N("wrf_squared"),O("suggested_action",SequenceAction),A("banks",SequenceBank),A("relations",SequenceRelation),Field{"relations_added",Type::TextArray},A("parameters",SequenceParameter),A("stages",SequenceStage),A("terminal_trials",SequenceStage)); }
     case Role::SequenceBank: { ROWS(T("name"),N("n_points"),N("rp"),N("rwp"),N("rexp"),N("rf_squared"),N("wrf_squared"),N("chi_square")); }
     case Role::SequenceParameter: { ROWS(T("path"),T("name"),T("label"),T("unit"),T("scope"),T("stage"),N("start"),N("value"),N("su"),T("su_reason")); }

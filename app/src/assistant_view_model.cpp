@@ -751,7 +751,7 @@ Object message_payload(const Object& source,bool full) {
     const auto outcome=source.value("nativeOutcome").toObject();Object shown;
     strings(outcome,shown,full?std::initializer_list<const char*>{"status","message","code","action_error"}:
         std::initializer_list<const char*>{"status"});
-    // The standard fit's table is the card the panel shows for every provider (ADR-0118 §1).
+    // The standard fit's table is the card the panel shows for every provider (ADR-0124 §1).
     // Claude and Copilot rows may carry the tool by the provider's own spelling (mcp__edi__…, edi-…) or none:
     // edi's own name for it (ediTool) decides.
     const bool sequence=source.value("ediTool").toString()==QLatin1StringView("run_fit_sequence") ||
@@ -2953,7 +2953,11 @@ struct AssistantViewModel::State {
         session_account_workspace=std::make_unique<QTemporaryDir>(root+"/account-check-XXXXXX");
         if(!session_account_workspace->isValid())throw std::runtime_error("edi could not prepare the account check.");
         const auto proof=file_projection();generic_connecting=true;
-        if(!agent->start(agent->runtimeExecutable(),session_account_workspace->path()) && proof.input_current())
+        bool started=false;
+        // As at sign-in: a refused start sends no failure signal, so Connecting ends here.
+        try{started=agent->start(agent->runtimeExecutable(),session_account_workspace->path());}catch(...){generic_connecting=false;throw;}
+        if(!started)generic_connecting=false;
+        if(!started && proof.input_current())
             throw std::runtime_error("Its account could not be checked.");
     }
     struct SessionRequest {
@@ -3825,7 +3829,9 @@ struct AssistantViewModel::State {
         QString selected_structure_id,selected_experiment_id;
         // Read the same original model/order/tiers as CategoryGroup's Repeater.
         // Core parameter/file order is intentionally different from the sidebar.
-        const auto append_groups=[&](CategoryListModel* rows,const std::string& name,bool structure) {
+        // Each group on the tab the page shows it on (edi ADR-0118): a single crystal's reflections stay on Extra, and
+        // Phase ratios shows only for an experiment of several linked structures in a project of several experiments.
+        const auto append_groups=[&](CategoryListModel* rows,const std::string& name,bool structure,bool single_crystal=false,bool phase_ratios=false) {
             const QPointer<CategoryListModel> categories(rows);
             const int count=rows?rows->rowCount():0;
             const auto owned=[&] {
@@ -3845,7 +3851,7 @@ struct AssistantViewModel::State {
                 edi::KeyTraits<edi::BraggPdExperiment>::canonical(name));
             if(structure)selected_structure_id=member;else selected_experiment_id=member;
             const auto page=structure?QStringLiteral("structure"):QStringLiteral("experiment");
-            for(const auto& tier:{QStringLiteral("Basic"),QStringLiteral("Extras")})for(int row=0;row<count;++row) {
+            for(const auto& tier:{QStringLiteral("Basic"),QStringLiteral("Extras"),QStringLiteral("Info")})for(int row=0;row<count;++row) {
                 if(!owned())throw std::runtime_error("The original interface category owner changed");
                 const auto index=categories->index(row,0);
                 const auto category=categories->data(index,CategoryListModel::CategoryIdRole);
@@ -3856,9 +3862,12 @@ struct AssistantViewModel::State {
                     extras.metaType().id()!=QMetaType::Bool || admitted.metaType().id()!=QMetaType::Bool)
                     throw std::runtime_error("The original interface category roles are unavailable");
                 const auto category_id=category.toString();const auto category_tier=original_tier.toString(); // Borrow implicit-shared model text.
-                if(category_id.isEmpty() || (category_tier!=QStringLiteral("Basic") && category_tier!=QStringLiteral("Extras")))
+                if(category_id.isEmpty() || (category_tier!=QStringLiteral("Basic") && category_tier!=QStringLiteral("Extras") && category_tier!=QStringLiteral("Info")))
                     throw std::runtime_error("The original interface category roles are invalid");
-                if(category_tier!=tier && !(tier==QStringLiteral("Extras") && extras.toBool()))continue;
+                const bool kept_on_extras=!structure && single_crystal && category_id==QStringLiteral("refln");
+                const auto shown_tier=kept_on_extras?QStringLiteral("Extras"):category_tier;
+                if(!structure && !phase_ratios && category_id==QStringLiteral("linked_structure") && tier==QStringLiteral("Extras") && shown_tier!=tier)continue;
+                if(shown_tier!=tier && !(tier==QStringLiteral("Extras") && extras.toBool()))continue;
                 quint64 wire=sizeof("{\"page\":,\"member_id\":,\"category_id\":,\"tier\":,\"admitted\":false}")-1;
                 for(const auto text:{QStringView(page),QStringView(member),QStringView(category_id),QStringView(tier)}) {
                     const auto bytes=skill_json_string_bytes(text);
@@ -3884,7 +3893,10 @@ struct AssistantViewModel::State {
             const auto* member=current_experiment->experiment();
             if(std::none_of(projectModel->experiments.begin(),projectModel->experiments.end(),[&](const auto& held){return held.get()==member;}))
                 throw std::runtime_error("The original experiment interface member changed");
-            append_groups(current_experiment->categories(),member->name.value(),false);
+            const bool single_crystal=member->experiment_type.effective_sample_form()==edi::SampleFormEnum::SINGLE_CRYSTAL;
+            const bool phase_ratios=projectModel->experiments.size()>1 && current_experiment->linkedStructures()!=nullptr &&
+                current_experiment->linkedStructures()->rowCount()>1;
+            append_groups(current_experiment->categories(),member->name.value(),false,single_crystal,phase_ratios);
         }
         if(!current())throw std::runtime_error("The original interface read owner changed");
         QJsonArray calculations;
@@ -10367,7 +10379,7 @@ struct AssistantViewModel::State {
                 !report.result && !report.adopted())
                 result["fit_reason"] = QLatin1StringView(outgoing::unanchored_cw_dilation.data(),static_cast<qsizetype>(outgoing::unanchored_cw_dilation.size()));
             if (!report.refusal.empty()) result["message"] = bounded_error(QString::fromStdString(report.refusal));
-            // The standard sequence's report, numbers from the fit records, the same for every provider (ADR-0118).
+            // The standard sequence's report, numbers from the fit records, the same for every provider (ADR-0124).
             if (report.sequence) {
                 result["report"] = QJsonDocument::fromJson(QByteArray::fromStdString(edi::fit_sequence_report_json(*report.sequence))).object();
                 result["report_table"] = QString::fromStdString(edi::fit_sequence_report_text(*report.sequence));
@@ -10707,7 +10719,7 @@ struct AssistantViewModel::State {
         }
     }
 
-    // research (ADR-0118 §2): bundled pages and citations answer at once; a catalogued web page is read on a worker
+    // research (ADR-0124 §2): bundled pages and citations answer at once; a catalogued web page is read on a worker
     // thread, and the reply is dropped if the call no longer owns the turn when it arrives.
     void native_research(const QJsonValue& rpc,const QString& id,const QString& purpose,const Object& original,const Object& args) {
         const auto callReceipt=native_receipt;
@@ -11139,7 +11151,7 @@ struct AssistantViewModel::State {
             reply(false, {{"status", "busy"}, {"code", "calculation_busy"}, {"message", "The current native calculation or fit has not settled."}}); return;
         }
         // The standard fitting sequence has no widget workflow of its own: with Show actions on it runs its native
-        // fit, shown on the Fit page as a fit started from the app is (ADR-0118 §1).
+        // fit, shown on the Fit page as a fit started from the app is (ADR-0124 §1).
         if (show_actions && !readonly && !individual_app_action(name) && name != "set_parameters" && name != "set_free" && name != "run_fit" && name != "undo_fit" && name != "add_relations" && name != "edit_relation" && name != "create_cwl_project" && name != "create_project" && name != "show_report" && name != "edit_background" && name != "estimate_background" && name != "save_project" &&
             name != "run_fit_sequence") {
             reply(false, {{"status", "unavailable"}, {"code", "visible_unmapped"}, {"message", "This operation has no genuine visible widget workflow yet; use normal mode. Nothing was changed."}}); return;
@@ -14794,6 +14806,9 @@ struct AssistantViewModel::State {
     bool generic_question_sent = false;
     bool generic_question_text_returned = false;  // the last end of a card handed field text to the composer
     bool generic_stop_returned_card_text = false;  // Stop ended a card with field text: the interruption says where it went
+    // A failure handed a card's text to the composer: the automatic reopen after it, and that reopen's own failure,
+    // still say where the text went, until the user sends or connects again.
+    bool generic_card_text_notice = false;
     QString generic_question_draft_thread;
     // Moves the card's field text into its own conversation's composer, once: all of it when the card ends without its
     // answers confirmed, or only what no answer took (a question answered by a choice) when they were. `now` hands it
@@ -15022,7 +15037,10 @@ struct AssistantViewModel::State {
                     ? QObject::tr(" Your messages and project changes are kept; check them before you continue.")
                     : QObject::tr(" Try again.")));
             else error = bounded_error(original_explanation);
-            if (cardTextReturned) error = bounded_error(error + QObject::tr(" What you typed in the question card is in the message box."));
+            if (cardTextReturned || generic_card_text_notice) {
+                error = bounded_error(error + QObject::tr(" What you typed in the question card is in the message box."));
+                generic_card_text_notice = true;
+            }
             if(ownsTerminal && work_failure.stage==WorkFailureStage::Building)work_failure.explanation=error;
             generic_rpc_rows.clear(); generic_rpc_turns.clear();
             generic_turn.clear(); generic_thread.clear(); generic_thread_has_input=false; invalidate_policy();
@@ -15120,7 +15138,11 @@ struct AssistantViewModel::State {
         if(!QDir().mkpath(location))throw std::runtime_error("Agent conversation could not be prepared");
         SessionWorkspace result;result.root=std::make_unique<QTemporaryDir>(location+"/prepared-XXXXXX");
         if(!result.root->isValid())throw std::runtime_error("Agent conversation could not be prepared");
-        result.workspace=result.root->path()+"/workspace";
+        // The skill checks compare each path with its resolved form, so resolve links in the data folder here
+        // (macOS keeps temporary folders under /var, a link to /private/var).
+        const auto root=QFileInfo(result.root->path()).canonicalFilePath();
+        if(root.isEmpty())throw std::runtime_error("Agent conversation could not be prepared");
+        result.workspace=root+"/workspace";
         if(!QDir().mkpath(result.workspace+"/.agents/skills") || !QFile::setPermissions(result.root->path(),QFile::ReadOwner|QFile::WriteOwner|QFile::ExeOwner))
             throw std::runtime_error("Agent conversation could not be prepared");
         for(const auto& file:inventory->files) {
@@ -15405,6 +15427,7 @@ struct AssistantViewModel::State {
         work_cancel_failure();work_reports.retireScope();work_scope_bound=work_reports.available() && !work_reports.scope().isEmpty();work_registration={};
         work_terminal.clear();work_first_cause.clear();work_automatic_terminal=false;
         genuine_objective_row.clear();genuine_objective_project.clear();generic_thread_has_input=false;
+        generic_card_text_notice=false;  // the card's text went with the cleared composer
         clear_scope = std::move(remaining); generic_context_reuse = false;
         generic_clear_reports();
         generic_context_retention_pending = false; generic_context_retention_error.clear();
@@ -15570,6 +15593,7 @@ struct AssistantViewModel::State {
     }
     void generic_initialize() {
         generic_stop_returned_card_text = false;  // a new connection carries no earlier Stop's notice
+        generic_card_text_notice = false;  // nor another account's returned card text
         // Browser settlement may release the existing accepted Send while a
         // same-conversation context waits. No new intent or request is created here.
         QObject::connect(&owner,&AssistantViewModel::sessionsChanged,&owner,&AssistantViewModel::draftAdmissionReadyChanged,Qt::UniqueConnection);
@@ -15741,7 +15765,8 @@ struct AssistantViewModel::State {
             if(generic_present(held,false))generic_held_row.reset();
             if(!projection.input_current())return;
         }
-        generic_blocked = false; error.clear(); generic_login_attempted = false;
+        generic_blocked = false; generic_login_attempted = false;
+        error = generic_card_text_notice ? QObject::tr(" What you typed in the question card is in the message box.").trimmed() : QString();
         const bool resume=resume_identity_current();
         if(resume) {
             if(native_call || native_fit || native_worker_admitted())throw std::runtime_error("The previous native outcome must settle before reconnecting");
@@ -15772,7 +15797,11 @@ struct AssistantViewModel::State {
             generic_fail(QObject::tr("The assistant that comes with edi is missing. Reinstall edi.")); return;
         }
         generic_connecting = true;
-        const bool started = agent->start(executable, generic_workspace);
+        bool started = false;
+        // A start the provider refuses sends no failure signal, so Connecting ends here and the caller shows the
+        // reason with Try again.
+        try { started = agent->start(executable, generic_workspace); } catch (...) { generic_connecting = false; throw; }
+        if (!started) generic_connecting = false;
         if (!projection.retirement_current()) return;
         if (!started) throw std::runtime_error("The official agent could not be started");
         notify();
@@ -15915,7 +15944,7 @@ struct AssistantViewModel::State {
         Object params{{"cwd",generic_workspace},{"ephemeral",false},{"sandbox","read-only"},
             {"approvalPolicy","never"},{"approvalsReviewer","user"},{"modelProvider",agent?agent->threadPolicy().value("modelProvider").toString(QStringLiteral("openai")):QStringLiteral("openai")}};
         // One text for every provider, from data/assistant/instructions.md: Codex takes it as the base instructions,
-        // which replace its own (ADR-0118).
+        // which replace its own (ADR-0124).
         params["baseInstructions"] = QString::fromStdString(edi::assistant::instructions());
         params["config"] = Object{{"model_reasoning_effort",generic_settings_effort},{"web_search","live"},
             {"features.shell_tool",false},{"features.view_image",false},{"features.stable_environment_tools",false},{"features.apps",false},{"features.plugins",false},{"features.remote_plugin",false},
@@ -16551,6 +16580,7 @@ struct AssistantViewModel::State {
             if(resumed)restore_runtime_history(actual_thread);
             if(!publication.input_current() || !generic_authenticated || generic_retiring || generic_thread!=actual_thread)return;
             error.clear();
+            generic_card_text_notice=false;  // connected again: a later failure is not about that card's text
             // Required skills/thread bootstrap has finished. A same-callback
             // required write can no longer preempt this initial observation.
             usage_refresh();
@@ -19265,7 +19295,7 @@ struct AssistantViewModel::State {
             prefer_default = true;
         }
         if (prefer_default) {
-            // A default can arrive with a later catalogue update (ADR-0118).
+            // A default can arrive with a later catalogue update (ADR-0124).
             if (const auto fallback = edi::assistant::default_model(provider_key_text())) {
                 const auto named = [&](const QJsonObject& row) {
                     if (row.value("id").toString() == QString::fromStdString(fallback->model)) return true;
@@ -21236,6 +21266,7 @@ QString AssistantViewModel::submitDraft(const QString& text) {
     // While a question card waits, the composer does not send: the card's own field takes a free answer, and a new
     // message would end the card. The text stays in the composer.
     if (questionOpen()) return {};
+    state_->generic_card_text_notice = false;
     return submitDraftImpl(text,nullptr);
 }
 bool AssistantViewModel::questionOpen() const {
@@ -21897,7 +21928,8 @@ bool AssistantViewModel::resumeConnection() {
     }catch(...) {
         if(receiver && state_.get()==s){
             const auto reason=tr("The session could not reconnect. Its task and files are kept; nothing was repeated.");
-            s->error=reason;s->fail_session_operation(operation,target,reason);
+            s->error=s->generic_card_text_notice ? reason+tr(" What you typed in the question card is in the message box.") : reason;
+            s->fail_session_operation(operation,target,reason);
             if(receiver && state_.get()==s)s->notify();
         }
         return true;
@@ -21948,6 +21980,7 @@ QString AssistantViewModel::acceptConnectionOffer(const QString& identity) {
 void AssistantViewModel::signIn() {
     auto publication = state_->file_projection();
     if (!state_->controller) return;
+    state_->generic_card_text_notice = false;
 #ifndef __EMSCRIPTEN__
     // After a failed startup reopen, Connect and Try again reopen that conversation; they never start a new one.
     if(!state_->startup_retry_target.isEmpty() && state_->session_selection_target.isEmpty() && !state_->session_preparation &&

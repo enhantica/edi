@@ -105,6 +105,6 @@ Single-crystal examples fit reflection observations rather than a powder profile
 
 ## Run the analysis
 
-- [Application: free-parameter controls and fitting](../../application/analysis/index.md), [mode selection](../../application/analysis/fitting-mode.md) and [scan controls](../../application/tutorials/cases/pd-neut-cwl_cosio-d20_scan-213f.md).
+- [Application: free-parameter controls and fitting](../../application/analysis/index.md), [mode selection](../../application/analysis/fitting-mode.md) and [scan controls](../../application/tutorials/lessons/6.5.md).
 - [Python: calculation](../../python/calculate.md), [fitting](../../python/fit.md) and [result objects](../../python/results.md).
 - [Command line: calculation](../../cli/calculate.md) and [fit commands](../../cli/fit.md).

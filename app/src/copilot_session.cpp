@@ -202,7 +202,7 @@ QStringList CopilotSession::availableTools(const QStringList& expectedTools) {
         for (const auto& name : assistant_native_tool_names()) names.append(name.toString());
         names.append(QStringLiteral("request_user_input"));
     }
-    // Copilot's own page reading is on (edi ADR-0118 §2); GitHub's web search joins once a signed-in session shows the
+    // Copilot's own page reading is on (edi ADR-0124 §2); GitHub's web search joins once a signed-in session shows the
     // name it is offered under.
     QStringList tools{skill_tool, web_fetch_tool};
     for (const auto& name : names) {
@@ -676,6 +676,7 @@ void CopilotSession::checkIdentity(const QString& session, const std::function<v
     const auto generation = process_.generation();
     // The CLI's auth status: the active login and the host it signs in to, both required and both the account's.
     const auto prove = [this, pass, refused, expected, email, generation](const QString& shown) {
+        // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks): the std::function owns the lambda; the analyzer does not follow libc++'s release of it
         readAuthStatus([this, pass, refused, expected, email, shown, generation](const QJsonObject& status) {
             if (process_.generation() != generation) return;
             if (status.isEmpty()) {

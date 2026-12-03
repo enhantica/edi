@@ -1,0 +1,42 @@
+# Estimated learner minutes per lesson and tour, from its cards in the app
+# (tools/docs/lesson_estimates.py; constants and sources: tools/docs/lesson_timing.py).
+id	title	cards	reading min	action min	result min	wait min	model min	calibration	estimate min	in 10-25
+interface	interface	32	2.4	0.3	0.0	0.0	2.7	1	3	below
+tour-sidebar	tour-sidebar	32	2.6	0.3	0.0	0.0	2.9	1	3	below
+tour-preferences	tour-preferences	12	0.9	0.0	0.0	0.0	1.0	1	1	below
+1.1	1.1. Open, save and find your way	19	2.0	0.6	0.0	0.0	2.6	1	3	below
+1.2	1.2. Your first calculated pattern	18	1.6	0.5	0.2	0.0	2.4	1	2	below
+1.3	1.3. The project file	20	2.1	0.8	0.0	0.0	2.9	1	3	below
+2.1	2.1. Build a structure by hand	38	3.1	1.5	0.2	0.0	4.8	1	5	below
+2.2	2.2. Load from CIF and check it against the hand-built model	20	1.6	0.7	0.2	0.0	2.5	1	2	below
+2.3	2.3. Atom positions and occupancies	18	2.0	0.8	0.3	0.0	3.0	1	3	below
+2.4	2.4. Displacement parameters	18	2.0	0.8	0.6	0.0	3.5	1	3	below
+2.5	2.5. Your own ties and equations	21	1.9	0.9	0.2	0.0	2.9	1	3	below
+3.1	3.1. Load powder data and set the experiment	16	1.5	0.8	0.1	0.0	2.4	1	2	below
+3.2	3.2. Background and excluded regions	41	3.2	1.7	0.3	0.0	5.2	1	5	below
+3.3	3.3. Your first fit	40	3.1	1.3	0.3	0.0	4.7	1	5	below
+3.4	3.4. Fit quality and the report	17	1.8	0.4	0.2	0.0	2.4	1	2	below
+3.5	3.5. Correlations and ties	31	2.3	1.1	0.2	0.0	3.7	1	4	below
+3.6	3.6. Peak profile and asymmetry	27	2.1	0.7	0.5	0.0	3.3	1	3	below
+3.7	3.7. Automatic background estimate	23	1.9	0.7	0.2	0.0	2.8	1	3	below
+3.8	3.8. Time-of-flight data	15	1.5	0.4	0.3	0.0	2.2	1	2	below
+3.9	3.9. Calibrate with a standard	22	1.7	0.7	0.2	0.0	2.6	1	3	below
+3.10	3.10. X-ray data	16	1.6	0.3	0.4	0.0	2.3	1	2	below
+3.11	3.11. Le Bail and Pawley fitting	24	2.2	0.8	0.3	0.0	3.4	1	3	below
+4.1	4.1. Load reflections and set the experiment	18	1.7	0.5	0.4	0.0	2.6	1	3	below
+4.2	4.2. Your first single-crystal fit	26	2.3	1.0	0.2	0.0	3.5	1	4	below
+4.3	4.3. Time-of-flight single crystal	14	1.6	0.4	0.2	0.0	2.3	1	2	below
+5.1	5.1. Fit a known structure	15	1.7	0.4	0.3	0.0	2.4	1	2	below
+5.2	5.2. Find k	26	1.9	1.0	0.1	0.0	3.1	1	3	below
+5.3	5.3. Choose a magnetic group	22	1.8	0.8	0.0	0.0	2.6	1	3	below
+5.4	5.4. Compare candidates	31	2.4	0.9	0.4	0.0	3.7	1	4	below
+5.5	5.5. Type IV	28	2.5	0.6	0.8	0.0	4.0	1	4	below
+6.1	6.1. Two phases in one pattern	17	1.9	0.5	0.2	0.0	2.5	1	2	below
+6.2	6.2. Joint fit of neutron and X-ray data	14	1.4	0.4	0.2	0.0	2.0	1	2	below
+6.3	6.3. Several detector banks	14	1.4	0.5	0.2	0.0	2.0	1	2	below
+6.4	6.4. Shared parameters	13	1.6	0.4	0.2	0.0	2.2	1	2	below
+6.5	6.5. Sequential fits	21	1.9	0.7	0.1	0.0	2.7	1	3	below
+6.6	6.6. Series of joint fits	16	2.1	0.5	0.0	0.0	2.6	1	3	below
+7.1	7.1. Connect the built-in assistant	8	1.0	0.3	0.0	0.0	1.3	1	1	below
+7.2	7.2. Fit a project by asking	12	1.4	0.2	0.1	0.0	1.8	1	2	below
+7.3	7.3. Use your own assistant	13	1.6	0.3	0.0	0.0	1.9	1	2	below

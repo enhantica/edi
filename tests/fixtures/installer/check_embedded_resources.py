@@ -51,7 +51,7 @@ def generated(tmp_path_factory):
     inputs['data/assistant/skills/fixture/SKILL.md'] = skill
     inputs['data/assistant/skills/extra-fixture/SKILL.md'] = extra
     # The shared instructions, the model defaults and the research catalogue with one bundled page
-    # (edi ADR-0118).
+    # (edi ADR-0124).
     inputs['data/assistant/instructions.md'] = PAYLOAD + b'instructions'
     inputs['data/assistant/model-defaults.json'] = PAYLOAD + b'model defaults'
     catalog = json.dumps(

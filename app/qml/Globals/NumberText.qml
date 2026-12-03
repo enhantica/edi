@@ -13,6 +13,16 @@ import edi.app
 // the parameter is free; a field being edited shows the value in plain digits (`full`). The displayed texts come from
 // edi::table_number and edi::table_value_su, which the report uses too.
 QtObject {
+    function renderedWidth(text, metrics) {
+        return Math.max(metrics.advanceWidth(text), metrics.tightBoundingRect(text).width);
+    }
+
+    function fittedPixelSize(text, room, metrics) {
+        const pixels = metrics.font.pixelSize;
+        const width = renderedWidth(text, metrics);
+        return room > 0 && width > room ? Math.max(1, Math.floor(pixels * room / (width + 1))) : pixels;
+    }
+
     // Whether `value` is written in scientific notation.
     function scientific(value) {
         return ApplicationInfo.numberPresentation(ApplicationInfo.NumberScientific, value, undefined, undefined, undefined);

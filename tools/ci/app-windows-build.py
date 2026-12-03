@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Compile the app with MSVC and edi's warnings as errors (ADR-0093): CI's `app · Windows` job.
+"""Compile the app with MSVC and edi's warnings as errors (ADR-0093): CI's `Windows` job.
 
     python tools/ci/app-windows-build.py --crysta-source DIR --work DIR
 

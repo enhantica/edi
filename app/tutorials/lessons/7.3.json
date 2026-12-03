@@ -1,0 +1,123 @@
+{
+  "pages": [
+    {
+      "page": "project",
+      "steps": [
+        {
+          "title": "Give the published instructions",
+          "text": "This lesson uses an outside assistant. Share [EasyDiffraction documentation](https://easydiffraction.org/) and the [index for assistants](https://easydiffraction.org/llms.txt). Use the app later to check the saved project.",
+          "page": "home"
+        },
+        {
+          "title": "Give the structure file",
+          "text": "Share [tutorial-lbco.cif](https://raw.githubusercontent.com/enhantica/edi-data/main/structures/tutorial-lbco.cif) from [enhantica/edi-data](https://github.com/enhantica/edi-data).",
+          "page": "home"
+        },
+        {
+          "title": "Give the data file",
+          "text": "Share [pd-neut-cwl_lbco-hrpt-hrpt.xye](https://raw.githubusercontent.com/enhantica/edi-data/main/data/pd-neut-cwl_lbco-hrpt-hrpt.xye) from [enhantica/edi-data](https://github.com/enhantica/edi-data).",
+          "page": "home"
+        },
+        {
+          "title": "Ask for a notebook or project",
+          "text": "Ask for a notebook or a project in a fresh folder. Copy the prompt from the Python or command-line page. It gives the peak profile, cutoff, excluded intervals and all five background positions.",
+          "page": "home"
+        },
+        {
+          "title": "Run the analysis",
+          "text": "If the assistant gave you a notebook or script, run it to create `lbco_ai`. If it gave you an unfitted project folder, open it in the next step and fit it in step 7.",
+          "page": "home"
+        },
+        {
+          "title": "Open your assistant's project",
+          "text": "The **Load project** menu lets you open `lbco_ai`, the folder with your assistant’s `project.edi`. In this walkthrough use the catalogue example as the stand-in.",
+          "page": "project",
+          "target": "project.load"
+        },
+        {
+          "title": "Search the examples",
+          "text": "In **Examples** on the Project page, type `HRPT PSI` in the search box.",
+          "page": "project",
+          "target": "examples.search",
+          "check": "examples-search:HRPT PSI"
+        },
+        {
+          "title": "Open the stand-in example",
+          "text": "Click **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** to open it: it stands in for the project your own assistant produced. With your own project, use **Load project** in its place.",
+          "page": "project",
+          "target": "examples.open.pd-neut-cwl_lbco-hrpt",
+          "check": "example:pd-neut-cwl_lbco-hrpt"
+        },
+        {
+          "title": "Open the Analysis page",
+          "text": "Open the **Analysis** page. A fitted project from your assistant already shows its fitted values there.",
+          "page": "project",
+          "target": "appBar.tab.analysis",
+          "check": "page:analysis"
+        },
+        {
+          "title": "Run the fit",
+          "text": "Press **Fit** for this example or an unfitted `lbco_ai`. Save a new fit to `lbco_ai` before verifying it. If your assistant already fitted the project, compare its saved result directly.",
+          "page": "analysis",
+          "target": "statusBar.fit.button",
+          "check": "fit-done"
+        },
+        {
+          "title": "Read the fit results",
+          "text": "The fit results open. Find **Success** in **Overall status**, the reduced χ², about 1.30, and Rwp, the weighted misfit, about 7.2 %: the reference fit's values.",
+          "page": "analysis",
+          "target": "fit.results.list"
+        },
+        {
+          "title": "Close the fit results",
+          "text": "Close the results with **OK** in the dialog.",
+          "page": "analysis",
+          "target": "fit.results.ok",
+          "check": "results-closed"
+        },
+        {
+          "title": "Compare the free parameters",
+          "text": "Check the names with a tick under **Free**. Expect 15: a, B iso of La, Co and O, the scale, the 2θ offset, U, V, W and Y, and the five background intensities. A different name means a different fit.",
+          "page": "analysis",
+          "target": "parameters.freeHeader",
+          "tab": "basic"
+        },
+        {
+          "title": "Compare the cell length",
+          "text": "**a** of **lbco** reads 3.89079 Å, as in the reference fit. With your own project, the two must agree within 0.0001 Å.",
+          "page": "analysis",
+          "target": "parameters.value@structure.cell.length_a",
+          "tab": "basic"
+        },
+        {
+          "title": "Compare the constraint",
+          "text": "Under **Constraints**, compare the **Expression** with `biso_Ba = biso_La` from the reference fit.",
+          "page": "analysis",
+          "target": "constraint.expression.0",
+          "tab": "extras"
+        },
+        {
+          "title": "Open the Experiment page",
+          "text": "Open the **Experiment** page.",
+          "page": "analysis",
+          "target": "appBar.tab.experiment",
+          "check": "page:experiment"
+        },
+        {
+          "title": "Open the Info tab",
+          "text": "Open the **Info** tab of the sidebar.",
+          "page": "experiment",
+          "target": "sideBar.tab.info",
+          "check": "open:sideBar.tab.info"
+        },
+        {
+          "title": "Compare the measured data",
+          "text": "**Measured data** has 3098 points. Run the Python or command-line verifier in this step on `lbco_ai` to compare all 3098 rows with the reference, including each intensity and its uncertainty. The row count alone cannot show whether a measurement changed.",
+          "page": "experiment",
+          "target": "data.list",
+          "tab": "info"
+        }
+      ]
+    }
+  ]
+}

@@ -42,6 +42,7 @@
 #include <numeric>
 #include <memory>
 #include <cctype>
+#include <sstream>
 #include <cmath>
 #include <map>
 #include <set>
@@ -1695,9 +1696,19 @@ QString carried_link_text(const QString& link, const QString& root) {
     return within ? text : QString::fromStdString(reached.string());
 }
 
-// The content of a project record text a save keeps (its own fields aside), hashed.
+// The content of a project record text a save keeps (its own fields aside), hashed. The structure view's items
+// are the save's own too: it writes them from the project (crysta's merge_structure_view), so a save that adds
+// one, a magnetic structure's show_moments, is not a change. Until crysta counts them as its own, they are left
+// out here.
 QString carried_text_sha256(const std::string& text) {
-    const std::string kept = edi::carried_project_record(text);
+    std::string kept;
+    std::istringstream lines(edi::carried_project_record(text));
+    for (std::string line; std::getline(lines, line);) {
+        std::string lowered = line.substr(0, 16);
+        std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char c) { return std::tolower(c); });
+        if (lowered.starts_with("_structure_view.")) continue;
+        kept += line + '\n';
+    }
     return QString::fromLatin1(
         QCryptographicHash::hash(QByteArray::fromStdString(kept), QCryptographicHash::Sha256).toHex());
 }
@@ -4557,6 +4568,8 @@ QThreadPool* magneticPool() {
 }
 }  // namespace
 
+bool ProjectViewModel::magneticSearchRunning() const { return magneticPool()->activeThreadCount() > 0; }
+
 QList<MagneticPreset> ProjectViewModel::magneticPresets(int index) const {
     QList<MagneticPreset> out;
     if (index < 0 || index >= static_cast<int>(project_->structures.size())) return out;
@@ -5258,7 +5271,6 @@ void ProjectViewModel::findPropagationVectors(qint64 id) {
         return;
     }
     const std::shared_ptr<const KSearchSnapshot> snapshot = k_snapshots_.at(id);
-    const std::vector<edi::MagneticPeak> peaks = snapshot->marks;
     const int index = snapshot->parent;
     const int experiment = snapshot->experiment;
     auto project = std::make_shared<const edi::Project>(*project_);
@@ -5303,10 +5315,11 @@ void ProjectViewModel::findPropagationVectors(qint64 id) {
         // No role is shown until the k dialog selects a row (showKRoles).
         emit propagationVectorsFound(rows, id);
     });
-    watcher->setFuture(QtConcurrent::run(magneticPool(), [project, experiment, index, peaks]() -> Result {
+    // The task reads the marks through the shared snapshot: copying the vector into it could throw.
+    watcher->setFuture(QtConcurrent::run(magneticPool(), [project, experiment, index, snapshot]() -> Result {
         try {
             return edi::magnetic_k_search(*project, static_cast<std::size_t>(experiment), static_cast<std::size_t>(index),
-                                          peaks);
+                                          snapshot->marks);
         } catch (const std::exception& refusal) {
             return QString::fromUtf8(refusal.what());
         }
@@ -6133,6 +6146,15 @@ bool ProjectViewModel::viewDataset(int index, bool refresh) {
     // A running parametric fit's iterate is drawn by a read, which calculates the pattern at its values (ADR-0116).
     const bool live = live_iterate_.has_value() && fit_ != nullptr && fit_->running();
     if (!live && index == current_dataset_ && view_applied_ == view_request_ && projected_dataset_ == index) {
+        if (editing_) {
+            // A declaration can refresh this view during publication. Apply its values once the editor is free.
+            const auto request = view_request_;
+            QMetaObject::invokeMethod(this, [this, index, request] {
+                if (!retired_ && !editing_ && view_request_ == request && current_dataset_ == index)
+                    viewDataset(index, true);
+            }, Qt::QueuedConnection);
+            return false;
+        }
         viewDatasetNow(index, false);
         return true;
     }
@@ -6295,7 +6317,7 @@ void ProjectViewModel::startViewRead() {
     // A file a followed scan has just fitted, its pattern sent with it, is read here, about a millisecond: the file is
     // applied in this event, with the current dataset it moves, so one frame draws both (edi ADR-0029). The browser
     // reads its files off the page's thread (edi ADR-0030).
-    if (follow_frame_ && follow_frame_->first == index && !shown_from) {
+    if (!editing_ && follow_frame_ && follow_frame_->first == index && !shown_from) {
         const edi::ScanDatasets& datasets = scan_session_->datasets();
         DatasetView view;
         view.values = std::move(values);

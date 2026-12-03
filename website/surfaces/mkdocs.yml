@@ -40,10 +40,6 @@ extra_css:
   - assets/parameter-reference.css
   - assets/about/about.css
 extra_javascript:
-  - assets/HomeSeasons.js
-  - assets/DecemberIntro.js
-  - assets/DecemberHatSvg.js
-  - assets/seasonal-wordmark.js
   - assets/example-catalogue.js
   # Written by build.py from the app's settings.
   - assets/feedback-form.js

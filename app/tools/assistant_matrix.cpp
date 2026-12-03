@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// One run of the assistant example matrix (tools/assistant_matrix.py, edi ADR-0118 §5): the desktop app opens one CLI
+// One run of the assistant example matrix (tools/assistant_matrix.py, edi ADR-0124 §5): the desktop app opens one CLI
 // example, connects the signed-in ChatGPT account with the chosen model, asks the built-in assistant to fit the example
 // with Show actions on or off, waits for the turn to end and writes what happened. A developer tool, never shipped.
 //

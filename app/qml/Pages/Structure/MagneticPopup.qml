@@ -56,6 +56,7 @@ AppDialog {
     readonly property var nodes: found ? found.nodes : []
 
     title: qsTr("Magnetic symmetry analysis")
+    tutorialAllowsEmptyArea: true
     // As tall as its content, up to the height that keeps the navigation bar and the status bar clear, centred as the
     // app's other dialogs are.
     readonly property real maximumHeight: parent ? parent.height - 2 * (EaStyle.Sizes.appBarHeight + EaStyle.Sizes.fontPixelSize) : AppSizes.unit * 57
@@ -73,9 +74,48 @@ AppDialog {
     readonly property real footerWidth: selectionActions.implicitWidth + actions.implicitWidth + EaStyle.Sizes.fontPixelSize * 2
     readonly property real gridWidth: columns * graphView.nodeWidth + (columns - 1) * graphView.gap
     width: Math.round(Math.min(Math.max(gridWidth + barExtra, footerWidth, toolbar.rowWidth) + leftPadding + rightPadding, parent ? parent.width - 2 * EaStyle.Sizes.fontPixelSize : AppSizes.unit * 71))
+    contentHeight: content.implicitHeight
     height: Math.round(Math.min(maximumHeight, implicitHeight))
+    // Measure the list's room from fixed content. The list's fitted height helps size the dialog itself.
+    readonly property real groupRoom: {
+        const header = implicitHeaderHeight > 0 ? implicitHeaderHeight + spacing : 0;
+        const footer = implicitFooterHeight > 0 ? implicitFooterHeight + spacing : 0;
+        let room = maximumHeight - topPadding - bottomPadding - header - footer;
+        for (const child of content.children) {
+            if (child !== groupViews && child.visible)
+                room -= child.implicitHeight + content.spacing;
+        }
+        return Math.max(groupViews.Layout.minimumHeight, room);
+    }
     // Centred on whole pixels by AppDialog, as the app's other dialogs are, so its text is sharp (owner, Retina).
     onClosed: destroy()
+
+    property real tutorialSpaceAboveToolbar: 0
+    property real tutorialSpaceBelowToolbar: 0
+    property real tutorialSpaceAboveFooter: 0
+
+    function makeTutorialSpace(target, space) {
+        for (let item = target; item; item = item.parent) {
+            if (item === toolbar) {
+                if (target.mapToItem(toolbar, 0, 0).y < EaStyle.Sizes.fontPixelSize)
+                    tutorialSpaceAboveToolbar = space;
+                else
+                    tutorialSpaceBelowToolbar = space;
+                return true;
+            }
+            if (item === footerArea || (item === listLoader.item && groupRoom - space >= groupViews.Layout.minimumHeight)) {
+                tutorialSpaceAboveFooter = space;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function clearTutorialSpace() {
+        tutorialSpaceAboveToolbar = 0;
+        tutorialSpaceBelowToolbar = 0;
+        tutorialSpaceAboveFooter = 0;
+    }
 
     // The chosen k's place in the list (a preset, or presets.length for Other): the one owner of the choice, which the
     // box shows, the fields follow and every search reads.
@@ -180,6 +220,8 @@ AppDialog {
         kIndex = 0;
         openedK = k;
         graphView.pinned = -1;
+        // Every opening starts in the Graph view, where a candidate is chosen by its box.
+        listMode = false;
         find();
     }
     function tickedSites() {
@@ -258,6 +300,11 @@ AppDialog {
         id: content
         anchors.fill: parent
         spacing: AppSizes.groupContentSpacing
+
+        Item {
+            visible: popup.tutorialSpaceAboveToolbar > 0
+            implicitHeight: popup.tutorialSpaceAboveToolbar
+        }
 
         // One toolbar row of the charts' own boxes and buttons (owner, 2026-11-28, header design B), in groups the
         // charts' group gap apart: what is analysed (k with its magnetic cell, the sites), which groups are shown
@@ -508,6 +555,11 @@ AppDialog {
             }
         }
 
+        Item {
+            visible: popup.tutorialSpaceBelowToolbar > 0
+            implicitHeight: popup.tutorialSpaceBelowToolbar
+        }
+
         EaElements.Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
@@ -522,6 +574,7 @@ AppDialog {
 
         // The groups, as a graph or a list; the only part that scrolls.
         StackLayout {
+            id: groupViews
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: EaStyle.Sizes.fontPixelSize * 8
@@ -564,10 +617,11 @@ AppDialog {
                     DataTable {
                         id: listView
                         objectName: "magnetic.list"
+                        clickMarksRow: true
                         clip: true
                         // All its rows, or whole rows and half the next where the dialog's height runs out (the app's
                         // tables, DataTable.roomHeight): the tallest the dialog may be less what it holds besides the list.
-                        roomHeight: popup.maximumHeight - (popup.height - (listLoader.height))
+                        roomHeight: popup.groupRoom
                         // Each site's name, from the first group's moments (`Co1 0,0,0 · Co2 Mx,0,Mz`).
                         readonly property var sites: popup.nodes.length > 0 ? String(popup.nodes[0].moments).split(" · ").map(m => m.split(" ")[0]) : []
                         function siteColumns(n) {
@@ -631,6 +685,7 @@ AppDialog {
                             required property int modelData
                             readonly property var data_: popup.nodes[modelData]
                             objectName: `magnetic.listRow.${listRow.index}`
+                            readonly property bool tutorialKeepClear: true
                             HoverHandler {
                                 onHoveredChanged: if (hovered)
                                     popup.hovered = listRow.modelData
@@ -671,7 +726,7 @@ AppDialog {
                             }
                             EaComponents.ListViewLabel {
                                 horizontalAlignment: Text.AlignHCenter
-                                text: listRow.data_.netMoment ? qsTr("yes") : ""
+                                text: listRow.data_.netMoment ? qsTr("yes") : qsTr("no")
                             }
                             Repeater {
                                 model: listView.siteColumns(listRow.data_)
@@ -687,11 +742,17 @@ AppDialog {
                 }
             }
         }
+        Item {
+            visible: popup.tutorialSpaceAboveFooter > 0
+            implicitHeight: popup.tutorialSpaceAboveFooter
+        }
     }
 
     // Esc unpins a pinned card before it would close the dialog: while a lineage is pinned the dialog itself does not
     // take Esc, so it reaches the shortcut below.
-    closePolicy: graphView.pinned >= 0 ? Popup.CloseOnPressOutside : Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    // During a tutorial a press outside, such as the status bar's Next, keeps the dialog open: the tutorial's next step
+    // is inside it (as OnlineLoadDialog).
+    closePolicy: AppState.tutorialRunning ? Popup.CloseOnEscape : graphView.pinned >= 0 ? Popup.CloseOnPressOutside : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     // Application-wide, as a window shortcut does not reach this modal dialog, and taking no focus from its controls.
     Shortcut {
         sequences: [StandardKey.Cancel]

@@ -46,6 +46,9 @@ AppDialog {
     property string refusal: ""
 
     title: qsTr("Possible propagation vectors")
+    // Keep a full-width result row within arrow reach from outside the dialog.
+    leftPadding: EaStyle.Sizes.fontPixelSize * (AppState.tutorialRunning ? 1.5 : 2)
+    rightPadding: leftPadding
     // As tall as its rows, up to the height that keeps the navigation bar and the status bar clear, centred on the
     // window as the app's other dialogs are.
     readonly property real maximumHeight: parent ? parent.height - 2 * (EaStyle.Sizes.appBarHeight + EaStyle.Sizes.fontPixelSize) : AppSizes.unit * 34

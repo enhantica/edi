@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Join the static-check parts of one platform: CI's required job `static · <platform>` (ADR-0093).
+"""Join the static-check parts of one platform, at the end of its CI job (ADR-0093).
 
     python3 tools/ci/static_join.py <platform> <parts> <folder>
 

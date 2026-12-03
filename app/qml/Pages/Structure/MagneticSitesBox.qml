@@ -52,6 +52,8 @@ BoundedToolbarComboBox {
             DataTable {
                 id: table
                 objectName: "magnetic.sites.list"
+                // A click marks the row, as every dialog table's (edi ADR-0017 §11).
+                clickMarksRow: true
                 clip: true
                 // Opened on the first chosen site (the parent's sites are in the table's order), so a long table never
                 // opens with its choice out of view.

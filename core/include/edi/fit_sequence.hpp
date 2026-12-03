@@ -2,7 +2,7 @@
 #ifndef EDI_FIT_SEQUENCE_HPP
 #define EDI_FIT_SEQUENCE_HPP
 
-// The standard fitting sequence (edi ADR-0118): fixed stages per experiment family, each adding one group of
+// The standard fitting sequence (edi ADR-0124): fixed stages per experiment family, each adding one group of
 // parameters to the accepted free set; a strong correlation undoes the stage and refits a smaller set once; physical
 // and per-dataset checks; a hand-back when the sequence cannot go on; a plateau stop. The assistant's run_fit_sequence
 // tool and Python's Project.fit_sequence() both call run_fit_sequence.
@@ -152,7 +152,7 @@ struct Pair {
     double correlation = 0.0;
 };
 
-/// The members of `added` to drop so that no pair above `limit` remains, by ADR-0118's priority. Empty when no pair
+/// The members of `added` to drop so that no pair above `limit` remains, by ADR-0124's priority. Empty when no pair
 /// crosses the limit. Throws std::domain_error when a crossing pair holds no member of `added` (a hand-back).
 std::vector<std::string> correlation_drops(const std::vector<std::string>& accepted,
                                            const std::vector<std::string>& added, std::vector<Pair> pairs,

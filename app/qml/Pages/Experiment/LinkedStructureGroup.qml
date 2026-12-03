@@ -38,7 +38,7 @@ Column {
         // beside it), scale and weight fraction numbers; the rest of the row is left empty, so the remove button always
         // shows (the owner, 2026-11-21).
         // Its columns by kind (the shared column model, DataTable.columnKinds; ADR-0103 decision 4).
-        columnKinds: ["index", "mark", "name", "value", "number", "control", "control"]
+        columnKinds: ["index", "mark", "name", "value", "number", 1, "control", "control"]
 
         header: EaComponents.ListViewHeader {
             EaComponents.ListViewLabel {
@@ -61,6 +61,8 @@ Column {
                 horizontalAlignment: Text.AlignRight
                 uid: "linked_structure.weight_fraction"
             }
+            // The spare width, so the weight fraction's column stays as wide as its header and values.
+            EaComponents.ListViewLabel {}
             EaComponents.ListViewLabel {
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
@@ -195,6 +197,9 @@ Column {
                 color: EaStyle.Colors.themeForegroundMinor
                 ToolTip.text: row.weightFraction?.extracted ? qsTr("No weight fraction: a linked structure's intensities are extracted (Le Bail or Pawley), so its amount is unknown") : Session.tooltip("linked_structure.weight_fraction")
             }
+            Item {
+                height: parent.height
+            }
             // Disabled as a constraint is: kept and saved, but neither calculated nor fitted.
             EaComponents.ListViewButton {
                 horizontalAlignment: Text.AlignHCenter
@@ -249,28 +254,6 @@ Column {
                 ToolTip.text: linkButtons.measured ? qsTr("Scale the linked structures to the measured peak heights") : qsTr("Estimate needs measured data: load data into this experiment first")
                 onClicked: group.rows.estimateScale()
             }
-        }
-    }
-
-    // "Phase ratios shared" (edi ADR-0087, #36): the other experiments of this one's set keep their own overall scale
-    // and follow its ratios between the phases, through alias and constraint rows. Shown with several experiments and
-    // several linked structures; a refusal (every scale zero, members linking other structures) says why.
-    EaElements.CheckBox {
-        id: phaseRatios
-
-        // Read again whenever the relation rows change.
-        readonly property int relations: group.project && group.project.analysis ? group.project.analysis.constraints.count + group.project.analysis.aliases.count : 0
-        readonly property int index: group.project ? group.project.currentExperimentIndex : -1
-
-        objectName: "linkedStructure.phaseRatiosShared"
-        visible: group.project !== null && group.project.experiments.count > 1 && group.rows !== null && group.rows.count > 1
-        text: qsTr("Phase ratios shared")
-        checked: relations >= 0 && index >= 0 && group.project.phaseRatiosShared(index)
-        ToolTip.text: qsTr("The set's other experiments keep their own overall scale and follow this experiment's ratios between the phases")
-        onToggled: {
-            const wanted = checked;
-            group.project.setPhaseRatiosShared(index, wanted);
-            checked = Qt.binding(() => relations >= 0 && index >= 0 && group.project.phaseRatiosShared(index));
         }
     }
 }

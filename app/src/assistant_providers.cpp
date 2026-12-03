@@ -150,7 +150,7 @@ QString assistant_provider_text(AssistantProviderId provider, const QString& tex
 }
 
 QString assistant_provider_instructions(AssistantProviderId provider, const QString& text) {
-    // Every provider reads the same text (edi ADR-0118 §3); only edi's tool names are spelled as it calls them.
+    // Every provider reads the same text (edi ADR-0124 §3); only edi's tool names are spelled as it calls them.
     return assistant_provider_text(provider, text);
 }
 

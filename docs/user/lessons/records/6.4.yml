@@ -1,0 +1,409 @@
+id: '6.4'
+section: 6
+title: Shared parameters
+summary: Share parameters across banks and compare them with ties by hand
+level: Advanced
+purpose:
+- refinement
+tags:
+  fittingMode:
+  - joint
+  sampleForm:
+  - single crystal
+  probe:
+  - neutron
+  beamMode:
+  - time-of-flight
+minutes: 20
+prerequisites:
+- '2.5'
+- '4.3'
+- '6.2'
+before: Use an equation (2.5), understand TOF reflections (4.3) and know joint fitting (6.2).
+interfaces:
+- app
+- python
+- cli
+interfaces_note: App, Python and CLI. Use the Python package for `python -m edi` commands. Read saved tables or text for graphical
+  views in CLI.
+learn:
+- Share compatible parameters across banks.
+- Compare sharing with the alias and constraint rows that tie the same parameters by hand.
+start:
+  note: Use the SENJU catalogue case, whose three extinction coefficients are shared across its six banks. Step 8 builds the
+    same ties by hand, with aliases and constraints, and fits them for comparison.
+  cases:
+  - case: sc-neut-tof_taurine-senju
+    files:
+    - analysis/analysis.edi
+    - experiments/senju_1.edi
+    - experiments/senju_2.edi
+    - experiments/senju_3.edi
+    - experiments/senju_4.edi
+    - experiments/senju_5.edi
+    - experiments/senju_6.edi
+    - project.edi
+    - structures/taurine.edi
+steps:
+- id: step-01
+  action: Open the SENJU example.
+  python: "if not hasattr(edi.Parameter, \"shared\"):\n    raise RuntimeError('Use an EasyDiffraction build with the public\
+    \ Parameter.shared property. See the setup instructions above.')\n\npath = edi.download_data('sc-neut-tof_taurine-senju',\
+    \ destination='data')\nproject = edi.Project.load(path)\nprint(project.experiments.names)\n# The shared extinction coefficients:\
+    \ one value each for all six banks\nextinction = project.experiments['senju_1'].extinction\nfor name in ('coefficient_11',\
+    \ 'coefficient_22', 'coefficient_33'):\n    print(name, 'shared' if getattr(extinction, name).shared else 'not shared')"
+  cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
+
+    python -m edi download-data sc-neut-tof_taurine-senju -d downloads
+
+    mv downloads/*/sc-neut-tof_taurine-senju senju
+
+    # a copy of the start, for the manual-tie comparison at the end
+
+    cp -r senju senju-start
+
+    ls senju/experiments
+
+    # the shared extinction coefficients: one value each for all six banks
+
+    sed -n ''/^_parametric_fit_shared.parameter_unique_name/,/^$/p'' senju/analysis/analysis.edi'
+  interfaces:
+  - app
+  - python
+  - cli
+  page: project
+  app:
+  - platform:light
+  - theme:light
+  - home.start
+  - sideBar.tab.basic
+  - reveal:group.examples
+  - expand:group.examples
+  - reveal:examples.search
+  - fill:examples.search=sc-neut-tof_taurine-senju
+  - reveal:examples.open.sc-neut-tof_taurine-senju
+  - examples.open.sc-neut-tof_taurine-senju
+  callouts:
+  - title: Begin on the Project page
+    text: Click **Start** to begin on the Project page. This lesson builds on lessons 2.5, 4.3 and 6.2.
+    page: home
+    target: home.start
+    check: page:project
+  - title: Search the examples
+    text: In **Examples** on the Project page, replace any text in the search with **sc-neut-tof_taurine-senju**.
+    page: project
+    target: examples.search
+    check: examples-search:sc-neut-tof_taurine-senju
+  - title: Open the SENJU example
+    text: 'Click **Taurine [P2₁/c] · SENJU @ J-PARC** to open it: one taurine crystal measured on six SENJU banks. Extinction
+      weakens the strongest reflections, and its coefficients **x11**, **x22** and **x33** are shared here: one value of each
+      for all six banks.'
+    page: project
+    target: examples.open.sc-neut-tof_taurine-senju
+    check: example:sc-neut-tof_taurine-senju
+  explain: Use a source build for the Python notebook. In a checkout of the [EasyDiffraction source](https://github.com/enhantica/edi)
+    that includes the public Parameter.shared property, run `pixi run core-build`. Start JupyterLab with `pixi run jupyter
+    lab` from that checkout and use its Python kernel.
+- id: step-02
+  action: Select a shared extinction coefficient.
+  python: "# x11 (coefficient_11), x22 and x33 of bank 1; the next step edits x11\nfor name in ('coefficient_11', 'coefficient_22',\
+    \ 'coefficient_33'):\n    print(name, getattr(extinction, name))"
+  cli: '# the extinction fields of bank 1: x11 is _extinction.coefficient_11, the one the next step edits
+
+    grep ''^_extinction\.'' senju/experiments/senju_1.edi'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Open the Analysis page
+    text: Open the **Analysis** page.
+    page: project
+    target: appBar.tab.analysis
+    check: page:analysis
+  - title: Show the parameters of senju_1
+    text: Choose **senju_1** in the experiment filter, the first box above the **Parameters** table.
+    page: analysis
+    target: parameters.datablock
+    check: pick:parameters.datablock=senju_1
+    tab: basic
+  - title: Show the Extinction parameters
+    text: Choose **Extinction** as the category filter above the **Parameters** table.
+    page: analysis
+    target: parameters.category
+    check: pick:parameters.category=Extinction
+    tab: basic
+  - title: Find x11
+    text: '**x11** is one of the extinction coefficients. Every bank has one, so it can be shared.'
+    page: analysis
+    target: parameters.name@experiments.senju_1.extinction.coefficient_11
+    tab: basic
+  explain: 'In the app you choose **x11** in the table. Python and the command line read the extinction fields of bank 1:
+    **x11** is `coefficient_11`, the one the next step edits.'
+- id: step-03
+  action: Clear and tick its Shared box again.
+  explain: This step only edits the list of shared parameters and puts it back as it was; the fit at step 6 uses the shared
+    list as it comes.
+  python: 'x11 = extinction.coefficient_11
+
+    # Clear Shared: each bank has its own x11 again
+
+    x11.shared = False
+
+    print(''x11 shared after clearing:'', x11.shared)
+
+    # Tick it again: banks 2 to 6 use bank 1''s x11 once more
+
+    x11.shared = True
+
+    print(''x11 shared after ticking:'', x11.shared)'
+  cli: '# the shared list before: x11, x22 and x33 of bank 1
+
+    sed -n ''/^_parametric_fit_shared.parameter_unique_name/,/^$/p'' senju/analysis/analysis.edi
+
+    # clear Shared for x11: remove its row, so each bank has its own x11 again
+
+    perl -ni -e ''print unless /^senju_1\.extinction\.coefficient_11$/'' senju/analysis/analysis.edi
+
+    echo ''after clearing x11:''
+
+    sed -n ''/^_parametric_fit_shared.parameter_unique_name/,/^$/p'' senju/analysis/analysis.edi
+
+    # tick it again: put the row back, banks 2 to 6 use bank 1''s x11 once more
+
+    perl -pi -e ''$_ .= "senju_1.extinction.coefficient_11\n" if /^_parametric_fit_shared\.parameter_unique_name$/'' senju/analysis/analysis.edi
+
+    echo ''after ticking x11 again:''
+
+    sed -n ''/^_parametric_fit_shared.parameter_unique_name/,/^$/p'' senju/analysis/analysis.edi'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Read the Shared column
+    text: '**Shared** ties one parameter across banks: when it is ticked, banks 2 to 6 use bank 1''s value. **x11**, **x22**
+      and **x33** are ticked in this example.'
+    page: analysis
+    tab: basic
+    target: parameters.shared@experiments.senju_1.extinction.coefficient_11
+  - title: Clear the share of x11
+    text: Clear the **Shared** box of **x11**. Each bank now has its own **x11** again.
+    page: analysis
+    tab: basic
+    target: parameters.shared@experiments.senju_1.extinction.coefficient_11
+    check: unshare:experiments.senju_1.extinction.coefficient_11
+  - title: Share x11 again
+    text: 'Tick the **Shared** box of **x11** again: banks 2 to 6 use bank 1''s **x11** once more.'
+    page: analysis
+    tab: basic
+    target: parameters.shared@experiments.senju_1.extinction.coefficient_11
+    check: share:experiments.senju_1.extinction.coefficient_11
+- id: step-04
+  action: Inspect the empty aliases.
+  python: '# Sharing needs no aliases
+
+    print(''aliases:'', len(project.analysis.aliases))'
+  cli: '# sharing needs no aliases: the analysis file has none
+
+    echo "aliases: $(grep -c ''^_alias\.'' senju/analysis/analysis.edi || true)"'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Check the aliases
+    text: '**Aliases** stays empty (0): sharing needs no aliases. Without sharing, you would name each bank''s coefficient
+      here, such as **x11_2** for bank 2.'
+    page: analysis
+    target: aliases.list
+    tab: extras
+- id: step-05
+  action: Inspect the empty constraints.
+  python: '# and no constraints either
+
+    print(''constraints:'', len(project.analysis.constraints))'
+  cli: '# and no constraints either
+
+    echo "constraints: $(grep -c ''^_constraint\.'' senju/analysis/analysis.edi || true)"'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Check the constraints
+    text: '**Constraints** stays empty (0) too. Without sharing, you would write one row for each bank, such as `x11_2 = x11_1`.'
+    page: analysis
+    target: constraints.list
+    tab: extras
+- id: step-06
+  action: Run the joint fit.
+  explain: 'The fit uses 947 of the 1540 reflections above the 3σ threshold, and its reduced χ² is about 30.27. Read it from
+    the fit summary: the `_fit_result` rows saved in `analysis.edi` count all 1540 reflections and show a reduced χ² of about
+    14704.8. The CLI keeps the fit-time statistics in `shared-fit.txt`.'
+  python: 'result = project.analysis.fit()
+
+    # The results view is HTML that loads a library from the internet. Open the notebook
+
+    # in Jupyter or VS Code with an internet connection to see it.
+
+    project.display.fit.results()
+
+    print(''reduced χ²'', round(result.reduced_chi_square, 2))'
+  cli: |-
+    # the last line gives the reduced χ², about 30.27, over the 947 reflections fitted
+    python -m edi fit senju | tee shared-fit.txt
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Run the fit
+    text: Press **Fit** in the status bar. The six banks are fitted together.
+    page: analysis
+    target: statusBar.fit.button
+    check: fit-done
+  - title: Read the fit results
+    text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (it was 6.57×10³ before
+      this fit).
+    page: analysis
+    target: fit.results.list
+  - title: Close the fit results
+    text: Close the results with **OK** in the dialog.
+    page: analysis
+    target: fit.results.ok
+    check: results-closed
+- id: step-07
+  action: Compare the three shared coefficients across all six banks.
+  python: |-
+    def extinction_values(project):
+        names = ('coefficient_11', 'coefficient_22', 'coefficient_33')
+        return {
+            bank: tuple(getattr(project.experiments[bank].extinction, name).value for name in names)
+            for bank in project.experiments.names
+        }
+
+    shared_values = extinction_values(project)
+    for bank, values in shared_values.items():
+        print(bank, *(f'{value:.4f}' for value in values))
+  cli: |-
+    # All three coefficients in each of the six banks.
+    awk '/^_extinction\.coefficient_(11|22|33) / {print FILENAME, $1, $2}' senju/experiments/senju_[1-6].edi
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Read x11 of bank 1
+    text: 'The fitted **x11** of **senju_1** is about 0.058 (no unit: an extinction coefficient).'
+    page: analysis
+    tab: basic
+    target: parameters.value@experiments.senju_1.extinction.coefficient_11
+  - title: Show the parameters of senju_2
+    text: Choose **senju_2** in the experiment filter, the first box above the **Parameters** table.
+    page: analysis
+    tab: basic
+    target: parameters.datablock
+    check: pick:parameters.datablock=senju_2
+  - title: Find the shared rows of bank 2
+    text: '**senju_2** lists only **x12**, **x13** and **x23**. Its **x11**, **x22** and **x33** are not listed, because they
+      are shared: its **x11** is bank 1''s, about 0.058.'
+    page: analysis
+    tab: basic
+    target: parameters.name@experiments.senju_2.extinction.coefficient_12
+  explain: Each bank has x11 about 0.0584, x22 about 0.0139 and x33 about 0.0076. Use a tolerance of 0.0001 for comparing
+    the coefficients between the two fits.
+- id: step-08
+  action: Compare it with the earlier manual-tie fit.
+  explain: 'The manual-tie form has no shared rows: one alias for each bank''s coefficient and one constraint for each of
+    banks 2 to 6, such as `x11_2 = x11_1`. Both forms fit to the same x11, 0.0584(36), and the same reduced χ², 30.27. Compare
+    all three coefficients in all six banks. Read each reduced χ² from its fit-time summary.'
+  python: |-
+    # Build the manual-tie form from a fresh copy of the start
+    ties = edi.Project.load(path)
+    for c in ('11', '22', '33'):
+        for b in range(1, 7):
+            coefficient = getattr(ties.experiments[f'senju_{b}'].extinction, f'coefficient_{c}')
+            coefficient.shared = False
+            ties.analysis.aliases.create(id=f'x{c}_{b}', param=coefficient)
+            if b > 1:
+                # Banks 2 to 6 take their value from the constraint, so they are not free
+                coefficient.free = False
+                ties.analysis.constraints.create(id=f'x{c}_{b}', expression=f'x{c}_{b} = x{c}_1')
+    print('aliases:', len(ties.analysis.aliases), 'constraints:', len(ties.analysis.constraints))
+    # The first two alias rows: alias, then the parameter it names
+    for alias in list(ties.analysis.aliases)[:2]:
+        print(alias.id, alias.parameter_unique_name)
+    # The first constraint row: bank 2's x11 takes bank 1's value
+    constraint = list(ties.analysis.constraints)[0]
+    print(constraint.id, constraint.expression)
+    tied = ties.analysis.fit()
+    manual_values = extinction_values(ties)
+    for bank, values in manual_values.items():
+        print(bank, *(f'{value:.4f}' for value in values))
+    if manual_values.keys() != shared_values.keys() or any(
+        abs(a - b) > 0.0001
+        for bank, values in shared_values.items()
+        for a, b in zip(values, manual_values[bank], strict=True)
+    ):
+        raise ValueError('The manual and shared extinction coefficients differ.')
+    print(f'Shared χ²: {result.reduced_chi_square:.2f}, manual ties χ²: {tied.reduced_chi_square:.2f}')
+  cli: |-
+    # rebuild the manual-tie form from the start copy: no Shared rows, one alias per
+    # bank's coefficient and one constraint per bank 2 to 6, such as x11_2 = x11_1
+    cp -r senju-start ties
+    python - <<'PY'
+    from pathlib import Path
+    p = Path('ties/analysis/analysis.edi')
+    text = p.read_text()
+    start = text.index('loop_\n_parametric_fit_shared')
+    end = text.find('\n\n', start)
+    end = len(text) if end < 0 else end + 1
+    aliases, constraints = [], []
+    for c in ('11', '22', '33'):
+        for b in range(1, 7):
+            aliases.append(f'x{c}_{b} senju_{b}.extinction.coefficient_{c}')
+            if b > 1:
+                constraints.append(f'x{c}_{b} "x{c}_{b} = x{c}_1"')
+    tied = ('loop_\n_alias.id\n_alias.parameter_unique_name\n' + '\n'.join(aliases) + '\n\n'
+            'loop_\n_constraint.id\n_constraint.expression\n' + '\n'.join(constraints) + '\n')
+    p.write_text(text[:start] + tied + text[end:])
+    PY
+    # banks 2 to 6 take their coefficients from the constraints, so they are fixed
+    perl -pi -e 's/^(_extinction\.coefficient_(11|22|33)) 0\(\)$/$1 0/' ties/experiments/senju_[2-6].edi
+    # the first two alias rows and the first constraint row
+    sed -n '/^_alias.id/,/^$/p' ties/analysis/analysis.edi | head -4
+    sed -n '/^_constraint.id/,/^$/p' ties/analysis/analysis.edi | head -3
+    python -m edi fit ties | tee manual-fit.txt
+    # Compare the matching bank and coefficient, to within 0.0001.
+    for model in senju ties; do
+        awk '/^_extinction\.coefficient_(11|22|33) / {
+             sub(/\(.*/, "", $2); print $1, $2
+        }' "$model"/experiments/senju_[1-6].edi > "$model-coefficients.txt"
+    done
+    paste senju-coefficients.txt ties-coefficients.txt |
+        awk 'NF != 4 || $1 != $3 || $2 - $4 > 0.0001 || $4 - $2 > 0.0001 {different = 1}
+             END {exit (different || NR != 18)}'
+    echo 'All 18 coefficients agree within 0.0001.'
+  interfaces:
+  - app
+  - python
+  - cli
+  callouts:
+  - title: Compare with the hand-written ties
+    text: 'The same ties written by hand need one alias for each bank''s coefficient and one constraint for each of banks
+      2 to 6, such as `x11_2 = x11_1`. That copy is not in **Examples**: step 8 of this lesson''s Python and command-line
+      pages builds it and fits it. It gives the same result as sharing: **x11** 0.0584(36) and reduced χ² 30.27. Sharing reaches
+      it with these lists empty. Next: lesson 6.5, Sequential fits.'
+    page: analysis
+    target: constraints.list
+    tab: extras
+results:
+- 'The shared fit and the manual-tie fit give the same result: x11 0.0584(36) in every bank and reduced χ² 30.27 over 947
+  reflections.'
+- All three extinction coefficients match between the shared and manual fits in all six banks within 0.0001.
+- On the CLI, compare the fit-time statistics in `shared-fit.txt` and `manual-fit.txt`.
+- Read the reduced χ² from the fit summary. The saved `_fit_result` rows count all 1540 reflections and show about 14704.8.
+data:
+- Catalogue project `sc-neut-tof_taurine-senju` → `projects/sc-neut-tof_taurine-senju.zip`. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
+next: '6.5'

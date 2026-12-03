@@ -684,14 +684,13 @@ TestCase {
                     names.push(tab.objectName);
             verify(names.length > 0, "Every non-Home workflow page exposes main-view tabs to explain");
         } else {
-            for (const suffix of ["basic", "extras", "text", "tools", "settings"]) {
-                const name = "sideBar.tab." + suffix;
-                const tab = one(page, name);
+            const tabs = Render.descendants(page).filter(item =>
+                item.objectName.startsWith("sideBar.tab.") && item.visible && item.enabled);
+            for (const tab of tabs) {
                 if (data.kind === "sidebar") {
-                    if (tab.enabled)
-                        names.push(name);
-                } else if (tab.enabled) {
-                    Ui.click(test, Probe, app, name);
+                    names.push(tab.objectName);
+                } else {
+                    Ui.click(test, Probe, app, tab.objectName);
                     for (const group of Render.descendants(page))
                         if (group.objectName.startsWith("group.") && Ui.inPane(Ui.target(group)) && !names.includes(group.objectName))
                             names.push(group.objectName);
@@ -716,6 +715,14 @@ TestCase {
             finishPages();
             compare(app.appBarCentralTabs.currentIndex, pageIndex, "A tour step opens the workflow page it describes");
             const item = target(steps[index].target);
+            if (data.page === "experiment" && steps[index].target === "group.background_estimate") {
+                const earlier = steps.slice(0, index).filter(step =>
+                    step.page === "experiment" && step.target.startsWith("sideBar.tab."));
+                verify(earlier.length > 0 && earlier[earlier.length - 1].target === "sideBar.tab.tools",
+                    "The Interface tour introduces Experiment Tools before opening Background estimate");
+                verify(one(page, "sideBar.tab.tools").checked,
+                    "The Background estimate step visibly selects Experiment Tools");
+            }
             if (steps[index].target.includes(".tab.") && item.enabled)
                 verify(item.checked, "The tour actually opens the available tab it explains: " + steps[index].target);
             const anchor = Ui.target(item);
@@ -730,11 +737,11 @@ TestCase {
     function scripts() {
         const entries = JSON.parse(OnboardingProbe.sourceText("app/tutorials/manifest.json")).tutorials.filter(entry => !["simulation", "fitting"].includes(entry.id));
         for (const entry of entries) {
-            if (!entry.steps && entry.tour) {
+            if (entry.tour) {
                 const pages = JSON.parse(OnboardingProbe.sourceText("app/tutorials/" + entry.tour)).pages;
-                entry.steps = pages.reduce((steps, page) => steps.concat(page.steps.map(step => Object.assign({}, step, {
+                entry.steps = pages.reduce((steps, page) => steps.concat(page.steps.map(card => Object.assign({
                             page: page.page
-                        }))), []);
+                        }, card))), entry.steps ?? []);
             }
         }
         return entries;

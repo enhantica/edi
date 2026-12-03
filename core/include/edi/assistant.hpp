@@ -106,11 +106,11 @@ class OpenAiStream {
 };
 
 /// The instructions every assistant provider receives, from data/assistant/instructions.md with this build's commit
-/// filled in (ADR-0118).
+/// filled in (ADR-0124).
 std::string instructions();
 
 /// The model a provider's composer opens on when no choice is saved: its id, the names a catalogue may list it under,
-/// and an effort, from data/assistant/model-defaults.json (ADR-0118). Empty for a provider without one.
+/// and an effort, from data/assistant/model-defaults.json (ADR-0124). Empty for a provider without one.
 struct ModelDefault {
     std::string model;
     std::vector<std::string> names;

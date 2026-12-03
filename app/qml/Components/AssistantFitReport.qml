@@ -4,7 +4,7 @@ import QtQuick
 import EasyApplication.Gui.Style as EaStyle
 import EasyApplication.Gui.Elements as EaElements
 
-// The standard fitting sequence's result as edi wrote it from the fit records (ADR-0118 §1): the same card for every
+// The standard fitting sequence's result as edi wrote it from the fit records (ADR-0124 §1): the same card for every
 // provider, whatever the model says about it.
 Column {
     id: card

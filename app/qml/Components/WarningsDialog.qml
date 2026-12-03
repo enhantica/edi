@@ -60,6 +60,7 @@ AppDialog {
 
         DataTable {
             id: table
+            clickMarksRow: true
 
             objectName: "warnings.list"
             anchors.fill: parent

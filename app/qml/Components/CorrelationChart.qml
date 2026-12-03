@@ -23,6 +23,15 @@ import edi.app
 Item {
     id: chart
 
+    // Whether the matrix is drawn under `rect` (window coordinates): every cell is coloured, so its whole square. A
+    // tutorial callout over the chart sits beside it.
+    function tutorialPlotted(rect: rect): bool {
+        if (!grid.visible)
+            return false;
+        const at = grid.mapToItem(null, 0, 0);
+        return rect.x < at.x + grid.width && at.x < rect.x + rect.width && rect.y < at.y + grid.height && at.y < rect.y + rect.height;
+    }
+
     // One accessible part in the browser, where Qt reads a flat page again for each of its items.
     Accessible.role: Accessible.Grouping
     Accessible.ignored: Qt.platform.os !== "wasm"

@@ -31,7 +31,7 @@ constexpr qsizetype login_output_cap = qsizetype{64} * 1024;
 
 const QString edi_server = QStringLiteral("edi");
 const QString skill_tool = QStringLiteral("Skill");
-// Claude's own public web reading (edi ADR-0118 §2); file, command and agent tools stay off.
+// Claude's own public web reading (edi ADR-0124 §2); file, command and agent tools stay off.
 const QStringList web_tools{QStringLiteral("WebSearch"), QStringLiteral("WebFetch")};
 
 QString new_uuid() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }

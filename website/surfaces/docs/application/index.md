@@ -30,6 +30,6 @@ controls for the current step are in the sidebar, and the status bar is at the b
 
 ## Next steps
 
-- [Follow an example fit](tutorials/cases/pd-neut-cwl_y2o3-spodi.md) from a new project to a fitted structure.
+- [Follow your first fit](tutorials/lessons/3.3.md): free the parameters in stages, run the fit and read the residual.
 - Read how files are opened and saved in the [web application](browser.md) or the [desktop application](desktop.md).
 - Browse the [application tutorials](tutorials/index.md).

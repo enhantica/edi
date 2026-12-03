@@ -16,12 +16,17 @@ Column {
 
     spacing: AppSizes.groupContentSpacing
     // One grid for the group: the two selectors stand on the fields' columns, each over half of them.
-    readonly property int gridColumns: grid.visible && grid.columns > 0 ? grid.columns : 2
+    readonly property int gridColumns: inline ? 2 : grid.visible && grid.columns > 0 ? grid.columns : 2
     readonly property real columnWidth: (EaStyle.Sizes.sideBarContentWidth - (gridColumns - 1) * AppSizes.inputSpacing) / gridColumns
     readonly property int selectorSpan: Math.max(1, Math.floor(gridColumns / 2))
     readonly property real selectorWidth: columnWidth * selectorSpan + (selectorSpan - 1) * AppSizes.inputSpacing
 
+    // A type with one field (type II's radius, Larson's coefficient) and no distribution selector: the field stands
+    // beside the type selector, one selector and one field sharing a row (the owner, 2026-11-30).
+    readonly property bool inline: grid.fieldCount === 1 && !(experiment !== null && experiment.mosaicDistribution !== "")
+
     EaElements.GroupRow {
+        id: selectorRow
         spacing: AppSizes.inputSpacing
         SelectorField {
             width: group.selectorWidth
@@ -44,6 +49,10 @@ Column {
 
     ParameterGrid {
         id: grid
+        // One grid, moved into the selector's row while inline, so its fields are never made twice.
+        parent: group.inline ? selectorRow : group
+        rowWidth: group.inline ? group.selectorWidth : EaStyle.Sizes.sideBarContentWidth
+        sharedColumns: group.inline ? 1 : 0
         fields: group.experiment ? group.experiment.extinction : null
         prefix: "extinction"
 

@@ -104,7 +104,7 @@ class FitJob {
     // from the rows results.csv holds (crysta's driver); the caller clears them for a fresh run.
     // `scan_template`, for a scan: the template to fit from when the live project shows one of its datasets.
     bool start(const Project* scan_template = nullptr);
-    // Runs the standard fitting sequence (edi ADR-0118) on a snapshot of the live project and adopts its last accepted
+    // Runs the standard fitting sequence (edi ADR-0124) on a snapshot of the live project and adopts its last accepted
     // state once, as a single fit. `stage` is called on the owner thread as each stage ends. False, and nothing starts,
     // while a fit is running or for a scan.
     bool start_sequence(FitSequenceOptions options, std::function<void(const FitSequenceStageOutcome&)> stage = {});

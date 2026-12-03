@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 #include "structure_view_model.hpp"
 
+#include <charconv>
 #include <QRegularExpression>
 #include <QSet>
 #include <algorithm>
 #include <set>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <filesystem>
 #include <map>
@@ -64,10 +66,13 @@ std::vector<edi::Category> shown_categories(edi::Structure& structure) {
             categories.push_back({"space_group_symop_magn_operation", true, structure.magnetic->operations.size()});
         categories.push_back({"space_group_magn_symbols"});
     }
-    // The bond cutoffs and the bonds they give: a designed group in Extra (GeomGroup.qml).
+    // The bond cutoffs, a designed group in Extra (GeomGroup.qml), and the bonds they give, calculated, on Info
+    // (BondsGroup.qml; edi ADR-0118).
     edi::Category geom;
     geom.id = "geom";
     categories.push_back(std::move(geom));
+    if (std::none_of(categories.begin(), categories.end(), [](const edi::Category& category) { return category.id == "geom_bond"; }))
+        categories.push_back({"geom_bond"});
     for (edi::Category& category : categories)
         if (category.id == "atom_site_aniso") category.rows = structure.atom_sites.size();
     // A Le Bail or Pawley structure shows no atom sites, displacements or moments; they stay in the model (edi ADR-0114).
@@ -211,6 +216,17 @@ void SpaceGroupViewModel::sync() {
     QString system;
     try {
         system = QString::fromStdString(edi::crystal_system_name(structure_.space_group));
+        // A magnetic structure without `_space_group` (one the symmetry analysis added) is in its BNS number's family.
+        if (edi::structure_magnetic(structure_) && !structure_.magnetic->space_group_declared) {
+            const std::string& bns = structure_.magnetic->group.number_bns;
+            int family = 0;  // the number before the point: 62 of 62.441
+            std::from_chars(bns.data(), bns.data() + bns.size(), family);
+            if (const auto setting = family > 0 ? edi::space_group_setting_for_number(family) : std::nullopt) {
+                edi::SpaceGroup table;
+                table.name_h_m = setting->name_h_m;
+                system = QString::fromStdString(edi::crystal_system_name(table));
+            }
+        }
         number = number > 0 ? number : edi::space_group_it_number(structure_.space_group);
     } catch (const std::exception&) {
         system.clear();  // an unresolvable setting has no crystal system; the calculation says why
@@ -1018,16 +1034,17 @@ void StructureViewModel::setName(const QString& name) {
 
 MagneticGroupView StructureViewModel::magneticGroup() const {
     const crysta::MagneticGroupName& group = structure_.magnetic->group;
-    // A file may give the BNS number without the UNI symbol; the field then shows the symbol of the table group the
-    // selector shows, as a choice from the table would set it. The file keeps what it gave.
-    std::string name_uni = group.name_uni;
-    if (name_uni.empty() && !group.number_bns.empty()) {
+    // What the file states, and beside it what crysta's table gives for the group the selector shows: a symbol the file
+    // leaves out shows the table's, greyed as derived. The file keeps what it gave.
+    std::string table_name_uni;
+    if (!group.number_bns.empty()) {
         try {
-            name_uni = crysta::magnetic_space_group(group.number_bns).name_uni;
+            table_name_uni = crysta::magnetic_space_group(group.number_bns).name_uni;
         } catch (const std::invalid_argument&) {
-            name_uni.clear();  // A number the table does not have shows no symbol.
+            table_name_uni.clear();  // A number the table does not have shows no symbol.
         }
     }
+    const edi::TableMagneticSymbols table = edi::table_magnetic_symbols(group.number_bns);
     std::string setting, og_setting;
     for (const auto& row : structure_.magnetic->transforms) {
         if (row.second.source == "BNS") setting = row.second.pp_abc;
@@ -1035,11 +1052,32 @@ MagneticGroupView StructureViewModel::magneticGroup() const {
     }
     // A file that gives no transform: the held setting's own (`a,b,c;0,0,0` for the BNS standard), never blank.
     if (setting.empty()) setting = edi::held_magnetic_setting(structure_);
-    return MagneticGroupView{QString::fromStdString(group.number_bns), QString::fromStdString(group.name_bns),
-                             QString::fromStdString(name_uni), QString::fromStdString(group.number_og),
-                             QString::fromStdString(group.name_og), QString::fromStdString(group.point_group_name_uni),
-                             QString::fromStdString(group.point_group_number_litvin), QString::fromStdString(setting),
-                             QString::fromStdString(og_setting)};
+    // A symbol the program filled in from the table (a group picked by its number, named from its operators, or an
+    // analysis proposal) is shown as derived, as one the table gives, never as one the file states.
+    const crysta::MagneticGroupName& derived = structure_.magnetic->derived;
+    const auto stated = [](const std::string& value, const std::string& filled) {
+        return QString::fromStdString(!filled.empty() && filled == value ? std::string() : value);
+    };
+    const auto shown = [](const std::string& value, const std::string& filled, const std::string& table_value) {
+        return QString::fromStdString(!filled.empty() && filled == value ? value : table_value);
+    };
+    // The point group of a number the table names none for, from the operators.
+    const std::string point_group =
+        !table.point_group_name_uni.empty() ? table.point_group_name_uni : edi::point_group_from_operators(structure_);
+    return MagneticGroupView{QString::fromStdString(group.number_bns),
+                             QString::fromStdString(group.name_bns),
+                             stated(group.name_uni, derived.name_uni),
+                             stated(group.number_og, derived.number_og),
+                             stated(group.name_og, derived.name_og),
+                             stated(group.point_group_name_uni, derived.point_group_name_uni),
+                             QString::fromStdString(group.point_group_number_litvin),
+                             QString::fromStdString(setting),
+                             QString::fromStdString(og_setting),
+                             shown(group.name_uni, derived.name_uni, table_name_uni),
+                             shown(group.number_og, derived.number_og, table.number_og),
+                             shown(group.name_og, derived.name_og, table.name_og),
+                             QString::fromStdString(table.og_setting),
+                             shown(group.point_group_name_uni, derived.point_group_name_uni, point_group)};
 }
 
 QStringList StructureViewModel::magneticGroupNumbersBns() {
@@ -1181,8 +1219,48 @@ ParentGroupView StructureViewModel::parentGroup() const {
     std::erase(own, ' ');
     std::erase(named, ' ');
     const bool differs = !parent.empty() && (!identity(parent.transform_pp_abc) || (!named.empty() && named != own));
+    // The standard setting, its number's default in crysta's table, only where the parent's setting is known to be
+    // it. The parent is resolved from its own number, name and reference setting (`146:h`, which the app writes for a
+    // parent it fills in, so a project read back keeps it); with no parent given, from the structure's own group.
+    // Its setting is known by its reference setting's code, by the structure's own code, or by a name no other setting
+    // of the number shares (R 3 names both its hexagonal and its rhombohedral setting).
+    bool standard = false;
+    try {
+        const bool given = !parent.name_h_m_alt.empty() || !parent.it_number.empty() || !parent.reference_setting.empty();
+        const std::size_t colon = parent.reference_setting.rfind(':');
+        // The parent's own number: its IT number, else its reference setting's ("146:h"), else the structure's.
+        const int number = !parent.it_number.empty() ? std::stoi(parent.it_number)
+                           : colon != std::string::npos && colon > 0 ? std::stoi(parent.reference_setting.substr(0, colon))
+                                                                    : edi::space_group_it_number(structure_.space_group);
+        std::string code;
+        if (colon != std::string::npos) {
+            code = parent.reference_setting.substr(colon + 1);
+            std::erase(code, ' ');
+        } else if (!given) {
+            code = structure_.space_group.coord_system_code.value();
+        }
+        std::string held = given ? named : own;
+        if (held.empty() && !code.empty())  // a parent given by its reference setting, with or without its number
+            if (const auto declared = edi::space_group_setting_for_code(number, code)) {
+                held = declared->name_h_m;
+                std::erase(held, ' ');
+            }
+        if (const auto setting = edi::space_group_setting_for_number(number)) {
+            std::string name = setting->name_h_m;
+            std::erase(name, ' ');
+            int sharing = 0;
+            for (const edi::SpaceGroupSettingName& each : edi::space_group_settings()) {
+                std::string other = each.name_h_m;
+                std::erase(other, ' ');
+                sharing += each.it_number == number && other == held ? 1 : 0;
+            }
+            standard = name == held && (code.empty() ? sharing == 1 : code == setting->coord_system_code);
+        }
+    } catch (const std::exception&) {
+        standard = false;  // A number or name crysta cannot resolve: the transform shows as not given.
+    }
     return ParentGroupView{QString::fromStdString(parent.name_h_m_alt), QString::fromStdString(parent.it_number),
-                           QString::fromStdString(parent.transform_pp_abc), differs};
+                           QString::fromStdString(parent.transform_pp_abc), differs, standard};
 }
 
 double StructureViewModel::minBondDistance() const {
