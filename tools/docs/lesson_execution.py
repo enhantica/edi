@@ -46,13 +46,18 @@ def cli_commands(record: dict) -> set[str]:
             f'{name}: Command line commands missing at {sorted(commands - actual)} '
             f'or added at reading steps {sorted(actual - commands)}'
         )
-    needs_saved_check = expected.get('saved_result', False)
-    if needs_saved_check != has_shell(record.get('cli_verify') or ''):
+    saved = expected.get('saved_result')
+    if saved is None and 'cli_verify' in record:
         raise ValueError(f'{name}: saved Result check disagrees with the execution inventory')
     checks = expected.get('result', {})
-    if (checks and needs_saved_check) or (
-        not needs_saved_check and not valid_patterns(checks, commands)
-    ):
+    if saved is not None:
+        if (
+            checks
+            or not has_shell(record.get('cli_verify'))
+            or not valid_patterns({'saved': saved}, {'saved'})
+        ):
+            raise ValueError(f'{name}: saved Result check disagrees with the execution inventory')
+    elif not valid_patterns(checks, commands):
         raise ValueError(f'{name}: Command line lesson needs a Result check on an executable step')
     return commands
 
@@ -81,6 +86,17 @@ def check_output(name: str, route: str, outputs: dict[str, str]) -> None:
         for pattern in patterns:
             if not re.search(pattern, outputs.get(step, ''), re.MULTILINE):
                 raise ValueError(f'{name} {route} {step}: Result did not match {pattern!r}')
+
+
+def saved_result_requirements(name: str) -> list[str] | None:
+    """The independently declared output that a saved-result verifier must produce."""
+    return declarations()[name]['cli'].get('saved_result')
+
+
+def check_saved_result(name: str, output: str) -> None:
+    for pattern in saved_result_requirements(name) or ():
+        if not re.search(pattern, output, re.MULTILINE):
+            raise ValueError(f'{name}: saved Result did not match {pattern!r}')
 
 
 def check_notebook(name: str, notebook: dict) -> None:

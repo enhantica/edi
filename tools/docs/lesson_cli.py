@@ -60,6 +60,7 @@ def shown(out: str) -> list[str]:
 
 
 def run_verifier(
+    lesson: str,
     verifier: str,
     work: Path,
     env: dict[str, str],
@@ -82,7 +83,14 @@ def run_verifier(
         '```',
         '',
     ]
-    return code == 0
+    if code != 0:
+        return False
+    try:
+        lesson_execution.check_saved_result(lesson, out)
+    except ValueError as error:
+        lines += [str(error), '']
+        return False
+    return True
 
 
 def verify_displayed_result(lesson: str, outputs: dict[str, str], lines: list[str]) -> bool:
@@ -130,8 +138,8 @@ def run_lesson(record: dict, folder: Path, env: dict[str, str]) -> tuple[bool, i
         lines += [f'Output (exit {code}, {seconds:.1f} s):', '', '```text', *shown(out), '```', '']
         if code:
             ok = False
-    if verifier := record.get('cli_verify'):
-        ok = run_verifier(verifier, work, env, lines, script, passed=ok)
+    if lesson_execution.saved_result_requirements(record['id']) is not None:
+        ok = run_verifier(record['id'], record['cli_verify'], work, env, lines, script, passed=ok)
     elif ok:
         ok = verify_displayed_result(record['id'], outputs, lines)
     status = 'all checks passed' if ok else 'a command or result check failed'
