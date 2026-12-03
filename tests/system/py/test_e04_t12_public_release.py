@@ -614,6 +614,12 @@ def public_token_findings(documents):
         },
         'crysta.yml': {'ci.yml', 'crysta-diagnostic.yml'},
     }
+    publisher_environments = {
+        ('pages.yml', 'publish-docs'): 'public-site',
+        ('pages.yml', 'publish-wasm'): 'public-site',
+        ('installers.yml', 'publish-installers'): 'crysta-sdk',  # ADR-0071 testing publication
+        ('release-publish.yml', 'publish-downloads'): 'public-site',
+    }
     findings = []
     for filename, doc in documents:
         for name, job in doc.get('jobs', {}).items():
@@ -656,17 +662,10 @@ def public_token_findings(documents):
                 environment = job.get('environment')
                 if isinstance(environment, dict):
                     environment = environment.get('name')
-                public_jobs = {
-                    'pages.yml': {'publish-docs', 'publish-wasm'},
-                    'installers.yml': {'publish-installers'},
-                    'release-publish.yml': {'publish-downloads'},
-                }
-                reviewed = (
-                    environment == 'public-site'
-                    if name in public_jobs.get(filename, set())
-                    else bool(environment)
-                )
-                if private and not reviewed:
+                required = publisher_environments.get((filename, name))
+                if private and (
+                    not environment or (required is not None and environment != required)
+                ):
                     findings.append(filename + ':' + name + ':token outside reviewed environment')
     return findings
 
@@ -1668,6 +1667,10 @@ def test_public_site_tokens_require_the_reviewed_environment(workflow, job, defe
     if defect == 'missing':
         target.pop('environment')
     else:
+        target['environment'] = 'public-site' if workflow == 'installers.yml' else 'crysta-sdk'
+        assert f'{workflow}:{job}:token outside reviewed environment' in public_token_findings(
+            damaged
+        ), 'An environment reviewed for a different publisher cannot supply these credentials'
         target['environment'] = 'github-pages'
     assert f'{workflow}:{job}:token outside reviewed environment' in public_token_findings(
         damaged
