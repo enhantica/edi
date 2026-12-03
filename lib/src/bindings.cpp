@@ -2588,6 +2588,11 @@ NB_MODULE(_edi, m) {
                 refuse_detached(p);
                 refuse_estimated(p.category.get());
                 check_range(p.spec, value, p.spec ? p.spec->name : "value");
+                // The X-ray pair as this value leaves it, the loader's rule (edi ADR-0117).
+                if (const edi::Project* owner = project_of(p); owner != nullptr) {
+                    if (const std::string pair = edi::calibration_refusal(*owner, p, value); !pair.empty())
+                        throw std::invalid_argument(pair);
+                }
                 const double before = p.value.get();
                 p.value = value;
                 p.placeholder = false;

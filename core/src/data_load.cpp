@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <memory>
 #include <stdexcept>
 
@@ -84,10 +85,25 @@ void check_essential(const Project& project, ExperimentBase& experiment, const s
     if (!std::isfinite(value)) throw std::invalid_argument("'" + item + "' needs a number");
     check_enterable(parameter->spec, value);
     check_admissible(parameter->spec, value, parameter->spec != nullptr ? parameter->spec->name : "value");
-    if (parameter->spec == &spec::instrument_wavelength) {
+    // Either wavelength must be reachable, as the Main tab checks it; an absent second line (0) reaches nothing.
+    if (parameter->spec == &spec::instrument_wavelength || (parameter->spec == &spec::instrument_wavelength_2 && value > 0.0)) {
         if (const std::string refusal = wavelength_refusal(project, *parameter, value); !refusal.empty())
             throw std::invalid_argument(refusal);
     }
+}
+
+// The pair as `writes` leave it in `experiment`: each write in place of the held value, an absent item 0.
+void check_doublet_after(const ExperimentBase& experiment, const std::vector<std::pair<std::string, double>>& writes) {
+    if (!carries_doublet(experiment)) return;
+    const auto held = [](const OptionalParameter& parameter) { return parameter ? parameter->value.get() : 0.0; };
+    double wavelength_2 = held(experiment.instrument.setup_wavelength_2);
+    double ratio = held(experiment.instrument.setup_wavelength_2_to_1_ratio);
+    for (const auto& [item, value] : writes) {
+        if (item == kWavelength2Item) wavelength_2 = value;
+        if (item == kWavelengthRatioItem) ratio = value;
+    }
+    if (const std::string refusal = doublet_refusal(wavelength_2, ratio); !refusal.empty())
+        throw std::invalid_argument(refusal);
 }
 
 void check_regions(const DataLoadOptions& options) {
@@ -129,6 +145,28 @@ std::vector<EssentialValue> essential_values(const ExperimentBase& experiment) {
                           instrument.calib_d_to_tof_quadratic.value.get(), known});
     }
     return values;
+}
+
+std::string doublet_refusal(double wavelength_2, double ratio) {
+    if (ratio == 0.0 || wavelength_2 > 0.0) return {};
+    char shown[32];
+    std::snprintf(shown, sizeof shown, "%g", ratio);
+    return std::string("An intensity ratio of ") + shown +
+           " needs the second wavelength. Enter the second wavelength, or set the ratio to 0 for a single line.";
+}
+
+std::string calibration_refusal(const Project& project, const Parameter& parameter, double value) {
+    for (const auto& experiment : project.experiments) {
+        const InstrumentBase& instrument = experiment->instrument;
+        const bool second = instrument.setup_wavelength_2 && &*instrument.setup_wavelength_2 == &parameter;
+        const bool ratio = instrument.setup_wavelength_2_to_1_ratio && &*instrument.setup_wavelength_2_to_1_ratio == &parameter;
+        if (!second && !ratio) continue;
+        if (!carries_doublet(*experiment)) return {};
+        const auto held = [](const OptionalParameter& held) { return held ? held->value.get() : 0.0; };
+        return doublet_refusal(second ? value : held(instrument.setup_wavelength_2),
+                               ratio ? value : held(instrument.setup_wavelength_2_to_1_ratio));
+    }
+    return {};
 }
 
 std::vector<EssentialValue> missing_essential_values(const ExperimentBase& experiment) {
@@ -209,10 +247,13 @@ void check_load_options(const Project& project, std::size_t index, const DataLoa
     // On a copy: the wavelength check engages an absent parameter and reads the project around it.
     Project copy(project);
     ExperimentBase& experiment = *copy.experiments[index];
+    std::vector<std::pair<std::string, double>> writes;
     for (const auto& [item, value] : options.essentials) {
         if (item_known(experiment, item)) continue;  // the experiment knows it: the answer is not for it
         check_essential(copy, experiment, item, value);
+        writes.emplace_back(item, value);
     }
+    check_doublet_after(experiment, writes);
 }
 
 DataLoadOutcome apply_load_options(Project& project, std::size_t index, const DataLoadOptions& options) {
@@ -227,6 +268,7 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
         check_essential(project, experiment, item, value);
         writes.emplace_back(item, value);
     }
+    check_doublet_after(experiment, writes);
     for (const auto& [item, value] : writes) assign_value(*essential_parameter(experiment, item), value);
     for (const EssentialValue& value : essential_values(experiment))
         for (const auto& [item, written] : writes)

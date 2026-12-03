@@ -6552,7 +6552,6 @@ crysta::BraggPdExperiment to_crysta_single_crystal(const ExperimentBase& e) {
                                                                       : std::string());
     built.neutron_scattering_length = crossed(crysta::TokenField::NeutronScatteringLength, built,
                                               e.neutron_scattering_length.value_or(""));
-    built.unknown_items = unknown_items_of(e);
     // ADR-0054: the description crosses as declared, so a save writes it back.
     built.dimensionality =
         crossed(crysta::TokenField::Dimensionality, built, e.experiment_type.dimensionality);
@@ -6566,6 +6565,8 @@ crysta::BraggPdExperiment to_crysta_single_crystal(const ExperimentBase& e) {
         }
         built.instrument[0] = param(*e.instrument.setup_wavelength, crysta::INSTRUMENT, "setup_wavelength");
     }
+    // After the wavelength: crysta reads a value written after the declaration as supplied (ADR-0140).
+    built.unknown_items = unknown_items_of(e);
     built.extinction_type = crossed(crysta::TokenField::ExtinctionType, built, e.extinction.type.value_or("none"));
     built.extinction_model = crossed(crysta::TokenField::ExtinctionModel, built,
                                      e.extinction.mosaic_distribution.value_or("gaussian"));

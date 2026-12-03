@@ -8003,6 +8003,12 @@ edi::Edit ProjectViewModel::valueEdit(edi::Parameter& parameter, double value) {
 
 QString ProjectViewModel::assign_parameter_value(edi::Parameter& parameter, double value) {
     if (const auto refusal = value_refusal(parameter); !refusal.isEmpty()) return refusal;
+    // The X-ray pair as this value leaves it, refused as loading the saved file would refuse it (edi ADR-0117).
+    if (const std::string pair = edi::calibration_refusal(*project_, parameter, value); !pair.empty()) {
+        const QString refusal = QString::fromStdString(pair);
+        if (!retired_) setLastError(refusal);
+        return refusal;
+    }
     const PublicationScope publication(*this);
     const auto input = widget_input_;
     if (!input) {

@@ -42,6 +42,13 @@ struct EssentialValue {
 std::vector<EssentialValue> essential_values(const ExperimentBase& experiment);
 /// Those not known: what a load asks.
 std::vector<EssentialValue> missing_essential_values(const ExperimentBase& experiment);
+
+// The X-ray pair's joint rule, the loader's (edi ADR-0117): a non-zero second to first intensity ratio needs a positive
+// second wavelength, an absent one counting as 0. Empty when the pair is valid, else the refusal.
+std::string doublet_refusal(double wavelength_2, double ratio);
+// The pair rule for writing `value` into `parameter`, one of the pair in an experiment of `project`: what the Main tab
+// and Python's setter refuse before writing. Empty for any other parameter.
+std::string calibration_refusal(const Project& project, const Parameter& parameter, double value);
 /// The parameter an essential item names, when the experiment's type carries it and it is engaged; null otherwise.
 /// Reads only.
 const Parameter* essential_item(const ExperimentBase& experiment, const std::string& item);

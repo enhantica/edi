@@ -2674,7 +2674,7 @@ BraggPdExperiment parse_experiment_block(const Block& block, const std::string& 
                             "_instrument.setup_wavelength_2 is " + shown(wavelength_2) +
                                 ", outside its domain [0, inf) angstroms");
             }
-            if (ratio != 0.0 && wavelength_2 == 0.0) {
+            if (!doublet_refusal(wavelength_2, ratio).empty()) {  // the writers' rule (edi ADR-0117)
                 fail_domain(where, "doublet-domain",
                             "_instrument.setup_wavelength_2_to_1_ratio is " + shown(ratio) +
                                 " but _instrument.setup_wavelength_2 is 0: a second component needs "
