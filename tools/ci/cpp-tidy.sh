@@ -13,7 +13,11 @@
 # build/static-capture), and `list` writes build/static/list/clang-tidy.txt; CI's `static · <platform>` joins them.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-root="$(pwd)"
+root="$(python3 -c 'from pathlib import Path; print(Path.cwd().as_posix())' | tr -d '\r')"
+app_tree="${EDI_STATIC_APP_TREE:-build/app}"
+if [ "${RUNNER_OS:-}" = Windows ]; then
+    export MSYS2_ARG_CONV_EXCL='*'
+fi
 own="^$root/(core|cli|lib|app|assistant)/"
 # The files tools/ci/static-checks-deferred.txt lists are skipped, as sources and as headers. A list of comments only
 # skips nothing; a list that cannot be read stops the check rather than checking with no list.
@@ -22,7 +26,7 @@ list=tools/ci/static-checks-deferred.txt
 deferred="$({ grep -v '^#' "$list" || [ $? -eq 1 ]; } | sed 's/[.]/\\./g' | paste -sd '|' -)"
 skip="^$root/(${deferred:-^})$"
 status=0
-for tree in build/app build/ci; do
+for tree in "$app_tree" build/ci; do
     if [ ! -f "$tree/compile_commands.json" ]; then
         echo "cpp-tidy: $tree/compile_commands.json is missing; build that tree first (app-build, core-build)" >&2
         exit 1
@@ -67,7 +71,7 @@ tidy() {
     return "$s"
 }
 # Each file once: the bindings from the core's tree, everything else from the app's.
-tidy app build/app "^$root/(?!(${deferred:-^})$)(core/src|cli|app|assistant/native)/.*\.cpp$" || status=$?
+tidy app "$app_tree" "^$root/(?!(${deferred:-^})$)(core/src|cli|app|assistant/native)/.*\.cpp$" || status=$?
 tidy bindings build/ci "^$root/lib/src/.*\.cpp$" || status=$?
 if [ "$mode" = list ]; then
     cat "$report"
@@ -75,7 +79,7 @@ else
     echo "cpp-tidy: $(grep -c '^clang-tidy ' "$report" || true) compile commands of the files it ran, in $report"
 fi
 if [ "$mode" = capture ]; then
-    for tree in build/app build/ci; do
+    for tree in "$app_tree" build/ci; do
         mkdir -p "$out/databases/$tree"
         cp "$tree/compile_commands.json" "$out/databases/$tree/"
     done

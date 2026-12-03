@@ -15,8 +15,12 @@
 # CI's `static · <platform>` joins them.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-root="$(pwd)"
-for tree in build/app build/ci; do
+root="$(python3 -c 'from pathlib import Path; print(Path.cwd().as_posix())' | tr -d '\r')"
+app_tree="${EDI_STATIC_APP_TREE:-build/app}"
+if [ "${RUNNER_OS:-}" = Windows ]; then
+    export MSYS2_ARG_CONV_EXCL='*'
+fi
+for tree in "$app_tree" build/ci; do
     if [ ! -f "$tree/compile_commands.json" ]; then
         echo "cpp-cppcheck: $tree/compile_commands.json is missing; build that tree first (app-build, core-build)" >&2
         exit 1
@@ -68,10 +72,10 @@ check() {
 }
 status=0
 # Qt's macros (emit, signals, slots) only for the code built on Qt: the core has a function named emit.
-check core build/app --file-filter="$root/core/src/*" --file-filter="$root/cli/*" || status=$?
+check core "$app_tree" --file-filter="$root/core/src/*" --file-filter="$root/cli/*" || status=$?
 # cppcheck does not read Qt's headers (system headers), so a QPointer member returned as a raw pointer looks like an
 # integer to it, and moc's include guard looks unmet in the generated .moc files.
-check qt build/app --library=qt --suppress=CastIntegerToAddressAtReturn --suppress="preprocessorErrorDirective:*_autogen*" \
+check qt "$app_tree" --library=qt --suppress=CastIntegerToAddressAtReturn --suppress="preprocessorErrorDirective:*_autogen*" \
     --file-filter="$root/app/*" --file-filter="$root/assistant/native/*" || status=$?
 # The bindings include nanobind's and Python's headers as system headers, which cppcheck's project import does not
 # read; without them it misreads nanobind's types. It checks them against a copy of the compile commands where those
@@ -92,7 +96,7 @@ else
     echo "cpp-cppcheck: $(grep -c '^cppcheck ' "$report" || true) compile commands of the files it checked, in $report"
 fi
 if [ "$mode" = capture ]; then
-    for tree in build/app build/ci build/ci/cppcheck; do
+    for tree in "$app_tree" build/ci build/ci/cppcheck; do
         mkdir -p "$out/databases/$tree"
         cp "$tree/compile_commands.json" "$out/databases/$tree/"
     done

@@ -36,7 +36,8 @@ jobs:
                 # Older runs could use the release title with core_only, skipping lint and other checks.
                 qualified=$(gh run view "$run" --repo "$REPO" --json jobs --jq '
                   ([.jobs[] | select(.conclusion == "success") | .name]) as $passed
-                  | (["lint", "Report"] + [("Linux", "macOS") as $platform |
+                  | (["lint", "Report", "build · WebAssembly", "test · WebAssembly · 1/1",
+                    "report · WebAssembly"] + [("Linux", "macOS") as $platform |
                     range(1;4) | "system · \($platform) · \(.)/3"]) as $required
                   | ($required - $passed | length == 0)')
                 if [ "$qualified" = true ]; then

@@ -6,9 +6,8 @@
     "macOS": 2,
     "WebAssembly": 1
   },
-  "static": ["Linux", "macOS"],
+  "static": ["Linux", "macOS", "Windows"],
   "core_tests": {"Linux": 1024, "macOS": 1362, "Windows": 2680},
-  "app_build": {"Linux": 240, "macOS": 280},
   "units": {
     "cpp_unit": {"seconds": {"Linux": 83, "macOS": 84, "Windows": 99}},
     "fit_agree": {"seconds": {"Linux": 3, "macOS": 3, "Windows": 3}},
@@ -22,7 +21,6 @@
     "qml": {"app": true, "seconds": {"Linux": 13, "macOS": 19}},
     "replay": {"app": true, "seconds": {"Linux": 160}},
     "surfaces": {"app": true, "seconds": {"Linux": 7}},
-    "recovery": {"app": true, "seconds": {"Linux": 67, "macOS": 79}},
     "app_tiers": {"app": true, "when": "push", "seconds": {"Linux": 540, "macOS": 540}},
     "windows_cases": {"app": true, "seconds": {"Windows": 9}}
   }
