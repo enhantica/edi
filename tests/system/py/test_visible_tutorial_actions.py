@@ -54,6 +54,8 @@ def visible_action_errors(steps):
         'changed',
         'background-estimated',
         'example',
+        'examples-search',
+        'pick',
         'experiment',
         'structures',
         'structure',
@@ -63,6 +65,8 @@ def visible_action_errors(steps):
         'scale',
         'files-saved',
         'fit-done',
+        'fit-running',
+        'fit-stopped',
         'results-closed',
         'descent',
         'chi-tolerance',
@@ -70,7 +74,7 @@ def visible_action_errors(steps):
     errors = []
     for index, step in enumerate(steps):
         check = step.get('check', '')
-        verb = check.split(':', 1)[0]
+        verb, _, argument = check.partition(':')
         if verb not in primitive | composite:
             errors.append((
                 index,
@@ -79,6 +83,18 @@ def visible_action_errors(steps):
             ))
         if ';' in check or verb in composite:
             errors.append((index, 'composite action', check))
+        if verb == 'examples-search' and (
+            step['target'] != 'examples.search' or not argument.strip()
+        ):
+            errors.append((index, 'example search must name one query on the search field', check))
+        if verb == 'pick':
+            control, _, option = argument.partition('=')
+            if not control or control != step['target'] or not option.strip():
+                errors.append((index, 'choice must name one option on the named control', check))
+        if verb in {'fit-running', 'fit-stopped'} and (
+            step['target'] != 'statusBar.fit.button' or check != verb
+        ):
+            errors.append((index, 'fit start or stop must use the visible fit button', check))
         if verb == 'background-estimated' and '=' in check:
             errors.append((index, 'estimate settings and Apply share a step', check))
         if verb == 'structures' and int(check.split(':', 1)[1]) > 1:
@@ -173,6 +189,25 @@ def test_hidden_multi_control_action_is_detected_even_when_its_target_exists(che
     assert visible_action_errors([{'target': 'structures.load', 'check': check}]), (
         'A rendered target cannot make an aggregated action a visible single-control lesson'
     )
+
+
+def test_search_choices_and_fit_actions_stay_on_their_own_controls():
+    cards = [
+        {'target': 'examples.search', 'check': 'examples-search:LBCO'},
+        {'target': 'parameters.category', 'check': 'pick:parameters.category=Magnetic moments'},
+        {'target': 'statusBar.fit.button', 'check': 'fit-running'},
+        {'target': 'statusBar.fit.button', 'check': 'fit-stopped'},
+    ]
+    assert not visible_action_errors(cards), (
+        'Search, one choice, fit start and fit stop are each a separate visible action'
+    )
+    for card in cards:
+        assert visible_action_errors([{**card, 'target': 'project.title'}]), (
+            'An action on the wrong visible control cannot satisfy the lesson contract'
+        )
+        assert visible_action_errors([{**card, 'check': card['check'] + ';fit-done'}]), (
+            'Each of the new action forms still rejects a second operation on the same card'
+        )
 
 
 @pytest.mark.parametrize('missing', range(4))
