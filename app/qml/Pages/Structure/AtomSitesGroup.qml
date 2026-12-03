@@ -126,8 +126,8 @@ Column {
                         clip: true
 
                         IconLine {
-                            mediumIcons: true
                             id: typeLine
+                            mediumIcons: true
                             objectName: `atomSite.icon.${row.index}`
                             anchors.verticalCenter: parent.verticalCenter
                             segments: [

@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Templates as T
 import QtQuick.Controls
@@ -10,10 +12,8 @@ import EasyApplication.Gui.Elements as EaElements
 T.DialogButtonBox {
     id: control
 
-    implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
-                            contentWidth + leftPadding + rightPadding)
-    implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset,
-                             contentHeight + topPadding + bottomPadding)
+    implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, contentWidth + leftPadding + rightPadding)
+    implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset, contentHeight + topPadding + bottomPadding)
 
     spacing: EaStyle.Sizes.fontPixelSize * 2
 
@@ -37,18 +37,18 @@ T.DialogButtonBox {
         case T.DialogButtonBox.AcceptRole:
         case T.DialogButtonBox.YesRole:
         case T.DialogButtonBox.ApplyRole:
-            return "ed:confirm"
+            return "ed:confirm";
         case T.DialogButtonBox.RejectRole:
         case T.DialogButtonBox.NoRole:
-            return "ed:close"
+            return "ed:close";
         case T.DialogButtonBox.DestructiveRole:
-            return "ed:discard"
+            return "ed:discard";
         case T.DialogButtonBox.ResetRole:
-            return "ed:undo"
+            return "ed:undo";
         case T.DialogButtonBox.HelpRole:
-            return "ed:question"
+            return "ed:question";
         default:
-            return ""
+            return "";
         }
     }
 
@@ -64,6 +64,8 @@ T.DialogButtonBox {
     // Buttons area
     background: PaddedRectangle {
         color: EaStyle.Colors.dialogBackground
-        Behavior on color { EaAnimations.ThemeChange {} }
+        Behavior on color {
+            EaAnimations.ThemeChange {}
+        }
     }
 }

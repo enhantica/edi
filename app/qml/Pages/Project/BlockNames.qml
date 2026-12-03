@@ -39,8 +39,8 @@ Column {
     Repeater {
         model: names.shown
         delegate: IconLine {
-            mediumIcons: true
             id: entry
+            mediumIcons: true
 
             required property int modelData
 
