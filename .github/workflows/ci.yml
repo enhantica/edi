@@ -21,7 +21,7 @@
 name: Tests
 # A scheduled run names its cron, so a reader can tell the daily night from the Sunday round, and the release
 # dispatch says so, the evidence reader judging it by the full matrix; other runs keep GitHub's own title.
-run-name: ${{ github.event_name == 'schedule' && format('Tests at {0}', github.event.schedule) || inputs.release == true && 'Tests release' || ' ' }}
+run-name: ${{ github.event_name == 'schedule' && format('Tests at {0}', github.event.schedule) || inputs.release == true && inputs.core_only != true && 'Tests release' || ' ' }}
 
 on:
   # A merge into dev runs every platform too, so a platform-only red shows within hours of the merge.
