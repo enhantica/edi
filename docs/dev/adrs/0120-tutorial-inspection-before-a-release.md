@@ -55,7 +55,8 @@ same class kept coming back in lessons not yet looked at.
    The modeless online search can place the card in blank space inside its window or reserve a gap above the
    first filter row, below Search or between the results and the footer. Its title, controls, labels and populated
    results stay clear. Keep the pointed result row in view if the gap changes the table height.
-   Preferences can use its blank space between fields. Its labels, buttons, colour strips and footer stay clear.
+   Preferences can use its blank space between fields or reserve room below the tab bar when the current tab still
+   fits. Its labels, buttons, colour strips and footer stay clear.
    A card dragged away loses its arrow. The outline pulses once on release, and Next places the card by the new target.
    The walk also fails a card that points at a group in place of the control its step names, and
    `tools/docs/card_targets.py --check` refuses a card whose target is a group while its step asks for an action.
