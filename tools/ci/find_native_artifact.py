@@ -11,7 +11,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import urlencode
 
-APP_LINT = "qmllint over edi's QML (zero warnings)"
+APP_LINT = 'The app producer passed QML lint'
 
 
 def api(path: str) -> list[dict]:

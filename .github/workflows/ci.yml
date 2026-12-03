@@ -357,7 +357,7 @@ jobs:
             pixi run -e app --skip-deps app-lint
           fi
       # Keep the platform report's required verdict while the test shards run after a lint failure.
-      - name: qmllint over edi's QML (zero warnings)
+      - name: The app producer passed QML lint
         if: ${{ !cancelled() && steps.app-lint.outcome == 'success' }}
         run: echo "The app producer's QML check passed."
       - name: Compiler cache statistics
@@ -903,7 +903,7 @@ jobs:
         if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'qmllint over edi'"'"'s QML (zero warnings)' --app
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'The app producer passed QML lint' --app
       - name: qmlformat changes nothing
         if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
         env:
