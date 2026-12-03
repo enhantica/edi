@@ -24,7 +24,8 @@ without a separate code path per holiday.
    effects it uses.
 3. **The intro picks its version once, when it starts.** Preferences' Intro animation, Skip and Disable apply to the
    seasonal intro as to the standard one. When Skip or Disable reveals Home, Home shows its seasonal decoration at
-   once.
+   once. On the web, a resize invalidates the wordmark position while the intro is gliding or fading. The page
+   holds the current frame, aligns to Home's newly reported position and resumes the fade from its current opacity.
 4. **Effects run only while Home is shown.** Home reads the season when it is shown and again at each minute
    boundary while it stays shown. Its ambience waits for the intro to finish. Ambience, idle decoration and the
    season clock stop when another page is selected or the window is minimized, and keep running in a visible
