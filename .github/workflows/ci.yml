@@ -92,7 +92,7 @@ jobs:
       macos: ${{ github.event_name != 'pull_request' || github.base_ref != 'dev' || steps.pr-platforms.outputs.macos != 'false' }}
       app_build: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || steps.filter.outputs.app_build == 'true' }}
       crysta_sha: ${{ steps.crysta-source.outputs.sha }}
-      crysta_checks: ${{ steps.dev-crysta-inputs.outputs.run != 'false' }}
+      crysta_checks: ${{ steps.crysta-inputs.outputs.run != 'false' }}
       wasm_build: ${{ steps.filter.outputs.wasm_build == 'true' }}
       # Each platform's test shards and static parts (tools/ci/ci-shards.json, ADR-0121).
       shards_linux: ${{ steps.shards.outputs.Linux }}
@@ -118,17 +118,31 @@ jobs:
       - name: Read the crysta pin
         id: crysta-source
         run: pixi run bash tools/ci/crysta-source.sh
-      - name: Compare crysta inputs across the dev push
-        id: dev-crysta-inputs
-        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+      - name: Compare crysta inputs for a task PR or a dev push
+        id: crysta-inputs
+        if: >-
+          (github.event_name == 'pull_request' && github.base_ref == 'dev') ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/dev')
         env:
           BEFORE: ${{ github.event.before }}
-        run: python3 tools/ci/crysta_inputs.py --event dev-push --head "$GITHUB_SHA" --base "$BEFORE" >> "$GITHUB_OUTPUT"
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            python3 tools/ci/crysta_inputs.py --event pull_request --head "$GITHUB_SHA" --base "$BASE"
+          else
+            python3 tools/ci/crysta_inputs.py --event dev-push --head "$GITHUB_SHA" --base "$BEFORE"
+          fi >> "$GITHUB_OUTPUT"
       - name: crysta inputs unchanged, so dev runs edi jobs only
-        if: steps.dev-crysta-inputs.outputs.run == 'false'
+        if: github.event_name == 'push' && steps.crysta-inputs.outputs.run == 'false'
         env:
-          BEFORE: ${{ steps.dev-crysta-inputs.outputs.compare }}
+          BEFORE: ${{ steps.crysta-inputs.outputs.compare }}
         run: printf 'crysta ci unchanged before=%s\n' "$BEFORE"
+      - name: Crysta inputs unchanged for this task PR
+        if: github.event_name == 'pull_request' && steps.crysta-inputs.outputs.run == 'false'
+        env:
+          BASE: ${{ steps.crysta-inputs.outputs.compare }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: printf 'crysta ci unchanged base=%s head=%s merge=%s\n' "$BASE" "$HEAD" "$GITHUB_SHA"
       - name: Decide whether this task PR also needs macOS
         id: pr-platforms
         if: github.event_name == 'pull_request' && github.base_ref == 'dev'
@@ -328,7 +342,7 @@ jobs:
             echo run=false >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] || [ "$GITHUB_BASE_REF" != dev ]; then
             echo run=true >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -972,7 +986,7 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] || [ "$GITHUB_BASE_REF" != dev ]; then
             echo run=true >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -2117,7 +2131,7 @@ jobs:
     timeout-minutes: 79
     name: build · WebAssembly
     # Browser input changes qualify the multithread kit and both isolation routes on pull requests too.
-    if: &wasm-qualified ${{ !cancelled() && needs.changes.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && (github.event_name != 'pull_request' || needs.changes.outputs.wasm_build == 'true') && inputs.core_only != true }}
+    if: &wasm-qualified ${{ !cancelled() && needs.changes.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && (github.event_name != 'pull_request' || github.base_ref != 'dev' || needs.changes.outputs.wasm_build == 'true') && inputs.core_only != true }}
     environment: crysta-sdk
     needs: [changes]
     outputs:

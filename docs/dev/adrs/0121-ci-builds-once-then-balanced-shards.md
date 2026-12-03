@@ -72,9 +72,10 @@ macOS system step expires first to leave time to upload diagnostics. A missing o
 sample keeps the existing limit until a comparable run is recorded.
 
 On a dev push, `changes` compares crysta's declared inputs at the push's `before` commit and head.
-When all match, the separate crysta tests stay out and its SDK remains available to edi jobs.
-Missing or unprovable comparison data leaves the crysta tests enabled. The nightly dev dispatch
-still runs the full matrix.
+For a task PR it compares the PR base to the merge tree being tested. When all inputs match,
+`changes` records the successful comparison and the independent Crysta jobs stay out. The
+platform SDKs still serve edi jobs. Missing comparison data leaves the Crysta checks enabled.
+The nightly dev dispatch and the release proof still include their full Crysta matrix.
 
 ## Consequences
 
