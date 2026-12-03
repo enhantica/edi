@@ -478,6 +478,27 @@ results:
   `La La 0 0 0 a 1 0.5 0.515(28) Biso`, the same for Ba, `_fit_result.reduced_chi_square 1.29685` and `_fit_result.n_free_parameters
   15`.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
+cli_verify: |
+  # Check that the saved fit has one fewer free parameter and agrees with the untied fit.
+  before=$(awk -F= '$1 == "reduced_chi_square" {print $2}' untied-fit.txt)
+  awk -v before="$before" '
+    $1 == "_fit_result.success" { success = ($2 == "true") }
+    $1 == "_fit_result.n_free_parameters" { free = $2 }
+    $1 == "_fit_result.reduced_chi_square" { chi2 = $2 }
+    END {
+      printf "Tied fit: %d free, reduced chi-square %.5f (%.5f untied)\n", free, chi2, before
+      if (!success || free != 15 || before < 1.28 || before > 1.32 ||
+          chi2 < 1.29684 || chi2 > 1.29686 || chi2 - before > 0.02 || before - chi2 > 0.02) exit 1
+    }
+  ' lbco/analysis/analysis.edi
+  awk '
+    ($1 == "La" || $1 == "Ba") && $NF == "Biso" { displacement[$1] = $(NF-1) }
+    END {
+      print "La B iso", displacement["La"], "and Ba B iso", displacement["Ba"]
+      if (displacement["La"] !~ /^0\.51[456]\(2[789]\)$/ ||
+          displacement["La"] != displacement["Ba"]) exit 1
+    }
+  ' lbco/structures/lbco.edi
 data:
 - Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`, 16 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '3.6'
