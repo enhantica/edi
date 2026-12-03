@@ -6,16 +6,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
-from functools import cache
-from pathlib import PurePosixPath
+from functools import cache, partial
+from pathlib import Path, PurePosixPath
+from urllib.parse import urlsplit
 
 import app_builtin_tutorials
 import lesson_pages
 
 SHA = re.compile(r'[0-9a-f]{40}')
+DIGEST = re.compile(r'[0-9a-f]{64}')
+APP_SIZES = {'app-1440x900': '1440x900', 'app-1024x700': '1024x700'}
 REPORTS = {'application': 3, 'notebook': 3, 'cli': 3, 'consistency': 2}
 
 
@@ -64,42 +68,298 @@ def inventory() -> dict[str, set[str]]:
     }
 
 
-def evidence(read, head: str, mark: dict, route: str, name: str) -> str:
-    """Load a candidate-bearing evidence report in the same commit as the receipt."""
+def app_card_counts() -> dict[str, int]:
+    """Get the full per-entry capture denominators from the checked out App cards."""
+    manifest = json.loads(app_builtin_tutorials.MANIFEST.read_text(encoding='utf-8'))
+    return {
+        item['id']: sum(
+            len(page['steps'])
+            for page in json.loads(
+                (app_builtin_tutorials.MANIFEST.parent / item['tour']).read_text(encoding='utf-8')
+            )['pages']
+        )
+        for item in manifest['tutorials']
+    }
+
+
+def evidence_path(value, suffix: str) -> bool:
+    if not isinstance(value, str) or not re.fullmatch(r'[a-zA-Z0-9_/.-]+', value):
+        return False
+    path = PurePosixPath(value)
+    return (
+        path.as_posix() == value
+        and not path.is_absolute()
+        and all(not part.startswith('.') for part in path.parts)
+        and path.suffix == suffix
+    )
+
+
+def locator(value) -> bool:
+    """Accept durable HTTPS or an absolute path in the reviewers' approved storage."""
+    if not isinstance(value, str) or re.search(r'[\s\\%]', value):
+        return False
+    try:
+        location = urlsplit(value)
+        path = PurePosixPath(location.path)
+        return (
+            not location.query
+            and not location.username
+            and not location.password
+            and path.is_absolute()
+            and len(path.parts) > 2
+            and '..' not in path.parts
+            and (
+                (location.scheme == 'https' and location.hostname and '.' in location.hostname)
+                or (location.scheme == 'file' and not location.netloc and not location.fragment)
+            )
+        )
+    except ValueError:
+        return False
+
+
+def result_check(check) -> bool:
+    """Check a concrete observation against its expected value or tolerance."""
+    if not isinstance(check, dict) or set(check) - {'observed', 'expected', 'tolerance'}:
+        return False
+    observed, expected = check.get('observed'), check.get('expected')
+    if 'tolerance' in check:
+        tolerance = check['tolerance']
+        if not all(
+            type(value) is int or (type(value) is float and math.isfinite(value))
+            for value in (observed, expected, tolerance)
+        ):
+            return False
+        try:
+            return abs(observed - expected) <= tolerance
+        except OverflowError:
+            return False
+    return (
+        type(observed) is type(expected)
+        and type(expected) in {str, int, float, bool}
+        and (not isinstance(expected, str) or bool(expected.strip()))
+        and (not isinstance(expected, float) or math.isfinite(expected))
+        and observed == expected
+    )
+
+
+def has_digest(value) -> bool:
+    return isinstance(value, str) and DIGEST.fullmatch(value) is not None
+
+
+def candidate_wheel(wheel: dict | None, head: str, names: set[str]) -> None:
+    """Bind the witness to the installed-kernel run produced by this release job."""
+    if not isinstance(wheel, dict):
+        raise ReceiptError('notebook: missing installed candidate wheel run')
+    if (wheel.get('mode'), wheel.get('commit'), wheel.get('lesson_commit')) != (
+        'candidate-wheel',
+        head,
+        head,
+    ):
+        raise ReceiptError('notebook: installed wheel and lessons are from a different candidate')
+    lessons = wheel.get('lessons')
+    if (
+        not isinstance(lessons, list)
+        or not all(isinstance(lesson, str) for lesson in lessons)
+        or len(lessons) != len(names)
+        or set(lessons) != names
+    ):
+        raise ReceiptError('notebook: installed wheel run lacks the complete lesson roster')
+    version, name, wheels = (wheel.get(key) for key in ('version', 'wheel', 'wheels'))
+    if (
+        not isinstance(version, str)
+        or name != f'easydiffraction-{version}-cp312-abi3-linux_x86_64.whl'
+        or not isinstance(wheels, dict)
+        or not has_digest(wheels.get(name))
+    ):
+        raise ReceiptError('notebook: installed wheel lacks its Linux archive digest')
+    installer = wheel.get('installer')
+    if not isinstance(installer, dict) or any(
+        type(installer.get(key)) is not int or installer[key] < 1
+        for key in ('run', 'attempt', 'artifact')
+    ):
+        raise ReceiptError('notebook: installed wheel lacks an installer qualification run')
+    location = (
+        f'https://github.com/enhantica/edi/actions/runs/{installer["run"]}'
+        f'/artifacts/{installer["artifact"]}'
+    )
+    if installer.get('location') != location or not has_digest(installer.get('sha256')):
+        raise ReceiptError('notebook: installed wheel lacks a reviewable installer artifact')
+
+
+ACTIONS_SOURCE = re.compile(
+    r'https://github\.com/enhantica/edi/actions/runs/([1-9][0-9]*)'
+    r'(?:/attempts/([1-9][0-9]*)|/artifacts/([1-9][0-9]*))'
+)
+
+
+def verify_source(source: dict, head: str, api) -> None:
+    """Check hosted attempt identity or name the custodian of restricted source records."""
+    location = source['location']
+    match = ACTIONS_SOURCE.fullmatch(location)
+    if not match:
+        if urlsplit(location).hostname == 'github.com':
+            raise ReceiptError('source run on GitHub must identify an edi attempt or artifact')
+        custodian = source.get('custodian')
+        if not isinstance(custodian, str) or not custodian.strip():
+            raise ReceiptError('private source run needs an approved evidence custodian')
+        return
+    run, linked_attempt, artifact = match.groups()
+    attempt = source.get('attempt')
+    if (
+        type(attempt) is not int
+        or attempt < 1
+        or (linked_attempt is not None and int(linked_attempt) != attempt)
+    ):
+        raise ReceiptError('GitHub source run lacks the exact attempt')
+    if api is None:
+        raise ReceiptError('GitHub source run cannot be verified without the API')
+    try:
+        proof = api(f'actions/runs/{run}/attempts/{attempt}')
+    except (OSError, KeyError, subprocess.SubprocessError) as error:
+        raise ReceiptError('could not read the GitHub source-run attempt') from error
+    expected = {
+        'id': int(run),
+        'run_attempt': attempt,
+        'head_sha': head,
+        'status': 'completed',
+        'conclusion': 'success',
+    }
+    if any(proof.get(key) != value for key, value in expected.items()) or (
+        (proof.get('head_repository') or {}).get('full_name') != 'enhantica/edi'
+    ):
+        raise ReceiptError('GitHub source run did not succeed on the exact candidate')
+    if artifact is None:
+        return
+    try:
+        item = api(f'actions/artifacts/{artifact}')
+    except (OSError, KeyError, subprocess.SubprocessError) as error:
+        raise ReceiptError('could not read the GitHub source-run artifact') from error
+    if (
+        item.get('id') != int(artifact)
+        or item.get('expired') is not False
+        or (item.get('workflow_run') or {}).get('id') != int(run)
+        or not str(item.get('name', '')).endswith(f'-{attempt}')
+        or item.get('digest') != f'sha256:{source["sha256"]}'
+    ):
+        raise ReceiptError('GitHub source artifact has the wrong run, attempt or digest')
+
+
+def provider_evidence(value, route: str, name: str) -> bool:
+    if not isinstance(value, dict):
+        return False
+    outside = route == 'live-outside-assistant' or (
+        route == 'app-connected' and name == 'lesson-7.3'
+    )
+    provider = value.get('name')
+    return (
+        isinstance(provider, str)
+        and bool(provider.strip())
+        and (route != 'live-claude' or provider.casefold() == 'claude')
+        and value.get('kind') == ('outside' if outside else 'built-in')
+        and locator(value.get('receipt'))
+    )
+
+
+def evidence(
+    read, verify, identity: tuple[str, str], mark: dict, route: str, name: str
+) -> tuple[str, dict]:
+    """Read the report and its separate sanitized source-run summary."""
     label = f'{route}/{name}'
-    path = mark.get('evidence')
-    result = mark.get('result')
-    if not isinstance(result, str) or not result.strip():
-        raise ReceiptError(f'{label}: result is missing')
-    if not isinstance(path, str) or not re.fullmatch(r'[a-zA-Z0-9_/.-]+\.md', path):
-        raise ReceiptError(f'{label}: evidence must name a Markdown report')
-    if PurePosixPath(path).is_absolute() or '..' in PurePosixPath(path).parts:
-        raise ReceiptError(f'{label}: invalid report path {path!r}')
-    lines = set(read(path).splitlines())
-    required = {f'Candidate: {head}', f'Route: {route}', f'Result for {name}: {result}'}
+    head, tree = identity
+    path, witness, result = (mark.get(key) for key in ('evidence', 'witness', 'result'))
+    if not isinstance(result, str) or not result.strip() or len(result.splitlines()) != 1:
+        raise ReceiptError(f'{label}: result is missing or spans multiple lines')
+    if not evidence_path(path, '.md') or not evidence_path(witness, '.json'):
+        raise ReceiptError(f'{label}: evidence needs a report and a separate JSON witness')
+    if witness == 'receipt.json':
+        raise ReceiptError(f'{label}: the release receipt cannot witness itself')
+
+    summary = json.loads(read(witness), object_pairs_hook=unique_pairs)
+    if not isinstance(summary, dict) or (
+        summary.get('candidate'),
+        summary.get('tree'),
+        summary.get('route'),
+    ) != (head, tree, route):
+        raise ReceiptError(f'{label}: witness has the wrong candidate, tree or route')
+    source = summary.get('source')
+    if (
+        not isinstance(source, dict)
+        or not locator(source.get('location'))
+        or not has_digest(source.get('sha256'))
+    ):
+        raise ReceiptError(f'{label}: witness lacks a reviewable source-run location and digest')
+    verify(source, head)
+    entries = summary.get('entries')
+    entry = entries.get(name) if isinstance(entries, dict) else None
+    if not isinstance(entry, dict) or (entry.get('status'), entry.get('result')) != (
+        mark.get('status'),
+        result,
+    ):
+        raise ReceiptError(f'{label}: result differs from the source-run witness')
+    checks = entry.get('checks')
+    if (
+        not isinstance(checks, dict)
+        or not checks
+        or not all(
+            check.strip() and result_check(observation) for check, observation in checks.items()
+        )
+    ):
+        raise ReceiptError(f'{label}: missing or failed observed Result checks')
+    lines = read(path).splitlines()
+    required = {
+        f'Candidate: {head}',
+        f'Route: {route}',
+        f'Source run: {source["location"]}',
+        f'Witness: {witness}',
+        f'Result for {name}: {result}',
+    }
     if route.startswith('live-'):
         required.add('Mode: live')
-    if route in {'app-1440x900', 'app-1024x700'}:
+    if route in APP_SIZES:
         required.add('Theme: light')
-    if not required <= lines:
-        raise ReceiptError(f'{label}: {path} lacks candidate, route or result evidence')
-    return path
+    if not required <= set(lines):
+        raise ReceiptError(f'{label}: {path} lacks candidate, route, source or result evidence')
+    return path, summary
 
 
-def coverage(read, head: str, rows, expected: set[str], label: str) -> None:
-    """Require one passing result with a same-candidate report for every entry."""
+def coverage(
+    observe,
+    rows,
+    expected: set[str],
+    route: str,
+    app_counts: dict[str, int],
+    wheel: dict | None,
+) -> None:
+    """Require one passing observed result for every entry on this route."""
     found = set(rows) if isinstance(rows, dict) else set()
     if found != expected:
         why = f'missing {sorted(expected - found)}, extra {sorted(found - expected)}'
-        raise ReceiptError(f'{label}: {why}')
+        raise ReceiptError(f'{route}: {why}')
     for name in sorted(expected):
+        label = f'{route}/{name}'
         mark = rows[name]
         if not isinstance(mark, dict) or mark.get('status') != 'pass':
-            raise ReceiptError(f'{label}/{name}: a passing result is required')
-        evidence(read, head, mark, label, name)
+            raise ReceiptError(f'{label}: a passing result is required')
+        _, summary = observe(mark, route, name)
+        entry = summary['entries'][name]
+        if route in APP_SIZES and (
+            (summary.get('viewport'), summary.get('theme')) != (APP_SIZES[route], 'light')
+            or type(entry.get('captured_cards')) is not int
+            or entry['captured_cards'] != app_counts.get(name)
+            or entry.get('completed') is not True
+        ):
+            raise ReceiptError(f'{label}: missing the completed light-theme card capture')
+        if route == 'app-connected' or route.startswith('live-'):
+            mode = 'connected' if route == 'app-connected' else 'live'
+            if summary.get('mode') != mode or not provider_evidence(
+                entry.get('provider'), route, name
+            ):
+                raise ReceiptError(f'{label}: missing the {mode} provider receipt')
+        if route == 'notebook' and summary.get('wheel_run') != wheel:
+            raise ReceiptError(f'{label}: witness differs from the installed candidate wheel run')
 
 
-def inspections(read, head: str, rows) -> None:
+def inspections(read, observe, rows) -> None:
     """Check all four reports and the written disposition of remaining findings."""
     if not isinstance(rows, dict) or set(rows) != set(REPORTS):
         raise ReceiptError('missing a required interface or fresh consistency inspection report')
@@ -109,9 +369,11 @@ def inspections(read, head: str, rows) -> None:
         round_no = mark.get('round') if isinstance(mark, dict) else None
         if type(round_no) is not int or not 1 <= round_no <= limit:
             raise ReceiptError(f'inspection/{name}: invalid inspection round')
-        path = evidence(read, head, mark, f'inspection-{name}', name)
+        path, summary = observe(mark, f'inspection-{name}', name)
         if path in reports:
             raise ReceiptError(f'inspection/{name}: each inspection needs a separate report')
+        if type(summary.get('round')) is not int or summary['round'] != round_no:
+            raise ReceiptError(f'inspection/{name}: witness has a different inspection round')
         reports.add(path)
         status, issues = mark.get('status'), mark.get('issues', [])
         if status == 'pass' and issues == []:
@@ -127,7 +389,16 @@ def inspections(read, head: str, rows) -> None:
                 raise ReceiptError(f'inspection/{name}: invalid filed issue {issue!r}')
 
 
-def validate(read, head: str, tree: str, expected: dict[str, set[str]]) -> dict[str, int]:
+def validate(
+    read,
+    head: str,
+    tree: str,
+    expected: dict[str, set[str]],
+    *,
+    wheel: dict | None = None,
+    app_counts: dict[str, int] | None = None,
+    source_api=None,
+) -> dict[str, int]:
     """Check the exact candidate and every required replay and inspection receipt."""
     receipt = json.loads(read('receipt.json'), object_pairs_hook=unique_pairs)
     if (
@@ -141,10 +412,19 @@ def validate(read, head: str, tree: str, expected: dict[str, set[str]]) -> dict[
     replays = receipt.get('replays')
     if not isinstance(replays, dict) or set(replays) != set(expected):
         raise ReceiptError('lesson receipt does not contain every replay and live assistant route')
-    for label, names in expected.items():
-        coverage(read, head, replays[label], names, label)
-    inspections(read, head, receipt.get('inspection'))
-    return {label: len(names) for label, names in expected.items()}
+    if 'notebook' in expected:
+        candidate_wheel(wheel, head, expected['notebook'])
+    if app_counts is None:
+        app_counts = app_card_counts()
+
+    def verify(source, head):
+        verify_source(source, head, source_api)
+
+    observe = partial(evidence, read, verify, (head, tree))
+    for route, names in expected.items():
+        coverage(observe, replays[route], names, route, app_counts, wheel)
+    inspections(read, observe, receipt.get('inspection'))
+    return {route: len(names) for route, names in expected.items()}
 
 
 def capture(args: list[str]) -> str:
@@ -152,7 +432,7 @@ def capture(args: list[str]) -> str:
     return subprocess.check_output(args, cwd=lesson_pages.ROOT, text=True, timeout=30).strip()
 
 
-def check_commit(revision: str) -> dict:
+def check_commit(revision: str, wheel: dict) -> dict:
     """Check the workflow candidate against an immutable commit in the same repository."""
     head = capture(['git', 'rev-parse', 'HEAD'])
     tree = capture(['git', 'rev-parse', 'HEAD^{tree}'])
@@ -170,7 +450,11 @@ def check_commit(revision: str) -> dict:
         source = f'repos/{slug}/contents/release-evidence/{head}/{path}?ref={revision}'
         return capture(['gh', 'api', source, '-H', 'Accept: application/vnd.github.raw'])
 
-    counts = validate(read, head, tree, inventory())
+    @cache
+    def source_api(endpoint: str) -> dict:
+        return json.loads(capture(['gh', 'api', f'repos/{slug}/{endpoint}']))
+
+    counts = validate(read, head, tree, inventory(), wheel=wheel, source_api=source_api)
     return {'candidate': head, 'tree': tree, 'receipt_commit': revision, 'passes': counts}
 
 
@@ -178,12 +462,18 @@ def main() -> int:
     """Validate a receipt commit provided to the full release workflow."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('receipt_commit', help='full SHA of the committed release evidence')
+    parser.add_argument(
+        '--wheel-run', required=True, type=Path, help='installed candidate notebook run summary'
+    )
     args = parser.parse_args()
     revision = args.receipt_commit
     if not SHA.fullmatch(revision):
         parser.error('receipt commit must be a full lower-case Git SHA')
     try:
-        proof = check_commit(revision)
+        wheel = json.loads(
+            args.wheel_run.read_text(encoding='utf-8'), object_pairs_hook=unique_pairs
+        )
+        proof = check_commit(revision, wheel)
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         print(f'Lesson release refused: {error}')
         return 1
