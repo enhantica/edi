@@ -19,6 +19,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -90,6 +91,12 @@ def run_verifier(
     except ValueError as error:
         lines += [str(error), '']
         return False
+    with tempfile.TemporaryDirectory(prefix='missing-result-', dir=work.parent) as empty:
+        missing_code, _, _ = run_step(verifier, Path(empty), env)
+    if missing_code in {0, 124}:
+        lines += ['Result check failed to reject a missing saved project.', '']
+        return False
+    lines += ['The verifier also rejected a missing saved project.', '']
     return True
 
 
