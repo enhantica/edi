@@ -118,33 +118,66 @@ steps:
   explain: Use a clean directory with the two inputs in `inputs`. Ask the assistant to save your project to `lbco_ai`. The
     worked answer saves to `lbco_worked` so you can run it first without changing your project. Step 7 compares either folder
     with a separate reference fit.
-  python: "# What you ask your assistant, with the instructions and the two files attached\nprompt = '''Use the edi instructions\
-    \ I gave you. Fit the HRPT data in inputs/pd-neut-cwl_lbco-hrpt-hrpt.xye\n(PSI, constant-wavelength neutrons, 1.494 Å)\
-    \ with the structure in inputs/tutorial-lbco.cif.\nUse a single fit with structure id lbco and experiment id hrpt. Keep\
-    \ the structure in the CIF\nand keep every observation and its uncertainty from the XYE. Use the Thompson–Cox–Hastings\n\
-    pseudo-Voigt profile (cwl-tch-pseudo-voigt), a cutoff of 30 FWHM and fixed X = 0. Set no\nabsorption correction. Exclude\
-    \ 0–5° and 165–180° in 2θ. Use a manual line-segment background\nwith fixed positions at 10°, 30°, 50°, 110° and 165°\
-    \ in 2θ.\nFree only the cell length a, the scale, the 2θ zero, U, V, W and Y, the five background\nintensities, and B\
-    \ iso of La, Co and O. Tie B iso of Ba to B iso of La with the aliases\nbiso_Ba and biso_La and the equation biso_Ba =\
-    \ biso_La.\nWrite a Python script that builds the project, fits it and saves it as lbco_ai.'''\nprint(prompt)\n# Below\
-    \ is one answer an assistant may give: a worked example, written out here so the\n# lesson runs the same without an assistant.\
-    \ It starts from the inputs folder of steps 2 and 3\n# and saves to its own folder, lbco_worked, so it never replaces\
-    \ the lbco_ai folder your own\n# assistant writes. To check your assistant's project, use lbco_ai in place of lbco_worked\
-    \ from step 6 on.\nproject = edi.Project(name='lbco_worked')\nproject.metadata.title = 'LBCO HRPT, built by an assistant'\n\
-    project.structures.add_from_cif_path(cif)\nstructure = project.structures['lbco']\nproject.experiments.add_from_data_path(\n\
-    \    name='hrpt',\n    data_path=data,\n    sample_form='powder',\n    beam_mode='constant wavelength',\n    radiation_probe='neutron',\n\
-    \    scattering_type='bragg',\n)\nexperiment = project.experiments['hrpt']\nexperiment.instrument.setup_wavelength = 1.494\n\
-    experiment.instrument.calib_twotheta_offset = 0.3\nexperiment.peak.type = 'cwl-tch-pseudo-voigt'\nexperiment.peak.cutoff_fwhm\
-    \ = 30\nexperiment.excluded_regions.create(start=0, end=5)\nexperiment.excluded_regions.create(start=165, end=180)\nexperiment.peak.broad_gauss_u\
-    \ = 0.08\nexperiment.peak.broad_gauss_v = -0.1\nexperiment.peak.broad_gauss_w = 0.1\nexperiment.peak.broad_lorentz_y =\
-    \ 0.08\nexperiment.linked_structures.create(structure_id='lbco', scale=9)\nfor position in (10, 30, 50, 110, 165):\n \
-    \   experiment.background.create(position=position, intensity=160)\n# The free parameters the prompt names\nstructure.cell.length_a.free\
-    \ = True\nfor site in ('La', 'Co', 'O'):\n    structure.atom_sites[site].adp_iso.free = True\nexperiment.linked_structures['lbco'].scale.free\
-    \ = True\nexperiment.instrument.calib_twotheta_offset.free = True\nfor name in ('broad_gauss_u', 'broad_gauss_v', 'broad_gauss_w',\
-    \ 'broad_lorentz_y'):\n    getattr(experiment.peak, name).free = True\nfor point in experiment.background:\n    point.intensity.free\
-    \ = True\n# La and Ba share one site: tie B iso of Ba to that of La\nproject.analysis.aliases.create(id='biso_La', param=structure.atom_sites['La'].adp_iso)\n\
-    project.analysis.aliases.create(id='biso_Ba', param=structure.atom_sites['Ba'].adp_iso)\nproject.analysis.constraints.create(id='biso_Ba',\
-    \ expression='biso_Ba = biso_La')"
+  python: |-
+    # What you ask your assistant, with the instructions and the two files attached
+    prompt = '''Use the edi instructions I gave you. Fit the HRPT data in inputs/pd-neut-cwl_lbco-hrpt-hrpt.xye
+    (PSI, constant-wavelength neutrons, 1.494 Å) with the structure in inputs/tutorial-lbco.cif.
+    Use a single fit with structure id lbco and experiment id hrpt. Keep the structure in the CIF
+    and keep every observation and its uncertainty from the XYE. Use the Thompson–Cox–Hastings
+    pseudo-Voigt profile (cwl-tch-pseudo-voigt), a cutoff of 30 FWHM and fixed X = 0. Set no
+    absorption correction. Exclude 0–5° and 165–180° in 2θ. Use a manual line-segment background
+    with fixed positions at 10°, 30°, 50°, 110° and 165° in 2θ.
+    Free only the cell length a, the scale, the 2θ zero, U, V, W and Y, the five background
+    intensities, and B iso of La, Co and O. Tie B iso of Ba to B iso of La with the aliases
+    biso_Ba and biso_La and the equation biso_Ba = biso_La.
+    Write a Python script that builds the project, fits it and saves it as lbco_ai.'''
+    print(prompt)
+    # Below is one answer an assistant may give: a worked example, written out here so the
+    # lesson runs the same without an assistant. It starts from the inputs folder of steps 2 and 3
+    # and saves to its own folder, lbco_worked, so it never replaces the lbco_ai folder your own
+    # assistant writes. To check your assistant's project, use lbco_ai in place of lbco_worked from step 6 on.
+    project = edi.Project(name='lbco_worked')
+    project.metadata.title = 'LBCO HRPT, built by an assistant'
+    project.structures.add_from_cif_path(cif)
+    structure = project.structures['lbco']
+    project.experiments.add_from_data_path(
+        name='hrpt',
+        data_path=data,
+        sample_form='powder',
+        beam_mode='constant wavelength',
+        radiation_probe='neutron',
+        scattering_type='bragg',
+    )
+    experiment = project.experiments['hrpt']
+    experiment.instrument.setup_wavelength = 1.494
+    experiment.instrument.calib_twotheta_offset = 0.3
+    experiment.peak.type = 'cwl-tch-pseudo-voigt'
+    experiment.peak.cutoff_fwhm = 30
+    experiment.excluded_regions.create(start=0, end=5)
+    experiment.excluded_regions.create(start=165, end=180)
+    experiment.peak.broad_gauss_u = 0.08
+    experiment.peak.broad_gauss_v = -0.1
+    experiment.peak.broad_gauss_w = 0.1
+    experiment.peak.broad_lorentz_y = 0.08
+    experiment.linked_structures.create(structure_id='lbco', scale=9)
+    for position in (10, 30, 50, 110, 165):
+        experiment.background.create(position=position, intensity=160)
+    # The free parameters the prompt names
+    structure.cell.length_a.free = True
+    for site in ('La', 'Co', 'O'):
+        structure.atom_sites[site].adp_iso.free = True
+    experiment.linked_structures['lbco'].scale.free = True
+    experiment.instrument.calib_twotheta_offset.free = True
+    experiment.peak.broad_gauss_u.free = True
+    experiment.peak.broad_gauss_v.free = True
+    experiment.peak.broad_gauss_w.free = True
+    experiment.peak.broad_lorentz_y.free = True
+    for point in experiment.background:
+        point.intensity.free = True
+    # La and Ba share one site: tie B iso of Ba to that of La
+    project.analysis.aliases.create(id='biso_La', param=structure.atom_sites['La'].adp_iso)
+    project.analysis.aliases.create(id='biso_Ba', param=structure.atom_sites['Ba'].adp_iso)
+    project.analysis.constraints.create(id='biso_Ba', expression='biso_Ba = biso_La')
   cli: '# what you ask your assistant, with the instructions and the two files attached
 
     cat > prompt.txt <<''END''

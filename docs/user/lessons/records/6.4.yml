@@ -47,11 +47,18 @@ start:
 steps:
 - id: step-01
   action: Open the SENJU example.
-  python: "if not hasattr(edi.Parameter, \"shared\"):\n    raise RuntimeError('Use an EasyDiffraction build with the public\
-    \ Parameter.shared property. See the setup instructions above.')\n\npath = edi.download_data('sc-neut-tof_taurine-senju',\
-    \ destination='data')\nproject = edi.Project.load(path)\nprint(project.experiments.names)\n# The shared extinction coefficients:\
-    \ one value each for all six banks\nextinction = project.experiments['senju_1'].extinction\nfor name in ('coefficient_11',\
-    \ 'coefficient_22', 'coefficient_33'):\n    print(name, 'shared' if getattr(extinction, name).shared else 'not shared')"
+  python: |-
+    if not hasattr(edi.Parameter, "shared"):
+        raise RuntimeError('Use an EasyDiffraction build with the public Parameter.shared property. See the setup instructions above.')
+
+    path = edi.download_data('sc-neut-tof_taurine-senju', destination='data')
+    project = edi.Project.load(path)
+    print(project.experiments.names)
+    # The shared extinction coefficients: one value each for all six banks
+    extinction = project.experiments['senju_1'].extinction
+    print('coefficient_11', 'shared' if extinction.coefficient_11.shared else 'not shared')
+    print('coefficient_22', 'shared' if extinction.coefficient_22.shared else 'not shared')
+    print('coefficient_33', 'shared' if extinction.coefficient_33.shared else 'not shared')
   cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
     python -m edi download-data sc-neut-tof_taurine-senju -d downloads
@@ -106,8 +113,11 @@ steps:
     lab` from that checkout and use its Python kernel.
 - id: step-02
   action: Select a shared extinction coefficient.
-  python: "# x11 (coefficient_11), x22 and x33 of bank 1; the next step edits x11\nfor name in ('coefficient_11', 'coefficient_22',\
-    \ 'coefficient_33'):\n    print(name, getattr(extinction, name))"
+  python: |-
+    # x11 (coefficient_11), x22 and x33 of bank 1; the next step edits x11
+    print('coefficient_11', extinction.coefficient_11)
+    print('coefficient_22', extinction.coefficient_22)
+    print('coefficient_33', extinction.coefficient_33)
   cli: '# the extinction fields of bank 1: x11 is _extinction.coefficient_11, the one the next step edits
 
     grep ''^_extinction\.'' senju/experiments/senju_1.edi'
@@ -277,11 +287,15 @@ steps:
   action: Compare the three shared coefficients across all six banks.
   python: |-
     def extinction_values(project):
-        names = ('coefficient_11', 'coefficient_22', 'coefficient_33')
-        return {
-            bank: tuple(getattr(project.experiments[bank].extinction, name).value for name in names)
-            for bank in project.experiments.names
-        }
+        by_bank = {}
+        for bank in project.experiments.names:
+            extinction = project.experiments[bank].extinction
+            by_bank[bank] = (
+                extinction.coefficient_11.value,
+                extinction.coefficient_22.value,
+                extinction.coefficient_33.value,
+            )
+        return by_bank
 
     shared_values = extinction_values(project)
     for bank, values in shared_values.items():
@@ -321,15 +335,21 @@ steps:
   python: |-
     # Build the manual-tie form from a fresh copy of the start
     ties = edi.Project.load(path)
-    for c in ('11', '22', '33'):
-        for b in range(1, 7):
-            coefficient = getattr(ties.experiments[f'senju_{b}'].extinction, f'coefficient_{c}')
-            coefficient.shared = False
-            ties.analysis.aliases.create(id=f'x{c}_{b}', param=coefficient)
-            if b > 1:
-                # Banks 2 to 6 take their value from the constraint, so they are not free
-                coefficient.free = False
-                ties.analysis.constraints.create(id=f'x{c}_{b}', expression=f'x{c}_{b} = x{c}_1')
+    banks = [ties.experiments[f'senju_{bank}'].extinction for bank in range(1, 7)]
+
+    def tie_coefficients(label, parameters):
+        for bank, parameter in enumerate(parameters, start=1):
+            parameter.shared = False
+            alias = f'x{label}_{bank}'
+            ties.analysis.aliases.create(id=alias, param=parameter)
+            if bank > 1:
+                # Banks 2 to 6 get their value from bank 1.
+                parameter.free = False
+                ties.analysis.constraints.create(id=alias, expression=f'{alias} = x{label}_1')
+
+    tie_coefficients('11', [bank.coefficient_11 for bank in banks])
+    tie_coefficients('22', [bank.coefficient_22 for bank in banks])
+    tie_coefficients('33', [bank.coefficient_33 for bank in banks])
     print('aliases:', len(ties.analysis.aliases), 'constraints:', len(ties.analysis.constraints))
     # The first two alias rows: alias, then the parameter it names
     for alias in list(ties.analysis.aliases)[:2]:
