@@ -8,7 +8,7 @@
   },
   "static": ["Linux", "macOS"],
   "core_tests": {"Linux": 1024, "macOS": 1362, "Windows": 2680},
-  "app_build": {"Linux": 240, "macOS": 280, "Windows": 300},
+  "app_build": {"Linux": 240, "macOS": 280},
   "units": {
     "cpp_unit": {"seconds": {"Linux": 83, "macOS": 84, "Windows": 99}},
     "fit_agree": {"seconds": {"Linux": 3, "macOS": 3, "Windows": 3}},

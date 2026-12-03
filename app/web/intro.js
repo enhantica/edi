@@ -58,6 +58,7 @@
   // Where Home's wordmark lies, once the app has laid it out (app_info.cpp reports it).
   let home = null;
   let homeHeard = null;
+  window.addEventListener("resize", () => { home = null; });
 
   // The logo glides from where it landed to Home's wordmark, if the app laid it out elsewhere, so the page fades over
   // the same logo instead of one that vanishes and reappears higher. Waits a second at most for the app's report.
@@ -68,9 +69,10 @@
       setTimeout(resolve, 1000);
     });
     return heard.then(() => {
+      homeHeard = null;
       if (home === null) return undefined;
-      const dx = home.left - end.left;
-      const dy = home.top - end.top;
+      const dx = home.x - (end.left - (page.left + page.width / 2));
+      const dy = home.y - (end.top - (page.top + page.height / 2));
       if (Math.hypot(dx, dy) < 0.5) return undefined;
       const moving = layer !== null ? [layer] : [splash, status];
       return Promise.all(moving.map((element) => {
@@ -140,7 +142,7 @@
     homeWordmark(x, y, mark) {
       if (!wanted || !Number.isFinite(x) || !Number.isFinite(y) || !(mark > 0)) return;
       const k = markSize / mark;
-      home = { left: page.left + page.width / 2 + x * k, top: page.top + page.height / 2 + y * k };
+      home = { x: x * k, y: y * k };
       if (homeHeard !== null) homeHeard();
     },
     // The page shows a message instead of the app: no intro over it.

@@ -104,14 +104,19 @@ APP = {
 # The nightly watchdog's scan archive: downloaded from edi-data, never built on the runner.
 SCAN_ARCHIVE = {'${{ runner.temp }}/scan-archive/44k.zip': 'edi-scan-archive-'}
 WASM = {'~/.cache/edi-ccache': 'ccache2-wasm-', '~/.cache/edi-wasm': 'edi-wasm2-'}
+WINDOWS_APP = {'build/edi-windows-app-artifact': 'edi-app-windows-'}
 DURATIONS = {'build/test-durations.json': 'test-durations-'}
 CRYSTA = {'${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-checks-'}
 CRYSTA_PYTHON_FULL = {'${{ runner.temp }}/crysta-ccache': 'ccache2-crysta-python-full-'}
 CACHES = {
     **dict.fromkeys([f'ci.yml/{job}' for job in ('audit', 'notebooks', 'docs')], CORE),
-    # Windows builds once: the core cache, then the MSVC app cache, which a test shard reads.
-    'ci.yml/build-windows': {**CORE, '${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-'},
-    'ci.yml/test-windows': {'${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-'},
+    # Windows keeps the app for the case shard and the compiler cache for the next build.
+    'ci.yml/build-windows': {
+        **CORE,
+        **WINDOWS_APP,
+        '${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-',
+    },
+    'ci.yml/test-windows': WINDOWS_APP,
     'ci.yml/system': {
         **CORE,
         **DURATIONS,

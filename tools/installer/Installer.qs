@@ -302,30 +302,29 @@ function fixWindowHeight() {
     gui.maximumHeight = windowHeight;
 }
 
-// Test builds (edi ADR-0071): one stored choice, update-channel.txt in the installation folder, which the app's
-// Preferences switch writes too. Ticked, the testing repositories are added for this run only, so the Framework's own
-// repository settings never hold them and the file stays the one switch.
+// Test builds (edi ADR-0071): the app and tool share one choice in the installation.
 var testingRepositories = "@TESTING_REPOSITORIES@";
+var stableRepositories = "@STABLE_REPOSITORIES@";
+var testingIsDefault = "@TESTING_DEFAULT@";
 // Each theme's text colour and disabled text colour (Installer.qss's FOREGROUND and FOREGROUND_DISABLED).
 var textColours = "@TEXT_COLOURS@";
 var testBuilds = false;
 
-function channelFile() {
-    return installer.value("TargetDir") + "/update-channel.txt";
-}
+// @UPDATE_CHANNEL_SETTINGS@
 
 function testBuildsStored() {
-    try {
-        return String(installer.readFile(channelFile(), "UTF-8")).trim() === "testing";
-    } catch (e) {
-        return false;  // no file: an installation from before test builds, on the stable channel
-    }
+    return (savedUpdateChannel() || legacyUpdateChannel()) === "testing";
 }
 
 function useTestingRepositories(on) {
     // Command-line runs use the repositories set by the Framework's options.
-    if (!installer.isCommandLineInstance())
-        installer.setTemporaryRepositories(on ? testingRepositories : [], false);
+    if (installer.isCommandLineInstance())
+        return;
+    var testing = on ? testingRepositories : [];
+    // A testing installer bootstraps from testing. Its GUI Maintenance Tool applies the choice
+    // over that saved repository so turning off testing really leaves only stable.
+    var replace = testingIsDefault === true;
+    installer.setTemporaryRepositories(replace ? stableRepositories.concat(testing) : testing, replace);
 }
 
 function includeTestBuilds(on) {
@@ -335,18 +334,16 @@ function includeTestBuilds(on) {
 
 // Store the choice; an installation made as administrator asks for those rights first. False when it could not.
 function storeTestBuilds(on) {
-    function write() {
-        return installer.performOperation("Delete", [channelFile()])
-            && installer.performOperation("AppendFile", [channelFile(), on ? "testing\n" : "stable\n"])
-            && testBuildsStored() === on;
-    }
-    if (write())
+    var channel = on ? "testing" : "stable";
+    if (writeUpdateChannel(channel))
         return true;
     if (installer.hasAdminRights() || !installer.gainAdminRights())
         return false;
-    var written = write();
-    installer.dropAdminRights();
-    return written;
+    try {
+        return writeUpdateChannel(channel);
+    } finally {
+        installer.dropAdminRights();
+    }
 }
 
 // The Include test builds box under the choices. The Framework makes no check box a script can add to this page (a
@@ -378,8 +375,11 @@ function drawTestBuilds(page) {
             var choice = maintenanceChoices(page).update;
             if (!choice || !choice.checked || !choice.enabled)
                 return;
-            if (storeTestBuilds(!testBuilds))
-                includeTestBuilds(!testBuilds);
+            var on = !testBuildsStored();
+            if (storeTestBuilds(on))
+                includeTestBuilds(on);
+            else
+                includeTestBuilds(testBuildsStored());
             drawTestBuilds(page);
         });
     }
@@ -405,8 +405,8 @@ function Controller() {
     installer.setMessageBoxAutomaticAnswer("TargetDirectoryInUse", QMessageBox.Ok);
     // No Settings button: the system proxy is used by default, and nobody needs to edit repositories here.
     gui.showSettingsButton(false);
-    if (!installer.isInstaller() && testBuildsStored())
-        includeTestBuilds(true);
+    if (!installer.isInstaller())
+        includeTestBuilds(testBuildsStored());
     // The licence was accepted when installing; the maintenance tool does not ask again.
     if (!installer.isInstaller())
         installer.setDefaultPageVisible(QInstaller.LicenseCheck, false);
@@ -614,6 +614,7 @@ function setChosenMode(page) {
     else if (choices.add && choices.add.checked)
         installer.setPackageManager();
     // Test builds come only through Update: changing components reads the stable repository alone.
+    testBuilds = testBuildsStored();
     useTestingRepositories(testBuilds && Boolean(choices.update && choices.update.checked));
     drawTestBuilds(page);
 }

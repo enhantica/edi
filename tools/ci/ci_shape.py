@@ -5,9 +5,9 @@
 
 Each desktop platform P has `build · P`, `test · P · <shard>` over the shards the `changes` job
 gives it, `static · P · <shard>` beside the build when the table lists P under `static` (and only
-then), and
-`report · P` after all of them. WebAssembly is one job, `app · WebAssembly`, so its count must
-stay 1. The run-wide `Report` job needs every one of these jobs. Prints each problem and exits 1.
+then), and `report · P` after all of them. WebAssembly's one shard builds and tests in
+`app · WebAssembly`, followed by its platform report. The run-wide `Report` job needs every one
+of these jobs. Prints each problem and exits 1.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / 'tools/ci/ci-shards.json'
-ONE_JOB = {'WebAssembly': 'app · WebAssembly'}
+COMBINED_BUILD_AND_TEST = {'WebAssembly': ('app-wasm', 'app · WebAssembly')}
 
 
 def needs(job: dict) -> set[str]:
@@ -52,14 +52,14 @@ def problems(workflow: dict, table: dict) -> list[str]:
 
     platform_jobs = []
     for platform, count in table['shards'].items():
-        if platform in ONE_JOB:
+        if platform in COMBINED_BUILD_AND_TEST:
+            combined, title = COMBINED_BUILD_AND_TEST[platform]
             if count != 1:
-                found.append(
-                    f'{platform} is one job ({ONE_JOB[platform]}), so its count is 1, not {count}'
-                )
-            platform_jobs += [
-                key for key, spec in jobs.items() if spec.get('name') == ONE_JOB[platform]
-            ]
+                found.append(f'{platform} is one shard ({title}), so its count is 1, not {count}')
+            report = f'report-{platform.lower()}'
+            job(combined, title, {'changes'})
+            job(report, f'report · {platform}', {combined})
+            platform_jobs += [combined, report]
             continue
         p = platform.lower()
         shards = f'shards_{p}'
@@ -90,7 +90,7 @@ def main(argv: list[str]) -> int:
     for line in found:
         print(f'ci-shape: {line}', file=sys.stderr)
     if not found:
-        print(f'ci-shape: {", ".join(table["shards"])} follow one shape (ADR-0121)')
+        print(f'ci-shape: checked the declared workflow graph for {", ".join(table["shards"])}')
     return 1 if found else 0
 
 

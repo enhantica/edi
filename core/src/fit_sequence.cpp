@@ -508,10 +508,11 @@ bool nonnegative_quadratic(double xx, double yy, double zz, double xy, double xz
         scale = std::max(scale, std::abs(value));
     }
     if (scale == 0) return true;
+    const long double divisor = static_cast<long double>(scale);
     // A real symmetric matrix is positive semidefinite exactly when all its principal minors are nonnegative.
-    const long double a = static_cast<long double>(xx) / scale, b = static_cast<long double>(yy) / scale,
-                      c = static_cast<long double>(zz) / scale, d = static_cast<long double>(xy) / scale,
-                      e = static_cast<long double>(xz) / scale, f = static_cast<long double>(yz) / scale;
+    const long double a = static_cast<long double>(xx) / divisor, b = static_cast<long double>(yy) / divisor,
+                      c = static_cast<long double>(zz) / divisor, d = static_cast<long double>(xy) / divisor,
+                      e = static_cast<long double>(xz) / divisor, f = static_cast<long double>(yz) / divisor;
     const long double xy_minor = a * b - d * d, xz_minor = a * c - e * e, yz_minor = b * c - f * f;
     const long double determinant = a * yz_minor - d * (d * c - e * f) + e * (d * f - e * b);
     return a >= 0 && b >= 0 && c >= 0 && xy_minor >= 0 && xz_minor >= 0 && yz_minor >= 0 && determinant >= 0;
@@ -1033,16 +1034,15 @@ FitSequenceReport run_fit_sequence(Project& project, const FitSequenceOptions& o
             if (accepted_result && !accepted_result->values.empty() && !accepted_result->values.count(entry.path) &&
                 !accepted_result->values.count(edi_name_of(entry)))
                 continue;
-            FitSequenceParameter row{entry.path,
-                                     edi_name_of(entry),
-                                     label_of(edi_name_of(entry)),
-                                     unit_of(*entry.parameter),
-                                     released_in[entry.path],
-                                     0.0,
-                                     entry.parameter->value,
-                                     std::nullopt,
-                                     {},
-                                     entry.block_name};
+            FitSequenceParameter row{.path = entry.path,
+                                     .name = edi_name_of(entry),
+                                     .stage = released_in[entry.path],
+                                     .value = entry.parameter->value,
+                                     .su = std::nullopt,
+                                     .su_reason = {},
+                                     .unit = unit_of(*entry.parameter),
+                                     .scope = entry.block_name};
+            row.label = label_of(row.name);
             if (const auto start = starts.find(entry.path); start != starts.end()) row.start = start->second;
             const std::optional<double>& su = entry.parameter->uncertainty;
             if (su && std::isfinite(*su) && *su > 0.0) row.su = su;
@@ -1360,7 +1360,7 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
         json::Object item{{"path", row.path}, {"name", row.name}, {"label", row.label}, {"unit", row.unit},
                           {"scope", row.scope}, {"stage", row.stage}, {"start", number_or_null(row.start)},
                           {"value", number_or_null(row.value)}, {"su", optional_number(row.su)}};
-        if (!row.su) item.emplace_back("su_reason", row.su_reason);
+        if (!row.su) item.emplace_back("su_reason", row.su_reason.empty() ? "not_estimated" : row.su_reason);
         parameters.emplace_back(std::move(item));
     }
     for (const auto& stage : report.stages) {
@@ -1479,7 +1479,7 @@ std::string fit_sequence_report_text(const FitSequenceReport& report) {
         } catch (const std::invalid_argument&) {
             value = number(row.value);
         }
-        if (!row.su) value += " (s.u. " + row.su_reason + ")";
+        if (!row.su) value += " (s.u. —)";
         out << row.name << " | " << row.start << " | " << value << " | " << row.unit << " | " << row.stage << "\n";
     }
     out << "\nStage | Status | Chi-square before → after | Note\n";
