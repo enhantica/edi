@@ -105,11 +105,14 @@ same class kept coming back in lessons not yet looked at.
 ## Release receipt
 
 The release guard requires the latest successful full release run of the Tests workflow at the exact
-`dev` head. The run must execute the lesson notebooks, the App fast replay and the candidate receipt check.
-The ordinary release pull request must still pass its own checks.
+`dev` head. The run must execute the lesson notebooks with the installed candidate wheel, the CLI
+lesson checks, the App fast replay and the candidate receipt check. The Linux report verifies that
+the App and CLI checks pass on the test shards. The ordinary release pull request must pass its own checks.
 
-Give the Tests workflow the full commit SHA for the evidence using its lesson receipt input. The evidence
-commit lives in the edi repository and falls outside the candidate tree. Store a sanitized summary for each
+Give the Tests workflow the versioned installer run ID for the same candidate and the full commit SHA
+for the evidence. The notebook check verifies the installer artifact and wheel, runs the lessons using
+the installed wheel, and keeps the result for the receipt check. The evidence commit lives in the edi repository
+and falls outside the candidate tree. Store a sanitized summary for each
 source run. Keep credentials, project data and live exchanges in their approved storage. Give each report the
 full candidate SHA, its route and the evidence location a reviewer can use.
 
@@ -124,10 +127,19 @@ following keys under `replays`.
 | `live-claude`, `live-outside-assistant` | Each lesson, followed live through its Result checks by the named assistant route |
 
 Inside each route, key the entries by manifest ID, such as `lesson-1.1`. Each entry has a `status` of
-`pass`, a `result` naming the verified outcome and an `evidence` path to a Markdown report within the
-candidate's evidence directory. Each report includes lines for `Candidate: <full SHA>`,
-`Route: <route>`, and `Result for <entry ID>: <result>`. The live assistant reports also include
+`pass`, a `result` naming the verified outcome, an `evidence` path to a Markdown report and a
+`witness` path to a JSON record within the candidate's evidence directory. Each report includes
+`Candidate: <full SHA>`, `Route: <route>`, `Result for <entry ID>: <result>`,
+`Source run: <location>` and `Witness: <path>`. The live assistant reports also include
 `Mode: live`. The two sized App reports include `Theme: light`.
+
+The witness gives the candidate, tree, route, and source location and SHA-256. Its `entries` map records
+the status, result, observed and expected values, and any tolerance for each named check. App witnesses
+record the viewport and captured cards. Assistant witnesses record the mode and provider receipt.
+The notebook witness names the same wheel-run record produced by the installed notebook run.
+For a GitHub source, use an attempt or artifact URL and record the attempt. The gate checks the run,
+candidate and outcome. For a restricted source, name its custodian. The inspector compares the source
+and its digest with the sanitized witness in the approved storage.
 
 Use `inspection` to record `application`, `notebook`, `cli` and `consistency`, each with a separate
 report and their `round` number. Use the same evidence fields and a route of `inspection-<key>`.
