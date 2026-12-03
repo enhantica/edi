@@ -491,6 +491,7 @@ header.group	Group
 header.h_k_l	h k l		
 header.id	ID		
 header.indexed	Indexed		
+header.irrep	Irrep		
 header.last_modified	Last modified		
 header.level	Level		
 header.licence	Licence		
@@ -504,6 +505,7 @@ header.residual	Residual
 header.role	Role		
 header.s_u	s.u.		
 header.session	Session		
+header.site	Site		
 header.source	Source		
 header.special_point	Special point		
 header.start	Start		
@@ -541,8 +543,24 @@ instrument.setup_wavelength	Wavelength		radiation
 instrument.setup_wavelength@doublet	Wavelength 1		radiation
 instrument.setup_wavelength_2	Wavelength 2		radiation
 instrument.setup_wavelength_2_to_1_ratio	Intensity ratio 2/1		radiation
+iso_deltamoment	Deltamoments		wave-square
+iso_deltamoment.id	ID		
+iso_deltamoment.label	Component		
+iso_deltamoment.value	Deltamoment		
+iso_magneticmode	Symmetry modes		wave-square
+iso_magneticmode.id	ID		
 iso_magneticmode.label	Mode		
 iso_magneticmode.value	Amplitude		
+iso_magneticmodematrix	Mode matrix		wave-square
+iso_magneticmodematrix.col	Column		
+iso_magneticmodematrix.row	Row		
+iso_magneticmodematrix.value	Value		
+iso_magneticmodenorm	Mode norms		wave-square
+iso_magneticmodenorm.id	ID		
+iso_magneticmodenorm.value	Norm		
+iso_moment	Moment formulas		wave-square
+iso_moment.formula	Formula		
+iso_moment.label	Component		
 joint_fit	Joint-fit weights		link
 joint_fit.weight	Weight		
 kSearch.findK	Find k		search
@@ -684,6 +702,7 @@ preferences.ai.sources.add	Add skill source		plus-circle
 preferences.ai.sources.folder	Choose a skill folder or collection		
 preferences.ai.sources.webDialog	Add skills from web		
 preferences.diagnostics	Show diagnostics		info-circle
+preferences.includeTestBuilds	Include test builds		
 preferences.online.sources.add	Add online source		plus-circle
 preferences.openMaintenanceTool	Open Maintenance Tool		cogs
 preferences.openSettingsFolder	Open folder		folder-open
