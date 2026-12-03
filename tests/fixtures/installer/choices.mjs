@@ -88,6 +88,7 @@ const metadata = new Map();
 const visibility = new Map();
 const embedded = [];
 const extraPages = [];
+const updaterReset = signal();
 let mode = 'install';
 const records = [
   [appName, 'AppCheckBox', 'EasyDiffraction', 'Analyze a fixture crystal structure.', 123500000],
@@ -158,11 +159,14 @@ const context = createContext({
     setValue(key, value) { metadata.set(key, value); },
     components: () => components,
     componentByName: name => components.find(entry => entry.name === name) ?? null,
+    versionMatches: (candidate, requirement) =>
+      candidate.localeCompare(requirement.slice(1), 'en', {numeric: true}) < 0,
     selectComponent: name => selected.add(name),
     deselectComponent: name => selected.delete(name),
     addWizardPageItem: (_component, form, page) => embedded.push([form, page]),
     addWizardPage: (_component, form, page) => extraPages.push([form, page]),
     installationFinished: signal(), updateFinished: signal(), uninstallationFinished: signal(),
+    finishUpdaterComponentsReset: updaterReset,
     statusChanged: signal(),
     titleMessageChanged: {connect() {}},
   },
@@ -298,3 +302,20 @@ for (mode of ['maintenance', 'update', 'remove', 'cli']) {
     controller.FinishedPageCallback();
   }
 }
+
+mode = 'update';
+const offers = [
+  ['26.18.1', '26.18', false],
+  ['26.18.10', '26.18.2', false],
+  ['26.18.1', '26.19', true],
+  ['26.18', '26.18', true],
+  ['2026.11.31', '26.18', true],
+].map(([installed, candidate, expected]) => ({
+  installed, candidate, expected, available: true,
+  value(key) { return key === 'Version' ? this.candidate : this.installed; },
+  setUpdateAvailable(available) { this.available = available; },
+}));
+updaterReset.emit(offers);
+for (const offer of offers)
+  assert.equal(offer.available, offer.expected,
+    `Checksum update from ${offer.installed} to ${offer.candidate} is filtered only when it would downgrade`);
