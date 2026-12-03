@@ -11,6 +11,8 @@
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <QRegularExpression>
+#include <QSaveFile>
+#include <QSettings>
 #include <QSet>
 #include <QTimer>
 #ifndef __EMSCRIPTEN__
@@ -26,18 +28,19 @@
 #if !defined(__EMSCRIPTEN__) && !defined(Q_OS_WIN)
 #include <csignal>
 #elif defined(Q_OS_WIN)
-#include <windows.h>
+#include "../../core/src/windows_sdk.hpp"
 #endif
 #include <algorithm>
 #include <array>
 #include <optional>
 #include <memory>
+#include <utility>
 
 #include "build_version.hpp"
 
 namespace edi_app {
 std::optional<ReleaseKey> release_version_key(const QString& value) {
-    static const QRegularExpression year(QStringLiteral(R"(\A([1-9][0-9])\.([1-9][0-9]*)\z)"));
+    static const QRegularExpression year(QStringLiteral(R"(\A([1-9][0-9])\.([1-9][0-9]*)(?:\.([1-9][0-9]*))?\z)"));
     static const QRegularExpression old(QStringLiteral(R"(\A([0-9]{4})\.(0[1-9]|1[0-2])\.(0|[1-9][0-9]*)\z)"));
     const auto number = [](const QString& text) {
         bool ok = false;
@@ -46,8 +49,9 @@ std::optional<ReleaseKey> release_version_key(const QString& value) {
     };
     if (const auto match = year.match(value); match.hasMatch()) {
         const auto yy = number(match.captured(1)), n = number(match.captured(2));
-        if (!yy || !n) return {};
-        return ReleaseKey{2000 + *yy, 1, *n, 0};
+        const auto preview = match.capturedLength(3) > 0 ? number(match.captured(3)) : std::optional<quint64>(0);
+        if (!yy || !n || !preview) return {};
+        return ReleaseKey{2000 + *yy, 1, *n, *preview};
     }
     const auto match = old.match(value);
     if (!match.hasMatch()) return {};
@@ -218,18 +222,30 @@ QString maintenance_path() {
 #endif
 #endif
 }
-bool testing_channel() {
+#ifndef __EMSCRIPTEN__
+// The installation's one stored choice of test builds, which the Maintenance Tool reads and writes too (ADR-0071).
+QString channel_path() {
     const QDir installation(QFileInfo(maintenance_path()).absoluteDir());
 #ifdef Q_OS_MACOS
-    const auto channelPath = installation.absoluteFilePath(QStringLiteral("../../../update-channel.txt"));
+    return QDir::cleanPath(installation.absoluteFilePath(QStringLiteral("../../../update-channel.txt")));
 #else
-    const auto channelPath = installation.absoluteFilePath(QStringLiteral("update-channel.txt"));
+    return installation.absoluteFilePath(QStringLiteral("update-channel.txt"));
 #endif
-    QFile channelFile(channelPath);
-    return channelFile.open(QIODevice::ReadOnly) && channelFile.read(32).trimmed() == "testing";
 }
-QList<QUrl> feed_urls() {
-    const bool testing = testing_channel();
+#endif
+QString channel_settings(const QString& legacy) {
+    return QFileInfo(legacy).absoluteDir().filePath(QStringLiteral("update-channel.ini"));
+}
+bool channel_is_testing(const QString& legacy) {
+    QSettings choice(channel_settings(legacy), QSettings::IniFormat);
+    choice.sync();
+    const auto channel = choice.value(QStringLiteral("channel")).toString();
+    if (channel == QLatin1String("testing")) return true;
+    if (channel == QLatin1String("stable")) return false;
+    QFile marker(legacy);
+    return marker.open(QIODevice::ReadOnly) && marker.read(32).trimmed() == "testing";
+}
+QList<QUrl> stable_feed_urls() {
     QFile policy(QStringLiteral(":/edi/distribution.json"));
     if (!policy.open(QIODevice::ReadOnly)) return {};
     const auto object = QJsonDocument::fromJson(policy.readAll()).object();
@@ -239,7 +255,7 @@ QList<QUrl> feed_urls() {
     // Apps up to 2026.11.31 read stable.json and drop the whole file over a YY.N version,
     // so it stays a legacy feed for them and this app reads the -v2 files (ADR-0106).
     for (const auto& base : bases) {
-        const QUrl url = QUrl(base).resolved(QUrl(testing ? QStringLiteral("releases/testing-v2.json") : QStringLiteral("releases/stable-v2.json")));
+        const QUrl url = QUrl(base).resolved(QUrl(QStringLiteral("releases/stable-v2.json")));
         if (url.scheme() == QLatin1String("https") && !url.host().isEmpty()) result.append(url);
     }
     return result;
@@ -318,11 +334,88 @@ bool desktop_testing_channel() {
 #ifdef __EMSCRIPTEN__
     return false;
 #else
-    return testing_channel();
+    return channel_is_testing(channel_path());
 #endif
 }
 DesktopUpdates::DesktopUpdates(QObject* parent)
-    : DesktopUpdates(QString::fromUtf8(app_version()), maintenance_path(), feed_urls(), true, parent) {}
+    : DesktopUpdates(QString::fromUtf8(app_version()), maintenance_path(), stable_feed_urls(), true, parent) {
+#ifndef __EMSCRIPTEN__
+    if (managed_) setChannelFile(channel_path());
+#endif
+}
+void DesktopUpdates::setChannelFile(const QString& path) {
+#ifndef __EMSCRIPTEN__
+    if (!channel_watch_.files().isEmpty()) channel_watch_.removePaths(channel_watch_.files());
+    if (!channel_watch_.directories().isEmpty()) channel_watch_.removePaths(channel_watch_.directories());
+#endif
+    channel_path_ = path.isEmpty() ? QString{} : QFileInfo(path).absoluteFilePath();
+    refreshChannel();
+}
+bool DesktopUpdates::refreshChannel() {
+    if (channel_path_.isEmpty()) return false;
+    const auto path = channel_settings(channel_path_);
+    const QFileInfo file(path);
+    const QFileInfo folder(file.absolutePath());
+#ifndef __EMSCRIPTEN__
+    if (folder.isDir() && !channel_watch_.directories().contains(folder.absoluteFilePath()))
+        channel_watch_.addPath(folder.absoluteFilePath());
+    for (const auto& candidate : {path, channel_path_})
+        if (QFileInfo::exists(candidate) && !channel_watch_.files().contains(candidate))
+            channel_watch_.addPath(candidate);
+#endif
+
+    const bool writable = folder.isWritable() && (!file.exists() || file.isWritable());
+    if (test_builds_writable_ != writable) {
+        test_builds_writable_ = writable;
+        emit testBuildsWritableChanged();
+    }
+    const bool testing = channel_is_testing(channel_path_);
+    if (test_builds_ == testing) return false;
+    test_builds_ = testing;
+    for (auto& url : feeds_) {
+        const auto route = url.path();
+        if (route.endsWith(QLatin1String("/releases/stable-v2.json")) ||
+            route.endsWith(QLatin1String("/releases/testing-v2.json"))) {
+            const auto leaf = testing ? QStringLiteral("testing-v2.json") : QStringLiteral("stable-v2.json");
+            url = url.resolved(QUrl(leaf));
+        }
+    }
+
+    auto* obsolete = std::exchange(pending_reply_, nullptr);
+    const bool was_checking = std::exchange(checking_, false);
+    if (obsolete) obsolete->abort();
+    available_version_.clear();
+    available_test_build_ = false;
+    available_changes_.clear();
+    status_ = tr("Updates have not been checked yet.");
+    if (was_checking) emit checkingChanged();
+    emit testBuildsChanged();
+    emit availableChanged();
+    emit availableVersionChanged();
+    emit availableTestBuildChanged();
+    emit availableChangesChanged();
+    emit statusChanged();
+    emit changed();
+    return true;
+}
+void DesktopUpdates::setTestBuilds(bool on) {
+    const bool changed_externally = refreshChannel();
+    if (on == test_builds_ || !test_builds_writable_ || channel_path_.isEmpty()) {
+        if (changed_externally) checkNow(true);
+        return;
+    }
+    const QByteArray value = on ? QByteArrayLiteral("[General]\nchannel=testing\n") :
+                                  QByteArrayLiteral("[General]\nchannel=stable\n");
+    QSaveFile choice(channel_settings(channel_path_));
+    if (!choice.open(QIODevice::WriteOnly) || choice.write(value) != value.size() || !choice.commit()) {
+        status_ = tr("The update choice could not be saved: %1").arg(choice.errorString());
+        emit statusChanged();
+        emit changed();
+        return;
+    }
+    refreshChannel();
+    checkNow(true);
+}
 DesktopUpdates::DesktopUpdates(QString version, QString maintenance, QList<QUrl> feeds, bool automatic, QObject* parent)
     : QObject(parent), version_(std::move(version)), maintenance_(std::move(maintenance)), feeds_(std::move(feeds)) {
 #ifndef __EMSCRIPTEN__
@@ -335,6 +428,14 @@ DesktopUpdates::DesktopUpdates(QString version, QString maintenance, QList<QUrl>
     managed_ = release && (QFileInfo(maintenance_).isExecutable() || kept_maintenance_tool(maintenance_));
 #endif
     status_ = managed_ ? tr("Updates have not been checked yet.") : tr("Updates are available for installed desktop releases.");
+#ifndef __EMSCRIPTEN__
+    const auto choiceChanged = [this] {
+        const bool manual = checking_ && manual_;
+        if (refreshChannel()) checkNow(manual);
+    };
+    connect(&channel_watch_, &QFileSystemWatcher::fileChanged, this, choiceChanged);
+    connect(&channel_watch_, &QFileSystemWatcher::directoryChanged, this, choiceChanged);
+#endif
     if (managed_ && automatic && !QCoreApplication::arguments().contains(QStringLiteral("--testmode")) &&
         !QCoreApplication::arguments().contains(QStringLiteral("--test-observer"))) {
         QTimer::singleShot(2000, this, [this] { checkNow(); });
@@ -366,7 +467,9 @@ QList<ChangeDay> DesktopUpdates::releaseChanges() const {
     return days;
 }
 void DesktopUpdates::checkNow(bool manual) {
-    if (!managed_ || checking_) return;
+    if (!managed_) return;
+    refreshChannel();
+    if (checking_) return;
     checking_ = true;
     manual_ = manual;
     next_feed_ = 0;
@@ -389,6 +492,7 @@ void DesktopUpdates::fetchNext() {
     request.setTransferTimeout(15000);
     request.setMaximumRedirectsAllowed(4);
     auto* reply = network_.get(request);
+    pending_reply_ = reply;
     reply->setReadBufferSize(qint64{64} * 1024);
     auto bytes = std::make_shared<QByteArray>();
     const auto read = [reply, bytes] {
@@ -397,20 +501,29 @@ void DesktopUpdates::fetchNext() {
     };
     connect(reply, &QIODevice::readyRead, this, read);
     connect(reply, &QNetworkReply::finished, this, [this, reply, bytes, read] {
+        reply->deleteLater();
+        if (reply != pending_reply_) return;
+        pending_reply_ = nullptr;
+        const bool manual = manual_;
+        if (refreshChannel()) {
+            checkNow(manual);
+            return;
+        }
         read();
         bool valid = false;
         const bool preview = reply->request().url().path().endsWith(QStringLiteral("/releases/testing-v2.json"));
         const auto history = release_changes(*bytes, QString{}, &valid, preview);
         const bool success = reply->error() == QNetworkReply::NoError && valid;
-        reply->deleteLater();
         if (!success) { fetchNext(); return; }
         available_version_.clear();
+        available_test_build_ = false;
         available_changes_.clear();
         const auto latest = history.isEmpty() ? QString{} :
             history.first().toMap().value(QStringLiteral("version")).toString();
         if (!latest.isEmpty()) {
             if (newerVersion(latest, version_)) {
                 available_version_ = latest;
+                available_test_build_ = history.first().toMap().value(QStringLiteral("preview")).toBool();
                 for (const auto& change : history) {
                     if (newerVersion(change.toMap().value(QStringLiteral("version")).toString(), version_))
                         available_changes_.append(change_day(change));
@@ -419,13 +532,14 @@ void DesktopUpdates::fetchNext() {
         }
         checking_ = false;
         status_ = history.isEmpty() ? tr("No published releases are available.") :
-                  available() ? tr("EasyDiffraction %1 is available.").arg(available_version_) :
+                  available() ? (available_test_build_ ? tr("Test build %1 is available.") :
+                                                         tr("EasyDiffraction %1 is available.")).arg(available_version_) :
                                 latest == version_ ? tr("You are using the latest release, %1.").arg(version_) :
                                        tr("You are using release %1.").arg(version_);
-        const bool manual = manual_;
         emit checkingChanged();
         emit availableChanged();
         emit availableVersionChanged();
+        emit availableTestBuildChanged();
         emit availableChangesChanged();
         emit statusChanged();
         emit changed();

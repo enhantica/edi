@@ -26,6 +26,11 @@ if [ "${1:-all}" != style ]; then
         status=1
         failed+=(source-publishers)
     fi
+    # Every platform's jobs follow one shape (ADR-0121).
+    if ! "${with[@]}" tools/ci/ci_shape.py; then
+        status=1
+        failed+=(ci-shape)
+    fi
     if ! "${with[@]}" tools/docs/app_builtin_tutorials.py --check; then
         status=1
         failed+=(built-in-tutorials)

@@ -71,6 +71,9 @@ def published(listing: Path, folder: Path) -> tuple[dict, Path]:
         raise ValueError('No published stable release is available for the lesson notebooks')
     release = max(stable, key=lambda item: versions.version_key(item['tag_name'][1:]))
     tag = release['tag_name']
+    expected = os.environ.get('EDI_DOCS_TAG')
+    if expected and tag != expected:
+        raise ValueError(f'The current stable release is {tag}, expected {expected}')
     version = tag[1:]
     gh_download(tag, 'release.json', folder)
     recorded = json.loads((folder / 'release.json').read_text(encoding='utf-8'))
@@ -79,6 +82,8 @@ def published(listing: Path, folder: Path) -> tuple[dict, Path]:
     )['sha']
     if (version, commit) != (recorded['version'], recorded['commit']):
         raise ValueError(f'The public release asset does not describe tag {tag} at {commit}')
+    if expected and commit != checkout():
+        raise ValueError(f'The notebook checkout does not match release tag {tag}')
     wheels = {name: digest for name, (_, digest) in listed_wheels([[release]]).items()}
     name = wheel_name(version)
     if name not in wheels:

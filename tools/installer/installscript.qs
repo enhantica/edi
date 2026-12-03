@@ -35,12 +35,28 @@ function runtimeCommand(script) {
             "dependencies.json", "copy"];
 }
 
+// @UPDATE_CHANNEL_SETTINGS@
+
+var FRESH_CHANNEL = "@FRESH_CHANNEL@";
+
+function preserveUpdateChannel() {
+    if (savedUpdateChannel() !== "")
+        return;
+    // The older app's archive owned its text marker, which the updater is about to remove.
+    var channel = legacyUpdateChannel() || (installer.isInstaller() ? FRESH_CHANNEL : "");
+    if (channel !== "" && !writeUpdateChannel(channel))
+        throw new Error("The shared update channel could not be saved.");
+}
+
 // IFW 4.11 calls this for each component it is about to install, before it undoes the installed release's
 // operations. Without the copy that undo could delete the only runtime, so the update stops here instead, before
 // anything has changed.
 Component.prototype.beginInstallation = function () {
     updateRights = installer.hasAdminRights();
-    if (!keepsRuntime() || installer.value("TargetDir") === "")
+    if (installer.value("TargetDir") === "")
+        return;
+    preserveUpdateChannel();
+    if (!keepsRuntime())
         return;
     var result = installer.execute("/bin/sh", runtimeCommand(SWAP_SCRIPT));
     if (result.length !== 2 || result[1] !== 0)

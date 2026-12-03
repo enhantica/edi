@@ -10,9 +10,9 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-03T05:03:40Z
+# measured_utc = 2026-12-03T05:21:10Z
 #
-# Recorded from: serial missing-only measurement on edi dev 1f5967b96 (439 added, 4 stale removed) and 3 concurrently banked task checks
+# Recorded from: saved dev measurement for 439 tutorial entries and three independently measured tutorial results, with four stale measurements removed
 # Module-scoped fixture costs recorded: 229
 #
 # Breaches are decided PER TIER against the table

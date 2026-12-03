@@ -4,6 +4,7 @@
 import argparse
 import base64
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -82,13 +83,25 @@ def setup_source(
     del portable
     if case.startswith('lesson-'):
         return lesson_setup(wheel)
-    return (
+    tag = os.environ.get('EDI_DOCS_TAG')
+    if tag:
+        if not re.fullmatch(r'v(?:[0-9]{2}\.[0-9]+|[0-9]{4}\.[0-9]{2}\.[0-9]+)', tag):
+            raise ValueError(f'Invalid documentation release tag: {tag}')
+        version = tag[1:]
+    install = (
         '# Check whether easydiffraction is installed; install it if needed.\n'
         '# Required for remote environments such as Google Colab.\n'
         'import importlib.util\n'
         '\n'
         "if importlib.util.find_spec('easydiffraction') is None:\n"
         f'    %pip install easydiffraction=={version} --extra-index-url {index}\n'
+    )
+    if not tag:
+        return install
+    return install + (
+        '\nfrom importlib.metadata import version\n'
+        f"if version('easydiffraction') != '{version}':\n"
+        f"    raise RuntimeError('Use an environment with EasyDiffraction {version}.')\n"
     )
 
 

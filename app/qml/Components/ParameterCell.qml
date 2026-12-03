@@ -44,6 +44,8 @@ EaComponents.ListViewParameter {
     property bool fitBlocked: false
     // The fit toggle where a fit can vary the value, or while it is free so the flag can be cleared (edi ADR-0053).
     readonly property bool canFit: item === null || !fitBlocked && (item.fittable || item.free)
+    // The font used to fit the displayed text cannot depend on the map holding that text.
+    fit: item !== null && item.free && canFit
     // Without measured data in any experiment nothing is fitted, so the free toggle is disabled (edi ADR-0046).
     readonly property bool measured: Session.project === null || Session.project.fit.measured
     Binding {
@@ -64,8 +66,7 @@ EaComponents.ListViewParameter {
     property bool fitDigits: false
     readonly property real room: width - leftPadding - rightPadding
     // The value as its rule writes it, and as the cell shows it: in scientific notation when that text would not fit
-    // (NumberText.fitted; the owner, 2026-10-22), unless the cell makes its text smaller instead (fitDigits). Measured
-    // in the shown weight, read from the item: the `parameter` map that sets the weight is made from this text.
+    // (NumberText.fitted; the owner, 2026-10-22), unless the cell makes its text smaller instead (fitDigits).
     // The value as the project file and the Text tab spell it (edi ADR-0051); a parameter the dictionary does not know
     // by the app's rule for numbers.
     readonly property bool written: item !== null && item.fileValue !== ""
@@ -163,7 +164,7 @@ EaComponents.ListViewParameter {
         "error": cell.written ? item.fileSu : item.hasUncertainty ? NumberText.error(item.uncertainty, 0, item.value) : "",
         "enabled": cell.refinable,
         "fittable": cell.canFit || cell.fitBlocked,
-        "fit": item.free && cell.canFit,
+        "fit": cell.fit,
         "category": item.category,
         "fullName": ParameterNames.fullName(item),
         "name": item.name,

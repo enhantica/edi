@@ -298,12 +298,20 @@ def test_regular_macos_keeps_native_build_and_sdk_qualification():
             for step in job.get('steps', []):
                 if not str(step.get('name', '')).startswith(witnesses):
                     continue
-                assert name in live, (
+                platform_job = (
+                    'macOS'
+                    if name
+                    in {'native · macOS', 'core · macOS', 'app · macOS', 'cli-python · macOS'}
+                    else name
+                )
+                assert platform_job in live, (
                     'CI policy: macOS build and qualification retain their platform job'
                 )
-                actual, current_ctx = live[name]
+                actual, current_ctx = live[platform_job]
                 observed = [
-                    p for n, _, _, p in contexts(gate_workflow(current), event) if n == name
+                    p
+                    for n, _, _, p in contexts(gate_workflow(current), event)
+                    if n == platform_job
                 ]
                 assert observed == ['osx-arm64'], (
                     'CI policy: retained macOS build and qualification jobs use arm64 runners'
@@ -311,7 +319,12 @@ def test_regular_macos_keeps_native_build_and_sdk_qualification():
                 assert not actual.get('continue-on-error'), (
                     'CI policy: macOS build and qualification jobs remain required'
                 )
-                matches = [s for s in actual['steps'] if s.get('name') == step['name']]
+                title = step['name']
+                if platform_job == 'macOS' and title == 'Build the native code':
+                    title = (
+                        'Build the native code once (core-build, then edi_tests in the same tree)'
+                    )
+                matches = [s for s in actual['steps'] if s.get('name') == title]
                 assert len(matches) == 1, (
                     'CI policy: each macOS qualification witness remains present once'
                 )
@@ -787,17 +800,55 @@ def test_linux_keeps_frozen_groups_and_gate_commands(event):
     workflow = document(ROOT / '.github/workflows/ci.yml')
     reference = json.loads((ROOT / 'tests/fixtures/ci_cadence/edi-cutover-linux.json').read_text())
     for release in (False, True) if event == 'workflow_dispatch' else (False,):
-        accepted = reference['routes']['release' if release else event]
+        route = 'release' if release else event
+        accepted = reference['routes'][route]
         actual = linux_gate_fingerprints(workflow, event, release=release)
-        assert not accepted.keys() - actual.keys(), (
-            'Each accepted Linux job remains a required Linux execution'
-        )
-        for name, gates in accepted.items():
-            missing = gates.items() - actual[name].items()
+        relocated = {
+            key
+            for key in accepted
+            if key.split()[0]
+            in {
+                'app',
+                'cli-python',
+                'core',
+                'native',
+                'static-linux',
+                'static-linux-join',
+                'static-macos-join',
+            }
+        }
+        kept = accepted.keys() - relocated
+        assert kept <= actual.keys(), 'Each unaffected accepted Linux job remains required'
+        for name in kept:
+            missing = accepted[name].items() - actual[name].items()
             assert not missing, (
                 f'Linux job {name} lost accepted commands or execution settings: '
                 f'{sorted(title for title, _ in missing)}'
             )
+        required_titles = {title for name in relocated for title in accepted[name]}
+        native_build = 'Build the native code once (core-build, then edi_tests in the same tree)'
+        app_build = 'Build the app host, the test runner and the image comparator'
+        for retired, retained in {
+            'Build the native code': native_build,
+            "Configure the app's build tree": app_build,
+            "Restore this run's native build": native_build,
+        }.items():
+            required_titles.remove(retired)
+            required_titles.add(retained)
+        pinned = reference['platform_routes'][route]
+        assert required_titles <= pinned.keys(), (
+            'Every former platform operation has a named successor in the retained Linux cohort'
+        )
+        platform = {
+            title
+            for name, commands in actual.items()
+            if name.split()[0] in {'build-linux', 'test-linux', 'static-linux', 'report-linux'}
+            for title in commands
+        }
+        assert required_titles <= platform, (
+            f'The Linux build and parallel checks retain every required operation on {route}: '
+            f'{sorted(required_titles - platform)}'
+        )
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])
@@ -1099,9 +1150,9 @@ MOVED_GATES = [
     ('system', 'linux-64', None),
     ('system-macos', 'osx-arm64', None),
     ('app-wasm', 'linux-64', 'Check the parallel engine in the browser'),
-    ('core', 'linux-64', 'The two-thread witness (ThreadSanitizer)'),
-    ('app', 'linux-64', "The app group's Python tests (tests/integration/app)"),
-    ('app-macos', 'osx-arm64', "The app group's Python tests (tests/integration/app)"),
+    ('test-linux', 'linux-64', 'The two-thread witness (ThreadSanitizer)'),
+    ('test-linux', 'linux-64', "The app group's Python tests (tests/integration/app)"),
+    ('test-macos', 'osx-arm64', "The app group's Python tests (tests/integration/app)"),
 ]
 
 
@@ -1114,7 +1165,15 @@ def moved_gate_required(workflow, event, target, *, release=False):
     ]
     if not cases:
         return False
-    for job, ctx in cases:
+    reached = {}
+    for job, context in cases:
+        ctx = {
+            **context,
+            **{
+                f'env.{key}': rendered(setting, context)
+                for key, setting in job.get('env', {}).items()
+            },
+        }
         if (
             not expression(job.get('if'), ctx)
             or not prerequisites_ready(workflow, job, ctx)
@@ -1127,21 +1186,26 @@ def moved_gate_required(workflow, event, target, *, release=False):
                 return False
             step = steps[0]
             command = {
-                'core': 'pixi run --skip-deps tsan-worker',
-                'app': 'pixi run --skip-deps group-app',
-                'app-macos': 'pixi run --skip-deps group-app',
-                'app-wasm': (
+                'The two-thread witness (ThreadSanitizer)': 'pixi run --skip-deps tsan-worker',
+                "The app group's Python tests (tests/integration/app)": (
+                    'pixi run --skip-deps group-app'
+                ),
+                'Check the parallel engine in the browser': (
                     'pixi run --skip-deps wasm-parallel-check '
                     '"$RUNNER_TEMP/edi-webapp-checks/parallel"'
                 ),
-            }[key]
-            if (
-                not expression(step.get('if'), ctx)
-                or expression(step.get('continue-on-error', False), ctx)
-                or step.get('run', '').strip() != command
+            }[title]
+            if not expression(step.get('if'), ctx):
+                continue
+            if expression(step.get('continue-on-error', False), ctx) or (
+                step.get('run', '').strip() != command
             ):
                 return False
-    return True
+        schedule = ctx['github.event.schedule']
+        reached[schedule] = reached.get(schedule, 0) + 1
+    if title:
+        return reached == {ctx['github.event.schedule']: 1 for _, ctx in cases}
+    return sum(reached.values()) == len(cases)
 
 
 @pytest.mark.parametrize('event', ['pull_request', 'push', 'schedule', 'workflow_dispatch'])

@@ -847,6 +847,18 @@ AppDialog {
                         onClicked: DesktopUpdates.checkNow(true)
                     }
                 }
+                // The installation's one stored choice, shared with the Maintenance Tool (ADR-0071).
+                NotAvailable {
+                    reason: !DesktopUpdates.managed ? dialog.updatesOff : DesktopUpdates.testBuildsWritable ? qsTr("Unsigned builds made between releases") : qsTr("Installed for all users: change this in the Maintenance Tool")
+                    EaElements.CheckBox {
+                        objectName: "preferences.includeTestBuilds"
+                        leftPadding: 0
+                        enabled: DesktopUpdates.managed && DesktopUpdates.testBuildsWritable
+                        text: qsTr("Include test builds")
+                        checked: DesktopUpdates.testBuilds
+                        onToggled: DesktopUpdates.testBuilds = checked
+                    }
+                }
             }
             TabColumn {
                 Field {

@@ -155,12 +155,16 @@ def _output(output: dict, views: _Views) -> str:
 
 
 def _buttons(name: str, download: str, ref: str, *, offer_colab_upload: bool = False) -> str:
-    colab = COLAB.format(ref=quote(ref, safe='')) + quote(name)
-    if offer_colab_upload:
-        colab_link = ''
-    else:
+    colab_link = ''
+    # Only the case notebooks have a file on GitHub that Colab can open.
+    if (
+        not name.startswith('lesson-')
+        and not offer_colab_upload
+        and not os.environ.get('EDI_DOCS_TAG')
+    ):
+        url = COLAB.format(ref=quote(ref, safe='')) + quote(name)
         colab_link = (
-            f'[:simple-googlecolab: Open in Google Colab]({colab})'
+            f'[:simple-googlecolab: Open in Google Colab]({url})'
             '{ .md-button .ed-tutorial-button target="_blank" rel="noopener" }\n'
         )
     buttons = (

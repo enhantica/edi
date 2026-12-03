@@ -68,7 +68,7 @@ AppDialog {
     }
 
     objectName: "whatsNew"
-    title: updateMode ? qsTr("EasyDiffraction %1 is available").arg(DesktopUpdates.availableVersion) : qsTr("What's new")
+    title: updateMode ? (DesktopUpdates.availableTestBuild ? qsTr("Test build %1 is available") : qsTr("EasyDiffraction %1 is available")).arg(DesktopUpdates.availableVersion) : qsTr("What's new")
     standardButtons: Dialog.Close
     footer: EaElements.DialogButtonBox {
         buttonLayout: DialogButtonBox.WinLayout

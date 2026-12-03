@@ -109,7 +109,7 @@ def test_required_linux_wasm_compile_routes_through_sdk_build_and_exclusion_chec
     assert job['runs-on'] == 'ubuntu-24.04', (
         'Required linux wasm compile routes through sdk build and exclusion check.'
     )
-    assert set(job['needs']) == {'changes', 'native'}, (
+    assert set(job['needs']) == {'changes', 'build-linux'}, (
         'Required linux wasm compile routes through sdk build and exclusion check.'
     )
     selected = active(
@@ -250,7 +250,9 @@ def verify_wasm_cache_route(job):
 def shared_cache_routes(ci, pages):
     assert not any(
         step.get('uses') == './.github/actions/wasm-cache' or 'wasm-build' in step.get('run', '')
-        for step in ci['app']['steps']
+        for name, job in ci.items()
+        if name.startswith(('build-', 'test-', 'static-')) and 'wasm' not in name
+        for step in job['steps']
     ), 'Desktop jobs cannot duplicate the dedicated browser build/cache route'
     verify_wasm_cache_route(ci['app-wasm'])
     verify_wasm_cache_route(pages['wasm'])
@@ -373,7 +375,10 @@ def test_survey_browser_checks_run_after_the_shared_chrome_toolchain_is_installe
         'Survey browser checks run after the shared chrome toolchain is installed.'
     )
     require_reporting_step(surveys[0], 'toolchain')
-    core = workflow()['core']
-    assert not any('test_survey_events.py' in step.get('run', '') for step in core['steps']), (
-        'Survey browser checks run after the shared chrome toolchain is installed.'
-    )
+    jobs = workflow()
+    assert not any(
+        'test_survey_events.py' in step.get('run', '')
+        for name, job in jobs.items()
+        if name.startswith(('build-', 'test-', 'static-')) and 'wasm' not in name
+        for step in job['steps']
+    ), 'Survey browser checks run after the shared chrome toolchain is installed.'

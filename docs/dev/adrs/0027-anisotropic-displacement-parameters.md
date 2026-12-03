@@ -48,6 +48,9 @@ app.
    The Iso/eq cell is empty for beta. Switch to Biso to read the converted isotropic B. The structure view
    draws each anisotropic site's ellipsoid from its tensor, turned Cartesian with the cell's orthogonalisation
    matrix, U = M U\* Mᵀ.
+   The isotropic, equivalent and tensor cells use `ParameterCell`'s font scaling to fit the formatted value
+   while keeping the digits chosen by the shared number formatter, up to five significant digits for ordinary
+   decimal values. Scientific notation follows the shared parameter display rules in [ADR-0051](0051-names-and-numbers-from-the-dictionary.md).
 
 ## Consequences
 

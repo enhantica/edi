@@ -10,7 +10,9 @@
   clang-tidy and cppcheck; a finding is fixed, or the line names the check it silences and why.
 
 **Amended 2026-11-27:** the two checks left the app jobs for jobs of their own, run in parts (decision 8 as it now reads),
-because clang-tidy alone took 39 minutes of the Linux app job and 52 of the macOS one.
+because clang-tidy alone took 39 minutes of the Linux app job and 52 of the macOS one. **Amended 2026-12-02:** they
+are steps of each platform's one CI job again, at the end, on all the runner's cores, so a run has one job per
+platform and one report of every red.
 
 ## Context
 
@@ -36,7 +38,7 @@ formatting & static analysis (Python + C++)". The owner asked for the same check
 2. **`EDI_WERROR=ON` makes each of those warnings an error.** It is off for a local build and on in CI: the build scripts
    (`core-build.sh`, `app-build.sh`, `wasm-build.sh`) pass the `EDI_WERROR` environment variable to CMake. CI sets it
    in the core jobs on Linux, macOS and Windows, where MSVC takes `/W4 /WX`, in the app jobs on Linux and macOS, in the
-   WebAssembly app job, and in the `app · Windows` job, which compiles the app with MSVC on every run through the
+   WebAssembly app job, and in the `Windows` job, which compiles the app with MSVC on every run through the
    Windows installer's own Qt, SDK and compiler settings (`tools/ci/app-windows-build.py`). The Windows installer build
    of a pull request takes it too (`tools/installer/build.py` passes `EDI_WERROR` on).
 3. **clang-tidy runs with the Clang Static Analyzer** over the same sources (`pixi run -e cpp-lint cpp-tidy`,
@@ -72,15 +74,13 @@ formatting & static analysis (Python + C++)". The owner asked for the same check
 7. **Files rewritten by a change in flight wait for it.** `tools/ci/static-checks-deferred.txt` lists them; clang-tidy
    and cppcheck skip them, as sources and as headers, until that change lands, when they are swept and the list is
    emptied. Every other file is checked.
-8. **Both checks run in parts, in CI jobs of their own on Linux and macOS** (`static · Linux · k/3`,
-   `static · macOS · k/2`). Each part restores the run's native build, configures `build/app` and runs `app-moc`, which
-   makes moc's output for every app target: a test runner the app job does not build still has its sources in the
-   compile commands, and each includes its own `.moc`. clang-tidy takes every n-th file of the selection; cppcheck's
-   three calls run whole in part 1. The selection is the scripts' own, unchanged by the split. Each part keeps the
-   files its analyzers report they processed, with a hash of each compile command (`tools/ci/static_checks.py`), and
-   the required job `static · <platform>` (`tools/ci/static_join.py`) passes only if every part passed, the parts
-   together processed exactly what the app job's full build lists (`cpp-tidy.sh list`, `cpp-cppcheck.sh list`), and
-   that list still holds every file of the committed record of the run before the split,
+8. **Both checks run at the end of each platform's CI job on Linux and macOS** (`Linux`, `macOS`), on the app build that
+   job has just made. The job runs `app-moc`, which makes moc's output for every app target: a test runner the app
+   build does not make still has its sources in the compile commands, and each includes its own `.moc`. clang-tidy runs
+   on all the machine's cores (`EDI_TIDY_JOBS`) and cppcheck's three calls run whole. The analyzers report the files
+   they processed, with a hash of each compile command (`tools/ci/static_checks.py`), and the last step
+   (`tools/ci/static_join.py`) passes only if they processed exactly what the full build lists (`cpp-tidy.sh list`,
+   `cpp-cppcheck.sh list`), and that list still holds every file of the committed record of the run before the split,
    `tests/fixtures/static_checks/<platform>.txt`, except files since deleted. A changed compile command counts only
    if the file or a build file changed. They run on Linux and macOS only: their Windows run (the MSVC compile
    commands) and their WebAssembly run follow later, as the owner decided on 2026-11-17, while warnings as errors (2)

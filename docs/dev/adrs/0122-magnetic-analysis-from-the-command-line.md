@@ -1,4 +1,4 @@
-# 0121. Magnetic analysis from Python and the command line
+# 0122. Magnetic analysis from Python and the command line
 
 - **Status:** Proposed
 - **Date:** 2026-12-02

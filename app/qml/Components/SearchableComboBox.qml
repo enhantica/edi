@@ -295,7 +295,9 @@ EaElements.ComboBox {
         Rectangle {
             z: 2
             width: ListView.view ? ListView.view.width : 0
-            height: control.searchable ? field.implicitHeight + (control.anyMatch ? 0 : noMatch.implicitHeight) : 0
+            // The column places the line under the field, so the header never reads the line's wrapped height while
+            // that line is being laid out (a binding loop).
+            height: control.searchable ? column.implicitHeight : 0
             visible: control.searchable
             color: control.popupBackgroundColor
 
@@ -306,38 +308,40 @@ EaElements.ComboBox {
                 field.forceActiveFocus();
             }
 
-            EaElements.TextField {
-                id: field
+            Column {
+                id: column
 
-                objectName: "comboBox.search"
-                Component.onCompleted: control.searchField = field
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.right: parent.right
-                horizontalAlignment: TextInput.AlignLeft
-                placeholderText: qsTr("Search")
-                // Red while the text matches no entry and is not taken as typed, until it is.
-                warned: !control.anyMatch
-                onTextChanged: control.searchText = text
-                onTextEdited: {
-                    // Told before the text itself is; the order is of what was typed.
-                    control.searchText = text;
-                    control.orderEntries();
+                width: parent.width
+
+                EaElements.TextField {
+                    id: field
+
+                    objectName: "comboBox.search"
+                    Component.onCompleted: control.searchField = field
+                    width: parent.width
+                    horizontalAlignment: TextInput.AlignLeft
+                    placeholderText: qsTr("Search")
+                    // Red while the text matches no entry and is not taken as typed, until it is.
+                    warned: !control.anyMatch
+                    onTextChanged: control.searchText = text
+                    onTextEdited: {
+                        // Told before the text itself is; the order is of what was typed.
+                        control.searchText = text;
+                        control.orderEntries();
+                    }
+                    onAccepted: ApplicationInfo.searchAccepted()
                 }
-                onAccepted: ApplicationInfo.searchAccepted()
-            }
-            EaElements.Label {
-                id: noMatch
+                EaElements.Label {
+                    id: noMatch
 
-                objectName: "comboBox.noMatch"
-                anchors.top: field.bottom
-                anchors.left: parent.left
-                anchors.right: parent.right
-                padding: field.leftPadding
-                visible: control.searchable && !control.anyMatch
-                wrapMode: Text.WordWrap
-                color: EaStyle.Colors.themeForegroundMinor
-                text: control.noMatchText
+                    objectName: "comboBox.noMatch"
+                    width: parent.width
+                    padding: field.leftPadding
+                    visible: control.searchable && !control.anyMatch
+                    wrapMode: Text.WordWrap
+                    color: EaStyle.Colors.themeForegroundMinor
+                    text: control.noMatchText
+                }
             }
         }
     }
