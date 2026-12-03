@@ -91,14 +91,16 @@ def test_shared_second_wavelength_is_checked_in_every_experiment_it_reaches():
 def _two_experiments():
     project = edi.Project.load(str(_PROJECT))
     text = _LAB.read_text(encoding='utf-8')
-    project.experiments.add_from_cif_str(_with_pair(re.sub(r'(?m)^data_lab$', 'data_single', text), 0.0, 0.0))
+    single = re.sub(r'(?m)^data_lab$', 'data_single', text)
+    project.experiments.add_from_cif_str(_with_pair(single, 0.0, 0.0))
     return project, project.experiments['lab'], project.experiments['single']
 
 
 def test_sharing_a_value_another_experiment_refuses_is_refused():
     project, first, second = _two_experiments()
     project.fitting_mode = 'joint'
-    # The single line's 0 would become the first experiment's second wavelength under its ratio of 0.5.
+    # The single line's 0 would become the first experiment's second wavelength,
+    # under its ratio of 0.5.
     with pytest.raises(ValueError, match='needs the second wavelength'):
         second.instrument.setup_wavelength_2.shared = True
     assert not first.instrument.setup_wavelength_2.shared
