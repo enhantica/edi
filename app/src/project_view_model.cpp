@@ -2931,7 +2931,7 @@ bool ProjectViewModel::loadSeriesOfJointFits(ExperimentViewModel* experiment, co
                 self->pending_load_.reset();
                 self->load_clock_.stop();
                 emit self->loadingDataChanged();
-                if (self && !self->retired_) emit self->readingDataChanged();
+                if (auto* live = self.data(); live && !live->retired_) emit live->readingDataChanged();
                 if (!self || self->retired_) {
                     if (error.isEmpty()) discardCopy();
                     return;

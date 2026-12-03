@@ -75,9 +75,9 @@ Parameter* essential_parameter(ExperimentBase& experiment, const std::string& it
 }
 
 // The checks every essential value passes before anything is written, as the Main tab checks a typed value: the range
-// (check_enterable, check_admissible) and, for a wavelength, whether the calculation can hold it (ADR-0010). `project`
-// holds `experiment`.
-void check_essential(const Project& project, ExperimentBase& experiment, const std::string& item, double value) {
+// (check_enterable, check_admissible) and, for a wavelength, whether the calculation can hold it (ADR-0010).
+void check_essential(Project& project, std::size_t index, const std::string& item, double value) {
+    ExperimentBase& experiment = *project.experiments[index];
     Parameter* parameter = essential_parameter(experiment, item);
     if (parameter == nullptr)
         throw std::invalid_argument("'" + item + "' is not a value the experiment '" + experiment.name.value() +
@@ -326,7 +326,7 @@ std::vector<std::pair<std::string, std::string>> load_option_refusals(const Proj
     for (const auto& [item, value] : options.essentials) {
         if (item_known(experiment, item)) continue;  // the experiment knows it: the answer is not for it
         try {
-            check_essential(copy, experiment, item, value);
+            check_essential(copy, index, item, value);
         } catch (const std::exception& refusal) {
             refusals.emplace_back(item, refusal.what());
         }
@@ -347,7 +347,7 @@ DataLoadOutcome apply_load_options(Project& project, std::size_t index, const Da
     std::vector<std::pair<std::string, double>> writes;
     for (const auto& [item, value] : options.essentials) {
         if (item_known(experiment, item)) continue;
-        check_essential(project, experiment, item, value);
+        check_essential(project, index, item, value);
         writes.emplace_back(item, value);
     }
     // The one calibration check (edi ADR-0126), on all of the answers together, before the first write.
