@@ -44,6 +44,8 @@ unequal time, since a few files hold most of the run time.
   executables. The transfer retains those paths and requires the runtime receipts and executable modes.
   The stale-toolchain recovery witness still configures and builds the host in the producer when its
   build driver changed.
+- The Linux and macOS system shards cache the app, test runner and assistant runtimes from the same
+  producer attempt. They check the runtime receipts and executable modes before the system tests.
 - Every desktop shard runs its pytest-split slice of the core suite. `tools/ci/core_durations.py`
   projects measured Python seconds from the committed `tests/per-pr-runtimes.tsv` through the same
   selectors the shard passes to pytest. It spreads module setup over that module's measured nodes.

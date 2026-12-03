@@ -160,20 +160,25 @@ def check_runtimes(files: dict[str, int]) -> None:
             raise ValueError(f'app artifact is missing the {provider} receipt or executable')
 
 
-def pack(run: str, attempt: str, *, observer: bool) -> None:
-    record = identity(run, attempt)
-    for name in PROGRAMS:
-        if not os.access(ROOT / name, os.X_OK):
-            raise ValueError(f'app artifact is missing executable {name}')
-    runtimes = [
+def staged_runtimes() -> list[str]:
+    """List and check the runtime files in the local build tree."""
+    files = [
         name
         for base in runtime_bases().values()
         for stage in sorted((ROOT / base).glob('runtime-*'))
         if RUNTIME_STAGE.fullmatch(stage.name)
         for name in all_files(stage.relative_to(ROOT).as_posix())
     ]
-    check_runtimes({name: (ROOT / name).stat().st_mode for name in runtimes})
-    files = [*PROGRAMS, *RECEIPTS, *fonts(), *runtimes]
+    check_runtimes({name: (ROOT / name).stat().st_mode for name in files})
+    return files
+
+
+def pack(run: str, attempt: str, *, observer: bool) -> None:
+    record = identity(run, attempt)
+    for name in PROGRAMS:
+        if not os.access(ROOT / name, os.X_OK):
+            raise ValueError(f'app artifact is missing executable {name}')
+    files = [*PROGRAMS, *RECEIPTS, *fonts(), *staged_runtimes()]
     if sys.platform == 'linux':
         files += all_files(DESKTOP)
     if observer:
@@ -242,22 +247,28 @@ def restore(folder: Path, run: str, attempt: str, *, observer: bool) -> None:
     print(f'app artifact: restored {record["source"]} from {run}/{attempt}')
 
 
+def run_command(args: argparse.Namespace) -> None:
+    """Use the shared artifact checks from the command line."""
+    match args.command:
+        case 'targets':
+            print(' '.join(Path(name).name for name in PROGRAMS if name.startswith('build/app/')))
+        case 'pack':
+            pack(args.run, args.attempt, observer=args.observer)
+        case 'check-runtimes':
+            staged_runtimes()
+        case 'restore':
+            restore(args.folder, args.run, args.attempt, observer=args.observer)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['pack', 'restore', 'targets'])
+    parser.add_argument('command', choices=['pack', 'restore', 'targets', 'check-runtimes'])
     parser.add_argument('--run', default=os.environ.get('GITHUB_RUN_ID', ''))
     parser.add_argument('--attempt', default=os.environ.get('GITHUB_RUN_ATTEMPT', ''))
     parser.add_argument('--folder', type=Path, default=ARTIFACT)
     parser.add_argument('--observer', action='store_true')
-    args = parser.parse_args()
-    if args.command == 'targets':
-        print(' '.join(Path(name).name for name in PROGRAMS if name.startswith('build/app/')))
-        return
     try:
-        if args.command == 'pack':
-            pack(args.run, args.attempt, observer=args.observer)
-        else:
-            restore(args.folder, args.run, args.attempt, observer=args.observer)
+        run_command(parser.parse_args())
     except (OSError, KeyError, TypeError, ValueError, tarfile.TarError) as error:
         raise SystemExit(f'app artifact: {error}') from error
 

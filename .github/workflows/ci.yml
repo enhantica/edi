@@ -425,18 +425,20 @@ jobs:
           path: build/edi-app-artifact
           retention-days: 7
           if-no-files-found: error
-      # The system jobs run this app and its test runner rather than building their own. They go through this run's
-      # cache, not an artifact: anyone can download a public repository's artifacts, and these are binaries.
+      # The system jobs use the app, its test runner and their qualified runtimes from this producer attempt.
       # The observer has its own entry, so a failed one does not cost them the app.
       - name: Keep the app and its test runner for the system jobs
-        if: ${{ runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true') }}
+        if: ${{ !cancelled() && steps.app-artifact.outcome == 'success' && (github.event_name == 'schedule' || inputs.release == true) }}
         uses: ./.github/actions/store
         with:
-          path: |
+          path: &system-app-paths |
             build/app/app/edi_app
             build/app/app/edi_app_tests
             build/app/app/edi_assistant_guard
-          key: edi-app-${{ env.APP_PLATFORM }}-${{ github.run_id }}
+            build/app/app/assistant-runtime/*/runtime-*
+            build/app/app/claude-runtime/*/runtime-*
+            build/app/app/copilot-runtime/*/runtime-*
+          key: edi-app-${{ env.APP_PLATFORM }}-${{ github.run_id }}-${{ steps.app-artifact.outputs.attempt }}
       - name: Keep the tutorial transaction observer for the system jobs
         if: ${{ runner.os != 'Windows' && (!cancelled() && steps.observer.outcome == 'success') }}
         uses: ./.github/actions/store
@@ -1104,6 +1106,7 @@ jobs:
     # system job compiles them. Each platform waits for its own app job only (system-macos below).
     needs: [changes, build-linux]
     env:
+      APP_ATTEMPT: ${{ needs.build-linux.outputs.app_attempt }}
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
     strategy:
       fail-fast: false
@@ -1157,11 +1160,8 @@ jobs:
         if: (matrix.platform == 'Linux' && needs.build-linux.result || needs.build-macos.result) != 'skipped'
         uses: actions/cache/restore@v4
         with:
-          path: |
-            build/app/app/edi_app
-            build/app/app/edi_app_tests
-            build/app/app/edi_assistant_guard
-          key: edi-app-${{ matrix.platform }}-${{ github.run_id }}
+          path: *system-app-paths
+          key: edi-app-${{ matrix.platform }}-${{ github.run_id }}-${{ env.APP_ATTEMPT }}
           fail-on-cache-miss: true
       # Without it the tests that need it say so themselves.
       - name: Fetch the tutorial transaction observer the app job built
@@ -1172,7 +1172,9 @@ jobs:
           key: edi-observer-${{ matrix.platform }}-${{ github.run_id }}
       - name: Make them executable
         if: (matrix.platform == 'Linux' && needs.build-linux.result || needs.build-macos.result) != 'skipped'
-        run: chmod +x build/app/app/edi_app build/app/app/edi_app_tests build/app/app/edi_assistant_guard
+        run: |
+          chmod +x build/app/app/edi_app build/app/app/edi_app_tests build/app/app/edi_assistant_guard
+          python3 tools/ci/app_test_artifact.py check-runtimes
       # The app loads Qt and its other libraries from the app environment, which this job does not
       # otherwise install.
       - name: Install the app's environment
@@ -1222,6 +1224,7 @@ jobs:
     environment: crysta-sdk
     needs: [changes, build-macos]
     env:
+      APP_ATTEMPT: ${{ needs.build-macos.outputs.app_attempt }}
       CRYSTA_SOURCE_SHA: ${{ needs.changes.outputs.crysta_sha }}
     strategy:
       fail-fast: false

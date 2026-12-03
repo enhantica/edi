@@ -96,9 +96,14 @@ CORE = {'~/.cache/edi-ccache': 'ccache2-core-'}
 APP = {
     '~/.cache/edi-ccache': 'ccache2-app-',
     '${{ runner.temp }}/edi-ccache': 'ccache2-app-windows-',
-    'build/app/app/edi_app\nbuild/app/app/edi_app_tests\nbuild/app/app/edi_assistant_guard': (
-        'edi-app-'
-    ),
+    (
+        'build/app/app/edi_app\n'
+        'build/app/app/edi_app_tests\n'
+        'build/app/app/edi_assistant_guard\n'
+        'build/app/app/assistant-runtime/*/runtime-*\n'
+        'build/app/app/claude-runtime/*/runtime-*\n'
+        'build/app/app/copilot-runtime/*/runtime-*'
+    ): 'edi-app-',
     'build/tutorial-transactions': 'edi-observer-',
 }
 # The nightly watchdog's scan archive: downloaded from edi-data, never built on the runner.
