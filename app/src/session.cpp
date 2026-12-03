@@ -3151,6 +3151,8 @@ WebStorage::Answer Session::webOpenAnswer(const QString& root, bool fromFile, bo
         if(!receiver)return;
         if (tutorialOwnsChooser.isCallable()) {
             const auto owned = tutorialOwnsChooser.call();
+            // The JavaScript callback can destroy the session.
+            // cppcheck-suppress identicalConditionAfterEarlyExit
             if (!receiver) return;
             if (!owned.isBool() || !owned.toBool()) {
                 releaseTemporaryRoots({root});
@@ -3160,6 +3162,9 @@ WebStorage::Answer Session::webOpenAnswer(const QString& root, bool fromFile, bo
         if(!current(answer))return;
         const PendingOpenSource pending(*this,answer.path);
         const QPointer<ProjectViewModel> before(project_);const auto beforeBinding=replacement_generation_;
+        const auto originalProjectIsCurrent = [&] {
+            return receiver && project_ == before && replacement_generation_ == beforeBinding;
+        };
         const WebPlace place{answer.key,answer.kind,answer.name};
         LoadAttempt attempt(this);
         const auto name = QFileInfo(answer.name).fileName();
@@ -3169,18 +3174,18 @@ WebStorage::Answer Session::webOpenAnswer(const QString& root, bool fromFile, bo
             beforeAdoption = [&](const QString& folder) {
                 fingerprint = webProjectFingerprint(folder);
                 const auto accepted = tutorialOwnsChooser.call({QJSValue(name), QJSValue(fingerprint)});
-                if (!receiver || project_ != before || replacement_generation_ != beforeBinding) return false;
+                if (!originalProjectIsCurrent()) return false;
                 if (accepted.isBool() && accepted.toBool()) return true;
                 setLastError(tr("%1 does not match the project expected by the tutorial.").arg(name));
                 return false;
             };
         }
         if(!openWebCopy(answer.path,place,beforeAdoption)) {
-            if(!receiver || project_!=before || replacement_generation_!=beforeBinding)return;
+            if (!originalProjectIsCurrent()) return;
             // A failed parse owns no replacement. A false publication after
             // adoption retains its original staging, never rolls back live data.
             if(web_copy_!=root)QDir(root).removeRecursively();
-            if(!receiver || project_!=before || replacement_generation_!=beforeBinding)return;
+            if (!originalProjectIsCurrent()) return;
             const auto message=last_error_;
             emit loadFailed(message, report(&attempt));
             return;
