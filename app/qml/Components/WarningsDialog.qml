@@ -155,6 +155,7 @@ AppDialog {
                 EaElements.Label {
                     anchors.verticalCenter: parent.verticalCenter
                     font.family: EaStyle.Fonts.iconsFamily
+                    font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                     color: EaStyle.Colors.themeForegroundDisabled
                     text: "inbox"
                 }

@@ -253,6 +253,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "sign-out-alt"
                         font.family: EaStyle.Fonts.iconsFamily
+                        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                         color: !signOut.enabled ? EaStyle.Colors.themeForegroundDisabled : signOut.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
                         Accessible.ignored: true
                     }

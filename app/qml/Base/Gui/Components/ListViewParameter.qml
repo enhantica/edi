@@ -306,6 +306,7 @@ EaElements.TextInput {
                             EaElements.Label {
                                 anchors.verticalCenter: parent.verticalCenter
                                 font.family: EaStyle.Fonts.iconsFamily
+                                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                                 color: parent.linkColor
                                 text: "external-link-alt"
                             }

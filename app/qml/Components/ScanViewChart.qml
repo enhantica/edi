@@ -514,7 +514,7 @@ Item {
         readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:experiment")
         font.family: resolvedIcon.family
         font.styleName: resolvedIcon.style
-        font.pixelSize: chart.em
+        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
         text: resolvedIcon.text
     }
     FontMetrics {

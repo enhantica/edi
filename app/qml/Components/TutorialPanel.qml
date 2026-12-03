@@ -3920,7 +3920,7 @@ Popup {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: !panel.introShown
                 font.family: EaStyle.Fonts.iconsFamily
-                font.pixelSize: panel.headerSize
+                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                 color: panel.progressColor
                 text: "grip-vertical"
                 Accessible.name: qsTr("Drag tutorial card")
@@ -4015,6 +4015,7 @@ Popup {
             spacing: EaStyle.Sizes.fontPixelSize * 0.5
             EaElements.Label {
                 font.family: EaStyle.Fonts.iconsFamily
+                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                 text: "hand-point-right"
             }
             EaElements.Label {

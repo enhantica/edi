@@ -54,7 +54,7 @@ AppDialog {
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(groupTitle.icon)
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
-                font.pixelSize: EaStyle.Sizes.iconPixelSize
+                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                 text: resolvedIcon.text
             }
             EaElements.Label {
@@ -83,9 +83,8 @@ AppDialog {
     component FieldSpinBox: EaElements.SpinBox {
         id: spin
 
-        // The right edge of a box's arrow, and its size.
+        // The right edge of the theme selector's arrow.
         readonly property real iconRight: themeBox.indicator.x + themeBox.indicator.width
-        readonly property real iconSize: EaStyle.Sizes.fontPixelSize * 0.8
 
         width: dialog.columnWidth
         height: dialog.rowHeight
@@ -113,7 +112,7 @@ AppDialog {
             height: spin.height
             verticalAlignment: Text.AlignVCenter
             font.family: EaStyle.Fonts.iconsFamily
-            font.pixelSize: spin.iconSize
+            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
             text: "plus"
         }
         down.indicator: EaElements.Label {
@@ -121,7 +120,7 @@ AppDialog {
             height: spin.height
             verticalAlignment: Text.AlignVCenter
             font.family: EaStyle.Fonts.iconsFamily
-            font.pixelSize: spin.iconSize
+            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
             text: "minus"
         }
     }
@@ -1084,6 +1083,7 @@ AppDialog {
                                             readonly property var resolvedIcon: EaStyle.Fonts.icon(copyConnection.fontIcon)
                                             font.family: resolvedIcon.family
                                             font.styleName: resolvedIcon.style
+                                            font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                                             text: resolvedIcon.text
                                             color: copyConnection.copied ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
                                             Accessible.ignored: true
@@ -1126,6 +1126,7 @@ AppDialog {
                                             readonly property var resolvedIcon: EaStyle.Fonts.icon(copyWorkReport.fontIcon)
                                             font.family: resolvedIcon.family
                                             font.styleName: resolvedIcon.style
+                                            font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                                             text: resolvedIcon.text
                                             color: copyWorkReport.copied ? EaStyle.Colors.themeAccent : EaStyle.Colors.themeForeground
                                             Accessible.ignored: true

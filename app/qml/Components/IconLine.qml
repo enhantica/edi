@@ -25,6 +25,8 @@ Item {
     // piece's text is styled text (coloured spans in one label, spaced as the text itself).
     property var segments: []
     property real pixelSize: EaStyle.Sizes.fontPixelSize
+    property bool mediumIcons: false
+    readonly property int iconPixelSize: mediumIcons ? EaStyle.Sizes.mediumIconPixelSize : EaStyle.Sizes.smallIconPixelSize
     property color textColor: EaStyle.Colors.themeForeground
     property real spacing: pixelSize * 0.5
     // A width the line must not exceed (0: none): the piece marked `elides`, else the last, is then elided, by
@@ -121,7 +123,7 @@ Item {
                 // Bold by its own loader's family and its style, never by a weight (ADR-0015 §10).
                 font.family: isIcon ? resolvedIcon.family : modelData.bold ? EaStyle.Fonts.ptSansBold.name : EaStyle.Fonts.fontFamily
                 font.styleName: isIcon ? resolvedIcon.style : modelData.bold ? "Bold" : ""
-                font.pixelSize: line.pixelSize
+                font.pixelSize: isIcon ? line.iconPixelSize : line.pixelSize
                 color: modelData.color ?? line.textColor
                 // A piece with `factors` writes its agreement factors with their subscripts (FactorText).
                 readonly property bool factors: !isIcon && modelData.factors === true && FactorText.has(modelData.text)
@@ -139,7 +141,7 @@ Item {
                 y: isIcon ? line.centreY - inkMiddle : textMetrics.ascent - baselineOffset
 
                 Rectangle {
-                    readonly property real diameter: line.pixelSize * 0.85
+                    readonly property real diameter: line.iconPixelSize * 0.8
 
                     visible: piece.modelData.ring === true
                     x: (piece.width - diameter) / 2

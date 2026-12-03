@@ -183,7 +183,7 @@ SideBarGroup {
             id: freeArrowProbe
             visible: false
             font.family: EaStyle.Fonts.iconsFamily
-            font.pixelSize: EaStyle.Sizes.fontPixelSize
+            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
             text: "\uf0d7"
         }
         // The filters (edi ADR-0046): datablocks, categories and parameters on the top line, each narrowing the next,
@@ -955,7 +955,7 @@ SideBarGroup {
                         anchors.right: parent.right
                         anchors.rightMargin: parent.rightPadding + parent.contentWidth + EaStyle.Sizes.fontPixelSize * 0.3
                         font.family: EaStyle.Fonts.iconsFamily
-                        font.pixelSize: parent.font.pixelSize * 0.85
+                        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                         color: EaStyle.Colors.orange
                         text: "exclamation-triangle"
                     }
@@ -988,7 +988,7 @@ SideBarGroup {
                         width: EaStyle.Sizes.fontPixelSize * 0.75
                         horizontalAlignment: Text.AlignHCenter
                         font.family: EaStyle.Fonts.iconsFamily
-                        font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.85
+                        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                         text: !row.parameter || row.parameter.changeDirection === 0 ? "" : row.parameter.changeDirection > 0 ? "arrow-up" : "arrow-down"
                     }
                     // The room left of the arrow, so a change too long for the column is fitted, in full on hover.

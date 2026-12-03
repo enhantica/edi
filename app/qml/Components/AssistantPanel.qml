@@ -290,6 +290,7 @@ Popup {
                                 readonly property var resolvedIcon: EaStyle.Fonts.icon(sessionsButton.fontIcon)
                                 font.family: resolvedIcon.family
                                 font.styleName: resolvedIcon.style
+                                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                                 text: resolvedIcon.text
                                 color: sessionsButton.foregroundColor()
                                 Accessible.ignored: true
@@ -325,7 +326,7 @@ Popup {
                                 font.family: resolvedIcon.family
                                 font.styleName: resolvedIcon.style
                                 text: resolvedIcon.text
-                                font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.75 * 1.25
+                                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                                 color: clearButton.foregroundColor()
                                 Accessible.ignored: true
                             }
@@ -369,6 +370,7 @@ Popup {
                                 readonly property var resolvedIcon: EaStyle.Fonts.icon(usageButton.fontIcon)
                                 font.family: resolvedIcon.family
                                 font.styleName: resolvedIcon.style
+                                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                                 text: resolvedIcon.text
                                 color: usageLabel.color
                                 Accessible.ignored: true
@@ -415,6 +417,7 @@ Popup {
                                 readonly property var resolvedIcon: EaStyle.Fonts.icon(connectionButton.fontIcon)
                                 font.family: resolvedIcon.family
                                 font.styleName: resolvedIcon.style
+                                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                                 text: resolvedIcon.text
                                 color: connectionButton.labelColor
                                 Accessible.ignored: true
@@ -729,6 +732,7 @@ Popup {
                                     readonly property var resolvedIcon: EaStyle.Fonts.icon(authCancel.fontIcon)
                                     font.family: resolvedIcon.family
                                     font.styleName: resolvedIcon.style
+                                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                                     text: resolvedIcon.text
                                     color: authCancelText.color
                                     Accessible.ignored: true
@@ -1234,6 +1238,7 @@ Popup {
                                 readonly property var resolvedIcon: EaStyle.Fonts.icon(archiveSessionButton.fontIcon)
                                 font.family: resolvedIcon.family
                                 font.styleName: resolvedIcon.style
+                                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                                 text: resolvedIcon.text
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
@@ -1373,6 +1378,7 @@ Popup {
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(signInButton.fontIcon)
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
+                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                 text: resolvedIcon.text
                 color: signInButton.foregroundColor()
                 Accessible.ignored: true

@@ -102,7 +102,7 @@ Rectangle {
             font.family: resolvedIcon.family
             font.styleName: resolvedIcon.style
             text: resolvedIcon.text
-            font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.75
+            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
             color: !userCopy.enabled ? EaStyle.Colors.themeForegroundDisabled : userCopy.hovered || userCopy.down ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForegroundMinor
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
@@ -224,7 +224,7 @@ Rectangle {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         // The size of the folded steps' icons (IconLine), so a step reads the same open or folded.
-                        font.pixelSize: EaStyle.Sizes.fontPixelSize
+                        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                         readonly property var resolvedIcon: EaStyle.Fonts.icon(row.compactPresentation.state === "in_progress" ? "ed:time-remaining" : FitOutcomes.icon(row.compactPresentation.outcomeKey))
                         font.family: resolvedIcon.family
                         font.styleName: resolvedIcon.style
@@ -273,7 +273,7 @@ Rectangle {
                     font.family: resolvedIcon.family
                     font.styleName: resolvedIcon.style
                     text: resolvedIcon.text
-                    font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.75
+                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                     color: !activityCopy.enabled ? EaStyle.Colors.themeForegroundDisabled : activityCopy.hovered || activityCopy.down ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForegroundMinor
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter

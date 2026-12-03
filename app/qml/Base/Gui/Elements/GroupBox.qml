@@ -99,7 +99,7 @@ T.GroupBox {
 
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
-                font.pixelSize: control.font.pixelSize * 0.7
+                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
 
                 color: control.foregroundColor()
                 Behavior on color {
@@ -134,7 +134,7 @@ T.GroupBox {
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(control.icon)
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
-                font.pixelSize: EaStyle.Sizes.controlIconPixelSize(control.icon, control.font.pixelSize)
+                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
 
                 color: control.foregroundColor()
                 Behavior on color {

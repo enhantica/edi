@@ -252,7 +252,7 @@ EaElements.StatusBar {
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
                 text: resolvedIcon.text
-                font.pixelSize: AppSizes.assistantControlIconSize
+                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 color: visibleMode.checked ? EaStyle.Colors.themeAccent : visibleMode.foregroundColor()
@@ -289,7 +289,7 @@ EaElements.StatusBar {
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
                 text: resolvedIcon.text
-                font.pixelSize: AppSizes.assistantStopIconSize
+                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 color: visibleStop.enabled ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : visibleStop.foregroundColor()

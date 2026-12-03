@@ -169,6 +169,7 @@ AppDialog {
                 readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:outdated-fit-result")
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
+                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                 color: EaStyle.Colors.orange
                 text: resolvedIcon.text
             }

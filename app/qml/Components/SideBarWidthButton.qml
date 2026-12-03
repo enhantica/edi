@@ -36,7 +36,7 @@ Item {
         readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:horizontal-resize")
         font.family: resolvedIcon.family
         font.styleName: resolvedIcon.style
-        font.pixelSize: EaStyle.Sizes.iconPixelSize
+        font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
         color: menu.opened ? EaStyle.Colors.themeAccent : buttonHover.hovered ? EaStyle.Colors.themeForegroundHovered : EaStyle.Colors.themeForeground
         text: resolvedIcon.text
 

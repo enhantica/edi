@@ -532,14 +532,13 @@ Rectangle {
                         fontIcon: "ed:close"
                         implicitWidth: composer.actionSize
                         implicitHeight: queuedMessageLabel.implicitHeight
-                        font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.6
                         showBackground: false
                         contentItem: EaElements.Label {
                             readonly property var resolvedIcon: EaStyle.Fonts.icon(cancelQueuedButton.fontIcon)
                             font.family: resolvedIcon.family
                             font.styleName: resolvedIcon.style
                             text: resolvedIcon.text
-                            font.pixelSize: cancelQueuedButton.font.pixelSize * 1.25
+                            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                             color: cancelQueuedButton.foregroundColor()
                             horizontalAlignment: Text.AlignLeft
                             verticalAlignment: Text.AlignVCenter
@@ -654,14 +653,13 @@ Rectangle {
                             fontIcon: "ed:close"
                             implicitWidth: composer.actionSize
                             implicitHeight: selectedFileLabel.implicitHeight
-                            font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.6
                             showBackground: false
                             contentItem: EaElements.Label {
                                 readonly property var resolvedIcon: EaStyle.Fonts.icon(removeFileButton.fontIcon)
                                 font.family: resolvedIcon.family
                                 font.styleName: resolvedIcon.style
                                 text: resolvedIcon.text
-                                font.pixelSize: removeFileButton.font.pixelSize * 1.25
+                                font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                                 color: removeFileButton.foregroundColor()
                                 horizontalAlignment: Text.AlignLeft
                                 verticalAlignment: Text.AlignVCenter
@@ -688,6 +686,7 @@ Rectangle {
                 id: addFilesButton
                 objectName: "assistant.files.add"
                 fontIcon: "plus"
+                smallIcon: true
                 Layout.minimumWidth: composer.actionSize
                 Layout.maximumWidth: composer.actionSize
                 Layout.minimumHeight: composer.actionSize
@@ -733,7 +732,7 @@ Rectangle {
                         font.family: resolvedIcon.family
                         font.styleName: resolvedIcon.style
                         text: resolvedIcon.text
-                        font.pixelSize: AppSizes.assistantControlIconSize
+                        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                         color: showActionsControl.checked ? EaStyle.Colors.themeAccent : showActionsControl.foregroundColor()
                         Accessible.ignored: true
                     }
@@ -824,6 +823,7 @@ Rectangle {
                 implicitHeight: composer.actionSize
                 font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.75
                 objectName: "assistant.previousUserMessage"
+                smallIcon: true
                 fontIcon: "chevron-up"
                 enabled: composer.hasPreviousUserMessage
                 background: Rectangle {
@@ -850,6 +850,7 @@ Rectangle {
                 implicitHeight: composer.actionSize
                 font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.75
                 objectName: "assistant.nextUserMessage"
+                smallIcon: true
                 fontIcon: "chevron-down"
                 enabled: composer.hasNextUserMessage
                 background: Rectangle {
@@ -916,7 +917,7 @@ Rectangle {
                         font.family: resolvedIcon.family
                         font.styleName: resolvedIcon.style
                         text: resolvedIcon.text
-                        font.pixelSize: voiceButton.font.pixelSize * 1.25
+                        font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                         color: voiceButton.listening ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : voiceButton.foregroundColor()
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
@@ -926,7 +927,7 @@ Rectangle {
                         id: voiceSpinner
                         objectName: "assistant.voiceSpinner"
                         anchors.centerIn: parent
-                        width: voiceButton.font.pixelSize * 1.25
+                        width: EaStyle.Sizes.smallIconPixelSize
                         height: width
                         visible: voiceButton.starting
                         source: "../../resources/logo/AssistantSpinner.svg"
@@ -982,7 +983,7 @@ Rectangle {
                     font.family: resolvedIcon.family
                     font.styleName: resolvedIcon.style
                     text: resolvedIcon.text
-                    font.pixelSize: AppSizes.assistantStopIconSize
+                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                     color: stopButton.enabled ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : stopButton.foregroundColor()
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -1020,7 +1021,7 @@ Rectangle {
                     font.family: resolvedIcon.family
                     font.styleName: resolvedIcon.style
                     text: resolvedIcon.text
-                    font.pixelSize: sendButton.font.pixelSize * 1.25
+                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                     color: sendButton.enabled ? (EaStyle.Colors.isDarkPalette ? "black" : "white") : sendButton.foregroundColor()
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter

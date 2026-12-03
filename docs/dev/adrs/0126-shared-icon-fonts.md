@@ -27,10 +27,12 @@ The font builder centers each drawing and preserves its proportions within
 one fixed-width cell. Wide shapes can use more horizontal room, up to 23 of
 the 24 drawing units. This follows the sizing principle in the
 [Font Awesome 5 design guidelines](https://docs-v5.fontawesome.com/web/use-kits/icon-design-guidelines).
-Standard interface controls use one icon size. The workflow tabs in the app
-bar have a larger icon size that matches the visible height of the former
-Font Awesome tabs. Denser parameter markers and small indicators use their
-own layout sizes.
+The Qt app uses three icon sizes, all defined in `Gui/Style/Sizes.qml`.
+The application bar's workflow tabs use Large, matching the height of the
+former Font Awesome tabs. Standard controls, group headings, status items
+and view tabs use Medium. Disclosure arrows, selector indicators, sidebar
+pins and dense inline indicators use Small. Each renderer takes the size for
+its role while text and control hit areas have their own dimensions.
 
 The bundled Font Awesome Regular face has a separate internal family name.
 Inherited controls that request only the Solid family can then resolve their

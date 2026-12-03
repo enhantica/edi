@@ -460,6 +460,39 @@ def icon_metrics() -> list[dict]:
     return rows
 
 
+def icon_size_findings() -> list[str]:
+    """Keep icon labels on the three shared sizes, including font overrides."""
+    labels = re.compile(r'\b(?:Text|Label|IconLabel)\s*\{')
+    icon_family = re.compile(
+        r'^\s*font\.family:[^\n]*(?:\.iconsFamily|resolvedIcon\.family)', re.MULTILINE
+    )
+    size_binding = re.compile(r'^\s*font\.pixelSize:[ \t]*(\S[^\n]*)', re.MULTILINE)
+    tier = r'EaStyle\.Sizes\.(?:small|medium|large)IconPixelSize'
+    shared_size = re.compile(rf'(?:[\w.]+ \? {tier} : )?{tier}')
+    line_icon_size = re.compile(r'\breadonly property int iconPixelSize: ([^\n]+)')
+    findings = []
+    for path in sorted((ROOT / 'app/qml').rglob('*.qml')):
+        text = strip_comments(path.read_text(encoding='utf-8'))
+        for match in labels.finditer(text):
+            body = block(text, match.start())
+            if not icon_family.search(body):
+                continue
+            size = size_binding.search(body)
+            if size and shared_size.fullmatch(size[1].strip()):
+                continue
+            if (
+                path.name == 'IconLine.qml'
+                and size
+                and size[1] == 'isIcon ? line.iconPixelSize : line.pixelSize'
+                and (line_size := line_icon_size.search(text))
+                and shared_size.fullmatch(line_size[1])
+            ):
+                continue
+            line = text.count('\n', 0, match.start()) + 1
+            findings.append(f'{path.relative_to(ROOT)}:{line}: use a shared icon pixel size')
+    return findings
+
+
 def write(found: dict[str, dict], fonts: dict[str, dict]) -> int:
     rows = [
         {**found[key], **resolved(found[key], fonts)}
@@ -503,7 +536,7 @@ def check(found: dict[str, dict], fonts: dict[str, dict]) -> int:
     """Check real glyph coverage and compare the current sources with the census."""
     census = json.loads(CENSUS.read_text(encoding='utf-8'))
     by_key = {f'{row["code"]} {row["font"]}': row for row in census['characters']}
-    findings = []
+    findings = icon_size_findings()
     metrics = icon_metrics()
     font_findings = print_font_findings(
         [{**entry, **resolved(entry, fonts)} for entry in found.values()], metrics

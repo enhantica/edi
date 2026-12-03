@@ -25,8 +25,8 @@ T.MenuItem {
     ///verticalPadding: Material.menuItemVerticalPadding
     spacing: 16
 
-    icon.width: 24
-    icon.height: 24
+    icon.width: EaStyle.Sizes.mediumIconPixelSize
+    icon.height: EaStyle.Sizes.mediumIconPixelSize
     ///icon.color: enabled ? Material.foreground : Material.hintTextColor
 
     indicator: EaElements.CheckIndicator {
@@ -75,7 +75,7 @@ T.MenuItem {
             readonly property var resolvedIcon: EaStyle.Fonts.icon(control.fontIcon)
             font.family: resolvedIcon.family
             font.styleName: resolvedIcon.style
-            font.pixelSize: EaStyle.Sizes.controlIconPixelSize(control.fontIcon, control.font.pixelSize)
+            font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
             text: resolvedIcon.text
             color: EaStyle.Colors.themeForeground
         }

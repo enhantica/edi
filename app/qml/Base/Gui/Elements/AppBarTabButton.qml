@@ -7,7 +7,7 @@ import EasyApplication.Gui.Elements as EaElements
 EaElements.TabButton {
     id: control
 
-    property int iconPixelSize: EaStyle.Sizes.controlIconPixelSize(fontIcon, font.pixelSize * 1.5)
+    property bool largeIcon: false
 
     implicitHeight: EaStyle.Sizes.appBarHeight
 
@@ -27,7 +27,7 @@ EaElements.TabButton {
                 readonly property var resolvedIcon: EaStyle.Fonts.icon(control.fontIcon)
                 font.family: resolvedIcon.family
                 font.styleName: resolvedIcon.style
-                font.pixelSize: control.iconPixelSize
+                font.pixelSize: control.largeIcon ? EaStyle.Sizes.largeIconPixelSize : EaStyle.Sizes.mediumIconPixelSize
 
                 text: resolvedIcon.text
 

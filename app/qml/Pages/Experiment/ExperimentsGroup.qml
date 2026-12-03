@@ -448,7 +448,7 @@ SideBarGroup {
                             readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
                             font.family: resolvedIcon.family
                             font.styleName: resolvedIcon.style
-                            font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
+                            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                             color: loadDataButton.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
                             text: resolvedIcon.text
                         }
@@ -549,7 +549,7 @@ SideBarGroup {
                     readonly property var resolvedIcon: EaStyle.Fonts.icon("fa-solid:caret-down")
                     font.family: resolvedIcon.family
                     font.styleName: resolvedIcon.style
-                    font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.9
+                    font.pixelSize: EaStyle.Sizes.smallIconPixelSize
                     color: loadButton.enabled ? EaStyle.Colors.themeForeground : EaStyle.Colors.themeForegroundDisabled
                     text: resolvedIcon.text
                 }

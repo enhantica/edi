@@ -295,7 +295,7 @@ EaComponents.ApplicationWindow {
                     readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:assistant")
                     font.family: resolvedIcon.family
                     font.styleName: resolvedIcon.style
-                    font.pixelSize: EaStyle.Sizes.iconPixelSize
+                    font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                     color: assistantToggle.foregroundColor()
                     Accessible.ignored: true
                 }
@@ -307,7 +307,7 @@ EaComponents.ApplicationWindow {
                     readonly property var resolvedIcon: EaStyle.Fonts.icon("ed:sidebar-right")
                     font.family: resolvedIcon.family
                     font.styleName: resolvedIcon.style
-                    font.pixelSize: EaStyle.Sizes.iconPixelSize
+                    font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                     color: assistantToggle.foregroundColor()
                     Accessible.ignored: true
                 }
@@ -1034,6 +1034,7 @@ EaComponents.ApplicationWindow {
             EaElements.Label {
                 anchors.verticalCenter: parent.verticalCenter
                 font.family: EaStyle.Fonts.iconsFamily
+                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                 color: EaStyle.Colors.orange
                 text: "exclamation-triangle"
             }
@@ -1332,6 +1333,7 @@ EaComponents.ApplicationWindow {
                 objectName: "webStorageWarning.icon"
                 anchors.verticalCenter: parent.verticalCenter
                 font.family: EaStyle.Fonts.iconsFamily
+                font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
                 color: EaStyle.Colors.orange
                 text: "exclamation-triangle"
             }

@@ -88,8 +88,9 @@ QtObject {
     }
     property int fontPointSize: _text.font.pointSize
     property int fontPixelSize: _text.font.pixelSize
-    readonly property int iconPixelSize: Math.round(fontPixelSize * 1.375)
-    readonly property int workflowTabIconPixelSize: Math.round(fontPixelSize * 1.8)
+    readonly property int smallIconPixelSize: Math.round(fontPixelSize * 0.85)
+    readonly property int mediumIconPixelSize: Math.round(fontPixelSize * 1.375)
+    readonly property int largeIconPixelSize: Math.round(fontPixelSize * 1.8)
 
     // Border
     readonly property int borderThickness: 1
@@ -106,10 +107,6 @@ QtObject {
     property int measuredScatterSize: 5
 
     // Functions
-    function controlIconPixelSize(reference, inheritedSize) {
-        return reference.startsWith("ed:") || reference.startsWith("ed-") ? iconPixelSize : inheritedSize;
-    }
-
     function scalePx(size) {
         return ApplicationInfo.styleScalePx(size);
     }

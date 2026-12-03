@@ -73,7 +73,7 @@ T.Button {
             readonly property var resolvedIcon: EaStyle.Fonts.icon(control.fontIcon)
             font.family: resolvedIcon.family
             font.styleName: resolvedIcon.style
-            font.pixelSize: EaStyle.Sizes.controlIconPixelSize(control.fontIcon, control.font.pixelSize)
+            font.pixelSize: EaStyle.Sizes.mediumIconPixelSize
             text: resolvedIcon.text
             color: control.foregroundColor()
         }

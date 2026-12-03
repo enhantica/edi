@@ -30,7 +30,7 @@ Row {
 
         anchors.verticalCenter: parent.verticalCenter
         frameHeight: Math.round(EaStyle.Sizes.toolButtonHeight * 0.75)
-        iconPixelSize: AppSizes.unit * 0.9375
+        smallIcon: true
         dropsWord: true
         showWord: false
         outlined: controls.round

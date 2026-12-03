@@ -30,7 +30,7 @@ Rectangle {
             visible: text !== ""
             anchors.verticalCenter: parent.verticalCenter
             font.family: EaStyle.Fonts.iconsFamily
-            font.pixelSize: EaStyle.Sizes.fontPixelSize * 0.8
+            font.pixelSize: EaStyle.Sizes.smallIconPixelSize
             color: chip.ink
             text: chip.icon
         }

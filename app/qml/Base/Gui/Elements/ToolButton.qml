@@ -11,6 +11,7 @@ T.ToolButton {
     id: control
 
     property string fontIcon: ""
+    property bool smallIcon: false
     property bool showBackground: true
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset, implicitContentWidth + leftPadding + rightPadding)
@@ -40,7 +41,7 @@ T.ToolButton {
         readonly property var resolvedIcon: EaStyle.Fonts.icon(control.fontIcon)
         font.family: resolvedIcon.family
         font.styleName: resolvedIcon.style
-        font.pixelSize: EaStyle.Sizes.controlIconPixelSize(control.fontIcon, control.font.pixelSize * 1.25)
+        font.pixelSize: control.smallIcon ? EaStyle.Sizes.smallIconPixelSize : EaStyle.Sizes.mediumIconPixelSize
 
         text: resolvedIcon.text
 
