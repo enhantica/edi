@@ -23,8 +23,9 @@ pixi run -e app --skip-deps bash "$walk_tools/launch.sh" "$evidence/site" \
 Preparation checks the requested run head and verifies the site archive by
 artifact ID and SHA-256. It records the compiled commit and tree, then plans
 against that commit. It writes one `lessons/<lesson>/cards.json` per lesson
-with a project save or open check. It reads the authored files from GitHub if
-the compiled commit is absent locally.
+with a project save or open check, including the saved-result verifier card
+for 7.3. It reads the tutorial files from GitHub if the compiled commit is
+absent locally.
 For a dry run on an artifact that predates the lesson catalogue,
 use the Project page to exercise the same pickers and record it as a baseline.
 
@@ -95,8 +96,52 @@ output in 7.3. Record the input snapshot and refer to it in each lesson.
 | 5.5 | Save `nio_type_iv`, then reopen with the changed-then-original folder control. Check the reopened model. |
 | 6.5 | Save `latp_scan` at the named card. Retain the folder before continuing the scan. |
 | 7.2 | Verify the catalogue omits the lesson when the Web App has no built-in assistant. The two saves are desktop steps. |
-| 7.3 | Open `lbco_ai` and continue to the lesson's saved-result check. |
+| 7.3 | Open the outside assistant's `lbco_ai` folder and run the saved-result check on that folder. |
 
 Record the observed outcome and evidence filenames beside each lesson's
 `cards.json`. Leave a card unverified if the picker, app state or saved file
 could not be observed. Keep `producer.json` and the browser log with the walk.
+
+## Verify the outside assistant's saved result
+
+For 7.3, select the original `lbco_ai` folder with **Open project folder…**.
+If the assistant provided a ZIP, extract it before selecting the folder that
+directly contains `project.edi`. For a project available only in the browser,
+get the assistant's saved output on disk and open its folder again. Capture the
+picker and the next card after the browser accepts the folder. Record the
+selected folder with `snapshot` before continuing.
+
+```sh
+project="/absolute/scratch/My projects/lbco_ai"  # the folder selected in the picker
+lesson="$evidence/lessons/7.3"
+python "$walk_tools/walk.py" snapshot "$project" "$lesson/opened.json"
+```
+
+Capture **Compare the measured data** and follow its instructions through
+step 7 of the Python lesson. Find the same folder in the host file manager and
+check that `project.edi` is directly inside. Use the full path from the file
+manager or terminal. Keep the step unverified if the candidate card gives no
+browser route to that folder or if the original folder is unavailable.
+
+To log the published Python check, use a clean checkout of the `compiled_commit`
+in `producer.json` and a host Python environment with EasyDiffraction and
+PyYAML. The verifier creates its own working directory.
+
+```sh
+candidate="/absolute/path/to/compiled checkout"
+
+(
+    set -e
+    compiled=$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["compiled_commit"])' \
+        "$evidence/producer.json")
+    test "$(git -C "$candidate" rev-parse HEAD)" = "$compiled"
+    test -f "$project/project.edi"
+    python "$candidate/tools/docs/web_tutorial_walk/walk.py" snapshot "$project" "$lesson/verify-input.json"
+    cmp "$lesson/opened.json" "$lesson/verify-input.json"
+    python "$candidate/tools/docs/verify_outside_lesson.py" "$project" > "$lesson/verifier.log" 2>&1
+)
+```
+
+Record the exit status and log beside the card capture and both snapshots.
+The saved result passes when the verifier exits successfully on the same
+folder that the browser opened.

@@ -50,7 +50,7 @@
         },
         {
           "title": "Open the assistant's saved folder",
-          "text": "Choose **Open project folder…**. Select the `lbco_ai` folder where the assistant saved `project.edi`.",
+          "text": "Choose **Open project folder…**. Select the `lbco_ai` folder that contains `project.edi`. If the assistant gave you a ZIP file, extract it first and select the extracted project folder.",
           "page": "project",
           "target": "project.load.folder",
           "check": "opened-local:lbco_ai",
@@ -121,7 +121,7 @@
         },
         {
           "title": "Compare the measured data",
-          "text": "**Measured data** has 3098 points. Run the [Python check](https://easydiffraction.org/python/tutorials/lessons/7.3/#step-07). Set `folder` to the full path under **Location** on the **Project** page. The check compares the opened model, every measured row and the saved fit with the reference.",
+          "text": "**Measured data** has 3098 points. On desktop, copy the full folder path from **Location** on the **Project** page. In the Web App, find the original folder you selected with **Open project folder…**. Check in your file manager that `project.edi` is directly inside. Use the full path for `folder` in the [Python check](https://easydiffraction.org/python/tutorials/lessons/7.3/#step-07).",
           "page": "experiment",
           "target": "data.list",
           "tab": "info"

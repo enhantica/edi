@@ -495,7 +495,8 @@ steps:
     check: menu:project.load.folder
     tab: basic
   - title: Open the assistant's saved folder
-    text: Choose **Open project folder…**. Select the `lbco_ai` folder where the assistant saved `project.edi`.
+    text: Choose **Open project folder…**. Select the `lbco_ai` folder that contains `project.edi`. If the assistant
+      gave you a ZIP file, extract it first and select the extracted project folder.
     page: project
     target: project.load.folder
     check: opened-local:lbco_ai
@@ -514,8 +515,18 @@ steps:
     and each background intensity within 1. Check that the fixed model, enabled structure links, Shared settings,
     measurements and uncertainty, the enabled constraint and its aliases all agree with the reference.
     Compare which observations enter the fit. An exclusion outside the measured range changes no observation.
-    In the app, copy the path from **Location** on the **Project** page after opening `lbco_ai`. Set `folder` to
-    that full path in the Python or command-line check below. Run the check from a fresh working directory.
+    On desktop, copy the full folder path from **Location** on the **Project** page. In the Web App, use the same
+    `lbco_ai` folder you selected with **Open project folder…**. **Location** may show only its name or
+    **In this browser only**. If you opened a ZIP file, extract it and reopen the folder. If the project is available
+    only in the browser, get the saved output from your assistant and open its folder again.
+    On your computer, open the selected folder in your file manager and check that `project.edi` is directly inside.
+    On Windows, press Ctrl+L in File Explorer and copy the full folder path from the address bar. You can also run
+    `(Get-Item -LiteralPath 'project.edi' -ErrorAction Stop).DirectoryName` in PowerShell in that folder.
+    On macOS, select the folder in Finder and press Option+Command+C to copy its path. On Linux, run `pwd -P`
+    in a terminal in the folder.
+    Run the check on that computer from a fresh working directory. In the Python check, replace the `folder` assignment
+    with your path in quotes, for example `folder = r"C:\My Projects\lbco_ai"`. In the Bash check,
+    use a quoted assignment such as `folder='/path/to/My Projects/lbco_ai'`.
     A positive verdict for `lbco_worked` checks the worked answer only.
   python: |
     from math import isclose, sqrt
@@ -952,9 +963,10 @@ steps:
     target: sideBar.tab.info
     check: open:sideBar.tab.info
   - title: Compare the measured data
-    text: '**Measured data** has 3098 points. Run the [Python check](https://easydiffraction.org/python/tutorials/lessons/7.3/#step-07).
-      Set `folder` to the full path under **Location** on the **Project** page. The check compares the opened model,
-      every measured row and the saved fit with the reference.'
+    text: '**Measured data** has 3098 points. On desktop, copy the full folder path from **Location** on the **Project** page.
+      In the Web App, find the original folder you selected with **Open project folder…**. Check in your file manager
+      that `project.edi` is directly inside. Use the full path for `folder` in the
+      [Python check](https://easydiffraction.org/python/tutorials/lessons/7.3/#step-07).'
     page: experiment
     target: data.list
     tab: info

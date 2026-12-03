@@ -173,6 +173,12 @@ def _plan(ref: str, output: Path) -> None:
                     'check': 'save',
                     'instruction': card['text'],
                 })
+            if lesson['id'] == 'lesson-7.3' and title == 'Compare the measured data':
+                cards.append({
+                    'title': title,
+                    'check': 'verify-outside-project',
+                    'instruction': card['text'],
+                })
             preceding_picker = picker
         if cards:
             lesson_dir = output / lesson['id'].removeprefix('lesson-')
