@@ -81,6 +81,7 @@ permissions:
 
 jobs:
   changes:
+    timeout-minutes: 3
     name: changes
     runs-on: &linux ubuntu-24.04
     env:
@@ -178,6 +179,7 @@ jobs:
   # The SDK builds are one matrix in one call, which a job cannot need by platform, so a small Linux job per
   # platform waits for that platform's SDK, and the platform's native job needs it.
   sdk-linux:
+    timeout-minutes: 76
     name: crysta SDK ready · Linux
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     needs: changes
@@ -189,11 +191,13 @@ jobs:
         with:
           sparse-checkout: tools/ci
       - name: Wait for this platform's crysta SDK
+        timeout-minutes: ${{ env.SDK_PLATFORM == 'osx-arm64' && 227 || env.SDK_PLATFORM == 'win-64' && 112 || 75 }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/ci/crysta_sdk_wait.py "edi-crysta-sdk-$SDK_PLATFORM" "$SDK_PLATFORM"
 
   sdk-macos:
+    timeout-minutes: 228
     name: crysta SDK ready · macOS
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && needs.changes.outputs.full == 'true'
     needs: changes
@@ -203,6 +207,7 @@ jobs:
     steps: *sdk-ready-steps
 
   sdk-windows:
+    timeout-minutes: 113
     name: crysta SDK ready · Windows
     if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && needs.changes.outputs.full == 'true'
     needs: changes
@@ -212,6 +217,7 @@ jobs:
     steps: *sdk-ready-steps
 
   lint:
+    timeout-minutes: 4
     name: lint
     if: inputs.core_only != true
     runs-on: *linux
@@ -238,6 +244,7 @@ jobs:
   # every red of the platform (ADR-0121; the shard counts are tools/ci/ci-shards.json). audit, docs, notebooks and
   # the WebAssembly app restore the build job's native build; the system jobs its app.
   build-linux:
+    timeout-minutes: 69
     name: build · Linux
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.sdk-linux.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -298,6 +305,7 @@ jobs:
           app-id: ${{ vars.ENHANTICA_APP_ID }}
           private-key: ${{ secrets.CRYSTA_READ_KEY }}
       - name: Build the native code once (core-build, then edi_tests in the same tree)
+        timeout-minutes: 31
         id: build
         run: pixi run core-build
         env:
@@ -364,6 +372,7 @@ jobs:
           pixi run -e app --skip-deps python tools/ci/app_test_artifact.py restore \
             --folder build/earlier-app --run "$APP_RUN" --attempt "$APP_ATTEMPT" ${OBSERVER:+--observer}
       - name: Build the app host, the test runner and the image comparator
+        timeout-minutes: 43
         id: apphost
         if: ${{ !cancelled() && steps.inputs.outputs.run == 'true' && steps.build.outcome == 'success' }}
         env:
@@ -495,9 +504,9 @@ jobs:
           pixi run -e app --skip-deps app-build-recovery
 
   test-linux:
+    timeout-minutes: 255
     name: test · Linux · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.build-linux.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    timeout-minutes: 105
     environment: crysta-sdk
     needs: [changes, build-linux]
     env:
@@ -752,6 +761,7 @@ jobs:
           if-no-files-found: ignore
       # About 9 minutes on each platform, so main pushes, the nightly and manual runs only.
       - name: The app group's Python tests (tests/integration/app)
+        timeout-minutes: 147
         if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) && steps.onboarding.outcome == 'success')) }}
         run: pixi run --skip-deps group-app
         env:
@@ -761,9 +771,9 @@ jobs:
           EDI_UI_EVIDENCE: ${{ github.workspace }}/build/app/watchdog/runs
       # The app's own tests run only at night and in the release run.
       - name: The app's Qt Quick Test tier
+        timeout-minutes: 241
         if: ${{ steps.shard.outputs.app_tiers == 'true' && (runner.os != 'Windows' && (!cancelled() && (github.event_name == 'schedule' || inputs.release == true) && steps.apphost.outcome == 'success')) }}
         # Qt Test's own per-function limit is 5 min; 4 min (the slowest data row seen took 83 s) names a hung test.
-        timeout-minutes: 120
         env:
           QTEST_FUNCTION_TIMEOUT: '240000'
         run: pixi run -e app --skip-deps app-test
@@ -796,11 +806,11 @@ jobs:
         run: pixi run --skip-deps python -m pytest tests/system/py/test_distribution_licences.py -k "desktop or python or cli"
 
   static-linux:
+    timeout-minutes: 187
     name: static · Linux · ${{ matrix.shard }}
     # Beside the build, not after it: a part configures the app's tree itself and waits only for the native build
     # that `build · <platform>` hands on midway (edi-native), as its clang-tidy is the platform's longest path.
     if: ${{ !cancelled() && needs.changes.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.core_only != true }}
-    timeout-minutes: 120
     environment: crysta-sdk
     needs: [changes]
     env:
@@ -846,19 +856,23 @@ jobs:
         run: pixi run core-build
       # Configured as the build job configures, so the parts name the compile commands its list names.
       - name: Configure the app's build tree
+        timeout-minutes: 21
         if: steps.inputs.outputs.run == 'true'
         run: pixi run -e app app-build
         env:
           EDI_APP_CONFIGURE_ONLY: '1'
       - name: moc for every app target, which clang-tidy reads
+        timeout-minutes: 67
         id: moc
         if: steps.inputs.outputs.run == 'true'
         run: pixi run -e app --skip-deps app-moc
       # Each check runs after the other failed too, so one round lists every finding.
       - name: clang-tidy with the Clang Static Analyzer (zero findings)
+        timeout-minutes: 112
         if: ${{ !cancelled() && steps.moc.outcome == 'success' }}
         run: EDI_TIDY_JOBS="$(getconf _NPROCESSORS_ONLN)" pixi run -e cpp-lint cpp-tidy "$STATIC_PART"
       - name: cppcheck (zero findings)
+        timeout-minutes: 48
         if: ${{ !cancelled() && steps.moc.outcome == 'success' }}
         run: pixi run -e cpp-lint cpp-cppcheck "$STATIC_PART"
       - name: Keep the files the analyzers processed, for the platform's report
@@ -892,6 +906,7 @@ jobs:
           if-no-files-found: error
 
   report-linux:
+    timeout-minutes: 3
     name: report · Linux
     if: ${{ !cancelled() && needs.changes.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     needs: [changes, build-linux, test-linux, static-linux]
@@ -900,7 +915,6 @@ jobs:
       APP_PLATFORM: Linux
       STATIC_PARTS: ${{ needs.changes.outputs.static_linux }}
       STATIC_RESULT: ${{ needs.static-linux.result }}
-    timeout-minutes: 20
     steps: &report-steps
       - uses: actions/checkout@v5
         with:
@@ -1002,6 +1016,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'The two-thread witness (ThreadSanitizer)'
       - name: The app group's Python tests (tests/integration/app)
+        timeout-minutes: 147
         if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' && (github.event_name == 'push' || github.event_name == 'schedule' || inputs.release == true) }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -1013,6 +1028,7 @@ jobs:
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM"
 
   build-macos:
+    timeout-minutes: 165
     name: build · macOS
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.sdk-macos.result == 'success' && needs.changes.outputs.full == 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -1034,7 +1050,7 @@ jobs:
   test-macos:
     name: test · macOS · ${{ matrix.shard }}
     if: ${{ !cancelled() && needs.build-macos.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
-    timeout-minutes: 120
+    timeout-minutes: 255
     environment: crysta-sdk
     needs: [changes, build-macos]
     env:
@@ -1057,11 +1073,11 @@ jobs:
     steps: *test-steps
 
   static-macos:
+    timeout-minutes: 359
     name: static · macOS · ${{ matrix.shard }}
     # Beside the build, not after it: a part configures the app's tree itself and waits only for the native build
     # that `build · <platform>` hands on midway (edi-native), as its clang-tidy is the platform's longest path.
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.core_only != true }}
-    timeout-minutes: 180
     environment: crysta-sdk
     needs: [changes]
     env:
@@ -1082,6 +1098,7 @@ jobs:
     steps: *static-steps
 
   report-macos:
+    timeout-minutes: 3
     name: report · macOS
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     needs: [changes, build-macos, test-macos, static-macos]
@@ -1090,10 +1107,10 @@ jobs:
       APP_PLATFORM: macOS
       STATIC_PARTS: ${{ needs.changes.outputs.static_macos }}
       STATIC_RESULT: ${{ needs.static-macos.result }}
-    timeout-minutes: 20
     steps: *report-steps
 
   audit:
+    timeout-minutes: 109
     name: audit
     if: ${{ !cancelled() && needs.changes.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.core_only != true }}
     environment: crysta-sdk
@@ -1141,10 +1158,10 @@ jobs:
   # keeps its durations as an artifact, and on main the `system durations` job merges them for the
   # next run's split.
   system:
+    timeout-minutes: 264
     name: system · ${{ matrix.platform }} · ${{ matrix.part }}/3
     # System shards run at night and for releases (ADR-0121).
     if: ${{ !cancelled() && needs.changes.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && (github.event_name == 'schedule' || inputs.release == true) }}
-    timeout-minutes: 240
     environment: crysta-sdk
     # The tests that drive the app run the app and its test runner the app job built (edi-app-<platform>), so no
     # system job compiles them. Each platform waits for its own app job only (system-macos below).
@@ -1231,6 +1248,7 @@ jobs:
           key: test-durations-${{ runner.os }}-${{ github.run_id }}
           restore-keys: test-durations-${{ runner.os }}-
       - name: Tests (declared group, system part)
+        timeout-minutes: ${{ runner.os == 'macOS' && 345 || 259 }}
         run: pixi run system-tests-part ${{ matrix.part }} 3
         env:
           # Name every test over a second, so a slow one shows in the log.
@@ -1262,9 +1280,9 @@ jobs:
 
   # The macOS parts, after the macOS app job only; their steps are the Linux parts'.
   system-macos:
+    timeout-minutes: 359
     name: system · ${{ matrix.platform }} · ${{ matrix.part }}/3
     if: ${{ !cancelled() && needs.changes.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && (github.event_name == 'schedule' || inputs.release == true) }}
-    timeout-minutes: 240
     environment: crysta-sdk
     needs: [changes, build-macos]
     env:
@@ -1366,6 +1384,7 @@ jobs:
           key: test-durations-${{ runner.os }}-${{ github.run_id }}
 
   notebooks:
+    timeout-minutes: 111
     name: notebooks
     # Runs for every result-changing surface. It runs even when native or core fails, so one round lists
     # every failure; a fork's pull request skips it, as it skips the native job.
@@ -1450,6 +1469,7 @@ jobs:
         run: echo "Placeholder - the native easydiffraction CLI route is not yet exercised; the CLI projects run only through python -m edi fit (cli-python)."
 
   docs:
+    timeout-minutes: 123
     name: docs
     if: ${{ !cancelled() && needs.changes.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && inputs.core_only != true }}
     environment: crysta-sdk
@@ -1554,6 +1574,7 @@ jobs:
 
   # The Windows app and its static compile commands use the same MSVC installer configuration.
   build-windows:
+    timeout-minutes: 99
     name: build · Windows
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.sdk-windows.result == 'success' && needs.changes.outputs.full == 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     environment: crysta-sdk
@@ -1593,6 +1614,7 @@ jobs:
           platform: win-64
       - *crysta-source
       - name: Build the native code once (core-build, then edi_tests in the same tree)
+        timeout-minutes: 31
         id: build
         run: pixi run core-build
         env:
@@ -1673,6 +1695,7 @@ jobs:
           pixi run --manifest-path tools/installer/pixi.toml python tools/ci/windows_app_artifact.py
           --artifact build/earlier-app --work build/app-windows --run "$APP_RUN" --attempt "$APP_ATTEMPT"
       - name: Build the app with MSVC, warnings as errors
+        timeout-minutes: 73
         id: windows-build
         if: ${{ !cancelled() && steps.app-source.outcome == 'success' }}
         env:
@@ -1898,13 +1921,16 @@ jobs:
           pixi run --manifest-path tools/installer/pixi.toml python tools/ci/app-windows-build.py \
             --crysta-source .crysta --work build/app-windows --configure-only
       - name: moc for every app target, which clang-tidy reads
+        timeout-minutes: 67
         id: moc
         if: steps.inputs.outputs.run == 'true'
         run: pixi run --manifest-path tools/installer/pixi.toml bash tools/ci/app-moc.sh
       - name: clang-tidy with the Clang Static Analyzer (zero findings)
+        timeout-minutes: 112
         if: ${{ !cancelled() && steps.moc.outcome == 'success' }}
         run: pixi run -e cpp-lint cpp-tidy "$STATIC_PART"
       - name: cppcheck (zero findings)
+        timeout-minutes: 48
         if: ${{ !cancelled() && steps.moc.outcome == 'success' }}
         run: pixi run -e cpp-lint cpp-cppcheck "$STATIC_PART"
       - name: Keep the files the analyzers processed, for the platform's report
@@ -1917,6 +1943,7 @@ jobs:
           if-no-files-found: error
 
   report-windows:
+    timeout-minutes: 3
     name: report · Windows
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.full == 'true' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     needs: [changes, build-windows, test-windows, static-windows]
@@ -1925,7 +1952,6 @@ jobs:
       APP_PLATFORM: Windows
       STATIC_PARTS: ${{ needs.changes.outputs.static_windows }}
       STATIC_RESULT: ${{ needs.static-windows.result }}
-    timeout-minutes: 20
     steps: *report-steps
 
   # The app as a WebAssembly site (ADR-0023): the multithread kit, start page and isolation shim,
@@ -1933,6 +1959,7 @@ jobs:
   # kit, Eigen, Chrome) installs into the runner's ~/.cache/edi-wasm on each run. crysta is compiled for
   # wasm from the pinned SDK's source.
   build-webassembly:
+    timeout-minutes: 79
     name: build · WebAssembly
     # Browser input changes qualify the multithread kit and both isolation routes on pull requests too.
     if: &wasm-qualified ${{ !cancelled() && needs.changes.result == 'success' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && (github.event_name != 'pull_request' || needs.changes.outputs.wasm_build == 'true') && inputs.core_only != true }}
@@ -1979,6 +2006,7 @@ jobs:
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: pixi run --skip-deps ccache --zero-stats
       - name: Build the multithread kit and pack the site
+        timeout-minutes: 57
         id: site
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: pixi run -e app --skip-deps wasm-build
@@ -2179,11 +2207,11 @@ jobs:
           exit "$status"
 
   report-webassembly:
+    timeout-minutes: 2
     name: report · WebAssembly
     needs: [build-webassembly, test-webassembly, static-webassembly]
     if: ${{ !cancelled() && needs.build-webassembly.result != 'skipped' && github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) }}
     runs-on: *linux
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
         with:
@@ -2196,11 +2224,11 @@ jobs:
   # Always last: one table of every job's and step's result in the run summary, failing if any job failed, so one
   # run names every red at once.
   report:
+    timeout-minutes: 2
     name: Report
     needs: [changes, crysta-sdk, crysta, sdk-linux, sdk-macos, sdk-windows, lint, build-linux, test-linux, static-linux, report-linux, build-macos, test-macos, static-macos, report-macos, audit, system, system-macos, system-time, system-durations, notebooks, cli-native, docs, build-windows, test-windows, static-windows, report-windows, build-webassembly, test-webassembly, static-webassembly, report-webassembly]
     if: always()
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
         with:
