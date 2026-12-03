@@ -83,6 +83,7 @@ Column {
 
                 // Use the cell's leading padding for the box frame, keeping its value aligned with the column.
                 leadingInset: parameterBox.padding
+                leftPadding: leadingInset
 
                 SearchableComboBox {
                     id: parameterBox
