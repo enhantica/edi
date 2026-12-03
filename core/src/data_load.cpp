@@ -9,6 +9,7 @@
 
 #include "edi/background_estimate.hpp"
 #include "edi/calculation.hpp"
+#include "edi/display.hpp"
 
 namespace edi {
 
@@ -103,21 +104,21 @@ void check_regions(const DataLoadOptions& options) {
 
 std::vector<EssentialValue> essential_values(const ExperimentBase& experiment) {
     std::vector<EssentialValue> values;
+    const auto add = [&values](const char* item, double value, bool known, bool present = true, bool optional = false) {
+        values.push_back({item, label(item), units_label(item), value, known, present, optional});
+    };
     const InstrumentBase& instrument = experiment.instrument;
     if (carries_wavelength(experiment)) {
         // A powder's and a single crystal's alike. X-ray powder data adds the tube's second line and its intensity
         // ratio, asked with the wavelength and left empty for a single line.
         const OptionalParameter& wavelength = instrument.setup_wavelength;
         const bool known = wavelength && known_value(*wavelength);
-        values.push_back({kWavelengthItem, "Wavelength", "Å", wavelength ? wavelength->value.get() : 0.0, known,
-                          wavelength.has_value()});
+        add(kWavelengthItem, wavelength ? wavelength->value.get() : 0.0, known, wavelength.has_value());
         if (carries_doublet(experiment)) {
             const OptionalParameter& second = instrument.setup_wavelength_2;
             const OptionalParameter& ratio = instrument.setup_wavelength_2_to_1_ratio;
-            values.push_back({kWavelength2Item, "Second wavelength", "Å", second ? second->value.get() : 0.0, known,
-                              second.has_value(), true});
-            values.push_back({kWavelengthRatioItem, "Second to first intensity ratio", "", ratio ? ratio->value.get() : 0.0,
-                              known, ratio.has_value(), true});
+            add(kWavelength2Item, second ? second->value.get() : 0.0, known, second.has_value(), true);
+            add(kWavelengthRatioItem, ratio ? ratio->value.get() : 0.0, known, ratio.has_value(), true);
         }
     } else if (carries_dtof(experiment)) {
         // Time of flight: the d-to-TOF conversion an instrument file states (offset, linear DIFC, quadratic DIFA); the
@@ -125,10 +126,9 @@ std::vector<EssentialValue> essential_values(const ExperimentBase& experiment) {
         // category (its wavelength band is read from its reflections).
         const Parameter& linear = instrument.calib_d_to_tof_linear;
         const bool known = known_value(linear);
-        values.push_back({kDtofOffsetItem, "d to TOF, offset", "µs", instrument.calib_d_to_tof_offset.value.get(), known});
-        values.push_back({kDtofLinearItem, "d to TOF, linear (DIFC)", "µs/Å", linear.value.get(), known});
-        values.push_back({kDtofQuadraticItem, "d to TOF, quadratic (DIFA)", "µs/Å²",
-                          instrument.calib_d_to_tof_quadratic.value.get(), known});
+        add(kDtofOffsetItem, instrument.calib_d_to_tof_offset.value.get(), known);
+        add(kDtofLinearItem, linear.value.get(), known);
+        add(kDtofQuadraticItem, instrument.calib_d_to_tof_quadratic.value.get(), known);
     }
     return values;
 }
