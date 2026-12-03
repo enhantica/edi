@@ -19,6 +19,9 @@ EaElements.Dialog {
     property bool enterAccepts: false
     property real tutorialX: NaN
     property bool tutorialFooterAtEdge: false
+    // A full-width form or a row that can align to the left when its leading control is targeted.
+    property Item tutorialLeadingContent: null
+    property bool tutorialLeadingContentAtEdge: false
     // A modeless tool can designate its empty interior as available for a tutorial card.
     property bool tutorialAllowsEmptyArea: false
 
@@ -57,6 +60,27 @@ EaElements.Dialog {
         property: "rightPadding"
         value: EaStyle.Sizes.fontPixelSize / 2
         when: dialog.tutorialFooterAtEdge && target !== null
+    }
+
+    function makeTutorialLeadingSpace(item: Item): bool {
+        const content = dialog.tutorialLeadingContent;
+        if (dialog.tutorialLeadingContentAtEdge || !content || !item)
+            return false;
+        // Moving the row only helps controls already aligned to its leading edge.
+        if (Math.abs(ItemLocator.sceneRect(content).x - ItemLocator.sceneRect(item).x) > 1)
+            return false;
+        for (let ancestor = item.parent; ancestor; ancestor = ancestor.parent) {
+            if (ancestor === content) {
+                dialog.tutorialLeadingContentAtEdge = true;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    Binding on leftPadding {
+        value: EaStyle.Sizes.fontPixelSize / 2
+        when: dialog.tutorialLeadingContentAtEdge
     }
 
     Shortcut {

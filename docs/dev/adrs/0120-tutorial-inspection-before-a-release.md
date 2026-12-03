@@ -47,8 +47,10 @@ same class kept coming back in lessons not yet looked at.
    The walk records the missing arrow as a placement failure.
    Beside a dialog, the card wraps to fit the free side of the window when at least 12 em are available.
    If a control near the dialog's edge lacks room for the card, shift the dialog sideways when both fit in the
-   window and the card stays clear of the controls the step names. Narrower side padding during a tutorial keeps
-   full-width project fields, propagation-vector results and the account table within arrow reach from outside.
+   window and the card stays clear of the controls the step names. A dialog can move its leading form or action row
+   closer to the edge for a targeted step. This makes the Create project fields and the leading action in Help and
+   feedback reachable with the fixed arrow. Restore the original alignment and padding when the step ends.
+   The propagation-vector results and account table also narrow their side padding when the tutorial needs it.
    When the target is a standard dialog footer button, reduce the footer's side padding for that step so the
    fixed arrow reaches the full button from outside the dialog.
    In magnetic symmetry analysis, blank space can hold the card. The group boxes and list rows stay clear.
