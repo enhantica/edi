@@ -3044,7 +3044,7 @@ Popup {
             if (past(offset, panel.arrowOffset))
                 problems.push(`the arrow is displaced from its planned position on the card for ${panel.current.target}`);
             if (Math.abs(offset) > 0.5)
-                panel.inspectedArrowClamp = `${panel.current.target} ${panel.side} ${offset.toFixed(2)}`;
+                panel.inspectedArrowClamp = `${panel.current.target} ${panel.side} ${offset}`;
         }
         if (panel.intersects(r, outer))
             problems.push(`the card covers ${panel.current.target}`);
