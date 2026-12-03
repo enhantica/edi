@@ -1310,8 +1310,16 @@ print(markers[0].parent)`, saved, reopened, reopenControl || 'normal'], { encodi
           `${action} must show the desktop alternative for this selected file`);
         assert.equal(await evaluate('window.__ediBoundReads'), 0,
           `${action} must check the selected size before the browser reads any bytes`);
-        await send('Input.dispatchKeyEvent', {type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
-        await send('Input.dispatchKeyEvent', {type:'keyUp', key:'Escape', code:'Escape', windowsVirtualKeyCode:27});
+        // The size-limit dialog closes on an outside press. Use the already-selected tab.
+        await click(/^Experiment$/, 'tab', 'appBar.tab.experiment');
+        await waitBrowser(`(() => {
+          try {
+            return window.ediControlGeometry('webFiles.error.message').visible !== true;
+          } catch (error) {
+            if (/no visible item is named|no item is named/.test(error.message)) return true;
+            throw error;
+          }
+        })()`, 'The file-size dialog must close before the next picker can open');
         await waitAX(/Experiments \(1\)/);
       }
     }
