@@ -415,17 +415,12 @@ successors:
         step: step-07
         action: Compare the two sets of saved coefficients.
       gaussian-widths:
-        lesson: '3.9'
-        step: step-03
-        action: Check the instrument calibration parameters.
+        # Lesson 6.3 covers the data and the joint fit. Use the TOF reference for the individual profile terms.
+        reference: physics/parameters/#peak-broad-gauss-sigma-0
       lorentzian-width:
-        lesson: '3.9'
-        step: step-03
-        action: Check the instrument calibration parameters.
+        reference: physics/parameters/#peak-broad-lorentz-gamma-0
       peak-asymmetry:
-        lesson: '3.9'
-        step: step-03
-        action: Check the instrument calibration parameters.
+        reference: physics/parameters/#peak-rise-alpha-0
     overview:
       - absorption
       - atom-positions
@@ -549,6 +544,7 @@ successors:
         step: step-05
         action: Resume the scan.
       save-the-scan:
+        # Lesson 6.7 resumes the D20 scan. Lesson 6.5 teaches Save As with the LATP scan.
         lesson: '6.5'
         step: step-09
         action: Save the project.
@@ -705,14 +701,16 @@ successors:
         step: step-08
         action: Compare it with the earlier manual-tie fit.
       positions:
+        # The former SENJU position and displacement fits have no equivalent exercise on the same banks.
         lesson: '2.3'
         step: step-02
         action: Locate an independent oxygen coordinate.
       anisotropic-displacements:
-        lesson: '6.4'
-        step: step-08
-        action: Compare it with the earlier manual-tie fit.
+        lesson: '2.4'
+        step: step-02
+        action: Identify a site's ADP type.
       correlations:
+        # The LBCO fit teaches reading the correlation table with a different example.
         lesson: '3.5'
         step: step-02
         action: Find the La/Ba correlation.

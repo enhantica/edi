@@ -185,6 +185,9 @@ def _case_bookmarks(
 ) -> dict[str, str]:
     targets = {}
     for bookmark, route in routes.items():
+        if 'reference' in route:
+            targets[bookmark] = route['reference']
+            continue
         if 'guide' in route:
             if interface == 'app':
                 targets[bookmark] = route['guide']
