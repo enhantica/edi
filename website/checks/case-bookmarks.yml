@@ -46,6 +46,36 @@ deep_links:
     perform-the-analysis, report, add-the-relations, scales-every-site-isotropic,
     isotropic-displacements, positions, anisotropic-displacements, correlations]
 
+# Teaching destinations for split cases. The interface prefix follows the published step.
+teaching_targets:
+  pd-neut-cwl_lbco_simulation:
+    open-the-example: '1.2/#step-01'
+    define-the-project: '2.1/#step-01'
+    define-the-structure: '2.1/#step-02'
+    define-the-experiment: '2.2/#step-03'
+    report: '1.2/#step-03'
+  pd-neut-cwl_lbco-hrpt:
+    peak-widths: '3.3/#step-08'
+    displacements: '3.3/#step-10'
+    report: '3.4/#step-05'
+  pd-neut-tof_ncaf-wish:
+    gaussian-widths: 'physics/parameters/#peak-broad-gauss-sigma-0'
+    lorentzian-width: 'physics/parameters/#peak-broad-lorentz-gamma-0'
+    peak-asymmetry: 'physics/parameters/#peak-rise-alpha-0'
+  pd-neut-cwl_cosio-d20_scan-213f:
+    save-the-scan: '6.5/#step-09'
+    save-the-project: '6.5/#step-09'
+    resume: '6.7/#step-05'
+    report: '3.4/#step-05'
+  sc-neut-tof_taurine-senju:
+    add-the-relations: '6.4/#step-08'
+    extinction: '6.4/#step-02'
+    positions: '2.3/#step-02'
+    anisotropic-displacements: '2.4/#step-02'
+    isotropic-displacements: '2.4/#step-05'
+    scales-every-site-isotropic: '6.4/#step-09'
+    correlations: '3.5/#step-02'
+
 # Legacy public case-page headings. The first heading is the page title.
 pages:
   application/tutorials/cases/pd-neut-cwl_cosio-d20/: [
