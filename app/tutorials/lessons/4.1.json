@@ -184,13 +184,17 @@
           "tab": "extras"
         },
         {
-          "title": "Find the excluded marks",
-          "text": "In **Reflections**, 1 1 1 and 4 0 0 show an eraser in **Fit**. Lesson 4.2 opens a fresh copy and fits all 220 reflections.",
+          "title": "Check the eraser for 1 1 1",
+          "text": "In **Reflections**, check that **1 1 1** shows an eraser in the **Fit** column.",
           "page": "experiment",
           "target": "singleCrystal.reflections.fitUse:1 1 1",
-          "reads": [
-            "singleCrystal.reflections.fitUse:4 0 0"
-          ],
+          "tab": "extras"
+        },
+        {
+          "title": "Check the eraser for 4 0 0",
+          "text": "In **Reflections**, scroll to **4 0 0** and check for the eraser in **Fit**. Lesson 4.2 opens a fresh copy and fits all 220 reflections.",
+          "page": "experiment",
+          "target": "singleCrystal.reflections.fitUse:4 0 0",
           "tab": "extras"
         }
       ]

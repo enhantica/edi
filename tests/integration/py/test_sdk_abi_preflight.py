@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.fixtures.e09_t75_workflow import active
+from tests.fixtures.e09_t75_workflow import active, sdk_archive_outputs
 from tests.fixtures.fast_ci.workflow import run_shell, workflow_shell
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -250,14 +250,14 @@ def workflow_contract(steps):
     assert source['with']['sha'] == '${{ needs.resolve.outputs.sha }}', (
         'ABI admission consumes the exact resolved source commit and its lock'
     )
-    for hit in ('true', 'false'):
-        outputs = {('cache', 'cache-hit'): hit}
+    for hit, reuse in [('true', 'skipped'), ('false', 'success'), ('false', 'failure')]:
+        outputs = sdk_archive_outputs(steps, hit=hit, reuse=reuse)
         assert active(python, 'pull_request', outputs=outputs) and active(
             source, 'pull_request', outputs=outputs
         ), 'Warm publication still needs metadata Python and committed source filtering'
-        assert active(preflight, 'pull_request', outputs=outputs) == (hit == 'false'), (
-            'Only cold builds run early ABI admission; warm archives retain manifest checks'
-        )
+        assert active(preflight, 'pull_request', outputs=outputs) == (
+            hit == 'false' and reuse == 'failure'
+        ), 'Only cold builds run early ABI admission; warm archives retain manifest checks'
     return preflight
 
 
@@ -276,7 +276,7 @@ def test_workflow_preflight_orders_cold_build_and_rejects_reordered_or_warm_admi
             else:
                 setup.pop('id')
         elif defect == 'warm':
-            changed[index]['if'] = "steps.cache.outputs.cache-hit == 'true'"
+            changed[index]['if'] = "steps.cache.outputs.cache-hit != 'true'"
         else:
             step = changed.pop(index)
             changed.insert(0 if defect == 'early' else len(changed), step)

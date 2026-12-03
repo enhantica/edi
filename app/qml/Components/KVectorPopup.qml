@@ -46,9 +46,16 @@ AppDialog {
     property string refusal: ""
 
     title: qsTr("Possible propagation vectors")
-    // Keep a full-width result row within arrow reach from outside the dialog.
+    // Give the arrow access to a full-width result row without changing padding for other targets.
     leftPadding: EaStyle.Sizes.fontPixelSize * (AppState.tutorialRunning ? 1.5 : 2)
-    rightPadding: leftPadding
+    rightPadding: tutorialTrailingContentAtEdge ? EaStyle.Sizes.fontPixelSize / 2 : leftPadding
+
+    function makeTutorialSpace(target: Item, space: real): bool {
+        if (popup.tutorialTrailingContentAtEdge || !(target instanceof TableRow))
+            return false;
+        popup.tutorialTrailingContentAtEdge = true;
+        return true;
+    }
     // As tall as its rows, up to the height that keeps the navigation bar and the status bar clear, centred on the
     // window as the app's other dialogs are.
     readonly property real maximumHeight: parent ? parent.height - 2 * (EaStyle.Sizes.appBarHeight + EaStyle.Sizes.fontPixelSize) : AppSizes.unit * 34

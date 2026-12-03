@@ -3890,18 +3890,33 @@ ScanPlaces scan_places(const ScanDatasets& datasets) {
     return places;
 }
 
-std::string_view scan_derived_column_units(std::string_view name) {
+static std::string_view scan_derived_column_uid(std::string_view name) {
     if (name.ends_with(".spherical_modulus")) {
-        return "μB";
+        return "atom_site_moment.spherical_modulus";
     }
-    if (name.ends_with(".spherical_polar") || name.ends_with(".spherical_azimuthal")) {
-        return "deg";
+    if (name.ends_with(".spherical_polar")) {
+        return "atom_site_moment.spherical_polar";
+    }
+    if (name.ends_with(".spherical_azimuthal")) {
+        return "atom_site_moment.spherical_azimuthal";
+    }
+    if (name.ends_with(".weight_fraction")) {
+        return "linked_structure.weight_fraction";
     }
     return {};
 }
 
+std::string_view scan_derived_column_units(std::string_view name) {
+    const std::string_view uid = scan_derived_column_uid(name);
+    if (uid.empty()) {
+        return {};
+    }
+    const auto* item = crysta::find_dictionary_item(uid);
+    return item != nullptr ? std::string_view(item->display_units) : std::string_view{};
+}
+
 bool scan_derived_column(const std::string& name) {
-    return !scan_derived_column_units(name).empty() || name.ends_with(".weight_fraction");
+    return !scan_derived_column_uid(name).empty();
 }
 
 std::string scan_row_file(const ScanResultIndex& index, const std::vector<std::string>& cells) {
