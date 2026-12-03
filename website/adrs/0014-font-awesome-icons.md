@@ -15,6 +15,8 @@ The font `assets/gui-icons/fontawesome-5-solid.otf` remains the single source. `
 
 Zensical also bundles Font Awesome 7.3.1 as SVG. It is not used: names mostly match, but `vector-square` is missing and drawings may differ from the application's, and a theme update could change them.
 
+The documentation sidebar centres SVGs and font glyphs in one fixed-width leading column. Every navigation row reserves that column so labels align at each visual nesting level.
+
 ## Exceptions
 
 - Brand logos stay in their own sets, because Solid has none: Python and Jupyter (`simple`), browsers and download platforms (`fontawesome/brands`).
