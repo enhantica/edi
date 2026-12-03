@@ -50,6 +50,11 @@ std::string share_refusal(const Project& project, const Parameter& parameter);
 /// flag is left as it is. Refuses (std::invalid_argument) a dependent and a parameter the project does not name.
 void set_parametric_shared(Project& project, Parameter& parameter, bool shared);
 
+/// ADR-0116: shares every parameter of `parameters` in one action. The whole action is checked before anything changes
+/// (edi ADR-0126): each parameter's entry rules, and every value a new group writes to its copies, together. A refusal
+/// throws std::invalid_argument and nothing has changed. Returns the copies new groups take their value from, in order.
+std::vector<Parameter*> share_parameters(Project& project, const std::vector<Parameter*>& parameters);
+
 /// ADR-0116: the parameters sharing one value with `parameter`: in a joint fit (no scan declared) the same path in every
 /// experiment, when shared; otherwise the parameter alone.
 std::vector<Parameter*> shared_group(Project& project, Parameter& parameter);

@@ -458,12 +458,29 @@ std::string group_key(const Project& project, const std::vector<NamedParameter>&
     return name;
 }
 
-// The refusal of writing `source`'s value to every other member (value_write_refusal); empty when each accepts it.
-std::string peer_write_refusal(const Project& project, const std::vector<Parameter*>& members, const Parameter& source) {
-    ValueWrites writes;
-    for (const Parameter* member : members)
+using Writes = std::vector<std::pair<Parameter*, double>>;
+
+// The refusal of `writes` as assign_value makes them: each value's range and entry rule (a wavelength above 0), then
+// what every experiment they reach needs of its calibration items together (value_write_refusal). Empty when all are
+// accepted, so a writer that checks here first never stops part way.
+std::string assignment_refusal(const Project& project, const Writes& writes) {
+    ValueWrites checked;
+    for (const auto& [parameter, value] : writes) {
+        try {
+            check_enterable(parameter->spec, value);
+            check_admissible(parameter->spec, value, parameter->spec != nullptr ? parameter->spec->name : "value");
+        } catch (const std::exception& refusal) {
+            return refusal.what();
+        }
+        checked.emplace_back(parameter, value);
+    }
+    return value_write_refusal(&project, checked);
+}
+
+// Sharing writes `source`'s value to every other member.
+void add_peer_writes(Writes& writes, const std::vector<Parameter*>& members, const Parameter& source) {
+    for (Parameter* member : members)
         if (member != &source) writes.emplace_back(member, source.value.get());
-    return value_write_refusal(&project, writes);
 }
 
 std::vector<Parameter*> group_members(Project& project, const std::string& key) {
@@ -599,75 +616,103 @@ const Parameter* shared_leader(const Project& project, const Parameter& paramete
     return nullptr;
 }
 
-void set_parametric_shared(Project& project, Parameter& parameter, bool shared) {
-    if (shared) {
-        if (const std::string refusal = share_refusal(project, parameter); !refusal.empty()) {
-            const std::optional<std::string> any = any_name_of(project, parameter);
-            throw std::invalid_argument((any ? *any : std::string("parameter")) + " cannot be shared: " + refusal);
+namespace {
+
+// A group a Shared action creates: the copy it was ticked on, the name it is listed under, and its copies.
+struct NewGroup {
+    Parameter* source;
+    std::string key;
+    std::vector<Parameter*> members;
+};
+
+std::invalid_argument share_refused(const Project& project, const Parameter& parameter, const std::string& reason) {
+    const std::optional<std::string> any = any_name_of(project, parameter);
+    return std::invalid_argument((any ? *any : std::string("parameter")) + " cannot be shared: " + reason);
+}
+
+// Everything one Shared action does, decided before anything changes: every parameter passes the entry rules, and the
+// values the new groups write to their copies are checked together, so a calibration pair two groups write is checked
+// as they leave it (edi ADR-0126). A refusal throws and nothing has changed.
+std::vector<NewGroup> plan_sharing(Project& project, const std::vector<Parameter*>& parameters) {
+    std::vector<NewGroup> plan;
+    Writes writes;
+    for (Parameter* parameter : parameters) {
+        if (const std::string refusal = share_refusal(project, *parameter); !refusal.empty())
+            throw share_refused(project, *parameter, refusal);
+        const std::optional<std::string> name = unique_name_of(project, *parameter);
+        if (!name) throw std::invalid_argument("only a parameter of the project that a fit can vary can be shared");
+        // A group already shared stays as it is: ticking Shared again, or on another of its copies, takes no value from
+        // the copy. The same holds for a group this action shares on an earlier copy.
+        if (shared_row(project, group_key(project, named_parameters(project), *name))) continue;
+        const bool planned = std::any_of(plan.begin(), plan.end(), [parameter](const NewGroup& group) {
+            return std::find(group.members.begin(), group.members.end(), parameter) != group.members.end();
+        });
+        if (planned) continue;
+        // A new group is listed under the row Shared was ticked on, which then carries it.
+        NewGroup group{parameter, *name, group_members(project, *name)};
+        // One value for the group where sharing takes effect: the ticked copy's.
+        if (active(project)) {
+            add_peer_writes(writes, group.members, *parameter);
+            if (const std::string refusal = assignment_refusal(project, writes); !refusal.empty())
+                throw share_refused(project, *parameter, refusal);
         }
+        plan.push_back(std::move(group));
     }
-    const std::optional<std::string> name = unique_name_of(project, parameter);
-    if (!name) {
-        if (shared) {
-            throw std::invalid_argument("only a parameter of the project that a fit can vary can be shared");
-        }
-        return;
-    }
-    std::string key = group_key(project, named_parameters(project), *name);
-    // A new group is listed under the row Shared was ticked on, which then carries it.
-    if (shared && !shared_row(project, key)) key = *name;
-    if (!shared) {
-        if (const std::optional<std::size_t> row = shared_row(project, key)) {
-            project.sequential_fit.shared.erase_at(*row);
-            // The group's start was the whole series' one; unshared it would become one point's, so it goes.
-            for (std::size_t i = project.sequential_fit.starts.size(); i-- > 0;) {
-                if (project.sequential_fit.starts[i]->parameter_unique_name.value() == key) {
-                    project.sequential_fit.starts.erase_at(i);
-                }
-            }
-        }
-        return;
-    }
-    // A group already shared stays as it is: ticking Shared again, or on another of its copies, takes no value from
-    // the copy (a bulk edit reaches every copy of a group it has just shared).
-    if (shared_row(project, key)) {
-        return;
-    }
-    // Sharing writes the shown row's value to every other copy, so each copy's experiment must accept it (edi ADR-0126):
-    // checked before the group, its starts or any value changes.
-    if (active(project)) {
-        if (const std::string refusal = peer_write_refusal(project, group_members(project, key), parameter);
-            !refusal.empty()) {
-            const std::optional<std::string> any = any_name_of(project, parameter);
-            throw std::invalid_argument((any ? *any : std::string("parameter")) + " cannot be shared: " + refusal);
-        }
-    }
-    {
-        ParametricSharedParameter row;
-        row.parameter_unique_name = key;
-        project.sequential_fit.shared.push_back(row);
-    }
-    // A shared parameter has one value, the template's: the points' own starts for it go (Undo keeps them).
+    return plan;
+}
+
+void erase_starts(Project& project, const std::string& key) {
     for (std::size_t i = project.sequential_fit.starts.size(); i-- > 0;) {
         if (project.sequential_fit.starts[i]->parameter_unique_name.value() == key) {
             project.sequential_fit.starts.erase_at(i);
         }
     }
-    // One value and one free flag for the group (only where sharing takes effect): the shown row's value, and free if
-    // any copy was free (ADR-0116).
-    if (!active(project)) {
-        return;
-    }
-    const std::vector<Parameter*> members = group_members(project, key);
-    const Parameter& source = parameter;
-    const double value = source.value.get();
-    bool free = source.free.get();
-    for (const Parameter* member : members) free = free || member->free.get();
-    for (Parameter* member : members) {
-        if (member != &source) assign_value(*member, value);
+}
+
+// A planned group: its row, and, where sharing takes effect, the ticked copy's value and one free flag, free if any
+// copy was free (ADR-0116). Checked by plan_sharing, so no write here is refused.
+void create_group(Project& project, const NewGroup& group) {
+    ParametricSharedParameter row;
+    row.parameter_unique_name = group.key;
+    project.sequential_fit.shared.push_back(row);
+    // A shared parameter has one value, the template's: the points' own starts for it go (Undo keeps them).
+    erase_starts(project, group.key);
+    if (!active(project)) return;
+    const double value = group.source->value.get();
+    bool free = group.source->free.get();
+    for (const Parameter* member : group.members) free = free || member->free.get();
+    for (Parameter* member : group.members) {
+        if (member != group.source) assign_value(*member, value);
         if (member->free.get() != free) member->free = free;
     }
-    if (parameter.free.get() != free) parameter.free = free;
+    if (group.source->free.get() != free) group.source->free = free;
+}
+
+}  // namespace
+
+std::vector<Parameter*> share_parameters(Project& project, const std::vector<Parameter*>& parameters) {
+    const std::vector<NewGroup> plan = plan_sharing(project, parameters);
+    std::vector<Parameter*> sources;
+    for (const NewGroup& group : plan) {
+        create_group(project, group);
+        sources.push_back(group.source);
+    }
+    return sources;
+}
+
+void set_parametric_shared(Project& project, Parameter& parameter, bool shared) {
+    if (shared) {
+        (void)share_parameters(project, {&parameter});
+        return;
+    }
+    const std::optional<std::string> name = unique_name_of(project, parameter);
+    if (!name) return;
+    const std::string key = group_key(project, named_parameters(project), *name);
+    if (const std::optional<std::size_t> row = shared_row(project, key)) {
+        project.sequential_fit.shared.erase_at(*row);
+        // The group's start was the whole series' one; unshared it would become one point's, so it goes.
+        erase_starts(project, key);
+    }
 }
 
 bool set_group_free(Project& project, Parameter& parameter, bool free) {
@@ -685,9 +730,7 @@ void set_group_value(Project& project, Parameter& parameter, double value) {
 }
 
 void write_values(Project& project, const std::vector<std::pair<Parameter*, double>>& writes) {
-    ValueWrites checked;
-    for (const auto& [parameter, value] : writes) checked.emplace_back(parameter, value);
-    if (const std::string refusal = value_write_refusal(&project, checked); !refusal.empty())
+    if (const std::string refusal = assignment_refusal(project, writes); !refusal.empty())
         throw std::invalid_argument(refusal);
     for (const auto& [parameter, value] : writes) assign_value(*parameter, value);
 }
@@ -736,12 +779,12 @@ std::vector<std::string> settle_parametric_shared(Project& project) {
             keys.push_back(key);
         }
     }
-    while (!project.sequential_fit.shared.empty()) {
-        project.sequential_fit.shared.erase_at(project.sequential_fit.shared.size() - 1);
-    }
+    // Every group's value writes are decided before any row or value changes, together with those of the groups
+    // admitted before it, so a calibration pair two groups write is checked as they leave it (edi ADR-0126). A group
+    // whose writes are refused is dropped, and no copy is changed.
+    std::vector<NewGroup> admitted;
+    Writes writes;
     for (const std::string& key : keys) {
-        // The group takes the listed parameter's value, and is free if any copy is, where
-        // sharing takes effect.
         const std::vector<Parameter*> members = group_members(project, key);
         // The listed parameter is the member whose name the group is kept under.
         Parameter* listed = nullptr;
@@ -751,30 +794,39 @@ std::vector<std::string> settle_parametric_shared(Project& project) {
                 if (member == each.parameter) listed = member;
             }
         }
-        // A group whose value another copy's experiment refuses (edi ADR-0126) is dropped, and no copy is changed.
-        if (active(project) && members.size() > 1 && listed != nullptr) {
-            if (const std::string refusal = peer_write_refusal(project, members, *listed); !refusal.empty()) {
+        const bool takes_value = active(project) && members.size() > 1 && listed != nullptr;
+        if (takes_value) {
+            Writes with = writes;
+            add_peer_writes(with, members, *listed);
+            if (const std::string refusal = assignment_refusal(project, with); !refusal.empty()) {
                 notes.push_back("shared parameter '" + key + "' dropped: " + refusal);
                 continue;
             }
+            writes = std::move(with);
         }
+        admitted.push_back({takes_value ? listed : nullptr, key, members});
+    }
+    while (!project.sequential_fit.shared.empty()) {
+        project.sequential_fit.shared.erase_at(project.sequential_fit.shared.size() - 1);
+    }
+    for (const NewGroup& group : admitted) {
         ParametricSharedParameter row;
-        row.parameter_unique_name = key;
+        row.parameter_unique_name = group.key;
         project.sequential_fit.shared.push_back(row);
-        if (active(project) && members.size() > 1 && listed != nullptr) {
-            bool free = false;
-            for (const Parameter* member : members) free = free || member->free.get();
-            const double value = listed->value.get();
-            for (Parameter* member : members) {
-                if (member->free.get() != free || member->value.get() != value) {
-                    notes.push_back("shared parameter '" + key + "': every experiment takes its value and free flag");
-                    break;
-                }
+        // The group takes the listed parameter's value, and is free if any copy is, where sharing takes effect.
+        if (group.source == nullptr) continue;
+        bool free = false;
+        for (const Parameter* member : group.members) free = free || member->free.get();
+        const double value = group.source->value.get();
+        for (const Parameter* member : group.members) {
+            if (member->free.get() != free || member->value.get() != value) {
+                notes.push_back("shared parameter '" + group.key + "': every experiment takes its value and free flag");
+                break;
             }
-            for (Parameter* member : members) {
-                if (member != listed) assign_value(*member, value);
-                member->free = free;
-            }
+        }
+        for (Parameter* member : group.members) {
+            if (member != group.source) assign_value(*member, value);
+            member->free = free;
         }
     }
     // ADR-0116: a start for a name the project does not hold or a dependent's is dropped. A shared parameter's start is

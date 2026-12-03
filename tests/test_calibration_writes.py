@@ -115,3 +115,73 @@ def test_a_stored_group_is_dropped_when_its_activation_is_refused():
     assert not first.instrument.setup_wavelength_2.shared
     assert first.instrument.setup_wavelength_2.value == pytest.approx(1.5444)
     assert second.instrument.setup_wavelength_2.value == 0.0
+
+
+def _with_offset(text: str, offset: float) -> str:
+    return re.sub(
+        r'(?m)^_instrument\.calib_twotheta_offset .*$',
+        f'_instrument.calib_twotheta_offset {offset}',
+        text,
+    )
+
+
+def _stored_groups(order: tuple[str, ...]):
+    """Two groups stored while the fit is single: the offset, which both experiments accept,
+    and the second wavelength, whose 0 the first experiment refuses once sharing takes effect."""
+    project = edi.Project.load(str(_PROJECT))
+    text = _LAB.read_text(encoding='utf-8')
+    single = _with_offset(re.sub(r'(?m)^data_lab$', 'data_single', text), 0.01)
+    project.experiments.add_from_cif_str(_with_pair(single, 0.0, 0.0))
+    first, second = project.experiments['lab'], project.experiments['single']
+    for name in order:
+        getattr(second.instrument, name).shared = True
+    return project, first, second
+
+
+@pytest.mark.parametrize(
+    'order',
+    [
+        ('calib_twotheta_offset', 'setup_wavelength_2'),
+        ('setup_wavelength_2', 'calib_twotheta_offset'),
+    ],
+)
+def test_activation_keeps_the_accepted_group_and_drops_the_refused_one(order):
+    project, first, second = _stored_groups(order)
+    project.fitting_mode = 'joint'
+    assert first.instrument.calib_twotheta_offset.shared
+    assert first.instrument.calib_twotheta_offset.value == pytest.approx(0.01)
+    assert not first.instrument.setup_wavelength_2.shared
+    assert first.instrument.setup_wavelength_2.value == pytest.approx(1.5444)
+    assert second.instrument.setup_wavelength_2.value == 0.0
+
+
+def test_reopening_a_joint_project_drops_only_the_refused_group(tmp_path):
+    project, _, _ = _stored_groups(('setup_wavelength_2', 'calib_twotheta_offset'))
+    project.save_as(str(tmp_path / 'project'))
+    analysis = tmp_path / 'project' / 'analysis' / 'analysis.edi'
+    text = analysis.read_text(encoding='utf-8')
+    analysis.write_text(text.replace('_fitting_mode.type single', '_fitting_mode.type joint'))
+
+    reopened = edi.Project.load(str(tmp_path / 'project'))
+    first = reopened.experiments['lab']
+    assert reopened.fitting_mode == 'joint'
+    assert first.instrument.calib_twotheta_offset.shared
+    assert first.instrument.calib_twotheta_offset.value == pytest.approx(0.01)
+    assert not first.instrument.setup_wavelength_2.shared
+    assert first.instrument.setup_wavelength_2.value == pytest.approx(1.5444)
+
+
+def test_sharing_a_zero_first_wavelength_changes_nothing():
+    project = edi.Project.load(str(_PROJECT))
+    text = _LAB.read_text(encoding='utf-8')
+    project.experiments.add_from_cif_str(re.sub(r'(?m)^data_lab$', 'data_single', text))
+    first, second = project.experiments['lab'], project.experiments['single']
+    project.fitting_mode = 'joint'
+    # A model built in Python may hold a first wavelength of 0 while it is set up.
+    first.instrument.setup_wavelength.value = 0.0
+
+    with pytest.raises(ValueError, match='above 0'):
+        first.instrument.setup_wavelength.shared = True
+    assert not first.instrument.setup_wavelength.shared
+    assert not second.instrument.setup_wavelength.shared
+    assert second.instrument.setup_wavelength.value == pytest.approx(1.54056)

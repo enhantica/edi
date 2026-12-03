@@ -819,24 +819,33 @@ class Edit {
     static Edit parameters_shared(Project& project, std::vector<std::string> names, bool shared,
                                   std::optional<std::string> at = std::nullopt) {
         return Edit([&project, names = std::move(names), shared, at = std::move(at)] {
+            std::vector<Parameter*> parameters;
             for (const std::string& name : names) {
                 for (const NamedSlot& slot : named_slots(project)) {
                     if (slot.unique_name != name) continue;
-                    const bool was = parametric_shared(project, *slot.parameter);
-                    const double shown = slot.parameter->value.get();
-                    set_parametric_shared(project, *slot.parameter, shared);
-                    if (shared && !was && at && parametric_shared(project, *slot.parameter)) {
-                        const Parameter* leader = shared_leader(project, *slot.parameter);
-                        for (const NamedSlot& listed : named_slots(project)) {
-                            if (listed.parameter != leader) continue;
-                            ParametricFitStart row;
-                            row.point = *at;
-                            row.parameter_unique_name = listed.unique_name;
-                            row.value = shown;
-                            project.sequential_fit.starts.push_back(std::move(row));
-                        }
-                    }
+                    parameters.push_back(slot.parameter);
                     break;
+                }
+            }
+            if (!shared) {
+                for (Parameter* parameter : parameters) set_parametric_shared(project, *parameter, false);
+                return;
+            }
+            std::vector<double> shown;
+            for (const Parameter* parameter : parameters) shown.push_back(parameter->value.get());
+            // Every group is checked before the first changes (share_parameters), so a refused one leaves none.
+            const std::vector<Parameter*> sources = share_parameters(project, parameters);
+            if (!at) return;
+            for (Parameter* source : sources) {
+                const auto index = std::find(parameters.begin(), parameters.end(), source) - parameters.begin();
+                const Parameter* leader = shared_leader(project, *source);
+                for (const NamedSlot& listed : named_slots(project)) {
+                    if (listed.parameter != leader) continue;
+                    ParametricFitStart row;
+                    row.point = *at;
+                    row.parameter_unique_name = listed.unique_name;
+                    row.value = shown[static_cast<std::size_t>(index)];
+                    project.sequential_fit.starts.push_back(std::move(row));
                 }
             }
         });
