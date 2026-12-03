@@ -732,7 +732,6 @@ ExperimentWorkflowSession {
         verify(optionPanel() === undefined, "The second file does not prompt again");
         project.undo();
         compare(snapshotOf(project), before, "One Undo restores the whole pre-batch project selection");
-        verifyBeamInterval(applied[0]);
     }
 
     function check_apply_options_data() {

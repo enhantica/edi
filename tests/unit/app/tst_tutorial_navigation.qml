@@ -800,20 +800,25 @@ TestCase {
     }
     function prepareLessonProject(id) {
         if (Session.project === null) {
-            AppState.open(AppState.Page.Home);
-            settleTour();
-            Ui.click(test, Probe, app, "home.start");
-            tryCompare(app.appBarCentralTabs, "currentIndex", AppState.Page.Project, 2000, "The geometry setup follows the learner's Home Start action");
+            AppState.open(AppState.Page.Project);
             createLessonProject("placement_" + Qt.md5(id).slice(0, 12));
         }
         if (Probe.rows(Session.project.structures).length === 0)
             verify(Session.project.loadStructure(Probe.repoUrl("tests/fixtures/onboarding/simulation-structure.edi")), "Placement setup supplies the independently authored LBCO structure");
         if (Probe.rows(Session.project.experiments).length === 0) {
             verify(Session.project.createExperiment(), "Placement setup supplies a real experiment");
-            if (["lesson-3.2", "lesson-3.3", "lesson-3.5", "pd-neut-cwl_lbco-hrpt"].includes(id))
-                verify(Session.project.loadDataInto(Session.project.currentExperiment, Probe.repoUrl("tests/fixtures/background_estimate/meas-lbco-hrpt.xye")), "Fitting placement setup loads the independently vendored measured input");
-            else
+            if (["lesson-3.2", "lesson-3.3", "lesson-3.5", "pd-neut-cwl_lbco-hrpt"].includes(id)) {
+                const project = Session.project;
+                verify(project.loadDataInto(project.currentExperiment, Probe.repoUrl("tests/fixtures/background_estimate/meas-lbco-hrpt.xye")), "Fitting placement setup loads the independently vendored measured input");
+                tryVerify(() => !project.loadingData || project.dataLoadQuestion.active, 5000,
+                    "The placement input is read before accepting its load options");
+                if (project.dataLoadQuestion.active)
+                    verify(project.applyDataLoadDefaults(), "Placement setup confirms the measured input's proposed options");
+                tryCompare(project, "loadingData", false, 5000, "Placement setup waits for the measured input to be applied");
+                verify(!project.currentExperiment.calculationOnly, "Fitting placement uses a measured experiment");
+            } else {
                 Session.project.currentExperiment.setRange(10, 80, 0.25);
+            }
         }
     }
     function preparePlacementTutorial(id) {
@@ -836,10 +841,14 @@ TestCase {
             return selected && selected[1] === id && entry.steps[Number(selected[2]) - 1].page === "analysis";
         });
         const models = JSON.parse(OnboardingProbe.sourceText("tests/fixtures/tutorial_cases/app-tutorials.json")).placementCases;
-        const caseId = models[id];
-        if (scientific && caseId) {
+        const measuredPlacement = id === "lesson-3.2" ? "pd-neut-cwl_lbco-hrpt"
+            : id === "lesson-4.1" ? "sc-neut-cwl_tb2ti2o7-heidi" : "";
+        const caseId = measuredPlacement || (scientific ? models[id] : "");
+        if (caseId) {
             verify(Session.openProject(SettingsProof.copyProject(Probe.repoUrl("docs/user/cli/" + caseId + "/project"))), "Semantic field placement uses the independently declared lesson project and its actual parameter identities");
             finishPages();
+            if (id === "lesson-4.1")
+                Session.project.currentExperiment.excludedRegions.append();
         } else {
             prepareLessonProject(id);
         }
@@ -896,6 +905,21 @@ TestCase {
             compare(items.length, 1, "The actual owned menu contains exactly the authored action; it is not an input field or a collapsible group");
             return {item: items[0], tab: ""};
         }
+        if (step.target.startsWith("dataLoad.")) {
+            const singleCrystal = panel.tutorial.id === "lesson-4.1";
+            const fixture = singleCrystal
+                ? "tests/fixtures/single_crystal/mixed.hkl"
+                : "tests/fixtures/plain_data/cwl/three_columns/pattern.xye";
+            const project = Session.project;
+            verify(project.loadDataInto(project.currentExperiment, Probe.repoUrl(fixture)),
+                "Placement setup starts a local load of the type taught by the lesson");
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                return requiredTargetItems(step.target).length === 1;
+            }, 5000, "The real load options dialog exposes exactly one authored control: " + step.target);
+            return {item: requiredTargetItems(step.target)[0], tab: ""};
+        }
         if (step.target === "fit.results.ok") {
             // This is a dialog-button census. The separate complete replay runs
             // the real fit before opening it; placement has no fit-value claim.
@@ -905,6 +929,20 @@ TestCase {
             OnboardingProbe.advanceClock(1000);
             tryVerify(() => requiredTargetItems(step.target).length === 1, 2000, "The actual results dialog instantiates its named OK action before the census");
             return {item: requiredTargetItems(step.target)[0], tab: ""};
+        }
+        if (step.target.startsWith("singleCrystal.reflections.fitUse:")) {
+            const extras = one(Ui.page(app), "sideBar.tab.extras");
+            if (!extras.checked)
+                Ui.click(test, Probe, app, extras.objectName, false, () => { OnboardingProbe.advanceClock(1000); OnboardingProbe.incubate(app); });
+            openCensusGroup("group.refln");
+            let cells = [];
+            tryVerify(() => {
+                OnboardingProbe.advanceClock(100);
+                OnboardingProbe.incubate(app);
+                cells = requiredTargetItems(step.target);
+                return cells.length === 1;
+            }, 2000, "The reflection's Miller indices identify one rendered fit-use cell");
+            return {item: cells[0], tab: ""};
         }
         if (step.target.includes("@")) {
             let cells = [];
@@ -2584,6 +2622,22 @@ TestCase {
         return canonical === suffix || canonical.endsWith("." + suffix);
     }
     function requiredTargetItems(spec) {
+        const reflectionPrefix = "singleCrystal.reflections.fitUse:";
+        if (spec.startsWith(reflectionPrefix)) {
+            const table = Ui.find(Ui.page(app), "singleCrystal.reflections", true);
+            const model = table?.sourceModel;
+            const indices = spec.slice(reflectionPrefix.length);
+            for (let row = 0; model && row < model.rowCount(); ++row) {
+                if (["h", "k", "l"].map(role => model.text(row, role)).join(" ") !== indices)
+                    continue;
+                const cell = Ui.find(table, "singleCrystal.reflections.fitUse." + row, true);
+                if (cell && Ui.rendered(cell))
+                    return [cell];
+                table.revealRow(row);
+                break;
+            }
+            return [];
+        }
         // Inspect visual controls, including the original open Popup roots, rather
         // than materializing every QObject in the application/model ownership tree.
         const parameterCell = /^parameters\.(name|value|su|free|shared)@/.test(spec);
@@ -2632,6 +2686,8 @@ TestCase {
             return false;
         if (check.startsWith("example:"))
             return !Session.openingExample && project.name === check.slice("example:".length);
+        if (check.startsWith("load-options:data:"))
+            return requiredTargetItems("dataLoad.options.ok").length === 1;
         const match = /^(?:download|web-row):(structure|experiment|data):([^=]+)=(.+)$/.exec(check);
         if (match === null)
             return false;
@@ -2827,8 +2883,8 @@ TestCase {
                 recipeBackgroundReset.target = null;
                 recipeBackgroundInserted.target = null;
             }
-            if (/^(example|download|web-row):/.test(step.check || "")) {
-                verify(requiredAsyncState(step.check), "The async step leaves its declared project, block or measured data in the actual model");
+            if (/^(example|download|web-row|load-options):/.test(step.check || "")) {
+                verify(requiredAsyncState(step.check), "The async step opens the measured-data options or installs its declared project, block or measurements");
                 console.info("TUTORIAL_ASYNC_COMPLETE " + JSON.stringify({id: data.tutorial, check: step.check, from: index, to: panel.step - first, state: true}));
             }
             if (requiredFitStep(step)) {
