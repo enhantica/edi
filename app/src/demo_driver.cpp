@@ -62,10 +62,12 @@
 #include "edi/io.hpp"
 #include "edi/threading.hpp"
 #include "fit_view_model.hpp"
+#include "experiment_view_model.hpp"
 #include "option_list_model.hpp"
 #include "parameter_item.hpp"
 #include "parameter_table_model.hpp"
 #include "pattern_chart_controller.hpp"
+#include "pattern_model.hpp"
 #include "project_view_model.hpp"
 #include "load_wait.hpp"
 #include "scan_session.hpp"
@@ -4599,6 +4601,9 @@ void DemoDriver::next_action() {
             return;
         }
         if (action == QLatin1String("tutorial-next-all")) {
+            fit_free_reported_ = fit_result_reported_ = sites_reported_ = step_checked_ = shot_step_ = -1;
+            pattern_reported_ = -1;
+            fit_seen_running_ = false;
             tutorial_next_then([this] { settle_then([this] { next_action(); }); });
             return;
         }
@@ -4778,17 +4783,24 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
         step_checked_ = step;
         QStringList problems;
         // The title fits the popup's line (owner record 2026-11-11, item 10).
-        if (QQuickItem* title = find(QStringLiteral("tutorial.title"), false); title != nullptr && title->property("truncated").toBool())
+        if (QQuickItem* title = find(QStringLiteral("tutorial.title"), false);
+            !qEnvironmentVariableIsSet("EDI_DEMO_CHECK_LESSON_RESULTS") && title != nullptr && title->property("truncated").toBool())
             problems << QStringLiteral("the title \"%1\" is cut short").arg(current.title);
-        // No menu a step opened is left open when the next step starts, unless that step chooses in it.
+        // A menu left open must contain the next card's target or belong to its menu action.
         static const QStringList choosing{QStringLiteral("free-choice"), QStringLiteral("web-dialog"), QStringLiteral("menu-closed")};
         const bool chooses = std::any_of(choosing.cbegin(), choosing.cend(), [&current](const QString& kind) { return current.check.startsWith(kind); });
         for (QQuickItem* layer : window_.contentItem()->childItems()) {
             if (qstrcmp(layer->metaObject()->className(), "QQuickOverlay") != 0) continue;
             for (QQuickItem* item : layer->childItems()) {
                 QObject* popup = item->parent();
-                if (!chooses && popup != nullptr && popup->inherits("QQuickMenu") && popup->property("opened").toBool())
-                    problems << QStringLiteral("a menu (%1) is still open").arg(popup->objectName().isEmpty() ? QString::fromLatin1(popup->metaObject()->className()) : popup->objectName());
+                if (chooses || popup == nullptr || !popup->inherits("QQuickMenu") || !popup->property("opened").toBool()) continue;
+                const QQuickItem* target = current.target.isEmpty() ? nullptr : find(current.target, true);
+                if (const auto* shown = panel->property("placedTarget").value<QQuickItem*>();
+                    shown != nullptr && shown->objectName() == current.target + QStringLiteral(".overflow"))
+                    target = shown;
+                if (target != nullptr && item->isAncestorOf(target)) continue;
+                problems << QStringLiteral("a menu (%1) is still open")
+                                .arg(popup->objectName().isEmpty() ? QString::fromLatin1(popup->metaObject()->className()) : popup->objectName());
             }
         }
         // A Free or Shared tick asks for a click that changes the box, and names the row as the table does.
@@ -4839,10 +4851,101 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
             std::fprintf(stderr, "edi_app --demo: MISMATCH %s\n", qPrintable(problem));
         }
     }
-    if (current.check != QLatin1String("fit-done")) return true;
+    if (const TutorialPattern& pin = current.expectPattern; pin.points > 0 && pattern_reported_ != step) {
+        pattern_reported_ = step;
+        const auto* experiment = project != nullptr ? project->currentExperiment() : nullptr;
+        const auto* pattern = experiment != nullptr ? experiment->pattern() : nullptr;
+        QString problem;
+        if (pattern == nullptr || pattern->stale() || !pattern->calculationError().isEmpty() ||
+            pattern->axisKind() != PatternModel::TwoTheta || pattern->count() != pin.points ||
+            pattern->calculatedPointCount() != static_cast<std::size_t>(pin.points)) {
+            problem = QStringLiteral("the expected current %1-point 2theta pattern is unavailable").arg(pin.points);
+        } else {
+            double peakAngle = 0.0, peakIntensity = 0.0;
+            for (int row = 0; row < pin.points; ++row) {
+                const auto index = pattern->index(row, 0);
+                const double angle = pattern->data(index, PatternModel::XRole).toDouble();
+                const double intensity = pattern->data(index, PatternModel::IntensityCalcRole).toDouble();
+                if (!std::isfinite(angle) || !std::isfinite(intensity)) {
+                    problem = QStringLiteral("the calculated pattern has a non-finite point");
+                    break;
+                }
+                if (row == 0 || intensity > peakIntensity) {
+                    peakAngle = angle;
+                    peakIntensity = intensity;
+                }
+            }
+            if (problem.isEmpty() &&
+                (std::abs(peakAngle - pin.peakAngle) > 0.010000001 ||
+                 std::abs(peakIntensity - pin.peakIntensity) > 0.010000001)) {
+                problem = QStringLiteral("the pattern peaks at %1 degrees, intensity %2; expected %3 and %4")
+                              .arg(peakAngle).arg(peakIntensity).arg(pin.peakAngle).arg(pin.peakIntensity);
+            }
+        }
+        if (problem.isEmpty()) {
+            std::fprintf(stderr, "edi_app --demo: pattern result verified at step %d: %s\n",
+                         number, qPrintable(current.title));
+        } else {
+            problem.prepend(current.title + QStringLiteral(": "));
+            if (!qEnvironmentVariableIsSet("EDI_DEMO_REPORT_ONLY")) {
+                fail(problem);
+                return false;
+            }
+            std::fprintf(stderr, "edi_app --demo: MISMATCH %s\n", qPrintable(problem));
+        }
+    }
     FitViewModel* fit = project != nullptr ? project->fit() : nullptr;
-    if (project == nullptr || fit == nullptr) return true;
     const QString title = current.title;
+    const auto result_problem = [&]() -> QString {
+        if (fit == nullptr || fit->running() || fit->outcome() != QLatin1String("success"))
+            return QStringLiteral("%1: the expected successful fit result is unavailable").arg(title);
+        const double pin = current.expectChi2;
+        bool ok = false;
+        // "35.86 → 9.88" or "1.19×10³ → 1.06×10³": the value the fit ended at is the last. A value shown with
+        // a power of ten carries three significant digits, so it matches within half its last digit.
+        static const QRegularExpression last(QStringLiteral(
+            "([0-9]+)(?:\\.([0-9]+))?(?:\u00D710([\u207B]?)([\u2070\u00B9\u00B2\u00B3\u2074-\u2079]+))?\\D*$"));
+        const auto match = last.match(fit->goodnessOfFit());
+        double chi2 = 0.0;
+        double tolerance = current.expectChi2Tolerance;
+        if (match.hasMatch()) {
+            const QString decimals = match.captured(2);
+            chi2 = (match.captured(1) + u'.' + (decimals.isEmpty() ? QStringLiteral("0") : decimals)).toDouble(&ok);
+            if (!match.captured(4).isEmpty()) {
+                static const QString digits = QStringLiteral("\u2070\u00B9\u00B2\u00B3\u2074\u2075\u2076\u2077\u2078\u2079");
+                int power = 0;
+                for (const QChar digit : match.captured(4)) power = power * 10 + static_cast<int>(digits.indexOf(digit));
+                if (!match.captured(3).isEmpty()) power = -power;
+                chi2 *= std::pow(10.0, power);
+                tolerance = std::max(tolerance, 0.5 * std::pow(10.0, power - static_cast<int>(decimals.size())));
+            }
+        }
+        // The values are read from two decimal strings, so 104.43 - 104.42 is a hair over 0.01.
+        if (!ok || std::abs(chi2 - pin) > tolerance * (1.0 + 1e-9))
+            return QStringLiteral("%1: reduced chi2 %2 differs from %3")
+                .arg(title, fit->goodnessOfFit()).arg(pin);
+        return {};
+    };
+    const auto report_result = [&] {
+        fit_result_reported_ = step;
+        const QString problem = result_problem();
+        if (problem.isEmpty()) {
+            std::fprintf(stderr, "edi_app --demo: fit result verified at step %d: %s\n",
+                         number, qPrintable(title));
+            return true;
+        }
+        if (!qEnvironmentVariableIsSet("EDI_DEMO_REPORT_ONLY")) {
+            fail(problem);
+            return false;
+        }
+        std::fprintf(stderr, "edi_app --demo: MISMATCH %s\n", qPrintable(problem));
+        return true;
+    };
+    // A card reading the result checks the completed fit even if a quick worker finished
+    // and advanced the action card between two timer ticks.
+    if (current.check != QLatin1String("fit-done"))
+        return current.expectChi2 < 0 || fit_result_reported_ == step || report_result();
+    if (fit == nullptr) return true;
     if (fit_free_reported_ != step && !fit->running()) {
         // Before Next presses Fit: the parameters the stage's steps left free.
         ParameterTableModel* table = project->parameters();
@@ -4905,38 +5008,7 @@ bool DemoDriver::tutorial_fit_check(QObject* panel, int step) {
                      qPrintable(fit->outcome()), qPrintable(fit->iterations()), qPrintable(fit->goodnessOfFit()),
                      qPrintable(fit->elapsed()));
         fit_result_reported_ = step;
-        if (current.expectChi2 >= 0) {
-            const double pin = current.expectChi2;
-            bool ok = false;
-            // "35.86 → 9.88" or "1.19×10³ → 1.06×10³": the value the fit ended at is the last. A value shown with
-            // a power of ten carries three significant digits, so it matches within half its last digit.
-            static const QRegularExpression last(QStringLiteral(
-                "([0-9]+)(?:\\.([0-9]+))?(?:\u00D710([\u207B]?)([\u2070\u00B9\u00B2\u00B3\u2074-\u2079]+))?\\D*$"));
-            const auto match = last.match(fit->goodnessOfFit());
-            double chi2 = 0.0;
-            double tolerance = current.expectChi2Tolerance;
-            if (match.hasMatch()) {
-                const QString decimals = match.captured(2);
-                chi2 = (match.captured(1) + u'.' + (decimals.isEmpty() ? QStringLiteral("0") : decimals)).toDouble(&ok);
-                if (!match.captured(4).isEmpty()) {
-                    static const QString digits = QStringLiteral("\u2070\u00B9\u00B2\u00B3\u2074\u2075\u2076\u2077\u2078\u2079");
-                    int power = 0;
-                    for (const QChar digit : match.captured(4)) power = power * 10 + static_cast<int>(digits.indexOf(digit));
-                    if (!match.captured(3).isEmpty()) power = -power;
-                    chi2 *= std::pow(10.0, power);
-                    tolerance = std::max(tolerance, 0.5 * std::pow(10.0, power - static_cast<int>(decimals.size())));
-                }
-            }
-            // The values are read from two decimal strings, so 104.43 - 104.42 is a hair over 0.01.
-            if (!ok || std::abs(chi2 - pin) > tolerance * (1.0 + 1e-9)) {
-                const QString problem = QStringLiteral("%1: reduced chi2 %2, not the pinned %3").arg(title, fit->goodnessOfFit()).arg(pin);
-                if (!qEnvironmentVariableIsSet("EDI_DEMO_REPORT_ONLY")) {
-                    fail(problem);
-                    return false;
-                }
-                std::fprintf(stderr, "edi_app --demo: MISMATCH %s\n", qPrintable(problem));
-            }
-        }
+        if (current.expectChi2 >= 0) return report_result();
     }
     return true;
 }
@@ -4954,7 +5026,8 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
     const int now = panel->property("step").toInt();
     // The introduction, step 0 of every tutorial, is not counted: the steps keep the numbers the documentation gives.
     const int first = panel->property("firstStep").toInt();
-    const bool introduction = panel->property("current").value<TutorialStep>().kind == QLatin1String("introduction");
+    const TutorialStep shown = panel->property("current").value<TutorialStep>();
+    const bool introduction = shown.kind == QLatin1String("introduction");
     const auto count = static_cast<int>(panel->property("steps").toList().size()) - first;
     const QVariant chosen = panel->property("tutorial");
     QString id = chosen.value<Tutorial>().id;
@@ -4984,8 +5057,18 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             walk(window_.contentItem());
         }
     }
-    // Read opacity on the first presented step after Next. Give the geometry a frame to settle.
-    if (coverage_checked_ != id + u'/' + QString::number(now)) {
+    const bool check_results = qEnvironmentVariableIsSet("EDI_DEMO_CHECK_LESSON_RESULTS");
+    if (check_results && waited_ms < 30000 &&
+        (panel->property("settling").toBool() || panel->property("revealing").toBool() ||
+         panel->property("starting").toBool())) {
+        QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] {
+            tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms);
+        });
+        return;
+    }
+    // Inspection measures the presented card. Result replay exercises the same controls
+    // and checks the result without the additional time spent capturing every card.
+    if (!check_results && coverage_checked_ != id + u'/' + QString::number(now)) {
         const bool moving = panel->property("settling").toBool() || panel->property("revealing").toBool() ||
                             panel->property("starting").toBool();
         if (moving && waited_ms < 30000) {
@@ -5014,6 +5097,10 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             const auto measured = panel->property("inspectedControls").toString();
             std::fprintf(stderr, "edi_app --demo: card-protected %s %d %s\n", qPrintable(id), now + 1 - first,
                          qPrintable(measured));
+            const auto clamp = panel->property("inspectedArrowClamp").toString();
+            if (!clamp.isEmpty())
+                std::fprintf(stderr, "edi_app --demo: card-arrow-clamped %s %d %s\n", qPrintable(id), now + 1 - first,
+                             qPrintable(clamp));
         }
         // Next-only replay measures geometry but cannot exercise real account or outside assistant actions.
         const bool needs_assistant = id.startsWith(QLatin1String("lesson-7."));
@@ -5041,7 +5128,6 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] { tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms); });
             return;
         }
-        const TutorialStep shown = panel->property("current").value<TutorialStep>();
         QDir folder(shots);
         folder.mkpath(id);
         folder.cd(id);
@@ -5050,6 +5136,51 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
         if (QFile list(folder.filePath(QStringLiteral("steps.txt"))); list.open(QIODevice::Append))
             list.write(QStringLiteral("%1\t%2\t%3\n").arg(now + 1 - first, 3, 10, QLatin1Char('0')).arg(shown.title, shown.text).toUtf8());
         shot_step_ = now;
+    }
+    if (!tutorial_fit_check(panel, now)) return;
+    const QString prepared = qEnvironmentVariable("EDI_DEMO_PREPARED_PROJECT");
+    if (!prepared.isEmpty() && shown.check.startsWith(QLatin1String("opened-local:"))) {
+        const QFileInfo folder(prepared);
+        const QString name = shown.check.mid(13);
+        if (shown.target != QLatin1String("project.load.folder") || !folder.isAbsolute() ||
+            folder.fileName() != name || !QFileInfo(QDir(prepared).filePath(QStringLiteral("project.edi"))).isFile()) {
+            fail(QStringLiteral("%1: the saved project for this folder choice is unavailable").arg(shown.title));
+            return;
+        }
+        if (waited_ms > 15000) {
+            fail(QStringLiteral("%1: the recorded folder choice did not advance the card").arg(shown.title));
+            return;
+        }
+        auto* chooser = window_.findChild<QObject*>(QStringLiteral("project.openFolderChooser"));
+        if (chooser != nullptr && chooser->property("visible").toBool()) {
+            auto* engine = qmlEngine(window_.contentItem());
+            auto* session = engine != nullptr ? engine->singletonInstance<Session*>("edi.app", "Session") : nullptr;
+            const QVariant run = panel->property("run");
+            const double generation = session != nullptr ? session->projectGeneration() : -1;
+            QVariant opened;
+            // The learner's click opens the real chooser. Supply its recorded selection through
+            // the same acceptance path and require a new project before claiming success.
+            if (session == nullptr || chooser->property("tutorialRun") != run ||
+                !QMetaObject::invokeMethod(chooser, "close") ||
+                !QMetaObject::invokeMethod(&window_, "openChosenProject",
+                                           Q_RETURN_ARG(QVariant, opened),
+                                           Q_ARG(QVariant, QVariant(QUrl::fromLocalFile(prepared))),
+                                           Q_ARG(QVariant, run), Q_ARG(QVariant, QVariant(false))) ||
+                !opened.toBool() || session->projectGeneration() <= generation ||
+                session->openedProjectLocation() != folder.canonicalFilePath()) {
+                fail(QStringLiteral("%1: the chooser did not open the project at %2").arg(shown.title, prepared));
+                return;
+            }
+            std::fprintf(stderr, "edi_app --demo: prepared project opened at step %d: %s\n",
+                         now + 1 - first, qPrintable(name));
+        } else if (clicked_ms < 0) {
+            if (!click(shown.target)) return;
+            clicked_ms = waited_ms;
+        }
+        QTimer::singleShot(kPollMs, this, [this, next, step, waited_ms, clicked_ms] {
+            tutorial_next_then(next, step, waited_ms + kPollMs, clicked_ms);
+        });
+        return;
     }
     if (panel->property("atEnd").toBool()) {
         // Steps that were already done when the tutorial came to them: each asks for a click that changes nothing.
@@ -5066,12 +5197,13 @@ void DemoDriver::tutorial_next_then(const std::function<void()>& next, int step,
             }
             std::fprintf(stderr, "edi_app --demo: MISMATCH %s\n", qPrintable(text));
         }
+        if (check_results)
+            std::fprintf(stderr, "edi_app --demo: tutorial-complete %s %d\n", qPrintable(id), count);
         qInfo().noquote() << QStringLiteral("edi_app --demo: tutorial %1: reached step %2 of %3 by Next alone")
                                  .arg(id).arg(now + 1 - first).arg(count);
         next();
         return;
     }
-    if (!tutorial_fit_check(panel, now)) return;
     // The introduction is passed by its own Start, as a user passes it (told by its kind, never its text); the status
     // bar's strip shows only from the first step.
     QQuickItem* button = find(introduction ? QStringLiteral("tutorial.start") : QStringLiteral("statusBar.tutorial.next"), false);

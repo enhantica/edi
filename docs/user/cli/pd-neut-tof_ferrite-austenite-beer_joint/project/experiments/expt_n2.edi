@@ -49,6 +49,7 @@ _excluded_region.start
 _excluded_region.end
 1 20000.00 40158.2305
 2 130000.00 180000.00
+3 40221.938961890162 40221.938961890162
 
 _background.type line-segment
 

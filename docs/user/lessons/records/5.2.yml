@@ -65,7 +65,7 @@ steps:
   - reveal:examples.open.pd-neut-cwl_cosio-d20_2k
   - examples.open.pd-neut-cwl_cosio-d20_2k
   python: |-
-    if not all(hasattr(edi, name) for name in ("magnetic_mark_candidates", "magnetic_k_search")):
+    if not (hasattr(edi, 'magnetic_mark_candidates') and hasattr(edi, 'magnetic_k_search')):
         raise RuntimeError('Use an EasyDiffraction build with the magnetic k search. See the setup instructions above.')
 
     # The Co2SiO4 crystal structure, with no magnetic model, and the pattern measured at 2.3 K.
@@ -376,7 +376,7 @@ steps:
     text: 'The **Magnetic symmetry analysis** dialog opens on its graph: each box is a magnetic group that k (0,0,0) allows,
       such as this **Pnma** box. Lesson 5.3, Choose a magnetic group, chooses one of them. Nothing is applied yet.'
     page: experiment
-    target: magnetic.node.15
+    target: magnetic.node.15.card
   - title: Close the dialog
     text: Click **Cancel** to close the dialog. You now check k (0,0,0) against one unexplained peak.
     page: experiment

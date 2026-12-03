@@ -56,6 +56,7 @@ AppDialog {
     readonly property var nodes: found ? found.nodes : []
 
     title: qsTr("Magnetic symmetry analysis")
+    tutorialAllowsEmptyArea: true
     // As tall as its content, up to the height that keeps the navigation bar and the status bar clear, centred as the
     // app's other dialogs are.
     readonly property real maximumHeight: parent ? parent.height - 2 * (EaStyle.Sizes.appBarHeight + EaStyle.Sizes.fontPixelSize) : AppSizes.unit * 57
@@ -73,9 +74,54 @@ AppDialog {
     readonly property real footerWidth: selectionActions.implicitWidth + actions.implicitWidth + EaStyle.Sizes.fontPixelSize * 2
     readonly property real gridWidth: columns * graphView.nodeWidth + (columns - 1) * graphView.gap
     width: Math.round(Math.min(Math.max(gridWidth + barExtra, footerWidth, toolbar.rowWidth) + leftPadding + rightPadding, parent ? parent.width - 2 * EaStyle.Sizes.fontPixelSize : AppSizes.unit * 71))
+    contentHeight: content.implicitHeight
     height: Math.round(Math.min(maximumHeight, implicitHeight))
+    // Measure the list's room from fixed content. The list's fitted height helps size the dialog itself.
+    readonly property real groupRoom: {
+        const header = implicitHeaderHeight > 0 ? implicitHeaderHeight + spacing : 0;
+        const footer = implicitFooterHeight > 0 ? implicitFooterHeight + spacing : 0;
+        let room = maximumHeight - topPadding - bottomPadding - header - footer;
+        for (const child of content.children) {
+            if (child !== groupViews && child.visible)
+                room -= child.implicitHeight + content.spacing;
+        }
+        return Math.max(groupViews.Layout.minimumHeight, room);
+    }
     // Centred on whole pixels by AppDialog, as the app's other dialogs are, so its text is sharp (owner, Retina).
     onClosed: destroy()
+
+    property real tutorialSpaceAboveToolbar: 0
+    property real tutorialSpaceBelowToolbar: 0
+    property real tutorialSpaceAboveFooter: 0
+    property int tutorialListRow: -1
+
+    function makeTutorialSpace(target, space) {
+        let row = -1;
+        for (let item = target; item; item = item.parent) {
+            if (item instanceof TableRow)
+                row = (item as TableRow).index;
+            if (item === toolbar) {
+                if (target.mapToItem(toolbar, 0, 0).y < EaStyle.Sizes.fontPixelSize)
+                    tutorialSpaceAboveToolbar = space;
+                else
+                    tutorialSpaceBelowToolbar = space;
+                return true;
+            }
+            if (item === footerArea || (item === listLoader.item && groupRoom - space >= groupViews.Layout.minimumHeight)) {
+                tutorialListRow = row;
+                tutorialSpaceAboveFooter = space;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function clearTutorialSpace() {
+        tutorialListRow = -1;
+        tutorialSpaceAboveToolbar = 0;
+        tutorialSpaceBelowToolbar = 0;
+        tutorialSpaceAboveFooter = 0;
+    }
 
     // The chosen k's place in the list (a preset, or presets.length for Other): the one owner of the choice, which the
     // box shows, the fields follow and every search reads.
@@ -261,6 +307,11 @@ AppDialog {
         anchors.fill: parent
         spacing: AppSizes.groupContentSpacing
 
+        Item {
+            visible: popup.tutorialSpaceAboveToolbar > 0
+            implicitHeight: popup.tutorialSpaceAboveToolbar
+        }
+
         // One toolbar row of the charts' own boxes and buttons (owner, 2026-11-28, header design B), in groups the
         // charts' group gap apart: what is analysed (k with its magnetic cell, the sites), which groups are shown
         // (levels, net moment), what Add creates (the starting moments), and how the groups are shown (Graph, List).
@@ -335,23 +386,23 @@ AppDialog {
                     // Each entry: the number, the icon in the structure's colour, then the name and space group, which
                     // alone is cut in the middle when the list is at its width, and then shows whole on hover.
                     readonly property real entryGap: Math.round(EaStyle.Sizes.fontPixelSize * 0.5)
-                    widestEntryRoom: Math.max(0, ...popup.crystals.map(c => structureNumbers.advanceWidth(String(c.index + 1)) + entryGap + structureIcons.advanceWidth(structureIconGlyph.text) + entryGap + structureNumbers.advanceWidth(line(c))))
+                    widestEntryRoom: Math.max(0, ...popup.crystals.map(c => structureNumbers.advanceWidth(String(c.index + 1)) + entryGap + structureIcons.advanceWidth(structureIconStyle.glyph) + entryGap + structureNumbers.advanceWidth(line(c))))
                     FontMetrics {
                         id: structureNumbers
                         font: structureChoice.font
                     }
-                    // The entries' icon, drawn here once unseen so that the measure below and every entry share its
-                    // font (tools/checks/display_glyphs.py: an icon is measured in the font of an item drawing it).
-                    Text {
-                        id: structureIconGlyph
-                        visible: false
-                        font.family: EaStyle.Fonts.iconsFamily
-                        font.pixelSize: structureChoice.font.pixelSize
-                        text: "layer-group"
+                    // Measure and draw each entry's icon with the same font.
+                    QtObject {
+                        id: structureIconStyle
+                        readonly property font font: Qt.font({
+                            family: EaStyle.Fonts.iconsFamily,
+                            pixelSize: structureChoice.font.pixelSize
+                        })
+                        readonly property string glyph: "layer-group"
                     }
                     FontMetrics {
                         id: structureIcons
-                        font: structureIconGlyph.font
+                        font: structureIconStyle.font
                     }
                     delegate: EaElements.MenuItem {
                         id: structureEntry
@@ -375,9 +426,9 @@ AppDialog {
                                 id: structureIcon
                                 x: structureNumber.width + structureChoice.entryGap
                                 anchors.verticalCenter: parent.verticalCenter
-                                font: structureIconGlyph.font
+                                font: structureIconStyle.font
                                 color: structureEntry.crystal === undefined ? "transparent" : AppColors.structure(structureEntry.crystal.index)
-                                text: "layer-group"
+                                text: structureIconStyle.glyph
                             }
                             EaElements.Label {
                                 id: structureName
@@ -510,6 +561,11 @@ AppDialog {
             }
         }
 
+        Item {
+            visible: popup.tutorialSpaceBelowToolbar > 0
+            implicitHeight: popup.tutorialSpaceBelowToolbar
+        }
+
         EaElements.Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
@@ -524,6 +580,7 @@ AppDialog {
 
         // The groups, as a graph or a list; the only part that scrolls.
         StackLayout {
+            id: groupViews
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: EaStyle.Sizes.fontPixelSize * 8
@@ -570,7 +627,23 @@ AppDialog {
                         clip: true
                         // All its rows, or whole rows and half the next where the dialog's height runs out (the app's
                         // tables, DataTable.roomHeight): the tallest the dialog may be less what it holds besides the list.
-                        roomHeight: popup.maximumHeight - (popup.height - (listLoader.height))
+                        roomHeight: popup.groupRoom
+                        // Making room below the list changes its viewport after the callout has tried to reveal the
+                        // row. Bring the row back once the new height takes effect, against the space for the card.
+                        function revealTutorialRow() {
+                            const row = popup.tutorialListRow;
+                            if (row >= 0 && row < count) {
+                                positionViewAtIndex(row, ListView.End);
+                                forceLayout();
+                            }
+                        }
+                        Connections {
+                            target: listView
+                            enabled: popup.tutorialListRow >= 0
+                            function onHeightChanged() {
+                                Qt.callLater(listView.revealTutorialRow);
+                            }
+                        }
                         // Each site's name, from the first group's moments (`Co1 0,0,0 · Co2 Mx,0,Mz`).
                         readonly property var sites: popup.nodes.length > 0 ? String(popup.nodes[0].moments).split(" · ").map(m => m.split(" ")[0]) : []
                         function siteColumns(n) {
@@ -634,6 +707,7 @@ AppDialog {
                             required property int modelData
                             readonly property var data_: popup.nodes[modelData]
                             objectName: `magnetic.listRow.${listRow.index}`
+                            readonly property bool tutorialKeepClear: true
                             HoverHandler {
                                 onHoveredChanged: if (hovered)
                                     popup.hovered = listRow.modelData
@@ -689,6 +763,10 @@ AppDialog {
                     }
                 }
             }
+        }
+        Item {
+            visible: popup.tutorialSpaceAboveFooter > 0
+            implicitHeight: popup.tutorialSpaceAboveFooter
         }
     }
 

@@ -46,6 +46,7 @@
 #include "edi/edit.hpp"
 #include "edi/edits.hpp"
 #include "edi/fittability.hpp"
+#include "edi/fit_sequence.hpp"
 #include "edi/io.hpp"
 #include "edi/magnetic_cell.hpp"
 #include "edi/model.hpp"
@@ -1412,6 +1413,22 @@ static std::pair<std::string, std::string> split_constraint(const std::string& t
 // Lifetime: every borrowed object keeps its immediate lender's wrapper alive via keep_alive<0,1>;
 // items ride shared_ptr.
 
+// Moment membership can change whether crysta admits the complete structure. Prove the edit
+// on copied rows first, then use the original mutation to keep its live collection and handles.
+template <typename View, typename Change>
+static void change_collection_membership(View& view, const Change& change) {
+    if constexpr (std::is_same_v<View, edi::views::AtomSiteMomentView>) {
+        if (!view.owner->magnetic->operations.empty()) {
+            edi::Structure trial = *view.owner;
+            View candidate{&trial, view.member, view.key};
+            change(candidate, std::true_type{});
+            after_change(candidate);
+        }
+    }
+    change(view, std::false_type{});
+    after_change(view);
+}
+
 template <typename View, typename Iter, typename ItemT>
 static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& iter_cls) {
     iter_cls
@@ -1479,15 +1496,21 @@ static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& i
                  if (at < 0) {
                      throw nb::key_error(name.c_str());
                  }
-                 self.vec().erase_at(static_cast<std::size_t>(at));
-                 after_change(self);
+                 change_collection_membership(self, [at](View& target, auto) {
+                     target.vec().erase_at(static_cast<std::size_t>(at));
+                 });
              })
         .def(
             "add",
             [](View& self, std::shared_ptr<ItemT> item) {
                 const std::string name = self.key_of(*item);
-                self.set_item(name, std::move(item));
-                after_change(self);
+                change_collection_membership(self, [&](View& target, auto trial) {
+                    if constexpr (decltype(trial)::value) {
+                        target.set_item(name, std::make_shared<ItemT>(*item));
+                    } else {
+                        target.set_item(name, std::move(item));
+                    }
+                });
             },
             "item"_a,
             "Insert or replace a pre-built item under its identity key (R15: replace acts on the "
@@ -1511,8 +1534,9 @@ static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& i
                         }
                     }
                 }
-                self.vec().erase_at(static_cast<std::size_t>(at));
-                after_change(self);
+                change_collection_membership(self, [at](View& target, auto) {
+                    target.vec().erase_at(static_cast<std::size_t>(at));
+                });
             },
             "name"_a,
             "Remove an item by its key (R15: KeyError when absent; a held item survives, "
@@ -1520,8 +1544,9 @@ static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& i
         .def(
             "clear",
             [](View& self) {
-                self.vec().clear();
-                after_change(self);
+                change_collection_membership(self, [](View& target, auto) {
+                    target.vec().clear();
+                });
             },
             "Remove every item (R15; held items survive, detached).")
         // ADR-0016: the "these are the items" bulk path (StructureFactory.from_dict): the whole list
@@ -1536,8 +1561,18 @@ static void def_keyed_collection(nb::class_<View>& view_cls, nb::class_<Iter>& i
                     }
                     validate_insert(self, *item);
                 }
-                self.vec().assign(std::move(items));
-                after_change(self);
+                change_collection_membership(self, [&](View& target, auto trial) {
+                    if constexpr (decltype(trial)::value) {
+                        std::vector<std::shared_ptr<ItemT>> copies;
+                        copies.reserve(items.size());
+                        for (const auto& item : items) {
+                            copies.push_back(std::make_shared<ItemT>(*item));
+                        }
+                        target.vec().assign(std::move(copies));
+                    } else {
+                        target.vec().assign(std::move(items));
+                    }
+                });
             },
             "items"_a)
         .def(
@@ -2383,6 +2418,14 @@ void def_magnetic_analysis(nb::module_& m) {
             return rows;
         });
     m.def(
+        "_prepare_magnetic_bank",
+        [](edi::Project& project, const std::string& experiment, const std::string& parent, bool require_residual) {
+            const auto s = magnetic_parent_index(project, parent);
+            const auto e = magnetic_experiment_index(project, experiment, s);
+            edi::prepare_magnetic_bank(project, e, require_residual);
+        },
+        "project"_a, "experiment"_a, "parent"_a, "require_residual"_a);
+    m.def(
         "magnetic_mark_candidates",
         [](const edi::Project& project, const std::string& experiment, const std::string& parent) {
             const auto s = magnetic_parent_index(project, parent);
@@ -2481,6 +2524,7 @@ void def_magnetic_analysis(nb::module_& m) {
             const auto index = magnetic_parent_index(project, parent);
             auto prepared = edi::prepare_magnetic_candidates(project, index, graph, nodes, start_moments);
             std::vector<std::string> names;
+            names.reserve(prepared->size());
             for (std::size_t i = 0; i < prepared->size(); ++i) names.push_back(prepared->name(i));
             auto quiet = start_moments ? edi::magnetic_candidates_without_intensity(project, *prepared)
                                        : std::vector<std::string>{};
@@ -5930,6 +5974,40 @@ NB_MODULE(_edi, m) {
             "hand-assembled experiment (impossible for a fit-ready load). `should_cancel` is polled between iterations; true, or a "
             "KeyboardInterrupt raised in any callback, stops the fit cleanly with a CANCELLED "
             "result.")
+        .def(
+            "fit_sequence",
+            [](edi::Project& self, const std::optional<nb::dict>& scope, const std::optional<nb::dict>& givens,
+               const std::optional<nb::callable>& on_iteration, const std::optional<nb::callable>& should_cancel) {
+                const auto json = nb::module_::import_("json");
+                const auto text = [&](const std::optional<nb::dict>& value) {
+                    return value ? nb::cast<std::string>(json.attr("dumps")(*value)) : std::string();
+                };
+                const auto options = edi::fit_sequence_options(text(scope), text(givens));
+                std::shared_ptr<nb::callable> it_anchor = make_callback_anchor(on_iteration);
+                std::shared_ptr<nb::callable> cn_anchor = make_callback_anchor(should_cancel);
+                auto cancel = std::make_shared<CancelState>();
+                edi::FitSequenceCallbacks callbacks;
+                callbacks.on_iteration = iteration_trampoline(it_anchor, cancel);
+                callbacks.should_cancel = cancel_trampoline(cn_anchor, cancel);
+                edi::FitSequenceReport report;
+                {
+                    nb::gil_scoped_release release;
+                    report = edi::run_fit_sequence(self, options, callbacks);
+                }
+                nb::object result = json.attr("loads")(edi::fit_sequence_report_json(report));
+                result["table"] = edi::fit_sequence_report_text(report);
+                return result;
+            },
+            "scope"_a = nb::none(), "givens"_a = nb::none(), "on_iteration"_a = nb::none(),
+            "should_cancel"_a = nb::none(),
+            "Runs edi's standard fitting sequence (ADR-0124), the one the assistant runs: fixed stages for the "
+            "project's experiment type, each adding a group of parameters; an absolute correlation above 0.99 undoes the stage "
+            "and refits a smaller set once; physical checks; a hand-back when it cannot go on. `scope` is "
+            "{'experiments': [...]}; `givens` is {'fixed': [...], 'subset': [...], 'anchors': [...], "
+            "'keep_distinct_adp': bool}, parameter paths as fit results name them. Returns the report as a dict, "
+            "with its plain-text table under 'table'. A completed sequence or a hand-back leaves the last accepted "
+            "state on the project; a cancellation or a refusal leaves it unchanged. Raises ValueError for an unknown "
+            "scope member or given.")
         .def(
             "fit_sequential",
             [](edi::Project& self, const std::optional<nb::callable>& on_iteration,

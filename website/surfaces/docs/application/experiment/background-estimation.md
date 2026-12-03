@@ -13,7 +13,7 @@ Shown: with measured data.
 
 ## Estimation settings
 
-The **Extra** tab's **Background** group holds the estimation settings. It appears once the experiment has measured data. Leave a field empty to let the estimator choose where that option supports automatic selection.
+The **Tools** tab's **Background** group holds the estimation settings. It appears once the experiment has measured data. Leave a field empty to let the estimator choose where that option supports automatic selection.
 
 | Setting | Purpose |
 | --- | --- |

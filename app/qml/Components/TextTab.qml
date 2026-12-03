@@ -23,6 +23,7 @@ EaComponents.SideBarColumn {
     // False on a page without Continue (Report), or while the Continue area is hidden: nothing is drawn over the
     // text view's bottom.
     property bool underContinue: AppState.continueAreaShown
+    readonly property real tutorialSpaceAboveView: shown ? AppState.tutorialSpaceFor("textView") : 0
 
     readonly property bool everything: Preferences.textShow === "everything"
     // Everything shows the whole file; Editable only the categories the user sets.
@@ -89,11 +90,16 @@ EaComponents.SideBarColumn {
     // width, from the top of the tab's view — under the tab bar, or under the shared block selector — down to
     // the sidebar's bottom, with no border of its own. Continue, a pill with its own background, floats over
     // it, and the text scrolls clear of it.
+    Item {
+        width: tab.width
+        height: tab.tutorialSpaceAboveView
+    }
+
     Rectangle {
         id: container
 
         width: tab.width
-        height: Math.max(AppSizes.textViewMinimumHeight, tab.height)
+        height: Math.max(AppSizes.textViewMinimumHeight, tab.height - tab.tutorialSpaceAboveView)
         color: EaStyle.Colors.textViewBackground
         Behavior on color {
             EaAnimations.ThemeChange {}
@@ -162,9 +168,17 @@ EaComponents.SideBarColumn {
         }
 
         // The controls float over the text's top right corner; no row is kept for them (the owner, 2026-11-22).
+        Item {
+            id: textFrame
+            anchors.fill: parent
+            anchors.topMargin: {
+                const space = tab.shown ? AppState.tutorialSpaceFor("textShow") : 0;
+                return space > 0 ? controls.y + controls.height + space : 0;
+            }
+        }
         Flickable {
             id: textView
-            anchors.fill: parent
+            anchors.fill: textFrame
             anchors.topMargin: AppSizes.textViewPadding
             anchors.bottomMargin: AppSizes.textViewPadding
             anchors.leftMargin: AppSizes.textViewPadding
@@ -188,7 +202,7 @@ EaComponents.SideBarColumn {
             TextEdit {
                 id: textEdit
                 objectName: "text.view"
-                readonly property Item tutorialFrame: container
+                readonly property Item tutorialFrame: textFrame
                 readonly property Item tutorialContent: textView
                 readOnly: !tab.editable
                 selectByMouse: true

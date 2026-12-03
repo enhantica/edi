@@ -251,9 +251,9 @@
     "title": "Correlations",
     "text": "Correlations, filled by the fit: how strongly the fitted parameters depend on each other."
   },
-  "analysis|mainArea.tab.stacked": {
-    "title": "Stacked and Map",
-    "text": "Stacked and Map draw the fits of several patterns together, one above another and as a colour map. They become available with a scan or a joint fit of several experiments."
+  "analysis|scanViews": {
+    "title": "Scan charts",
+    "text": "With several powder datasets in a scan or joint fit, **Stacked** draws the measured patterns one above another and **Map** uses colour for their intensities. **Evolution** plots a fitted parameter across a scan. Try these controls in [Inspect scan views](https://easydiffraction.org/application/analysis/#inspect-scan-views)."
   },
   "analysis|sideBar.tab.extras": {
     "title": "Extra tab",
@@ -421,7 +421,7 @@
   },
   "analysis|sideBar.tab.extras#more": {
     "title": "",
-    "text": "**Mode**, in **Fitting mode**, fits one experiment, several jointly, or a scan sequentially, each pattern from the previous, or independently, each from the same start (lessons 6.2 and 6.5). A scan adds the **Stacked** and **Map** tabs to the main view, which draw all its patterns together."
+    "text": "**Mode**, in **Fitting mode**, fits one experiment, several jointly, or a scan sequentially, each pattern from the previous, or independently, each from the same start (lessons 6.2 and 6.5)."
   },
   "sidebar|appBar.tab.project": {
     "title": "Open Project",
@@ -478,5 +478,21 @@
   "home|preferences.checkUpdateNow": {
     "title": "Updates",
     "text": "**Updates** looks for a new version with **Check now**. In an installed desktop release, **Open Maintenance Tool** shows here too: it adds the optional components, the AI assistants and voice input."
+  },
+  "home|preferences.ok": {
+    "title": "Close Preferences",
+    "text": "Click **OK** to close **Preferences** and return to **Home**."
+  },
+  "home|home.feedback": {
+    "title": "Open Help and feedback",
+    "text": "Click **Help and feedback** to open the form for questions, suggestions and problem reports."
+  },
+  "home|feedback.cancel": {
+    "title": "Close the feedback form",
+    "text": "Click **Cancel** to close the form without sending a message."
+  },
+  "home|home.documentation": {
+    "title": "Open the user guide",
+    "text": "Click **Documentation** to open the user guide in your browser. Return to edi to finish the tour."
   }
 }

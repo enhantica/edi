@@ -343,10 +343,10 @@ experiments.create	Create experiment	Create	plus-circle
 experiments.downloadData	Download		
 experiments.duplicate	Duplicate experiment	Duplicate	clone
 experiments.load	Load		upload
-experiments.load.dataFile	File…		file
+experiments.load.dataFile	From file…		file
 experiments.load.dataFolder	Folder as a series…		folder-open
 experiments.load.dataSeries	Several files as a series…		clone
-experiments.load.dataWeb	From the web…		globe
+experiments.load.dataWeb	From web…		globe
 experiments.load.experimentFile	From file…		file
 experiments.load.experimentWeb	From web…		globe
 experiments.locateFile	Locate file…		
@@ -549,7 +549,7 @@ likes.unsure	Not sure		question
 likes.yes	Yes		thumbs-up
 linkedStructure.append	Add linked structure		plus-circle
 linkedStructure.estimate	Estimate		magic
-linkedStructure.phaseRatiosShared	Share these phase ratios with the set		
+linkedStructure.phaseRatiosShared	Share phase ratios		
 linked_structure	Linked structures		layer-group
 linked_structure.enabled	Enabled		
 linked_structure.scale	Scale		weight
@@ -711,6 +711,8 @@ project.load	Load project	Load	upload
 project.load.folder	Open project folder…		folder-open
 project.load.url	Open project from URL…		link
 project.load.zip	Open project zip…		archive
+project.openFolderChooser	Open an edi project folder		
+project.openZipChooser	Open an edi project archive		
 project.saveAs	Save project as		file-export
 project.saveAs.copy	Save a copy		
 project.saveAs.folder	As project folder…		folder-open

@@ -135,6 +135,9 @@ steps:
   python: |-
     project.analysis.fitting_mode = 'single'
     template = project.analysis.fit()
+    if not (template.success and len(template.values) == 44
+            and abs(template.reduced_chi_square - 6.24) <= 0.02 and abs(template.rwp - 0.0469) <= 0.0002):
+        raise ValueError('Expected a converged 44-parameter template with reduced χ² about 6.24 and Rwp about 4.69%.')
     print('reduced χ²', round(template.reduced_chi_square, 2), 'Rwp', round(template.rwp * 100, 2), '%')
     # The fitted moments in μB along a, b and c
     for moment in project.structures['cosio'].atom_site_moment:
@@ -146,6 +149,17 @@ steps:
     # fit the template alone: set the mode to single
     perl -pi -e 's/^_fitting_mode\.type sequential$/_fitting_mode.type single/' cosio/analysis/analysis.edi
     python -m edi fit cosio
+    python - <<'PY'
+    from pathlib import Path
+
+    lines = Path('cosio/analysis/analysis.edi').read_text(encoding='utf-8').splitlines()
+    fit = dict(line.split(maxsplit=1) for line in lines if line.startswith('_fit_result.'))
+    if (fit['_fit_result.success'] != 'true' or int(fit['_fit_result.n_free_parameters']) != 44
+            or int(fit['_fit_result.n_data_points']) != 1438
+            or not abs(float(fit['_fit_result.reduced_chi_square']) - 6.24) <= 0.02
+            or not abs(float(fit['_fit_result.prof_wr_factor']) - 0.0469) <= 0.0002):
+        raise ValueError('Unexpected template fit result.')
+    PY
     # the fitted moments: site, Mx, My and Mz in μB along a, b and c, then the symmetry form
     awk '/^_atom_site_moment.spherical_azimuthal/ {print "site Mx My Mz symmetry"; on = 1; next} on && NF {print $1, $2, $3, $4, $5; next} on {exit}' cosio/structures/cosio.edi
   interfaces:
@@ -295,8 +309,13 @@ steps:
           rows[0]['diffrn.ambient_temperature'], rows[-1]['diffrn.ambient_temperature'])
     if rows[:len(partial)] != partial:
         raise RuntimeError('Resuming changed the rows that were already saved.')
-    if len(rows) != len(files) or len({row['file_path'] for row in rows}) != len(files):
-        raise RuntimeError('Expected one result per scan file.')
+    fitted = [Path(row['file_path']).name for row in rows]
+    if len(rows) != 213 or sorted(fitted) != [file.name for file in files]:
+        raise ValueError('Expected one result for every one of the 213 input files.')
+    if any(row['fit_result.success'] != 'True' for row in rows):
+        raise ValueError('Expected all 213 fits to converge.')
+    if fitted[0] != files[-1].name or fitted[-1] != files[0].name:
+        raise ValueError('Expected the scan to run from the coldest file to the hottest.')
   cli: |-
     # The same command continues from the first unfinished file.
     python -m edi fit cosio --verbosity off
@@ -317,8 +336,14 @@ steps:
           rows[0]['diffrn.ambient_temperature'], rows[-1]['diffrn.ambient_temperature'])
     if rows[:len(partial)] != partial:
         raise RuntimeError('Resuming changed the rows that were already saved.')
-    if len(rows) != 213 or len({row['file_path'] for row in rows}) != 213:
-        raise RuntimeError('Expected one result per scan file.')
+    files = sorted(Path('cosio/experiments/d20_scan').glob('01_*.dat'))
+    fitted = [Path(row['file_path']).name for row in rows]
+    if len(rows) != 213 or sorted(fitted) != [file.name for file in files]:
+        raise ValueError('Expected one result for every one of the 213 input files.')
+    if any(row['fit_result.success'] != 'True' for row in rows):
+        raise ValueError('Expected all 213 fits to converge.')
+    if fitted[0] != files[-1].name or fitted[-1] != files[0].name:
+        raise ValueError('Expected the scan to run from the coldest file to the hottest.')
     PYTHON
   interfaces:
   - app
@@ -383,20 +408,56 @@ steps:
     that long-range order disappears on warming. Here both fitted moments fall sharply near 52 K. By about 54 K the remaining
     fitted values are close to zero compared with their uncertainties. The scan locates the transition only approximately.
   python: |-
-    # Temperature in K, |M| of Co1 and My of Co2 in μB with their s.u., from 48 K to 56 K
-    for row in rows:
-        if 48 < float(row['diffrn.ambient_temperature']) < 56:
-            print(row['diffrn.ambient_temperature'], row['cosio.atom_site_moment.Co1.spherical_modulus'], row['cosio.atom_site_moment.Co1.spherical_modulus.uncertainty'],
-                  row['cosio.atom_site_moment.Co2.crystalaxis_y'], row['cosio.atom_site_moment.Co2.crystalaxis_y.uncertainty'])
+    temperature = 'diffrn.ambient_temperature'
+    moment_keys = ('cosio.atom_site_moment.Co1.spherical_modulus', 'cosio.atom_site_moment.Co2.crystalaxis_y')
+    references = (
+        (2.344, (3.18, 2.60), (0.03, 0.04)),
+        (50.414, (1.86, 1.49), (0.03, 0.04)),
+        (51.848, (0.78, 0.53), (0.09, 0.09)),
+        (54.073, (0.30, 0.22), (0.14, 0.21)),
+    )
+    if not (abs(float(rows[0][temperature]) - 2.344) <= 0.0005
+            and abs(float(rows[-1][temperature]) - 497.379) <= 0.0005):
+        raise ValueError('Unexpected starting or ending temperature.')
+    print('Temperature (K), Co1 |M| and Co2 My (μB) with standard uncertainties')
+    for target, values, uncertainties in references:
+        matches = [row for row in rows if abs(float(row[temperature]) - target) <= 0.0005]
+        if len(matches) != 1:
+            raise ValueError(f'Expected exactly one fitted row at {target} K.')
+        row = matches[0]
+        fitted = tuple(float(row[key]) for key in moment_keys)
+        su = tuple(float(row[f'{key}.uncertainty']) for key in moment_keys)
+        if not all(abs(v - ref) <= 0.05 for v, ref in zip(fitted + su, values + uncertainties, strict=True)):
+            raise ValueError(f'{target} K: moments or standard uncertainties differ by more than 0.05 μB.')
+        print(f'{target:.3f} K, Co1 {fitted[0]:.2f} ± {su[0]:.2f}, Co2 {fitted[1]:.2f} ± {su[1]:.2f}')
   cli: |-
-    # temperature in K, |M| of Co1 and My of Co2 in μB with their s.u., from 48 K to 56 K
     python - <<'PY'
     import csv
-    rows = list(csv.DictReader(open('cosio/analysis/results.csv', encoding='utf-8')))
-    for row in rows:
-        if 48 < float(row['diffrn.ambient_temperature']) < 56:
-            print(row['diffrn.ambient_temperature'], row['cosio.atom_site_moment.Co1.spherical_modulus'], row['cosio.atom_site_moment.Co1.spherical_modulus.uncertainty'],
-                  row['cosio.atom_site_moment.Co2.crystalaxis_y'], row['cosio.atom_site_moment.Co2.crystalaxis_y.uncertainty'])
+
+    with open('cosio/analysis/results.csv', encoding='utf-8') as stream:
+        rows = list(csv.DictReader(stream))
+    temperature = 'diffrn.ambient_temperature'
+    moment_keys = ('cosio.atom_site_moment.Co1.spherical_modulus', 'cosio.atom_site_moment.Co2.crystalaxis_y')
+    references = (
+        (2.344, (3.18, 2.60), (0.03, 0.04)),
+        (50.414, (1.86, 1.49), (0.03, 0.04)),
+        (51.848, (0.78, 0.53), (0.09, 0.09)),
+        (54.073, (0.30, 0.22), (0.14, 0.21)),
+    )
+    if not (abs(float(rows[0][temperature]) - 2.344) <= 0.0005
+            and abs(float(rows[-1][temperature]) - 497.379) <= 0.0005):
+        raise ValueError('Unexpected starting or ending temperature.')
+    print('Temperature (K), Co1 |M| and Co2 My (μB) with standard uncertainties')
+    for target, values, uncertainties in references:
+        matches = [row for row in rows if abs(float(row[temperature]) - target) <= 0.0005]
+        if len(matches) != 1:
+            raise ValueError(f'Expected exactly one fitted row at {target} K.')
+        row = matches[0]
+        fitted = tuple(float(row[key]) for key in moment_keys)
+        su = tuple(float(row[f'{key}.uncertainty']) for key in moment_keys)
+        if not all(abs(v - ref) <= 0.05 for v, ref in zip(fitted + su, values + uncertainties, strict=True)):
+            raise ValueError(f'{target} K: moments or standard uncertainties differ by more than 0.05 μB.')
+        print(f'{target:.3f} K, Co1 {fitted[0]:.2f} ± {su[0]:.2f}, Co2 {fitted[1]:.2f} ± {su[1]:.2f}')
     PY
   interfaces:
   - app

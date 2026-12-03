@@ -47,11 +47,18 @@ start:
 steps:
 - id: step-01
   action: Open the SENJU example.
-  python: "if not hasattr(edi.Parameter, \"shared\"):\n    raise RuntimeError('Use an EasyDiffraction build with the public\
-    \ Parameter.shared property. See the setup instructions above.')\n\npath = edi.download_data('sc-neut-tof_taurine-senju',\
-    \ destination='data')\nproject = edi.Project.load(path)\nprint(project.experiments.names)\n# The shared extinction coefficients:\
-    \ one value each for all six banks\nextinction = project.experiments['senju_1'].extinction\nfor name in ('coefficient_11',\
-    \ 'coefficient_22', 'coefficient_33'):\n    print(name, 'shared' if getattr(extinction, name).shared else 'not shared')"
+  python: |-
+    if not hasattr(edi.Parameter, "shared"):
+        raise RuntimeError('Use an EasyDiffraction build with the public Parameter.shared property. See the setup instructions above.')
+
+    path = edi.download_data('sc-neut-tof_taurine-senju', destination='data')
+    project = edi.Project.load(path)
+    print(project.experiments.names)
+    # The shared extinction coefficients: one value each for all six banks
+    extinction = project.experiments['senju_1'].extinction
+    print('coefficient_11', 'shared' if extinction.coefficient_11.shared else 'not shared')
+    print('coefficient_22', 'shared' if extinction.coefficient_22.shared else 'not shared')
+    print('coefficient_33', 'shared' if extinction.coefficient_33.shared else 'not shared')
   cli: '# Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
 
     python -m edi download-data sc-neut-tof_taurine-senju -d downloads
@@ -106,8 +113,11 @@ steps:
     lab` from that checkout and use its Python kernel.
 - id: step-02
   action: Select a shared extinction coefficient.
-  python: "# x11 (coefficient_11), x22 and x33 of bank 1; the next step edits x11\nfor name in ('coefficient_11', 'coefficient_22',\
-    \ 'coefficient_33'):\n    print(name, getattr(extinction, name))"
+  python: |-
+    # x11 (coefficient_11), x22 and x33 of bank 1; the next step edits x11
+    print('coefficient_11', extinction.coefficient_11)
+    print('coefficient_22', extinction.coefficient_22)
+    print('coefficient_33', extinction.coefficient_33)
   cli: '# the extinction fields of bank 1: x11 is _extinction.coefficient_11, the one the next step edits
 
     grep ''^_extinction\.'' senju/experiments/senju_1.edi'
@@ -264,6 +274,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
+    expectChi2: 30.27
     text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 30.27 (it was 6.57×10³ before
       this fit).
     page: analysis
@@ -277,11 +288,15 @@ steps:
   action: Compare the three shared coefficients across all six banks.
   python: |-
     def extinction_values(project):
-        names = ('coefficient_11', 'coefficient_22', 'coefficient_33')
-        return {
-            bank: tuple(getattr(project.experiments[bank].extinction, name).value for name in names)
-            for bank in project.experiments.names
-        }
+        by_bank = {}
+        for bank in project.experiments.names:
+            extinction = project.experiments[bank].extinction
+            by_bank[bank] = (
+                extinction.coefficient_11.value,
+                extinction.coefficient_22.value,
+                extinction.coefficient_33.value,
+            )
+        return by_bank
 
     shared_values = extinction_values(project)
     for bank, values in shared_values.items():
@@ -321,15 +336,21 @@ steps:
   python: |-
     # Build the manual-tie form from a fresh copy of the start
     ties = edi.Project.load(path)
-    for c in ('11', '22', '33'):
-        for b in range(1, 7):
-            coefficient = getattr(ties.experiments[f'senju_{b}'].extinction, f'coefficient_{c}')
-            coefficient.shared = False
-            ties.analysis.aliases.create(id=f'x{c}_{b}', param=coefficient)
-            if b > 1:
-                # Banks 2 to 6 take their value from the constraint, so they are not free
-                coefficient.free = False
-                ties.analysis.constraints.create(id=f'x{c}_{b}', expression=f'x{c}_{b} = x{c}_1')
+    banks = [ties.experiments[f'senju_{bank}'].extinction for bank in range(1, 7)]
+
+    def tie_coefficients(label, parameters):
+        for bank, parameter in enumerate(parameters, start=1):
+            parameter.shared = False
+            alias = f'x{label}_{bank}'
+            ties.analysis.aliases.create(id=alias, param=parameter)
+            if bank > 1:
+                # Banks 2 to 6 get their value from bank 1.
+                parameter.free = False
+                ties.analysis.constraints.create(id=alias, expression=f'{alias} = x{label}_1')
+
+    tie_coefficients('11', [bank.coefficient_11 for bank in banks])
+    tie_coefficients('22', [bank.coefficient_22 for bank in banks])
+    tie_coefficients('33', [bank.coefficient_33 for bank in banks])
     print('aliases:', len(ties.analysis.aliases), 'constraints:', len(ties.analysis.constraints))
     # The first two alias rows: alias, then the parameter it names
     for alias in list(ties.analysis.aliases)[:2]:
@@ -394,14 +415,112 @@ steps:
     text: 'The same ties written by hand need one alias for each bank''s coefficient and one constraint for each of banks
       2 to 6, such as `x11_2 = x11_1`. That copy is not in **Examples**: step 8 of this lesson''s Python and command-line
       pages builds it and fits it. It gives the same result as sharing: **x11** 0.0584(36) and reduced χ² 30.27. Sharing reaches
-      it with these lists empty. Next: lesson 6.5, Sequential fits.'
+      it with these lists empty. To check a shared scale across the banks, follow step 9 in [Python](https://easydiffraction.org/python/tutorials/lessons/6.4/#step-09)
+      or [Command line](https://easydiffraction.org/cli/tutorials/lessons/6.4/#step-09). Continue with lesson 6.5, **Sequential fits**.'
     page: analysis
     target: constraints.list
     tab: extras
+
+- id: step-09
+  action: Check a Shared scale against a hand-written constraint.
+  explain: Both fits start from the same unedited SENJU project. Keep the three extinction coefficients shared in both
+    copies. In the first copy, share the scale of the linked taurine structure across the banks. In the second, give the
+    six scales aliases and constrain banks 2 to 6 to bank 1. Compare their fit-time reduced χ² within 0.000001 and the
+    six fitted scales within 0.00001.
+  interfaces:
+  - python
+  - cli
+  python: |
+    from math import isclose
+
+    banks = [f'senju_{number}' for number in range(1, 7)]
+
+    def scales(project):
+        return [project.experiments[bank].linked_structures['taurine'].scale for bank in banks]
+
+    shared = edi.Project.load(path)
+    shared_scales = scales(shared)
+    shared_scales[0].shared = True
+
+    manual = edi.Project.load(path)
+    manual_scales = scales(manual)
+    for number, scale in enumerate(manual_scales, 1):
+        alias = f'scale_{number}'
+        manual.analysis.aliases.create(id=alias, param=scale)
+        if number > 1:
+            scale.free = False
+            manual.analysis.constraints.create(id=alias, expression=f'{alias} = scale_1')
+
+    shared_fit = shared.analysis.fit()
+    manual_fit = manual.analysis.fit()
+    if not (shared_fit.converged and manual_fit.converged):
+        raise ValueError('Both scale fits must converge.')
+    if not isclose(shared_fit.reduced_chi_square, manual_fit.reduced_chi_square, abs_tol=0.000001, rel_tol=0):
+        raise ValueError('The scale fits give different reduced χ².')
+    reference = shared_scales[0].value
+    if not all(isclose(scale.value, reference, abs_tol=0.00001, rel_tol=0)
+               for scale in [*shared_scales, *manual_scales]):
+        raise ValueError('The fitted scales differ across the banks or the projects.')
+    print(f'Reduced χ²: {shared_fit.reduced_chi_square:.5f}; shared scale: {reference:.5f}')
+  cli: |
+    cp -r senju-start shared-scale
+    cp -r senju-start manual-scale
+    python - <<'PY'
+    from pathlib import Path
+    import re
+
+    analysis = Path('shared-scale/analysis/analysis.edi')
+    text = analysis.read_text()
+    name = 'senju_1.linked_structure.taurine.scale'
+    header = '_parametric_fit_shared.parameter_unique_name\n'
+    before, existing = text.split(header, 1)
+    analysis.write_text(before + header + name + '\n' + existing)
+
+    aliases = [f'scale_{n} senju_{n}.linked_structure.taurine.scale' for n in range(1, 7)]
+    ties = [f'scale_{n} "scale_{n} = scale_1"' for n in range(2, 7)]
+    with Path('manual-scale/analysis/analysis.edi').open('a') as file:
+        file.write('\nloop_\n_alias.id\n_alias.parameter_unique_name\n' + '\n'.join(aliases) + '\n')
+        file.write('\nloop_\n_constraint.id\n_constraint.expression\n' + '\n'.join(ties) + '\n')
+    for n in range(2, 7):
+        model = Path(f'manual-scale/experiments/senju_{n}.edi')
+        text, changed = re.subn(r'^(taurine +[^ ()]+)\(\)$', r'\1', model.read_text(), flags=re.M)
+        if changed != 1:
+            raise ValueError(f'Find the free scale of taurine in bank {n}.')
+        model.write_text(text)
+    PY
+    python -m edi fit shared-scale --report machine > shared-scale.txt
+    python -m edi fit manual-scale --report machine > manual-scale.txt
+    python - <<'PY'
+    from math import isclose
+    from pathlib import Path
+    import re
+
+    def summary(project):
+        lines = Path(f'{project}.txt').read_text().splitlines()
+        return dict(line.split('=', 1) for line in lines if '=' in line)
+
+    shared, manual = (summary(project) for project in ('shared-scale', 'manual-scale'))
+    if shared['converged'] != 'true' or manual['converged'] != 'true':
+        raise ValueError('Both scale fits must converge.')
+    chi2 = float(shared['reduced_chi_square'])
+    if not isclose(chi2, float(manual['reduced_chi_square']), abs_tol=0.000001, rel_tol=0):
+        raise ValueError('The scale fits give different reduced χ².')
+
+    scales = []
+    for project in ('shared-scale', 'manual-scale'):
+        for n in range(1, 7):
+            model = Path(f'{project}/experiments/senju_{n}.edi').read_text()
+            value, = re.findall(r'^taurine +([^ ()]+)(?:\([^)]*\))?$', model, flags=re.M)
+            scales.append(float(value))
+    if not all(isclose(scale, scales[0], abs_tol=0.00001, rel_tol=0) for scale in scales):
+        raise ValueError('The fitted scales differ across the banks or the projects.')
+    print(f'Reduced χ²: {chi2:.5f}; shared scale from the saved model: {scales[0]:.5f}')
+    PY
 results:
 - 'The shared fit and the manual-tie fit give the same result: x11 0.0584(36) in every bank and reduced χ² 30.27 over 947
   reflections.'
 - All three extinction coefficients match between the shared and manual fits in all six banks within 0.0001.
+- The scale comparison gives reduced χ² about 44.46348 in both copies and a common scale of about 3.126.
 - On the CLI, compare the fit-time statistics in `shared-fit.txt` and `manual-fit.txt`.
 - Read the reduced χ² from the fit summary. The saved `_fit_result` rows count all 1540 reflections and show about 14704.8.
 data:

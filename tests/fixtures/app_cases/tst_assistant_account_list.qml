@@ -98,6 +98,14 @@ TestCase {
         verify(list.detail(test.claude).startsWith("added in edi"));
         verify(list.detail(test.chatgpt).startsWith("your existing login"));
     }
+    function test_g_a_row_selects_and_never_connects() {
+        // The dialog's Connect connects the selected account; the table itself has no connect action.
+        const list = made([test.claude, test.chatgpt]);
+        verify(list.connectRequested === undefined, "the table has no connect signal");
+        tryVerify(() => found(list, "assistant.switchAccount").length === 2);
+        const radios = found(list, "assistant.switchAccount");
+        verify(radios[0].checked && !radios[1].checked, "the active account is the selected row");
+    }
     function test_f_an_unlisted_account_stays_out_of_the_table() {
         const hidden = Object.assign({}, test.chatgpt, {
             "listed": false

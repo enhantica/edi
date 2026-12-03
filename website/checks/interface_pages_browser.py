@@ -164,6 +164,24 @@ return [...document.querySelectorAll('.tabbed-set')].map(group => {
                 ),
                 (route, pair),
             )
+    browser.goto(base + 'cli/tutorials/lessons/3.3/')
+    lesson_commands = browser.execute(r"""
+return [...document.querySelectorAll('article pre code')].flatMap(code => {
+  const commands = code.textContent.split('\n').filter(line => /^\s*python -m edi\b/.test(line));
+  const group = code.closest('.tabbed-block')?.closest('.tabbed-set');
+  return commands.map(line => {
+    const standalone = group?.querySelector('.tabbed-block')?.textContent.trim();
+    return [line.trim(), standalone || ''];
+  });
+});
+""")
+    require(bool(lesson_commands), 'The CLI lesson had no Python-package command examples')
+    for command, standalone in lesson_commands:
+        require(
+            command.replace('python -m edi', 'edi', 1) in standalone
+            or standalone.startswith('The standalone executable has no '),
+            ('cli/tutorials/lessons/3.3', command, standalone),
+        )
     require(not browser.errors, browser.errors)
     return checks
 

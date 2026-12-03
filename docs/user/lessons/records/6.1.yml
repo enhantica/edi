@@ -160,8 +160,13 @@ steps:
     tab: basic
 - id: step-05
   action: Inspect the common peak profile.
-  python: "# One peak profile for the whole experiment, shared by both phases\nprint(experiment.peak.type)\nfor name in ('broad_gauss_u',\
-    \ 'broad_gauss_v', 'broad_gauss_w', 'mixing_eta_0'):\n    print(name, getattr(experiment.peak, name).value)"
+  python: |-
+    # One peak profile for the whole experiment, shared by both phases
+    print(experiment.peak.type)
+    print('broad_gauss_u', experiment.peak.broad_gauss_u.value)
+    print('broad_gauss_v', experiment.peak.broad_gauss_v.value)
+    print('broad_gauss_w', experiment.peak.broad_gauss_w.value)
+    print('mixing_eta_0', experiment.peak.mixing_eta_0.value)
   cli: '# one set of peak widths for the whole experiment, shared by both phases
 
     grep ''^_peak\.'' yap/experiments/spodi.edi'
@@ -209,13 +214,11 @@ steps:
     tab: extras
 - id: step-07
   action: Run the prepared fit.
-  python: 'project.analysis.fit()
-
-    # The results view is HTML that loads a library from the internet. Open the notebook
-
-    # in Jupyter or VS Code with an internet connection to see it.
-
-    project.display.fit.results()'
+  python: |-
+    with_absorption = project.analysis.fit()
+    if not with_absorption.success:
+        raise ValueError(with_absorption.status)
+    project.display.fit.results()
   cli: python -m edi fit yap
   interfaces:
   - app
@@ -233,6 +236,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the fit results
+    expectChi2: 9.73
     text: The fit results open. Find **Success** in **Overall status** and the reduced χ², about 9.73 (it was 204.85 before
       this fit). Then close the results with **OK** in the dialog.
     page: analysis
@@ -278,7 +282,7 @@ steps:
     print('First Al2O3 reflection at 2θ', round(experiment.refln.two_theta[first], 2))\n# Near 25.7°: 2θ in degrees, then\
     \ intensities: measured, total calculated, background,\n# then each phase's own curve, in the structure order printed\
     \ first\ndata = experiment.data\nprint('own curves in the order', data.component_presentation_order)\nprint('2θ (°), measured,\
-    \ total calculated, background, [own curves]')\nfor i, x in enumerate(data.two_theta):\n    if 25.55 <= x <= 25.85:\n\
+    \ total calculated, background, [own curves] (all intensities in counts)')\nfor i, x in enumerate(data.two_theta):\n    if 25.55 <= x <= 25.85:\n\
     \        own = [round(float(v), 1) for v in data.component_intensities_net[i]]\n        print(x, data.intensity_meas[i],\
     \ round(data.intensity_calc[i], 1), round(data.intensity_bkg[i], 1), own)\n# The fit leaves B iso of Al in Al2O3 below\
     \ 0\nprint(project.structures['Al2O3'].atom_sites['Al1'].adp_iso)\n# The chart shades each phase's curve. It is HTML:\
@@ -327,7 +331,7 @@ steps:
     page: experiment
     target: chart.view.main
   - title: Find the curve setting
-    text: '**Show each structure''s curve** in the chart toolbar turns this shading off and on. If the toolbar shows **⋯**,
+    text: '**Show each structure''s curve** in the chart toolbar turns this shading off and on. If the toolbar shows **More chart options**,
       open it to find the control. With the setting off, the peak at about 25.7° shows only the measured and total curves.'
     page: experiment
     target: chart.toolbar.structureCurves
@@ -336,13 +340,17 @@ steps:
   action: Turn off the absorption correction.
   explain: Keep the fitted structure and the same pattern. Removing the correction lets you see how the two free scales respond.
   python: |-
+    corrected_phases = {
+        link.structure_id: (link.scale.value, link.weight_fraction.value)
+        for link in experiment.linked_structures
+    }
     experiment.absorption.type = 'none'
     print(experiment.absorption.type)
   cli: |-
-    # Keep the fit with the correction for comparison.
-    cp -R yap yap-hewat
+    # Keep the fit with the correction in yap. Change the copy only.
+    cp -R yap yap-no-absorption
     # The none model has no μR field.
-    experiment=yap/experiments/spodi.edi
+    experiment=yap-no-absorption/experiments/spodi.edi
     sed -e 's/^_absorption\.type cylinder-hewat$/_absorption.type none/' \
         -e '/^_absorption\.mu_r /d' "$experiment" > "$experiment.tmp"
     mv "$experiment.tmp" "$experiment"
@@ -369,10 +377,13 @@ steps:
   explain: Refit the same pattern with the same free parameters. Compare the reduced χ² with the value from the first fit.
   python: |-
     without_absorption = project.analysis.fit()
+    if not without_absorption.success:
+        raise ValueError(without_absorption.status)
+    print(f'Hewat: reduced χ² {with_absorption.reduced_chi_square:.4f}')
     print(f'No correction: reduced χ² {without_absorption.reduced_chi_square:.4f}')
   cli: |-
-    python -m edi fit yap
-    grep -H '^_fit_result.reduced_chi_square ' {yap-hewat,yap}/analysis/analysis.edi
+    python -m edi fit yap-no-absorption
+    grep -H '^_fit_result.reduced_chi_square ' {yap,yap-no-absorption}/analysis/analysis.edi
   interfaces:
   - app
   - python
@@ -389,6 +400,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Compare the fit
+    expectChi2: 9.73
     text: The reduced χ² is still about 9.73. The correction changes the intensity by almost the same factor at every angle.
     page: analysis
     target: fit.results.list
@@ -403,12 +415,14 @@ steps:
     off, the fit absorbs that nearly uniform change into both scales. Their ratio hardly changes, so the Al₂O₃ fraction remains
     about 0.78 %.
   python: |-
-    print('Phase       Scale    Weight %')
+    print('Phase       Hewat scale   No correction   Hewat weight %   No correction %')
     for link in experiment.linked_structures:
-        print(f'{link.structure_id:<10s} {link.scale.value:7.3f} {100 * link.weight_fraction.value:9.2f}')
+        before_scale, before_fraction = corrected_phases[link.structure_id]
+        print(f'{link.structure_id:<10s} {before_scale:11.3f} {link.scale.value:15.3f} '
+              f'{100 * before_fraction:16.2f} {100 * link.weight_fraction.value:17.2f}')
   cli: |-
     # Compare each structure, its scale, then its weight fraction.
-    for folder in yap-hewat yap; do
+    for folder in yap yap-no-absorption; do
       echo "$folder"
       sed -n '/^_linked_structure.structure_id/,/^$/p' "$folder/experiments/spodi.edi"
     done
@@ -448,7 +462,8 @@ results:
 - 'Python prints the weight fractions straight after the fit, from the unrounded scales: 0.9922 and 0.0078, the same to 4
   decimals.'
 - Without the correction, reduced χ² stays near 9.73 (within 0.01). Both scales fall by about 3.7 % (about 27.92 to 26.88
-  and 0.187 to 0.180). The phase fractions agree to four decimal places.
+  and 0.187 to 0.180). The phase fractions agree to four decimal places. On the command line, `yap` holds the Hewat fit and
+  `yap-no-absorption` holds the fit without the correction.
 data:
 - Catalogue project `pd-neut-cwl_yalo3-al2o3-spodi` → `projects/pd-neut-cwl_yalo3-al2o3-spodi.zip`. [Published collection
   index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).

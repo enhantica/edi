@@ -13,12 +13,18 @@ Item {
     property real leftPadding: 0
     property real rightPadding: 0
     property bool fills: false
+    property real leadingInset: 0
+    readonly property real leadingRoom: Math.min(leftPadding, leadingInset)
     readonly property real room: Math.max(0, width - leftPadding - rightPadding)
 
     height: parent ? parent.height : 0
 
     Component.onCompleted: ApplicationInfo.comboCellCompleted(box => {
-        box.width = Qt.binding(() => cell.fills ? cell.room : Math.min(cell.room, box.fittedWidth));
-        box.x = Qt.binding(() => cell.leftPadding + (cell.horizontalAlignment === Text.AlignRight ? cell.room - box.width : cell.horizontalAlignment === Text.AlignLeft ? 0 : (cell.room - box.width) / 2));
+        box.width = Qt.binding(() => (cell.fills ? cell.room : Math.min(cell.room, box.fittedWidth)) + cell.leadingRoom);
+        box.x = Qt.binding(() => {
+            const spare = cell.room - (box.width - cell.leadingRoom);
+            const alignment = cell.horizontalAlignment === Text.AlignRight ? spare : cell.horizontalAlignment === Text.AlignLeft ? 0 : spare / 2;
+            return cell.leftPadding + alignment - cell.leadingRoom;
+        });
     })
 }

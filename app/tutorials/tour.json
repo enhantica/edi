@@ -250,6 +250,12 @@
           "target": "correlations.grid"
         },
         {
+          "title": "Scan charts",
+          "text": "With several powder datasets in a scan or joint fit, **Stacked** draws the measured patterns one above another and **Map** uses colour for their intensities. **Evolution** plots a fitted parameter across a scan. Try these controls in [Inspect scan views](https://easydiffraction.org/application/analysis/#inspect-scan-views).",
+          "page": "analysis",
+          "target": ""
+        },
+        {
           "title": "Main tab",
           "text": "Main holds Parameters.",
           "page": "analysis",
@@ -258,7 +264,7 @@
         },
         {
           "title": "Extra tab",
-          "text": "Extra holds Minimizer, Fitting mode, Aliases and Constraints. **Mode**, in **Fitting mode**, fits one experiment, several jointly, or a scan sequentially, each pattern from the previous, or independently, each from the same start (lessons 6.2 and 6.5). A scan adds the **Stacked** and **Map** tabs to the main view, which draw all its patterns together.",
+          "text": "Extra holds Minimizer, Fitting mode, Aliases and Constraints. **Mode**, in **Fitting mode**, fits one experiment, several jointly, or a scan sequentially, each pattern from the previous, or independently, each from the same start (lessons 6.2 and 6.5).",
           "page": "analysis",
           "target": "sideBar.tab.extras",
           "open": true
@@ -298,7 +304,7 @@
         },
         {
           "title": "End of the tour",
-          "text": "Next, the tour **Sidebar in depth** in **Home → Tutorials** shows the Info, Text, Tools and Settings tabs of every page.",
+          "text": "Next, the tour **Sidebar in depth** in **Home › Tutorials** shows the Info, Text, Tools and Settings tabs of every page.",
           "page": "report",
           "target": "appBar.tab.home"
         }

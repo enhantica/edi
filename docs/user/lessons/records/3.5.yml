@@ -30,8 +30,10 @@ learn:
 - Use a previously learned equation to remove a weakly determined degree of freedom.
 - Compare two fits.
 start:
-  note: 'The LBCO example measured on HRPT. It already ties Ba B iso to La B iso, so step 1 removes that tie and fits again
-    with both free: the untied fit whose correlations the lesson reads.'
+  note: 'Use `lbco_hrpt_fitted`, the folder you saved in lesson 3.3. If you have no copy here, download
+    [the saved 3.3 project](https://easydiffraction.org/assets/lessons/lbco_hrpt_fitted.zip) and extract its folder. For Python or the command line, put
+    the folder beside this notebook or in a new working directory for this lesson. In this lesson you compare a fit with the tie and one with both displacements free.'
+  prepared: lbco_hrpt_fitted
   cases:
   - case: pd-neut-cwl_lbco-hrpt
     files:
@@ -41,7 +43,7 @@ start:
     - structures/lbco.edi
 steps:
 - id: step-01
-  action: Open the LBCO HRPT example, remove its La/Ba tie and fit.
+  action: Open the fitted LBCO project from lesson 3.3, then fit a copy without the La/Ba tie.
   interfaces:
   - app
   - python
@@ -51,16 +53,11 @@ steps:
   - platform:light
   - theme:light
   - home.start
-  - sideBar.tab.basic
-  - reveal:group.examples
-  - expand:group.examples
-  - reveal:examples.search
-  - fill:examples.search=pd-neut-cwl_lbco-hrpt
-  - reveal:examples.open.pd-neut-cwl_lbco-hrpt
-  - examples.open.pd-neut-cwl_lbco-hrpt
-  python: 'path = edi.download_data(''pd-neut-cwl_lbco-hrpt'', destination=''data'')
+  - open-project:lbco_hrpt_fitted
+  - appBar.tab.analysis
+  python: 'project = edi.Project.load(''lbco_hrpt_fitted'')
 
-    project = edi.Project.load(path)
+    project.save_as(''lbco_correlations'')
 
     structure = project.structures[''lbco'']
 
@@ -68,7 +65,7 @@ steps:
 
     ba = structure.atom_sites[''Ba''].adp_iso
 
-    # The case already ties Ba to La: remove the tie and fit both freely.
+    # Remove the tie from the fitted copy and free Ba.
 
     project.analysis.constraints.clear()
 
@@ -78,12 +75,16 @@ steps:
 
     result = project.analysis.fit()
 
-    free_before, chi2_before = len(result.values), result.reduced_chi_square'
+    free_before, chi2_before = len(result.values), result.reduced_chi_square
+
+    assert result.success and free_before == 16 and abs(chi2_before - 1.30) < 0.02
+
+    assert la.uncertainty > 10 and ba.uncertainty > 10'
   cli: |-
-    # Run the commands in bash, in a new empty folder, with the python that has edi installed (lesson 1.1).
-    python -m edi download-data pd-neut-cwl_lbco-hrpt -d downloads
-    mv downloads/*/pd-neut-cwl_lbco-hrpt lbco
-    # The case ties Ba's B iso to La's: rewrite the analysis file without its aliases and constraint
+    # Run the commands in bash from the folder that contains lbco_hrpt_fitted.
+    test ! -e lbco
+    cp -R lbco_hrpt_fitted lbco
+    # Start with the saved tied fit. Keep its three settings and remove the relations and old result.
     cat > lbco/analysis/analysis.edi <<'EOF'
     _edi.schema_version 3
 
@@ -92,36 +93,56 @@ steps:
     _minimizer.type crysta
     EOF
     # Free Ba's B iso
-    perl -pi -e 's/^(Ba .* [0-9.]+) Biso$/${1}() Biso/' lbco/structures/lbco.edi
+    perl -pi -e 's/^(Ba .* [0-9.]+)(?:\([0-9]+\))? Biso$/${1}() Biso/' lbco/structures/lbco.edi
     grep 'Biso$' lbco/structures/lbco.edi
     # Keep the fit output from before project-file rounding.
     python -m edi fit lbco --report machine --verbosity full > untied-fit.txt
-    grep -E '^(converged|n_free|reduced_chi_square|rwp)=' untied-fit.txt
+    grep -Ex 'converged=true' untied-fit.txt
+    grep -Ex 'n_free=16' untied-fit.txt
+    awk -F= '
+        $1=="reduced_chi_square" {chi_ok=($2 > 1.28 && $2 < 1.32)}
+        $1=="param.La.adp_iso.uncertainty" {la_ok=($2 > 10)}
+        $1=="param.Ba.adp_iso.uncertainty" {ba_ok=($2 > 10)}
+        END {exit !(chi_ok && la_ok && ba_ok)}
+    ' untied-fit.txt
+    grep -E '^(reduced_chi_square|rwp)=' untied-fit.txt
   callouts:
   - title: Start on the Project page
-    text: 'Before this: lessons 2.5 and 3.4. This lesson opens the HRPT fitting example, so it needs nothing saved from them.
-      Click **Start** to begin on the Project page.'
+    text: Click **Start** to return to the Project page. Have the `lbco_hrpt_fitted` folder from lesson 3.3 ready.
     page: home
     target: home.start
     check: page:project
-  - title: Search the examples
-    text: In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.
+  - title: Open the Load project menu
+    text: Click **Load project** to see how to open the saved project.
     page: project
-    target: examples.search
-    check: examples-search:pd-neut-cwl_lbco-hrpt
-  - title: Open the LBCO fitting example
-    text: 'Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Fitting** to open it: the example with its structure
-      and measured data already set up.'
+    target: project.load
+    check: menu:project.load.folder
+    tab: basic
+  - title: Open the fitted project
+    text: Choose **Open project folder…** and select `lbco_hrpt_fitted`, the folder that contains `project.edi`.
     page: project
-    target: examples.open.pd-neut-cwl_lbco-hrpt
-    check: example:pd-neut-cwl_lbco-hrpt
+    target: project.load.folder
+    check: opened-local:lbco_hrpt_fitted
+    tab: basic
+  - title: Open the Save project as menu
+    text: Click **Save project as** to make a working copy.
+    page: project
+    target: project.saveAs
+    check: menu:project.saveAs.folder
+    tab: basic
+  - title: Save a working copy
+    text: Choose **As project folder…** and save a new folder named `lbco_correlations`. Keep `lbco_hrpt_fitted` for the other lesson.
+    page: project
+    target: project.saveAs.folder
+    check: menu-closed:project.saveAs.folder;saved-as:lbco_correlations
+    tab: basic
   - title: Open the Analysis page
     text: Open the **Analysis** page.
     page: project
     target: appBar.tab.analysis
     check: page:analysis
   - title: Remove the La/Ba constraint
-    text: 'The example already ties Ba''s B iso to La''s. This lesson builds that tie itself, so first remove the example''s:
+    text: 'The saved fit ties Ba''s B iso to La''s. To fit both separately, remove the tie:
       on the **Extra** tab, in **Constraints**, click the remove button of constraint **biso_Ba**.'
     page: analysis
     target: constraint.remove.0
@@ -151,6 +172,9 @@ steps:
     target: parameters.free@structure.atom_sites.Ba.adp_iso
     check: tick:structure.atom_sites.Ba.adp_iso
     tab: basic
+    reads:
+    - parameters.row@structure.atom_sites.Ba.adp_iso
+    - parameters.row@structure.atom_sites.La.adp_iso
   - title: Fit without the tie
     text: Press **Fit** in the status bar.
     page: analysis
@@ -185,8 +209,14 @@ steps:
     page: analysis
     target: mainArea.tab.correlations
     check: open:mainArea.tab.correlations
+  - title: Show parameter names
+    text: If the axes are numbered, turn on **Show the parameter names along the axes** (the letter icon in the chart toolbar
+      or in **More chart options**).
+    page: analysis
+    target: correlations.toolbar.names
+    check: checked:correlations.toolbar.names=true
   - title: Find the La/Ba correlation
-    text: The row for La B iso and the column for Ba B iso meet at **−1.00** to the displayed precision. Raise one and lower
+    text: Find the cell whose axes name La B iso and Ba B iso. It reads **−1.00** to the displayed precision. Raise one and lower
       the other and the calculated pattern changes too little for these data to separate the two.
     page: analysis
     target: correlations.cell@La.adp_iso|Ba.adp_iso
@@ -213,21 +243,18 @@ steps:
     grep -E '^param\.(La|Ba)\.adp_iso\.(value|uncertainty)=' untied-fit.txt
   callouts:
   - title: Read the La uncertainty
-    text: The **s.u.** of La B iso, its standard uncertainty (how precisely the data fix the value), is 15 Å². The **Value**
-      column rounds La B iso to that s.u. and shows 1 Å²; the fitted value is about 0.5 Å², far smaller than its s.u.
+    text: The **s.u.** of La B iso is far larger than 10 Å². Compare it with the fitted value.
     page: analysis
     target: parameters.su@structure.atom_sites.La.adp_iso
     tab: basic
   - title: Read the Ba uncertainty
-    text: The **s.u.** of Ba B iso is 25 Å². Both are far larger than the values, because the pattern cannot tell the two
-      apart.
+    text: The **s.u.** of Ba B iso is also far larger than 10 Å². The pattern cannot separate the two displacements.
     page: analysis
     target: parameters.su@structure.atom_sites.Ba.adp_iso
     tab: basic
-  explain: The fitted values are about 0.5 Å². The s.u. are about 15 Å² for La and 25 Å² for Ba, so the data separate them
-    poorly. The CLI saves the values rounded to their uncertainties as 1(15) and 1(25). It recalculates reduced χ² for the
-    saved model as 1.70092. The in-memory fit ended at 1.30. The CLI also records the fit before rounding in `untied-fit.txt`.
-    Use those B iso values to start the tied fit.
+  explain: The untied fit ends at reduced χ² 1.30, with both standard uncertainties far larger than 10 Å².
+    Their exact values are sensitive to small changes in the starting point. The saved model rounds the displacements
+    to their large uncertainties. Use the values in `untied-fit.txt` from before rounding to start the tied fit on the command line.
 - id: step-04
   action: Fix the Ba displacement.
   interfaces:
@@ -258,7 +285,7 @@ steps:
     tab: basic
   explain: 'Fixing Ba holds it at its present value. The equation of the next step is a different operation: it sets Ba from
     La at every fit iteration. The CLI first restores both B iso values from the fit output because the saved project rounded
-    them to 1 Å².'
+    them to their large uncertainties.'
 - id: step-05
   action: Apply the biso_Ba = biso_La equation using 2.5.
   interfaces:
@@ -336,6 +363,8 @@ steps:
     target: alias.parameter.1
     check: pick:alias.parameter.1=lbco.atom_site.Ba.adp_iso
     tab: extras
+    reads:
+    - alias.parameter.0
   - title: Append a constraint
     text: Click **Append new constraint** under **Constraints**.
     page: analysis
@@ -378,7 +407,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the tied fit result
-    text: '**Overall status** reads **Success**. The status bar shows reduced χ² 1.30 → 1.30. The tied fit reaches the same
+    text: '**Overall status** reads **Success**. The status bar shows reduced χ² 1.30 before and after the fit. The tied fit reaches the same
       agreement with one fewer free parameter.'
     page: analysis
     target: fit.results.list
@@ -425,7 +454,13 @@ steps:
 
     print(f''Reduced χ²: {chi2_before:.2f} before the tie, {result.reduced_chi_square:.2f} after'')
 
-    print(f''La s.u.: {la_su_before:.2f} Å² before the tie, {la.uncertainty:.3f} Å² after'')'
+    print(f''La s.u.: {la_su_before:.2f} Å² before the tie, {la.uncertainty:.3f} Å² after'')
+
+    assert result.success and len(result.values) == 15
+
+    assert abs(result.reduced_chi_square - chi2_before) < 0.02
+
+    assert abs(la.uncertainty - 0.028) < 0.005'
   cli: |-
     echo 'Untied fit, before project-file rounding:'
     grep -E '^(n_free|reduced_chi_square)=' untied-fit.txt
@@ -439,22 +474,42 @@ steps:
     grep -E '^_fit_result\.(n_free_parameters|reduced_chi_square) ' lbco/analysis/analysis.edi
   callouts:
   - title: Compare the La uncertainty
-    text: 'The **s.u.** of La B iso is now 0.028 Å², on a value of 0.515 Å², against 15 Å² before the tie. Ba B iso has left
+    text: 'The **s.u.** of La B iso is now 0.028 Å², on a value of 0.515 Å², against more than 10 Å² before the tie. Ba B iso has left
       this table: it follows La and is no longer a free parameter. Next: lesson 3.6, **3.6. Peak profile and asymmetry**,
-      in **Home → Tutorials**.'
+      in **Home › Tutorials**.'
     page: analysis
     target: parameters.su@structure.atom_sites.La.adp_iso
     tab: basic
   explain: With the tie in place, the fit has 15 free parameters instead of 16. Both fits end at reduced χ² 1.30. On the CLI,
-    compare the live fit outputs in `untied-fit.txt` and `tied-fit.txt`. The La s.u. falls from about 15 Å² to 0.028 Å².
+    compare the live fit outputs in `untied-fit.txt` and `tied-fit.txt`. The La s.u. falls from more than 10 Å² to 0.028 Å².
 results:
-- 'Before the tie: 16 free parameters, reduced χ² 1.30 at the end of the fit, La/Ba correlation −1.00, La B iso 0.51 ± 15
-  Å². The saved files give `La La 0 0 0 a 1 0.5 1(15) Biso` and `_fit_result.reduced_chi_square 1.70092`, for the values rounded
-  to their s.u.'
+- 'Before the tie: 16 free parameters, reduced χ² 1.30, La/Ba correlation rounding to −1.00 and both B iso uncertainties
+  above 10 Å². Read the unrounded values in the fit before inspecting the rounded project file.'
 - 'After the tie: 15 free parameters, reduced χ² 1.30, no La/Ba correlation, La B iso 0.515 ± 0.028 Å². The saved files give
   `La La 0 0 0 a 1 0.5 0.515(28) Biso`, the same for Ba, `_fit_result.reduced_chi_square 1.29685` and `_fit_result.n_free_parameters
   15`.'
 - A rerun on another computer can differ by 1 in the last digit shown. Numbers of parameters, points and rows match exactly.
+cli_verify: |
+  # Check that the saved fit has one fewer free parameter and agrees with the untied fit.
+  before=$(awk -F= '$1 == "reduced_chi_square" {print $2}' untied-fit.txt)
+  awk -v before="$before" '
+    $1 == "_fit_result.success" { success = ($2 == "true") }
+    $1 == "_fit_result.n_free_parameters" { free = $2 }
+    $1 == "_fit_result.reduced_chi_square" { chi2 = $2 }
+    END {
+      printf "Tied fit: %d free, reduced chi-square %.5f (%.5f untied)\n", free, chi2, before
+      if (!success || free != 15 || before < 1.28 || before > 1.32 ||
+          chi2 < 1.29684 || chi2 > 1.29686 || chi2 - before > 0.02 || before - chi2 > 0.02) exit 1
+    }
+  ' lbco/analysis/analysis.edi
+  awk '
+    ($1 == "La" || $1 == "Ba") && $NF == "Biso" { displacement[$1] = $(NF-1) }
+    END {
+      print "La B iso", displacement["La"], "and Ba B iso", displacement["Ba"]
+      if (displacement["La"] !~ /^0\.51[456]\(2[789]\)$/ ||
+          displacement["La"] != displacement["Ba"]) exit 1
+    }
+  ' lbco/structures/lbco.edi
 data:
 - Catalogue project `pd-neut-cwl_lbco-hrpt` → `projects/pd-neut-cwl_lbco-hrpt.zip`, 16 kB. [Published collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).
 next: '3.6'

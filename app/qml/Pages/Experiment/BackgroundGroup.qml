@@ -23,6 +23,7 @@ Column {
 
     objectName: "background.rows"
     property ExperimentViewModel experiment: null
+    readonly property string positionAxis: experiment !== null && experiment.beamMode === ExperimentViewModel.TimeOfFlight ? "data.time_of_flight" : "data.two_theta"
     readonly property BackgroundListModel points: experiment ? experiment.background : null
     readonly property BackgroundTermListModel terms: experiment ? experiment.backgroundTerms : null
     // In auto estimation mode the estimate owns the points or terms: the table stays scrollable but reads only,
@@ -186,7 +187,8 @@ Column {
                     }
                     HeaderLabel {
                         horizontalAlignment: Text.AlignRight
-                        uid: "background.position"
+                        uid: group.positionAxis
+                        withUnits: true
                     }
                     // Its title in words: the registry's icon for intensity says less than the word (the owner, 2026-11-30).
                     HeaderLabel {

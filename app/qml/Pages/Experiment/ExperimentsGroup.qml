@@ -636,7 +636,7 @@ SideBarGroup {
             objectName: "experiments.load.dataFile"
             labelWidth: dataMenu.labelWidth
             fontIcon: "file"
-            text: qsTr("File…")
+            text: qsTr("From file…")
             hint: ".xye .xy .dat .txt .csv · .int .hkl"
             toolTip: qsTr("One file, or several: several ask whether they are separate experiments, a scan or a series")
             onTriggered: {
@@ -675,7 +675,7 @@ SideBarGroup {
             objectName: "experiments.load.dataWeb"
             labelWidth: dataMenu.labelWidth
             fontIcon: "globe"
-            text: qsTr("From the web…")
+            text: qsTr("From web…")
             hint: "EasyDiffraction"
             toolTip: qsTr("Search EasyDiffraction's collection for measured data")
             onTriggered: {

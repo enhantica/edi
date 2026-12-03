@@ -6,8 +6,8 @@
 // Qt on it (edi #150). This is ChatGPT's component; its form has a row for each assistant component (edi ADR-0108)
 // and voice input for them last (edi ADR-0107).
 
-// Each optional component and its row, as Installer.qs lists them (componentRows), which also gives each row its
-// name, description and size from the component; ChatGPT starts ticked when installing, the others do not. A
+// Each optional component and its row, as Installer.qs lists them (componentRows).
+// ChatGPT starts ticked when installing, the others do not. A
 // component the installer does not carry (Claude or GitHub Copilot until its distribution is public, voice input in a
 // marker installer) has no row.
 var CHOICES = [{row: "Assistant", name: "org.easydiffraction.app.assistant", ticked: true},
@@ -15,14 +15,81 @@ var CHOICES = [{row: "Assistant", name: "org.easydiffraction.app.assistant", tic
                {row: "Copilot", name: "org.easydiffraction.app.copilot", ticked: false},
                {row: "Voice", name: "org.easydiffraction.app.voice", ticked: false}];
 
+// Adds the form to the page unless an earlier run of this script in the same window has.
+function addOnce(form, pageId, pageName) {
+    var page = gui.pageWidgetByObjectName(pageName);
+    if (page && gui.findChild(page, form))
+        return;
+    installer.addWizardPageItem(component, form, pageId);
+}
+
+var progressWatched = false;
+
+function hideFrameworkProgress(pageId) {
+    if (pageId !== QInstaller.PerformInstallation)
+        return;
+    var page = gui.pageWidgetByObjectName("PerformInstallationPage");
+    if (!page || !gui.findChild(page, "EdiProgressBar"))
+        return;
+    ["ProgressBar", "ProgressLabel"].forEach(function (name) {
+        var widget = gui.findChild(page, name);
+        if (widget)
+            widget.visible = false;
+    });
+}
+
+function choiceSizeText(bytes) {
+    var units = ["B", "KB", "MB", "GB"];
+    var unit = 0;
+    while (bytes >= 1000 && unit < units.length - 1) {
+        bytes /= 1000;
+        ++unit;
+    }
+    return (unit === 0 ? bytes : bytes.toFixed(2)) + " " + units[unit];
+}
+
+function showMaintenanceSizes(form) {
+    var appBytes = 0;
+    installer.components().forEach(function (entry) {
+        var optional = CHOICES.some(function (choice) { return entry.name === choice.name; });
+        if (!optional && entry.name !== "org.easydiffraction.app.maintenancetool")
+            appBytes += Number(entry.value("UncompressedSize") || 0);
+    });
+    function show(row, bytes, download) {
+        var name = row + "SizeLabel";
+        var label = gui.findChild(form, "Change" + name) || gui.findChild(form, name);
+        if (!label)
+            return;
+        // A retained controller still looks up the old label names when the page opens or a choice changes.
+        label.objectName = "Change" + name;
+        label.styleSheet = "QLabel { qproperty-indent: 0; margin-right: 6px; }";
+        label.text = choiceSizeText(bytes) + (download > 0 ? " · " + choiceSizeText(download) + " download" : "");
+    }
+    show("App", appBytes, 0);
+    CHOICES.forEach(function (choice) {
+        var entry = choice.name === component.name ? component : installer.componentByName(choice.name);
+        if (entry)
+            show(choice.row, Number(entry.value("UncompressedSize") || 0),
+                entry.installed ? 0 : Number(entry.value("CompressedSize") || 0));
+    });
+}
+
 function Component() {
     // The command line (install and remove by name, the protocol check) has no pages.
     if (installer.isCommandLineInstance())
         return;
-    // The installing page's bar with its percentage beside it (Installer.qs feeds it), in every mode.
-    installer.addWizardPageItem(component, "ProgressForm", QInstaller.PerformInstallation);
-    // The last page's box to open the program, in a row of its own (DoneForm.ui, Installer.qs).
-    installer.addWizardPageItem(component, "DoneForm", QInstaller.InstallationFinished);
+    // The installing page's bar with its percentage beside it (Installer.qs feeds it), in every mode, and the last
+    // page's box to open the program, in a row of its own (DoneForm.ui). Each once per window: "Make more changes"
+    // restarts the tool in the same window and runs this script again, which added a second bar and box (owner,
+    // 2026-12-02).
+    addOnce("ProgressForm", QInstaller.PerformInstallation, "PerformInstallationPage");
+    addOnce("DoneForm", QInstaller.InstallationFinished, "FinishedPage");
+    // A restart keeps the controller the tool started with, which may be an older release's that sets up its pages
+    // only once; so this newest script hides the Framework's own bar whenever our form is on the page.
+    if (!progressWatched) {
+        installer.currentPageChanged.connect(hideFrameworkProgress);
+        progressWatched = true;
+    }
     if (installer.isInstaller())
         installer.addWizardPageItem(component, "AssistantForm", QInstaller.TargetDirectory);
     // Changing components asks about them on a page of its own; updating takes everything installed and
@@ -52,6 +119,7 @@ function Component() {
         ["LicenseBox", "ShortcutBox", "NoticeBox"].forEach(function (name) {
             part(name).visible = false;
         });
+        showMaintenanceSizes(added || form);
     }
     CHOICES.forEach(function (choice) {
         var box = part(choice.row + "CheckBox");

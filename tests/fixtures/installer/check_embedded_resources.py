@@ -50,6 +50,26 @@ def generated(tmp_path_factory):
     inputs['data/assistant/skills/index.json'] = index
     inputs['data/assistant/skills/fixture/SKILL.md'] = skill
     inputs['data/assistant/skills/extra-fixture/SKILL.md'] = extra
+    # The shared instructions, the model defaults and the research catalogue with one bundled page
+    # (edi ADR-0124).
+    inputs['data/assistant/instructions.md'] = PAYLOAD + b'instructions'
+    inputs['data/assistant/model-defaults.json'] = PAYLOAD + b'model defaults'
+    catalog = json.dumps(
+        {
+            'padding': PAYLOAD.decode(),
+            'bundled': [
+                {
+                    'group': 'fixture',
+                    'root': 'docs/fixture',
+                    'url': 'https://example.org/{page}/',
+                    'summary': '',
+                }
+            ],
+        },
+        ensure_ascii=False,
+    ).encode()
+    inputs['data/assistant/research/catalog.json'] = catalog
+    inputs['docs/fixture/page.md'] = PAYLOAD + b'page'
     for name, data in inputs.items():
         path = source / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -67,6 +87,11 @@ def generated(tmp_path_factory):
         'edi::assistant::detail::skill_resource_data()[1].id',
         'edi::assistant::detail::skill_resource_data()[1].sha256',
         'edi::assistant::detail::skill_resource_data()[1].content',
+        'edi::assistant::detail::instructions_data()',
+        'edi::assistant::detail::model_defaults_data()',
+        'edi::research::detail::catalog_data()',
+        'edi::research::detail::bundled_pages()[0].file',
+        'edi::research::detail::bundled_pages()[0].text',
     ]
     expected = [
         inputs['data/elements/element-styles.tsv'],
@@ -81,15 +106,22 @@ def generated(tmp_path_factory):
         b'extra-fixture',
         extra_digest.encode(),
         extra,
+        inputs['data/assistant/instructions.md'],
+        inputs['data/assistant/model-defaults.json'],
+        catalog,
+        b'page.md',
+        inputs['docs/fixture/page.md'],
     ]
     cases = '\n'.join(f'case {i}: value = {value}; break;' for i, value in enumerate(expressions))
     (source / 'main.cpp').write_text(
-        '#include "assistant_skill_resources.hpp"\n#include <iostream>\n#include <cstdlib>\n'
+        '#include "assistant_skill_resources.hpp"\n#include "research_data.hpp"\n'
+        '#include <iostream>\n#include <cstdlib>\n'
         '#ifdef _WIN32\n#include <fcntl.h>\n#include <io.h>\n#endif\n'
         'namespace edi::detail {\nextern const char* const kElementStylesTsv;\n'
         'extern const char* const kReportJs;\nextern const char* const kPaletteTsv[];\n'
         'extern const char* const kColourMapTsvs[];\n}\n'
-        'namespace edi::assistant::detail { std::string_view openai_capabilities_data(); }\n'
+        'namespace edi::assistant::detail { std::string_view openai_capabilities_data(); '
+        'std::string_view instructions_data(); std::string_view model_defaults_data(); }\n'
         'int main(int argc, char** argv) {\n'
         '#ifdef _WIN32\n_setmode(_fileno(stdout), _O_BINARY);\n#endif\n'
         'if(argc != 2 || edi::assistant::detail::skill_resource_data().size() != 2) return 1;\n'

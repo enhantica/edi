@@ -148,7 +148,8 @@ Item {
             id: wordmarkBlock
             anchors.horizontalCenter: parent.horizontalCenter
             versionObjectName: "home.version"
-            idleDecoration: home.watchSeason ? home.idleDecoration : null
+            // A decoration is part of the wordmark even as the page slides out of view.
+            idleDecoration: home.idleDecoration
         }
 
         Item {

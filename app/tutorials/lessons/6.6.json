@@ -33,7 +33,7 @@
         },
         {
           "title": "Read the Experiments table",
-          "text": "The example comes with its data loaded: the **Experiments** table lists the points, five banks each. For your own files, use **Load ▾** → **Folder as a series…** and choose **Series of joint fits**.",
+          "text": "The example comes with its data loaded: the **Experiments** table lists the points, five banks each. For your own files, open **Load** and choose **Folder as a series…** and choose **Series of joint fits**.",
           "page": "experiment",
           "target": "experiments.list",
           "tab": "basic"

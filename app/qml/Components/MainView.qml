@@ -159,8 +159,9 @@ EaComponents.MainContent {
     onHeightChanged: Qt.callLater(showCurrentPage)
     function showCurrentPage() {
         const pages = view.pagesView;
-        if (pages && pages.contentItem && pages.contentItem.positionViewAtIndex !== undefined && view.tabIndex >= 0)
-            pages.contentItem.positionViewAtIndex(view.tabIndex, ListView.Beginning);
+        const list = pages ? pages.contentItem as ListView : null;
+        if (list && view.tabIndex >= 0)
+            list.positionViewAtIndex(view.tabIndex, ListView.Beginning);
     }
 
     Connections {
@@ -432,6 +433,7 @@ EaComponents.MainContent {
 
         visible: blocks !== null && blocks.count > 0
         areaWidth: view.width
+        tabBarHeight: EaStyle.Sizes.tabBarHeight + (view.shown ? AppState.tutorialSpaceFor("mainTabs") : 0)
         current: view.shown
         // The whole width with the standard padding on every view, the structure view's included; only the controls
         // row below is centred (the owner, 2026-11-17).
@@ -456,7 +458,7 @@ EaComponents.MainContent {
     Binding {
         target: view.children.length > 1 ? view.children[1].anchors : null
         property: "topMargin"
-        value: blockSelector.reservedHeight
+        value: blockSelector.reservedHeight + (view.shown ? AppState.tutorialSpaceFor("mainTabs") : 0)
     }
 
     // Save image for the shown tab, in the main view's bottom-left corner, inset as the toolbar buttons are spaced (the

@@ -25,7 +25,7 @@ PYTHONUTF8 = "1"
 # The crysta commit edi builds (edi ADR-0083): its CI packs that commit's SDK once per platform
 # (.github/workflows/crysta-sdk.yml) and every job and product uses it. `pixi run crysta-sdk-pin <sha>`
 # moves it.
-CRYSTA_COMMIT = "529a7f3c82dffac07bfd57a11b08dc0cadff924f"
+CRYSTA_COMMIT = "2d345706217b2ad6a504464ffdd49fdeb3763154"
 # ONE ruff cache, outside every source and test tree. Same class as crysta's: ruff writes
 # `.ruff_cache` into the directory it is invoked from, and a stray cache can keep a RETIRED
 # directory alive after its tracked files are gone, tripping a layout gate on a folder that
@@ -323,7 +323,7 @@ wasm-build = { cmd = ["bash", "tools/ci/wasm-build.sh"], depends-on = [{ task = 
 # environment (so the default environment stays Qt-free).
 # Without app-test and app-ui-test while the owner has them disabled (re-enabling is a revert); `pixi run
 # -e app app-test`, `app-ui-test` and `app-ui-bless` still run by hand.
-app-gates = { depends-on = ["app-test-scan-lines", "app-test-scan-refresh", { task = "app-build", environment = "app" }, "app-lint", "app-format-check"] }
+app-gates = { depends-on = ["app-test-scan-lines", "app-test-scan-refresh", { task = "app-build", environment = "app" }, { task = "display-glyphs-check", environment = "default" }, "app-lint", "app-format-check"] }
 
 # The C++ static checks (edi ADR-0093): clang-tidy at one version on every platform, the version crysta's code-quality
 # rules pin, and cppcheck. They read the compile commands of the app's build tree (build/app), so this environment
@@ -541,6 +541,8 @@ label-registry-check = { cmd = "python tools/checks/label_registry.py && python 
 # ADR-0051: every name and number a surface shows comes from crysta's dictionary through the display bridge. It reads
 # the dictionary from the pinned crysta source, which core-build fetches.
 display-sources-check = { cmd = ["python", "tools/checks/display_sources.py"], depends-on = ["core-build"] }
+# ADR-0033: check authored app text against the font files and dictionary used by the build.
+display-glyphs-check = { cmd = ["python", "tools/checks/display_glyphs.py", "--check"], depends-on = ["core-build", { task = "app-build", environment = "app" }] }
 # The declared tutorial execution-exclusion gate (edi half).
 tutorial-exclusions = { cmd = ["python", "tools/checks/tutorial_execution_exclusions.py"] }
 # Tutorials name every parameter plainly: no getattr/setattr, no loops over written-out names.
@@ -550,6 +552,7 @@ notebook-outputs = { cmd = ["python", "tools/checks/notebook_outputs.py"] }
 # ADR-0101: edi's issue forms set only labels of its closed table, in GitHub's form schema; --live, run by hand,
 # also compares the table with the repository's labels.
 issue-forms = { cmd = ["python", "tools/checks/issue_forms.py"] }
+skill-ui-ids = { cmd = ["python", "tools/checks/skill_ui_ids.py"] }
 # The published wheel's top-level package is easydiffraction, the name a notebook imports (ADR-0079).
 wheel-packages = { cmd = ["python", "tools/checks/wheel_packages.py"] }
 # The report's pattern chart keeps the app's three framed panes (report.js against PatternChart.qml).
@@ -600,6 +603,7 @@ app-verify = { depends-on = [
     { task = "app-test-scan-lines", environment = "app" },
     { task = "app-test-scan-save", environment = "app" },
     "core-build",
+    "display-glyphs-check",
     { task = "app-lint", environment = "app" },
     { task = "app-format-check", environment = "app" },
     "group-app",

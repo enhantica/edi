@@ -226,6 +226,9 @@ def _assert_model_operation_overloads(classifications: dict[str, str]) -> None:
                 # The product facade alone may choose report emission; no numerical
                 # model option is accepted again at this call boundary.
                 unexpected -= {'verbosity'}
+            if route == 'Project.fit_sequence':
+                # The standard fit selects datasets and directions from its bound project.
+                unexpected -= {'scope', 'givens'}
             assert not unexpected, (
                 f'{route} must read model state from its bound project; public overload '
                 f'{overload!r} re-accepts {sorted(unexpected)!r}'

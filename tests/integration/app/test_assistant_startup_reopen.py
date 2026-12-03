@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.fixtures.assistant_sequence.instructions import check_canonical_text
 from tests.system.py import test_e11_t5_dev_native_integration as native
 
 ORIGINAL_TASK = 'Keep this ordinary saved project for the next startup.'
@@ -120,6 +121,7 @@ def startup_receipt(actor, thread):
         'stderr': (actor.folder / 'host.stderr').read_text(encoding='utf-8', errors='replace'),
         'association': project_association(Path(actor.last['test_settings']['path']), thread),
         'new_threads': native._session_wire(actor, 'thread/start'),
+        'resume_requests': native._session_wire(actor, 'thread/resume'),
     }
 
 
@@ -790,3 +792,21 @@ def test_fallback_refusal_settles_the_original_startup_selection(fallback_observ
         'Required: the startup terminal carries the original continuation refusal.'
     )
     assert_connect_requires_new_consent(result)
+
+
+def test_resumed_codex_session_refreshes_the_entire_base_instruction_text(startup_capture):
+    folder, (_, thread, _, sources) = startup_capture
+    result = observe_reopen(folder, sources, thread)
+    assert result['connected'] and not result['new_threads'], (
+        'The test must keep the original conversation and take the actual resume path'
+    )
+    params = [row['params'] for row in result['resume_requests']]
+    assert params and all(request['threadId'] == thread for request in params), (
+        'Every actual resume request must carry the original recorded thread identity'
+    )
+    source = (native.ROOT / 'data/assistant/instructions.md').read_text(encoding='utf-8')
+    for request in params:
+        delivered = check_canonical_text(source, request.get('baseInstructions', ''))
+        assert delivered.strip() not in request.get('developerInstructions', ''), (
+            'The resumed thread must load the current complete base text only in its base channel'
+        )

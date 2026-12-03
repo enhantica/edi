@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: BSD-3-Clause
+#include <string_view>
+namespace edi::assistant::detail {
+@edi_assistant_instructions_declaration@
+std::string_view instructions_data() { return {edi_assistant_instructions, @edi_assistant_instructions_size@}; }
+}

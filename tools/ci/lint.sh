@@ -5,7 +5,7 @@
 set -u
 style=(check format-check entity-path-check)
 policy=(weakref-policy tutorial-exclusions tutorial-code notebook-outputs wheel-packages report-pattern-panes
-        generated-regions category-census-check parameter-links-check issue-forms)
+        generated-regions category-census-check parameter-links-check issue-forms skill-ui-ids)
 case "${1:-all}" in
     style) tasks=("${style[@]}") ;;
     policy) tasks=("${policy[@]}") ;;
@@ -30,6 +30,18 @@ if [ "${1:-all}" != style ]; then
     if ! "${with[@]}" tools/ci/ci_shape.py; then
         status=1
         failed+=(ci-shape)
+    fi
+    if ! "${with[@]}" tools/docs/app_builtin_tutorials.py --check; then
+        status=1
+        failed+=(built-in-tutorials)
+    fi
+    if ! "${with[@]}" tools/docs/card_targets.py --check; then
+        status=1
+        failed+=(card-targets)
+    fi
+    if ! "${with[@]}" tools/docs/lesson_estimates.py --check; then
+        status=1
+        failed+=(lesson-timing)
     fi
     # The workflows take the app key from edi's own secret, CRYSTA_READ_KEY. An older branch must not bring
     # back the organisation secret's name.

@@ -103,6 +103,7 @@
         },
         {
           "title": "Read the fit results",
+          "expectChi2": 9.73,
           "text": "The fit results open. Find **Success** in **Overall status** and the reduced χ², about 9.73 (it was 204.85 before this fit). Then close the results with **OK** in the dialog.",
           "page": "analysis",
           "target": "fit.results.list",
@@ -142,7 +143,7 @@
         },
         {
           "title": "Find the curve setting",
-          "text": "**Show each structure's curve** in the chart toolbar turns this shading off and on. If the toolbar shows **⋯**, open it to find the control. With the setting off, the peak at about 25.7° shows only the measured and total curves.",
+          "text": "**Show each structure's curve** in the chart toolbar turns this shading off and on. If the toolbar shows **More chart options**, open it to find the control. With the setting off, the peak at about 25.7° shows only the measured and total curves.",
           "page": "experiment",
           "target": "chart.toolbar.structureCurves",
           "via": "chart.toolbar.more"
@@ -178,6 +179,7 @@
         },
         {
           "title": "Compare the fit",
+          "expectChi2": 9.73,
           "text": "The reduced χ² is still about 9.73. The correction changes the intensity by almost the same factor at every angle.",
           "page": "analysis",
           "target": "fit.results.list"

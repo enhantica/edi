@@ -21,6 +21,7 @@ import argparse
 import json
 import re
 import sys
+import zipfile
 from pathlib import Path
 
 import yaml
@@ -74,6 +75,28 @@ def check_steps(where: str, record: dict) -> list[str]:
         offered = 'python' in step.get('interfaces', record['interfaces'])
         if offered and not step.get('python'):
             problems.append(f'{where}: {step.get("id")} is offered in Python but has no code')
+        for card in step.get('callouts', []):
+            pin = f'{where}: {step["id"]} {card["title"]}'
+            if not isinstance(card.get('target', ''), str):
+                problems.append(f'{pin}: target must be an object name or an empty string')
+            if 'expectChi2' in card:
+                result = card['expectChi2']
+                if type(result) not in {int, float} or not 0 <= result <= sys.float_info.max:
+                    problems.append(f'{pin}: expectChi2 must be a nonnegative finite number')
+            if 'expectPattern' in card:
+                pattern = card['expectPattern']
+                if (
+                    not isinstance(pattern, dict)
+                    or pattern.keys() != {'points', 'peakAngle', 'peakIntensity'}
+                    or type(pattern['points']) is not int
+                    or not 0 < pattern['points'] <= 2**31 - 1
+                    or any(
+                        type(pattern[key]) not in {int, float}
+                        or not 0 <= pattern[key] <= sys.float_info.max
+                        for key in ('peakAngle', 'peakIntensity')
+                    )
+                ):
+                    problems.append(f'{pin}: expectPattern needs a count, angle and intensity')
     return problems
 
 
@@ -95,6 +118,21 @@ def check_record(lesson: str, record: dict, sections: list[dict], records: dict)
         for other in named
         if str(other) not in records
     )
+    needs_assistant = record.get('requires_assistant', False)
+    if not isinstance(needs_assistant, bool):
+        problems.append(f'{where}: requires_assistant must be true or false')
+    elif needs_assistant and 'app' not in record['interfaces']:
+        problems.append(f'{where}: an assistant lesson needs the App interface')
+    if 'cli_verify' in record:
+        verifier = record['cli_verify']
+        if (
+            'cli' not in record['interfaces']
+            or not isinstance(verifier, str)
+            or not verifier.strip()
+        ):
+            problems.append(
+                f'{where}: cli_verify needs shell commands and the Command line interface'
+            )
     unknown = set(record['interfaces']) - set(INTERFACES)
     if unknown:
         problems.append(f'{where}: unknown interfaces {sorted(unknown)}')
@@ -118,6 +156,10 @@ def check(sections: list[dict], records: dict[str, dict]) -> list[str]:
     )
     for lesson, record in records.items():
         problems.extend(check_record(lesson, record, sections, records))
+    if not problems:
+        import lesson_execution  # noqa: PLC0415 - only validation needs the execution inventory
+
+        problems.extend(lesson_execution.check(records))
     return problems
 
 
@@ -143,6 +185,52 @@ def link(other: dict, interface: str) -> str:
     return f'[{lesson_title(other)}](../app/{other["id"]}.md) (App only)'
 
 
+def next_for(record: dict, interface: str, records: dict[str, dict]) -> dict | None:
+    """Follow the lesson sequence until the learner's interface is available again."""
+    seen = {str(record['id'])}
+    target = record.get('next')
+    while target and str(target) not in seen:
+        seen.add(str(target))
+        candidate = records[str(target)]
+        if interface in candidate['interfaces']:
+            return candidate
+        target = candidate.get('next')
+    return None
+
+
+def starting_state(record: dict) -> list[str]:
+    """The starting conditions and complete case input list."""
+    lines = ['## Starting state', '']
+    if record['start'].get('note'):
+        lines += [record['start']['note'], '']
+    for case in record['start'].get('cases', []):
+        lines += [f'- Case `{case["case"]}`: ' + ', '.join(f'`{f}`' for f in case['files'])]
+    return lines
+
+
+def prepare_start(record: dict, destination: Path) -> Path | None:
+    """Extract the published saved starting project into an isolated replay folder."""
+    if not (name := record['start'].get('prepared')):
+        return None
+    if not re.fullmatch(r'[a-z0-9_]+', name):
+        raise RecordError(f'invalid prepared project name {name!r}')
+    archive = ROOT / 'website/surfaces/docs/assets/lessons' / f'{name}.zip'
+    with zipfile.ZipFile(archive) as prepared:
+        members = [Path(member) for member in prepared.namelist()]
+        if any(member.parts[:1] != (name,) or '..' in member.parts for member in members):
+            raise RecordError(f'{archive.name}: unexpected file outside {name}/')
+        prepared.extractall(destination)
+    return destination / name
+
+
+def notebook_link(other: dict, interface: str, label: str = '') -> str:
+    """A published lesson link that also works in a standalone notebook download."""
+    surface = {'app': 'application', 'python': 'python', 'cli': 'cli'}
+    destination = interface if interface in other['interfaces'] else 'app'
+    url = f'https://easydiffraction.org/{surface[destination]}/tutorials/lessons/{other["id"]}/'
+    return f'[{label or lesson_title(other)}]({url})'
+
+
 def page(record: dict, interface: str, records: dict[str, dict]) -> str:
     """One interface's page of a lesson: the headings and step anchors every interface shares."""
     lines = [f'# {lesson_title(record)}', '']
@@ -152,33 +240,39 @@ def page(record: dict, interface: str, records: dict[str, dict]) -> str:
         if name != interface
     )
     lines += [
-        f'**Level** {record["level"]} · **About** {record["minutes"]} minutes · **Interfaces** '
+        f'**Level** {record["level"]} · **Interfaces** '
         + ', '.join(INTERFACES[name] for name in record['interfaces'])
         + (f' · Also as: {others}' if others else ''),
         '',
     ]
+    if record.get('interfaces_note'):
+        lines += [record['interfaces_note'], '']
     if record['prerequisites']:
         before = ', '.join(link(records[str(p)], interface) for p in record['prerequisites'])
         lines += [f'**Before this** {before}', '']
     lines += ['## What you will learn', ''] + [f'- {item}' for item in record['learn']] + ['']
-    lines += ['## Starting state', '']
-    if record['start'].get('note'):
-        lines += [record['start']['note'], '']
-    for case in record['start'].get('cases', []):
-        lines += [f'- Case `{case["case"]}`: ' + ', '.join(f'`{f}`' for f in case['files'])]
-    lines += ['', '## Steps', '']
+    lines += [*starting_state(record), '', '## Steps', '']
     for number, step in enumerate(record['steps'], start=1):
         text = step_text(step)
         if interface not in step.get('interfaces', record['interfaces']):
             text += f' *Not available in the {INTERFACES[interface]} version.*'
         lines.append(f'{number}. <a id="{step["id"]}"></a>{text}')
+        if interface == 'app' and (callouts := step.get('callouts')):
+            instructions = [
+                '    - ' + card['text'].replace('\n', '\n      ')
+                for card in callouts
+                if card['text'] != text
+            ]
+            if instructions:
+                lines += ['', *instructions, '']
         if interface == 'cli' and step.get('cli'):
             lines += ['', '    ```bash', *cli_lines(step['cli']), '    ```', '']
     lines += ['']
     if record.get('results'):
         lines += ['## Result', ''] + [f'- {item}' for item in record['results']] + ['']
-    if record.get('next'):
-        nxt = records[str(record['next'])]
+    if interface == 'cli' and (verifier := record.get('cli_verify')):
+        lines += ['Verify the saved result.', '', '```bash', verifier.rstrip(), '```', '']
+    if nxt := next_for(record, interface, records):
         lines += [
             '## Next',
             '',
@@ -188,22 +282,30 @@ def page(record: dict, interface: str, records: dict[str, dict]) -> str:
     return '\n'.join(lines)
 
 
-def notebook(record: dict) -> str:
+def notebook(record: dict, records: dict[str, dict] | None = None) -> str:
     """A lesson's notebook in the percent format: the page's frame and steps, each one's code."""
+    if records is None:
+        _, records = load()
 
     def markdown(lines: list[str]) -> list[str]:
         return ['# %% [markdown]', *[f'# {line}'.rstrip() for line in lines], '']
 
     out = [f'"""{lesson_title(record)}."""']
     head = [f'# {lesson_title(record)}', '']
-    head += [
-        f'Level {record["level"]}, about {record["minutes"]} minutes.',
-        '',
-        '## What you will learn',
-        '',
-    ]
-    head += [f'- {item}' for item in record['learn']]
+    head += [f'Level {record["level"]}.', '']
+    others = [name for name in record['interfaces'] if name != 'python']
+    if others:
+        available = ' · '.join(notebook_link(record, name, INTERFACES[name]) for name in others)
+        head += [f'Other interfaces: {available}', '']
+    if record['prerequisites']:
+        before = ', '.join(
+            notebook_link(records[str(p)], 'python') for p in record['prerequisites']
+        )
+        head += [f'**Before this** {before}', '']
+    head += ['## What you will learn', '', *[f'- {item}' for item in record['learn']]]
     out += markdown(head)
+    out += markdown(starting_state(record))
+    out += markdown(['## Steps'])
     out += ['# %%', 'import easydiffraction as edi', '']
     for number, step in enumerate(record['steps'], start=1):
         text = f'<a id="{step["id"]}"></a>{number}. {step_text(step)}'
@@ -214,12 +316,19 @@ def notebook(record: dict) -> str:
             out += ['# %%', step['python'], '']
     if record.get('results'):
         out += markdown(['## Result', '', *[f'- {item}' for item in record['results']]])
+    if nxt := next_for(record, 'python', records):
+        out += markdown(['## Next', '', notebook_link(nxt, 'python')])
     return '\n'.join(out)
 
 
 def builtin_steps(record: dict) -> str:
     """A lesson's built-in tutorial steps: its callouts in order, as the tour's file holds them."""
-    steps = [callout for step in record['steps'] for callout in step.get('callouts', [])]
+    steps = []
+    for step in record['steps']:
+        for card in step.get('callouts', []):
+            exported = dict(card)
+            exported.setdefault('target', '')
+            steps.append(exported)
     return (
         json.dumps({'pages': [{'page': 'project', 'steps': steps}]}, indent=2, ensure_ascii=False)
         + '\n'
@@ -346,6 +455,7 @@ def builtin_entries() -> list[dict]:
                 'stop': 'restore-user-project',
                 'tour': f'lessons/{lesson}.json',
                 'tags': lesson_tags(record),
+                **({'requiresAssistant': True} if record.get('requires_assistant') else {}),
             })
     return entries
 
@@ -421,7 +531,7 @@ def words(text: str) -> int:
     return len(re.findall(r"[A-Za-z0-9][A-Za-z0-9'\u2019.,_/-]*", text))
 
 
-def app_plan(record: dict) -> str:
+def app_plan(record: dict, prepared: Path | None = None) -> str:
     """The schema 2 plan of a lesson's replayable App steps (ADR-0060), one shot per step."""
     cases = record['start'].get('cases', [])
     example = cases[0]['case'] if cases else ''
@@ -430,7 +540,12 @@ def app_plan(record: dict) -> str:
             'id': step['id'],
             'page': step.get('page', 'project'),
             'description': step_text(step),
-            'actions': step['app'],
+            'actions': [
+                f'open-project:{prepared}'
+                if prepared is not None and action == f'open-project:{prepared.name}'
+                else action
+                for action in step['app']
+            ],
             'highlights': [],
             'sidebar': '',
             'capture': False,
@@ -450,13 +565,16 @@ def app_plan(record: dict) -> str:
     )
 
 
-def write_notebooks(records: dict[str, dict], folder: Path) -> None:
+def write_notebooks(
+    records: dict[str, dict], folder: Path, selected: list[str] | None = None
+) -> None:
     """Every lesson with Python code has a notebook; a record with none yet has no notebook."""
-    for record in records.values():
+    for lesson in selected or records:
+        record = records[lesson]
         if any(step.get('python') for step in record['steps']):
             path = folder / f'lesson-{record["id"]}.py'
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(notebook(record), encoding='utf-8')
+            path.write_text(notebook(record, records), encoding='utf-8')
 
 
 def write_builtins(records: dict[str, dict]) -> None:

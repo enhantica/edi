@@ -5,38 +5,56 @@
       "steps": [
         {
           "title": "Start on the Project page",
-          "text": "Before this: lesson 3.3. This lesson opens the HRPT fitting example and fits it again, so it needs nothing saved from lesson 3.3. Click **Start** to begin on the Project page.",
+          "text": "Click **Start** to return to the Project page. Have the `lbco_hrpt_fitted` folder from lesson 3.3 ready.",
           "page": "home",
           "target": "home.start",
           "check": "page:project"
         },
         {
-          "title": "Search the examples",
-          "text": "In **Examples** on the Project page, replace any text in the search with **pd-neut-cwl_lbco-hrpt**.",
+          "title": "Open the Load project menu",
+          "text": "Click **Load project** to see how to open the saved project.",
           "page": "project",
-          "target": "examples.search",
-          "check": "examples-search:pd-neut-cwl_lbco-hrpt"
+          "target": "project.load",
+          "check": "menu:project.load.folder",
+          "tab": "basic"
         },
         {
-          "title": "Open the LBCO fitting example",
-          "text": "Click the **La₀.₅Ba₀.₅CoO₃ [Pm-3m] · HRPT @ PSI** row tagged **Fitting** to open it: the example with its structure and measured data already set up.",
+          "title": "Open the fitted project",
+          "text": "Choose **Open project folder…** and select `lbco_hrpt_fitted`, the folder that contains `project.edi`.",
           "page": "project",
-          "target": "examples.open.pd-neut-cwl_lbco-hrpt",
-          "check": "example:pd-neut-cwl_lbco-hrpt"
+          "target": "project.load.folder",
+          "check": "opened-local:lbco_hrpt_fitted",
+          "tab": "basic"
+        },
+        {
+          "title": "Open the Save project as menu",
+          "text": "Click **Save project as** to make a working copy.",
+          "page": "project",
+          "target": "project.saveAs",
+          "check": "menu:project.saveAs.folder",
+          "tab": "basic"
+        },
+        {
+          "title": "Save a working copy",
+          "text": "Choose **As project folder…** and save a new folder named `lbco_report`. Keep `lbco_hrpt_fitted` for the other lesson.",
+          "page": "project",
+          "target": "project.saveAs.folder",
+          "check": "menu-closed:project.saveAs.folder;saved-as:lbco_report",
+          "tab": "basic"
         },
         {
           "title": "Open the Analysis page",
-          "text": "Open the **Analysis** page.",
+          "text": "Open the **Analysis** page to see the fitted pattern.",
           "page": "project",
           "target": "appBar.tab.analysis",
           "check": "page:analysis"
         },
         {
-          "title": "Run the fit",
-          "text": "The example comes with its parameters free but not yet fitted. Press **Fit** in the status bar to fit them.",
+          "title": "Open the saved fit result",
+          "text": "Click **Success** in the status bar to open the fit statistics saved in lesson 3.3.",
           "page": "analysis",
-          "target": "statusBar.fit.button",
-          "check": "fit-done"
+          "target": "statusBar.fit.outcome",
+          "check": "results-open"
         },
         {
           "title": "Read reduced χ²",
@@ -104,7 +122,7 @@
         },
         {
           "title": "Embed the chart libraries",
-          "text": "Tick **Embed the chart libraries (works offline)**.",
+          "text": "Tick **Embed the chart libraries (works offline)**. In a narrow sidebar, the label reads **Embed chart libraries (offline)**.",
           "page": "report",
           "target": "report.embedLibraries",
           "check": "checked:report.embedLibraries=true",
@@ -112,9 +130,20 @@
         },
         {
           "title": "Save the report",
-          "text": "Press **Save report**. The HTML, PDF and CIF files go into the project's `reports` folder, and the box beside each of **HTML**, **PDF** and **CIF** shows its file name instead of *not saved yet*. Saving again writes over the files of the same name. The tutorial cannot check this save, so Next goes on without it: press the button yourself.",
+          "text": "Click **Save report**. On desktop, edi writes the files to the project's `reports` folder. In the browser, it downloads a ZIP with the three files.",
           "page": "report",
           "target": "report.save",
+          "tab": "tools"
+        },
+        {
+          "title": "Check the exported files",
+          "text": "Wait for the file names beside **HTML**, **PDF** and **CIF** under **Export**. Check that all three files are in the `reports` folder or the downloaded ZIP before going on.",
+          "page": "report",
+          "target": "report.path.html",
+          "reads": [
+            "report.path.pdf",
+            "report.path.cif"
+          ],
           "tab": "tools"
         },
         {
@@ -144,13 +173,13 @@
         },
         {
           "title": "Find the La displacement in the report",
-          "text": "Scroll up in the report preview to **Structures → lbco → Atom sites** until the heading and the La row show. Compare La with the CIF. Its B iso is 0.52(3) Å² in both.",
+          "text": "Scroll up in the report preview to **Structures › lbco › Atom sites** until the heading and the La row show. Compare La with the CIF. Its B iso is 0.52(3) Å² in both.",
           "page": "report",
           "target": "report.preview"
         },
         {
           "title": "Find the cell length in the report",
-          "text": "Continue scrolling up to **Cell** in the same **lbco** section. The length a is 3.89079(4) Å, matching `_cell.length_a` in the CIF. Next, open **3.5. Correlations and ties** in **Home → Tutorials**.",
+          "text": "Continue scrolling up to **Cell** in the same **lbco** section. The length a is 3.89079(4) Å, matching `_cell.length_a` in the CIF. Next, open **3.5. Correlations and ties** in **Home › Tutorials**.",
           "page": "report",
           "target": "report.preview"
         }

@@ -90,7 +90,7 @@
         },
         {
           "title": "Read the Pattern chart",
-          "text": "Read the y selector in **Pattern**. With **y: F** the points and bars show measured and calculated F. With **y: F²** they show their squares. The lower trace gives the difference. Q (Å⁻¹) is the magnitude of the scattering vector. Lesson 4.2 shows the agreement without the Q axis.",
+          "text": "Read the axes in **Pattern**. The traces show measured and calculated F or F² as named by the y selector, with their difference below. The x selector shows Q, the magnitude of the scattering vector, or sin θ/λ. Both x quantities use Å⁻¹. Lesson 4.2 compares the values without this axis.",
           "page": "experiment",
           "target": "chart.view.main"
         },
@@ -117,9 +117,9 @@
         },
         {
           "title": "Leave 4 0 0 out of the fit",
-          "text": "In the **Reflections** table, click the icon in the **Fit** column of **4 0 0**, the fifth row, to leave it out of the fit. Scroll the table down if the row is hidden.",
+          "text": "In the **Reflections** table, click the icon in the **Fit** column of **4 0 0** to leave it out of the fit. Scroll the table down if the row is hidden.",
           "page": "experiment",
-          "target": "singleCrystal.reflections.fitUse.4",
+          "target": "singleCrystal.reflections.fitUse:4 0 0",
           "check": "reflection-excluded:4 0 0",
           "tab": "extras"
         },
@@ -132,9 +132,9 @@
         },
         {
           "title": "Leave 1 1 1 out too",
-          "text": "Now click the icon in the **Fit** column of **1 1 1**, the first row, to leave it out too.",
+          "text": "Now click the icon in the **Fit** column of **1 1 1** to leave it out too.",
           "page": "experiment",
-          "target": "singleCrystal.reflections.fitUse.0",
+          "target": "singleCrystal.reflections.fitUse:1 1 1",
           "check": "reflection-excluded:1 1 1",
           "tab": "extras"
         },
@@ -187,7 +187,10 @@
           "title": "Find the excluded marks",
           "text": "In **Reflections**, 1 1 1 and 4 0 0 show an eraser in **Fit**. Lesson 4.2 opens a fresh copy and fits all 220 reflections.",
           "page": "experiment",
-          "target": "singleCrystal.reflections.fitUse.0",
+          "target": "singleCrystal.reflections.fitUse:1 1 1",
+          "reads": [
+            "singleCrystal.reflections.fitUse:4 0 0"
+          ],
           "tab": "extras"
         }
       ]

@@ -439,6 +439,7 @@ Flickable {
     }
     Rectangle {
         objectName: "magnetic.parentGroup"
+        readonly property bool tutorialKeepClear: true
         visible: graph.rootShown
         x: graph.rootPosition.x
         y: graph.rootPosition.y
@@ -504,6 +505,7 @@ Flickable {
             readonly property bool near: graph.shownNode >= 0 && graph.shownNode !== index && graph.related(graph.shownNode, index)
             readonly property point at: graph.positionOf(index)
             objectName: `magnetic.node.${index}`
+            readonly property bool tutorialKeepClear: true
             visible: graph.shown(index)
             // While a lineage is shown, a card outside it is faded as the app's charts fade the datasets not selected
             // (Preferences.chartFadedOpacity), a selected one still in its selected colours; nothing fades otherwise
@@ -582,6 +584,7 @@ Flickable {
             MouseArea {
                 id: cardArea
                 objectName: `magnetic.node.${node.index}.card`
+                readonly property Item tutorialFrame: node
                 // Whether this group is chosen, and the click itself, for a tutorial step that asks for it.
                 readonly property bool checked: node.chosen
                 function click() {

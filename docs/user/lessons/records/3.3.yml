@@ -238,6 +238,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the first-stage result
+    expectChi2: 3.87
     text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 3.87. It was
       71.20 before: the scale, 2θ offset and cell length a, free in this stage, place the peaks.'
     page: analysis
@@ -305,6 +306,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the background-stage result
+    expectChi2: 2.95
     text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.95. It was
       3.87: the five background intensities, added to the free set, lower the base line.'
     page: analysis
@@ -394,6 +396,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the peak-width result
+    expectChi2: 2.86
     text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 2.86. It was
       2.95: the peak widths U, V, W and Y improve the peak shapes, a smaller gain.'
     page: analysis
@@ -452,9 +455,11 @@ steps:
   - cli
   page: analysis
   app: *id001
-  python: 'project.analysis.fit()
-
-    project.display.fit.results()'
+  python: |-
+    result = project.analysis.fit()
+    project.display.fit.results()
+    print(f"{len(result.values)} free parameters, reduced χ² {result.reduced_chi_square:.2f}, "
+          f"Rwp {result.rwp:.2%}")
   cli: python -m edi fit lbco
   callouts:
   - title: Fit the displacement stage
@@ -463,6 +468,7 @@ steps:
     target: statusBar.fit.button
     check: fit-done
   - title: Read the displacement-stage result
+    expectChi2: 1.30
     text: 'In the results, **Overall status** reads **Success** and **Goodness-of-fit (reduced χ²)** is about 1.30. It was
       2.86: the isotropic displacements fix the intensities at high angle, a far larger drop than the peak widths gave. Stop
       adding parameters when a new stage no longer lowers reduced χ² clearly, the residual shows no more structure, or the
@@ -548,14 +554,29 @@ steps:
     target: project.saveAs.folder
     check: menu-closed:project.saveAs.folder;saved-as:lbco_hrpt_fitted
   - title: Check the new location
-    text: '**Location** now ends in `lbco_hrpt_fitted`: the fitted project stays there after the tutorial. Lesson 3.4 starts
-      from a fresh copy of the example and reaches the same fit, so it does not need this folder. To compare, choose **Load
-      project** → **Open project folder…** and pick it. Next: lesson 3.4, **3.4. Fit quality and the report**, in **Home →
-      Tutorials**.'
+    text: '**Location** now ends in `lbco_hrpt_fitted`. Keep that folder. Lesson 3.4 opens it to read the fitted result,
+      and lesson 3.5 uses it to compare fits with and without the La/Ba tie. Next: **3.4. Fit quality and the report**
+      in **Home › Tutorials**.'
     page: project
     target: project.location
-  explain: The fitted project keeps the example's constraint that ties the B iso of Ba to that of La. Lesson 3.5 fits the
-    example without this tie, then builds the tie by hand and compares the two fits.
+  explain: The fitted project keeps the example's constraint that ties the B iso of Ba to that of La. Lesson 3.4 reads that saved fit.
+    Lesson 3.5 removes the tie in a copy, then builds it by hand and compares the two fits.
+cli_verify: |
+  awk '
+    $1 == "_fit_result.success" { success = $2; found++ }
+    $1 == "_fit_result.n_free_parameters" { free = $2; found++ }
+    $1 == "_fit_result.reduced_chi_square" { chi2 = $2; found++ }
+    $1 == "_fit_result.prof_wr_factor" { rwp = $2; found++ }
+    END {
+      if (found != 4 || success != "true" || free != 15 ||
+          chi2 < 1.29 || chi2 > 1.31 || rwp < 0.0718 || rwp > 0.0728) {
+        print "The saved fit result differs from the lesson result." > "/dev/stderr"
+        exit 1
+      }
+      printf "Success, %d free parameters, reduced chi-square %.2f and Rwp %.2f%%\n", free, chi2, 100*rwp
+    }
+  ' lbco_hrpt_fitted/analysis/analysis.edi
+
 results:
 - The four stages vary 3, 8, 12 and 15 free parameters and end at reduced χ² 3.87, 2.95, 2.86 and 1.30.
 - '`lbco_hrpt_fitted/analysis/analysis.edi` holds `_fit_result.n_free_parameters 15`, `_fit_result.reduced_chi_square 1.29685`

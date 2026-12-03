@@ -275,7 +275,7 @@
         },
         {
           "title": "Load the result row",
-          "text": "Click the one result row, **La₀.₅Ba₀.₅CoO₃ [Pm-3m]** with the instrument **HRPT**, to load it as the experiment **hrpt**.",
+          "text": "Click the **HRPT** result row to load the **hrpt** experiment.",
           "page": "experiment",
           "target": "onlineLoad.row.0",
           "check": "web-row:experiment:pd-neut-cwl_lbco_simulation-hrpt=hrpt"
@@ -289,9 +289,14 @@
         },
         {
           "title": "Read the calculated pattern",
-          "text": "The app calculates the pattern as soon as lbco and hrpt are both in the project. The tallest peak, (1 1 1) near 2θ = 39°, reaches about 4.1×10³, on a grid from 10° to 160°. The example **pd-neut-cwl_lbco_simulation** of lesson 1.2 gives the same pattern. Lesson 2.2 compares with these numbers, so you need not keep this project. Next: lesson **2.2. Load from CIF and check it against the hand-built model** in **Home → Tutorials**.",
+          "text": "The app calculates the pattern as soon as lbco and hrpt are both in the project. The tallest peak, (1 1 1) near 2θ = 39°, reaches about 4.1×10³, on a grid from 10° to 160°. The example **pd-neut-cwl_lbco_simulation** of lesson 1.2 gives the same pattern. Lesson 2.2 compares with these numbers, so you need not keep this project. Next: lesson **2.2. Load from CIF and check it against the hand-built model** in **Home › Tutorials**.",
           "page": "experiment",
-          "target": "chart.view.main"
+          "target": "chart.view.main",
+          "expectPattern": {
+            "points": 3001,
+            "peakAngle": 38.95,
+            "peakIntensity": 4134.25
+          }
         }
       ]
     }

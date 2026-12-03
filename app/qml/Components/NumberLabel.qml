@@ -34,12 +34,11 @@ CellLabel {
         shown = sized ? NumberText.fitted(number, available, metrics, narrow) : number;
         displayedPixelSize = sized && shown.includes("×10") ? NumberText.fittedPixelSize(shown, available, metrics) : EaStyle.Sizes.fontPixelSize;
     }
-    onWidthChanged: Qt.callLater(refit)
-    onLeftPaddingChanged: Qt.callLater(refit)
-    onRightPaddingChanged: Qt.callLater(refit)
-    onNumberChanged: Qt.callLater(refit)
-    onNarrowChanged: Qt.callLater(refit)
-    onFontChanged: Qt.callLater(refit)
+    onWidthChanged: refit()
+    onLeftPaddingChanged: refit()
+    onRightPaddingChanged: refit()
+    onNumberChanged: refit()
+    onNarrowChanged: refit()
     Component.onCompleted: refit()
 
     text: shown
@@ -54,5 +53,6 @@ CellLabel {
         font.family: label.font.family
         font.bold: label.font.bold
         font.pixelSize: EaStyle.Sizes.fontPixelSize
+        onFontChanged: Qt.callLater(label.refit)
     }
 }

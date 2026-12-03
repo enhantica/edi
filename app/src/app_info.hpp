@@ -56,6 +56,12 @@ struct ChangeDay {
     QString version{};
 };
 
+struct TutorialPattern {
+    int points = 0;
+    double peakAngle = 0.0;
+    double peakIntensity = 0.0;
+};
+
 // One written step of a tutorial (ADR-0064): what to do, on which page, the control it names and what should follow,
 // and optionally the control that leads to it (`via`, such as a sidebar tab), pointed at while it is not on screen, and
 // the condition that lets Next go on (`check`, TutorialPanel.holds).
@@ -117,6 +123,7 @@ struct TutorialStep {
     QStringList expectSites{};
     double expectChi2 = -1;
     double expectChi2Tolerance = 0.01;
+    TutorialPattern expectPattern{};
     QString kind{};
     QString mainTab{};
     QStringList reads{};
@@ -163,9 +170,6 @@ class ApplicationInfo : public QObject {
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(QString name READ name CONSTANT)
-    // The system asks for reduced motion (macOS Reduce motion, Windows animations off, GNOME animations off, a
-    // browser's prefers-reduced-motion): attention animations only appear, without moving. Read once at start.
-    Q_PROPERTY(bool reducedMotion READ reducedMotion CONSTANT)
     Q_PROPERTY(QString namePrefixForLogo READ namePrefixForLogo CONSTANT)
     Q_PROPERTY(QString nameSuffixForLogo READ nameSuffixForLogo CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
@@ -419,7 +423,7 @@ class ApplicationInfo : public QObject {
     Q_INVOKABLE void projectUntitledSettled(const QJSValue& id, const QJSValue& state) const;
     Q_INVOKABLE void discardUnsavedProject() const;
     Q_INVOKABLE void prepareProjectSaveChoice() const;
-    Q_INVOKABLE void acceptProjectSaveChoice() const;
+    Q_INVOKABLE void acceptProjectSaveChoice(const QJSValue& tutorialOwnsSave, const QString& tutorialDownloadName) const;
     Q_INVOKABLE void openProjectSavePicker(const QJSValue& target) const;
     Q_INVOKABLE void acceptProjectSavePicker(bool zip) const;
     // A Save As picker's answer: true while the project it was opened over is still published, and once only.
@@ -999,7 +1003,8 @@ class ApplicationInfo : public QObject {
     /// Read on the owning QObject thread. Browser builds remain unavailable.
     bool assistantAvailable() const;
     bool assistantBuilt() const;
-    bool reducedMotion() const;
+    /// Read the current system preference each time an attention animation starts.
+    Q_INVOKABLE bool reducedMotion() const;
     /// Localized desktop-only explanation, or empty when available. No network access.
     QString assistantUnavailableReason() const;
     QStringList assistantPublicProviders() const;

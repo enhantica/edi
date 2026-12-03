@@ -24,6 +24,12 @@ Item {
         analysis: Session.project ? Session.project.analysis : null
     }
 
+    SignalSpy {
+        id: projectRefusals
+        target: Session.project
+        signalName: "refused"
+    }
+
     TestCase {
         id: test
 
@@ -182,6 +188,26 @@ Item {
             counts(0, () => Session.project.undo());
             compare(columns, 0);
         }
+        function test_h_switching_to_sequential_after_a_single_fit() {
+            open(root.cosio);
+            const project = Session.project;
+            project.currentExperimentIndex = 1;
+            tryVerify(() => project.readyForEdit(), 10000);
+            project.analysis.fittingMode = "single";
+            tryVerify(() => project.readyForEdit() && project.fit.available, 10000);
+            project.fit.start();
+            tryCompare(project.fit, "running", true);
+            tryCompare(project.fit, "running", false, 30000);
+            tryVerify(() => project.readyForEdit(), 10000);
+            compare(project.templateIndex, 1);
+
+            projectRefusals.clear();
+            project.analysis.fittingMode = "sequential";
+            compare(project.analysis.fittingMode, "sequential");
+            tryVerify(() => project.readyForEdit(), 10000);
+            compare(projectRefusals.count, 0);
+        }
+
         // Another rule is another template: results fitted before it are out of date, and the shown dataset stays out of
         // the template.
         function test_g_the_shown_dataset_stays_out_of_the_template() {

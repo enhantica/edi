@@ -54,6 +54,14 @@ on:
         description: The release run, with the full matrix of the night
         type: boolean
         default: false
+      lesson_receipt:
+        description: Full edi commit SHA of the lesson release receipt and its reports
+        type: string
+        required: false
+      lesson_installer_run:
+        description: Run ID of the versioned installer build for this exact lesson release candidate
+        type: string
+        required: false
 
 # Only main pushes queue with installer release builds. Pushes to dev queue separately from releases and dispatches.
 concurrency:
@@ -597,6 +605,14 @@ jobs:
       - name: Execute the CLI projects through python -m edi fit
         if: ${{ steps.shard.outputs.cli_projects == 'true' && (!cancelled() && steps.build.outcome == 'success' && inputs.core_only != true) }}
         run: pixi run --skip-deps cli-projects
+      - name: Run all CLI lessons and their declared result checks
+        if: ${{ steps.shard.outputs.cli_projects == 'true' && !cancelled() && steps.build.outcome == 'success' && env.APP_PLATFORM == 'Linux' && inputs.core_only != true }}
+        run: |
+          collection=$(mktemp -d "$RUNNER_TEMP/lesson-collection.XXXXXX")
+          pixi run python tools/data/build_collection.py populate "$collection"
+          pixi run python tools/data/build_collection.py index "$collection"
+          pixi run python tools/data/build_collection.py check "$collection"
+          EDI_COLLECTION="$collection" pixi run python tools/docs/lesson_cli.py build/cli-lessons
       # The checks and test tiers below need the app build, not each other: each runs and reports even when an
       # earlier one failed (owner, 2026-11-15).
       - name: Check assistant edits, controls and runtime lifetime
@@ -648,6 +664,9 @@ jobs:
       - name: qmllint over edi's QML (zero warnings)
         if: ${{ steps.shard.outputs.qml == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app --skip-deps app-lint
+      - name: Check that the bundled fonts cover the app's authored text
+        if: ${{ steps.shard.outputs.qml == 'true' && runner.os != 'Windows' && !cancelled() && steps.apphost.outcome == 'success' }}
+        run: pixi run --skip-deps display-glyphs-check
       - name: qmlformat changes nothing
         if: ${{ steps.shard.outputs.qml == 'true' && (runner.os != 'Windows' && (!cancelled() && steps.inputs.outputs.run == 'true')) }}
         run: pixi run -e app --skip-deps app-format-check
@@ -932,6 +951,16 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Execute the CLI projects through python -m edi fit'
+      - name: Run all CLI lessons and their declared result checks
+        if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && inputs.core_only != true }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Run all CLI lessons and their declared result checks'
+      - name: Fast replay of the documentation walkthroughs
+        if: ${{ !cancelled() && env.APP_PLATFORM == 'Linux' && inputs.core_only != true && steps.inputs.outputs.run == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Fast replay of the documentation walkthroughs'
       - name: qmllint over edi's QML (zero warnings)
         if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
         env:
@@ -942,6 +971,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'qmlformat changes nothing' --app
+      - name: Check that the bundled fonts cover the app's authored text
+        if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/run_report.py --platform "$APP_PLATFORM" --ran 'Check that the bundled fonts cover the app'"'"'s authored text' --app
       - name: Native wiring vectors on this run's test runner
         if: ${{ !cancelled() && env.APP_PLATFORM != 'Windows' }}
         env:
@@ -1486,6 +1520,26 @@ jobs:
       - name: Build the public site
         if: ${{ env.NIGHTLY == 'true' && (!cancelled() && steps.tutorials.outcome == 'success') }}
         run: pixi run site-build --require-outputs
+      - name: Run the lessons with the installed candidate wheel
+        id: lesson-wheel
+        if: inputs.release == true && github.ref == 'refs/heads/dev' && inputs.lesson_installer_run != ''
+        run: pixi run python website/notebook_wheel.py --installer-run "$LESSON_INSTALLER_RUN"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LESSON_INSTALLER_RUN: ${{ inputs.lesson_installer_run }}
+      - name: Keep the candidate lesson wheel result
+        if: steps.lesson-wheel.outcome == 'success'
+        uses: ./.github/actions/store
+        with:
+          artifact: lesson-candidate-wheel-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/lessons/wheel-run.json
+          if-no-files-found: error
+      - name: Validate candidate lesson release receipts
+        if: inputs.release == true && github.ref == 'refs/heads/dev' && inputs.lesson_receipt != ''
+        run: pixi run python tools/docs/lesson_release.py "$LESSON_RECEIPT" --wheel-run build/lessons/wheel-run.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LESSON_RECEIPT: ${{ inputs.lesson_receipt }}
 
 
   # The Windows app and its static compile commands use the same MSVC installer configuration.

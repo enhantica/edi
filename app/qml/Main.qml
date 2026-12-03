@@ -37,13 +37,18 @@ EaComponents.ApplicationWindow {
     // macOS: the red traffic light's left edge, set from C++ (mac_titlebar.mm); the first app bar button lines up
     // with it. The bar keeps its height.
     property real trafficLightsLeft: -1
-    function setUpMergedTitleBar() {
-        if (!mergedTitleBar)
-            return;
-        // Our left and right buttons sit 4 px lower, clear of the system buttons; the page tabs stay.
-        appBar.children[0].anchors.verticalCenterOffset = 4;
-        appBar.children[2].anchors.verticalCenterOffset = 4;
-        if (Qt.platform.os !== "osx")
+    function setUpAppBar() {
+        for (const row of [appBar.children[0], appBar.children[2]]) {
+            row.anchors.verticalCenterOffset = Qt.binding(() => {
+                // In the merged title bar the buttons sit clear of the system buttons.
+                const normal = window.mergedTitleBar ? 4 : 0;
+                if (!tutorialPanel.opened || !tutorialPanel.isWithin(tutorialPanel.placedTarget, row))
+                    return normal;
+                // Bring the button within reach of the arrow while leaving the card below the bar.
+                return Math.max(normal, (appBar.height - row.height) / 2 - tutorialPanel.arrowReach + 1);
+            });
+        }
+        if (!mergedTitleBar || Qt.platform.os !== "osx")
             return;
         const left = appBar.children[0];
         const base = left.anchors.leftMargin;
@@ -470,7 +475,8 @@ EaComponents.ApplicationWindow {
             id: homePage
             objectName: "workflow.home.mainContent"
             introRunning: homeIntro.running
-            statusBarShown: appStatusBar.visible
+            // The outgoing Home page keeps the layout it had before the workflow status bar appeared.
+            statusBarShown: appStatusBar.homeContentsShown
         },
         Loader {
             id: projectLoader
@@ -546,6 +552,13 @@ EaComponents.ApplicationWindow {
             }
         }
     ]
+
+    // A compact app-bar target can need room just under the bar to keep the project heading or controls visible.
+    Binding {
+        target: homePage.SwipeView.view?.anchors ?? null
+        property: "topMargin"
+        value: AppState.tutorialSpaceFor("appBar")
+    }
 
     statusBar: StatusBar {
         id: appStatusBar
@@ -881,12 +894,25 @@ EaComponents.ApplicationWindow {
         // Once unsaved changes are dealt with (saved, discarded or none), the chooser: here, since a discard closes the
         // project and the page that asked is rebuilt. In the browser, its own chooser.
         function onOpenProjectRequested(zip) {
-            AppState.afterChanges(() => {
-                if (WebFiles.available)
-                    Session.openWebProject(zip ? "file" : "folder");
-                else
-                    Qt.callLater(() => (zip ? openZipDialog : openFolderDialog).open());
-            });
+            const tutorialRun = tutorialPanel.ownsProjectChooser(zip) ? tutorialPanel.run : -1;
+            const browserGuard = WebFiles.available ? tutorialPanel.browserChooserGuard(zip) : null;
+            const choose = () => {
+                if (WebFiles.available) {
+                    const kind = zip ? "file" : "folder";
+                    if (browserGuard !== null)
+                        Session.openWebProject(kind, browserGuard);
+                    else
+                        Session.openWebProject(kind);
+                } else {
+                    const dialog = zip ? openZipDialog : openFolderDialog;
+                    dialog.tutorialRun = tutorialRun;
+                    Qt.callLater(() => dialog.open());
+                }
+            };
+            if (tutorialRun >= 0)
+                choose();
+            else
+                AppState.afterChanges(choose);
         }
         function onImportProjectRequested(importer) {
             AppState.afterChanges(() => {
@@ -1050,7 +1076,8 @@ EaComponents.ApplicationWindow {
         }
         onAccepted: {
             Session.setNextSaveData(linkedData ? dataChoice : "");
-            ApplicationInfo.acceptProjectSaveChoice();
+            const request = WebFiles.available ? tutorialPanel.browserSaveRequest() : null;
+            ApplicationInfo.acceptProjectSaveChoice(request?.ownsSave, request?.downloadName ?? "");
         }
         // The format and copy chosen from Get started's Save menu: the same save as this dialog's OK, without asking
         // again. Linked measured data follows Data on save's preset.
@@ -1140,24 +1167,34 @@ EaComponents.ApplicationWindow {
 
     // Open project's and Import's choosers (Get started's Load menu), both opening where one was last chosen. The
     // project read replaces the current one on the next turn.
+    function openChosenProject(location, tutorialRun, zip) {
+        if (tutorialRun < 0 || (tutorialPanel.run === tutorialRun && tutorialPanel.ownsProjectChooser(zip)))
+            return Session.openProject(location);
+        return false;
+    }
+
     FolderDialog {
         id: openFolderDialog
+        objectName: "project.openFolderChooser"
+        property int tutorialRun: -1
         title: qsTr("Open an edi project folder")
         acceptLabel: qsTr("Open")
         currentFolder: DialogFolders.folder("openProject", "")
         onAccepted: {
             DialogFolders.remember("openProject", selectedFolder);
-            Qt.callLater(Session.openProject, selectedFolder);
+            Qt.callLater(window.openChosenProject, selectedFolder, tutorialRun, false);
         }
     }
     FileDialog {
         id: openZipDialog
+        objectName: "project.openZipChooser"
+        property int tutorialRun: -1
         title: qsTr("Open an edi project archive")
         nameFilters: [qsTr("edi project archives (*.zip)")]
         currentFolder: DialogFolders.folder("openProject", "")
         onAccepted: {
             DialogFolders.remember("openProject", selectedFile);
-            Qt.callLater(Session.openProject, selectedFile);
+            Qt.callLater(window.openChosenProject, selectedFile, tutorialRun, true);
         }
     }
     // An import opens as a new, unsaved project, as Open does.
@@ -1533,7 +1570,7 @@ EaComponents.ApplicationWindow {
     // (Preferences.apply).
     Component.onCompleted: {
         restoreSideBarSteps();
-        setUpMergedTitleBar();
+        setUpAppBar();
         ApplicationInfo.applyColorScheme(EaStyle.Colors.theme);
         ApplicationInfo.windowCompleted();
     }

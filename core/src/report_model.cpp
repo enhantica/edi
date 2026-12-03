@@ -775,7 +775,10 @@ ReportExperiment experiment_of(const BraggPdExperiment& experiment, const std::s
             next.rows.push_back(
                 {label("background.type"), option_label("background.type", experiment.background_type), ""});
             if (experiment.background_type == "line-segment") {
-                next.table.columns = {header("background.position"), header("background.intensity")};
+                const char* axis = experiment.effective_beam_mode() == BeamModeEnum::CONSTANT_WAVELENGTH
+                                       ? "data.two_theta"
+                                       : "data.time_of_flight";
+                next.table.columns = {header(axis), header("background.intensity")};
                 for (const auto& point : experiment.background) {
                     next.table.rows.push_back(
                         {formatted("background.position", point->position.get()), value_of(point->intensity, rule).text});
@@ -1184,12 +1187,12 @@ std::string reliability_text(const Project& project, std::size_t experiment) {
     } else {
         factor("fit_result.prof_wr_factor", rwp, std::string());
     }
-    // A fit of several datasets has one χ² over all of them beside each dataset's own Rwp: named joint, so the two
-    // scopes read apart.
+    // The global χ² is shown beside each dataset's own agreement factors.
     if (const std::optional<double>& chi = project.fit_result.reduced_chi_square) {
         const auto held = std::count_if(project.experiments.begin(), project.experiments.end(),
                                         [](const auto& item) { return item->fit_share_held(); });
-        parts.push_back((held > 1 ? "joint " : "") + label("fit_result.reduced_chi_square") + " " +
+        const char* scope = held > 1 ? (project.fitting_mode == "independent" ? "pooled " : "joint ") : "";
+        parts.push_back(scope + label("fit_result.reduced_chi_square") + " " +
                         formatted("fit_result.reduced_chi_square", *chi));
     }
     std::string text;
@@ -1234,7 +1237,9 @@ std::vector<ReportEvolution> evolution_of(const Project& scan, const std::string
         const std::vector<std::string> names = evolution_parameters(scan, index);
         for (const std::string& name : names) {
             const auto found = units.find(name);
-            out.push_back({name, x_title, {}, found != units.end() ? found->second : std::string()});
+            const std::string column_units =
+                found != units.end() ? found->second : std::string(scan_derived_column_units(name));
+            out.push_back({name, x_title, {}, column_units});
         }
         // Every series from one read of the results.
         evolution_series(scan, places, index, names, true,

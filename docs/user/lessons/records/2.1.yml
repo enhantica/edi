@@ -520,8 +520,7 @@ steps:
     target: onlineLoad.search
     check: web-search:experiment:pd-neut-cwl_lbco_simulation-hrpt
   - title: Load the result row
-    text: Click the one result row, **La₀.₅Ba₀.₅CoO₃ [Pm-3m]** with the instrument **HRPT**, to load it as the experiment
-      **hrpt**.
+    text: Click the **HRPT** result row to load the **hrpt** experiment.
     page: experiment
     target: onlineLoad.row.0
     check: web-row:experiment:pd-neut-cwl_lbco_simulation-hrpt=hrpt
@@ -577,15 +576,33 @@ steps:
     text: 'The app calculates the pattern as soon as lbco and hrpt are both in the project. The tallest peak, (1 1 1) near
       2θ = 39°, reaches about 4.1×10³, on a grid from 10° to 160°. The example **pd-neut-cwl_lbco_simulation** of lesson 1.2
       gives the same pattern. Lesson 2.2 compares with these numbers, so you need not keep this project. Next: lesson **2.2.
-      Load from CIF and check it against the hand-built model** in **Home → Tutorials**.'
+      Load from CIF and check it against the hand-built model** in **Home › Tutorials**.'
     page: experiment
     target: chart.view.main
+    expectPattern: {points: 3001, peakAngle: 38.95, peakIntensity: 4134.25}
   explain: 'The tallest point is at 2θ = 38.95°, intensity 4134.25, under the reflection (1 1 1): the same as the supplied
     example of lesson 1.2.'
 results:
 - The hand-built lbco with the HRPT experiment gives a 3001-point pattern. Its tallest point is at 2θ = 38.95°, intensity
   4134.25, the same as the supplied example of lesson 1.2. Lesson 2.2 compares the two patterns point by point.
 - Accept 2θ within ±0.01° and intensities within ±0.01 of the values above; the point count matches exactly.
+cli_verify: |
+  awk '
+    $0 == "_data_calc.intensity_calc" { rows = 1; next }
+    /^loop_$|^_/ { rows = 0 }
+    rows && NF == 3 {
+      count++
+      if (count == 1 || $3 > peak) {
+        angle = $2
+        peak = $3
+      }
+    }
+    END {
+      printf "%d points, tallest point at %.2f degrees, intensity %.2f\n", count, angle, peak
+      if (count != 3001 || angle < 38.94 || angle > 38.96 ||
+          peak < 4134.24 || peak > 4134.26) exit 1
+    }
+  ' lbco/experiments/hrpt.edi
 data:
 - Catalogue input `pd-neut-cwl_lbco_simulation-hrpt` → `experiments/pd-neut-cwl_lbco_simulation-hrpt.edi`, 0.8 kB. [Published
   collection index](https://raw.githubusercontent.com/enhantica/edi-data/main/index.json).

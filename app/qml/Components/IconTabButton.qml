@@ -17,7 +17,7 @@ EaElements.TabButton {
     // The icon alone, set by the tab bar when its tabs' full widths do not fit.
     property bool iconOnly: false
     // The tab's width with its icon and its name in bold, whichever form it shows, for the bar to decide.
-    readonly property real fullWidth: Math.ceil(iconMetrics.advanceWidth + (fontIcon !== "" ? spacing : 0) + nameMetrics.advanceWidth) + leftPadding + rightPadding
+    readonly property real fullWidth: Math.ceil(title.leadingIconWidth + (fontIcon !== "" ? spacing : 0) + nameMetrics.advanceWidth) + leftPadding + rightPadding
 
     function titleSegments() {
         return ApplicationInfo.tabTitleSegments();
@@ -25,12 +25,6 @@ EaElements.TabButton {
 
     ToolTip.text: iconOnly && fontIcon !== "" ? text : ""
 
-    TextMetrics {
-        id: iconMetrics
-        font.family: EaStyle.Fonts.iconsFamily
-        font.pixelSize: tab.font.pixelSize
-        text: tab.fontIcon
-    }
     TextMetrics {
         id: nameMetrics
         font.family: tab.font.family

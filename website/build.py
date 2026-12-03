@@ -32,17 +32,18 @@ from checks.gui_capture import validate_bundle
 from checks.gui_topics import validate_topics
 from contributors import load as load_contributors
 from contributors import with_contributors
+from prepare_notebooks import PACKAGE_VERSION
 from render_downloads import render as render_downloads
 from render_experiments import render as render_experiments
 from render_interfaces import render as render_interfaces
 from render_learning import render as render_learning
-from render_lessons import render_lessons, write_lesson_lists
-from render_package_index import write_package_index
+from render_lessons import check_lesson_steps, render_lessons, write_lesson_lists
+from render_package_index import listed_wheels, write_package_index
 from render_parameter_reference import anchor
 from render_parameter_reference import render as render_parameter_reference
 from render_release_notes import latest_release
 from render_release_notes import render as render_release_notes
-from render_tutorials import render_tutorials
+from render_tutorials import publish_tutorials
 from render_workflow import render as render_workflow
 
 ROOT = Path(__file__).resolve().parent
@@ -176,35 +177,136 @@ def _check_parameter_reference(built: Path) -> None:
     print('Complete native category/item documentation links: PASS', flush=True)
 
 
-def _case_redirects() -> dict[str, str]:
-    """Each removed case tutorial's pages, to its successor lesson's in the same interface.
+CASE_SURFACES = {'app': 'application', 'python': 'python', 'cli': 'cli'}
 
-    The successors are docs/user/lessons/case-successors.yml; a lesson without that interface
-    takes its App page.
-    """
+
+def _case_bookmarks(
+    old: str, interface: str, routes: dict, records: dict, *, skip_notebooks: bool
+) -> dict[str, str]:
+    targets = {}
+    for bookmark, route in routes.items():
+        if 'reference' in route:
+            targets[bookmark] = route['reference']
+            continue
+        if 'guide' in route:
+            if interface == 'app':
+                targets[bookmark] = route['guide']
+            continue
+        destination = records[str(route['lesson'])]
+        step = next(
+            (entry for entry in destination['steps'] if entry['id'] == route['step']), None
+        )
+        if step is None or step['action'] != route['action']:
+            raise SystemExit(f'Tutorial bookmark {old}#{bookmark} lost its lesson action')
+        supported = step.get('interfaces', destination['interfaces'])
+        if skip_notebooks:
+            supported = [name for name in supported if name != 'python']
+        shown = interface if interface in supported else supported[0]
+        surface = CASE_SURFACES[shown]
+        targets[bookmark] = f'{surface}/tutorials/lessons/{destination["id"]}/#{step["id"]}'
+    return targets
+
+
+def _check_teaching_targets(old: str, targets: dict[str, str], expected_targets: dict) -> None:
+    for bookmark, expected in expected_targets.items():
+        target = targets.get(bookmark, '')
+        subject = target.partition('/tutorials/lessons/')[2] or target
+        if subject != expected:
+            raise SystemExit(
+                f'Tutorial bookmark {old}#{bookmark} needs {expected}, found {target}'
+            )
+
+
+def _case_redirects(
+    fragments: dict[str, dict[str, str]] | None = None, *, skip_notebooks: bool = False
+) -> dict[str, str]:
+    """Route retired case pages to the covering lesson and preserve their known headings."""
     sys.path.insert(0, str(ROOT.parent / 'tools/docs'))
     import lesson_pages  # noqa: PLC0415 - tools/docs is put on the path above
 
     _, records = lesson_pages.load()
-    successors = ROOT.parent / 'docs/user/lessons/case-successors.yml'
-    cases = yaml.safe_load(successors.read_text(encoding='utf-8'))['successors']
+    cases = yaml.safe_load(
+        (ROOT.parent / 'docs/user/lessons/case-successors.yml').read_text(encoding='utf-8')
+    )['successors']
+    inventory = yaml.safe_load((ROOT / 'checks/case-bookmarks.yml').read_text(encoding='utf-8'))
+    census = inventory['pages']
     redirects = {}
     for case, successor in cases.items():
         lesson = records[str(successor['lesson'])]
-        for interface, folder in (('app', 'application'), ('python', 'python'), ('cli', 'cli')):
+        routes = successor.get('fragments', {})
+        surveyed = set()
+        for interface, folder in CASE_SURFACES.items():
             shown = folder if interface in lesson['interfaces'] else 'application'
-            redirects[f'{folder}/tutorials/cases/{case}/'] = (
-                f'{shown}/tutorials/lessons/{lesson["id"]}/'
+            old = f'{folder}/tutorials/cases/{case}/'
+            base = f'{shown}/tutorials/lessons/{lesson["id"]}/'
+            redirects[old] = base
+            headings = census.get(old, [])
+            surveyed.update(headings[1:])
+            targets = _case_bookmarks(
+                old, interface, routes, records, skip_notebooks=skip_notebooks
             )
+            _check_teaching_targets(old, targets, inventory['teaching_targets'].get(case, {}))
+            if fragments is not None:
+                fragments[old] = dict.fromkeys(headings, base) | targets
+        if case in inventory['deep_links']:
+            overview = set(successor.get('overview', []))
+            if set(inventory['deep_links'][case]) - routes.keys():
+                raise SystemExit(f'Missing direct tutorial bookmark destinations: {case}')
+            if surveyed != routes.keys() | overview or routes.keys() & overview:
+                raise SystemExit(f'Incomplete split tutorial bookmark dispositions: {case}')
+    if missing := census.keys() - redirects.keys():
+        raise SystemExit(f'Missing case redirects for: {", ".join(sorted(missing))}')
     return redirects
 
 
-def _write_redirects(root: Path, base_url: str) -> None:
-    """Keep links to relocated shared guides valid without a theme plugin."""
+def _bookmark_redirect(
+    root: Path, old: str, relative: str, bookmarks: dict[str, str]
+) -> tuple[str, str]:
+    """The redirect header and accessible links for any old heading fragments."""
+    fragment_links = []
+    fragment_routes = {}
+    for bookmark, location in bookmarks.items():
+        route, separator, step = location.partition('#')
+        if not (
+            re.fullmatch(r'[a-z0-9_-]+', bookmark)
+            and re.fullmatch(r'(?:[a-z0-9_-][a-z0-9_.-]*/)+', route)
+            and (not separator or re.fullmatch(r'[a-z0-9_-]+', step))
+        ):
+            raise SystemExit(f'Invalid tutorial bookmark: {old}#{bookmark} -> {location}')
+        path = root / route / 'index.html'
+        if not path.is_file() or (step and f'id="{step}"' not in path.read_text()):
+            raise SystemExit(
+                f'Tutorial bookmark {old}#{bookmark} points to a missing heading: {location}'
+            )
+        href = posixpath.relpath(route, old) + '/' + separator + step
+        fragment_routes['#' + bookmark] = href
+        fragment_links.append(
+            f'<li id="{bookmark}"><a href="{escape(href, quote=True)}">'
+            f'{escape(bookmark.replace("-", " "))}</a></li>'
+        )
+    if fragment_routes:
+        redirect = (
+            f'<script>location.replace(({json.dumps(fragment_routes)})[location.hash] '
+            f'|| {json.dumps(relative)});</script>'
+        )
+    else:
+        redirect = f'<meta http-equiv="refresh" content="0; url={escape(relative, quote=True)}">'
+    links = '<ul>' + ''.join(fragment_links) + '</ul>' if fragment_links else ''
+    return redirect, links
+
+
+def _write_redirects(root: Path, base_url: str, *, skip_notebooks: bool = False) -> None:
+    """Keep links to relocated shared guides and tutorial headings valid."""
     redirects = json.loads((ROOT / 'redirects.json').read_text(encoding='utf-8'))
-    cases = _case_redirects()
+    fragments: dict[str, dict[str, str]] = {}
+    cases = _case_redirects(fragments, skip_notebooks=skip_notebooks)
     if set(cases) & set(redirects):
         raise SystemExit('redirects.json repeats a case tutorial redirect')
+    # Earlier aliases inherit the same bookmark destinations as the retired case page.
+    for old, case in redirects.items():
+        if case in cases:
+            fragments[old] = fragments[case]
+    redirects = {old: cases.get(new, new) for old, new in redirects.items()}
     redirects.update(cases)
     for old, new in redirects.items():
         for route in (old, new):
@@ -217,15 +319,16 @@ def _write_redirects(root: Path, base_url: str) -> None:
             and '<title>Page moved - EasyDiffraction</title>' not in destination.read_text()
         ):
             raise SystemExit(f'Redirect must point to a page and not replace one: {old} -> {new}')
-        relative = escape(posixpath.relpath(new, old) + '/', quote=True)
+        relative = posixpath.relpath(new, old) + '/'
         canonical = escape(base_url.rstrip('/') + '/' + new, quote=True)
+        redirect, links = _bookmark_redirect(root, old, relative, fragments.get(old, {}))
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(
             '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-            f'<meta http-equiv="refresh" content="0; url={relative}">'
-            f'<link rel="canonical" href="{canonical}">'
+            f'{redirect}<link rel="canonical" href="{canonical}">'
             '<title>Page moved - EasyDiffraction</title></head><body>'
-            f'<a href="{relative}">Continue to the User guide</a></body></html>\n',
+            f'<a href="{escape(relative, quote=True)}">Continue to the User guide</a>'
+            f'{links}</body></html>\n',
             encoding='utf-8',
         )
 
@@ -1089,7 +1192,9 @@ def _version_assets(built: Path) -> None:
     print(f'Asset links versioned by content ({len(digests)} files): PASS', flush=True)
 
 
-def _build_concept(name: str, base_url: str | None, output: Path) -> None:
+def _build_concept(
+    name: str, base_url: str | None, output: Path, *, skip_notebooks: bool = False
+) -> None:
     _check_hand_versions(name)
     _run_zensical(name, base_url)
     built = ROOT / name / 'site'
@@ -1099,6 +1204,7 @@ def _build_concept(name: str, base_url: str | None, output: Path) -> None:
         _write_reference(built, OFFICIAL_BASE)
         _check_tutorial_images()
         _check_tutorial_lists(built)
+        check_lesson_steps(built, skip_notebooks=skip_notebooks)
         _check_table_width(built)
         _check_heading_icons(built)
         _check_features_notes()
@@ -1122,7 +1228,9 @@ def _build_concept(name: str, base_url: str | None, output: Path) -> None:
         shutil.rmtree(assembled)
     shutil.copytree(built, assembled, dirs_exist_ok=name == 'surfaces')
     if name == 'surfaces':
-        _write_redirects(assembled, base_url or 'http://127.0.0.1:8873/')
+        _write_redirects(
+            assembled, base_url or 'http://127.0.0.1:8873/', skip_notebooks=skip_notebooks
+        )
 
 
 RELEASES_API = 'https://api.github.com/repos/enhantica/edi/releases?per_page=100&page={}'
@@ -1162,6 +1270,45 @@ def _local_releases() -> list[list[dict]] | None:
     RELEASES_CACHE.parent.mkdir(exist_ok=True)
     RELEASES_CACHE.write_text(json.dumps(pages), encoding='utf-8')
     return pages
+
+
+def _stable_release(pages: list[list[dict]], tag: str) -> list[list[dict]]:
+    current = [
+        release
+        for page in pages
+        for release in page
+        if release['tag_name'] == tag and not release['draft'] and not release['prerelease']
+    ]
+    if len(current) != 1:
+        raise SystemExit(f'Expected one published stable release for {tag}')
+    selected = [current]
+    if not listed_wheels(selected):
+        raise SystemExit(f'{tag} has no verified Python wheels')
+    return selected
+
+
+def _render_release_pages(originals: dict[Path, str], pages: list[list[dict]]) -> None:
+    docs = ROOT / 'surfaces/docs'
+    tag = os.environ.get('EDI_DOCS_TAG')
+    current = _stable_release(pages, tag) if tag else pages
+    (docs / 'changelog.md').write_text(render_release_notes(pages), encoding='utf-8')
+    home = docs / 'index.md'
+    home.write_text(_with_latest_release(originals[home], current), encoding='utf-8')
+    for kind, path in (('online', 'application/desktop.md'), ('cli', 'cli/standalone.md')):
+        page = docs / path
+        content = render_downloads(originals[page], current, kind=kind)
+        if tag and content == originals[page]:
+            raise SystemExit(f'{tag} has no {kind} downloads')
+        page.write_text(content, encoding='utf-8')
+    if tag:
+        setup = docs / 'python/setup.md'
+        setup.write_text(originals[setup].replace(PACKAGE_VERSION, tag[1:]), encoding='utf-8')
+
+
+def _publish_package_index(output: Path, pages: list[list[dict]]) -> None:
+    if os.environ.get('EDI_DOCS_TAG'):
+        pages = [[release for release in page if not release['prerelease']] for page in pages]
+    write_package_index(output, pages)
 
 
 def main() -> None:  # noqa: PLR0915 - the build, step by step
@@ -1208,7 +1355,15 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
     ]
     originals = {
         path: path.read_text(encoding='utf-8')
-        for path in (changelog, desktop, cli, home, about, *overviews)
+        for path in (
+            changelog,
+            desktop,
+            cli,
+            ROOT / 'surfaces/docs/python/setup.md',
+            home,
+            about,
+            *overviews,
+        )
     }
     try:
         about.write_text(
@@ -1224,27 +1379,25 @@ def main() -> None:  # noqa: PLR0915 - the build, step by step
                     skip=args.no_notebooks,
                 )
             )
-            render_tutorials(ROOT / 'surfaces/docs/assets/tutorials', ROOT / '.tutorials')
         if args.github_releases:
             releases = json.loads(args.github_releases.read_bytes())
-            changelog.write_text(render_release_notes(releases), encoding='utf-8')
-            home.write_text(_with_latest_release(originals[home], releases), encoding='utf-8')
-            desktop.write_text(render_downloads(originals[desktop], releases), encoding='utf-8')
-            cli.write_text(
-                render_downloads(originals[cli], releases, kind='cli'), encoding='utf-8'
-            )
+            _render_release_pages(originals, releases)
         elif 'surfaces' in names and (releases := _local_releases()) is not None:
             changelog.write_text(render_release_notes(releases), encoding='utf-8')
             home.write_text(_with_latest_release(originals[home], releases), encoding='utf-8')
         for name in names:
-            _build_concept(name, args.base_url, output)
+            _build_concept(name, args.base_url, output, skip_notebooks=args.no_notebooks)
     finally:
         for path, original in originals.items():
             path.write_text(original, encoding='utf-8')
     if 'surfaces' in names:
-        write_package_index(output, releases if args.github_releases else [])
-        # What list_tutorials and download_tutorial read, at the site's tutorials/ (ADR-0075).
-        shutil.copytree(ROOT / '.tutorials', output / 'tutorials', dirs_exist_ok=True)
+        _publish_package_index(output, releases if args.github_releases else [])
+        shutil.rmtree(output / 'assets/tutorials/notebooks', ignore_errors=True)
+        publish_tutorials(
+            output / 'tutorials',
+            ROOT.parent / 'build/lessons',
+            require_receipts=os.environ.get('EDI_REQUIRE_RELEASED_LESSONS') == '1',
+        )
     _check_links(output.resolve(), args.base_url)
     command = f'python -m http.server 8873 --bind 127.0.0.1 --directory {output}'
     print(f'Preview: {command}', flush=True)

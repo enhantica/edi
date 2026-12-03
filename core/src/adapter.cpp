@@ -1511,10 +1511,6 @@ void set_magnetic_symmetry(Structure& s, std::vector<std::pair<std::string, std:
         } else if (!keeps_names) {
             magnetic.derived.set_names(crysta::MagneticGroupName{});
             magnetic.group = crysta::MagneticGroupName{};
-            magnetic.parent.name_h_m_alt.clear();
-            magnetic.parent.it_number.clear();
-            // The setting it was inferred in goes with it, or a save would keep a parent setting with no parent.
-            magnetic.parent.reference_setting.clear();
         }
     };
     Structure trial = s;
@@ -1648,8 +1644,7 @@ static void set_magnetic_space_group_checked(Structure& s, const std::string& nu
 }
 
 namespace {
-// The IT numbers a magnetic structure's family may have: the BNS number's family first (the group the operations
-// form), then a declared parent's.
+// Try the BNS family first, then the parent's. Without either, the identity family can still be checked.
 std::vector<int> family_numbers(const MagneticDescription& magnetic) {
     std::vector<int> numbers;
     const auto add = [&numbers](const std::string& text) {
@@ -1665,7 +1660,17 @@ std::vector<int> family_numbers(const MagneticDescription& magnetic) {
     };
     const std::string& bns = magnetic.group.number_bns;
     add(bns.substr(0, bns.find('.')));
-    add(magnetic.parent.it_number);
+    if (!magnetic.parent.it_number.empty()) {
+        add(magnetic.parent.it_number);
+    } else if (!magnetic.parent.name_h_m_alt.empty()) {
+        try {
+            const auto parent = crysta::space_group_from_file(magnetic.parent.name_h_m_alt, std::nullopt);
+            add(std::to_string(parent.it_number));
+        } catch (const std::invalid_argument&) {
+        }
+    } else if (bns.empty() && magnetic.parent.empty()) {
+        numbers.push_back(1);
+    }
     return numbers;
 }
 
@@ -3338,7 +3343,18 @@ std::string linked_data_file(const std::string& project_root, const std::string&
 
 bool save_regenerates(const std::string& relative) { return crysta::save_regenerates(relative); }
 
-std::string carried_project_record(const std::string& text) { return crysta::carried_project_record(text); }
+std::string carried_project_record(const std::string& text) {
+    // The writer replaces the structure view category. Remove its items before the writer inserts category
+    // separators, so moving that category or omitting its defaults leaves the same carried text.
+    std::string carried;
+    for (const auto& item : crysta::project_record_items(text)) {
+        std::string tag = item.tag;
+        std::transform(tag.begin(), tag.end(), tag.begin(), [](unsigned char ch) { return std::tolower(ch); });
+        if (tag.starts_with("_structure_view.")) continue;
+        for (const auto& line : item.lines) carried += line + '\n';
+    }
+    return crysta::carried_project_record(carried);
+}
 
 std::vector<ProjectRecordItem> project_record_items(const std::string& text) {
     std::vector<ProjectRecordItem> items;
@@ -3874,11 +3890,33 @@ ScanPlaces scan_places(const ScanDatasets& datasets) {
     return places;
 }
 
-bool scan_derived_column(const std::string& name) {
-    for (const char* suffix : {".spherical_modulus", ".spherical_polar", ".spherical_azimuthal", ".weight_fraction"}) {
-        if (name.ends_with(suffix)) return true;
+static std::string_view scan_derived_column_uid(std::string_view name) {
+    if (name.ends_with(".spherical_modulus")) {
+        return "atom_site_moment.spherical_modulus";
     }
-    return false;
+    if (name.ends_with(".spherical_polar")) {
+        return "atom_site_moment.spherical_polar";
+    }
+    if (name.ends_with(".spherical_azimuthal")) {
+        return "atom_site_moment.spherical_azimuthal";
+    }
+    if (name.ends_with(".weight_fraction")) {
+        return "linked_structure.weight_fraction";
+    }
+    return {};
+}
+
+std::string_view scan_derived_column_units(std::string_view name) {
+    const std::string_view uid = scan_derived_column_uid(name);
+    if (uid.empty()) {
+        return {};
+    }
+    const auto* item = crysta::find_dictionary_item(uid);
+    return item != nullptr ? std::string_view(item->display_units) : std::string_view{};
+}
+
+bool scan_derived_column(const std::string& name) {
+    return !scan_derived_column_uid(name).empty();
 }
 
 std::string scan_row_file(const ScanResultIndex& index, const std::vector<std::string>& cells) {
@@ -10831,6 +10869,14 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                 }
             }
 
+            const auto bank_metrics = [&] {
+                std::vector<BankMetric> metrics;
+                for (const crysta::BankMetric& metric : provider.bank_metrics(provider.values())) {
+                    metrics.push_back({metric.name, metric.n_points, metric.rwp, metric.chi_square});
+                }
+                return metrics;
+            };
+            auto starting_banks = bank_metrics();
             const double dof = detail::reduced_chi_square_dof(provider.n_data(), provider.n_free());
             // Pre-fit record at the joint start params — the shared residual seam, no fit.
             const crysta::IterationRecord crysta_pre_fit = crysta::pre_fit_record(provider, dof);
@@ -10871,15 +10917,6 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
                                           std::chrono::steady_clock::now() - fit_start)
                                           .count();
 
-            // Per-bank metrics, read from the provider while it is STILL ALIVE — it owns the per-bank
-            // sub-residuals and is destroyed when this scope ends, so this must happen here and cannot
-            // be recovered afterwards from the FitResultBase. Every number is the engine's; edi only
-            // renames the fields into its own value type.
-            std::vector<BankMetric> bank_metrics;
-            for (const crysta::BankMetric& metric : provider.bank_metrics(provider.values())) {
-                bank_metrics.push_back({metric.name, metric.n_points, metric.rwp, metric.chi_square});
-            }
-
             // The rows a Le Bail or Pawley fit made, first: a Pawley intensity's label names its row.
             adopt_extracted_intensities(*this, project);
 
@@ -10914,7 +10951,8 @@ FitResultBase Project::fit_joint(const std::vector<PdDataBase>& patterns,
             outcome.multistart_probe_iterations = result.multistart_probe_iterations;
             outcome.multistart_survivor = result.multistart_survivor;
             outcome.fast_descent = result.fast_descent;
-            outcome.banks = std::move(bank_metrics);
+            outcome.banks = bank_metrics();
+            outcome.pre_fit_banks = std::move(starting_banks);
             outcome.n_points_loaded = n_points_loaded;
             outcome.n_points_fitted = provider.n_data();
             outcome.iterations_history = to_edi(collector.history());
@@ -12368,6 +12406,38 @@ void require_experiment(const Project& project, std::size_t experiment, std::siz
     if (parent >= project.structures.size()) throw std::invalid_argument("the project has no such structure");
 }
 }  // namespace
+
+void prepare_magnetic_bank(Project& model, std::size_t experiment, bool require_residual) {
+    if (experiment >= model.experiments.size()) {
+        throw std::invalid_argument("the project has no such experiment");
+    }
+    const auto bank = model.experiments[experiment];
+    if (!bank->data || bank->data->intensity_meas.get().empty()) {
+        throw std::invalid_argument("the experiment has no measured pattern");
+    }
+    if (!model.constraints.empty() || !model.experiment_sets.empty()) {
+        complete_relations(model);
+    }
+    std::vector<ItemVec<Structure>::Ptr> phases;
+    for (const auto& structure : model.structures) {
+        if (std::ranges::any_of(bank->linked_structures, [&](const auto& link) {
+                return names_structure(model, link->structure_id.value(), structure->name.value());
+            })) {
+            phases.push_back(structure);
+        }
+    }
+    model.experiments.assign({bank});
+    model.structures.assign(std::move(phases));
+    model.constraints.clear();
+    model.aliases.clear();
+    model.experiment_set_members.clear();
+    model.experiment_sets.clear();
+    if (require_residual) {
+        model.calculate();
+    } else {
+        model.refresh_calculated_pattern();
+    }
+}
 
 std::uint64_t magnetic_fit_inputs_hash(const Project& project, std::size_t experiment) {
     if (experiment >= project.experiments.size()) throw std::invalid_argument("the project has no such experiment");

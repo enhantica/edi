@@ -16,6 +16,7 @@
 #include <string>
 
 #include "crysta/magnetic.hpp"
+#include "crysta/symmetry.hpp"
 #include "edi/categories.hpp"
 #include "edi/edits.hpp"
 #include "edi/io.hpp"
@@ -1052,6 +1053,15 @@ MagneticGroupView StructureViewModel::magneticGroup() const {
     }
     // A file that gives no transform: the held setting's own (`a,b,c;0,0,0` for the BNS standard), never blank.
     if (setting.empty()) setting = edi::held_magnetic_setting(structure_);
+    QString table_og_setting = QString::fromStdString(table.og_setting);
+    if (og_setting.empty() && !table_og_setting.isEmpty()) {
+        // A table transform starts at the BNS reference basis. Only an identity BNS transform proves that
+        // it starts at the basis the structure currently holds.
+        const auto held = crysta::parse_setting_transform(setting);
+        const crysta::MagneticSettingTransform reference;
+        if (!held || held->basis != reference.basis || held->origin != reference.origin)
+            table_og_setting = tr("BNS reference to OG (%1)").arg(table_og_setting);
+    }
     // A symbol the program filled in from the table (a group picked by its number, named from its operators, or an
     // analysis proposal) is shown as derived, as one the table gives, never as one the file states.
     const crysta::MagneticGroupName& derived = structure_.magnetic->derived;
@@ -1076,7 +1086,7 @@ MagneticGroupView StructureViewModel::magneticGroup() const {
                              shown(group.name_uni, derived.name_uni, table_name_uni),
                              shown(group.number_og, derived.number_og, table.number_og),
                              shown(group.name_og, derived.name_og, table.name_og),
-                             QString::fromStdString(table.og_setting),
+                             table_og_setting,
                              shown(group.point_group_name_uni, derived.point_group_name_uni, point_group)};
 }
 
@@ -1219,45 +1229,47 @@ ParentGroupView StructureViewModel::parentGroup() const {
     std::erase(own, ' ');
     std::erase(named, ' ');
     const bool differs = !parent.empty() && (!identity(parent.transform_pp_abc) || (!named.empty() && named != own));
-    // The standard setting, its number's default in crysta's table, only where the parent's setting is known to be
-    // it. The parent is resolved from its own number, name and reference setting (`146:h`, which the app writes for a
-    // parent it fills in, so a project read back keeps it); with no parent given, from the structure's own group.
-    // Its setting is known by its reference setting's code, by the structure's own code, or by a name no other setting
-    // of the number shares (R 3 names both its hexagonal and its rhombohedral setting).
+    // A stated parent needs its own setting evidence. The child identifies the group only if no parent was given.
     bool standard = false;
     try {
-        const bool given = !parent.name_h_m_alt.empty() || !parent.it_number.empty() || !parent.reference_setting.empty();
-        const std::size_t colon = parent.reference_setting.rfind(':');
-        // The parent's own number: its IT number, else its reference setting's ("146:h"), else the structure's.
-        const int number = !parent.it_number.empty() ? std::stoi(parent.it_number)
-                           : colon != std::string::npos && colon > 0 ? std::stoi(parent.reference_setting.substr(0, colon))
-                                                                    : edi::space_group_it_number(structure_.space_group);
-        std::string code;
-        if (colon != std::string::npos) {
-            code = parent.reference_setting.substr(colon + 1);
+        standard = [&] {
+            const auto number_from = [](const std::string& text) {
+                int number = 0;
+                const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
+                if (error != std::errc{} || end != text.data() + text.size() || number < 1 || number > 230)
+                    throw std::invalid_argument("invalid parent space group number");
+                return number;
+            };
+            const bool given = !named.empty() || !parent.it_number.empty() || !parent.reference_setting.empty();
+            const std::size_t colon = parent.reference_setting.find(':');
+            const int declared = parent.it_number.empty() ? 0 : number_from(parent.it_number);
+            const int referenced = colon == std::string::npos || colon == 0 ? 0
+                                   : number_from(parent.reference_setting.substr(0, colon));
+            if (declared != 0 && referenced != 0 && declared != referenced) return false;
+            int number = given ? (declared != 0 ? declared : referenced)
+                               : edi::space_group_it_number(structure_.space_group);
+            std::string code = !given ? structure_.space_group.coord_system_code.value()
+                               : colon != std::string::npos ? parent.reference_setting.substr(colon + 1)
+                                                            : std::string{};
             std::erase(code, ' ');
-        } else if (!given) {
-            code = structure_.space_group.coord_system_code.value();
-        }
-        std::string held = given ? named : own;
-        if (held.empty() && !code.empty())  // a parent given by its reference setting, with or without its number
-            if (const auto declared = edi::space_group_setting_for_code(number, code)) {
-                held = declared->name_h_m;
-                std::erase(held, ' ');
+            const std::string& symbol = given ? parent.name_h_m_alt : structure_.space_group.name_h_m.value();
+            if (!symbol.empty()) {
+                auto candidates = crysta::space_groups_named(symbol);
+                std::erase_if(candidates, [&](const crysta::SpaceGroup& candidate) {
+                    return (number != 0 && candidate.it_number != number) ||
+                           (!code.empty() && candidate.coord_system_code != code);
+                });
+                if (candidates.size() != 1) return false;
+                number = candidates.front().it_number;
+                code = candidates.front().coord_system_code;
+            } else if (code.empty()) {
+                return false;
             }
-        if (const auto setting = edi::space_group_setting_for_number(number)) {
-            std::string name = setting->name_h_m;
-            std::erase(name, ' ');
-            int sharing = 0;
-            for (const edi::SpaceGroupSettingName& each : edi::space_group_settings()) {
-                std::string other = each.name_h_m;
-                std::erase(other, ' ');
-                sharing += each.it_number == number && other == held ? 1 : 0;
-            }
-            standard = name == held && (code.empty() ? sharing == 1 : code == setting->coord_system_code);
-        }
+            const auto reference = edi::space_group_setting_for_number(number);
+            return reference && reference->coord_system_code == code;
+        }();
     } catch (const std::exception&) {
-        standard = false;  // A number or name crysta cannot resolve: the transform shows as not given.
+        standard = false;
     }
     return ParentGroupView{QString::fromStdString(parent.name_h_m_alt), QString::fromStdString(parent.it_number),
                            QString::fromStdString(parent.transform_pp_abc), differs, standard};
