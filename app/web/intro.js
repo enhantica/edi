@@ -58,31 +58,68 @@
   // Where Home's wordmark lies, once the app has laid it out (app_info.cpp reports it).
   let home = null;
   let homeHeard = null;
-  window.addEventListener("resize", () => { home = null; });
+  let handoff = 0;
+  let glide = [];
+  let fade = null;
+  const restingTransforms = new Map();
+  window.addEventListener("resize", () => {
+    home = null;
+    if (leaving && loading.style.display !== "none") alignAndFade();
+  });
 
-  // The logo glides from where it landed to Home's wordmark, if the app laid it out elsewhere, so the page fades over
-  // the same logo instead of one that vanishes and reappears higher. Waits a second at most for the app's report.
-  function settle() {
-    if (!wanted) return Promise.resolve();
-    const heard = home !== null ? Promise.resolve() : new Promise((resolve) => {
-      homeHeard = resolve;
-      setTimeout(resolve, 1000);
-    });
-    return heard.then(() => {
-      homeHeard = null;
-      if (home === null) return undefined;
+  // Keep the frame already shown when a resize invalidates the target or interrupts the fade.
+  function stopHandoff() {
+    homeHeard?.();
+    for (const [element, animation] of glide) {
+      element.style.transform = getComputedStyle(element).transform;
+      animation.cancel();
+    }
+    glide = [];
+    if (fade !== null) {
+      loading.style.opacity = getComputedStyle(loading).opacity;
+      fade.cancel();
+      fade = null;
+    }
+  }
+
+  async function alignAndFade() {
+    const turn = ++handoff;
+    stopHandoff();
+    if (home === null) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(finish, 1000);
+        function finish() {
+          clearTimeout(timer);
+          homeHeard = null;
+          resolve();
+        }
+        homeHeard = finish;
+      });
+    }
+    if (turn !== handoff) return;
+    if (home !== null) {
       const dx = home.x - (end.left - (page.left + page.width / 2));
       const dy = home.y - (end.top - (page.top + page.height / 2));
-      if (Math.hypot(dx, dy) < 0.5) return undefined;
       const moving = layer !== null ? [layer] : [splash, status];
-      return Promise.all(moving.map((element) => {
-        const from = element.style.transform || "translate(0px, 0px)";
-        return element.animate(
-          [{ transform: from }, { transform: `translate(${dx}px, ${dy}px) ${from}` }],
+      for (const element of moving) {
+        const from = getComputedStyle(element).transform;
+        if (!restingTransforms.has(element)) restingTransforms.set(element, from);
+        const rest = restingTransforms.get(element);
+        const to = Math.hypot(dx, dy) < 0.5 ? rest : `translate(${dx}px, ${dy}px) ${rest === "none" ? "" : rest}`;
+        if (from === to) continue;
+        glide.push([element, element.animate(
+          [{ transform: from }, { transform: to }],
           { duration: 600, easing: outExpo, fill: "forwards" },
-        ).finished;
-      })).catch(() => undefined);
-    });
+        )]);
+      }
+      await Promise.allSettled(glide.map(([, animation]) => animation.finished));
+    }
+    if (turn !== handoff) return;
+    fade = loading.animate([{ opacity: getComputedStyle(loading).opacity }, { opacity: 0 }],
+      { duration: 1000, easing: outExpo, fill: "forwards" });
+    fade.onfinish = () => {
+      if (turn === handoff) loading.style.display = "none";
+    };
   }
 
   // The app is shown under the page, which fades out over a second.
@@ -90,12 +127,7 @@
     if (leaving) return;
     leaving = true;
     loading.style.pointerEvents = "none";
-    settle().then(() => {
-      const fade = loading.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1000, easing: outExpo, fill: "forwards" });
-      fade.onfinish = () => {
-        loading.style.display = "none";
-      };
-    });
+    alignAndFade();
   }
 
   // Back to the splash as it was before the intro: the turning mark and the status line.
@@ -142,11 +174,19 @@
     homeWordmark(x, y, mark) {
       if (!wanted || !Number.isFinite(x) || !Number.isFinite(y) || !(mark > 0)) return;
       const k = markSize / mark;
-      home = { x: x * k, y: y * k };
+      const next = { x: x * k, y: y * k };
+      const moved = home?.x !== next.x || home?.y !== next.y;
+      home = next;
       if (homeHeard !== null) homeHeard();
+      else if (moved && leaving && loading.style.display !== "none") alignAndFade();
     },
     // The page shows a message instead of the app: no intro over it.
     abort() {
+      handoff++;
+      stopHandoff();
+      leaving = false;
+      loading.style.opacity = "";
+      loading.style.pointerEvents = "";
       if (layer !== null) toSplash();
     },
     // Settles once the intro's animations are running and a frame has been drawn (at once without the intro), so
@@ -158,7 +198,7 @@
   // Where the logo lands: Home's wordmark, as the app last laid it out in this browser (HomePage.qml keeps its offset
   // from the window's centre), scaled to this size of mark, so the page fades out over the same logo as on the
   // desktop. Before the app has run here once, the splash's own place, and the logo glides to Home once the app says
-  // where it is (settle).
+  // where it is (alignAndFade).
   const end = (() => {
     try {
       const kept = JSON.parse(localStorage.getItem("edi.homeWordmark"));

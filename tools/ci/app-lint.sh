@@ -16,6 +16,10 @@
 #      conversion, and the check reads nothing but moc's record.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+if [ "${EDI_CI_APP_TRANSFER:-}" = 1 ]; then
+    echo "The verified app producer already passed the QML lint gate."
+    exit 0
+fi
 python3 tests/integration/cmake/check_gui_base.py --build-dir build/app
 qmllint="${EDI_APP_QMLLINT:-${CONDA_PREFIX:?run this in the app pixi environment}/lib/qt6/bin/qmllint}"
 if [ ! -d build/app/qml/edi/app ]; then

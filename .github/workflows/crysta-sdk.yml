@@ -39,7 +39,7 @@ jobs:
   # cache, which this job hands on itself, so only the platforms without one get a build job.
   resolve:
     runs-on: ubuntu-24.04
-    if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false))
     environment: crysta-sdk
     outputs:
       sha: ${{ steps.pin.outputs.sha }}
@@ -182,7 +182,7 @@ jobs:
   build:
     needs: resolve
     name: crysta SDK · ${{ matrix.platform }}
-    if: github.repository == 'enhantica/edi' && github.event.pull_request.head.repo.fork == false && needs.resolve.outputs.build != '[]'
+    if: github.repository == 'enhantica/edi' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.fork == false)) && needs.resolve.outputs.build != '[]'
     environment: crysta-sdk
     strategy:
       fail-fast: false

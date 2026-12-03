@@ -3,16 +3,16 @@
 
     python3 tools/ci/ci_shape.py [WORKFLOW]
 
-Each desktop platform P has `build · P`, `test · P · <shard>` over the shards the `changes` job
-gives it, `static · P · <shard>` beside the build when the table lists P under `static` (and only
-then), and `report · P` after all of them. WebAssembly's one shard builds and tests in
-`app · WebAssembly`, followed by its platform report. The run-wide `Report` job needs every one
-of these jobs. Prints each problem and exits 1.
+Each platform P has `build · P`, `test · P · <shard>` over the shards the `changes` job gives it,
+`static · P · <shard>` beside the build, and `report · P` after all of them. The run-wide `Report`
+job needs every one of these jobs.
+Prints each problem and exits 1.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -20,7 +20,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / 'tools/ci/ci-shards.json'
-COMBINED_BUILD_AND_TEST = {'WebAssembly': ('app-wasm', 'app · WebAssembly')}
 
 
 def needs(job: dict) -> set[str]:
@@ -28,11 +27,35 @@ def needs(job: dict) -> set[str]:
     return {value} if isinstance(value, str) else set(value)
 
 
+def handoff(spec: dict, platform: str) -> list[str]:
+    """The test job takes the producer's artifact and never invokes the app build."""
+    steps = spec.get('steps') or []
+    browser = platform == 'WebAssembly'
+    forbidden = 'wasm-build' if browser else 'app-build'
+    verify = {
+        'WebAssembly': 'Verify the browser package and extract the published site',
+        'Windows': 'Verify the restored Windows app executable set',
+    }.get(platform, 'Verify the restored app executable set')
+    found = []
+    if any(re.search(rf'(?<![\w-]){forbidden}(?![\w-])', step.get('run', '')) for step in steps):
+        found.append(f'{platform}: a test shard runs {forbidden} instead of the build artifact')
+    if not any(step.get('name') == verify and step.get('run') for step in steps):
+        found.append(f'{platform}: a test shard does not verify its build artifact')
+    return found
+
+
 def problems(workflow: dict, table: dict) -> list[str]:
     """Every way ci.yml departs from the shape the table asks for."""
     jobs = workflow.get('jobs') or {}
     outputs = (jobs.get('changes') or {}).get('outputs') or {}
     found = []
+    if set(table.get('static', [])) != set(table['shards']):
+        found.append('every platform in the shard table needs a static cohort')
+
+    def bounded(key: str) -> None:
+        timeout = jobs.get(key, {}).get('timeout-minutes')
+        if not isinstance(timeout, int) or isinstance(timeout, bool) or not 0 < timeout < 360:
+            found.append(f'{key} needs an explicit timeout below the hosted runner limit')
 
     def job(key: str, name: str, after: set[str], shard: str | None = None) -> None:
         if key not in jobs:
@@ -51,16 +74,7 @@ def problems(workflow: dict, table: dict) -> list[str]:
                 found.append(f'{key} does not take its shards from {shard}')
 
     platform_jobs = []
-    for platform, count in table['shards'].items():
-        if platform in COMBINED_BUILD_AND_TEST:
-            combined, title = COMBINED_BUILD_AND_TEST[platform]
-            if count != 1:
-                found.append(f'{platform} is one shard ({title}), so its count is 1, not {count}')
-            report = f'report-{platform.lower()}'
-            job(combined, title, {'changes'})
-            job(report, f'report · {platform}', {combined})
-            platform_jobs += [combined, report]
-            continue
+    for platform in table['shards']:
         p = platform.lower()
         shards = f'shards_{p}'
         if shards not in outputs:
@@ -70,16 +84,23 @@ def problems(workflow: dict, table: dict) -> list[str]:
         )
         job(build, f'build · {platform}', {'changes'})
         job(test, f'test · {platform}', {build}, shards)
-        keys = [build, test]
-        if platform in table.get('static', []):
-            job(static, f'static · {platform}', {'changes'}, shards)  # beside the build
-            keys.append(static)
-        elif static in jobs:
-            found.append(f'{static} runs, but the table lists no static parts for {platform}')
+        bounded(test)
+        if test in jobs:
+            found += handoff(jobs[test], platform)
+        keys = [build, test, static]
+        job(static, f'static · {platform}', {'changes'}, shards)
+        bounded(static)
+        if static in jobs and needs(jobs[static]) != {'changes'}:
+            found.append(f'{static} must start beside the build and tests')
         job(report, f'report · {platform}', set(keys))
         platform_jobs += [*keys, report]
     report_all = needs(jobs.get('report') or {})
     found.extend(f'Report does not need {key}' for key in platform_jobs if key not in report_all)
+    for key in ('system', 'system-macos'):
+        bounded(key)
+    web_static = jobs.get('static-webassembly', {}).get('steps', [])
+    if not any('tools/ci/wasm_static.py' in step.get('run', '') for step in web_static):
+        found.append('WebAssembly static checks must run the browser startup syntax check')
     return found
 
 

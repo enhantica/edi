@@ -144,6 +144,11 @@ const context = createContext({
     setMessageBoxAutomaticAnswer() {},
     environmentVariable: () => '',
     fileExists: path => path === fields.TargetDirectoryLineEdit.text,
+    readFile: () => '',
+    setTemporaryRepositories: (repositories, replace) => {
+      assert.ok(Array.isArray(repositories) && typeof replace === 'boolean',
+        'Temporary repositories must use the IFW array and replacement flag');
+    },
     execute(command) {
       assert.equal(command, '/bin/df', 'Only an available-space query is required');
       return ['Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/test 4000000 0 4000000 0% /', 0];
@@ -172,7 +177,7 @@ const context = createContext({
     clickButton: button => buttonClicks.push(button),
   },
 });
-runInContext(source('Installer.qs'), context, {filename: 'Installer.qs'});
+runInContext(readFileSync(0, 'utf8'), context, {filename: 'Installer.qs'});
 runInContext(source('assistantscript.qs'), context, {filename: 'assistantscript.qs'});
 const wizard = runInContext('new Controller()', context);
 runInContext('new Component()', context);
