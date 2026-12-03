@@ -595,7 +595,7 @@ std::string physical_check(Project& accepted, Project& candidate) {
         const auto& bank = *candidate.experiments[index];
         const std::string name(bank.name.value());
         if (!bank.data || bank.calculation_only || !changed_profiles.contains(name)) continue;
-        const std::string unavailable = "check_unavailable:width:" + name;
+        std::string unavailable = "check_unavailable:width:" + name;
         const auto source = capture_pattern(candidate, index);
         const auto& refln = bank.refln;
         if (!source.current || !source.x || source.x->empty() || refln.position.empty() ||
@@ -769,7 +769,12 @@ std::vector<std::string> tie_mixed_sites(Project& trial, const FitSequenceOption
                         for (const auto& right : trial.aliases) {
                             if (right->parameter_unique_name != second_name) continue;
                             const std::string x(left->id.value()), y(right->id.value());
-                            if (expression == x + "=" + y || expression == y + "=" + x) return true;
+                            std::string equality = x;
+                            equality.append("=").append(y);
+                            if (expression == equality) return true;
+                            equality = y;
+                            equality.append("=").append(x);
+                            if (expression == equality) return true;
                         }
                     }
                     return false;
@@ -796,7 +801,8 @@ std::vector<std::string> tie_mixed_sites(Project& trial, const FitSequenceOption
                 if (std::any_of(constraints.begin(), constraints.end(), [&](const auto& rule) {
                         return rule.id == owner || rule.id == dependent;
                     })) continue;
-                const auto expression = dependent + " = " + owner;
+                std::string expression = dependent;
+                expression.append(" = ").append(owner);
                 constraints.push_back({dependent, expression, true});
                 added.push_back(expression);
             }
@@ -1382,8 +1388,8 @@ std::string fit_sequence_report_json(const FitSequenceReport& report) {
             {"first_stopping_rule", stage.first_stopping_rule}, {"chi_square_trial", number_or_null(stage.chi_square_trial)},
             {"retry_removed", strings(stage.retry_removed)}, {"residual_windows", std::move(windows)},
             {"cell_anchors", std::move(anchors)}};
-        if (stage.retry_n_free) {
-            row.emplace_back("retry_n_free", static_cast<double>(*stage.retry_n_free));
+        if (const auto retry_n_free = stage.retry_n_free; retry_n_free.has_value()) {
+            row.emplace_back("retry_n_free", static_cast<double>(*retry_n_free));
             row.emplace_back("retry_max_abs_correlation", optional_number(stage.retry_max_abs_correlation));
         }
         rows.emplace_back(std::move(row));
