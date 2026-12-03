@@ -805,9 +805,10 @@ Popup {
         case "download":
         case "web-row":
         case "web-search":
+        case "load-options":
             {
                 // Measured data wait in the load popup for the user's options: OK, with what it proposes, loads them.
-                if (name !== "web-search" && panel.loadOptionsShown()) {
+                if ((name === "web-row" || name === "download") && argument.startsWith("data:") && panel.loadOptionsShown()) {
                     const ok = panel.loadOptionsOk();
                     if (ok !== null && ok.enabled)
                         panel.press(ok);
@@ -1437,6 +1438,9 @@ Popup {
             }
         case "free-choice":
             return panel.holds("group:" + argument);
+        case "load-options":
+            // `data:<entry>`: its row clicked, and the popup asking how to load the data open, or the data already loaded.
+            return panel.loadOptionsShown() || (panel.loadedEntries.includes(argument) && project !== null && project.fit.measured);
         case "download":
         case "web-row":
             {
@@ -2046,9 +2050,10 @@ Popup {
                     return qsTr("Enter %1 in ID, then click Search.").arg(id);
                 return qsTr("Click Search and wait for the results.");
             }
+        case "load-options":
         case "web-row":
             {
-                if (panel.loadOptionsShown())
+                if (kind === "web-row" && panel.loadOptionsShown())
                     return qsTr("Click OK to load the data with these options.");
                 const [sourceKind, id] = subject.split(":");
                 if (panel.searchedFor(sourceKind, id))

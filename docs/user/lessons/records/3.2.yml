@@ -227,6 +227,8 @@ steps:
   - onlineLoad.row.0
   - wait-online
   - wait-control:dataLoad.options.ok
+  - dataLoad.excludedRegions
+  - dataLoad.background
   - choose:OK
   python: 'data_path = edi.download_data(''pd-neut-cwl_lbco-hrpt-hrpt-data'', destination=''data'')
 
@@ -269,9 +271,19 @@ steps:
     text: Click the row named **La₀.₅Ba₀.₅CoO₃ [Pm-3m]** with instrument **HRPT** to load its data into `hrpt`.
     page: experiment
     target: onlineLoad.row.0
-    check: shown:dataLoad.options.ok
-  - title: Load with the proposed options
-    text: When **Load measured data** opens, keep the defaults and click **OK**.
+    check: load-options:data:pd-neut-cwl_lbco-hrpt-hrpt-data
+  - title: Leave the regions to this lesson
+    text: '**Load measured data** opens. This lesson excludes regions by hand, so clear **Excluded regions**.'
+    page: experiment
+    target: dataLoad.excludedRegions
+    check: checked:dataLoad.excludedRegions=false
+  - title: Leave the background to this lesson
+    text: The background is placed by hand too, so clear **Automatic background**. Keep **Automatic scale**.
+    page: experiment
+    target: dataLoad.background
+    check: checked:dataLoad.background=false
+  - title: Load the data
+    text: Click **OK** to load the data into `hrpt`.
     page: experiment
     target: dataLoad.options.ok
     check: web-row:data:pd-neut-cwl_lbco-hrpt-hrpt-data=hrpt

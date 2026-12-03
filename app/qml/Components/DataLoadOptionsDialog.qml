@@ -109,11 +109,12 @@ AppDialog {
                 dialog.close();
         }
     }
-    // The Settings switch, handed to every project (Preferences, Projects).
+    // The Settings switch, handed to every project (Preferences, Projects). A lesson always asks: its steps say which
+    // boxes to keep, and the user's switch is left as it is.
     Binding {
         target: dialog.project
         property: "askDataLoadOptions"
-        value: Preferences.askDataLoadOptions
+        value: Preferences.askDataLoadOptions || AppState.tutorialRunning
         when: dialog.project !== null
     }
 
