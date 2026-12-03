@@ -39,8 +39,11 @@ unequal time, since a few files hold most of the run time.
   The Linux and macOS producers run QML lint with their generated modules. Reuse requires that lint
   passed on the earlier producer. The test shards receive the GUI-base fonts used by the glyph check.
 - `test · <platform> · k/N` restores the native and eligible app artifacts. The app test targets,
-  standalone onboarding probes and Linux desktop staging come from the producer. The stale-toolchain
-  recovery witness still configures and builds the host in the producer when its build driver changed.
+  standalone onboarding probes, qualified assistant runtimes and Linux desktop staging come from the
+  producer. The assistant looks for the runtimes at the content-addressed paths compiled into the app
+  executables. The transfer retains those paths and requires the runtime receipts and executable modes.
+  The stale-toolchain recovery witness still configures and builds the host in the producer when its
+  build driver changed.
 - Every desktop shard runs its pytest-split slice of the core suite. `tools/ci/core_durations.py`
   projects measured Python seconds from the committed `tests/per-pr-runtimes.tsv` through the same
   selectors the shard passes to pytest. It spreads module setup over that module's measured nodes.

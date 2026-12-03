@@ -7,6 +7,7 @@ import argparse
 import json
 import os
 import platform
+import re
 import sys
 import tarfile
 from pathlib import Path, PurePosixPath
@@ -48,6 +49,17 @@ RECEIPTS = (
     'build/settings-identity/settings_provider.sha256',
 )
 DESKTOP = 'build/edi-app-install'
+RUNTIME_DIR = 'build/app/app'
+RUNTIME_TARGETS = {
+    'linux': ('x86_64-unknown-linux-musl', 'linux-x64'),
+    'darwin': ('aarch64-apple-darwin', 'darwin-arm64'),
+}
+RUNTIME_RECEIPTS = {
+    'assistant-runtime': ('codex-package.json', 'bin/codex-app-server'),
+    'claude-runtime': ('edi-runtime.json', 'claude'),
+    'copilot-runtime': ('edi-runtime.json', 'copilot'),
+}
+RUNTIME_STAGE = re.compile(r'runtime-[0-9a-f]{64}')
 OBSERVER = (
     'build/tutorial-transactions',
     'build/tutorial-transactions/receipt.json',
@@ -85,7 +97,7 @@ def identity(run: str, attempt: str) -> dict:
     if not packages or not abi or json.loads(SDK.read_text())['source_sha'] != crysta:
         raise ValueError('app artifact needs an observed runtime ABI, package set and crysta SDK')
     return {
-        'schema': 1,
+        'schema': 2,
         'run': run,
         'attempt': attempt,
         'workspace': str(ROOT),
@@ -103,7 +115,7 @@ def identity(run: str, attempt: str) -> dict:
 def all_files(folder: str) -> list[str]:
     """The staged regular files only, never build trees or checkout contents."""
     root = ROOT / folder
-    if not root.is_dir():
+    if not root.is_dir() or root.is_symlink():
         raise ValueError(f'app artifact is missing {folder}')
     return [
         item.relative_to(ROOT).as_posix()
@@ -112,12 +124,56 @@ def all_files(folder: str) -> list[str]:
     ]
 
 
+def runtime_bases() -> dict[str, str]:
+    """The configured runtime cache directories that the app binaries use."""
+    codex, vendor = RUNTIME_TARGETS[sys.platform]
+    return {
+        name: f'{RUNTIME_DIR}/{name}/{codex if name == "assistant-runtime" else vendor}'
+        for name in RUNTIME_RECEIPTS
+    }
+
+
+def runtime_member(name: str) -> str:
+    """Return the provider whose qualified stage contains this path."""
+    path = PurePosixPath(name)
+    if len(path.parts) < 7 or not RUNTIME_STAGE.fullmatch(path.parts[5]):
+        return ''
+    provider = path.parts[3]
+    scope = '/'.join(path.parts[:5])
+    return provider if runtime_bases().get(provider) == scope else ''
+
+
+def check_runtimes(files: dict[str, int]) -> None:
+    """Each runtime has one publication with its identity and executable."""
+    for provider, (receipt, entrypoint) in RUNTIME_RECEIPTS.items():
+        stages = {
+            '/'.join(PurePosixPath(name).parts[:6])
+            for name in files
+            if runtime_member(name) == provider
+        }
+        if not stages and provider != 'assistant-runtime':
+            continue
+        if len(stages) != 1:
+            raise ValueError(f'app artifact needs one qualified {provider} publication')
+        stage = next(iter(stages))
+        if f'{stage}/{receipt}' not in files or not files.get(f'{stage}/{entrypoint}', 0) & 0o100:
+            raise ValueError(f'app artifact is missing the {provider} receipt or executable')
+
+
 def pack(run: str, attempt: str, *, observer: bool) -> None:
     record = identity(run, attempt)
     for name in PROGRAMS:
         if not os.access(ROOT / name, os.X_OK):
             raise ValueError(f'app artifact is missing executable {name}')
-    files = [*PROGRAMS, *RECEIPTS, *fonts()]
+    runtimes = [
+        name
+        for base in runtime_bases().values()
+        for stage in sorted((ROOT / base).glob('runtime-*'))
+        if RUNTIME_STAGE.fullmatch(stage.name)
+        for name in all_files(stage.relative_to(ROOT).as_posix())
+    ]
+    check_runtimes({name: (ROOT / name).stat().st_mode for name in runtimes})
+    files = [*PROGRAMS, *RECEIPTS, *fonts(), *runtimes]
     if sys.platform == 'linux':
         files += all_files(DESKTOP)
     if observer:
@@ -137,12 +193,16 @@ def pack(run: str, attempt: str, *, observer: bool) -> None:
 
 def verify_member(member: tarfile.TarInfo, data_files: tuple[str, ...], *, observer: bool) -> bool:
     path = PurePosixPath(member.name)
-    if path.is_absolute() or '..' in path.parts or not member.isfile():
+    normalized = (
+        not path.is_absolute() and '..' not in path.parts and path.as_posix() == member.name
+    )
+    if not normalized or not member.isfile():
         return False
     if member.name in PROGRAMS:
         return bool(member.size and member.mode & 0o100)
     return (
         member.name in data_files
+        or bool(runtime_member(member.name))
         or (sys.platform == 'linux' and PurePosixPath(DESKTOP) in path.parents)
         or (observer and PurePosixPath(OBSERVER[0]) in path.parents)
     )
@@ -177,6 +237,7 @@ def restore(folder: Path, run: str, attempt: str, *, observer: bool) -> None:
             )
         ):
             raise ValueError('app artifact does not contain its exact executable and receipt set')
+        check_runtimes({member.name: member.mode for member in members})
         archive.extractall(ROOT, members=members, filter='data')
     print(f'app artifact: restored {record["source"]} from {run}/{attempt}')
 
