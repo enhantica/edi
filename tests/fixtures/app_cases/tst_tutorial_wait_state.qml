@@ -80,6 +80,40 @@ TestCase {
         };
     }
 
+    function test_browser_chooser_expires_after_its_cards() {
+        panel.begin({
+            id: "fixture-browser-chooser",
+            title: "Test chooser ownership",
+            completion: [],
+            steps: [
+                {
+                    page: "home",
+                    target: "project.load.zip",
+                    check: "menu-closed:project.load.zip"
+                },
+                {
+                    page: "home",
+                    target: "",
+                    check: "opened:project.zip"
+                },
+                {
+                    page: "home",
+                    target: "project.load.zip",
+                    check: "menu-closed:project.load.zip"
+                }
+            ]
+        }, true);
+        tryVerify(() => panel.opened);
+        const owns = panel.browserChooserGuard(true);
+        verify(owns());
+        panel.step = 1;
+        verify(owns(), "the paired chooser card accepts the pending ZIP");
+        panel.step = 2;
+        verify(!owns(), "a later eligible card rejects the previous choice");
+        panel.step = 0;
+        verify(!owns(), "returning to the original card does not revive its choice");
+    }
+
     function test_stale_staging_cannot_publish_or_clear_current_request() {
         beginLesson("");
         const oldRun = stagingRequest(100);

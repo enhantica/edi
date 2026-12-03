@@ -317,6 +317,20 @@ Popup {
         });
     }
 
+    // The browser chooser may outlive the card that opened it. Only the exact visit and
+    // its paired menu-to-chooser card may accept the result.
+    property int projectChooserVisit: 0
+    function browserChooserGuard(zip) {
+        if (!panel.ownsProjectChooser(zip))
+            return null;
+        const run = panel.run;
+        const step = panel.step;
+        const visit = panel.projectChooserVisit;
+        const kind = zip ? "zip" : "folder";
+        const paired = panel.current.check === "menu-closed:project.load." + kind && panel.checkClauses(panel.steps[step + 1]?.check).some(clause => clause.startsWith("opened:"));
+        return () => panel.run === run && panel.ownsProjectChooser(zip) && (panel.projectChooserVisit === visit || (paired && panel.projectChooserVisit === visit + 1 && panel.step === step + 1));
+    }
+
     // The tutorial's files, fetched from the collection into a temporary folder of their own, for Next on a step that
     // saves or loads them: on the disk, or in the browser's memory where its file chooser puts the files it opens, so
     // Next loads them as a chosen file is loaded. The folder's URL, empty until Session.stageTutorialFiles has brought
@@ -3307,6 +3321,7 @@ Popup {
     onHeightChanged: Qt.callLater(panel.place)
     onWidthChanged: Qt.callLater(panel.place)
     onStepChanged: {
+        ++panel.projectChooserVisit;
         panel.releaseDockedDialog();
         panel.afterStaging = null;
         panel.clearWait();

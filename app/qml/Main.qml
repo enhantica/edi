@@ -895,11 +895,12 @@ EaComponents.ApplicationWindow {
         // project and the page that asked is rebuilt. In the browser, its own chooser.
         function onOpenProjectRequested(zip) {
             const tutorialRun = tutorialPanel.ownsProjectChooser(zip) ? tutorialPanel.run : -1;
+            const browserGuard = WebFiles.available ? tutorialPanel.browserChooserGuard(zip) : null;
             const choose = () => {
                 if (WebFiles.available) {
                     const kind = zip ? "file" : "folder";
-                    if (tutorialRun >= 0)
-                        Session.openWebProject(kind, () => tutorialPanel.run === tutorialRun && tutorialPanel.ownsProjectChooser(zip));
+                    if (browserGuard !== null)
+                        Session.openWebProject(kind, browserGuard);
                     else
                         Session.openWebProject(kind);
                 } else {
