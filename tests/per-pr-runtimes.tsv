@@ -10,11 +10,12 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-03T07:11:57Z
+# measured_utc = 2026-12-03T15:08:03Z
 #
 # Recorded from: saved dev measurement for 439 tutorial entries and three independently measured tutorial results, with four stale measurements removed
 # Recorded from: merged the banked measurements from both integration parents
 # Recorded from: per-pr-measure scoped assistant matrix relocation (25 measured nodes)
+# Recorded from: focused offline provider journeys (4 measured system cases)
 #
 # Breaches are decided PER TIER against the table
 # below, which the loader validates against the code constants - a manifest must state
@@ -31,8 +32,8 @@
 # measurement nobody took and which passes every tier threshold.
 # inventory_python = 275134
 # inventory_cpp = 17
-# inventory_measured = 192730
-# inventory_unmeasured = 82421
+# inventory_measured = 192734
+# inventory_unmeasured = 82417
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
 # inventory_pr_python = 96346
 
@@ -663,9 +664,6 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_phase_scan_state.py::te
 0.840	tests/integration/app/test_provider_runtime.py::test_copilot_recognizes_tool_and_skill_titles_without_an_acp_name
 0.430	tests/integration/app/test_provider_runtime.py::test_copilot_refuses_input_for_a_different_account[wrong-host]
 0.390	tests/integration/app/test_provider_runtime.py::test_copilot_refuses_input_for_a_different_account[wrong-login]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_provider_runtime.py::test_copilot_shows_edi_tool_reply_after_account_readback
-UNMEASURED:failed-in-this-run	tests/integration/app/test_provider_runtime.py::test_runtime_instructions_name_only_tools_the_provider_has[claude]
-UNMEASURED:failed-in-this-run	tests/integration/app/test_provider_runtime.py::test_runtime_instructions_name_only_tools_the_provider_has[copilot]
 0.000	tests/integration/app/test_report_deferred_save.py::test_real_save_route_keeps_finished_content_and_completed_rows[deferred-excluded]
 0.000	tests/integration/app/test_report_deferred_save.py::test_real_save_route_keeps_finished_content_and_completed_rows[deferred-html]
 0.000	tests/integration/app/test_report_deferred_save.py::test_real_save_route_keeps_finished_content_and_completed_rows[deferred-pdf]
@@ -191327,11 +191325,14 @@ UNMEASURED:not-completed-in-this-run	tests/system/app/test_assistant_voice_input
 2.830	tests/system/app/test_claude_account_journey.py::test_claude_discloses_inherited_credential_before_input
 0.170	tests/system/app/test_claude_account_journey.py::test_claude_interactive_login_stays_owned_until_callback_or_cancel[cancel]
 0.210	tests/system/app/test_claude_account_journey.py::test_claude_interactive_login_stays_owned_until_callback_or_cancel[delayed-callback]
-UNMEASURED:failed-in-this-run	tests/system/app/test_claude_account_journey.py::test_claude_shows_edi_tool_reply_and_switches_accounts
+2.100	tests/system/app/test_claude_account_journey.py::test_claude_shows_edi_tool_reply_and_switches_accounts
 UNMEASURED:failed-in-this-run	tests/system/app/test_claude_account_journey.py::test_claude_waits_for_the_mcp_catalogue_before_input
+1.120	tests/system/app/test_claude_account_journey.py::test_copilot_shows_edi_tool_reply_after_account_readback
 1.930	tests/system/app/test_claude_account_journey.py::test_first_turn_reaches_the_connected_runtime_after_attaching_files[claude]
 0.700	tests/system/app/test_claude_account_journey.py::test_first_turn_reaches_the_connected_runtime_after_attaching_files[copilot]
 0.790	tests/system/app/test_claude_account_journey.py::test_refused_conversation_open_keeps_the_account_connected
+1.710	tests/system/app/test_claude_account_journey.py::test_runtime_instructions_name_only_tools_the_provider_has[claude]
+1.050	tests/system/app/test_claude_account_journey.py::test_runtime_instructions_name_only_tools_the_provider_has[copilot]
 0.005	tests/system/app/test_disabled_phase_projection.py::test_active_phase_projection_reaches_every_scientific_consumer
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_feedback_attachment_typing.py::test_typing_with_a_real_attachment_stays_responsive
 UNMEASURED:not-completed-in-this-run	tests/system/app/test_large_collection_open.py::test_collection_first_open[large_offline]

@@ -8,6 +8,7 @@ import subprocess
 import pytest
 
 from tests.integration.app.test_provider_runtime import (
+    check_instructions,
     check_skill_copies,
     probe_tool_catalogue,
     require_selected_file_reply,
@@ -25,8 +26,14 @@ def test_claude_shows_edi_tool_reply_and_switches_accounts(tmp_path):
         assert '--strict-mcp-config' in argv and '--tools' in argv, (
             'Claude must use a private MCP config and an explicit built-in tool selection'
         )
-        assert argv[argv.index('--tools') + 1] == 'Skill', (
-            'Claude may retain the bundled skill loader as its single built-in tool'
+        builtins = {'Skill', 'WebSearch', 'WebFetch'}
+        assert set(argv[argv.index('--tools') + 1].split(',')) == builtins, (
+            'Claude must offer exactly its skill loader and read-only web built-ins'
+        )
+        assert '--allowedTools' in argv and set(
+            argv[argv.index('--allowedTools') + 1].split(',')
+        ) == builtins | {'mcp__edi__*'}, (
+            'Claude must pre-allow exactly the selected built-ins and edi tools'
         )
         assert (
             '--setting-sources' in argv and argv[argv.index('--setting-sources') + 1] == 'local'
@@ -54,6 +61,95 @@ def test_claude_shows_edi_tool_reply_and_switches_accounts(tmp_path):
     ], 'The Claude turn process must read identity, tools and plan usage before input causes init'
     require_selected_file_reply(rows)
     check_skill_copies(turns, 'claude', set(catalogues[0]))
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='The offline CLI fixture is a shell script')
+def test_copilot_shows_edi_tool_reply_after_account_readback(tmp_path):
+    rows, turns, catalogues = probe_tool_catalogue(tmp_path, 'copilot')
+    for turn in turns:
+        argv = turn['argv']
+        assert {'--no-auto-update', '--available-tools'} <= set(argv), (
+            'Copilot must disable updates and expose an explicit closed tool list'
+        )
+        assert not {'--allow-all', '--yolo'}.intersection(argv), (
+            'Copilot must never be started with a blanket permission grant'
+        )
+        allowed = {argv[index + 1] for index, arg in enumerate(argv[:-1]) if arg == '--allow-tool'}
+        available = set(argv[argv.index('--available-tools') + 1].split(','))
+        assert '--disable-builtin-mcps' in argv, (
+            'Copilot must keep the GitHub MCP search off pending signed-in tool identification'
+        )
+        assert allowed == {'skill', 'edi', 'web_fetch'}, (
+            'Copilot must pre-allow exactly edi, skills and its built-in web fetch'
+        )
+        assert turn['gh_config_empty'], 'Copilot must not see an inherited gh login'
+        assert any(
+            available == {'skill', 'web_fetch', *(f'edi-{name}' for name in names)}
+            for names in catalogues
+        ), 'Copilot must offer exactly skills, web fetch and the qualified edi catalogue'
+    capabilities = [row['capabilities'] for row in rows if row['event'] == 'acp-client']
+    assert capabilities and all(
+        not capability.get('fs') and not capability.get('terminal') for capability in capabilities
+    ), 'ACP must not offer file access or a terminal to Copilot'
+    opens = [row for row in rows if row['event'] == 'copilot-session-open']
+    bridges = [row for row in rows if row['event'] == 'mcp-tools']
+    sessions = [row['session'] for row in opens]
+    assert len(set(sessions)) == len(sessions) >= 2, (
+        'Copilot must open a distinct conversation session after its initial account probe'
+    )
+    assert [row['session'] for row in bridges] == sessions and len({
+        row['bridge_pid'] for row in bridges
+    }) == len(sessions), 'Every Copilot session must initialize exactly one edi tool-server bridge'
+    for opened in opens:
+        assert not opened['inherited_skills'], (
+            'Copilot project discovery must not load a second copy of any bundled skill'
+        )
+    (prompt,) = [row for row in rows if row['event'] == 'prompt']
+    assert prompt['session'] in sessions[1:], (
+        'The user prompt must use its own ACP session and edi tool connection'
+    )
+    commands = [
+        row['text']
+        for row in rows[: rows.index(prompt)]
+        if row['event'] == 'account-command' and row['session'] == prompt['session']
+    ]
+    assert commands == ['/user switch selected-user', '/user show'], (
+        'Copilot must switch to and read back the selected login in the conversation session'
+    )
+    (identity,) = [
+        row
+        for row in rows[: rows.index(prompt)]
+        if row['event'] == 'copilot-identity' and row['session'] == prompt['session']
+    ]
+    assert (
+        identity['login'] == prompt['identity'] == 'selected-user'
+        and identity['host'] == 'github.com'
+    ), 'The selected login and host must be confirmed in the same session before user input'
+    assert [row['session'] for row in rows if row['event'] == 'mcp-reply'] == [
+        prompt['session']
+    ], 'The user conversation must execute the selected-file read through its own bridge'
+    require_selected_file_reply(rows)
+    check_skill_copies(turns, 'copilot', set(catalogues[0]))
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='The offline CLI fixture is a shell script')
+@pytest.mark.parametrize('provider', ['claude', 'copilot'])
+def test_runtime_instructions_name_only_tools_the_provider_has(tmp_path, provider):
+    rows, turns, catalogues = probe_tool_catalogue(tmp_path, provider)
+    (prompt,) = [row for row in rows if row['event'] == 'prompt']
+    if provider == 'claude':
+        instructions = [
+            turn['instructions'] for turn in turns if prompt['session'] in turn['argv']
+        ]
+    else:
+        instructions = [
+            row['instructions']
+            for row in rows[: rows.index(prompt)]
+            if row['event'] == 'copilot-session-open' and row['session'] == prompt['session']
+        ]
+    assert instructions, 'The runtime must receive instructions before the user prompt'
+    for text in instructions:
+        check_instructions(text, provider, set(catalogues[0]))
 
 
 @pytest.mark.skipif(os.name == 'nt', reason='The offline CLI fixture is a shell script')
