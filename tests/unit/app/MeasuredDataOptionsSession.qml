@@ -394,7 +394,11 @@ ExperimentWorkflowSession {
         }
     }
 
-    function check_copied_series_publication() {
+    function check_copied_series_publication_data() {
+        return ["missing-target", "nonlocal-scan"].map(tag => ({tag}));
+    }
+
+    function check_copied_series_publication(data) {
         const project = restoreD20("fresh");
         const root = inputs().prepared.fresh;
         const copy = "scans/series/beam-1.xye";
@@ -402,8 +406,16 @@ ExperimentWorkflowSession {
         const attemptOtherLoad = () => {
             if (nestedRefusals === 0) {
                 nestedRefusals++;
-                verify(!project.loadDataInto(null, inputs().second),
-                       "An independent load for a missing target is refused during the series edit");
+                if (data.tag === "nonlocal-scan") {
+                    verify(!project.loadDatasets(project.currentExperiment,
+                                                 ["https://example.invalid/never-read.xye"], true, true),
+                           "A reentrant scan load rejects a nonlocal file before reading");
+                    verify(/not a local file/i.test(project.lastError),
+                           "The second attempt reached the scan route's own refusal");
+                } else {
+                    verify(!project.loadDataInto(null, inputs().second),
+                           "An independent load for a missing target is refused during the series edit");
+                }
             }
         };
         let observing = false;
@@ -914,6 +926,29 @@ ExperimentWorkflowSession {
         weight.value = 0;
         second.value = 0;
         compare(second.value, 0, "The Main tab can clear the second line after disabling its ratio");
+    }
+
+    function check_shared_xray_wavelength() {
+        Session.closeProject();
+        verify(Session.openProject(inputs().shared_xray), "The two-bank X-ray fixture opens");
+        const project = Session.project;
+        tryCompare(project, "calculating", false, 5000, "The fixture finishes its initial calculation");
+        const rows = Probe.rows(project.experiments);
+        compare(rows.length, 2, "Two measured banks share the same calibration field");
+        const primary = rows.find(row => row.experiment.name === "lab").experiment.instrument;
+        const follower = rows.find(row => row.experiment.name === "second").experiment.instrument;
+        const first = primary.parameterNamed("setup_wavelength_2");
+        const edited = follower.parameterNamed("setup_wavelength_2");
+        verify(first.shared && edited.shared, "Both parameters participate in the write");
+        compare(primary.parameterNamed("setup_wavelength_2_to_1_ratio").value, 0.5,
+                "The first bank requires the second wavelength");
+        compare(follower.parameterNamed("setup_wavelength_2_to_1_ratio").value, 0,
+                "The addressed bank would admit a zero second wavelength on its own");
+        edited.value = 0;
+        verify(/second wavelength/i.test(edited.lastError), "The Main tab reports the other bank's pair refusal");
+        compare([first.value, edited.value], [1.5444, 1.5444], "Refusal leaves both members untouched");
+        edited.value = 1.542;
+        compare([first.value, edited.value], [1.542, 1.542], "An admissible edit is published for both members");
     }
 
     function labels(panel) {

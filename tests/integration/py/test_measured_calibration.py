@@ -42,6 +42,17 @@ def test_positive_ratio_needs_second_wavelength(route):
         'The same write accepts a complete pair'
     )
 
+    if route == 'nested-detached':
+        standalone_wavelength = instrument.setup_wavelength_2
+        with pytest.raises(ValueError, match='second wavelength'):
+            standalone_wavelength.value = 0
+        assert standalone_wavelength.value == 1.5444, (
+            'The same detached handle preserves the active line'
+        )
+        instrument.setup_wavelength_2_to_1_ratio.value = 0
+        standalone_wavelength.value = 0
+        assert standalone_wavelength.value == 0, 'The detached scalar writer accepts a single line'
+
 
 @pytest.mark.parametrize('value', [None, 0, edi.Parameter(0)], ids=['none', 'number', 'parameter'])
 def test_optional_second_wavelength_cannot_clear_an_active_line(value):
@@ -167,4 +178,46 @@ def test_archive_keeps_a_confirmed_calibration_at_its_start(
     )
     assert value['known'] and value['value'] == start, (
         'The archive reopens with supplied calibration'
+    )
+
+
+def test_shared_start_write_marks_the_other_calibration_supplied(tmp_path):
+    root = tmp_path / 'input'
+    shutil.copytree(CLI / 'pd-neut-tof_si-sepd_start-5/project', root)
+    bank = root / 'experiments/sepd.edi'
+    unknown = re.sub(
+        r'(?m)^_instrument\.calib_d_to_tof_linear .+$',
+        '_instrument.calib_d_to_tof_linear ?',
+        bank.read_text(encoding='utf-8'),
+    )
+    bank.write_text(unknown, encoding='utf-8')
+    (root / 'experiments/peer.edi').write_text(
+        re.sub(r'^data_\S+', 'data_peer', unknown, count=1), encoding='utf-8'
+    )
+    project = edi.Project.load(root)
+    project.analysis.fitting_mode = 'joint'
+    peer, bank = (project.experiments[name] for name in ('peer', 'sepd'))
+
+    def difc(experiment):
+        return next(
+            row for row in experiment.essential_values() if row['item'].endswith('_linear')
+        )
+
+    assert all(not difc(experiment)['known'] for experiment in (peer, bank)), (
+        'Both files independently declare their calibration unknown'
+    )
+    peer.instrument.calib_d_to_tof_linear.shared = True
+    assert bank.instrument.calib_d_to_tof_linear.shared, (
+        'The public writer reaches both experiments'
+    )
+    assert not difc(peer)['known'], 'The opposite member still has an unconfirmed factory value'
+    bank.instrument.calib_d_to_tof_linear.value = 7000
+    assert all(difc(experiment)['known'] for experiment in (peer, bank)), (
+        'Confirmation of the held number marks every affected experiment supplied'
+    )
+    saved = tmp_path / 'confirmed'
+    project.save_as(saved)
+    reopened = edi.Project.load(saved)
+    assert all(difc(reopened.experiments[name])['known'] for name in ('peer', 'sepd')), (
+        'Both confirmations survive reopening the saved project'
     )

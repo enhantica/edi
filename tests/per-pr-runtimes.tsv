@@ -10,10 +10,10 @@
 #
 # measurement_platform = linux
 # measurement_source = local
-# measured_utc = 2026-12-03T15:23:56Z
+# measured_utc = 2026-12-03T16:06:24Z
 #
-# Recorded from: s12-edi-final.log and s12-edi-owner.log (calibration and load)
-# Collected tests: 268604; with a reported duration: 86761
+# Recorded from: s13-edi-bank.log (review-seven witnesses)
+# Collected tests: 268609; with a reported duration: 86766
 # Module-scoped fixture costs recorded: 228
 #
 # Breaches are decided PER TIER against the table
@@ -29,12 +29,12 @@
 # so the header cannot disagree with the rows beneath it. Holes now SURVIVE a
 # regeneration: they used to be rewritten as 0.000, which is a
 # measurement nobody took and which passes every tier threshold.
-# inventory_python = 268591
+# inventory_python = 268596
 # inventory_cpp = 13
-# inventory_measured = 188229
-# inventory_unmeasured = 80375
+# inventory_measured = 188235
+# inventory_unmeasured = 80374
 # Inventory totals retain nightly and weekly rows; PR-required Python inventory follows.
-# inventory_pr_python = 93163
+# inventory_pr_python = 93168
 
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:dark]
 UNMEASURED:failed-in-this-run	tests/integration/app/test_about_components.py::test_actual_dependency_popup[cells_have_standard_margins:light]
@@ -538,7 +538,8 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.500	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[replace]
 0.310	tests/integration/app/test_measured_data_options.py::test_cancel_after_read_leaves_project_and_undo_unchanged[web]
 0.370	tests/integration/app/test_measured_data_options.py::test_checked_scale_keeps_the_declined_empty_manual_background
-0.719	tests/integration/app/test_measured_data_options.py::test_copied_series_publication_keeps_files_during_an_unrelated_refusal
+0.410	tests/integration/app/test_measured_data_options.py::test_copied_series_publication_keeps_files_during_an_unrelated_refusal[missing-target]
+0.590	tests/integration/app/test_measured_data_options.py::test_copied_series_publication_keeps_files_during_an_unrelated_refusal[nonlocal-scan]
 0.500	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[background]
 0.620	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[defaults]
 0.460	tests/integration/app/test_measured_data_options.py::test_d20_options_apply_with_data_in_one_undo[excluded regions]
@@ -548,6 +549,7 @@ UNMEASURED:failed-in-this-run	tests/integration/app/test_magnetic_preview.py::te
 0.650	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale[regions-first]
 0.540	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale[scale-first]
 0.460	tests/integration/app/test_measured_data_options.py::test_load_applies_regions_then_background_then_scale[unmasked]
+0.423	tests/integration/app/test_measured_data_options.py::test_main_tab_refuses_shared_wavelength_when_another_bank_needs_it
 0.220	tests/integration/app/test_measured_data_options.py::test_popup_refuses_xray_ratio_without_second_wavelength
 0.620	tests/integration/app/test_measured_data_options.py::test_popup_wavelength_refusal_names_the_unreachable_reflection
 0.330	tests/integration/app/test_measured_data_options.py::test_refused_options_preserve_measured_data_and_undo
@@ -183587,11 +183589,12 @@ UNMEASURED:failed-in-this-run	tests/integration/py/test_magnetic_token_readers.p
 0.000	tests/integration/py/test_measured_calibration.py::test_optional_second_wavelength_cannot_clear_an_active_line[none]
 0.000	tests/integration/py/test_measured_calibration.py::test_optional_second_wavelength_cannot_clear_an_active_line[number]
 0.000	tests/integration/py/test_measured_calibration.py::test_optional_second_wavelength_cannot_clear_an_active_line[parameter]
-UNMEASURED:failed-in-this-run	tests/integration/py/test_measured_calibration.py::test_positive_ratio_needs_second_wavelength[nested-detached]
+0.000	tests/integration/py/test_measured_calibration.py::test_positive_ratio_needs_second_wavelength[nested-detached]
 0.000	tests/integration/py/test_measured_calibration.py::test_positive_ratio_needs_second_wavelength[nested-owned]
 0.000	tests/integration/py/test_measured_calibration.py::test_positive_ratio_needs_second_wavelength[number]
 0.000	tests/integration/py/test_measured_calibration.py::test_positive_ratio_needs_second_wavelength[parameter]
 0.010	tests/integration/py/test_measured_calibration.py::test_shared_ratio_checks_each_members_second_wavelength
+0.570	tests/integration/py/test_measured_calibration.py::test_shared_start_write_marks_the_other_calibration_supplied
 0.010	tests/integration/py/test_measured_data_exclusions.py::test_d20_excludes_the_beam_and_its_low_angle_shoulder
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_single_crystal_load_does_not_exclude_reflections
 0.000	tests/integration/py/test_measured_data_exclusions.py::test_synthetic_scan_requires_a_completed_beam_at_its_start[near-start-peak]
@@ -265295,6 +265298,8 @@ UNMEASURED:failed-in-this-run	tests/system/py/test_xray_doublet_pages.py::test_p
 0.000	tests/test_c34_t1a_selector_arity.py::test_separated_ignore_value_excludes_the_notebook_and_keeps_the_real_target
 0.000	tests/test_c34_t1a_selector_arity.py::test_separated_rootdir_value_is_consumed_and_target_kept
 0.000	tests/test_c34_t1a_selector_arity.py::test_unknown_bare_option_refuses_fail_closed
+0.010	tests/test_calibration_writes.py::test_handle_of_an_experiment_outside_a_project_keeps_the_pair
+0.030	tests/test_calibration_writes.py::test_shared_second_wavelength_is_checked_in_every_experiment_it_reaches
 0.030	tests/unit/py/test_assistant_skill_targets.py::test_bundled_targets_exist
 0.020	tests/unit/py/test_assistant_skill_targets.py::test_file_cell_route_is_rejected
 0.040	tests/unit/py/test_assistant_skill_targets.py::test_removing_a_real_control_is_rejected
@@ -268667,7 +268672,7 @@ UNMEASURED:not-completed-in-this-run	tests/unit/py/test_web_science_identity.py:
 # module-cost: 0.592	tests/integration/app/test_feedback_completion.py
 # module-cost: 10.317	tests/integration/app/test_legend_marks.py
 # module-cost: 9.753	tests/integration/app/test_magnetic_preview.py
-# module-cost: 2.378	tests/integration/app/test_measured_data_options.py
+# module-cost: 2.087	tests/integration/app/test_measured_data_options.py
 # module-cost: 5.691	tests/integration/app/test_online_load.py
 # module-cost: 1.077	tests/integration/app/test_online_structure_loading.py
 # module-cost: 0.258	tests/integration/app/test_phase_scan_state.py

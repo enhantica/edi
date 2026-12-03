@@ -47,6 +47,36 @@ def wavelength_refusal_inputs(mailbox):
     return {'project': project.as_uri(), 'reflection': reflection.as_uri()}
 
 
+def prepared_shared_xray(mailbox):
+    source = ROOT / 'docs/user/cli/pd-xray-cwl_pbso4-lab/project'
+    project = mailbox / 'shared-xray'
+    shutil.copytree(source, project)
+    lab = project / 'experiments/lab.edi'
+    header, observations = lab.read_text(encoding='utf-8').split('_data.intensity_meas_su\n', 1)
+    short_pattern = (
+        header + '_data.intensity_meas_su\n' + '\n'.join(observations.splitlines()[:80]) + '\n'
+    )
+    lab.write_text(short_pattern, encoding='utf-8')
+    (project / 'experiments/second.edi').write_text(
+        short_pattern.replace('data_lab', 'data_second', 1).replace(
+            '_instrument.setup_wavelength_2_to_1_ratio 0.5',
+            '_instrument.setup_wavelength_2_to_1_ratio 0',
+            1,
+        ),
+        encoding='utf-8',
+    )
+    analysis = project / 'analysis/analysis.edi'
+    analysis.write_text(
+        analysis.read_text(encoding='utf-8').replace(
+            '_fitting_mode.type single', '_fitting_mode.type joint'
+        )
+        + '\nloop_\n_parametric_fit_shared.parameter_unique_name\n'
+        + 'second.instrument.setup_wavelength_2\n',
+        encoding='utf-8',
+    )
+    return project.as_uri()
+
+
 def prepared_setups(project, before, links, grid):
     regions = (
         'loop_\n_excluded_region.id\n_excluded_region.start\n_excluded_region.end\n'
@@ -119,6 +149,7 @@ def options_host(tmp_path_factory):
             'second': second.as_uri(),
             'wish': write_wish_pattern(mailbox),
             'refusal': wavelength_refusal_inputs(mailbox),
+            'shared_xray': prepared_shared_xray(mailbox),
             'series': series,
             'reflection': reflection.as_uri(),
             'prepared': prepared_setups(project, before, links, grid),
@@ -240,5 +271,10 @@ def test_tof_load_reports_why_each_excluded_region_was_added(options_host, opera
     options_host.check('tof_load_message', operation)
 
 
-def test_copied_series_publication_keeps_files_during_an_unrelated_refusal(options_host):
-    options_host.check('copied_series_publication')
+def test_main_tab_refuses_shared_wavelength_when_another_bank_needs_it(options_host):
+    options_host.check('shared_xray_wavelength')
+
+
+@pytest.mark.parametrize('route', ['missing-target', 'nonlocal-scan'])
+def test_copied_series_publication_keeps_files_during_an_unrelated_refusal(options_host, route):
+    options_host.check('copied_series_publication', route)
