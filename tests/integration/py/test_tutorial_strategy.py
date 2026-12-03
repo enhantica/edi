@@ -2,6 +2,7 @@
 
 import re
 import shlex
+import textwrap
 
 import pytest
 import yaml
@@ -105,9 +106,18 @@ def test_command_line_tutorial_edits_large_parameter_groups_together(case, lesso
     assert 'cli' in record['interfaces'], 'The replacement lesson keeps the CLI interface'
     written = page(record, 'cli', records)
     assert written.strip(), 'The current Command line lesson has visible instructions'
-    commands = '\n'.join(step['cli'] for step in record['steps'] if 'cli' in step)
+    delivered = [
+        textwrap.dedent(block).rstrip()
+        for block in re.findall(r'^ {4}```bash\n(.*?)^ {4}```$', written, re.MULTILINE | re.DOTALL)
+    ]
+    expected = [
+        '\n'.join(line.rstrip() for line in step['cli'].splitlines()).rstrip()
+        for step in record['steps']
+        if step.get('cli')
+    ]
+    assert delivered == expected, 'The rendered CLI lesson retains each authored command in order'
     assert_command_group_actions(actions(written))
-    assert_command_group_actions(shell_group_actions(commands))
+    assert_command_group_actions(shell_group_actions('\n'.join(delivered)))
 
 
 GOOD = """project.display.pattern()
