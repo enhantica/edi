@@ -43,8 +43,13 @@ def test_failed_check_keeps_independent_checks_running(tmp_path):
 
 
 def test_clang_preserves_defines_and_removes_compiler_outputs():
-    assert clang('c++ -DVALUE=2 -I"includes folder" -MD -MF obj.d -o obj.o -c unit.cpp') == [
-        'clang++',
+    assert clang(
+        'ccache c++ -DVALUE=2 -I"includes folder" -MD -MF obj.d -o obj.o -c unit.cpp',
+        '/env/bin/clang-22',
+        cxx=True,
+    ) == [
+        '/env/bin/clang-22',
+        '--driver-mode=g++',
         '-fsyntax-only',
         '-Wno-unknown-warning-option',
         '-DVALUE=2',

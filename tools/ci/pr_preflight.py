@@ -169,6 +169,7 @@ def execute(groups: dict[str, list[Check]], base: str) -> int:
             'EDI_APP_TEST_RUNNER': str(ROOT / 'build' / 'app' / 'app' / 'edi_app_tests'),
             'REUSED': 'false',
             'CMAKE_BUILD_PARALLEL_LEVEL': '4',
+            'PIXI_LOCKED': 'true',
         }
         failed, blocked = [], False
         for group, checks in groups.items():
@@ -188,7 +189,7 @@ def execute(groups: dict[str, list[Check]], base: str) -> int:
                     blocked = group in {'native build', 'app build'}
         for name in failed:
             print(f'FAIL {name}', file=sys.stderr)
-        return bool(failed)
+        return int(bool(failed))
 
 
 def main() -> int:
