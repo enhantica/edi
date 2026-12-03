@@ -63,11 +63,7 @@ def cells(loaded, surface):
             headings = [
                 cell.get_text(' ', strip=True).casefold() for cell in table.select('thead th')
             ]
-            if (
-                len(headings) == 2
-                and headings[0].startswith('position')
-                and headings[1] == 'intensity'
-            ):
+            if len(headings) == 2 and headings[0] == '2θ (deg)' and headings[1] == 'intensity':
                 token = table.select('tbody tr')[0].find_all('td')[1].get_text('', strip=True)
                 match = re.fullmatch(r'([^()]+)\(([^()]+)\)(.*)', token)
                 if not match:

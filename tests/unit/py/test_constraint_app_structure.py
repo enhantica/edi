@@ -155,9 +155,13 @@ def test_linked_structures_are_explicitly_moved_to_the_end_of_presentation_order
     assert 'std::stable_sort' in body, (
         'Category presentation preserves declaration order when dictionary numbers tie'
     )
-    assert re.search(
-        r'return\s+edi::category_order\(a->id\)\s*<\s*edi::category_order\(b->id\)', body
-    ), 'Every sidebar group follows its declared dictionary order number'
+    assert re.search(r'return\s+sidebar_order\(a->id\)\s*<\s*sidebar_order\(b->id\)', body), (
+        'The stable presentation sort uses the common sidebar order for every group'
+    )
+    order = text.split('sidebar_order(', 1)[1].split('presentation_order(', 1)[0]
+    assert re.search(r'return\s+edi::category_order\(id\)', order), (
+        'Categories outside the explicit Info order retain their dictionary order'
+    )
     assert '"linked_structure"' not in body, (
         'Linked structures have no separate ordering rule outside the dictionary'
     )

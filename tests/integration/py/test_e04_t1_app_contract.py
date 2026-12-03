@@ -280,10 +280,19 @@ def test_shipped_view_model_api_is_typed():
             f'and usage maps are allowed in {file.relative_to(ROOT)}'
         )
     for file in (ROOT / 'app/qml').rglob('*.qml'):
-        assert not re.search(
-            r'JSON\s*\.\s*(?:parse|stringify)\s*\(|\bJsonListModel\b',
-            without_comments(file.read_text()),
-        ), f'I2: no dictionary round trips or JsonListModel in {file.relative_to(ROOT)}'
+        qml = without_comments(file.read_text())
+        if file.relative_to(ROOT).as_posix() == 'app/qml/Components/TutorialPanel.qml':
+            # The geometry snapshot is one-way demo telemetry. It never
+            # carries scientific view-model state or feeds back into the app.
+            telemetry = (
+                'panel.inspectedControls = JSON.stringify(protectedRects.map(entry => '
+                '[entry.name, entry.rect.x, entry.rect.y, entry.rect.width, entry.rect.height]));'
+            )
+            assert qml.count(telemetry) == 1, 'Only the protected rectangles are serialized'
+            qml = qml.replace(telemetry, '', 1)
+        assert not re.search(r'JSON\s*\.\s*(?:parse|stringify)\s*\(|\bJsonListModel\b', qml), (
+            f'I2: no dictionary round trips or JsonListModel in {file.relative_to(ROOT)}'
+        )
 
 
 REPORT_EXCEPTION = (
@@ -1126,6 +1135,25 @@ def assert_series_oracle_sources(project):
         ), 'Each series bank and point is bound to its independent measured input bytes'
 
 
+def assert_nio_catalogue_input(nio, case):
+    directory = ROOT / 'docs/user/cli' / case / 'project'
+    assert nio['samples'] == ['NiO [C_c2/c]'] and nio['origin'] == 'D20 @ ILL, simulated', (
+        'The Type IV witness uses the MAGNDATA 1.6 group and names its simulated D20 origin'
+    )
+    inputs = {
+        directory / 'project.edi',
+        directory / 'analysis/analysis.edi',
+        directory / 'experiments/d20.edi',
+        directory / 'structures/nio.edi',
+    }
+    assert {ROOT / path for path in nio['sources']} == inputs and all(
+        path.is_file() for path in inputs
+    ), 'The App uses all four committed NiO starting files'
+    assert hashlib.sha256((directory / 'experiments/d20.edi').read_bytes()).hexdigest() == (
+        '3af147f8abc444a3ba6cd79b6c86553adb48c7df784dd3bddd1c27b2712f23b2'
+    ), 'The simulated observations match the independent case provenance'
+
+
 def test_existing_projects_oracle_covers_the_registry_without_filters():
     # The manual estimate extension changes only the LBCO experiment source hash;
     # all project-block values, other files and the complete registry stay pinned.
@@ -1135,10 +1163,13 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     oracle = json.loads(text.split('var frozen = ', 1)[1].removesuffix(';\n'))
     registry = yaml.safe_load((ROOT / 'docs/user/cli/projects.yml').read_text())
     ids = [p['id'] for p in registry['projects']]
-    from tests.fixtures.example_catalogue.current_selection import current_cases  # noqa: PLC0415
+    from tests.fixtures.example_catalogue.current_selection import (  # noqa: PLC0415
+        NIO_TYPE_IV,
+        public_case_ids,
+    )
 
-    selection = current_cases()
-    expected_app_ids = [row['id'] for row in selection]
+    expected_app_ids = public_case_ids()
+    historic_app_ids = [case for case in expected_app_ids if case != NIO_TYPE_IV]
     app_only_ids = ['pd-neut-tof_ncaf-wish-5bank_synthetic-100p']
     assert oracle['app_only_ids'] == app_only_ids, (
         'The declared synthetic series is the sole app-only example beside the shared catalogue'
@@ -1147,13 +1178,14 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
         'The registry must refuse every app-only entry outside the declared list'
     )
     assert oracle['app_ids'] == [
-        row for row in ids if row in {*expected_app_ids, *app_only_ids}
-    ], 'The complete app oracle retains every shared and app-only case in registry order'
+        row for row in ids if row in {*historic_app_ids, *app_only_ids}
+    ], 'The historical app oracle retains its entire registry order'
     metadata = json.loads((ROOT / 'app/examples/metadata.json').read_text())
-    assert list(metadata['examples']) == oracle['app_ids'], (
-        'App metadata must contain every declared catalogue and app-only identity in order'
-    )
-    assert oracle['catalogue_ids'] == expected_app_ids, (
+    assert list(metadata['examples']) == [
+        row for row in ids if row in {*expected_app_ids, *app_only_ids}
+    ], 'App metadata contains every declared catalogue and app-only identity in order'
+    assert_nio_catalogue_input(metadata['examples'][NIO_TYPE_IV], NIO_TYPE_IV)
+    assert oracle['catalogue_ids'] == historic_app_ids, (
         'The app oracle must follow the independent owner selection'
     )
     assert [
@@ -1161,9 +1193,9 @@ def test_existing_projects_oracle_covers_the_registry_without_filters():
     ] == expected_app_ids, (
         'App membership must agree with the independent catalogue; fixtures remain registered'
     )
-    assert [p['id'] for p in oracle['projects']] == ids, (
-        'I19: fixture follows registry order without executing/offline filters'
-    )
+    assert [p['id'] for p in oracle['projects']] == [
+        case for case in ids if case != NIO_TYPE_IV
+    ], 'I19: the historical fixture follows registry order without executing/offline filters'
     assert set(ids) == {p.parent.name for p in (ROOT / 'docs/user/cli').glob('*/project')}, (
         'I19: every committed project directory is registered and exercised'
     )

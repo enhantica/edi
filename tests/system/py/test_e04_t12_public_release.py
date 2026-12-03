@@ -1050,26 +1050,34 @@ def pages_component_boundary(doc, component, producer, artifact, incoming):
     assert active(upload, 'push') and not upload.get('continue-on-error'), (
         'The artifact step runs on the required route and preserves upload failure'
     )
-    assert upload['with']['artifact'] == artifact, (
+    expected_upload = artifact
+    expected_download = artifact
+    if component == 'docs':
+        expected_upload += '-${{ github.run_attempt }}'
+        assert build.get('outputs', {}).get('artifact') == expected_upload, (
+            'The documentation producer exports the exact artifact of this attempt'
+        )
+        expected_download = '${{ needs.docs.outputs.artifact }}'
+    assert upload['with']['artifact'] == expected_upload, (
         'Each public component uploads its exact addressed artifact'
     )
-    assert upload['with']['path'] == ('site' if component == 'docs' else 'build/wasm/site'), (
-        'The component upload contains the real source-built publication output'
-    )
+    assert upload['with']['path'] == (
+        'website/_build' if component == 'docs' else 'build/wasm/site'
+    ), 'The component upload contains the real source-built publication output'
     publish = doc['jobs']['publish-' + component]
     assert publish['needs'] in (producer, [producer]), (
         'Each publication waits for its own completed build'
     )
     steps = publish['steps']
     download_index, download = pages_operation(steps, 'actions/download-artifact@')
-    assert download['with']['name'] == artifact and download['with']['path'] == incoming, (
-        'The publisher downloads the exact artifact produced by its own component builder'
-    )
+    assert (
+        download['with']['name'] == expected_download and download['with']['path'] == incoming
+    ), 'The publisher downloads the exact artifact produced by its own component builder'
     assert download['with'].get(
         'run-id', '${{ github.run_id }}'
-    ) == '${{ github.run_id }}' and not download['with'].get('pattern'), (
-        'Component publication cannot substitute a foreign run or merged artifact selection'
-    )
+    ) == '${{ github.run_id }}' and not (
+        download['with'].get('pattern') or download.get('continue-on-error')
+    ), 'Component publication cannot substitute a foreign run or merged artifact selection'
     public_site_boundary(publish, component, incoming, download_index)
 
 
