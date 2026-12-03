@@ -204,10 +204,14 @@ def check_skill_copies(turns, provider, tool_names):
         for path in declaration.parent.rglob('*')
         if path.is_file()
     }
-    spellings = {name.encode(): (TOOL_PREFIX[provider] + name).encode() for name in tool_names}
-    # ADR-0108 §7 spells whole edi tool names in markdown. Companion scripts are copied as bytes.
+    prefix = TOOL_PREFIX[provider].encode()
+    spellings = {name.encode(): prefix + name.encode() for name in tool_names - {'research'}}
+    # ADR-0108 §7 spells whole edi tool names in markdown. ADR-0124 reserves backticked research
+    # for the tool and keeps ordinary prose. Companion scripts are copied as bytes.
     provider_copy = {
-        path: re.sub(rb'[\w-]+', lambda token: spellings.get(token[0], token[0]), raw)
+        path: re.sub(rb'[\w-]+', lambda token: spellings.get(token[0], token[0]), raw).replace(
+            b'`research`', b'`' + prefix + b'research`'
+        )
         if path.endswith('.md')
         else raw
         for path, raw in source.items()
