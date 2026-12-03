@@ -157,7 +157,7 @@ steps:
     if (fit['_fit_result.success'] != 'true' or int(fit['_fit_result.n_free_parameters']) != 44
             or int(fit['_fit_result.n_data_points']) != 1438
             or not abs(float(fit['_fit_result.reduced_chi_square']) - 6.24) <= 0.02
-            or not abs(float(fit['_fit_result.prof_cwr_factor']) - 0.0469) <= 0.0002):
+            or not abs(float(fit['_fit_result.prof_wr_factor']) - 0.0469) <= 0.0002):
         raise ValueError('Unexpected template fit result.')
     PY
     # the fitted moments: site, Mx, My and Mz in μB along a, b and c, then the symmetry form
