@@ -156,7 +156,8 @@ AppDialog {
         spacing: EaStyle.Sizes.fontPixelSize * 0.5
 
         // The values the files cannot supply, first (ADR-0117 §1), for the experiments that lack them: one row of the
-        // sidebar's fields, title above and unit inside, every box one width (a third of the row, as many as needed).
+        // sidebar's fields, title above and unit inside, sharing the row equally, the row starting where the steps'
+        // notes start (the owner, 2026-12-03).
         EaElements.Label {
             visible: dialog.essentials.length > 0
             width: column.width
@@ -166,9 +167,11 @@ AppDialog {
         Row {
             id: essentialRow
 
-            readonly property int boxes: Math.max(3, dialog.essentials.length)
-            readonly property real boxWidth: (column.width - (boxes - 1) * spacing) / boxes
+            readonly property int boxes: Math.max(1, dialog.essentials.length)
+            readonly property real boxWidth: (width - (boxes - 1) * spacing) / boxes
 
+            x: regionsNote.indent
+            width: column.width - x
             visible: dialog.essentials.length > 0
             spacing: AppSizes.inputSpacing
 
@@ -218,10 +221,12 @@ AppDialog {
             id: regionsBox
             objectName: "dataLoad.excludedRegions"
             width: column.width
-            topPadding: dialog.essentials.length > 0 ? EaStyle.Sizes.fontPixelSize * 0.5 : 0
+            // A clear gap between the values and the steps (the owner, 2026-12-03).
+            topPadding: dialog.essentials.length > 0 ? EaStyle.Sizes.fontPixelSize * 1.5 : 0
             text: qsTr("Automatic excluded regions")
         }
         StepNote {
+            id: regionsNote
             box: regionsBox
             objectName: "dataLoad.excludedRegions.note"
             text: !dialog.detector ? qsTr("Found for constant-wavelength powder data only, so none is added. You can add regions in the sidebar's Excluded regions group.") : dialog.regions.length === 0 ? qsTr("No direct beam found at the lowest angles, so none is added. You can add or estimate regions in the sidebar's Excluded regions group.") : qsTr("Excludes the direct beam found at the lowest angles. You can remove, re-estimate or adjust it in the sidebar's Excluded regions group.")
