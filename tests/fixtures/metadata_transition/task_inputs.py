@@ -18,11 +18,22 @@ HERE = Path(__file__).parent
 
 @functools.cache
 def rows():
-    return json.loads((HERE / 'task-inputs.json').read_text())['files']
+    original = json.loads((HERE / 'task-inputs.json').read_text())['files']
+    beer = json.loads((HERE / 'beer-inputs.json').read_text())['files']
+    assert set(beer) == {BEER_N2} and BEER_N2 not in original, (
+        'The BEER archive adds exactly one input alongside the frozen catalogue pairs'
+    )
+    return {**original, **beer}
 
 
 def archived(digest):
-    with zipfile.ZipFile(HERE / 'task-inputs.zip') as archive:
+    beer = rows()[BEER_N2]
+    archive_name = (
+        'beer-inputs.zip'
+        if digest in {beer['before_sha256'], beer['after_sha256']}
+        else 'task-inputs.zip'
+    )
+    with zipfile.ZipFile(HERE / archive_name) as archive:
         data = archive.read(digest)
     assert hashlib.sha256(data).hexdigest() == digest, (
         'A task input transition must retain its complete independently committed source'
